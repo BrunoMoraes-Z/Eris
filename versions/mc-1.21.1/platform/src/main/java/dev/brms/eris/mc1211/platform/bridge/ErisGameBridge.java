@@ -5,7 +5,9 @@ package dev.brms.eris.mc1211.platform.bridge;
 import dev.brms.eris.bridge.CommandBridge;
 import dev.brms.eris.bridge.CommandSenderBridge;
 import dev.brms.eris.bridge.EntityHooks;
+import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.GameBridge;
+import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.OfflinePlayerDirectory;
 import dev.brms.eris.bridge.PermissionsBridge;
 import dev.brms.eris.bridge.PlayerBridge;
@@ -22,10 +24,17 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import net.minecraft.SharedConstants;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
  * The {@link GameBridge} of Minecraft 1.21.1. Created when the server is about to start and only
@@ -40,6 +49,7 @@ import net.minecraft.server.level.ServerPlayer;
 public final class ErisGameBridge implements GameBridge {
 
     private final MinecraftServer server;
+    private final System.Logger logger;
     private final Map<UUID, McPlayer> players = new ConcurrentHashMap<>();
     private final McConsole console;
     private final BrigadierCommands commands;
@@ -51,21 +61,32 @@ public final class ErisGameBridge implements GameBridge {
     private final McOfflinePlayers offlinePlayers;
     private final McProfiles profiles;
     private final McServerInfo serverInfo;
+    private final McWorlds worlds;
+    private final ChunkLoads chunkLoads;
+    private final Consumer<ServerStoppingEvent> stoppingListener = this::onStopping;
+    private final Consumer<ServerTickEvent.Post> mirrorListener = this::onTickEnd;
+    private final Object mirrorLock = new Object();
+    private volatile boolean mirrorListening;
+    private volatile boolean stopping;
     private final String minecraftVersion = SharedConstants.getCurrentVersion().getName();
 
     public ErisGameBridge(MinecraftServer server, System.Logger logger) {
         this.server = server;
+        this.logger = logger;
         this.console = new McConsole(server);
         this.ticks = new ServerTicks(server);
         this.commands = new BrigadierCommands(server, this::sender);
         this.hooks = new ErisHooks(this, logger);
         this.worldHooks = new ErisWorldHooks(logger);
-        this.entityHooks = new ErisEntityHooks(logger);
+        this.entityHooks = new ErisEntityHooks(this, logger);
         this.permissions = PermissionService.of(server, logger);
         permissions.setAsyncOps(true);
         this.offlinePlayers = new McOfflinePlayers(server, permissions, () -> this);
         this.profiles = new McProfiles(server, offlinePlayers);
         this.serverInfo = new McServerInfo(server, permissions);
+        this.chunkLoads = new ChunkLoads(this);
+        this.worlds = new McWorlds(this, worldHooks);
+        NeoForge.EVENT_BUS.addListener(stoppingListener);
     }
 
     /** Removes every NeoForge listener this bridge registered. */
@@ -74,6 +95,17 @@ public final class ErisGameBridge implements GameBridge {
         commands.close();
         ticks.close();
         serverInfo.close();
+        entityHooks.close();
+        stopping = true;
+        chunkLoads.drainAll();
+        worlds.close();
+        NeoForge.EVENT_BUS.unregister(stoppingListener);
+        synchronized (mirrorLock) {
+            if (mirrorListening) {
+                NeoForge.EVENT_BUS.unregister(mirrorListener);
+                mirrorListening = false;
+            }
+        }
         // The permission service outlives the plugins; only the op refresh stops.
         permissions.setAsyncOps(false);
         players.clear();
@@ -81,7 +113,116 @@ public final class ErisGameBridge implements GameBridge {
 
     McPlayer wrap(ServerPlayer player) {
         return players.computeIfAbsent(
-                player.getUUID(), id -> new McPlayer(server, player, permissions));
+                player.getUUID(), id -> new McPlayer(this, player, permissions));
+    }
+
+    /** Points the wrapper of a player at the new game object after a respawn. */
+    void refreshPlayer(ServerPlayer player) {
+        McPlayer existing = players.get(player.getUUID());
+        if (existing != null) {
+            existing.refresh(player);
+        }
+    }
+
+    MinecraftServer server() {
+        return server;
+    }
+
+    McWorlds mcWorlds() {
+        return worlds;
+    }
+
+    ChunkLoads chunkLoads() {
+        return chunkLoads;
+    }
+
+    boolean isStopping() {
+        return stopping;
+    }
+
+    /**
+     * The second line of the thread contract (ADR-009 decision 2): a mutation off the server
+     * thread throws Paper's exception text instead of touching game state.
+     */
+    void requireMainThread(String operation) {
+        if (!server.isSameThread()) {
+            throw new IllegalStateException("Asynchronous " + operation + "!");
+        }
+    }
+
+    void logFailure(String operation, Throwable failure) {
+        logger.log(System.Logger.Level.WARNING, "Eris bridge " + operation + " failed", failure);
+    }
+
+    void entityHooksSuppressed(boolean on) {
+        entityHooks.suppress(on);
+    }
+
+    /** The loaded level of a dimension key. */
+    Optional<ServerLevel> levelOf(String key) {
+        return worlds.find(key).map(world -> world.levelOrNull());
+    }
+
+    /** Server-thread lookup of an entity by UUID: the player list, the hinted world, then all. */
+    Entity findEntity(UUID uuid, String worldKeyHint) {
+        ServerPlayer player = server.getPlayerList().getPlayer(uuid);
+        if (player != null) {
+            return player;
+        }
+        McWorld hinted = worlds.find(worldKeyHint).orElse(null);
+        if (hinted != null && hinted.levelOrNull() != null) {
+            Entity found = hinted.levelOrNull().getEntity(uuid);
+            if (found != null) {
+                return found;
+            }
+        }
+        for (ServerLevel level : server.getAllLevels()) {
+            Entity found = level.getEntity(uuid);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /** The bridge object of a game entity: a player wrapper, a living or a plain entity. */
+    EntityBridge entity(Entity entity) {
+        if (entity instanceof ServerPlayer player) {
+            return wrap(player);
+        }
+        if (entity instanceof LivingEntity living) {
+            return new McLivingEntity(this, living);
+        }
+        return new McEntity(this, entity);
+    }
+
+    LivingEntityBridge living(LivingEntity entity) {
+        return (LivingEntityBridge) entity(entity);
+    }
+
+    /** Starts the end-of-tick entity mirror on the first off-thread request. */
+    void ensureMirrorListener() {
+        if (mirrorListening) {
+            return;
+        }
+        synchronized (mirrorLock) {
+            if (!mirrorListening && !stopping) {
+                NeoForge.EVENT_BUS.addListener(mirrorListener);
+                mirrorListening = true;
+            }
+        }
+    }
+
+    private void onTickEnd(ServerTickEvent.Post event) {
+        long tick = server.getTickCount();
+        for (McWorld world : worlds.loadedWorlds()) {
+            world.rebuildMirror(tick);
+        }
+    }
+
+    private void onStopping(ServerStoppingEvent event) {
+        stopping = true;
+        chunkLoads.drainAll();
     }
 
     void forget(ServerPlayer player) {
@@ -148,8 +289,8 @@ public final class ErisGameBridge implements GameBridge {
     }
 
     @Override
-    public WorldDirectory worlds() {
-        throw M2Pending.of("GameBridge.worlds");
+    public McWorlds worlds() {
+        return worlds;
     }
 
     @Override

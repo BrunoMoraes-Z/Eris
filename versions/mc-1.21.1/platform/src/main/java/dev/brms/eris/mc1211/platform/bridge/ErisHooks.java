@@ -10,13 +10,26 @@ import dev.brms.eris.bridge.PlayerJoin;
 import dev.brms.eris.bridge.PlayerQuit;
 import dev.brms.eris.bridge.PlayerRespawn;
 import dev.brms.eris.bridge.SimpleHookPoint;
+import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.RespawnCause;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.RespawnAnchorBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.ServerChatEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerRespawnPositionEvent;
 
 /**
  * Fires the player hooks from the NeoForge events (ADR-008). Every listener starts with the {@code
@@ -44,6 +57,13 @@ final class ErisHooks implements PlayerHooks {
     private final Consumer<PlayerEvent.PlayerLoggedInEvent> joinListener = this::onJoin;
     private final Consumer<PlayerEvent.PlayerLoggedOutEvent> quitListener = this::onQuit;
     private final Consumer<ServerChatEvent> chatListener = this::onChat;
+    private final Consumer<PlayerEvent.PlayerChangedDimensionEvent> changedListener =
+            this::onChangedDimension;
+    private final Consumer<PlayerRespawnPositionEvent> respawnPositionListener =
+            this::onRespawnPosition;
+    private final Consumer<PlayerEvent.PlayerRespawnEvent> respawnedListener = this::onRespawned;
+    private final Set<String> warned = ConcurrentHashMap.newKeySet();
+    private final System.Logger logger;
     private final ErisGameBridge bridge;
     private final SimpleHookPoint<PlayerJoin> join;
     private final SimpleHookPoint<PlayerQuit> quit;
@@ -53,15 +73,19 @@ final class ErisHooks implements PlayerHooks {
 
     ErisHooks(ErisGameBridge bridge, System.Logger logger) {
         this.bridge = bridge;
+        this.logger = logger;
         this.join = new SimpleHookPoint<>("player.join", logger);
         this.quit = new SimpleHookPoint<>("player.quit", logger);
         this.chat = new SimpleHookPoint<>("player.chat", logger);
-        // M2: these exist but are not fired yet (roadmap M2, platform track).
         this.changedWorld = new SimpleHookPoint<>("player.changedWorld", logger);
         this.respawn = new SimpleHookPoint<>("player.respawn", logger);
         NeoForge.EVENT_BUS.addListener(joinListener);
         NeoForge.EVENT_BUS.addListener(quitListener);
         NeoForge.EVENT_BUS.addListener(CHAT_PRIORITY, false, ServerChatEvent.class, chatListener);
+        NeoForge.EVENT_BUS.addListener(changedListener);
+        NeoForge.EVENT_BUS.addListener(
+                EventPriority.LOW, false, PlayerRespawnPositionEvent.class, respawnPositionListener);
+        NeoForge.EVENT_BUS.addListener(respawnedListener);
     }
 
     @Override
@@ -93,10 +117,17 @@ final class ErisHooks implements PlayerHooks {
         NeoForge.EVENT_BUS.unregister(joinListener);
         NeoForge.EVENT_BUS.unregister(quitListener);
         NeoForge.EVENT_BUS.unregister(chatListener);
+        NeoForge.EVENT_BUS.unregister(changedListener);
+        NeoForge.EVENT_BUS.unregister(respawnPositionListener);
+        NeoForge.EVENT_BUS.unregister(respawnedListener);
     }
 
     private void onJoin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (!join.hasSubscribers() || !(event.getEntity() instanceof ServerPlayer player)) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        bridge.worlds().refreshPlayers();
+        if (!join.hasSubscribers()) {
             return;
         }
         join.fire(new PlayerJoin(bridge.wrap(player)));
@@ -111,6 +142,7 @@ final class ErisHooks implements PlayerHooks {
                 quit.fire(new PlayerQuit(bridge.wrap(player)));
             }
         } finally {
+            bridge.worlds().refreshPlayers(player);
             bridge.forget(player);
         }
     }
@@ -128,5 +160,102 @@ final class ErisHooks implements PlayerHooks {
             // Only a rewrite replaces the text, so decoration other mods applied survives.
             event.setMessage(Component.literal(message.message()));
         }
+    }
+
+    private void onChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        bridge.worlds().refreshPlayers();
+        if (!changedWorld.hasSubscribers()) {
+            return;
+        }
+        if (!bridge.server().isSameThread()) {
+            // Notification only: re-post to the server thread (ADR-009 decision 7).
+            bridge.server().execute(() -> onChangedDimension(event));
+            return;
+        }
+        changedWorld.fire(
+                new PlayerChangedWorld(bridge.wrap(player), event.getFrom().location().toString()));
+    }
+
+    private void onRespawned(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            // The game built a new ServerPlayer: point the wrapper at it.
+            bridge.refreshPlayer(player);
+            bridge.worlds().refreshPlayers();
+        }
+    }
+
+    private void onRespawnPosition(PlayerRespawnPositionEvent event) {
+        if (!respawn.hasSubscribers() || !(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        if (!bridge.server().isSameThread()) {
+            if (warned.add("respawn-thread")) {
+                logger.log(
+                        System.Logger.Level.WARNING,
+                        "Dropped PlayerRespawnPositionEvent fired off the server thread (ADR-009)");
+            }
+            return;
+        }
+        DimensionTransition transition = event.getDimensionTransition();
+        Vec3 pos = transition.pos();
+        LocationRecord original;
+        try {
+            original =
+                    new LocationRecord(
+                            transition.newLevel().dimension().location().toString(),
+                            pos.x,
+                            pos.y,
+                            pos.z,
+                            transition.yRot(),
+                            transition.xRot());
+        } catch (IllegalArgumentException notFinite) {
+            return;
+        }
+        boolean bed = false;
+        boolean anchor = false;
+        BlockPos respawnPos = player.getRespawnPosition();
+        if (respawnPos != null && !transition.missingRespawnBlock()) {
+            Optional<ServerLevel> level = bridge.levelOf(player.getRespawnDimension().location().toString());
+            if (level.isPresent()) {
+                BlockState state = level.get().getBlockState(respawnPos);
+                bed = state.getBlock() instanceof BedBlock;
+                anchor = state.getBlock() instanceof RespawnAnchorBlock;
+            }
+        }
+        PlayerRespawn payload =
+                new PlayerRespawn(
+                        bridge.wrap(player),
+                        original,
+                        event.isFromEndFight() ? RespawnCause.END_PORTAL : RespawnCause.DEATH,
+                        bed,
+                        anchor);
+        respawn.fire(payload);
+        LocationRecord changed = payload.location();
+        if (changed.equals(original)) {
+            return;
+        }
+        Optional<ServerLevel> target = bridge.levelOf(changed.worldKey());
+        if (target.isEmpty()) {
+            if (warned.add("respawn-world:" + changed.worldKey())) {
+                logger.log(
+                        System.Logger.Level.WARNING,
+                        "A plugin chose respawn world {0}, which is not loaded; the game's choice"
+                                + " stays",
+                        changed.worldKey());
+            }
+            return;
+        }
+        event.setDimensionTransition(
+                new DimensionTransition(
+                        target.get(),
+                        new Vec3(changed.x(), changed.y(), changed.z()),
+                        transition.speed(),
+                        changed.yaw(),
+                        changed.pitch(),
+                        transition.missingRespawnBlock(),
+                        transition.postDimensionTransition()));
     }
 }

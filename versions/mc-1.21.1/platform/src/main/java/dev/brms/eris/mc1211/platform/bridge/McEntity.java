@@ -1,0 +1,316 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.platform.bridge;
+
+import dev.brms.eris.bridge.ChunkCoord;
+import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.TeleportRequest;
+import dev.brms.eris.bridge.Vec3d;
+import dev.brms.eris.bridge.WorldBridge;
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * An entity by UUID (ADR-009 decision 8). It holds a weak reference to the game object it last saw
+ * and a last-known world key. On the server thread a removed or missing object is looked up again
+ * by UUID (the game builds a new object when a non-player entity changes dimension); off the server
+ * thread the weak reference is all there is, because the game's UUID index is a plain map. A
+ * removed object reads as gone until the next server-thread call resolves it again.
+ *
+ * <p>{@code @AnyThread} reads touch only fields the game itself reads from other threads (position,
+ * rotation, motion, entity data items): racy but never throwing. Every {@code @MainThread} mutator
+ * starts with {@link ErisGameBridge#requireMainThread(String)}.
+ */
+class McEntity implements EntityBridge {
+
+    final ErisGameBridge bridge;
+    final MinecraftServer server;
+    private final UUID uuid;
+    private final String typeKey;
+    private volatile WeakReference<Entity> ref;
+    private volatile String lastWorldKey;
+    private volatile int lastEntityId;
+
+    McEntity(ErisGameBridge bridge, Entity entity) {
+        this.bridge = bridge;
+        this.server = bridge.server();
+        this.uuid = entity.getUUID();
+        this.typeKey = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString();
+        this.ref = new WeakReference<>(entity);
+        this.lastWorldKey = entity.level().dimension().location().toString();
+        this.lastEntityId = entity.getId();
+    }
+
+    /** Points this wrapper at a new game object with the same identity (respawn, dimension). */
+    final void refresh(Entity entity) {
+        this.ref = new WeakReference<>(entity);
+        this.lastWorldKey = entity.level().dimension().location().toString();
+        this.lastEntityId = entity.getId();
+    }
+
+    /**
+     * The live game object, or {@code null} when gone (or, off the server thread, when the cached
+     * object was replaced).
+     */
+    final Entity live() {
+        Entity cached = ref.get();
+        if (cached != null && !cached.isRemoved()) {
+            return cached;
+        }
+        if (!server.isSameThread()) {
+            return null;
+        }
+        Entity found = bridge.findEntity(uuid, lastWorldKey);
+        if (found != null) {
+            refresh(found);
+        }
+        return found;
+    }
+
+    /** The cached object even if removed: for last-known values only. */
+    private Entity lastSeen() {
+        return ref.get();
+    }
+
+    @Override
+    public final UUID uuid() {
+        return uuid;
+    }
+
+    @Override
+    public final int entityId() {
+        Entity entity = live();
+        return entity != null ? entity.getId() : lastEntityId;
+    }
+
+    @Override
+    public final String typeKey() {
+        return typeKey;
+    }
+
+    @Override
+    public final LocationRecord location() {
+        Entity entity = live();
+        if (entity == null) {
+            entity = lastSeen();
+        }
+        if (entity == null) {
+            return new LocationRecord(lastWorldKey, 0, 0, 0, 0, 0);
+        }
+        return new LocationRecord(
+                entity.level().dimension().location().toString(),
+                finite(entity.getX()),
+                finite(entity.getY()),
+                finite(entity.getZ()),
+                entity.getYRot(),
+                entity.getXRot());
+    }
+
+    private static double finite(double value) {
+        return Double.isFinite(value) ? value : 0;
+    }
+
+    @Override
+    public final Vec3d velocity() {
+        Entity entity = live();
+        if (entity == null) {
+            return Vec3d.ZERO;
+        }
+        Vec3 motion = entity.getDeltaMovement();
+        return new Vec3d(finite(motion.x), finite(motion.y), finite(motion.z));
+    }
+
+    @Override
+    public final void setVelocity(Vec3d velocity) {
+        bridge.requireMainThread("entity velocity");
+        Entity entity = live();
+        if (entity != null) {
+            entity.setDeltaMovement(velocity.x(), velocity.y(), velocity.z());
+            // The flag the game uses to send the new motion to the client (knockback does the same).
+            entity.hurtMarked = true;
+        }
+    }
+
+    @Override
+    public final String worldKey() {
+        Entity entity = live();
+        return entity != null ? entity.level().dimension().location().toString() : lastWorldKey;
+    }
+
+    @Override
+    public final Optional<WorldBridge> world() {
+        Entity entity = live();
+        return entity == null ? Optional.empty() : bridge.worlds().byKey(worldKey());
+    }
+
+    @Override
+    public final boolean isAlive() {
+        Entity entity = live();
+        return entity != null && entity.isAlive();
+    }
+
+    @Override
+    public final Optional<String> customName() {
+        Entity entity = live();
+        if (entity == null || entity.getCustomName() == null) {
+            return Optional.empty();
+        }
+        return Optional.of(Texts.toLegacy(entity.getCustomName()));
+    }
+
+    @Override
+    public final void setCustomName(String legacyText) {
+        bridge.requireMainThread("entity custom name");
+        Entity entity = live();
+        if (entity != null) {
+            entity.setCustomName(
+                    legacyText == null || legacyText.isEmpty() ? null : Texts.legacy(legacyText));
+        }
+    }
+
+    @Override
+    public final void remove() {
+        bridge.requireMainThread("entity remove");
+        Entity entity = live();
+        if (entity != null && !(entity instanceof ServerPlayer)) {
+            entity.discard();
+        }
+    }
+
+    @Override
+    public final List<EntityBridge> passengers() {
+        Entity entity = live();
+        if (entity == null) {
+            return List.of();
+        }
+        List<Entity> riding = entity.getPassengers();
+        List<EntityBridge> result = new ArrayList<>(riding.size());
+        for (Entity passenger : riding) {
+            result.add(bridge.entity(passenger));
+        }
+        return result;
+    }
+
+    @Override
+    public final Optional<EntityBridge> vehicle() {
+        Entity entity = live();
+        Entity vehicle = entity == null ? null : entity.getVehicle();
+        return vehicle == null ? Optional.empty() : Optional.of(bridge.entity(vehicle));
+    }
+
+    @Override
+    public final boolean teleport(TeleportRequest request) {
+        bridge.requireMainThread("teleport");
+        Entity entity = live();
+        if (entity == null || !entity.isAlive()) {
+            return false;
+        }
+        Optional<ServerLevel> destination = bridge.levelOf(request.to().worldKey());
+        if (destination.isEmpty()) {
+            return false;
+        }
+        ServerLevel level = destination.get();
+        LocationRecord to = request.to();
+        float pitch = Mth.clamp(to.pitch(), -90.0F, 90.0F);
+        boolean sameWorld = entity.level() == level;
+        // Paper's CraftEntity#teleport rules: a vehicle or passengers only travel along inside one
+        // world; otherwise the entity dismounts and its passengers stay behind.
+        if (!sameWorld || !request.retainVehicle()) {
+            entity.stopRiding();
+        }
+        if (!sameWorld || !request.retainPassengers()) {
+            entity.ejectPassengers();
+        }
+        bridge.entityHooksSuppressed(true);
+        try {
+            if (entity instanceof ServerPlayer player) {
+                if (sameWorld) {
+                    return player.teleportTo(level, to.x(), to.y(), to.z(), Set.of(), to.yaw(), pitch);
+                }
+                player.teleportTo(level, to.x(), to.y(), to.z(), to.yaw(), pitch);
+                // changeDimension returns early when a mod vetoes the travel event.
+                return player.serverLevel() == level;
+            }
+            if (sameWorld) {
+                return entity.teleportTo(level, to.x(), to.y(), to.z(), Set.of(), to.yaw(), pitch);
+            }
+            Entity moved =
+                    entity.changeDimension(
+                            new DimensionTransition(
+                                    level,
+                                    new Vec3(to.x(), to.y(), to.z()),
+                                    Vec3.ZERO,
+                                    to.yaw(),
+                                    pitch,
+                                    DimensionTransition.DO_NOTHING));
+            if (moved == null) {
+                return false;
+            }
+            refresh(moved);
+            return true;
+        } finally {
+            bridge.entityHooksSuppressed(false);
+        }
+    }
+
+    @Override
+    public final CompletableFuture<Boolean> teleportAsync(TeleportRequest request) {
+        LocationRecord to = request.to();
+        ChunkCoord chunk = to.chunk();
+        CompletableFuture<Boolean> result = new CompletableFuture<>();
+        Optional<McWorld> world = bridge.mcWorlds().find(to.worldKey());
+        if (world.isEmpty() || bridge.isStopping()) {
+            result.complete(false);
+            return result;
+        }
+        world.get()
+                .chunkAsync(chunk.x(), chunk.z(), true, this instanceof McPlayer)
+                .thenApplyAsync(
+                        loaded -> {
+                            if (loaded.isEmpty() || bridge.isStopping() || !server.isSameThread()) {
+                                return false;
+                            }
+                            return teleport(request);
+                        },
+                        server)
+                .whenComplete(
+                        (done, failure) -> {
+                            if (failure != null) {
+                                bridge.logFailure("teleportAsync", failure);
+                                result.complete(false);
+                            } else {
+                                result.complete(done);
+                            }
+                        });
+        return result;
+    }
+
+    @Override
+    public Object nativeHandle() {
+        return live();
+    }
+
+    @Override
+    public final boolean equals(Object other) {
+        return other instanceof McEntity entity && entity.uuid.equals(uuid);
+    }
+
+    @Override
+    public final int hashCode() {
+        return uuid.hashCode();
+    }
+}

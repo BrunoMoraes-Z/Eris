@@ -9,8 +9,8 @@ import dev.brms.eris.bridge.WorldLoad;
 import dev.brms.eris.bridge.WorldUnload;
 
 /**
- * World lifecycle hooks. The hook points exist and never fire until the M2 platform track wires
- * them.
+ * World lifecycle hooks, fired by {@link McWorlds} from {@code LevelEvent.Load} and {@code Unload}
+ * on the server thread.
  */
 final class ErisWorldHooks implements WorldHooks {
 
@@ -20,6 +20,14 @@ final class ErisWorldHooks implements WorldHooks {
     ErisWorldHooks(System.Logger logger) {
         this.load = new SimpleHookPoint<>("world.load", logger);
         this.unload = new SimpleHookPoint<>("world.unload", logger);
+    }
+
+    void fireLoad(WorldLoad event) {
+        load.fire(event);
+    }
+
+    void fireUnload(WorldUnload event) {
+        unload.fire(event);
     }
 
     @Override

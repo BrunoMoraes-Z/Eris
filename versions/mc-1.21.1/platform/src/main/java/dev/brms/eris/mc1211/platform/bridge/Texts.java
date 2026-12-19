@@ -57,4 +57,53 @@ final class Texts {
             return Component.literal(json);
         }
     }
+
+    /**
+     * A component as legacy-formatted text: each styled run starts with a reset and the colour
+     * code, then the format codes. Colours that are not one of the 16 named ones (hex colours) are
+     * dropped, because legacy text cannot carry them.
+     */
+    static String toLegacy(Component component) {
+        StringBuilder out = new StringBuilder();
+        boolean[] dirty = {false};
+        component.visit(
+                (style, text) -> {
+                    if (text.isEmpty()) {
+                        return java.util.Optional.empty();
+                    }
+                    boolean styled = !style.isEmpty();
+                    if (styled) {
+                        dirty[0] = true;
+                        out.append(SECTION).append('r');
+                        if (style.getColor() != null) {
+                            ChatFormatting color = ChatFormatting.getByName(style.getColor().serialize());
+                            if (color != null && color.isColor()) {
+                                out.append(SECTION).append(color.getChar());
+                            }
+                        }
+                        if (style.isBold()) {
+                            out.append(SECTION).append('l');
+                        }
+                        if (style.isItalic()) {
+                            out.append(SECTION).append('o');
+                        }
+                        if (style.isUnderlined()) {
+                            out.append(SECTION).append('n');
+                        }
+                        if (style.isStrikethrough()) {
+                            out.append(SECTION).append('m');
+                        }
+                        if (style.isObfuscated()) {
+                            out.append(SECTION).append('k');
+                        }
+                    } else if (dirty[0]) {
+                        dirty[0] = false;
+                        out.append(SECTION).append('r');
+                    }
+                    out.append(text);
+                    return java.util.Optional.empty();
+                },
+                Style.EMPTY);
+        return out.toString();
+    }
 }

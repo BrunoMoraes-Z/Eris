@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.platform.bridge;
+
+import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.bridge.WorldBridge;
+import dev.brms.eris.bridge.WorldDirectory;
+import dev.brms.eris.bridge.WorldLoad;
+import dev.brms.eris.bridge.WorldUnload;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.dimension.DimensionType;
+import net.minecraft.world.level.storage.LevelResource;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.ChunkEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
+
+/**
+ * The loaded worlds, a copy-on-write snapshot kept from {@code LevelEvent.Load} and {@code Unload}
+ * (not cancellable). The bridge is built at {@code ServerAboutToStart}, before the levels exist, so
+ * the vanilla worlds arrive through the Load event like any other; levels already loaded when the
+ * bridge is built are replayed silently. Naming, environment and UID rules are in {@link
+ * WorldNames}.
+ */
+final class McWorlds implements WorldDirectory {
+
+    private record Snapshot(
+            List<WorldBridge> list,
+            Map<String, WorldBridge> byKey,
+            Map<String, WorldBridge> byName,
+            Map<UUID, WorldBridge> byUuid) {}
+
+    private static final Snapshot EMPTY = new Snapshot(List.of(), Map.of(), Map.of(), Map.of());
+
+    private final ErisGameBridge bridge;
+    private final MinecraftServer server;
+    private final ErisWorldHooks hooks;
+    private final WorldNames names;
+    private final Path levelDir;
+    private final Map<String, McWorld> all = new ConcurrentHashMap<>();
+    private final Object lock = new Object();
+    private volatile Snapshot snapshot = EMPTY;
+    private final java.util.function.Consumer<LevelEvent.Load> loadListener = this::onLoad;
+    private final java.util.function.Consumer<LevelEvent.Unload> unloadListener = this::onUnload;
+    private final java.util.function.Consumer<ChunkEvent.Load> chunkLoadListener = this::onChunkLoad;
+    private final java.util.function.Consumer<ChunkEvent.Unload> chunkUnloadListener =
+            this::onChunkUnload;
+
+    McWorlds(ErisGameBridge bridge, ErisWorldHooks hooks) {
+        this.bridge = bridge;
+        this.server = bridge.server();
+        this.hooks = hooks;
+        this.levelDir = server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
+        Path fileName = levelDir.getFileName();
+        String base = fileName == null ? "world" : fileName.toString();
+        this.names = new WorldNames(base, levelDir.resolve("eris-world-names.tsv"));
+        NeoForge.EVENT_BUS.addListener(loadListener);
+        NeoForge.EVENT_BUS.addListener(unloadListener);
+        NeoForge.EVENT_BUS.addListener(chunkLoadListener);
+        NeoForge.EVENT_BUS.addListener(chunkUnloadListener);
+        for (ServerLevel level : server.getAllLevels()) {
+            attach(level);
+        }
+    }
+
+    void close() {
+        NeoForge.EVENT_BUS.unregister(loadListener);
+        NeoForge.EVENT_BUS.unregister(unloadListener);
+        NeoForge.EVENT_BUS.unregister(chunkLoadListener);
+        NeoForge.EVENT_BUS.unregister(chunkUnloadListener);
+        synchronized (lock) {
+            snapshot = EMPTY;
+        }
+        all.clear();
+    }
+
+    Optional<McWorld> find(String key) {
+        McWorld world = all.get(key);
+        return world != null && world.isLoaded() ? Optional.of(world) : Optional.empty();
+    }
+
+    McWorld forLevel(ServerLevel level) {
+        return all.get(level.dimension().location().toString());
+    }
+
+    Iterable<McWorld> loadedWorlds() {
+        List<McWorld> result = new ArrayList<>();
+        for (WorldBridge world : snapshot.list()) {
+            result.add((McWorld) world);
+        }
+        return result;
+    }
+
+    private McWorld attach(ServerLevel level) {
+        String key = level.dimension().location().toString();
+        McWorld world;
+        synchronized (lock) {
+            world = all.get(key);
+            if (world == null) {
+                Path dir = DimensionType.getStorageFolder(level.dimension(), levelDir);
+                String effects = level.dimensionType().effectsLocation().toString();
+                world =
+                        new McWorld(
+                                bridge,
+                                level,
+                                names.nameFor(key),
+                                WorldNames.readOrCreateUid(dir, true),
+                                WorldNames.environment(effects));
+                all.put(key, world);
+            } else {
+                world.attach(level);
+            }
+            publish(world);
+        }
+        return world;
+    }
+
+    private void publish(McWorld added) {
+        List<WorldBridge> list = new ArrayList<>(snapshot.list());
+        list.remove(added);
+        if (added.key().equals(WorldNames.OVERWORLD)) {
+            list.add(0, added);
+        } else {
+            list.add(added);
+        }
+        install(list);
+    }
+
+    private void install(List<WorldBridge> list) {
+        Map<String, WorldBridge> byKey = new HashMap<>();
+        Map<String, WorldBridge> byName = new HashMap<>();
+        Map<UUID, WorldBridge> byUuid = new HashMap<>();
+        for (WorldBridge world : list) {
+            byKey.put(world.key(), world);
+            byName.put(world.name().toLowerCase(Locale.ROOT), world);
+            byUuid.put(world.uuid(), world);
+        }
+        snapshot = new Snapshot(List.copyOf(list), byKey, byName, byUuid);
+    }
+
+    private void onLoad(LevelEvent.Load event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) {
+            return;
+        }
+        if (!server.isSameThread()) {
+            // Notification only: re-post to the server thread (ADR-009 decision 7).
+            server.execute(() -> onLoad(event));
+            return;
+        }
+        McWorld world = attach(level);
+        refreshPlayers();
+        if (hooks.load().hasSubscribers()) {
+            hooks.fireLoad(new WorldLoad(world));
+        }
+    }
+
+    private void onUnload(LevelEvent.Unload event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) {
+            return;
+        }
+        if (!server.isSameThread()) {
+            server.execute(() -> onUnload(event));
+            return;
+        }
+        McWorld world = forLevel(level);
+        if (world == null) {
+            return;
+        }
+        try {
+            if (hooks.unload().hasSubscribers()) {
+                hooks.fireUnload(new WorldUnload(world));
+            }
+        } finally {
+            bridge.chunkLoads().drain(world.key());
+            synchronized (lock) {
+                List<WorldBridge> list = new ArrayList<>(snapshot.list());
+                list.remove(world);
+                install(list);
+            }
+            world.detach();
+        }
+    }
+
+    private void onChunkLoad(ChunkEvent.Load event) {
+        if (event.getLevel() instanceof ServerLevel level && event.getChunk() instanceof LevelChunk) {
+            McWorld world = forLevel(level);
+            if (world != null) {
+                ChunkPos pos = event.getChunk().getPos();
+                world.chunkLoaded(pos.x, pos.z);
+            }
+        }
+    }
+
+    private void onChunkUnload(ChunkEvent.Unload event) {
+        if (event.getLevel() instanceof ServerLevel level && event.getChunk() instanceof LevelChunk) {
+            McWorld world = forLevel(level);
+            if (world != null) {
+                ChunkPos pos = event.getChunk().getPos();
+                world.chunkUnloaded(pos.x, pos.z);
+            }
+        }
+    }
+
+    /** Rebuilds the off-thread player lists of every world; call on join, quit, move, respawn. */
+    void refreshPlayers() {
+        refreshPlayers(null);
+    }
+
+    void refreshPlayers(ServerPlayer excluded) {
+        if (!server.isSameThread()) {
+            return;
+        }
+        Map<String, List<PlayerBridge>> byWorld = new HashMap<>();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (player != excluded) {
+                byWorld.computeIfAbsent(
+                                player.serverLevel().dimension().location().toString(),
+                                k -> new ArrayList<>())
+                        .add(bridge.wrap(player));
+            }
+        }
+        for (McWorld world : all.values()) {
+            world.setPlayers(List.copyOf(byWorld.getOrDefault(world.key(), List.of())));
+        }
+    }
+
+    @Override
+    public List<WorldBridge> list() {
+        return snapshot.list();
+    }
+
+    @Override
+    public Optional<WorldBridge> byKey(String key) {
+        return Optional.ofNullable(snapshot.byKey().get(key));
+    }
+
+    @Override
+    public Optional<WorldBridge> byName(String name) {
+        return Optional.ofNullable(snapshot.byName().get(name.toLowerCase(Locale.ROOT)));
+    }
+
+    @Override
+    public Optional<WorldBridge> byUuid(UUID uuid) {
+        return Optional.ofNullable(snapshot.byUuid().get(uuid));
+    }
+
+    @Override
+    public WorldBridge defaultWorld() {
+        Snapshot current = snapshot;
+        WorldBridge overworld = current.byKey().get(WorldNames.OVERWORLD);
+        if (overworld != null) {
+            return overworld;
+        }
+        if (current.list().isEmpty()) {
+            throw new IllegalStateException("No world is loaded yet");
+        }
+        return current.list().get(0);
+    }
+}
