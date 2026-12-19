@@ -94,3 +94,12 @@ Original text of the blocker, kept for the record: the read path for "does this 
 4. `SynchedEntityData` in 1.21.1 has no lock (array of items) and `FoodData` is plain fields, so the `@AnyThread` reads are racy but safe; `AttributeMap` (max health) is a hash map read without a lock, racy as well.
 5. Mods that replace the chunk system: not tested.
 
+
+## Amendment A: the pre-login hook is the one hook that does not fire on the server thread (2026-12-19)
+
+Decision 7 says every hook fires on the server thread. `PlayerHooks#preLogin()` is the single exception, on purpose: Paper's `AsyncPlayerPreLoginEvent` runs off the server thread so that plugins (LuckPerms reads its database there) may block, and observed behaviour on Paper build 133 is that it runs on the game's `User Authenticator` thread while `PlayerLoginEvent` runs on the server thread (`LoginDifferentialTest`, 0 differences).
+
+- The platform wraps `ServerLoginPacketListenerImpl#startClientVerification`, which the game calls from the network thread (offline mode) or from its authenticator thread (online mode). With a subscriber it hands the continuation to a daemon pool (`Eris pre-login #n`, created on first use, shut down with the bridge); neither the network thread nor the server thread ever waits. The game's own 600-tick `slow_login` timer is untouched, and the continuation is skipped when the client already left.
+- Handlers of this hook must not touch game state and run inside the same failure boundary as every other handler. A failure of the hook machinery itself lets the login continue (fail open); a plugin exception is isolated by the event bus as usual.
+- `ThreadContractTest` is unaffected: the method is `@AnyThread` like every other hook accessor; the thread of the handlers is documented on `PlayerHooks` and `HookPoint#subscribe`.
+- `PlayerLogin` (main thread) carries the game's ban, whitelist and player-limit verdict as its initial result, so a plugin can override it as on Paper; the platform therefore skips the game's earlier check in the login phase while a login subscriber exists and decides once, when the configuration phase ends.

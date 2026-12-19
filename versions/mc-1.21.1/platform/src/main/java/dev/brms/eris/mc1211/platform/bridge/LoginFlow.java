@@ -43,6 +43,9 @@ import net.minecraft.server.players.PlayerList;
  */
 public final class LoginFlow {
 
+    // The most recent open bridge wins; closing one restores the previous (a server runs one
+    // bridge, but tests open and close extra ones next to it).
+    private static final java.util.List<ErisHooks> OPEN = new java.util.ArrayList<>();
     private static volatile ErisHooks installed;
 
     // Written and read on the server thread only: Player#kick (McPlayer) sets it around the
@@ -51,18 +54,19 @@ public final class LoginFlow {
 
     private LoginFlow() {}
 
-    static void install(ErisHooks hooks) {
+    static synchronized void install(ErisHooks hooks) {
+        OPEN.add(hooks);
         installed = hooks;
         dev.brms.eris.mc1211.platform.PlatformHooks.LOGIN.setActive(true);
         dev.brms.eris.mc1211.platform.PlatformHooks.KICK.setActive(true);
     }
 
-    static void uninstall(ErisHooks hooks) {
-        if (installed == hooks) {
-            installed = null;
-            dev.brms.eris.mc1211.platform.PlatformHooks.LOGIN.setActive(false);
-            dev.brms.eris.mc1211.platform.PlatformHooks.KICK.setActive(false);
-        }
+    static synchronized void uninstall(ErisHooks hooks) {
+        OPEN.remove(hooks);
+        installed = OPEN.isEmpty() ? null : OPEN.get(OPEN.size() - 1);
+        boolean open = installed != null;
+        dev.brms.eris.mc1211.platform.PlatformHooks.LOGIN.setActive(open);
+        dev.brms.eris.mc1211.platform.PlatformHooks.KICK.setActive(open);
     }
 
     /** Marks the kick that {@code run} performs as a plugin kick; server thread only. */

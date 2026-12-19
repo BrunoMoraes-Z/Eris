@@ -9,7 +9,7 @@ Last update: 2026-12-19, `main`. "In review" means implemented and tested on a b
 | Target | Goal | Current stage | Progress |
 |---|---|---|---|
 | [NeoForge mods](#neoforge-mods) | Any NeoForge 1.21.1 mod or modpack runs exactly as on official NeoForge | Stage 1 done; parity verified up to the 468-mod ATM10 pack | `[########--]` |
-| [Paper API](#paper-api) | The whole public Paper 1.21.1 API behaves as on Paper | M0 and M1 of M0–M6 done (M1 without login/kick events) | `[----------]` 4.3% |
+| [Paper API](#paper-api) | The whole public Paper 1.21.1 API behaves as on Paper | M0 and M1 of M0–M6 done (M1 includes the pre-login, login and kick events) | `[----------]` 4.3% |
 | [Paper events](#paper-events) | Every Paper event fires when the game does the matching action | 8 of 402 fire | `[----------]` 2.0% |
 | [Target plugins](#target-plugins) | 9 real plugins match Paper in a differential test | 2 of 9 match Paper (Vault, PlaceholderAPI) | `[##--------]` |
 | [Permissions](#permissions) | Plugins and any mod manage each other's permissions, commands included | Bridge, mod API, Bukkit side and per-command nodes done; ATM10 census pending | `[########--]` |
@@ -62,7 +62,7 @@ Missing:
 
 **Goal:** the public Paper 1.21.1 API (`org.bukkit`, `io.papermc.paper`, `com.destroystokyo.paper`) behaves as on Paper.
 
-**Current stage:** M0 and M1 done (M1 still lacks the login, pre-login and kick events), M2–M6 to do. Measured by `./gradlew :versions:mc-1.21.1:paper:paperCoverageReport` (reports in `versions/mc-1.21.1/paper/build/reports/paper-binding/`).
+**Current stage:** M0 and M1 done, M2–M6 to do. Measured by `./gradlew :versions:mc-1.21.1:paper:paperCoverageReport` (reports in `versions/mc-1.21.1/paper/build/reports/paper-binding/`).
 
 | Measure | After M0 | `main` (after M1) |
 |---|---|---|
@@ -91,7 +91,7 @@ By area, abstract methods declared there and implemented (after M0 → `main`):
 
 Milestones (details in PLUGIN-ROADMAP §3):
 - [x] **M0** Full-API coverage metric, `Unsupported*` stubs, guard-rails.
-- [x] **M1** Service plugins: permissions, offline players, profiles, server info, services, messaging, metadata, Paper schedulers. Missing: `PlayerLoginEvent`, `AsyncPlayerPreLoginEvent`, `PlayerKickEvent` (need new platform hooks).
+- [x] **M1** Service plugins: permissions, offline players, profiles, server info, services, messaging, metadata, Paper schedulers. Closing items done: `AsyncPlayerPreLoginEvent` (off the server thread, on a platform login pool), `PlayerLoginEvent` (main thread, with the game's ban/whitelist/full verdict pre-set and overridable) and `PlayerKickEvent` (cancellable, reason and leave message editable), each with a Mixin audited by a GameTest and a 0-difference differential against Paper build 133 (`LoginDifferentialTest`, 30 steps). Open items of the three events: see "Login events" below.
 - [ ] **M2** Worlds, chunks, entities, locations, teleport. Platform side done and merged (2026-12-19): `WorldDirectory`/`WorldBridge`, `ChunkBridge`, `EntityBridge`/`LivingEntityBridge`, the `PlayerBridge` additions, async chunk loading with the `generate=false` disk check, teleport (same and cross dimension, async), the off-thread snapshot mirror, and the hooks `world.load/unload`, `entity.spawn/death/teleport`, `player.changedWorld/respawn` (every hook from a NeoForge event, no Mixin; 56 of 56 GameTests pass, stable over repeated runs; a refused teleport keeps the vehicle and passengers; async chunk tickets are released and expire). Open: the Paper `World`/`Chunk`/`Entity` classes and events (paper track) and the EssentialsX differential; the implemented-method count above does not move until the Paper side lands.
 - [ ] **M3** Blocks, items, inventories, item meta.
 - [ ] **M4** Block and entity events with cancellation.
@@ -104,12 +104,12 @@ Known gaps already measured: outgoing plugin messages are dropped; region and en
 
 **Goal:** every concrete Paper event fires at the moment Paper fires it, with the same cancellation effect.
 
-**Current stage:** lifecycle and player join/quit/chat fire; everything that depends on worlds, blocks and entities waits for M2–M4. A fired event is counted only when a test dispatches it (`FiredEventsTest`) and a system or differential test observes it.
+**Current stage:** lifecycle and player pre-login/login/join/quit/chat/kick fire; everything that depends on worlds, blocks and entities waits for M2–M4. A fired event is counted only when a test dispatches it (`FiredEventsTest`) and a system or differential test observes it.
 
 | Family | Concrete events | Fired after M0 | Fired on `main` |
 |---|---|---|---|
 | Entity | 124 | 0 | 0 |
-| Player | 117 | 3 (join, quit, chat) | 3 |
+| Player | 117 | 3 (join, quit, chat) | 6 (+ async pre-login, login, kick) |
 | Block | 61 | 0 | 0 |
 | Inventory | 25 | 0 | 0 |
 | Server | 20 | 0 | 5 (plugin enable/disable, server load, service register/unregister) |
@@ -120,7 +120,22 @@ Known gaps already measured: outgoing plugin messages are dropped; region and en
 | Weather, hanging, border, Brigadier | 3 each | 0 | 0 |
 | Packet, enchantment | 2 each | 0 | 0 |
 | Loot table, command | 1 each | 0 | 0 |
-| **Total** | **402** | **3 (0.7%)** | **8 (2.0%)** |
+| **Total** | **402** | **3 (0.7%)** | **11 (2.7%)** |
+
+### Login events (pre-login, login, kick)
+
+Where they fire (NeoForge has no event for any of them, so each is a MixinExtras wrap with `priority = 1000`, `require = 1`, an early exit when no plugin runs, and a `MixinAudit` check in `LoginGameTests`):
+- `AsyncPlayerPreLoginEvent`: `ServerLoginPacketListenerImpl#startClientVerification` (`@WrapMethod`), the funnel of both the offline path (network thread) and the online path (the game's authenticator thread). With a subscriber the continuation moves to a daemon pool (`Eris pre-login #n`, created on first use), so neither the network thread nor the server thread waits for a plugin; the game's 600-tick login timer keeps running and a client that left is skipped. Paper runs the same event on its authenticator thread, so the observable thread contract matches (`main=false`).
+- `PlayerLoginEvent`: `ServerConfigurationPacketListenerImpl#handleConfigurationFinished`, wrapping `canPlayerLogin` (the game's verdict becomes the event's initial result, so `allow()` can let a whitelisted-out or full-server VIP in, as on Paper), `getPlayerForLogin` (the player the plugins saw is the player placed) and `placeNewPlayer` (forget the wrapper if placing throws). While a login subscriber exists, the earlier `canPlayerLogin` call of the login phase is skipped, so the verdict is decided once, here.
+- `PlayerKickEvent`: `ServerCommonPacketListenerImpl#disconnect(DisconnectionDetails)` (`@WrapMethod`, play phase only, main thread only, once per connection, never for server shutdown, cancellation ignored for a duplicate login) and the "left the game" broadcast in `ServerGamePacketListenerImpl#removePlayerFromWorld` (`@WrapOperation`) for the edited leave message. The cause comes from the game's translation key; `Player#kick` reports `PLUGIN`.
+
+Known differences and open items:
+- A refused login is refused in the configuration phase (after the mod handshake) when plugins run, instead of in the login phase; the client sees the same message. With any plugin loaded, a refused player now also gets a `ServerPlayer` constructed (mods see its construction events) so that `PlayerLoginEvent` has a player.
+- The handshake host name is not captured: `getHostname()` returns an empty string.
+- `PlayerQuitEvent#quitMessage` is not applied to the broadcast and does not default to the kick's leave message (only the kick path edits the broadcast).
+- Eris's `PlainTextComponentSerializer` prints translation keys where Paper prints English (Paper ships its own serializer provider); the differential fixture flattens components itself.
+- While a login is between the login event and the join, `Bukkit.getOnlinePlayers()` on the main thread does not list the player (as on Paper), but off-thread `isOnline`/`getPlayer` may see the wrapper.
+- `PlayerPreLoginEvent` (the synchronous deprecated pre-login) is not fired.
 
 ---
 
@@ -186,11 +201,11 @@ Missing:
 Done:
 - [x] Single object factory, opaque `nativeHandle()` on bridge objects, `CB_BINDING` architecture profile.
 - [x] **N1** public `CraftServer` (`getServer()` returns `DedicatedServer`, `getHandle()` returns `DedicatedPlayerList`, verified against Paper 1.21.1 with `javap`), `CraftPlayer#getHandle()` returning the live `ServerPlayer`, one wrapper per live player (`instanceof CraftPlayer` holds). Tested on the in-game test server and on a real dedicated server.
-- [x] **N1** `CraftHumanEntity#perm` (`protected volatile PermissibleBase`, same class and name LuckPerms reflects on). Replacing it by reflection (what LuckPerms' `PermissibleInjector` does, simulated by the fixture) is honoured by `hasPermission`, `isPermissionSet`, attachments and by the permission bridge (inside the owning plugin's failure boundary), so mod-side checks see it. **LuckPerms itself will not inject yet**: it loads data on `AsyncPlayerPreLoginEvent` and injects on `PlayerLoginEvent`, which Eris does not fire (read at LuckPerms source).
+- [x] **N1** `CraftHumanEntity#perm` (`protected volatile PermissibleBase`, same class and name LuckPerms reflects on). Replacing it by reflection (what LuckPerms' `PermissibleInjector` does, simulated by the fixture) is honoured by `hasPermission`, `isPermissionSet`, attachments and by the permission bridge (inside the owning plugin's failure boundary), so mod-side checks see it. LuckPerms loads data on `AsyncPlayerPreLoginEvent` and injects on `PlayerLoginEvent`; both now fire with Paper's semantics, and the NMS fixture runs that exact flow on a real client (`NmsFacadeTest`: data loaded off the main thread, permissible injected at login, same `Player` object and the grant visible at join) and through the permission bridge (`LoginGameTests`).
 
 Missing:
 - [ ] **N1** `CraftWorld` (needs the M2 world contract); `CraftEntity` is a placeholder on top of `ErisPlayer` until M2 (see ADR-012 notes).
-- [ ] **N1** Real LuckPerms jar differential; blocked by the missing `AsyncPlayerPreLoginEvent` and `PlayerLoginEvent` (and a facade-only grant tier, so LuckPerms does not need full NMS). Mod commands see LuckPerms answers through the bridge cache, refreshed on `recalculatePermissions` and join.
+- [ ] **N1** Real LuckPerms jar differential; the login events it needs now fire, what remains is a facade-only grant tier (so LuckPerms does not need full NMS) and the run itself. Mod commands see LuckPerms answers through the bridge cache, refreshed on `recalculatePermissions` and join.
 - [ ] `CraftPlayer#getHandle()` off the main thread returns the last handle seen on the main thread (Paper returns the current one); stale after a respawn until the next main-thread call.
 - [ ] **N1** acceptance item not run: `MixinAuditTest` on ATM10 with a grant (N1 added no Mixin; ATM10 does not fit the 1 GB test heap).
 - [ ] **N2** `CraftItemStack`, `CraftMagicNumbers`, `CraftBlockData`, `CraftBlockState`, `CraftChunk`, driven by WorldEdit, SkinsRestorer and EssentialsX call sites.

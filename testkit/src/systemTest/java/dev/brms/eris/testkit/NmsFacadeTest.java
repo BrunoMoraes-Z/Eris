@@ -31,6 +31,7 @@ class NmsFacadeTest {
         Files.writeString(config.resolve("nms-plugins.txt"), "# N1 system test\nNmsGranted\n");
 
         List<String> chat;
+        List<String> lpChat;
         List<String> log;
         int exit;
         try (ServerProcess server =
@@ -41,6 +42,17 @@ class NmsFacadeTest {
                 JoinResult result = client.join("127.0.0.1", PORT, "NmsBot");
                 assertThat(result.joined()).as(result.disconnectReason()).isTrue();
                 chat =
+                        client.collectChat(
+                                List.of("nms[NmsGranted]", "nms[NmsUngranted]"),
+                                Duration.ofSeconds(20));
+            }
+            // The LuckPerms flow: data loaded at pre-login (off the main thread), the permissible
+            // injected at login, and the same Player object (with that permissible) at join.
+            try (MinimalClient client =
+                    MinimalClient.connect("127.0.0.1", PORT, Duration.ofSeconds(20))) {
+                JoinResult result = client.join("127.0.0.1", PORT, "LpBot");
+                assertThat(result.joined()).as(result.disconnectReason()).isTrue();
+                lpChat =
                         client.collectChat(
                                 List.of("nms[NmsGranted]", "nms[NmsUngranted]"),
                                 Duration.ofSeconds(20));
@@ -69,6 +81,13 @@ class NmsFacadeTest {
                 .contains("plugin NmsUngranted has no NMS access")
                 .contains("config/eris/nms-plugins.txt")
                 .doesNotContain("=ok");
+        String lpGranted =
+                lpChat.stream()
+                        .filter(c -> c.contains("nms[NmsGranted]"))
+                        .findFirst()
+                        .orElseThrow();
+        assertThat(lpGranted).contains("lp-join same=true perm=true");
+        assertThat(log).anyMatch(l -> l.contains("NmsGranted: lp-login LpBot data=true injected"));
         assertThat(exit).isZero();
         assertThat(log)
                 .anyMatch(l -> l.contains("Eris granted plugin NmsGranted access to Minecraft"))

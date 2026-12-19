@@ -14,7 +14,7 @@ java -Xmx8G -jar eris-1.21.1-<version>.jar nogui
 |---|---|---|
 | NeoForge mods | Parity with official NeoForge verified on the real ATM10 pack (468 mods, soak, real player); heavy multi-player load not yet covered | `[########--]` |
 | Paper API | 200 of 4696 abstract methods (4.3%); M0 and M1 done, M2 (worlds, chunks, entities) platform side done | `[----------]` |
-| Paper events | 8 of 402 events fire (join, quit, chat, plugin enable/disable, server load, service register/unregister) | `[----------]` |
+| Paper events | 11 of 402 events fire (async pre-login, login, join, quit, kick, chat, plugin enable/disable, server load, service register/unregister) | `[----------]` |
 | Target plugins | 2 of 9 match Paper (Vault, PlaceholderAPI) | `[##--------]` |
 | Permissions | Plugins and mods manage each other's permissions, any permission mod can plug in; every command node (mod and plugin) checked through the bridge | `[########--]` |
 | CraftBukkit | 5 of 784 `Craft*` classes present, 2 functional (`CraftServer`, `CraftPlayer`) | `[#---------]` |

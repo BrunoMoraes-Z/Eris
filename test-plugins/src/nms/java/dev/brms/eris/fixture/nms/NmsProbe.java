@@ -139,4 +139,44 @@ final class NmsProbe {
             return java.util.Set.of();
         }
     }
+
+    /**
+     * What LuckPerms does at {@code PlayerLoginEvent}: replaces {@code CraftHumanEntity#perm} with
+     * a permissible built from the data it loaded at {@code AsyncPlayerPreLoginEvent}. Here that
+     * data is a string; with data the permissible grants {@code lp.fromdb}, without it nothing.
+     */
+    static String injectLuckPermsStyle(Player player, String loaded)
+            throws ReflectiveOperationException {
+        Field field =
+                Class.forName("org.bukkit.craftbukkit.entity.CraftHumanEntity")
+                        .getDeclaredField("perm");
+        field.setAccessible(true);
+        field.set(player, new LuckPermsLike(player, loaded != null));
+        return "injected";
+    }
+
+    private static final class LuckPermsLike extends PermissibleBase {
+
+        private final boolean granted;
+
+        LuckPermsLike(Player player, boolean granted) {
+            super(player);
+            this.granted = granted;
+        }
+
+        @Override
+        public boolean hasPermission(String name) {
+            return granted && name.equals("lp.fromdb");
+        }
+
+        @Override
+        public boolean isPermissionSet(String name) {
+            return granted && name.equals("lp.fromdb");
+        }
+
+        @Override
+        public java.util.Set<PermissionAttachmentInfo> getEffectivePermissions() {
+            return java.util.Set.of();
+        }
+    }
 }

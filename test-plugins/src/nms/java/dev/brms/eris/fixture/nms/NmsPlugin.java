@@ -2,10 +2,15 @@
 
 package dev.brms.eris.fixture.nms;
 
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerLoginEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -20,6 +25,11 @@ import org.bukkit.plugin.java.JavaPlugin;
  */
 public final class NmsPlugin extends JavaPlugin implements Listener {
 
+    // The LuckPerms flow (players named Lp*): data is loaded off the main thread at pre-login, the
+    // permissible is injected at login and must still be on the same Player object at join.
+    private final Map<UUID, String> loaded = new ConcurrentHashMap<>();
+    private final Map<UUID, Player> seenAtLogin = new ConcurrentHashMap<>();
+
     @Override
     public void onEnable() {
         getServer().getPluginManager().registerEvents(this, this);
@@ -27,14 +37,55 @@ public final class NmsPlugin extends JavaPlugin implements Listener {
     }
 
     @EventHandler
+    public void onPreLogin(AsyncPlayerPreLoginEvent event) {
+        if (event.getName().startsWith("Lp")) {
+            loaded.put(event.getUniqueId(), "data@" + Thread.currentThread().getName());
+        }
+    }
+
+    @EventHandler
+    public void onLogin(PlayerLoginEvent event) {
+        Player player = event.getPlayer();
+        if (!player.getName().startsWith("Lp")) {
+            return;
+        }
+        seenAtLogin.put(player.getUniqueId(), player);
+        String result;
+        try {
+            result = NmsProbe.injectLuckPermsStyle(player, loaded.get(player.getUniqueId()));
+        } catch (Throwable t) {
+            result = "error " + t.getClass().getSimpleName();
+        }
+        getServer()
+                .getConsoleSender()
+                .sendMessage(
+                        getName()
+                                + ": lp-login "
+                                + player.getName()
+                                + " data="
+                                + (loaded.get(player.getUniqueId()) != null)
+                                + " "
+                                + result);
+    }
+
+    @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
+        // Read before the probe below, which replaces the permissible once more.
+        String lp =
+                player.getName().startsWith("Lp")
+                        ? " lp-join same="
+                                + (seenAtLogin.get(player.getUniqueId()) == player)
+                                + " perm="
+                                + player.hasPermission("lp.fromdb")
+                        : "";
         String report;
         try {
             report = NmsProbe.report(player);
         } catch (Throwable t) {
             report = "error " + t.getClass().getName() + " | " + causes(t);
         }
+        report += lp;
         player.sendMessage("nms[" + getName() + "] " + report);
     }
 
