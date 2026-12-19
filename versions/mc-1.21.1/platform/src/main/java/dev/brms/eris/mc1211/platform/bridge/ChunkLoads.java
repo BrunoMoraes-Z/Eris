@@ -55,6 +55,14 @@ final class ChunkLoads {
     static final TicketType<ChunkPos> ASYNC_LOAD =
             TicketType.create("eris_async_load", Comparator.comparingLong(ChunkPos::toLong), 20);
 
+    /**
+     * Keeps the chunk while an asynchronous load runs. Vanilla's own {@code UNKNOWN} ticket lasts
+     * one tick, which is enough for the blocking server-thread load but not for a load that spans
+     * ticks: the holder would drop and the future fail as "unloaded". Removed when the load ends.
+     */
+    static final TicketType<ChunkPos> ASYNC_LOADING =
+            TicketType.create("eris_async_loading", Comparator.comparingLong(ChunkPos::toLong), 2400);
+
     private static final String FULL_STATUS =
             BuiltInRegistries.CHUNK_STATUS.getKey(ChunkStatus.FULL).toString();
 
@@ -156,6 +164,20 @@ final class ChunkLoads {
             int z,
             CompletableFuture<Optional<ChunkBridge>> result) {
         ServerChunkCache cache = level.getChunkSource();
+        ChunkPos pos = new ChunkPos(x, z);
+        cache.addRegionTicket(ASYNC_LOADING, pos, 0, pos);
+        result.whenComplete(
+                (done, failure) -> {
+                    // Removal is a server-thread operation; a stopped server has no tickets to keep.
+                    if (!server.isStopped()) {
+                        server.execute(
+                                () -> {
+                                    if (server.isSameThread()) {
+                                        cache.removeRegionTicket(ASYNC_LOADING, pos, 0, pos);
+                                    }
+                                });
+                    }
+                });
         // Off the server thread getChunkFuture queues the work and returns without blocking.
         Util.backgroundExecutor()
                 .execute(
@@ -191,8 +213,9 @@ final class ChunkLoads {
                 result.complete(Optional.empty());
                 return;
             }
-            LevelChunk chunk = level.getChunkSource().getChunkNow(x, z);
-            if (chunk == null) {
+            // The future's own value, not getChunkNow: the visible chunk map is only promoted at
+            // the next tick, so getChunkNow can still answer null for a chunk that just finished.
+            if (!(chunkResult.orElse(null) instanceof LevelChunk)) {
                 result.complete(Optional.empty());
                 return;
             }

@@ -126,7 +126,7 @@ final class ErisHooks implements PlayerHooks {
         if (!(event.getEntity() instanceof ServerPlayer player)) {
             return;
         }
-        bridge.worlds().refreshPlayers();
+        bridge.mcWorlds().refreshPlayers();
         if (!join.hasSubscribers()) {
             return;
         }
@@ -142,7 +142,7 @@ final class ErisHooks implements PlayerHooks {
                 quit.fire(new PlayerQuit(bridge.wrap(player)));
             }
         } finally {
-            bridge.worlds().refreshPlayers(player);
+            bridge.mcWorlds().refreshPlayers(player);
             bridge.forget(player);
         }
     }
@@ -166,7 +166,7 @@ final class ErisHooks implements PlayerHooks {
         if (!(event.getEntity() instanceof ServerPlayer player)) {
             return;
         }
-        bridge.worlds().refreshPlayers();
+        bridge.mcWorlds().refreshPlayers();
         if (!changedWorld.hasSubscribers()) {
             return;
         }
@@ -183,7 +183,7 @@ final class ErisHooks implements PlayerHooks {
         if (event.getEntity() instanceof ServerPlayer player) {
             // The game built a new ServerPlayer: point the wrapper at it.
             bridge.refreshPlayer(player);
-            bridge.worlds().refreshPlayers();
+            bridge.mcWorlds().refreshPlayers();
         }
     }
 

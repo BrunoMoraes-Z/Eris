@@ -160,7 +160,7 @@ public final class ErisGameBridge implements GameBridge {
 
     /** The loaded level of a dimension key. */
     Optional<ServerLevel> levelOf(String key) {
-        return worlds.find(key).map(world -> world.levelOrNull());
+        return worlds.find(key).map(McWorld::levelOrNull);
     }
 
     /** Server-thread lookup of an entity by UUID: the player list, the hinted world, then all. */
@@ -289,7 +289,7 @@ public final class ErisGameBridge implements GameBridge {
     }
 
     @Override
-    public McWorlds worlds() {
+    public WorldDirectory worlds() {
         return worlds;
     }
 

@@ -362,9 +362,11 @@ final class McWorld implements WorldBridge {
         if (current == null) {
             return false;
         }
-        if (server.isSameThread()) {
-            return current.getChunkSource().hasChunk(chunkX, chunkZ);
+        if (server.isSameThread() && current.getChunkSource().hasChunk(chunkX, chunkZ)) {
+            return true;
         }
+        // ChunkEvent.Load fires when the chunk reaches FULL, a moment before the game's visible
+        // chunk map reports it.
         return loadedChunks.contains(net.minecraft.world.level.ChunkPos.asLong(chunkX, chunkZ));
     }
 

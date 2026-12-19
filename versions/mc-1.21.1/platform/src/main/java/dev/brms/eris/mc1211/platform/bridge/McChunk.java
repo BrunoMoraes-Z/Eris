@@ -7,6 +7,8 @@ import dev.brms.eris.bridge.ChunkCoord;
 import dev.brms.eris.bridge.EntityBridge;
 import java.util.List;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 
 /** A view of a chunk by world and coordinates; it does not keep the chunk loaded. */
 final class McChunk implements ChunkBridge {
@@ -46,7 +48,15 @@ final class McChunk implements ChunkBridge {
     @Override
     public Object nativeHandle() {
         ServerLevel level = world.levelOrNull();
-        return level == null ? null : level.getChunkSource().getChunkNow(x, z);
+        if (level == null) {
+            return null;
+        }
+        LevelChunk chunk = level.getChunkSource().getChunkNow(x, z);
+        if (chunk == null && isLoaded()) {
+            // Reached FULL this tick; the visible map catches up at the next one.
+            chunk = level.getChunkSource().getChunk(x, z, ChunkStatus.FULL, false) instanceof LevelChunk c ? c : null;
+        }
+        return chunk;
     }
 
     @Override
