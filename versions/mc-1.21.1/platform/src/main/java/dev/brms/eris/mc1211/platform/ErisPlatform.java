@@ -3,6 +3,8 @@
 package dev.brms.eris.mc1211.platform;
 
 import dev.brms.eris.mc1211.platform.bridge.PermissionService;
+import dev.brms.eris.mc1211.platform.command.CommandNodes;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
@@ -28,11 +30,17 @@ public final class ErisPlatform {
     public ErisPlatform(IEventBus modBus) {
         modBus.addListener(this::onCommonSetup);
         NeoForge.EVENT_BUS.addListener(this::onRegisterCommands);
+        // LOWEST: after every mod registered its commands; converts nothing, only resyncs
+        // (A.8.7.4).
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, CommandNodes::onRegisterCommands);
+        NeoForge.EVENT_BUS.addListener(CommandNodes::onServerStarted);
         // The permission service first: the plugin bridge shares it.
         NeoForge.EVENT_BUS.addListener(PermissionService::onAboutToStart);
         NeoForge.EVENT_BUS.addListener(PermissionService::onStopped);
         NeoForge.EVENT_BUS.addListener(PluginService::onAboutToStart);
         NeoForge.EVENT_BUS.addListener(PluginService::onStopping);
+        // LOWEST: after every other listener of the stop (worlds are saved and closed by then).
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, PluginService::onStopped);
     }
 
     private void onCommonSetup(FMLCommonSetupEvent event) {

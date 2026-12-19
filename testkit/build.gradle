@@ -24,6 +24,7 @@ configurations {
 // plugins/. The location comes from the producing task, so no path is hard-coded.
 evaluationDependsOn(':test-plugins')
 def helloFixtureJar = project(':test-plugins').tasks.named('helloJar').flatMap { it.archiveFile }
+def lingeringFixtureJar = project(':test-plugins').tasks.named('lingeringJar').flatMap { it.archiveFile }
 
 def distributionJar = project(':distribution').tasks.named('jar').flatMap { it.archiveFile }
 def workRoot = rootProject.layout.projectDirectory.dir('local/systemtest')
@@ -39,7 +40,8 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         classpath = sourceSets.systemTest.runtimeClasspath
         dependsOn ':distribution:jar'
         systemProperty 'eris.test.jar', distributionJar.get().asFile.absolutePath
-        dependsOn ':test-plugins:helloJar'
+        dependsOn ':test-plugins:helloJar', ':test-plugins:lingeringJar'
+        systemProperty 'eris.test.fixture.lingering', lingeringFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.hello', helloFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.work', workRoot.asFile.absolutePath
         systemProperty 'eris.test.reports', reportsDir.get().asFile.absolutePath

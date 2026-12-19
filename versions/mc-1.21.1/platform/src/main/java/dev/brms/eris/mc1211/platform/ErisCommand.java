@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.context.CommandContext;
+import dev.brms.eris.mc1211.platform.command.CommandNodes;
 import dev.brms.eris.plugin.LoadedPlugin;
 import java.util.List;
 import net.minecraft.commands.CommandSourceStack;
@@ -55,12 +56,19 @@ final class ErisCommand {
         return plugins.size();
     }
 
+    private static String commandNodes(net.minecraft.server.MinecraftServer server) {
+        var census = CommandNodes.census(server, false);
+        return census == null ? "stock dispatcher" : CommandNodes.describe(census);
+    }
+
     private static int status(CommandContext<CommandSourceStack> context) {
         String text =
                 "Eris platform | plugins active: "
                         + PlatformHooks.pluginsActive()
                         + " | "
-                        + MixinAudit.describe();
+                        + MixinAudit.describe()
+                        + " | command nodes: "
+                        + commandNodes(context.getSource().getServer());
         context.getSource().sendSuccess(() -> Component.literal(text), false);
         return 1;
     }

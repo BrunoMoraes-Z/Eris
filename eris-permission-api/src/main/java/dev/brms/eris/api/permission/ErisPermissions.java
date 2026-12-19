@@ -7,6 +7,9 @@ import dev.brms.eris.bridge.Subscription;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
 /**
  * Entry point for a mod that manages permissions (ADR-014, Amendment A.1.2). A mod registers a
@@ -29,6 +32,7 @@ public final class ErisPermissions {
 
     private final Object lock = new Object();
     private volatile List<PermissionProvider> providers = List.of();
+    private final List<Consumer<UUID>> invalidationListeners = new CopyOnWriteArrayList<>();
 
     private ErisPermissions() {}
 
@@ -64,12 +68,30 @@ public final class ErisPermissions {
     }
 
     /**
-     * Tells Eris that the answers for {@code subject} changed. Eris keeps no answer cache today
-     * (every question reaches the provider), so this is currently a no-op kept so that mods can
-     * call it unconditionally if a cache is introduced later.
+     * Tells Eris that the answers for {@code subject} changed (a rank or group change, for
+     * example). Eris keeps no answer cache, so nothing is invalidated; what it does is resend the
+     * command tree to that player when they are online, so the client's command suggestions follow
+     * the new answers. Call it on any thread, as often as needed: requests are coalesced per tick.
      */
     public void invalidate(java.util.UUID subject) {
         Objects.requireNonNull(subject, "subject");
+        for (Consumer<UUID> listener : invalidationListeners) {
+            try {
+                listener.accept(subject);
+            } catch (RuntimeException e) {
+                // A broken listener of the platform must not break the mod that changed a rank.
+            }
+        }
+    }
+
+    /**
+     * Registers a listener that is told about every {@link #invalidate} call. Meant for the Eris
+     * platform, not for mods. The subscription removes the listener.
+     */
+    public Subscription addInvalidationListener(Consumer<UUID> listener) {
+        Objects.requireNonNull(listener, "listener");
+        invalidationListeners.add(listener);
+        return () -> invalidationListeners.remove(listener);
     }
 
     /**

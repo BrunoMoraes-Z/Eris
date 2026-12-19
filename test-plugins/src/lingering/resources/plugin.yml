@@ -1,0 +1,5 @@
+name: Lingering
+version: 1.0.0
+main: dev.brms.eris.fixture.lingering.LingeringPlugin
+api-version: '1.21'
+description: Eris fixture that leaves a non-daemon thread behind, like a metrics timer.

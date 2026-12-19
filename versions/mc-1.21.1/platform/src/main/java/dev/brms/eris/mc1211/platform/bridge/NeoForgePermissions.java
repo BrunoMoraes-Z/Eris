@@ -8,6 +8,7 @@ import dev.brms.eris.bridge.PermissionNodeSpec;
 import dev.brms.eris.bridge.PermissionProvider;
 import dev.brms.eris.bridge.ProviderKind;
 import dev.brms.eris.bridge.Tri;
+import dev.brms.eris.mc1211.platform.command.ErisRootNode;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -97,6 +98,7 @@ final class NeoForgePermissions {
                     addPluginNode(event, existing, spec);
                 }
             }
+            addCommandNodes(event, existing);
         } catch (Exception | LinkageError t) {
             // Never break the initialisation of PermissionAPI for every other mod.
             logger.log(System.Logger.Level.ERROR, "Eris could not register plugin permissions", t);
@@ -124,6 +126,53 @@ final class NeoForgePermissions {
                     new PermissionNodeSpec(
                             name, description, PermissionDefault.FALSE, ProviderKind.MOD));
         }
+    }
+
+    /** The permission node of a command that no handler decided: nobody is granted by default. */
+    private static final net.neoforged.neoforge.server.permission.nodes.PermissionNode
+                            .PermissionResolver<
+                    Boolean>
+            NO_DEFAULT = (player, uuid, context) -> false;
+
+    /**
+     * Mirrors the {@code command.<path>} nodes of the dispatcher (ADR-014, Amendment A.3) into the
+     * bridge registry (MOD-owned, so mod providers are asked first) and into {@code PermissionAPI}
+     * as boolean nodes, so a permission handler mod can manage them. The value a handler returns
+     * equal to {@link #NO_DEFAULT} counts as "no opinion" (see {@link #modAnswer}), so a handler
+     * can grant a command but its default {@code false} never denies one; a denial comes from the
+     * public provider API. The substituted dispatcher is required; with the kill switch off there
+     * is nothing to mirror.
+     */
+    private void addCommandNodes(PermissionGatherEvent.Nodes event, Set<String> existing) {
+        if (!(permissions.server().getCommands().getDispatcher().getRoot()
+                instanceof ErisRootNode root)) {
+            return;
+        }
+        java.util.List<PermissionNodeSpec> specs = new java.util.ArrayList<>();
+        for (String name : root.origins().permissionNodes()) {
+            PermissionNames.Split split = PermissionNames.toNeoForge(name).orElse(null);
+            if (split == null || !split.joined().equals(name) || !existing.add(name)) {
+                continue; // not representable, or a mod already owns a node with this name
+            }
+            try {
+                PermissionNode<Boolean> node =
+                        new PermissionNode<>(
+                                split.modId(),
+                                split.nodeName(),
+                                PermissionTypes.BOOLEAN,
+                                NO_DEFAULT);
+                event.addNodes(node);
+            } catch (IllegalArgumentException e) {
+                logger.log(System.Logger.Level.DEBUG, "Command node {0} cannot be mirrored", name);
+                continue;
+            }
+            neoToPlugin.put(name, name);
+            pluginToNeo.put(name, name);
+            specs.add(
+                    new PermissionNodeSpec(
+                            name, "Use of a command", PermissionDefault.OP, ProviderKind.MOD));
+        }
+        permissions.registerNodes(specs);
     }
 
     private void addPluginNode(
@@ -248,6 +297,23 @@ final class NeoForgePermissions {
         return current.byName().get(pluginToNeo.getOrDefault(key, key));
     }
 
+    // 0 = not known yet, 1 = the default handler, 2 = another handler. The active handler is chosen
+    // once when PermissionAPI initialises, so the answer is cached after the first success.
+    private volatile int handlerKind;
+
+    /** Whether a handler other than the default one is active (a mod manages permissions). */
+    boolean customHandler() {
+        int kind = handlerKind;
+        if (kind == 0) {
+            if (PermissionAPI.getActivePermissionHandler() == null) {
+                return false; // PermissionAPI is not initialised yet (it is at ServerStarting)
+            }
+            kind = defaultHandler() ? 1 : 2;
+            handlerKind = kind;
+        }
+        return kind == 2;
+    }
+
     private boolean defaultHandler() {
         ErisBridgeHandler active = activeWrapper();
         if (active != null) {
@@ -258,8 +324,11 @@ final class NeoForgePermissions {
     }
 
     private Tri modAnswer(UUID subject, String node) {
+        if (!customHandler()) {
+            return Tri.UNDEFINED; // the default handler only knows resolver defaults
+        }
         PermissionNode<Boolean> permissionNode = lookup(node);
-        if (permissionNode == null || defaultHandler()) {
+        if (permissionNode == null) {
             return Tri.UNDEFINED;
         }
         ServerPlayer player = permissions.onlinePlayer(subject);

@@ -15,7 +15,9 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.ServiceLoader;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.dedicated.DedicatedServer;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,6 +39,9 @@ public final class PluginService {
     private static final String LAYER_INDEX = "layer.sha256";
 
     private static volatile PluginService running;
+    // Set once plugins were started on this JVM; unlike `running` it survives ServerStopping.
+    private static volatile boolean ran;
+    private static final long LINGER_GRACE_MILLIS = 3000;
 
     private final PluginLayerLoader layer;
     private final PluginBinding binding;
@@ -80,6 +85,7 @@ public final class PluginService {
         }
         try {
             running = start(server, root, plugins);
+            ran = true;
         } catch (Throwable t) {
             LOGGER.error(
                     "Eris could not start the plugin layer; the server runs without plugins", t);
@@ -92,6 +98,69 @@ public final class PluginService {
             running = null;
             service.stop();
         }
+    }
+
+    /**
+     * After the server stopped, plugins can leave a live non-daemon thread behind (a metrics timer
+     * is the usual one), which keeps the JVM running after {@code /stop}. Paper ends the JVM with
+     * {@code System.exit} at the end of {@code DedicatedServer.onServerExit} (verified in Paper's
+     * {@code DedicatedServer} patch); Eris does the same, but only when plugins ran and only when
+     * such a thread really remains, so a server without plugins is untouched.
+     *
+     * <p>{@code System.exit} must not be called from the server thread: {@code net.minecraft.server
+     * .Main} registers a "Server Shutdown Thread" hook that calls {@code halt(true)}, which joins
+     * the server thread, so exiting from that thread would deadlock against its own hook (Paper
+     * guards the same case with {@code hasFullyShutdown}). A daemon thread waits for the server
+     * thread to end, gives the JVM a grace period to exit by itself and then exits. Only the
+     * dedicated server: tests and integrated servers own their exit code.
+     */
+    static void onStopped(ServerStoppedEvent event) {
+        if (!ran || !(event.getServer() instanceof DedicatedServer)) {
+            return;
+        }
+        ran = false;
+        Thread serverThread = Thread.currentThread();
+        Thread watchdog = new Thread(() -> exitIfPluginThreadsLinger(serverThread), "Eris exit");
+        watchdog.setDaemon(true);
+        watchdog.start();
+    }
+
+    private static void exitIfPluginThreadsLinger(Thread serverThread) {
+        try {
+            serverThread.join();
+            long deadline = System.nanoTime() + LINGER_GRACE_MILLIS * 1_000_000L;
+            List<String> lingering = lingeringThreads();
+            while (!lingering.isEmpty() && System.nanoTime() < deadline) {
+                Thread.sleep(100);
+                lingering = lingeringThreads();
+            }
+            if (!lingering.isEmpty()) {
+                LOGGER.info(
+                        "Eris is ending the JVM: non-daemon threads {} are still running after"
+                                + " shutdown (Paper does the same)",
+                        lingering);
+                System.exit(0);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Live non-daemon threads that are not part of the JVM exit itself. */
+    private static List<String> lingeringThreads() {
+        List<String> names = new java.util.ArrayList<>();
+        for (Thread thread : Thread.getAllStackTraces().keySet()) {
+            String name = thread.getName();
+            if (thread.isAlive()
+                    && !thread.isDaemon()
+                    && thread != Thread.currentThread()
+                    && !name.equals("DestroyJavaVM")
+                    && !name.equals("Server Shutdown Thread")) {
+                names.add(name);
+            }
+        }
+        java.util.Collections.sort(names);
+        return names;
     }
 
     private static boolean hasJars(Path plugins) {
