@@ -180,14 +180,16 @@ public final class PaperBinding implements AutoCloseable {
             login.message(GsonComponentSerializer.gson().serialize(event.kickMessage()));
             return;
         }
-        ProfileData changed = profileData(profile, login.profile());
+        // Read back from the event: a plugin may replace the profile as well as change this one.
+        ProfileData changed = profileData(event.getPlayerProfile(), login.profile());
         if (!changed.equals(login.profile())) {
             login.profile(changed);
         }
     }
 
     /** The profile as data; the id and the name stay the game's (a login cannot rename). */
-    private static ProfileData profileData(ErisPlayerProfile profile, ProfileData original) {
+    private static ProfileData profileData(
+            com.destroystokyo.paper.profile.PlayerProfile profile, ProfileData original) {
         List<ProfileProperty> properties = new ArrayList<>();
         for (com.destroystokyo.paper.profile.ProfileProperty property : profile.getProperties()) {
             properties.add(

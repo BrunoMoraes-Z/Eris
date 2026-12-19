@@ -95,7 +95,7 @@ Original text of the blocker, kept for the record: the read path for "does this 
 5. Mods that replace the chunk system: not tested.
 
 
-## Amendment A: the pre-login hook is the one hook that does not fire on the server thread (2026-12-19)
+## Amendment A: the pre-login hook is the one hook that does not fire on the server thread (2026-12-19, proposed, pending `eris-architect`)
 
 Decision 7 says every hook fires on the server thread. `PlayerHooks#preLogin()` is the single exception, on purpose: Paper's `AsyncPlayerPreLoginEvent` runs off the server thread so that plugins (LuckPerms reads its database there) may block, and observed behaviour on Paper build 133 is that it runs on the game's `User Authenticator` thread while `PlayerLoginEvent` runs on the server thread (`LoginDifferentialTest`, 0 differences).
 

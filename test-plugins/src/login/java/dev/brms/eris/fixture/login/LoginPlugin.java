@@ -26,6 +26,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * <ul>
  *   <li>{@code Deny*}: refused at pre-login (KICK_OTHER);
  *   <li>{@code Slow*}: pre-login sleeps 300 ms first (the login must not block the server);
+ *   <li>{@code Skin*}: pre-login replaces the profile with one that carries a textures property;
  *   <li>{@code Late*}: refused at login;
  *   <li>{@code Vip*}: login is allowed even when the game would refuse it;
  *   <li>{@code Stay*}: a kick is cancelled;
@@ -56,6 +57,12 @@ public final class LoginPlugin extends JavaPlugin implements Listener {
                         + (event.getUniqueId() != null));
         if (name.startsWith("Slow")) {
             Thread.sleep(300);
+        }
+        if (name.startsWith("Skin")) {
+            var profile = Bukkit.createProfile(event.getUniqueId(), name);
+            profile.setProperty(
+                    new com.destroystokyo.paper.profile.ProfileProperty("textures", "skin-value"));
+            event.setPlayerProfile(profile);
         }
         if (name.startsWith("Deny")) {
             event.disallow(

@@ -131,6 +131,9 @@ Where they fire (NeoForge has no event for any of them, so each is a MixinExtras
 
 Known differences and open items:
 - A refused login is refused in the configuration phase (after the mod handshake) when plugins run, instead of in the login phase; the client sees the same message. With any plugin loaded, a refused player now also gets a `ServerPlayer` constructed (mods see its construction events) so that `PlayerLoginEvent` has a player.
+- With plugins running, the game's login-phase check is skipped but its `disconnectAllPlayersWithProfile` still runs right after: a connection that vanilla would refuse there (banned IP, server full, whitelist) first disconnects an online session of the same UUID and is refused only when the configuration phase ends.
+- Not verified on the full ATM10 pack (the four new Mixins need an `Atm10Test` run with the 1 GB heap lifted). Static scan of the 468 jars: no mod's Mixin targets `startClientVerification`, `verifyLoginAndFinishConnectionSetup`, `handleConfigurationFinished` or `removePlayerFromWorld`, none uses `@Overwrite` on these classes, and the one overlap is Connectivity's `@Inject` into `ServerCommonPacketListenerImpl#disconnect`, which `LoginPackConflictTest` runs next to the kick wrap (opt-in, `-Deris.test.atm10`).
+- The online-mode authenticator-thread path is covered by the same funnel but untested: every test server runs offline.
 - The handshake host name is not captured: `getHostname()` returns an empty string.
 - `PlayerQuitEvent#quitMessage` is not applied to the broadcast and does not default to the kick's leave message (only the kick path edits the broadcast).
 - Eris's `PlainTextComponentSerializer` prints translation keys where Paper prints English (Paper ships its own serializer provider); the differential fixture flattens components itself.

@@ -85,6 +85,16 @@ class LoginEventsTest {
     }
 
     @Test
+    void aPluginThatReplacesTheProfileChangesTheLoginProfile() throws Exception {
+        PlayerPreLogin event = preLoginOffThread("SkinSue");
+        assertThat(event.result()).isEqualTo(LoginResult.ALLOWED);
+        assertThat(event.profile().name()).isEqualTo("SkinSue");
+        assertThat(event.profile().properties())
+                .extracting(p -> p.name() + "=" + p.value())
+                .containsExactly("textures=skin-value");
+    }
+
+    @Test
     void loginFiresOnTheMainThreadWithTheGameVerdictAndAPluginCanOverrideIt() {
         FakeBridge.FakePlayer vip = new FakeBridge.FakePlayer("VipCarol");
         String full = "{\"translate\":\"multiplayer.disconnect.server_full\"}";
