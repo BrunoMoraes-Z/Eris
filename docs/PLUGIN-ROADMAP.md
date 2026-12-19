@@ -94,6 +94,7 @@ Paper side done and verified against the pinned reference: Vault 1.7.3 and Place
 - `BanList`, ban, pardon, `setWhitelist`, `reloadWhitelist` and `Server#setMaxPlayers`: need mutating bridge methods.
 - `Server#getOnlineMode`, `isWhitelistEnforced` (`enforce-whitelist`, not `white-list`) and `getTickTimes`: not in `ServerInfoBridge`.
 - Runtime plugin loading (`loadPlugin`, `loadPlugins`), `registerInterface`, `overridePermissionManager`: not supported (no hot loading in `PluginRuntime`).
+- Closed since the first M1 report: `isPermissionSet` and `hasPermission(Permission)` for unregistered objects consult mod and plugin providers through `PermissionsBridge.checkExplicit`. Still open: `getEffectivePermissions` shows only Bukkit's own tracking, and children of a default-granted parent are not expanded for operators.
 - Shutdown: a plugin that leaves a non-daemon thread alive (Vault's bStats timer) keeps Eris's JVM running after the server stopped, while Paper ends the JVM itself; the platform should halt the JVM after `ServerStoppedEvent` when plugins ran. The differential run switches bStats off until then.
 ### 3.1 Parallel NMS/CraftBukkit tracks (user decision 6, ADR-012/013)
 

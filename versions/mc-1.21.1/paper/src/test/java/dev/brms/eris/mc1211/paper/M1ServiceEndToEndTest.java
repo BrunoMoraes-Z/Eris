@@ -628,6 +628,11 @@ class M1ServiceEndToEndTest {
     @Test
     @Order(62)
     void disablingAPluginReleasesServicesChannelsAndMetadata() {
+        PermissionProvider grant =
+                (subject, node) -> node.equals("gone.node") ? Tri.TRUE : Tri.UNDEFINED;
+        Bukkit.getServicesManager()
+                .register(PermissionProvider.class, grant, hello, ServicePriority.Normal);
+        assertThat(Bukkit.getPlayer("Pat").hasPermission("gone.node")).isTrue();
         Bukkit.getServicesManager().register(String.class, "svc", hello, ServicePriority.Normal);
         assertThat(Bukkit.getServicesManager().load(String.class)).isEqualTo("svc");
 
@@ -635,6 +640,8 @@ class M1ServiceEndToEndTest {
 
         assertThat(bridge.console.messages).contains("perms: PluginDisableEvent Hello");
         assertThat(Bukkit.getServicesManager().load(String.class)).isNull();
+        // A disabled plugin's permission provider stops answering.
+        assertThat(Bukkit.getPlayer("Pat").hasPermission("gone.node")).isFalse();
         assertThat(Bukkit.getMessenger().isOutgoingChannelRegistered(hello, "BungeeCord"))
                 .isFalse();
         assertThat(Bukkit.getPlayer("Pat").hasMetadata("kept")).isFalse();
