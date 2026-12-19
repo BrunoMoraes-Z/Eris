@@ -19,7 +19,9 @@ public interface PluginClassTransformer {
     /**
      * @param className binary name of the class being defined
      * @param classBytes the class file as read from the plugin jar; must not be modified in place
-     * @return the class file to define; the same array when nothing changes
+     * @return the class file to define; the same array when nothing changes. Never null: a null
+     *     result, or a {@link RuntimeException}, makes the loader throw a {@link ClassFormatError}
+     *     that names the plugin and the class, so only the plugin that needs the class fails
      */
     byte[] transform(String className, byte[] classBytes);
 }
