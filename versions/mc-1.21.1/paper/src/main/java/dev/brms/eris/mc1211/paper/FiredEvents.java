@@ -4,17 +4,27 @@ package dev.brms.eris.mc1211.paper;
 
 import java.util.List;
 import org.bukkit.event.Event;
+import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntitySpawnEvent;
+import org.bukkit.event.entity.EntityTeleportEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerKickEvent;
 import org.bukkit.event.player.PlayerLoginEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.event.server.PluginEnableEvent;
 import org.bukkit.event.server.ServerLoadEvent;
 import org.bukkit.event.server.ServiceRegisterEvent;
 import org.bukkit.event.server.ServiceUnregisterEvent;
+import org.bukkit.event.world.WorldLoadEvent;
+import org.bukkit.event.world.WorldUnloadEvent;
 
 /**
  * The one authoritative list of Bukkit events Eris dispatches. the hooks of {@code PaperBinding}
@@ -38,7 +48,18 @@ public final class FiredEvents {
                     ServerLoadEvent.class,
                     // Fired by the API's own services manager, which Eris uses unchanged.
                     ServiceRegisterEvent.class,
-                    ServiceUnregisterEvent.class);
+                    ServiceUnregisterEvent.class,
+                    // M2: worlds, entities, teleports
+                    WorldLoadEvent.class,
+                    WorldUnloadEvent.class,
+                    EntitySpawnEvent.class,
+                    CreatureSpawnEvent.class,
+                    EntityDeathEvent.class,
+                    PlayerDeathEvent.class,
+                    EntityTeleportEvent.class,
+                    PlayerTeleportEvent.class,
+                    PlayerChangedWorldEvent.class,
+                    PlayerRespawnEvent.class);
 
     private FiredEvents() {}
 

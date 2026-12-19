@@ -2,21 +2,34 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import dev.brms.eris.bridge.ChunkBridge;
 import dev.brms.eris.bridge.CommandSenderBridge;
+import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.GameBridge;
+import dev.brms.eris.bridge.LivingEntityBridge;
+import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.ProfileData;
+import dev.brms.eris.bridge.WorldBridge;
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Player;
 
 /**
  * The only place that creates Bukkit objects (roadmap guard-rail G2). Every other class asks here,
- * so there is exactly one wrapper per live player (identity and {@code ==} comparisons in plugins
- * hold) and the CraftBukkit facade (ADR-012, option B) can later swap the concrete classes created
- * here without touching a call site.
+ * so there is exactly one wrapper per live player, world and entity (identity and {@code ==}
+ * comparisons in plugins hold) and the CraftBukkit facade (ADR-012, option B) swaps the concrete
+ * classes created here without touching a call site. Players are held strongly until they quit;
+ * worlds for the life of the server (a few); other entities weakly, so an entity the game dropped
+ * and no plugin references is collected, and while a plugin holds one {@code ==} still holds.
  */
 final class ErisObjects {
 
@@ -24,7 +37,19 @@ final class ErisObjects {
     private final GameBridge bridge;
     private final ErisConsoleSender console;
     private final CraftFacade facade;
-    private final ConcurrentHashMap<UUID, ErisPlayer> players = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, Player> players = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, ErisWorld> worlds = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, EntityRef> entities = new ConcurrentHashMap<>();
+    private final ReferenceQueue<Entity> collected = new ReferenceQueue<>();
+
+    private static final class EntityRef extends WeakReference<Entity> {
+        final UUID uuid;
+
+        EntityRef(UUID uuid, Entity entity, ReferenceQueue<Entity> queue) {
+            super(entity, queue);
+            this.uuid = uuid;
+        }
+    }
 
     ErisObjects(ErisServer server, GameBridge bridge, CraftFacade facade) {
         this.server = server;
@@ -34,7 +59,7 @@ final class ErisObjects {
     }
 
     /** The Bukkit wrapper of a bridge player, created on first use and unique per player. */
-    ErisPlayer player(PlayerBridge player) {
+    Player player(PlayerBridge player) {
         return players.computeIfAbsent(
                 player.uuid(),
                 id -> {
@@ -45,13 +70,118 @@ final class ErisObjects {
                 });
     }
 
+    /** The wrapper of a world, created on first use and unique per dimension key. */
+    ErisWorld world(WorldBridge world) {
+        ErisWorld cached = worlds.get(world.key());
+        if (cached != null && cached.bridge() == world) {
+            return cached;
+        }
+        // A world unloaded and created again under the same key has a new bridge object: the old
+        // wrapper must not be handed out for it.
+        return worlds.compute(
+                world.key(),
+                (key, old) ->
+                        old != null && old.bridge() == world
+                                ? old
+                                : facade == null
+                                        ? new ErisWorld(server, world)
+                                        : facade.newWorld(server, world));
+    }
+
+    /** Drops the wrapper of an unloaded world; a later load creates a fresh one. */
+    void forgetWorld(String key) {
+        worlds.remove(key);
+    }
+
+    /** The wrapper of the loaded world with this dimension key, or null when it is not loaded. */
+    ErisWorld worldByKey(String key) {
+        return bridge.worlds().byKey(key).map(this::world).orElse(null);
+    }
+
+    /** The bridge world with this key while it is loaded. */
+    Optional<WorldBridge> worldBridge(String key) {
+        return bridge.worlds().byKey(key);
+    }
+
+    /** A chunk view; chunk wrappers are cheap and compare by world and coordinates. */
+    ErisChunk chunk(ChunkBridge chunk) {
+        return facade == null ? new ErisChunk(server, chunk) : facade.newChunk(server, chunk);
+    }
+
+    /**
+     * The wrapper of any entity: the player wrapper for a player, otherwise one per entity UUID,
+     * held weakly.
+     */
+    Entity entity(EntityBridge entity) {
+        if (entity instanceof PlayerBridge player) {
+            return player(player);
+        }
+        for (EntityRef ref = (EntityRef) collected.poll();
+                ref != null;
+                ref = (EntityRef) collected.poll()) {
+            entities.remove(ref.uuid, ref);
+        }
+        EntityRef known = entities.get(entity.uuid());
+        Entity existing = known == null ? null : known.get();
+        if (existing != null) {
+            return existing;
+        }
+        Entity[] result = new Entity[1];
+        entities.compute(
+                entity.uuid(),
+                (id, old) -> {
+                    Entity current = old == null ? null : old.get();
+                    if (current == null) {
+                        current = create(entity);
+                        old = new EntityRef(id, current, collected);
+                    }
+                    result[0] = current;
+                    return old;
+                });
+        return result[0];
+    }
+
+    private Entity create(EntityBridge entity) {
+        if (entity instanceof LivingEntityBridge living) {
+            return facade == null
+                    ? new ErisLivingEntity(server, living)
+                    : facade.newLivingEntity(server, living);
+        }
+        return facade == null ? new ErisEntity(server, entity) : facade.newEntity(server, entity);
+    }
+
+    /** A Bukkit location for a bridge location; the world is null while it is not loaded. */
+    Location location(LocationRecord at) {
+        return new Location(
+                worldByKey(at.worldKey()), at.x(), at.y(), at.z(), at.yaw(), at.pitch());
+    }
+
+    /**
+     * The bridge location of a Bukkit location.
+     *
+     * @throws IllegalArgumentException when the location has no Eris world
+     */
+    LocationRecord record(Location location) {
+        location.checkFinite();
+        if (!(location.getWorld() instanceof ErisWorld world)) {
+            throw new IllegalArgumentException("location.world cannot be null");
+        }
+        return new LocationRecord(
+                world.bridge().key(),
+                location.getX(),
+                location.getY(),
+                location.getZ(),
+                location.getYaw(),
+                location.getPitch());
+    }
+
     /** The wrapped online players; safe on any thread (joins wrap, quits forget). */
-    java.util.Collection<ErisPlayer> onlinePlayers() {
-        return java.util.List.copyOf(players.values());
+    java.util.Collection<Player> onlinePlayers() {
+        return java.util.Collections.unmodifiableCollection(players.values());
     }
 
     /** The wrapper of a player who is online and was already wrapped; safe on any thread. */
-    ErisPlayer onlinePlayer(UUID uuid) {
+    Player onlinePlayer(UUID uuid) {
         return players.get(uuid);
     }
 
@@ -60,7 +190,7 @@ final class ErisObjects {
      * object, so identity comparisons hold), otherwise a new view over the UUID.
      */
     OfflinePlayer offlinePlayer(UUID uuid, String nameHint) {
-        ErisPlayer online = players.get(uuid);
+        Player online = players.get(uuid);
         if (online != null) {
             return online;
         }

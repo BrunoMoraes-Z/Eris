@@ -78,6 +78,13 @@ public final class NmsGameTests {
                     "field: " + granted);
             require(helper, granted.contains("guava=size0"), "guava: " + granted);
             require(helper, granted.contains("brigadier=ok"), "brigadier: " + granted);
+            // M2: CraftWorld#getHandle is the player's level, the chain reaches CraftEntity.
+            require(
+                    helper,
+                    granted.contains("world=minecraft:overworld/true/true")
+                            || granted.contains("world=minecraft:overworld/true/false"),
+                    "world: " + granted);
+            require(helper, granted.contains("entity=true/true/20.0/true"), "entity: " + granted);
             // The test server is not a dedicated server: getServer() is a ClassCastException, as
             // casting a non-dedicated server must be. The dedicated case is a system test.
             require(
@@ -107,6 +114,101 @@ public final class NmsGameTests {
             helper.getLevel().getServer().getPlayerList().remove(player);
         }
         helper.succeed();
+    }
+
+    /**
+     * M2: a mob has a {@code CraftLivingEntity} whose {@code getHandle()} is the live Minecraft
+     * entity, a non-living entity a {@code CraftEntity}, and the world a {@code CraftWorld} whose
+     * handle is the level; the same wrapper comes back for the same entity.
+     */
+    @GameTest(template = "empty")
+    public static void craftEntitiesOfMobsAndWorlds(GameTestHelper helper)
+            throws ReflectiveOperationException {
+        ClassLoader layer = PluginService.layerLoader();
+        Class<?> bukkit = Class.forName("org.bukkit.Bukkit", true, layer);
+        net.minecraft.world.entity.animal.Pig pig =
+                helper.spawn(
+                        net.minecraft.world.entity.EntityType.PIG,
+                        new net.minecraft.core.BlockPos(1, 2, 1));
+        net.minecraft.world.entity.item.ItemEntity item =
+                new net.minecraft.world.entity.item.ItemEntity(
+                        helper.getLevel(),
+                        pig.getX(),
+                        pig.getY(),
+                        pig.getZ(),
+                        new net.minecraft.world.item.ItemStack(
+                                net.minecraft.world.item.Items.STONE));
+        helper.getLevel().addFreshEntity(item);
+        try {
+            Object world =
+                    bukkit.getMethod("getWorld", java.util.UUID.class)
+                            .invoke(null, pigWorldUuid(helper, layer));
+            require(helper, world != null, "world by uuid");
+            require(
+                    helper,
+                    world.getClass().getName().equals("org.bukkit.craftbukkit.CraftWorld"),
+                    "world class " + world.getClass().getName());
+            require(
+                    helper,
+                    world.getClass().getMethod("getHandle").invoke(world) == helper.getLevel(),
+                    "CraftWorld#getHandle is the level");
+            Object wrapper =
+                    world.getClass()
+                            .getMethod("getEntity", java.util.UUID.class)
+                            .invoke(world, pig.getUUID());
+            require(helper, wrapper != null, "pig wrapper");
+            require(
+                    helper,
+                    wrapper.getClass()
+                            .getName()
+                            .equals("org.bukkit.craftbukkit.entity.CraftLivingEntity"),
+                    "pig class " + wrapper.getClass().getName());
+            require(
+                    helper,
+                    wrapper.getClass().getMethod("getHandle").invoke(wrapper) == pig,
+                    "CraftLivingEntity#getHandle is the pig");
+            require(
+                    helper,
+                    wrapper
+                            == world.getClass()
+                                    .getMethod("getEntity", java.util.UUID.class)
+                                    .invoke(world, pig.getUUID()),
+                    "one wrapper per entity");
+            Object health = wrapper.getClass().getMethod("getHealth").invoke(wrapper);
+            require(helper, ((Double) health) == pig.getHealth(), "health forwarded: " + health);
+            Object plain =
+                    world.getClass()
+                            .getMethod("getEntity", java.util.UUID.class)
+                            .invoke(world, item.getUUID());
+            require(
+                    helper,
+                    plain != null
+                            && plain.getClass()
+                                    .getName()
+                                    .equals("org.bukkit.craftbukkit.entity.CraftEntity"),
+                    "item class " + (plain == null ? null : plain.getClass().getName()));
+            require(
+                    helper,
+                    plain.getClass().getMethod("getHandle").invoke(plain) == item,
+                    "CraftEntity#getHandle is the item");
+        } finally {
+            pig.discard();
+            item.discard();
+        }
+        helper.succeed();
+    }
+
+    private static java.util.UUID pigWorldUuid(GameTestHelper helper, ClassLoader layer)
+            throws ReflectiveOperationException {
+        // The game test level is the overworld: the Bukkit world with this dimension key.
+        Class<?> bukkit = Class.forName("org.bukkit.Bukkit", true, layer);
+        for (Object world : (List<?>) bukkit.getMethod("getWorlds").invoke(null)) {
+            Object key = world.getClass().getMethod("getKey").invoke(world);
+            if (key.toString().equals(helper.getLevel().dimension().location().toString())) {
+                return (java.util.UUID) world.getClass().getMethod("getUID").invoke(world);
+            }
+        }
+        throw new IllegalStateException("no Bukkit world for " + helper.getLevel().dimension());
     }
 
     /**

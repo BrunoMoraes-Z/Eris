@@ -63,6 +63,7 @@ final class ErisPluginManager extends UnsupportedPluginManager {
                 }
             };
     private volatile PluginRuntime runtime;
+    private volatile java.util.function.Consumer<Class<?>> registrationListener = type -> {};
 
     ErisPluginManager(ErisServer server, EventBus bus) {
         this.server = server;
@@ -120,7 +121,7 @@ final class ErisPluginManager extends UnsupportedPluginManager {
     @Override
     public void disablePlugin(Plugin plugin) {
         runtime.plugin(plugin.getName()).ifPresent(p -> runtime.disable(p, "disablePlugin"));
-        registrationListener.run();
+        disableListener.run();
     }
 
     @Override
@@ -154,20 +155,8 @@ final class ErisPluginManager extends UnsupportedPluginManager {
         return bus.hasListeners(registrationClasses.get(type));
     }
 
-    private volatile Runnable registrationListener = () -> {};
-
-    /** Called after every listener registration and plugin disable (lazy hook subscription). */
-    void onRegistration(Runnable listener) {
-        this.registrationListener = listener;
-    }
-
     @Override
     public void registerEvents(Listener listener, Plugin plugin) {
-        registerEventsInternal(listener, plugin);
-        registrationListener.run();
-    }
-
-    private void registerEventsInternal(Listener listener, Plugin plugin) {
         requireEnabled(plugin, listener);
         FailureBoundary boundary = boundaryOf(plugin);
         Set<Method> methods = new LinkedHashSet<>();
@@ -221,6 +210,7 @@ final class ErisPluginManager extends UnsupportedPluginManager {
                         handler.ignoreCancelled(),
                         boundary,
                         invoker);
+                registrationListener.accept(registration);
             } catch (IllegalAccessException e) {
                 logger.log(Level.SEVERE, "Cannot bind " + method + " of " + plugin.getName(), e);
             }
@@ -259,7 +249,26 @@ final class ErisPluginManager extends UnsupportedPluginManager {
                         executor.execute(listener, (Event) e);
                     }
                 });
-        registrationListener.run();
+        registrationListener.accept(registration);
+    }
+
+    /**
+     * Called with the registration class of every handler that is registered, so the binding can
+     * subscribe a bridge hook only once a plugin listens for what it fires (a hook with no
+     * subscribers costs the game nothing).
+     */
+    void onRegistration(java.util.function.Consumer<Class<?>> listener) {
+        this.registrationListener = listener;
+    }
+
+    private volatile Runnable disableListener = () -> {};
+
+    /**
+     * Called after {@link #disablePlugin}, which has no registration class to pass: the binding
+     * re-evaluates which hooks still have a listener, so hooks unsubscribe with the last one.
+     */
+    void onDisable(Runnable listener) {
+        this.disableListener = listener;
     }
 
     private static void requireEnabled(Plugin plugin, Listener listener) {

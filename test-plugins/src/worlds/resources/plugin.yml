@@ -1,0 +1,5 @@
+name: Worlds
+version: 1.0.0
+main: dev.brms.eris.fixture.worlds.WorldsPlugin
+api-version: '1.21'
+description: Eris fixture (M2) that reports worlds, chunks, entities, teleports and their events.

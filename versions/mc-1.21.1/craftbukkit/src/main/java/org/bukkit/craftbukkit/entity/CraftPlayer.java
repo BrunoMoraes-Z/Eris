@@ -20,15 +20,8 @@ import org.bukkit.entity.Player;
 @SuppressWarnings({"unchecked", "deprecation"}) // erased stubs inherited from the binding
 public class CraftPlayer extends CraftHumanEntity implements Player {
 
-    private final PlayerBridge player;
-    private volatile ServerPlayer lastHandle;
-
     public CraftPlayer(CraftServer server, PlayerBridge player) {
         super(server, player);
-        this.player = player;
-        if (server.isPrimaryThread()) {
-            this.lastHandle = (ServerPlayer) player.nativeHandle();
-        }
     }
 
     /**
@@ -39,24 +32,22 @@ public class CraftPlayer extends CraftHumanEntity implements Player {
      */
     @Override
     public ServerPlayer getHandle() {
-        if (!getServer().isPrimaryThread()) {
-            // The bridge handle is main-thread only. Plugins call getHandle() from async tasks
-            // (ping, for one), so they get the last handle seen on the main thread: stale after a
-            // respawn until the next main-thread call, a known difference from Paper.
-            ServerPlayer cached = lastHandle;
-            if (cached != null) {
-                return cached;
-            }
-        }
-        ServerPlayer current = (ServerPlayer) player.nativeHandle();
-        if (current != null) {
-            lastHandle = current;
-            return current;
-        }
-        ServerPlayer last = lastHandle;
-        if (last == null) {
-            throw new IllegalStateException("Player " + getName() + " has no ServerPlayer");
-        }
-        return last;
+        return (ServerPlayer) super.getHandle();
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof org.bukkit.OfflinePlayer player
+                && getUniqueId().equals(player.getUniqueId());
+    }
+
+    @Override
+    public int hashCode() {
+        return getUniqueId().hashCode();
+    }
+
+    @Override
+    public String toString() {
+        return "CraftPlayer{name=" + getName() + "}";
     }
 }

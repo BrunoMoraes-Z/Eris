@@ -2,17 +2,26 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import dev.brms.eris.bridge.EntityDeath;
+import dev.brms.eris.bridge.EntitySpawn;
+import dev.brms.eris.bridge.EntityTeleport;
 import dev.brms.eris.bridge.GameBridge;
+import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.LoginResult;
+import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.bridge.PlayerChangedWorld;
 import dev.brms.eris.bridge.PlayerChat;
 import dev.brms.eris.bridge.PlayerJoin;
 import dev.brms.eris.bridge.PlayerKick;
 import dev.brms.eris.bridge.PlayerLogin;
 import dev.brms.eris.bridge.PlayerPreLogin;
 import dev.brms.eris.bridge.PlayerQuit;
+import dev.brms.eris.bridge.PlayerRespawn;
 import dev.brms.eris.bridge.ProfileData;
 import dev.brms.eris.bridge.ProfileProperty;
 import dev.brms.eris.bridge.Subscription;
+import dev.brms.eris.bridge.WorldLoad;
+import dev.brms.eris.bridge.WorldUnload;
 import dev.brms.eris.plugin.NmsAccess;
 import dev.brms.eris.plugin.PluginRuntime;
 import dev.brms.eris.plugin.event.EventBus;
@@ -22,23 +31,40 @@ import java.net.InetAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.ServiceLoader;
 import java.util.Set;
+import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Cancellable;
+import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntitySpawnEvent;
+import org.bukkit.event.entity.EntityTeleportEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerKickEvent;
 import org.bukkit.event.player.PlayerLoginEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.server.ServerLoadEvent;
+import org.bukkit.event.world.WorldLoadEvent;
+import org.bukkit.event.world.WorldUnloadEvent;
 
 /**
  * Composition root of the Paper binding: wires the runtime, the Bukkit objects and the bridge
@@ -56,7 +82,8 @@ public final class PaperBinding implements AutoCloseable {
     private final ErisPluginManager manager;
     private final Scheduler scheduler;
     private final PluginRuntime runtime;
-    private final List<Subscription> subscriptions = new ArrayList<>();
+    private final List<Subscription> subscriptions =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
     private boolean loadEventFired;
     private volatile boolean hooksReady;
     private Subscription preLoginSubscription;
@@ -97,7 +124,7 @@ public final class PaperBinding implements AutoCloseable {
         // ServerLoadEvent fires before any task a plugin scheduled while enabling (Paper fires it
         // before the first tick as well, but earlier: right after the worlds are loaded).
         subscriptions.add(bridge.ticks().subscribe(this::onTick));
-        manager.onRegistration(this::refreshLoginHooks);
+        manager.onDisable(this::refreshLoginHooks);
         this.scheduler = new Scheduler(bridge.ticks(), ASYNC_THREADS, ASYNC_QUEUE, logger);
         this.runtime =
                 new PluginRuntime(
@@ -164,6 +191,31 @@ public final class PaperBinding implements AutoCloseable {
         subscriptions.add(hooks.join().subscribe(this::onJoin));
         subscriptions.add(hooks.quit().subscribe(this::onQuit));
         subscriptions.add(hooks.chat().subscribe(this::onChat));
+        // The M2 hooks are subscribed when a plugin first listens for one of their events: until
+        // then the game sees no subscriber and builds no payload (zero cost, ADR-008).
+        var worldHooks = server.bridge().worldHooks();
+        var entityHooks = server.bridge().entityHooks();
+        lazy(
+                () -> hooks.changedWorld().subscribe(this::onChangedWorld),
+                PlayerChangedWorldEvent.class);
+        lazy(() -> hooks.respawn().subscribe(this::onRespawn), PlayerRespawnEvent.class);
+        lazy(() -> worldHooks.load().subscribe(this::onWorldLoad), WorldLoadEvent.class);
+        // Always subscribed: the wrapper of an unloaded world must be dropped even with no
+        // listener.
+        subscriptions.add(worldHooks.unload().subscribe(this::onWorldUnload));
+        lazy(
+                () -> entityHooks.spawn().subscribe(this::onEntitySpawn),
+                EntitySpawnEvent.class,
+                CreatureSpawnEvent.class);
+        lazy(
+                () -> entityHooks.death().subscribe(this::onEntityDeath),
+                EntityDeathEvent.class,
+                PlayerDeathEvent.class);
+        lazy(
+                () -> entityHooks.teleport().subscribe(this::onEntityTeleport),
+                EntityTeleportEvent.class,
+                PlayerTeleportEvent.class);
+        manager.onRegistration(this::listenerRegistered);
         hooksReady = true;
         refreshLoginHooks();
     }
@@ -319,6 +371,160 @@ public final class PaperBinding implements AutoCloseable {
         return json.isEmpty()
                 ? Component.empty()
                 : GsonComponentSerializer.gson().deserialize(json);
+    }
+
+    private final Map<Class<?>, Supplier<Subscription>> lazyHooks = new HashMap<>();
+    private final Set<Supplier<Subscription>> subscribedHooks = new HashSet<>();
+
+    private void lazy(Supplier<Subscription> subscribe, Class<?>... events) {
+        for (Class<?> event : events) {
+            lazyHooks.put(event, subscribe);
+        }
+    }
+
+    private void listenerRegistered(Class<?> registration) {
+        if (registration == AsyncPlayerPreLoginEvent.class
+                || registration == PlayerLoginEvent.class
+                || registration == PlayerKickEvent.class) {
+            refreshLoginHooks();
+            return;
+        }
+        Supplier<Subscription> hook = lazyHooks.get(registration);
+        if (hook == null) {
+            return;
+        }
+        synchronized (this) {
+            if (subscribedHooks.add(hook)) {
+                subscriptions.add(hook.get());
+            }
+        }
+    }
+
+    // --- M2 hooks. Each checks for listeners before it builds anything, so a server whose plugins
+    // do not listen allocates nothing here. -----------------------------------------------------
+
+    private void onWorldLoad(WorldLoad load) {
+        if (manager.hasListeners(WorldLoadEvent.class)) {
+            manager.callEvent(new WorldLoadEvent(server.objects().world(load.world())));
+        }
+    }
+
+    /** WorldUnloadEvent is cancellable in Bukkit; the game's unload cannot be refused. */
+    private void onWorldUnload(WorldUnload unload) {
+        try {
+            if (manager.hasListeners(WorldUnloadEvent.class)) {
+                manager.callEvent(new WorldUnloadEvent(server.objects().world(unload.world())));
+            }
+        } finally {
+            server.objects().forgetWorld(unload.world().key());
+        }
+    }
+
+    private void onChangedWorld(PlayerChangedWorld changed) {
+        if (!manager.hasListeners(PlayerChangedWorldEvent.class)) {
+            return;
+        }
+        World from = server.objects().worldByKey(changed.fromWorldKey());
+        if (from != null) {
+            manager.callEvent(
+                    new PlayerChangedWorldEvent(server.objects().player(changed.player()), from));
+        }
+    }
+
+    private void onRespawn(PlayerRespawn respawn) {
+        if (!manager.hasListeners(PlayerRespawnEvent.class)) {
+            return;
+        }
+        Location target = server.objects().location(respawn.location());
+        PlayerRespawnEvent event =
+                new PlayerRespawnEvent(
+                        server.objects().player(respawn.player()),
+                        target,
+                        respawn.bedSpawn(),
+                        respawn.anchorSpawn(),
+                        PlayerRespawnEvent.RespawnReason.valueOf(respawn.cause().name()),
+                        com.google.common.collect.ImmutableSet.builder());
+        manager.callEvent(event);
+        Location chosen = event.getRespawnLocation();
+        if (!chosen.equals(target)) {
+            respawn.location(server.objects().record(chosen));
+        }
+    }
+
+    /**
+     * Paper picks the event class by entity kind; the bridge does not carry the spawn reason, so a
+     * living entity gets {@code CreatureSpawnEvent} with {@code DEFAULT} and every other entity
+     * {@code EntitySpawnEvent} (known difference: no {@code ItemSpawnEvent}, no reasons).
+     */
+    private void onEntitySpawn(EntitySpawn spawn) {
+        if (spawn.loadedFromDisk() || spawn.entity() instanceof PlayerBridge) {
+            return;
+        }
+        boolean living = spawn.entity() instanceof LivingEntityBridge;
+        if (!manager.hasListeners(living ? CreatureSpawnEvent.class : EntitySpawnEvent.class)) {
+            return;
+        }
+        Entity entity = server.objects().entity(spawn.entity());
+        EntitySpawnEvent event =
+                living
+                        ? new CreatureSpawnEvent(
+                                (LivingEntity) entity, CreatureSpawnEvent.SpawnReason.DEFAULT)
+                        : new EntitySpawnEvent(entity);
+        manager.callEvent(event);
+        spawn.cancelled(event.isCancelled());
+    }
+
+    /**
+     * The death hook is not cancellable (a mod's death already happened), so a plugin that cancels
+     * the Bukkit event is not honoured (known difference). Drops and experience are empty until
+     * M3/M4.
+     */
+    private void onEntityDeath(EntityDeath death) {
+        boolean player = death.entity() instanceof PlayerBridge;
+        if (!manager.hasListeners(player ? PlayerDeathEvent.class : EntityDeathEvent.class)) {
+            return;
+        }
+        LivingEntity entity = (LivingEntity) server.objects().entity(death.entity());
+        Entity killer = death.killer().map(server.objects()::entity).orElse(null);
+        var source = new ErisDamageSource(death.damageTypeKey(), killer);
+        List<org.bukkit.inventory.ItemStack> drops = new ArrayList<>();
+        manager.callEvent(
+                player
+                        ? new PlayerDeathEvent((Player) entity, source, drops, 0, (Component) null)
+                        : new EntityDeathEvent(entity, source, drops));
+    }
+
+    /**
+     * Game-originated teleports: players get {@code PlayerTeleportEvent}, others the entity one.
+     */
+    private void onEntityTeleport(EntityTeleport teleport) {
+        boolean player = teleport.entity() instanceof PlayerBridge;
+        if (!manager.hasListeners(player ? PlayerTeleportEvent.class : EntityTeleportEvent.class)) {
+            return;
+        }
+        Entity entity = server.objects().entity(teleport.entity());
+        Location from = server.objects().location(teleport.from());
+        Location to = server.objects().location(teleport.to());
+        Location result;
+        boolean cancelled;
+        if (player) {
+            PlayerTeleportEvent event =
+                    new PlayerTeleportEvent(
+                            (Player) entity, from, to, ErisEntity.cause(teleport.reason()));
+            manager.callEvent(event);
+            cancelled = event.isCancelled();
+            result = event.getTo();
+        } else {
+            EntityTeleportEvent event = new EntityTeleportEvent(entity, from, to);
+            manager.callEvent(event);
+            cancelled = event.isCancelled();
+            result = event.getTo();
+        }
+        if (cancelled || result == null) {
+            teleport.cancelled(true);
+        } else if (!result.equals(to)) {
+            teleport.to(server.objects().record(result));
+        }
     }
 
     private void onTick() {
