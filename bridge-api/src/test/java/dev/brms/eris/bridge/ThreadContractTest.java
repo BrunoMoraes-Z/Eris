@@ -21,7 +21,13 @@ class ThreadContractTest {
                     TickSource.class,
                     HookPoint.class,
                     PlayerHooks.class,
-                    Subscription.class);
+                    Subscription.class,
+                    PermissionsBridge.class,
+                    PermissionProvider.class,
+                    OfflinePlayerBridge.class,
+                    OfflinePlayerDirectory.class,
+                    ProfileBridge.class,
+                    ServerInfoBridge.class);
 
     @Test
     void everyMethodDeclaresAThreadContract() {

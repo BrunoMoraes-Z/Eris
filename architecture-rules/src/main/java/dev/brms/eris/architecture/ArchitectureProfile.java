@@ -32,6 +32,13 @@ public enum ArchitectureProfile {
      */
     PAPER_BINDING,
     /**
+     * {@code versions/*}{@code /craftbukkit} (ADR-012): the CraftBukkit facade. May use the Paper
+     * API and Minecraft, may call {@code nativeHandle()}, must not import {@code platform}, {@code
+     * boot} or the bootstrap; its classes live under {@code dev.brms.eris} or {@code
+     * org.bukkit.craftbukkit}.
+     */
+    CB_BINDING,
+    /**
      * {@code test-plugins}: fixture plugins written against the Paper API only. No Minecraft, no
      * Eris internals.
      */

@@ -6,7 +6,11 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaCall;
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.properties.HasName;
+import com.tngtech.archunit.core.domain.properties.HasOwner;
+import com.tngtech.archunit.core.domain.properties.HasParameterTypes;
 import com.tngtech.archunit.lang.ArchRule;
 import java.util.List;
 
@@ -117,6 +121,41 @@ public final class ErisRules {
                 .allowEmptyShould(true);
     }
 
+    /**
+     * {@code nativeHandle()} returns the live game object behind a bridge (roadmap G3). Only {@code
+     * versions/*}{@code /platform} (the implementer) and {@code versions/*}{@code /craftbukkit} may
+     * call it; this rule is part of every profile except {@code VERSIONED} and {@code CB_BINDING},
+     * and {@code VERSIONED_BOOT}, which does not touch bridges.
+     */
+    public static ArchRule nativeHandleOnlyForPlatformAndCraftBukkit() {
+        return noClasses()
+                .should()
+                .callMethodWhere(
+                        JavaCall.Predicates.target(HasName.Predicates.name("nativeHandle"))
+                                .and(
+                                        JavaCall.Predicates.target(
+                                                HasOwner.Predicates.With.owner(
+                                                        JavaClass.Predicates.resideInAPackage(
+                                                                "dev.brms.eris.bridge.."))))
+                                .and(
+                                        JavaCall.Predicates.target(
+                                                HasParameterTypes.Predicates.rawParameterTypes(
+                                                        new Class<?>[0]))))
+                .as(
+                        "Only versions/*/platform and versions/*/craftbukkit may call"
+                                + " bridge nativeHandle()")
+                .allowEmptyShould(true);
+    }
+
+    /** CraftBukkit-layer classes live under {@code dev.brms.eris} or the plugin-visible package. */
+    public static ArchRule classesUnderRootOrCraftBukkitPackage() {
+        return classes()
+                .should()
+                .resideInAnyPackage(ROOT_PACKAGE, "org.bukkit.craftbukkit..")
+                .as("All classes must live under dev.brms.eris or org.bukkit.craftbukkit")
+                .allowEmptyShould(true);
+    }
+
     /** Lombok is banned everywhere (project convention). */
     public static ArchRule noLombok() {
         return noClasses()
@@ -145,12 +184,14 @@ public final class ErisRules {
                             noVersionModuleImports(),
                             noBootstrapImports(),
                             bridgeDoesNotImportPluginRuntime(),
+                            nativeHandleOnlyForPlatformAndCraftBukkit(),
                             noLombok(),
                             classesUnderRootPackage());
             case BOOTSTRAP ->
                     List.of(
                             noGameOrPluginApiDependencies(),
                             noVersionModuleImports(),
+                            nativeHandleOnlyForPlatformAndCraftBukkit(),
                             noLombok(),
                             classesUnderRootPackage());
             case VERSIONED -> List.of(noBootstrapImports(), noLombok(), classesUnderRootPackage());
@@ -159,13 +200,21 @@ public final class ErisRules {
                     List.of(
                             noMinecraftOrLoaderDependencies(),
                             paperDoesNotImportPlatformOrBoot(),
+                            nativeHandleOnlyForPlatformAndCraftBukkit(),
                             noBootstrapImports(),
                             noLombok(),
                             classesUnderRootPackage());
+            case CB_BINDING ->
+                    List.of(
+                            paperDoesNotImportPlatformOrBoot(),
+                            noBootstrapImports(),
+                            noLombok(),
+                            classesUnderRootOrCraftBukkitPackage());
             case PAPER_FIXTURE ->
                     List.of(
                             noMinecraftOrLoaderDependencies(),
                             noVersionModuleImports(),
+                            nativeHandleOnlyForPlatformAndCraftBukkit(),
                             noBootstrapImports(),
                             noLombok(),
                             classesUnderRootPackage());

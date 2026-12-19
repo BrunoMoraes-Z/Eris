@@ -69,6 +69,11 @@ final class FakeBridge implements GameBridge {
         public UUID uuid() {
             return uuid;
         }
+
+        @Override
+        public Object nativeHandle() {
+            return null;
+        }
     }
 
     static final class FakeHook<E> implements HookPoint<E> {
