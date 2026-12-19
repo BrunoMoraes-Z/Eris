@@ -7,7 +7,6 @@ import dev.brms.eris.bootstrap.core.ErisException;
 import dev.brms.eris.bootstrap.core.LaunchRequest.PlatformEntry;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -57,13 +56,19 @@ final class PlatformExtractor {
                                 + actual
                                 + ". This jar is corrupted; download it again.");
             }
+            // Fails on Windows when another running server holds the jar open.
             Files.move(
                     temp,
                     target,
                     StandardCopyOption.REPLACE_EXISTING,
                     StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
-            throw new UncheckedIOException("Cannot extract the Eris platform to " + target, e);
+            throw new ErisException.InvalidServerDirectory(
+                    "Cannot write the Eris platform to "
+                            + target
+                            + ": "
+                            + e
+                            + ". Stop any other server running from this directory and retry.");
         } finally {
             try {
                 Files.deleteIfExists(temp);

@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.testkit;
+
+import java.io.IOException;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Where system tests keep their servers, and how a prepared server directory is created. Test
+ * servers live under {@code <repository>/local/systemtest} (gitignored). The harness writes {@code
+ * eula=true} there, and only there: it refuses any other location.
+ */
+public final class TestEnvironment {
+
+    private static final Set<String> NOT_COPIED =
+            Set.of("world", "logs", "crash-reports", "test-logs");
+    private static Path preparedBase;
+
+    private TestEnvironment() {}
+
+    /** The distribution jar under test ({@code eris.test.jar}). */
+    public static Path erisJar() {
+        return required("eris.test.jar");
+    }
+
+    /** The root of all test servers ({@code eris.test.work}). */
+    public static Path workRoot() {
+        Path root = required("eris.test.work").toAbsolutePath().normalize();
+        boolean local = false;
+        for (Path segment : root) {
+            if (segment.toString().equals("local") || segment.toString().equals("build")) {
+                local = true;
+            }
+        }
+        if (!local) {
+            throw new IllegalStateException(
+                    "Test servers must live in a gitignored 'local' or 'build' directory: " + root);
+        }
+        return root;
+    }
+
+    /** Where reports (baseline numbers) are written ({@code eris.test.reports}). */
+    public static Path reportsDir() {
+        return required("eris.test.reports");
+    }
+
+    /** The Java executable of the running JVM. */
+    public static Path java() {
+        String exe =
+                System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT).contains("win")
+                        ? "java.exe"
+                        : "java";
+        return Path.of(System.getProperty("java.home"), "bin", exe);
+    }
+
+    /** JVM arguments applied to every boot so that all modes get the same heap. */
+    public static List<String> baseJvmArgs() {
+        String heap = System.getProperty("eris.test.heap", "3G");
+        return new ArrayList<>(List.of("-Xms" + heap, "-Xmx" + heap));
+    }
+
+    private static Path required(String property) {
+        String value = System.getProperty(property);
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException(
+                    "System property "
+                            + property
+                            + " is not set; run through Gradle (systemTest).");
+        }
+        return Path.of(value);
+    }
+
+    /**
+     * A server directory prepared by the distribution jar ({@code --eris-prepare-only}): the
+     * installed NeoForge runtime, with no world and no mods. Prepared once per Gradle run and
+     * reused; preparing again is idempotent and downloads nothing when the cache is intact.
+     */
+    public static synchronized Path preparedBase() throws IOException, InterruptedException {
+        if (preparedBase != null) {
+            return preparedBase;
+        }
+        Path base = workRoot().resolve("base");
+        Files.createDirectories(base);
+        Files.writeString(base.resolve("eula.txt"), "eula=true\n");
+        List<String> command =
+                List.of(java().toString(), "-jar", erisJar().toString(), "--eris-prepare-only");
+        Process process =
+                new ProcessBuilder(command)
+                        .directory(base.toFile())
+                        .redirectErrorStream(true)
+                        .redirectOutput(base.resolve("prepare.log").toFile())
+                        .start();
+        if (!process.waitFor(15, TimeUnit.MINUTES)) {
+            process.destroyForcibly();
+            throw new IllegalStateException("Preparing the runtime timed out; see prepare.log");
+        }
+        if (process.exitValue() != 0) {
+            throw new IllegalStateException(
+                    "Preparing the runtime failed with exit code "
+                            + process.exitValue()
+                            + "; see "
+                            + base.resolve("prepare.log"));
+        }
+        preparedBase = base;
+        return base;
+    }
+
+    /**
+     * Creates a fresh server directory from the prepared base, with {@code server.properties}.
+     *
+     * @param name directory name under the work root
+     * @param properties extra {@code server.properties} entries
+     */
+    public static Path newServer(String name, Map<String, String> properties)
+            throws IOException, InterruptedException {
+        Path base = preparedBase();
+        Path directory = workRoot().resolve("servers").resolve(name);
+        deleteRecursively(directory);
+        copy(base, directory);
+        Map<String, String> all = new LinkedHashMap<>();
+        all.put("online-mode", "false");
+        all.put("server-port", "25577");
+        all.put("level-seed", "eris-test");
+        all.put("view-distance", "6");
+        all.put("simulation-distance", "4");
+        all.put("max-tick-time", "-1");
+        all.put("spawn-protection", "0");
+        all.putAll(properties);
+        StringBuilder text = new StringBuilder("# Generated by the Eris testkit\n");
+        all.forEach((key, value) -> text.append(key).append('=').append(value).append('\n'));
+        Files.writeString(directory.resolve("server.properties"), text.toString());
+        Files.writeString(directory.resolve("eula.txt"), "eula=true\n");
+        return directory;
+    }
+
+    /**
+     * Boots once in {@code mode} so first-boot-only output (world creation, missing config) is out
+     * of the way. The world then records the mods of that boot, so each mode gets its own
+     * directory: booting a world saved with the Eris platform on official NeoForge makes NeoForge
+     * warn that the {@code eris} mod is missing, which says nothing about Eris.
+     */
+    public static void warmUp(Path directory, LaunchMode mode, Duration timeout)
+            throws IOException, InterruptedException {
+        ServerLaunch launch =
+                new ServerLaunch(
+                        directory, mode, java(), erisJar(), baseJvmArgs(), List.of(), "warmup");
+        try (ServerProcess server = ServerProcess.start(launch)) {
+            server.awaitDone(timeout);
+            int exit = server.stop(Duration.ofMinutes(2));
+            if (exit != 0) {
+                throw new IllegalStateException("Warm-up boot exited with " + exit);
+            }
+        }
+    }
+
+    private static void copy(Path from, Path to) throws IOException {
+        Files.walkFileTree(
+                from,
+                new SimpleFileVisitor<>() {
+                    @Override
+                    public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs)
+                            throws IOException {
+                        if (!dir.equals(from)
+                                && NOT_COPIED.contains(dir.getFileName().toString())
+                                && dir.getParent().equals(from)) {
+                            return FileVisitResult.SKIP_SUBTREE;
+                        }
+                        Files.createDirectories(to.resolve(from.relativize(dir).toString()));
+                        return FileVisitResult.CONTINUE;
+                    }
+
+                    @Override
+                    public FileVisitResult visitFile(Path file, BasicFileAttributes attrs)
+                            throws IOException {
+                        Files.copy(
+                                file,
+                                to.resolve(from.relativize(file).toString()),
+                                StandardCopyOption.COPY_ATTRIBUTES);
+                        return FileVisitResult.CONTINUE;
+                    }
+                });
+    }
+
+    /** Deletes a directory tree; used for test directories only. */
+    public static void deleteRecursively(Path directory) throws IOException {
+        if (!Files.exists(directory)) {
+            return;
+        }
+        Files.walkFileTree(
+                directory,
+                new SimpleFileVisitor<>() {
+                    @Override
+                    public FileVisitResult visitFile(Path file, BasicFileAttributes attrs)
+                            throws IOException {
+                        Files.delete(file);
+                        return FileVisitResult.CONTINUE;
+                    }
+
+                    @Override
+                    public FileVisitResult postVisitDirectory(Path dir, IOException exc)
+                            throws IOException {
+                        Files.delete(dir);
+                        return FileVisitResult.CONTINUE;
+                    }
+                });
+    }
+}

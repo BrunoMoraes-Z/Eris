@@ -294,6 +294,15 @@ ServerStopping                → disable in reverse order; scheduler drained wi
 - The `testkit` boots with `-Dmixin.debug.verify=true` against ATM10; a conflict with a pack mod is a blocking bug.
 - Duck interfaces (`@Unique` + interface) keep the Paper object inside the entity instead of global maps.
 
+### 8.4 Client compatibility
+
+The platform is a server-side mod and must never make a client without Eris refuse to join. Verified at the source (NeoForge 21.1.268, FML 4.0.45) and by test:
+
+- FML 4.0.45 has no `displayTest` in `ModInfo`; the mods.toml `side` of a dependency only says where that dependency applies, not that clients must have the mod.
+- The join check is network negotiation (`NetworkRegistry.initializeOtherConnection` for clients that send no NeoForge channels, `initializeNeoForgeConnection` for NeoForge clients). It compares registered payload ids, versions and the `optional` flag, never mod ids. A vanilla client is refused only when some registration is non-optional.
+- The platform registers no payloads, no registry entries and no extensible enums, so negotiation succeeds for vanilla and plain NeoForge clients. Rule for every platform feature: a payload registered by Eris is always `optional()`, and a new synced registry entry needs an ADR.
+- `ClientJoinTest` (testkit) proves it: a minimal protocol 767 client joins official NeoForge and Eris with the same packet trace, and the server status advertises nothing Eris-specific.
+
 ## 9. Paper plugins
 
 ### 9.1 Scope
@@ -335,6 +344,11 @@ Plugin libraries therefore never compete for versions with mod libraries. (Arcli
   - Event dispatch without listeners: 0 allocations (JMH `-prof gc`).
   - Boot with a prepared runtime: fast check, no network.
 - **Tools:** JMH, JFR on `testkit` boots, spark for manual analysis.
+- **`testkit` (package `dev.brms.eris.testkit`):** boots the distribution jar as a child JVM (harness only; the product never does, ADR-002), waits for `Done (`, sends console commands, stops with `stop`, and normalises logs (no timestamps, thread names, absolute paths, durations, UUIDs; stack traces cut to two lines). System tests are never part of `check`:
+  - `./gradlew :testkit:systemTest`: `ParityTest` (official, Eris, `--eris-no-platform` on the same runtime), `MixinAuditTest` (`-Dmixin.debug.verify=true`, `/eris status`), `StressTest` (pinned Modrinth mod set, `testkit/src/main/resources/fixtures/stress-mods.tsv`), `ClientJoinTest`, `DistributionContentsTest`.
+  - `./gradlew :testkit:perfTest [-Deris.perf.runs=N]`: boot time and idle MSPT, official vs Eris, interleaved runs; numbers in `docs/BASELINE.md`.
+  - Test servers live in the gitignored `local/systemtest`; the harness writes `eula=true` there only and refuses any directory not named `local` or `build`. Each launch mode gets its own directory warmed up in that mode, because a world remembers the mods that saved it.
+- **Parity allow-list (platform loaded):** the discovery line `Found mod file "eris-platform-<v>.jar"`, the `Eris <v> (eris)` entry in the mod list, the one `platform loaded` line, and Mixin's `Compatibility level set to JAVA_21` (logged because the platform's Mixin config asks for Java 21; any pack mod with such a config produces it too). The `ModLauncher running: args` line is masked because the arguments differ by design. Everything else, in either direction, fails the test.
 - **Modern Java where it pays off:** records, sealed types + pattern matching in `switch`, record patterns, sequenced collections, text blocks, virtual threads (bootstrap only), `HttpClient`. No preview features.
 
 ## 11. Banner
@@ -363,6 +377,7 @@ The version is never typed by hand: the build generates `eris-version.properties
 - Libraries: Jackson (lock), a TOML parser (`eris.toml`), JUnit 5, AssertJ, jimfs, ArchUnit, JMH. The bootstrap keeps its dependencies minimal.
 - Spotless (google-java-format, AOSP style: 4-space indent, 100 columns), and `-Xlint:all -Werror` outside `versions/`.
 - SPDX header `GPL-3.0-only` in every source file (ADR-001).
+- **Repositories:** `settings.gradle` uses `PREFER_PROJECT` because ModDevGradle adds project-level repositories (including a generated local one with the Minecraft metadata). The only exception to "repositories are declared in `settings.gradle`" is `:versions:*:platform`; the root `build.gradle` fails the build if any other project declares one.
 
 ## 13. Multi-agent work
 
@@ -433,6 +448,13 @@ Verified in F1a (2026-12-19, by running the real installer 21.1.268 on JDK 21):
 - [Verified] A pre-placed `libraries/net/minecraft/server/1.21.1/server-1.21.1.jar` makes the installer skip the Mojang download. `java -jar installer --installServer .` in a temporary directory finished in about 20 s with a warm network; the installer also fetched `neoforged.net/mirrorlist.json` and about 100 libraries, reusing local copies from `~/.m2` and `~/.minecraft` when their checksum matched.
 - [Verified] The install produces 101 files under `libraries/` besides the placed `server.jar`, including `libraries/net/neoforged/neoforge/21.1.268/unix_args.txt` and `win_args.txt` (not in the server root; `run.sh`/`run.bat` are written to the root).
 - [Open] Determinism of installer output across machines is still unmeasured; F1a records trust-on-first-use hashes only.
+
+Verified in F3 (2026-12-19, NeoForge 21.1.268 on JDK 21, by `testkit` system tests):
+
+- [Verified] Official and Eris boots of the same runtime log the same lines except the platform's allow-list (section 10); `--eris-no-platform` differs in nothing.
+- [Verified] Mixin applies with `-Dmixin.debug.verify=true`: `/eris status` reports `MinecraftServerMixin -> net.minecraft.server.MinecraftServer`, no Mixin WARN/ERROR.
+- [Verified] A protocol 767 client without Eris joins an Eris server exactly like official NeoForge (section 8.4).
+- [Verified] A world saved by Eris and booted on official NeoForge logs one WARN (`mods have version differences that were not resolved: eris (...) -> MISSING`); an official world booted by Eris logs nothing new. This is NeoForge's own world-mod-list check, not an Eris fault.
 
 Still open (F1 spike):
 
