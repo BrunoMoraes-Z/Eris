@@ -1,0 +1,293 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.testkit;
+
+import dev.brms.eris.testkit.FixtureScript.AwaitConsole;
+import dev.brms.eris.testkit.FixtureScript.AwaitFile;
+import dev.brms.eris.testkit.FixtureScript.Console;
+import dev.brms.eris.testkit.FixtureScript.Join;
+import dev.brms.eris.testkit.FixtureScript.Step;
+import dev.brms.eris.testkit.FixtureScript.Stop;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+
+/**
+ * Runs one {@link FixtureScript} on the pinned Paper reference and on Eris (sequentially: both are
+ * small vanilla servers, and sequential runs keep the memory low) and compares what was observed. A
+ * step that does not happen within its timeout is recorded as {@code NOT OBSERVED}, so the
+ * comparison shows it instead of the run aborting half way.
+ */
+public final class DifferentialRun {
+
+    private static final Duration READY_TIMEOUT = Duration.ofMinutes(10);
+    private static final Duration STOP_TIMEOUT = Duration.ofMinutes(2);
+    private static final Duration STEP_TIMEOUT = Duration.ofSeconds(30);
+
+    /** The server a script runs on. */
+    public enum Target {
+        PAPER,
+        ERIS
+    }
+
+    /**
+     * What one server showed.
+     *
+     * @param target which server
+     * @param observations one normalised line per step, in script order
+     * @param exitCode the exit code after {@code stop}, or -1 when the script never stopped it
+     */
+    public record Observed(Target target, List<String> observations, int exitCode) {
+        public Observed {
+            observations = List.copyOf(observations);
+        }
+    }
+
+    /**
+     * The two runs and where they differ.
+     *
+     * @param differences one entry per step whose observation differs, empty when they match
+     */
+    public record Result(
+            FixtureScript script, Observed reference, Observed eris, List<String> differences) {
+
+        public boolean matches() {
+            return differences.isEmpty();
+        }
+
+        /** A markdown report: both observation lists side by side and the differences. */
+        public String markdown() {
+            StringBuilder text = new StringBuilder();
+            text.append("# Differential run: ").append(script.name()).append("\n\n");
+            text.append("| step | Paper reference | Eris |\n|---|---|---|\n");
+            int rows = Math.max(reference.observations().size(), eris.observations().size());
+            for (int i = 0; i < rows; i++) {
+                text.append("| ")
+                        .append(i + 1)
+                        .append(" | ")
+                        .append(cell(reference.observations(), i))
+                        .append(" | ")
+                        .append(cell(eris.observations(), i))
+                        .append(" |\n");
+            }
+            text.append("\n");
+            if (differences.isEmpty()) {
+                text.append("Result: no differences.\n");
+            } else {
+                text.append("Result: ").append(differences.size()).append(" difference(s).\n\n");
+                differences.forEach(line -> text.append("- ").append(line).append('\n'));
+            }
+            return text.toString();
+        }
+
+        private static String cell(List<String> list, int index) {
+            return (index < list.size() ? list.get(index) : "(none)").replace("|", "\\|");
+        }
+    }
+
+    private DifferentialRun() {}
+
+    /** Compares two observation lists step by step. */
+    public static List<String> compare(Observed reference, Observed eris) {
+        List<String> differences = new ArrayList<>();
+        int rows = Math.max(reference.observations().size(), eris.observations().size());
+        for (int i = 0; i < rows; i++) {
+            String expected =
+                    i < reference.observations().size()
+                            ? reference.observations().get(i)
+                            : "(none)";
+            String actual = i < eris.observations().size() ? eris.observations().get(i) : "(none)";
+            if (!expected.equals(actual)) {
+                differences.add(
+                        "step " + (i + 1) + ": Paper '" + expected + "' vs Eris '" + actual + "'");
+            }
+        }
+        return differences;
+    }
+
+    /** Runs the script on both servers and writes {@code differential-<name>.md} to the reports. */
+    public static Result both(FixtureScript script) throws IOException, InterruptedException {
+        Observed reference = run(script, Target.PAPER);
+        Observed eris = run(script, Target.ERIS);
+        Result result = new Result(script, reference, eris, compare(reference, eris));
+        Path reports = Files.createDirectories(TestEnvironment.reportsDir());
+        Files.writeString(
+                reports.resolve("differential-" + script.name() + ".md"), result.markdown());
+        return result;
+    }
+
+    /**
+     * Prepares a server of the given kind with the plugins installed, runs the script, stops it.
+     */
+    public static Observed run(FixtureScript script, Target target)
+            throws IOException, InterruptedException {
+        int port = TestEnvironment.freePort();
+        String name =
+                "diff-" + script.name() + "-" + target.name().toLowerCase(java.util.Locale.ROOT);
+        Path directory;
+        List<String> command;
+        if (target == Target.PAPER) {
+            PaperReference paper = PaperReference.pinned();
+            directory = paper.newServer(name, Map.of("server-port", Integer.toString(port)));
+            command = paper.command();
+            warmUp(directory, command);
+        } else {
+            directory =
+                    TestEnvironment.newServer(name, Map.of("server-port", Integer.toString(port)));
+            TestEnvironment.warmUp(directory, LaunchMode.ERIS, READY_TIMEOUT);
+            command =
+                    new ServerLaunch(
+                                    directory,
+                                    LaunchMode.ERIS,
+                                    TestEnvironment.java(),
+                                    TestEnvironment.erisJar(),
+                                    TestEnvironment.baseJvmArgs(),
+                                    List.of(),
+                                    "differential")
+                            .command();
+        }
+        // The plugins go in after the warm-up so first-boot output and the world are the same.
+        Path plugins = Files.createDirectories(directory.resolve("plugins"));
+        for (Path jar : script.plugins()) {
+            Files.copy(jar, plugins.resolve(jar.getFileName()));
+        }
+        List<String> observations = new ArrayList<>();
+        int exit = -1;
+        try (ServerProcess server = ServerProcess.start(directory, command, "differential")) {
+            server.awaitDone(READY_TIMEOUT);
+            for (Step step : script.steps()) {
+                if (step instanceof Stop) {
+                    exit = server.stop(STOP_TIMEOUT);
+                    observations.add("stop: exit " + exit);
+                } else {
+                    observations.addAll(execute(step, server, directory, port));
+                }
+            }
+            if (exit < 0) {
+                exit = server.stop(STOP_TIMEOUT);
+            }
+        }
+        return new Observed(target, observations, exit);
+    }
+
+    private static void warmUp(Path directory, List<String> command)
+            throws IOException, InterruptedException {
+        try (ServerProcess server = ServerProcess.start(directory, command, "warmup")) {
+            server.awaitDone(READY_TIMEOUT);
+            int exit = server.stop(STOP_TIMEOUT);
+            if (exit != 0) {
+                throw new IllegalStateException("Paper warm-up boot exited with " + exit);
+            }
+        }
+    }
+
+    private static List<String> execute(Step step, ServerProcess server, Path directory, int port)
+            throws IOException, InterruptedException {
+        return switch (step) {
+            case AwaitConsole await -> {
+                yield List.of(
+                        consoleMatch(
+                                server,
+                                0,
+                                await.pattern(),
+                                "console " + await.label(),
+                                "console: "));
+            }
+            case Console console -> {
+                int mark = server.mark();
+                server.send(console.command());
+                yield List.of(
+                        consoleMatch(
+                                server,
+                                mark,
+                                console.answer(),
+                                "command " + console.command(),
+                                "command " + console.command() + ": "));
+            }
+            case Join join -> join(join, port);
+            case AwaitFile file -> List.of(awaitFile(file, directory));
+            case Stop stop -> List.of();
+        };
+    }
+
+    private static String consoleMatch(
+            ServerProcess server,
+            int from,
+            java.util.regex.Pattern pattern,
+            String what,
+            String prefix)
+            throws InterruptedException {
+        try {
+            String raw =
+                    server.awaitLine(
+                            from,
+                            line ->
+                                    ConsoleLine.message(line)
+                                            .map(message -> pattern.matcher(message).find())
+                                            .orElse(false),
+                            STEP_TIMEOUT);
+            Matcher matcher = pattern.matcher(ConsoleLine.message(raw).orElseThrow());
+            matcher.find();
+            return prefix + matcher.group();
+        } catch (IllegalStateException e) {
+            return "NOT OBSERVED within " + STEP_TIMEOUT.toSeconds() + "s: " + what;
+        }
+    }
+
+    private static List<String> join(Join join, int port) throws IOException, InterruptedException {
+        List<String> observations = new ArrayList<>();
+        IOException last = null;
+        // A ping or login that lands between "Done" and the server status being built is closed;
+        // the join is retried like ClientJoinTest retries the status.
+        for (int attempt = 0; attempt < 20; attempt++) {
+            try (MinimalClient client =
+                    MinimalClient.connect("127.0.0.1", port, Duration.ofSeconds(20))) {
+                MinimalClient.JoinResult result = client.join("127.0.0.1", port, join.player());
+                observations.add(
+                        "join " + join.player() + ": " + (result.joined() ? "joined" : "refused"));
+                if (result.joined()) {
+                    List<String> chat = client.collectChat(join.expectedChat(), STEP_TIMEOUT);
+                    for (String expected : join.expectedChat()) {
+                        boolean seen = chat.stream().anyMatch(text -> text.contains(expected));
+                        observations.add(
+                                "chat "
+                                        + join.player()
+                                        + ": "
+                                        + (seen ? expected : "NOT OBSERVED " + expected));
+                    }
+                }
+                return observations;
+            } catch (IOException | java.util.zip.DataFormatException e) {
+                last = e instanceof IOException io ? io : new IOException(e);
+                Thread.sleep(250);
+            }
+        }
+        throw last;
+    }
+
+    private static String awaitFile(FixtureScript.AwaitFile file, Path directory)
+            throws IOException, InterruptedException {
+        Path path = directory.resolve(file.relativePath());
+        long deadline = System.nanoTime() + STEP_TIMEOUT.toNanos();
+        while (true) {
+            if (Files.isRegularFile(path)) {
+                Matcher matcher = file.content().matcher(Files.readString(path));
+                if (matcher.find()) {
+                    return "file " + file.relativePath() + ": " + matcher.group();
+                }
+            }
+            if (System.nanoTime() > deadline) {
+                return "NOT OBSERVED within "
+                        + STEP_TIMEOUT.toSeconds()
+                        + "s: file "
+                        + file.relativePath();
+            }
+            Thread.sleep(200);
+        }
+    }
+}

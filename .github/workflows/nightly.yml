@@ -65,7 +65,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: local/systemtest/cache
-          key: systemtest-mods-${{ hashFiles('testkit/src/main/resources/fixtures/stress-mods.tsv') }}
+          key: systemtest-mods-${{ hashFiles('testkit/src/main/resources/fixtures/stress-mods.tsv', 'testkit/src/main/resources/fixtures/paper-reference.properties') }}
           restore-keys: systemtest-mods-
       # Downloads Mojang, NeoForge and Modrinth files; writes eula=true only under local/ (harness).
       - name: System tests
@@ -97,7 +97,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: local/systemtest/cache
-          key: systemtest-mods-${{ hashFiles('testkit/src/main/resources/fixtures/stress-mods.tsv') }}
+          key: systemtest-mods-${{ hashFiles('testkit/src/main/resources/fixtures/stress-mods.tsv', 'testkit/src/main/resources/fixtures/paper-reference.properties') }}
           restore-keys: systemtest-mods-
       # Fails when Eris exceeds the boot (+2 s) or idle MSPT (noise) budget against official.
       - name: Perf tests
