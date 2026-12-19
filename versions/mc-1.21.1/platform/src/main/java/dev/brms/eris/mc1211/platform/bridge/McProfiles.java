@@ -21,7 +21,8 @@ import net.minecraft.server.level.ServerPlayer;
 /**
  * Game profiles (name, UUID, signed properties such as the skin). {@code ofPlayer} reads the
  * profile of an online player, {@code cached} never touches the network, and only {@code lookup}
- * asks Mojang, on a background thread.
+ * asks Mojang, on the game's non-critical IO pool (never the worker pool that world generation
+ * uses).
  */
 final class McProfiles implements ProfileBridge {
 
@@ -77,7 +78,7 @@ final class McProfiles implements ProfileBridge {
                         return Optional.<ProfileData>empty();
                     }
                 },
-                Util.backgroundExecutor());
+                Util.nonCriticalIoPool());
     }
 
     private static ProfileData convert(GameProfile profile) {

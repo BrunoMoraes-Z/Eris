@@ -118,8 +118,9 @@ final class McServerInfo implements ServerInfoBridge {
     @Override
     public int broadcast(String legacyText) {
         Component message = Texts.legacy(legacyText);
+        // PlayerList.broadcastSystemMessage also logs to the console
+        // (MinecraftServer.sendSystemMessage).
         server.getPlayerList().broadcastSystemMessage(message, false);
-        server.sendSystemMessage(message);
         // Bukkit counts the console among the recipients.
         return server.getPlayerList().getPlayerCount() + 1;
     }

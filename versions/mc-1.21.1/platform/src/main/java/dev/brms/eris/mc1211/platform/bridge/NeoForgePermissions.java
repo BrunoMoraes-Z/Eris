@@ -114,7 +114,9 @@ final class NeoForgePermissions {
             permissions.registerNode(
                     new PermissionNodeSpec(
                             name, known.description(), known.defaultValue(), ProviderKind.MOD));
-        } else if (known == null && PermissionTypes.BOOLEAN.equals(node.getType())) {
+        } else if (known == null
+                && PermissionTypes.BOOLEAN.equals(node.getType())
+                && node.getDynamics().length == 0) {
             String description =
                     node.getDescription() == null ? "" : node.getDescription().getString();
             permissions.registerNode(
@@ -155,7 +157,7 @@ final class NeoForgePermissions {
         node.setInformation(Component.literal(pluginNode), Component.literal(spec.description()));
         event.addNodes(node);
         neoToPlugin.put(neoName, pluginNode);
-        pluginToNeo.put(pluginNode, neoName);
+        pluginToNeo.put(pluginNode.toLowerCase(Locale.ROOT), neoName);
     }
 
     void onHandlers(PermissionGatherEvent.Handler event) {
@@ -205,8 +207,20 @@ final class NeoForgePermissions {
         return this::defaultAnswer;
     }
 
+    /**
+     * The wrapper, only while the server really runs {@code eris:bridge}: a factory that was
+     * created but never selected (a test, another mod) must not change how nodes are answered.
+     */
+    private ErisBridgeHandler activeWrapper() {
+        ErisBridgeHandler candidate = wrapper;
+        return candidate != null
+                        && ErisBridgeHandler.ID.equals(PermissionAPI.getActivePermissionHandler())
+                ? candidate
+                : null;
+    }
+
     private Collection<PermissionNode<?>> registered() {
-        ErisBridgeHandler active = wrapper;
+        ErisBridgeHandler active = activeWrapper();
         return active != null ? active.getRegisteredNodes() : PermissionAPI.getRegisteredNodes();
     }
 
@@ -215,6 +229,7 @@ final class NeoForgePermissions {
         if (registered.isEmpty()) {
             return null;
         }
+        String key = node.toLowerCase(Locale.ROOT);
         Index current = index;
         if (current.source() != registered || current.size() != registered.size()) {
             Map<String, PermissionNode<Boolean>> byName = new HashMap<>();
@@ -229,11 +244,11 @@ final class NeoForgePermissions {
             current = new Index(registered, registered.size(), Map.copyOf(byName));
             index = current;
         }
-        return current.byName().get(pluginToNeo.getOrDefault(node, node.toLowerCase(Locale.ROOT)));
+        return current.byName().get(pluginToNeo.getOrDefault(key, key));
     }
 
     private boolean defaultHandler() {
-        ErisBridgeHandler active = wrapper;
+        ErisBridgeHandler active = activeWrapper();
         if (active != null) {
             return active.delegate() instanceof DefaultPermissionHandler;
         }
@@ -247,7 +262,7 @@ final class NeoForgePermissions {
             return Tri.UNDEFINED;
         }
         ServerPlayer player = permissions.onlinePlayer(subject);
-        ErisBridgeHandler active = wrapper;
+        ErisBridgeHandler active = activeWrapper();
         Boolean value;
         if (active != null) {
             IPermissionHandler delegate = active.delegate();
@@ -265,7 +280,7 @@ final class NeoForgePermissions {
     }
 
     private Tri defaultAnswer(UUID subject, String node) {
-        if (pluginToNeo.containsKey(node)) {
+        if (pluginToNeo.containsKey(node.toLowerCase(Locale.ROOT))) {
             return Tri.UNDEFINED; // plugin nodes use the PermissionNodeSpec default
         }
         PermissionNode<Boolean> permissionNode = lookup(node);

@@ -136,7 +136,7 @@ final class McPermissions implements PermissionsBridge {
 
     @Override
     public Tri check(UUID subject, String node) {
-        Optional<PermissionNodeSpec> spec = Optional.ofNullable(nodes.get(node));
+        Optional<PermissionNodeSpec> spec = Optional.ofNullable(nodes.get(key(node)));
         PermissionOrder order = PermissionDefaults.orderFor(spec, pluginOrder, modOrder);
         Map<ProviderKind, List<PermissionProvider>> table = providers;
         return order.resolve(subject, node, table::get);
@@ -144,7 +144,7 @@ final class McPermissions implements PermissionsBridge {
 
     /** The built-in DEFAULT answer: the node default, or op status for an unregistered node. */
     private Tri nodeDefault(UUID subject, String node) {
-        return PermissionDefaults.answer(Optional.ofNullable(nodes.get(node)), isOp(subject));
+        return PermissionDefaults.answer(Optional.ofNullable(nodes.get(key(node))), isOp(subject));
     }
 
     @Override
@@ -197,23 +197,28 @@ final class McPermissions implements PermissionsBridge {
     public void registerNode(PermissionNodeSpec spec) {
         synchronized (lock) {
             Map<String, PermissionNodeSpec> next = new HashMap<>(nodes);
-            next.put(spec.node(), spec);
+            next.put(key(spec.node()), spec);
             nodes = Map.copyOf(next);
         }
+    }
+
+    /** Bukkit treats permission names case-insensitively, and the NeoForge mirror lower-cases. */
+    private static String key(String node) {
+        return node.toLowerCase(java.util.Locale.ROOT);
     }
 
     @Override
     public void unregisterNode(String node) {
         synchronized (lock) {
             Map<String, PermissionNodeSpec> next = new HashMap<>(nodes);
-            next.remove(node);
+            next.remove(key(node));
             nodes = Map.copyOf(next);
         }
     }
 
     @Override
     public Optional<PermissionNodeSpec> node(String node) {
-        return Optional.ofNullable(nodes.get(node));
+        return Optional.ofNullable(nodes.get(key(node)));
     }
 
     @Override

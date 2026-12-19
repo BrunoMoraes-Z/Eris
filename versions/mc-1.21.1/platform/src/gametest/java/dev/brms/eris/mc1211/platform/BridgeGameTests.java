@@ -122,6 +122,21 @@ public final class BridgeGameTests {
             permissions.unregisterNode(modNode);
         }
         require(helper, permissions.check(subject, "eristest.order.gone") == Tri.FALSE, "closed");
+        // Node names are case-insensitive, as in Bukkit.
+        try {
+            permissions.registerNode(
+                    spec("EristTest.Case.Node", PermissionDefault.TRUE, ProviderKind.PLUGIN));
+            require(
+                    helper,
+                    permissions.check(subject, "eristtest.case.node") == Tri.TRUE,
+                    "registry lookup ignores case");
+        } finally {
+            permissions.unregisterNode("ERISTTEST.case.NODE");
+        }
+        require(
+                helper,
+                permissions.node("eristtest.case.node").isEmpty(),
+                "unregister ignores case");
         helper.succeed();
     }
 
