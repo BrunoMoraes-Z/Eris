@@ -7,6 +7,7 @@ import dev.brms.eris.bridge.PlayerChat;
 import dev.brms.eris.bridge.PlayerJoin;
 import dev.brms.eris.bridge.PlayerQuit;
 import dev.brms.eris.bridge.Subscription;
+import dev.brms.eris.plugin.NmsAccess;
 import dev.brms.eris.plugin.PluginRuntime;
 import dev.brms.eris.plugin.event.EventBus;
 import dev.brms.eris.plugin.scheduler.Scheduler;
@@ -16,6 +17,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.ServiceLoader;
 import java.util.Set;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -58,8 +60,21 @@ public final class PaperBinding implements AutoCloseable {
             ClassLoader pluginLayer,
             Path pluginsDirectory,
             System.Logger logger) {
+        this(bridge, pluginLayer, pluginsDirectory, logger, null);
+    }
+
+    /**
+     * @param nms the CraftBukkit facade and the live server handle, or null when no plugin holds
+     *     the NMS grant (the facade is then never loaded: zero cost)
+     */
+    public PaperBinding(
+            GameBridge bridge,
+            ClassLoader pluginLayer,
+            Path pluginsDirectory,
+            System.Logger logger,
+            NmsAccess nms) {
         this.pluginsDirectory = pluginsDirectory;
-        this.server = new ErisServer(bridge);
+        this.server = nms == null ? new ErisServer(bridge) : facadeServer(bridge, nms);
         JulBridge.install(server.getLogger(), logger);
         EventBus bus = new EventBus(event -> event instanceof Cancellable c && c.isCancelled());
         this.manager = new ErisPluginManager(server, bus);
@@ -78,6 +93,17 @@ public final class PaperBinding implements AutoCloseable {
                         logger);
         manager.attach(runtime);
         server.install(manager, new ErisScheduler(scheduler, manager::boundaryOf));
+    }
+
+    private static ErisServer facadeServer(GameBridge bridge, NmsAccess nms) {
+        CraftFacade facade =
+                ServiceLoader.load(CraftFacade.class, nms.facade())
+                        .findFirst()
+                        .orElseThrow(() ->
+                                new IllegalStateException(
+                                        "The CraftBukkit facade jar has no CraftFacade"
+                                                + " service"));
+        return facade.newServer(bridge, nms.serverHandle());
     }
 
     /** Publishes the server, subscribes the hooks, then loads and enables every plugin. */

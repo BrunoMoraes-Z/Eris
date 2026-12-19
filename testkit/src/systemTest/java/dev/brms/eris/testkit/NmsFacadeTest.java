@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.testkit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.brms.eris.testkit.MinimalClient.JoinResult;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Track N1 on a real dedicated server (ADR-012, ADR-013): a plugin the admin granted NMS access
+ * casts a joining player to {@code CraftPlayer}, reads its {@code ServerPlayer} and the dedicated
+ * server; the same code under another name, not granted, gets a clear error. Neither run may log a
+ * new WARN or ERROR, and the server must stop with exit code 0.
+ */
+class NmsFacadeTest {
+
+    private static final int PORT = 25577;
+
+    @Test
+    void grantedPluginReadsServerPlayerAndUngrantedGetsAClearError() throws Exception {
+        Path dir = Boots.prepared("nms", LaunchMode.ERIS, false);
+        Path plugins = Files.createDirectories(dir.resolve("plugins"));
+        Files.copy(TestEnvironment.nmsGrantedPlugin(), plugins.resolve("nms-granted.jar"));
+        Files.copy(TestEnvironment.nmsUngrantedPlugin(), plugins.resolve("nms-ungranted.jar"));
+        Path config = Files.createDirectories(dir.resolve("config").resolve("eris"));
+        Files.writeString(config.resolve("nms-plugins.txt"), "# N1 system test\nNmsGranted\n");
+
+        List<String> chat;
+        List<String> log;
+        int exit;
+        try (ServerProcess server =
+                ServerProcess.start(Boots.launch(dir, LaunchMode.ERIS, "nms", List.of()))) {
+            server.awaitDone(Boots.READY_TIMEOUT);
+            try (MinimalClient client =
+                    MinimalClient.connect("127.0.0.1", PORT, Duration.ofSeconds(20))) {
+                JoinResult result = client.join("127.0.0.1", PORT, "NmsBot");
+                assertThat(result.joined()).as(result.disconnectReason()).isTrue();
+                chat =
+                        client.collectChat(
+                                List.of("nms[NmsGranted]", "nms[NmsUngranted]"),
+                                Duration.ofSeconds(20));
+            }
+            exit = server.stop(Boots.STOP_TIMEOUT);
+            log = server.lines();
+        }
+
+        String granted =
+                chat.stream().filter(c -> c.contains("nms[NmsGranted]")).findFirst().orElseThrow();
+        String ungranted =
+                chat.stream()
+                        .filter(c -> c.contains("nms[NmsUngranted]"))
+                        .findFirst()
+                        .orElseThrow();
+        assertThat(granted)
+                .contains("cast=ok")
+                .contains("field=NmsBot/true/0")
+                .contains("guava=size0")
+                .contains("brigadier=ok")
+                // A dedicated server: getServer() and getHandle() work as on Paper.
+                .contains("server=DedicatedServer/DedicatedPlayerList")
+                .contains("perm=PermissibleBase/false/true/false/true");
+        assertThat(ungranted)
+                .contains("ERR(NoClassDefFoundError")
+                .contains("plugin NmsUngranted has no NMS access")
+                .contains("config/eris/nms-plugins.txt")
+                .doesNotContain("=ok");
+        assertThat(exit).isZero();
+        assertThat(log)
+                .anyMatch(l -> l.contains("Eris granted plugin NmsGranted access to Minecraft"))
+                .noneMatch(l -> l.contains("Eris granted plugin NmsUngranted"))
+                .anyMatch(l -> l.contains("Eris enabled 2 of 2 plugin(s)"));
+        // The only WARNs are the three that official NeoForge prints on this harness too (no
+        // console
+        // terminal, the Windows union path of the assets URL, offline mode); no ERROR at all.
+        assertThat(
+                        LogParser.parse(log).stream()
+                                .filter(e -> e.level().equals("WARN") || e.level().equals("ERROR"))
+                                .map(e -> e.level() + " " + e.logger())
+                                .distinct()
+                                .toList())
+                .as("WARN/ERROR sources on a server that only runs the fixtures")
+                .isSubsetOf(
+                        "WARN log4j-status",
+                        "WARN minecraft/VanillaPackResourcesBuilder",
+                        "WARN minecraft/DedicatedServer");
+    }
+}

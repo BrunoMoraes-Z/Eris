@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.fixture.nms;
+
+import com.google.common.collect.Multimap;
+import com.mojang.authlib.properties.Property;
+import java.lang.reflect.Field;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.server.level.ServerPlayer;
+import org.bukkit.Bukkit;
+import org.bukkit.craftbukkit.CraftServer;
+import org.bukkit.craftbukkit.entity.CraftPlayer;
+import org.bukkit.entity.Player;
+import org.bukkit.permissions.PermissibleBase;
+import org.bukkit.permissions.PermissionAttachmentInfo;
+
+/**
+ * Every Minecraft and CraftBukkit reference of the N1 fixture. Each step reports its own outcome so
+ * the report shows which step failed instead of stopping at the first. Steps:
+ *
+ * <ul>
+ *   <li>{@code cast}: {@code (CraftPlayer) player} and {@code getHandle()} (same object twice);
+ *   <li>{@code field}: reads {@code ServerPlayer#experienceLevel} and {@code connection} (Mojang
+ *       names, public fields) and the game profile name;
+ *   <li>{@code guava}: the profile's property map as a {@code Multimap}, an interface call whose
+ *       class comes from the game layer's Guava;
+ *   <li>{@code brigadier}: the server's command dispatcher through its Brigadier types;
+ *   <li>{@code server}: {@code (CraftServer) Bukkit.getServer()}, {@code getServer()} and {@code
+ *       getHandle()} (only meaningful on a dedicated server);
+ *   <li>{@code perm}: what LuckPerms does: reflect on {@code CraftHumanEntity#perm}, replace it
+ *       with its own {@code PermissibleBase} and expect {@code hasPermission} to follow it. The
+ *       replacement stays in place so the test can ask the permission bridge about it afterwards.
+ * </ul>
+ */
+final class NmsProbe {
+
+    private NmsProbe() {}
+
+    static String report(Player player) {
+        StringBuilder out = new StringBuilder();
+        out.append("cast=").append(step(() -> cast(player)));
+        out.append(" field=").append(step(() -> field(player)));
+        out.append(" guava=").append(step(() -> guava(player)));
+        out.append(" brigadier=").append(step(() -> brigadier(player)));
+        out.append(" server=").append(step(() -> server()));
+        out.append(" perm=").append(step(() -> perm(player)));
+        return out.toString();
+    }
+
+    private interface Step {
+        String run() throws Throwable;
+    }
+
+    private static String step(Step step) {
+        try {
+            return step.run();
+        } catch (Throwable t) {
+            StringBuilder out = new StringBuilder("ERR(").append(t.getClass().getSimpleName());
+            for (Throwable c = t; c != null; c = c.getCause()) {
+                out.append(c == t ? ": " : " <- ").append(c.getMessage());
+            }
+            return out.append(')').toString();
+        }
+    }
+
+    private static String cast(Player player) {
+        CraftPlayer craft = (CraftPlayer) player;
+        ServerPlayer handle = craft.getHandle();
+        return handle == craft.getHandle() ? "ok" : "differs";
+    }
+
+    private static String field(Player player) {
+        ServerPlayer handle = ((CraftPlayer) player).getHandle();
+        String name = handle.getGameProfile().getName();
+        return name + "/" + (handle.connection != null) + "/" + handle.experienceLevel;
+    }
+
+    private static String guava(Player player) {
+        ServerPlayer handle = ((CraftPlayer) player).getHandle();
+        Multimap<String, Property> properties = handle.getGameProfile().getProperties();
+        return "size" + properties.size();
+    }
+
+    private static String brigadier(Player player) {
+        ServerPlayer handle = ((CraftPlayer) player).getHandle();
+        com.mojang.brigadier.CommandDispatcher<CommandSourceStack> dispatcher =
+                handle.getServer().getCommands().getDispatcher();
+        return dispatcher.getRoot().getChildren().isEmpty() ? "empty" : "ok";
+    }
+
+    private static String server() {
+        CraftServer server = (CraftServer) Bukkit.getServer();
+        return server.getServer().getClass().getSimpleName()
+                + "/"
+                + server.getHandle().getClass().getSimpleName();
+    }
+
+    private static String perm(Player player) throws ReflectiveOperationException {
+        Field field =
+                Class.forName("org.bukkit.craftbukkit.entity.CraftHumanEntity")
+                        .getDeclaredField("perm");
+        field.setAccessible(true);
+        PermissibleBase before = (PermissibleBase) field.get(player);
+        boolean beforeAnswer = player.hasPermission("nms.probe.yes");
+        field.set(player, new Injected(player));
+        boolean after = player.hasPermission("nms.probe.yes");
+        boolean other = player.hasPermission("nms.probe.no");
+        boolean set = player.isPermissionSet("nms.probe.yes");
+        return before.getClass().getSimpleName()
+                + "/"
+                + beforeAnswer
+                + "/"
+                + after
+                + "/"
+                + other
+                + "/"
+                + set;
+    }
+
+    /** A permissible that answers one node, like LuckPerms' own subclass does for all of them. */
+    private static final class Injected extends PermissibleBase {
+
+        Injected(Player player) {
+            super(player);
+        }
+
+        @Override
+        public boolean hasPermission(String name) {
+            return name.equals("nms.probe.yes");
+        }
+
+        @Override
+        public boolean isPermissionSet(String name) {
+            return name.equals("nms.probe.yes");
+        }
+
+        @Override
+        public java.util.Set<PermissionAttachmentInfo> getEffectivePermissions() {
+            return java.util.Set.of();
+        }
+    }
+}

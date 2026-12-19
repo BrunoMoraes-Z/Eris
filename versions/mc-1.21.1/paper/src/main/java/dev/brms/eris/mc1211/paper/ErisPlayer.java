@@ -14,6 +14,7 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.Server;
 import org.bukkit.entity.Player;
 import org.bukkit.metadata.MetadataValue;
+import org.bukkit.permissions.PermissibleBase;
 import org.bukkit.permissions.Permission;
 import org.bukkit.permissions.PermissionAttachment;
 import org.bukkit.permissions.PermissionAttachmentInfo;
@@ -23,24 +24,52 @@ import org.bukkit.plugin.messaging.StandardMessenger;
 /**
  * A {@code Player} backed by a {@link PlayerBridge}: identity, text, permissions, the {@code
  * OfflinePlayer} view, metadata and plugin messaging so far.
+ *
+ * <p>Public and non-final only so the CraftBukkit facade (ADR-012) can extend it from its own
+ * loader; the constructor is protected and nothing here is meant for plugins. Plugins reach a
+ * player only through {@code org.bukkit.entity.Player}.
  */
-@SuppressWarnings("unchecked") // inherited stubs use erased signatures
-final class ErisPlayer extends UnsupportedPlayer {
+@SuppressWarnings({"unchecked", "this-escape"}) // erased stubs; subclasses are the facade
+public class ErisPlayer extends UnsupportedPlayer {
 
     private final ErisServer server;
     private final PlayerBridge bridge;
     private final OfflineView offline;
     private final ErisPermissions.Subject subject;
 
-    ErisPlayer(ErisServer server, PlayerBridge bridge) {
+    protected ErisPlayer(ErisServer server, PlayerBridge bridge) {
         this.server = server;
         this.bridge = bridge;
         this.offline = new OfflineView(server, bridge.uuid(), bridge.name());
         this.subject = server.permissions().attach(bridge.uuid(), this);
     }
 
-    PlayerBridge bridge() {
+    /** The bridge player this wrapper stands for (facade use). */
+    protected final PlayerBridge bridge() {
         return bridge;
+    }
+
+    /**
+     * The permissible Eris created for this player and routes through the permission bridge. A
+     * facade that lets plugins replace the permissible (CraftBukkit's {@code perm} field, which
+     * LuckPerms injects into) compares against this object to know whether it was replaced.
+     */
+    protected final PermissibleBase defaultPermissible() {
+        return subject.base;
+    }
+
+    /**
+     * Tells the permission bridge where to read the player's current permissible from, so a
+     * permissible a plugin swapped in is honoured for mod-side checks too.
+     */
+    protected final void permissibleSource(java.util.function.Supplier<PermissibleBase> source) {
+        subject.source = source;
+        server.permissions().invalidate(bridge.uuid());
+    }
+
+    /** Drops the permission answers the bridge cached for this player (facade use). */
+    protected final void invalidatePermissions() {
+        server.permissions().invalidate(bridge.uuid());
     }
 
     @Override

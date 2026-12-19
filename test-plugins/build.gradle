@@ -96,3 +96,34 @@ def serviceFixtureJars = configurations.create('serviceFixtureJars') {
     canBeResolved = false
 }
 artifacts.add('serviceFixtureJars', servicesJar)
+
+// ---- N1 fixture: CraftPlayer / ServerPlayer (ADR-012, ADR-013) -------------------------------
+// Compiled against the facade and Minecraft, which PAPER_FIXTURE forbids for source sets, so like
+// the services fixture it is a plain compile task: invisible to `architectureCheck`. One class
+// set, two jars with different plugin names; the server admin grants only "NmsGranted".
+evaluationDependsOn(':versions:mc-1.21.1:craftbukkit')
+def facadeProject = project(':versions:mc-1.21.1:craftbukkit')
+def compileNms = tasks.register('compileNms', JavaCompile) {
+    description = 'Compiles the NMS fixture against the CraftBukkit facade and Minecraft.'
+    source = fileTree('src/nms/java')
+    classpath = configurations.compileClasspath + facadeProject.sourceSets.main.compileClasspath + facadeProject.sourceSets.main.output
+    destinationDirectory = layout.buildDirectory.dir('classes/java/nms')
+    javaCompiler = javaToolchains.compilerFor(java.toolchain)
+}
+def nmsFixtureJars = configurations.create('nmsFixtureJars') {
+    canBeConsumed = true
+    canBeResolved = false
+}
+['granted', 'ungranted'].each { variant ->
+    def jarTask = tasks.register("nms${variant.capitalize()}Jar", Jar) {
+        archiveBaseName = "eris-fixture-nms-${variant}"
+        from compileNms
+        from('src/nms/resources') {
+            include "plugin-${variant}.yml"
+            rename { 'plugin.yml' }
+        }
+        exclude 'previous-compilation-data.bin'
+        destinationDirectory = layout.buildDirectory.dir('fixtures')
+    }
+    artifacts.add('nmsFixtureJars', jarTask)
+}

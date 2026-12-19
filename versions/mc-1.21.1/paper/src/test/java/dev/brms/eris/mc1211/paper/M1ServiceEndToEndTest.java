@@ -24,6 +24,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.metadata.FixedMetadataValue;
+import org.bukkit.permissions.PermissibleBase;
 import org.bukkit.permissions.Permission;
 import org.bukkit.permissions.PermissionAttachment;
 import org.bukkit.permissions.PermissionDefault;
@@ -595,6 +596,51 @@ class M1ServiceEndToEndTest {
     }
 
     // --- Messaging, metadata, cleanup -----------------------------------------------------
+
+    @Test
+    @Order(58)
+    void aReplacedPermissibleCannotBreakACheckThatComesFromTheBridge() throws Exception {
+        Plugin perms = Bukkit.getPluginManager().getPlugin("Perms");
+        Class<?> type =
+                perms.getClass()
+                        .getClassLoader()
+                        .loadClass("dev.brms.eris.fixture.perms.ThrowingPermissible");
+        Player pat = Bukkit.getPlayer("Pat");
+        PermissibleBase thrower =
+                (PermissibleBase)
+                        type.getConstructor(org.bukkit.permissions.ServerOperator.class)
+                                .newInstance(pat);
+        AtomicBoolean foreignCalled = new AtomicBoolean();
+        PermissibleBase foreign =
+                new PermissibleBase(pat) {
+                    @Override
+                    public boolean hasPermission(String name) {
+                        foreignCalled.set(true);
+                        return true;
+                    }
+
+                    @Override
+                    public boolean isPermissionSet(String name) {
+                        foreignCalled.set(true);
+                        return true;
+                    }
+                };
+        ErisPlayer player = (ErisPlayer) pat;
+        long failures = ((ErisServer) Bukkit.getServer()).pluginBoundary(perms).stats().failures();
+        try {
+            // A plugin's permissible that throws: contained, counted, no answer from it.
+            player.permissibleSource(() -> thrower);
+            assertThat(pat.hasPermission("replaced.node")).isFalse();
+            assertThat(((ErisServer) Bukkit.getServer()).pluginBoundary(perms).stats().failures())
+                    .isGreaterThan(failures);
+            // A permissible no plugin owns is never called.
+            player.permissibleSource(() -> foreign);
+            assertThat(pat.hasPermission("replaced.node")).isFalse();
+            assertThat(foreignCalled).isFalse();
+        } finally {
+            player.permissibleSource(null);
+        }
+    }
 
     @Test
     @Order(60)

@@ -4,8 +4,12 @@ package dev.brms.eris.mc1211.platform;
 
 import dev.brms.eris.mc1211.platform.bridge.ErisGameBridge;
 import dev.brms.eris.plugin.LoadedPlugin;
+import dev.brms.eris.plugin.NmsAccess;
 import dev.brms.eris.plugin.PluginBinding;
+import dev.brms.eris.plugin.loader.FacadeLoader;
 import dev.brms.eris.plugin.loader.LayerFiles;
+import dev.brms.eris.plugin.loader.NmsGrants;
+import dev.brms.eris.plugin.loader.ParentPolicy;
 import dev.brms.eris.plugin.loader.PluginLayerLoader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -14,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.ServiceLoader;
+import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.dedicated.DedicatedServer;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
@@ -37,6 +42,11 @@ public final class PluginService {
     private static final Logger LOGGER = LoggerFactory.getLogger("eris");
     private static final String LAYER_RESOURCE_ROOT = "/eris/plugin-layer/";
     private static final String LAYER_INDEX = "layer.sha256";
+    private static final String FACADE_RESOURCE_ROOT = "/eris/craftbukkit/";
+    private static final String FACADE_INDEX = "facade.sha256";
+
+    /** The admin allow-list of plugins that may see Minecraft (ADR-013). */
+    private static final String GRANTS_FILE = "nms-plugins.txt";
 
     private static volatile PluginService running;
     // Set once plugins were started on this JVM; unlike `running` it survives ServerStopping.
@@ -44,11 +54,17 @@ public final class PluginService {
     private static final long LINGER_GRACE_MILLIS = 3000;
 
     private final PluginLayerLoader layer;
+    private final FacadeLoader facade;
     private final PluginBinding binding;
     private final ErisGameBridge bridge;
 
-    private PluginService(PluginLayerLoader layer, PluginBinding binding, ErisGameBridge bridge) {
+    private PluginService(
+            PluginLayerLoader layer,
+            FacadeLoader facade,
+            PluginBinding binding,
+            ErisGameBridge bridge) {
         this.layer = layer;
+        this.facade = facade;
         this.binding = binding;
         this.bridge = bridge;
     }
@@ -196,7 +212,39 @@ public final class PluginService {
                         PluginService::openLayerResource,
                         LAYER_INDEX,
                         root.resolve(".eris").resolve("runtime").resolve("plugin-layer"));
-        PluginLayerLoader layer = new PluginLayerLoader(jars, PluginService.class.getClassLoader());
+        ClassLoader gameLayer = PluginService.class.getClassLoader();
+        // The CraftBukkit facade exists only when the admin granted at least one plugin NMS access
+        // (ADR-012, ADR-013): without grants nothing below is extracted, loaded or logged.
+        NmsGrants grants =
+                NmsGrants.load(root.resolve("config").resolve("eris").resolve(GRANTS_FILE));
+        AtomicReference<ParentPolicy.Overlay> facadeOverlay = new AtomicReference<>();
+        ParentPolicy policy = ParentPolicy.standard();
+        if (!grants.isEmpty()) {
+            // One copy of Guava, Gson, fastutil, Brigadier and JOML for the Paper API and
+            // Minecraft.
+            policy =
+                    policy.withShared(ParentPolicy.GAME_LIBRARY_PREFIXES)
+                            .withOverlays(
+                                    name -> grants.granted(name) ? facadeOverlay.get() : null);
+        }
+        PluginLayerLoader layer = new PluginLayerLoader(jars, gameLayer, policy);
+        FacadeLoader facade = null;
+        NmsAccess nms = null;
+        if (!grants.isEmpty()) {
+            try {
+                List<Path> facadeJars =
+                        LayerFiles.extract(
+                                PluginService::openFacadeResource,
+                                FACADE_INDEX,
+                                root.resolve(".eris").resolve("runtime").resolve("craftbukkit"));
+                facade = new FacadeLoader(facadeJars, layer, gameLayer);
+                facadeOverlay.set(facade.overlay());
+                nms = new NmsAccess(facade, server, grants);
+            } catch (Throwable t) {
+                release(null, null, layer, facade);
+                throw t;
+            }
+        }
         // The binding is Eris code outside every plugin's failure boundary (which installs the
         // layer
         // loader only around calls into plugin code), and the Paper API initialises through
@@ -214,11 +262,22 @@ public final class PluginService {
                                     () -> new IOException("The plugin layer has no PluginBinding"));
             System.Logger logger = new Slf4jSystemLogger("eris");
             bridge = new ErisGameBridge(server, logger);
-            binding.start(bridge, layer, plugins, logger);
-            PluginService service = new PluginService(layer, binding, bridge);
+            if (nms == null) {
+                binding.start(bridge, layer, plugins, logger);
+            } else {
+                binding.start(bridge, layer, plugins, logger, nms);
+            }
+            PluginService service = new PluginService(layer, facade, binding, bridge);
             int enabled = 0;
             List<LoadedPlugin> all = binding.plugins();
             for (LoadedPlugin plugin : all) {
+                if (nms != null && grants.granted(plugin.name())) {
+                    LOGGER.info(
+                            "Eris granted plugin {} access to Minecraft and the CraftBukkit facade"
+                                    + " ({})",
+                            plugin.name(),
+                            "config/eris/" + GRANTS_FILE);
+                }
                 if (plugin.state() == dev.brms.eris.plugin.PluginState.ENABLED) {
                     enabled++;
                 }
@@ -226,7 +285,7 @@ public final class PluginService {
             LOGGER.info("Eris enabled {} of {} plugin(s)", enabled, all.size());
             return service;
         } catch (Throwable t) {
-            release(binding, bridge, layer);
+            release(binding, bridge, layer, facade);
             throw t;
         } finally {
             thread.setContextClassLoader(previous);
@@ -238,14 +297,17 @@ public final class PluginService {
         ClassLoader previous = thread.getContextClassLoader();
         thread.setContextClassLoader(layer);
         try {
-            release(binding, bridge, layer);
+            release(binding, bridge, layer, facade);
         } finally {
             thread.setContextClassLoader(previous);
         }
     }
 
     private static void release(
-            PluginBinding binding, ErisGameBridge bridge, PluginLayerLoader layer) {
+            PluginBinding binding,
+            ErisGameBridge bridge,
+            PluginLayerLoader layer,
+            FacadeLoader facade) {
         try {
             if (binding != null) {
                 binding.close();
@@ -257,10 +319,22 @@ public final class PluginService {
             bridge.close();
         }
         try {
+            if (facade != null) {
+                facade.close();
+            }
             layer.close();
         } catch (IOException e) {
             LOGGER.warn("Eris could not close the plugin layer", e);
         }
+    }
+
+    private static InputStream openFacadeResource(String name) throws IOException {
+        InputStream in = PluginService.class.getResourceAsStream(FACADE_RESOURCE_ROOT + name);
+        if (in == null) {
+            throw new IOException(
+                    "The Eris platform jar has no embedded CraftBukkit facade file " + name);
+        }
+        return in;
     }
 
     private static InputStream openLayerResource(String name) throws IOException {
