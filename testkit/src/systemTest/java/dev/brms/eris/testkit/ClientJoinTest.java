@@ -18,16 +18,38 @@ class ClientJoinTest {
 
     private static final int PORT = 25577;
 
+    /**
+     * The status of the server, retried for a few seconds. {@code MinecraftServer#runServer} builds
+     * the status after {@code initServer} returns, i.e. after the {@code Done} line, so a ping that
+     * lands in that gap gets a closed connection (the status is still null). The window exists on
+     * official NeoForge too (checked in the bytecode: {@code initServer} is followed by {@code
+     * buildServerStatus}) and is tens of milliseconds wide, so the test waits for it instead of
+     * racing it.
+     */
+    private static String statusWhenReady() throws Exception {
+        java.io.IOException last = null;
+        for (int attempt = 0; attempt < 20; attempt++) {
+            try (MinimalClient client =
+                    MinimalClient.connect("127.0.0.1", PORT, Duration.ofSeconds(20))) {
+                return client.status("127.0.0.1", PORT);
+            } catch (java.io.IOException e) {
+                if (last != null) {
+                    e.addSuppressed(last);
+                }
+                last = e;
+                Thread.sleep(250);
+            }
+        }
+        throw last;
+    }
+
     private static String joinAndStop(Path dir, LaunchMode mode, String name) throws Exception {
         try (ServerProcess server =
                 ServerProcess.start(Boots.launch(dir, mode, name, java.util.List.of()))) {
             server.awaitDone(Boots.READY_TIMEOUT);
             String status;
             JoinResult result;
-            try (MinimalClient client =
-                    MinimalClient.connect("127.0.0.1", PORT, Duration.ofSeconds(20))) {
-                status = client.status("127.0.0.1", PORT);
-            }
+            status = statusWhenReady();
             try (MinimalClient client =
                     MinimalClient.connect("127.0.0.1", PORT, Duration.ofSeconds(20))) {
                 result = client.join("127.0.0.1", PORT, "ErisBot");

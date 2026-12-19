@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 class PluginAcceptanceTest {
 
     /** The only lines a plugin boot may add to the log of the same server without plugins. */
-    private static final List<Pattern> PLUGIN_LINES =
+    static final List<Pattern> PLUGIN_LINES =
             List.of(
                     // The plugin's own console message (onEnable) and its scheduled task.
                     Pattern.compile("INFO \\[[^\\]]+\\] hello: enabled"),

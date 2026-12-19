@@ -43,7 +43,7 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         systemProperty 'eris.test.fixture.hello', helloFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.work', workRoot.asFile.absolutePath
         systemProperty 'eris.test.reports', reportsDir.get().asFile.absolutePath
-        ['eris.perf.runs', 'eris.test.heap'].each { name ->
+        ['eris.perf.runs', 'eris.test.heap', 'eris.test.atm10', 'eris.atm10.soakMinutes', 'eris.atm10.sampleSeconds'].each { name ->
             providers.systemProperty(name).orNull?.with { value -> systemProperty name, value }
         }
         useJUnitPlatform {

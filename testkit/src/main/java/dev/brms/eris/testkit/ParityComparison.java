@@ -53,9 +53,18 @@ public record ParityComparison(
      */
     public static ParityComparison compare(
             List<LogEntry> official, List<LogEntry> eris, boolean platformExpected) {
-        Map<String, Integer> officialKeys = counts(official, false);
+        return compare(official, eris, platformExpected, LogNormalizer.Profile.STRICT);
+    }
+
+    /** As {@link #compare(List, List, boolean)} with an explicit normalisation profile. */
+    public static ParityComparison compare(
+            List<LogEntry> official,
+            List<LogEntry> eris,
+            boolean platformExpected,
+            LogNormalizer.Profile profile) {
+        Map<String, Integer> officialKeys = counts(official, false, new int[1], profile);
         int[] seen = new int[1];
-        Map<String, Integer> erisKeys = counts(eris, platformExpected, seen);
+        Map<String, Integer> erisKeys = counts(eris, platformExpected, seen, profile);
 
         List<String> extra = new ArrayList<>();
         List<String> newProblems = new ArrayList<>();
@@ -82,12 +91,11 @@ public record ParityComparison(
         return key.startsWith("WARN ") || key.startsWith("ERROR ") || key.startsWith("FATAL ");
     }
 
-    private static Map<String, Integer> counts(List<LogEntry> entries, boolean stripPlatform) {
-        return counts(entries, stripPlatform, new int[1]);
-    }
-
     private static Map<String, Integer> counts(
-            List<LogEntry> entries, boolean stripPlatform, int[] seen) {
+            List<LogEntry> entries,
+            boolean stripPlatform,
+            int[] seen,
+            LogNormalizer.Profile profile) {
         Map<String, Integer> counts = new TreeMap<>();
         for (LogEntry entry : entries) {
             if (entry.level().equals("RAW")) {
@@ -112,7 +120,7 @@ public record ParityComparison(
                                 entry.message(),
                                 kept);
             }
-            String key = LogNormalizer.key(effective);
+            String key = LogNormalizer.key(effective, profile);
             if (key.isEmpty()) {
                 continue;
             }

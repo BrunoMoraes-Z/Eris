@@ -17,7 +17,97 @@ public final class LogNormalizer {
             Pattern.compile("(?:union:/)?[A-Za-z]:[\\\\/][^\\s\\]\\)\"',;]*");
     private static final Pattern UNIX_PATH =
             Pattern.compile("(?<![\\w.])/(?:home|Users|tmp|var|mnt|opt)/[^\\s\\]\\)\"',;]*");
+
+    /**
+     * Durations, including the spelled-out {@code milliseconds} and microseconds whose "mu" the
+     * Windows console turns into {@code ?} or a replacement character.
+     */
+    private static final Pattern DURATION_MODPACK =
+            Pattern.compile(
+                    "\\b\\d+(?:\\.\\d+)?\\s?(?:ms|s|seconds|milliseconds|[\\u00b5\\u03bc\\ufffd?]s)\\b");
+
     private static final Pattern DURATION = Pattern.compile("\\b\\d+(?:\\.\\d+)?\\s?(?:ms|s)\\b");
+
+    /**
+     * The identity hash codes observed on ATM10: {@code CDPRuntimeRecipeProvider@2313a7c5} (Create
+     * Dragons Plus) and {@code Block{neovitae:rune_speed} (hash=617045574)} (Neo Vitae). Narrow on
+     * purpose: other {@code @hex} or {@code hash=} text stays comparable.
+     */
+    private static final Pattern IDENTITY_HASH =
+            Pattern.compile(
+                    "(?<=RecipeProvider)@[0-9a-f]{6,8}\\b|(?<=Block\\{[^}]{1,80}\\} \\()hash=-?\\d+");
+
+    /**
+     * Recipe counts, which vary by a few between boots of the same server in the same mode with
+     * nothing changed. Measured on the ATM10 pack on official NeoForge alone: {@code Loaded N
+     * recipes} was 100612, 100614 and 100613 on three consecutive boots (and 100583 once on Eris),
+     * with the dependent counts of AlmostUnified, KubeJS and Sawmill moving with it. Only these
+     * exact messages are masked; other counts (for example {@code Loaded 161 recipes for 16
+     * crafters}) are compared.
+     */
+    private static final List<Pattern> GENERATED_COUNTS =
+            List.of(
+                    Pattern.compile("^(Loaded )\\d+( recipes)$"),
+                    Pattern.compile("^(Saving )\\d+( Sawmill Recipes\\b)"),
+                    Pattern.compile("^\\d+ out of \\d+( recipes were loaded for unification\\.)$"),
+                    Pattern.compile("^(Recipe count(?: afterwards)?: )\\d+"),
+                    Pattern.compile("^(Found )[\\d,]+( recipes \\(skipped )"));
+
+    /**
+     * Failures to reach the internet. Whether a mod's start-up download (contributor lists,
+     * Yggdrasil keys, patron data) times out, is refused or finishes before the run ends depends on
+     * the machine's connectivity, not on the server: the same pack on official NeoForge logged one
+     * such error that Eris did not, and Eris logged another that official did not. An event whose
+     * text names one of these network exceptions is not compared.
+     */
+    private static final Pattern NETWORK_FAILURE =
+            Pattern.compile(
+                    "java\\.net\\.(?:ConnectException|SocketTimeoutException|UnknownHostException"
+                            + "|NoRouteToHostException)|Connect timed out");
+
+    /**
+     * Messages that carry a hash-set rendering: the elements are the same, their order is not.
+     * Group 1 is the text before the list, group 2 the comma-separated elements.
+     */
+    private static final List<Pattern> UNORDERED_LISTS =
+            List.of(
+                    // AlmostUnified: Hiding 3/4 items for tag '#c:x' -> [a, b, c]
+                    Pattern.compile("^(.*Hiding \\d+/\\d+ items for tag '[^']*' -> )\\[(.*)\\]$"),
+                    // Moonlight: with generators [a, b, c]
+                    Pattern.compile("^(.*with generators )\\[(.*)\\]$"),
+                    // AlmostUnified: bound to multiple stone variant tags: TagKey[a] and TagKey[b]
+                    Pattern.compile("^(.*bound to multiple stone variant tags: )(.*)$"));
+
+    /** AlmostUnified: {@code Loaded plugins: a, b, c}; only for that mod's logger. */
+    private static final Pattern ALMOST_UNIFIED_PLUGINS =
+            Pattern.compile("^(.*Loaded plugins: )(.*)$");
+
+    /**
+     * Neo Vitae dumps a map keyed by identity hash codes ({@code - Block{neovitae:rune_speed}
+     * (hash=684973734) -> [SPEED]}); hash collisions drop a different subset of the rows from run
+     * to run, even on official NeoForge, so the rows carry no signal.
+     */
+    private static final Pattern IDENTITY_KEYED_DUMP =
+            Pattern.compile("^\\s*- Block\\{[^}]*\\} \\(hash=-?\\d+\\) -> \\[");
+
+    /**
+     * Registration indices handed out while mods initialise in parallel: TerraBlender numbers
+     * regions in the order the mods reach it ({@code Registered region ars_nouveau:overworld to
+     * index 4}), which differs between two boots of the same official server.
+     */
+    private static final Pattern REGISTRATION_INDEX =
+            Pattern.compile("^(Registered region \\S+ to index )\\d+");
+
+    /**
+     * KubeJS announces its bindings once per tag or recipe event and worker thread, and the number
+     * of announcements varies between boots of the same official server (9 on official, 10 on Eris
+     * and 9 on Eris with a plugin on consecutive boots), so the line is not compared.
+     */
+    private static final Pattern REPEATED_ANNOUNCEMENT =
+            Pattern.compile("^Added bindings for script type \\w+ from mod '");
+
+    /** Mods that print a randomly chosen joke or splash at start-up. */
+    private static final Pattern RANDOM_SPLASH_LOGGER = Pattern.compile("^owo/$");
 
     /** Timing lists such as {@code Finished mod setup in: [4, 0, 0] ms}. */
     private static final Pattern DURATION_LIST = Pattern.compile("\\[\\d+(?:, \\d+)*\\] ?ms");
@@ -42,17 +132,67 @@ public final class LogNormalizer {
     /** Stack frames and their decorations carry class loader hashes and line numbers. */
     private static final int KEPT_LINES_FOR_PROBLEMS = 2;
 
+    /**
+     * How strict the comparison is. {@link #STRICT} is for the small test servers: only timestamps,
+     * paths, UUIDs, durations and the like are normalised. {@link #MODPACK} adds the masks for
+     * run-to-run noise observed in a 468-mod pack on official NeoForge (see each pattern); it must
+     * not be used where the log is small enough to compare exactly.
+     */
+    public enum Profile {
+        STRICT,
+        MODPACK
+    }
+
     private LogNormalizer() {}
 
     /** Replaces everything that differs between runs of the same server with placeholders. */
     public static String normalizeText(String text) {
+        return normalizeText(text, Profile.STRICT);
+    }
+
+    public static String normalizeText(String text, Profile profile) {
         String result = WINDOWS_PATH.matcher(text).replaceAll("<path>");
         result = UNIX_PATH.matcher(result).replaceAll("<path>");
         result = DATE_TIME.matcher(result).replaceAll("<time>");
         result = UUID_TEXT.matcher(result).replaceAll("<uuid>");
         result = DURATION_LIST.matcher(result).replaceAll("<durations>");
-        result = DURATION.matcher(result).replaceAll("<duration>");
+        if (profile == Profile.STRICT) {
+            return DURATION.matcher(result).replaceAll("<duration>");
+        }
+        result = DURATION_MODPACK.matcher(result).replaceAll("<duration>");
+        result =
+                IDENTITY_HASH
+                        .matcher(result)
+                        .replaceAll(m -> m.group().startsWith("@") ? "@<id>" : "hash=<n>");
+        result = REGISTRATION_INDEX.matcher(result).replaceAll("$1<n>");
+        for (Pattern count : GENERATED_COUNTS) {
+            result = count.matcher(result).replaceAll(m -> countReplacement(m.group()));
+        }
         return result;
+    }
+
+    private static String countReplacement(String text) {
+        return text.replaceAll("\\d[\\d,]*", "<n>");
+    }
+
+    /** Puts the elements of a hash-set rendering in a fixed order. */
+    private static String sortUnorderedLists(String message, String logger) {
+        List<Pattern> patterns = new java.util.ArrayList<>(UNORDERED_LISTS);
+        if (logger.equals("AlmostUnified/")) {
+            patterns.add(ALMOST_UNIFIED_PLUGINS);
+        }
+        for (Pattern pattern : patterns) {
+            java.util.regex.Matcher m = pattern.matcher(message);
+            if (m.matches()) {
+                String body = m.group(2);
+                // Split on commas and on " and " between two TagKey[...] renderings.
+                List<String> items =
+                        new java.util.ArrayList<>(List.of(body.split(",\\s*| and (?=TagKey\\[)")));
+                java.util.Collections.sort(items);
+                return m.group(1) + String.join(", ", items);
+            }
+        }
+        return message;
     }
 
     /**
@@ -60,7 +200,18 @@ public final class LogNormalizer {
      * nature (spawn area progress).
      */
     public static String key(LogEntry entry) {
-        if (SPAWN_PROGRESS.matcher(entry.message()).find()) {
+        return key(entry, Profile.STRICT);
+    }
+
+    /** The comparison key under the given profile. */
+    public static String key(LogEntry entry, Profile profile) {
+        boolean modpack = profile == Profile.MODPACK;
+        if (SPAWN_PROGRESS.matcher(entry.message()).find()
+                || (modpack
+                        && (IDENTITY_KEYED_DUMP.matcher(entry.message()).find()
+                                || (NETWORK_FAILURE.matcher(entry.text()).find()
+                                        && !erisOwned(entry))
+                                || REPEATED_ANNOUNCEMENT.matcher(entry.message()).find()))) {
             return "";
         }
         String message = entry.message().strip();
@@ -70,21 +221,35 @@ public final class LogNormalizer {
             message = "ModLauncher running: args <args>";
         }
         message = NESTED_PARENT.matcher(message).replaceFirst("$1 [parent: <any>, ");
+        if (modpack) {
+            message = sortUnorderedLists(message, entry.logger());
+        }
+        if (modpack
+                && entry.level().equals("INFO")
+                && RANDOM_SPLASH_LOGGER.matcher(entry.logger()).matches()) {
+            message = "<random splash>";
+        }
         List<String> extra =
                 entry.isWarnOrWorse()
                         ? entry.continuation().stream().limit(KEPT_LINES_FOR_PROBLEMS).toList()
                         : entry.continuation();
         StringBuilder key =
                 new StringBuilder(entry.level()).append(" [").append(entry.logger()).append("] ");
-        key.append(normalizeText(message));
+        key.append(normalizeText(message, profile));
         if (!extra.isEmpty()) {
             key.append('\n')
                     .append(
                             extra.stream()
-                                    .map(LogNormalizer::normalizeText)
+                                    .map(line -> normalizeText(line, profile))
                                     .map(String::stripTrailing)
                                     .collect(Collectors.joining("\n")));
         }
         return key.toString();
+    }
+
+    /** Eris's own events (its loggers, its packages) are never masked as network noise. */
+    private static boolean erisOwned(LogEntry entry) {
+        return entry.logger().toLowerCase(java.util.Locale.ROOT).startsWith("eris")
+                || entry.text().contains("dev.brms.eris");
     }
 }

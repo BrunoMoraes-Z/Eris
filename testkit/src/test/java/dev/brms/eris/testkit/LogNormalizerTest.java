@@ -95,4 +95,132 @@ class LogNormalizerTest {
                         "[04:30:58.757] [main/INFO] [loading.moddiscovery.ModDiscoverer/SCAN]: Found library file \"json5-java-3.0.0.jar\" [parent: apollib-1.2.0-neoforge-21.1.jar, locator: jarinjar] ");
         assertThat(LogNormalizer.key(a)).isEqualTo(LogNormalizer.key(b));
     }
+
+    @Test
+    void polyglotEngineOutputIsRawAndDoesNotAttachToTheEventBefore() {
+        List<LogEntry> entries =
+                LogParser.parse(
+                        List.of(
+                                "[08:32:23] [main/WARN] [mixin/]: Discarding @Unique method",
+                                "[engine] WARNING: The TruffleAttach library could not be loaded",
+                                "As a result, the optimized Truffle runtime is unavailable.",
+                                "[08:32:24] [main/INFO] [x/]: next",
+                                "[To redirect Truffle log output to a file use one of the options:",
+                                "graaljs has been pre-loaded."));
+        assertThat(entries)
+                .extracting(LogEntry::level)
+                .containsExactlyInAnyOrder("WARN", "RAW", "RAW", "INFO", "RAW", "RAW");
+        assertThat(entries)
+                .filteredOn(e -> !e.level().equals("RAW"))
+                .allSatisfy(e -> assertThat(e.continuation()).isEmpty());
+    }
+
+    @Test
+    void hashSetOrderIdentityHashesAndSplashesDoNotMatter() {
+        assertThat(
+                        modpackKey(
+                                only(
+                                        "[01:00:00] [main/INFO] [AlmostUnified/]: [AutoHiding] Hiding 3/4 items for tag '#c:x' -> [b, c, a]")))
+                .isEqualTo(
+                        modpackKey(
+                                only(
+                                        "[02:00:00] [main/INFO] [AlmostUnified/]: [AutoHiding] Hiding 3/4 items for tag '#c:x' -> [a, b, c]")));
+        assertThat(
+                        modpackKey(
+                                only(
+                                        "[01:00:00] [main/ERROR] [AlmostUnified/]: m:x is bound to multiple stone variant tags: TagKey[a / b] and TagKey[a / c]")))
+                .isEqualTo(
+                        modpackKey(
+                                only(
+                                        "[01:00:00] [main/ERROR] [AlmostUnified/]: m:x is bound to multiple stone variant tags: TagKey[a / c] and TagKey[a / b]")));
+        assertThat(
+                        modpackText(
+                                "Block{a:b} (hash=-12) CDPRuntimeRecipeProvider@2313a7c5 took 12 milliseconds in 1.5 \u00b5s and 2.0 ?s"))
+                .isEqualTo(
+                        "Block{a:b} (hash=<n>) CDPRuntimeRecipeProvider@<id> took <duration> in <duration> and <duration>");
+        assertThat(modpackText("Loaded 100617 recipes")).isEqualTo("Loaded <n> recipes");
+        assertThat(modpackText("Loaded 161 recipes for 16 crafters"))
+                .isEqualTo("Loaded 161 recipes for 16 crafters");
+        assertThat(modpackText("99473 out of 109594 recipes were loaded for unification."))
+                .isEqualTo("<n> out of <n> recipes were loaded for unification.");
+        assertThat(modpackText("Found 98,660 recipes (skipped 10,093) in 5 s"))
+                .isEqualTo("Found <n> recipes (skipped 10,093) in <duration>");
+        assertThat(modpackKey(only("[01:00:00] [main/INFO] [owo/]: Snakes are funny")))
+                .isEqualTo(modpackKey(only("[01:00:00] [main/INFO] [owo/]: remember to update")));
+    }
+
+    @Test
+    void identityKeyedDumpRowsAreDropped() {
+        assertThat(
+                        modpackKey(
+                                only(
+                                        "[01:00:00] [main/INFO] [co.br.ne.NeoVitae/]:   - Block{neovitae:rune_speed} (hash=684973734) -> [SPEED]")))
+                .isEmpty();
+    }
+
+    @Test
+    void parallelInitialisationArtifactsAreMasked() {
+        assertThat(
+                        modpackText(
+                                "Registered region ars_nouveau:overworld to index 6 for type OVERWORLD"))
+                .isEqualTo(
+                        "Registered region ars_nouveau:overworld to index <n> for type OVERWORLD");
+        assertThat(
+                        modpackKey(
+                                only(
+                                        "[01:00:00] [main/INFO] [KubeJS/]: Added bindings for script type SERVER from mod 'almostunified': [AlmostUnified]")))
+                .isEmpty();
+    }
+
+    @Test
+    void networkFailuresAreNotCompared() {
+        assertThat(
+                        modpackKey(
+                                only(
+                                        "[01:00:00] [t/ERROR] [io.re.ir.IronsLib/]: Failed to handle Data response: java.net.ConnectException")))
+                .isEmpty();
+        assertThat(
+                        modpackKey(
+                                only(
+                                        "[01:00:00] [t/ERROR] [mojang/Key]: Failed to request key",
+                                        "com.mojang.authlib.exceptions.MinecraftClientException: Failed due to Connect timed out")))
+                .isEmpty();
+        assertThat(modpackKey(only("[01:00:00] [t/ERROR] [x/]: A real failure"))).isNotEmpty();
+    }
+
+    private static String modpackKey(LogEntry entry) {
+        return LogNormalizer.key(entry, LogNormalizer.Profile.MODPACK);
+    }
+
+    private static String modpackText(String text) {
+        return LogNormalizer.normalizeText(text, LogNormalizer.Profile.MODPACK);
+    }
+
+    @Test
+    void theStrictProfileKeepsWhatOnlyAModpackMayMask() {
+        // Eris's own network errors, hashes and "Loaded plugins" lists stay comparable.
+        assertThat(
+                        LogNormalizer.key(
+                                only(
+                                        "[01:00:00] [t/ERROR] [eris/]: Cannot reach x: java.net.ConnectException")))
+                .isNotEmpty();
+        assertThat(
+                        LogNormalizer.key(
+                                only(
+                                        "[01:00:00] [t/ERROR] [x/]: Failed: java.net.ConnectException")))
+                .isNotEmpty();
+        assertThat(
+                        modpackKey(
+                                only(
+                                        "[01:00:00] [t/ERROR] [eris/]: Cannot reach x: java.net.ConnectException")))
+                .isNotEmpty();
+        assertThat(LogNormalizer.normalizeText("Provider@2313a7c5 (hash=12)"))
+                .isEqualTo("Provider@2313a7c5 (hash=12)");
+        assertThat(modpackText("Provider@2313a7c5 (hash=12)"))
+                .isEqualTo("Provider@2313a7c5 (hash=12)");
+        assertThat(modpackKey(only("[01:00:00] [t/INFO] [eris/]: Loaded plugins: b, a")))
+                .isEqualTo("INFO [eris/] Loaded plugins: b, a");
+        assertThat(modpackKey(only("[01:00:00] [t/INFO] [AlmostUnified/]: Loaded plugins: b, a")))
+                .isEqualTo("INFO [AlmostUnified/] Loaded plugins: a, b");
+    }
 }

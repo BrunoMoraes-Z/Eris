@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 class StressTest {
 
     /** Failures Mixin reports when two Mixins (or a Mixin and a class) clash. */
-    private static final Pattern MIXIN_FAILURE =
+    static final Pattern MIXIN_FAILURE =
             Pattern.compile(
                     "InvalidInjectionException|InvalidMixinException|MixinApplyError"
                             + "|MixinTransformerError|Mixin apply failed|Critical injection failure"
