@@ -229,44 +229,69 @@ class McEntity implements EntityBridge {
         float pitch = Mth.clamp(to.pitch(), -90.0F, 90.0F);
         boolean sameWorld = entity.level() == level;
         // Paper's CraftEntity#teleport rules: a vehicle or passengers only travel along inside one
-        // world; otherwise the entity dismounts and its passengers stay behind.
-        if (!sameWorld || !request.retainVehicle()) {
+        // world; otherwise the entity dismounts and its passengers stay behind. A refused move
+        // (a mod vetoed the dimension travel, the entity type cannot be rebuilt) puts them back.
+        Entity vehicle = entity.getVehicle();
+        List<Entity> passengers = List.copyOf(entity.getPassengers());
+        boolean dismount = !sameWorld || !request.retainVehicle();
+        boolean eject = !sameWorld || !request.retainPassengers();
+        if (dismount) {
             entity.stopRiding();
         }
-        if (!sameWorld || !request.retainPassengers()) {
+        if (eject) {
             entity.ejectPassengers();
         }
+        boolean moved;
         bridge.entityHooksSuppressed(true);
         try {
-            if (entity instanceof ServerPlayer player) {
-                if (sameWorld) {
-                    return player.teleportTo(
-                            level, to.x(), to.y(), to.z(), Set.of(), to.yaw(), pitch);
-                }
-                player.teleportTo(level, to.x(), to.y(), to.z(), to.yaw(), pitch);
-                // changeDimension returns early when a mod vetoes the travel event.
-                return player.serverLevel() == level;
-            }
-            if (sameWorld) {
-                return entity.teleportTo(level, to.x(), to.y(), to.z(), Set.of(), to.yaw(), pitch);
-            }
-            Entity moved =
-                    entity.changeDimension(
-                            new DimensionTransition(
-                                    level,
-                                    new Vec3(to.x(), to.y(), to.z()),
-                                    Vec3.ZERO,
-                                    to.yaw(),
-                                    pitch,
-                                    DimensionTransition.DO_NOTHING));
-            if (moved == null) {
-                return false;
-            }
-            refresh(moved);
-            return true;
+            moved = move(entity, level, to, pitch, sameWorld);
         } finally {
             bridge.entityHooksSuppressed(false);
         }
+        if (!moved && entity.isAlive() && !entity.isRemoved()) {
+            if (dismount && vehicle != null && !vehicle.isRemoved()) {
+                entity.startRiding(vehicle, true);
+            }
+            if (eject) {
+                for (Entity passenger : passengers) {
+                    if (!passenger.isRemoved()) {
+                        passenger.startRiding(entity, true);
+                    }
+                }
+            }
+        }
+        return moved;
+    }
+
+    private boolean move(
+            Entity entity, ServerLevel level, LocationRecord to, float pitch, boolean sameWorld) {
+        if (entity instanceof ServerPlayer player) {
+            if (sameWorld) {
+                return player.teleportTo(level, to.x(), to.y(), to.z(), Set.of(), to.yaw(), pitch);
+            }
+            // ServerPlayer.teleportTo dismounts before changeDimension; nothing to undo for a
+            // player the caller already dismounted.
+            player.teleportTo(level, to.x(), to.y(), to.z(), to.yaw(), pitch);
+            // changeDimension returns early when a mod vetoes the travel event.
+            return player.serverLevel() == level;
+        }
+        if (sameWorld) {
+            return entity.teleportTo(level, to.x(), to.y(), to.z(), Set.of(), to.yaw(), pitch);
+        }
+        Entity moved =
+                entity.changeDimension(
+                        new DimensionTransition(
+                                level,
+                                new Vec3(to.x(), to.y(), to.z()),
+                                Vec3.ZERO,
+                                to.yaw(),
+                                pitch,
+                                DimensionTransition.DO_NOTHING));
+        if (moved == null) {
+            return false;
+        }
+        refresh(moved);
+        return true;
     }
 
     @Override

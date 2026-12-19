@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import com.mojang.authlib.GameProfile;
 import dev.brms.eris.bridge.ChunkBridge;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityDeath;
@@ -22,6 +23,7 @@ import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.bridge.WorldEnvironment;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.PluginService;
+import io.netty.channel.embedded.EmbeddedChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -31,6 +33,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -38,18 +41,24 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.visitors.CollectFields;
 import net.minecraft.nbt.visitors.FieldSelector;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
+import net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerRespawnPositionEvent;
+import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -110,9 +119,25 @@ public final class WorldBridgeGameTests {
         return result.get();
     }
 
-    @SuppressWarnings("removal")
+    /**
+     * A player in the player list with a name of its own: tests run side by side, and another test
+     * looks players up by the default mock name.
+     */
     private static ServerPlayer mockPlayer(GameTestHelper helper) {
-        return helper.makeMockServerPlayerInLevel();
+        UUID id = UUID.randomUUID();
+        CommonListenerCookie cookie =
+                CommonListenerCookie.createInitial(
+                        new GameProfile(id, "eris-m2-" + id.toString().substring(0, 8)), false);
+        ServerPlayer player =
+                new ServerPlayer(
+                        helper.getLevel().getServer(),
+                        helper.getLevel(),
+                        cookie.gameProfile(),
+                        cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        helper.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        return player;
     }
 
     private static void removePlayer(GameTestHelper helper, ServerPlayer player) {
@@ -621,5 +646,78 @@ public final class WorldBridgeGameTests {
                     "the mirror list has the pig");
             pig.discard();
         });
+    }
+
+    /**
+     * A refused move (a mod vetoes the dimension travel) leaves the entity riding and its passenger
+     * aboard.
+     */
+    @GameTest(template = "empty")
+    public static void vetoedTeleportKeepsVehicleAndPassengers(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        require(helper, bridge.worlds().byKey(NETHER).isPresent(), "the nether is loaded");
+        Pig mount = helper.spawn(EntityType.PIG, new BlockPos(2, 2, 2));
+        Pig subject = helper.spawn(EntityType.PIG, new BlockPos(2, 2, 2));
+        Pig passenger = helper.spawn(EntityType.PIG, new BlockPos(2, 2, 2));
+        subject.startRiding(mount, true);
+        passenger.startRiding(subject, true);
+        Consumer<EntityTravelToDimensionEvent> veto = event -> event.setCanceled(true);
+        NeoForge.EVENT_BUS.addListener(veto);
+        boolean moved;
+        try {
+            moved =
+                    bridge.entity(subject)
+                            .teleport(
+                                    TeleportRequest.of(
+                                            new LocationRecord(NETHER, 8.5, 70, 8.5, 0, 0),
+                                            TeleportReason.PLUGIN));
+        } finally {
+            NeoForge.EVENT_BUS.unregister(veto);
+        }
+        require(helper, !moved, "a vetoed move reports false");
+        require(helper, subject.getVehicle() == mount, "still riding");
+        require(helper, passenger.getVehicle() == subject, "passenger still aboard");
+        require(helper, subject.level() == helper.getLevel(), "did not move");
+        passenger.discard();
+        subject.discard();
+        mount.discard();
+        helper.succeed();
+    }
+
+    /** Measures what the chunk listeners cost per chunk event once plugins run. */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void chunkEventListenerCost(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        LevelChunk chunk = helper.getLevel().getChunkAt(helper.absolutePos(BlockPos.ZERO));
+        int warmup = 20_000;
+        int runs = 200_000;
+        for (int i = 0; i < warmup; i++) {
+            NeoForge.EVENT_BUS.post(new ChunkEvent.Unload(chunk));
+            NeoForge.EVENT_BUS.post(new ChunkEvent.Load(chunk, false));
+        }
+        long start = System.nanoTime();
+        for (int i = 0; i < runs; i++) {
+            NeoForge.EVENT_BUS.post(new ChunkEvent.Unload(chunk));
+            NeoForge.EVENT_BUS.post(new ChunkEvent.Load(chunk, false));
+        }
+        double perEvent = (System.nanoTime() - start) / (2.0 * runs);
+        McWorld world = bridge.mcWorlds().forLevel(helper.getLevel());
+        long direct = System.nanoTime();
+        for (int i = 0; i < runs; i++) {
+            world.chunkUnloaded(1, 1);
+            world.chunkLoaded(1, 1);
+        }
+        double perSetOp = (System.nanoTime() - direct) / (2.0 * runs);
+        world.chunkUnloaded(1, 1);
+        org.slf4j.LoggerFactory.getLogger("eris-test")
+                .info(
+                        "ERIS-BENCH chunk event post with the bridge listeners: {} ns/event; set update alone: {} ns",
+                        String.format("%.1f", perEvent),
+                        String.format("%.1f", perSetOp));
+        require(
+                helper,
+                world.isChunkLoaded(chunk.getPos().x, chunk.getPos().z),
+                "chunk still tracked");
+        helper.succeed();
     }
 }

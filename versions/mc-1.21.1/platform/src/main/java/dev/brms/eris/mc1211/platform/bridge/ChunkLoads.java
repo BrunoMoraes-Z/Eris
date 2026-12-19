@@ -168,13 +168,11 @@ final class ChunkLoads {
         ChunkPos pos = new ChunkPos(x, z);
         cache.addRegionTicket(ASYNC_LOADING, pos, 0, pos);
         result.whenComplete((done, failure) -> {
-            // Removal is a server-thread operation; a stopped server has no tickets to keep.
+            // Removal is a server-thread operation. The ticket type also expires by itself after
+            // 2400 ticks, so a load that never completes cannot pin the chunk longer than that;
+            // drain completes (and so releases) every pending load on unload and server stop.
             if (!server.isStopped()) {
-                server.execute(() -> {
-                    if (server.isSameThread()) {
-                        cache.removeRegionTicket(ASYNC_LOADING, pos, 0, pos);
-                    }
-                });
+                server.execute(() -> cache.removeRegionTicket(ASYNC_LOADING, pos, 0, pos));
             }
         });
         // Off the server thread getChunkFuture queues the work and returns without blocking.
