@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.testkit;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
+
+/**
+ * A differential fixture: the plugin jars to install and an ordered list of steps that is run, as
+ * is, against the Paper reference and against Eris (G10 of the plugin roadmap). Every step yields
+ * one normalised observation line; the two observation lists are then compared line by line, so a
+ * script says what a plugin author would see, not how a server prints it.
+ *
+ * <p>Adding a plugin scenario (Vault, PlaceholderAPI, ...) is a few lines: the jars plus the steps.
+ */
+public record FixtureScript(String name, List<Path> plugins, List<Step> steps) {
+
+    public FixtureScript {
+        plugins = List.copyOf(plugins);
+        steps = List.copyOf(steps);
+    }
+
+    /** One scripted action with its expected observation. */
+    public sealed interface Step {}
+
+    /**
+     * Waits for a console line whose message contains a match of {@code pattern}, searching the
+     * whole log (boot included). The observation is the matched text.
+     */
+    public record AwaitConsole(String label, Pattern pattern) implements Step {}
+
+    /**
+     * Sends a console command and waits for the first later line whose message contains a match of
+     * {@code answer}. The observation is the matched text.
+     */
+    public record Console(String command, Pattern answer) implements Step {}
+
+    /**
+     * Joins as {@code player} with the minimal client and waits for every text in {@code
+     * expectedChat} among the system chat messages. The observation is the join result plus the
+     * expected texts that arrived.
+     */
+    public record Join(String player, List<String> expectedChat) implements Step {
+        public Join {
+            expectedChat = List.copyOf(expectedChat);
+        }
+    }
+
+    /**
+     * Waits for a file below the server directory (a plugin data file) whose content contains a
+     * match of {@code content}. The observation is the matched text.
+     */
+    public record AwaitFile(String relativePath, Pattern content) implements Step {}
+
+    /** Stops the server through the console; the observation is the exit code. */
+    public record Stop() implements Step {}
+
+    public static Builder named(String name) {
+        return new Builder(name);
+    }
+
+    /** Fluent construction. */
+    public static final class Builder {
+        private final String name;
+        private final List<Path> plugins = new ArrayList<>();
+        private final List<Step> steps = new ArrayList<>();
+
+        private Builder(String name) {
+            this.name = name;
+        }
+
+        public Builder plugin(Path jar) {
+            plugins.add(jar);
+            return this;
+        }
+
+        public Builder awaitConsole(String label, String regex) {
+            steps.add(new AwaitConsole(label, Pattern.compile(regex)));
+            return this;
+        }
+
+        public Builder console(String command, String answerRegex) {
+            steps.add(new Console(command, Pattern.compile(answerRegex)));
+            return this;
+        }
+
+        public Builder join(String player, String... expectedChat) {
+            steps.add(new Join(player, List.of(expectedChat)));
+            return this;
+        }
+
+        public Builder awaitFile(String relativePath, String contentRegex) {
+            steps.add(new AwaitFile(relativePath, Pattern.compile(contentRegex)));
+            return this;
+        }
+
+        public Builder stop() {
+            steps.add(new Stop());
+            return this;
+        }
+
+        public FixtureScript build() {
+            return new FixtureScript(name, plugins, steps);
+        }
+    }
+}

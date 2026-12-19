@@ -34,6 +34,10 @@ public final class MinimalClient implements AutoCloseable {
 
     private static final int PLAY_LOGIN = 0x2B;
     private static final int MAX_PLAY_PACKETS = 20;
+    // Protocol 767 play ids, from PrismarineJS minecraft-data (pc/1.21.1/protocol.json).
+    private static final int PLAY_KEEP_ALIVE_CLIENTBOUND = 0x26;
+    private static final int PLAY_KEEP_ALIVE_SERVERBOUND = 0x18;
+    private static final int PLAY_SYSTEM_CHAT = 0x6C;
 
     /** The result of a join attempt. */
     public record JoinResult(
@@ -172,6 +176,39 @@ public final class MinimalClient implements AutoCloseable {
             }
         }
         return new JoinResult(false, "No Login (play) packet arrived", trace, channels);
+    }
+
+    /**
+     * After {@link #join}: keeps reading play packets until every text in {@code expected} was
+     * received as a system chat message (or the timeout passes) and returns all system chat texts
+     * seen, in order. Keep-alives are echoed. Plugin messages ({@code Player#sendMessage}) arrive
+     * as system chat; the text is the flattened component (see {@link NbtText}).
+     */
+    public List<String> collectChat(java.util.Collection<String> expected, Duration timeout)
+            throws IOException, DataFormatException {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        List<String> chat = new ArrayList<>();
+        try {
+            while (!expected.stream()
+                    .allMatch(text -> chat.stream().anyMatch(c -> c.contains(text)))) {
+                long remaining = (deadline - System.nanoTime()) / 1_000_000;
+                if (remaining <= 0) {
+                    break;
+                }
+                socket.setSoTimeout((int) Math.max(50, remaining));
+                Packet packet = read();
+                if (packet.id() == PLAY_KEEP_ALIVE_CLIENTBOUND) {
+                    send(PLAY_KEEP_ALIVE_SERVERBOUND, packet.data());
+                } else if (packet.id() == PLAY_SYSTEM_CHAT) {
+                    chat.add(
+                            NbtText.read(
+                                    new DataInputStream(new ByteArrayInputStream(packet.data()))));
+                }
+            }
+        } catch (java.net.SocketTimeoutException e) {
+            // The window is over; the caller judges what was received.
+        }
+        return chat;
     }
 
     private void handshake(String host, int port, int nextState) throws IOException {

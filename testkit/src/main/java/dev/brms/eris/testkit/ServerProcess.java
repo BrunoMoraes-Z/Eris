@@ -36,14 +36,14 @@ public final class ServerProcess implements AutoCloseable {
     private volatile long doneNanos = -1;
     private boolean readerFinished;
 
-    private ServerProcess(ServerLaunch launch, Process process, Path logFile) {
+    private ServerProcess(ServerLaunch launch, String name, Process process, Path logFile) {
         this.launch = launch;
         this.process = process;
         this.logFile = logFile;
         this.stdin =
                 new BufferedWriter(
                         new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8));
-        this.reader = new Thread(this::pump, "testkit-reader-" + launch.logName());
+        this.reader = new Thread(this::pump, "testkit-reader-" + name);
         this.reader.setDaemon(true);
         this.reader.start();
     }
@@ -58,7 +58,28 @@ public final class ServerProcess implements AutoCloseable {
                         .directory(launch.directory().toFile())
                         .redirectErrorStream(true);
         Process process = builder.start();
-        return new ServerProcess(launch, process, logFile);
+        return new ServerProcess(launch, launch.logName(), process, logFile);
+    }
+
+    /**
+     * Starts an arbitrary server command (for example the Paper reference server of the
+     * differential tests). {@link #launch()} is not available for such a process.
+     *
+     * @param directory working directory; the log is written under {@code test-logs} there
+     * @param command the full command line
+     * @param logName base name of the captured log
+     */
+    public static ServerProcess start(Path directory, List<String> command, String logName)
+            throws IOException {
+        Path logDir = directory.resolve("test-logs");
+        Files.createDirectories(logDir);
+        Path logFile = logDir.resolve(logName + ".log");
+        Process process =
+                new ProcessBuilder(command)
+                        .directory(directory.toFile())
+                        .redirectErrorStream(true)
+                        .start();
+        return new ServerProcess(null, logName, process, logFile);
     }
 
     private void pump() {
@@ -90,7 +111,11 @@ public final class ServerProcess implements AutoCloseable {
         }
     }
 
+    /** The launch description; fails for a process started from a raw command. */
     public ServerLaunch launch() {
+        if (launch == null) {
+            throw new IllegalStateException("Started from a raw command: no ServerLaunch");
+        }
         return launch;
     }
 
