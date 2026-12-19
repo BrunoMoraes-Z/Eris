@@ -14,6 +14,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Bukkit;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.server.PluginEnableEvent;
+import org.bukkit.plugin.ServicePriority;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -26,10 +28,12 @@ class FiredEventsTest {
     void everyListedEventIsReallyDispatched(@TempDir Path tmp) throws Exception {
         Path plugins = tmp.resolve("plugins");
         Files.createDirectories(plugins);
-        Files.copy(
-                PaperBindingEndToEndTest.fixtureJar("hello"),
-                plugins.resolve("hello.jar"),
-                StandardCopyOption.REPLACE_EXISTING);
+        for (String fixture : java.util.List.of("hello", "perms")) {
+            Files.copy(
+                    PaperBindingEndToEndTest.fixtureJar(fixture),
+                    plugins.resolve(fixture + ".jar"),
+                    StandardCopyOption.REPLACE_EXISTING);
+        }
         FakeBridge bridge = new FakeBridge();
         try (PaperBinding binding =
                 new PaperBinding(
@@ -54,6 +58,15 @@ class FiredEventsTest {
             FakeBridge.FakePlayer player = bridge.connect("Probe");
             bridge.chat.fire(new PlayerChat(player, "hi"));
             bridge.quit.fire(new PlayerQuit(player));
+            bridge.tick(1);
+            Bukkit.getServicesManager().register(String.class, "x", plugin, ServicePriority.Normal);
+            Bukkit.getServicesManager().unregister(String.class, "x");
+            // Enabling happened before any test listener could exist: the Perms fixture, which
+            // loads first, saw Hello being enabled and says so on the console.
+            if (bridge.console.messages.contains("perms: PluginEnableEvent Hello")) {
+                seen.add(PluginEnableEvent.class);
+            }
+            Bukkit.getPluginManager().disablePlugin(plugin);
 
             assertThat(seen).containsExactlyInAnyOrderElementsOf(FiredEvents.types());
         }
