@@ -546,6 +546,50 @@ class WorldEntityTest {
     }
 
     @Test
+    void aWorldReloadedUnderTheSameKeyGetsAFreshWrapper() {
+        World before = Bukkit.getWorld("world_nether");
+        bridge.worldUnload.fire(
+                new dev.brms.eris.bridge.WorldUnload(bridge.worlds.world("minecraft:the_nether")));
+        var fresh = bridge.worlds.reload("minecraft:the_nether");
+
+        World after = Bukkit.getWorld("world_nether");
+
+        assertThat(after).isNotSameAs(before);
+        assertThat(Bukkit.getWorld("world_nether")).isSameAs(after);
+        assertThat(after.getUID()).isEqualTo(fresh.uuid());
+    }
+
+    @Test
+    void anAsyncTeleportRunsOnTheServerThreadEvenWhenTheChunkCompletesElsewhere() throws Exception {
+        FakeBridge.FakePlayer fake = bridge.connect("Hank");
+        Player player = Bukkit.getPlayer(fake.uuid());
+        World world = Bukkit.getWorld("world");
+        bridge.worlds.world("minecraft:overworld").completeOffThread = true;
+        AtomicReference<Boolean> onMain = new AtomicReference<>();
+        Listener probe = new Listener() {};
+        Bukkit.getPluginManager()
+                .registerEvent(
+                        PlayerTeleportEvent.class,
+                        probe,
+                        EventPriority.LOWEST,
+                        (l, e) -> onMain.set(Bukkit.isPrimaryThread()),
+                        plugin);
+        try {
+            CompletableFuture<Boolean> done =
+                    player.teleportAsync(new Location(world, 3200, 64, 3200));
+            bridge.tick(1);
+            for (int i = 0; i < 200 && fake.teleports.isEmpty(); i++) {
+                Thread.sleep(5);
+                bridge.tick(1);
+            }
+            assertThat(done.get(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            assertThat(onMain.get()).isTrue();
+        } finally {
+            bridge.worlds.world("minecraft:overworld").completeOffThread = false;
+        }
+    }
+
+    @Test
     void locationsOfUnloadedWorldsAreRefusedLikePaper() {
         FakeBridge.FakePlayer fake = bridge.connect("Gina");
         Player player = Bukkit.getPlayer(fake.uuid());

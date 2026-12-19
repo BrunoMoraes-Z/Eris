@@ -173,7 +173,9 @@ public final class PaperBinding implements AutoCloseable {
                 PlayerChangedWorldEvent.class);
         lazy(() -> hooks.respawn().subscribe(this::onRespawn), PlayerRespawnEvent.class);
         lazy(() -> worldHooks.load().subscribe(this::onWorldLoad), WorldLoadEvent.class);
-        lazy(() -> worldHooks.unload().subscribe(this::onWorldUnload), WorldUnloadEvent.class);
+        // Always subscribed: the wrapper of an unloaded world must be dropped even with no
+        // listener.
+        subscriptions.add(worldHooks.unload().subscribe(this::onWorldUnload));
         lazy(
                 () -> entityHooks.spawn().subscribe(this::onEntitySpawn),
                 EntitySpawnEvent.class,
@@ -221,8 +223,12 @@ public final class PaperBinding implements AutoCloseable {
 
     /** WorldUnloadEvent is cancellable in Bukkit; the game's unload cannot be refused. */
     private void onWorldUnload(WorldUnload unload) {
-        if (manager.hasListeners(WorldUnloadEvent.class)) {
-            manager.callEvent(new WorldUnloadEvent(server.objects().world(unload.world())));
+        try {
+            if (manager.hasListeners(WorldUnloadEvent.class)) {
+                manager.callEvent(new WorldUnloadEvent(server.objects().world(unload.world())));
+            }
+        } finally {
+            server.objects().forgetWorld(unload.world().key());
         }
     }
 

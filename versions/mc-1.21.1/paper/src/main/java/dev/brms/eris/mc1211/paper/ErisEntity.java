@@ -283,7 +283,11 @@ public class ErisEntity extends UnsupportedEntity {
         boolean retainVehicle = given.contains(TeleportFlag.EntityState.RETAIN_VEHICLE);
         boolean retainPassengers = given.contains(TeleportFlag.EntityState.RETAIN_PASSENGERS);
         World target = location.getWorld();
-        boolean sameWorld = target == null || target.equals(getWorld());
+        // Paper 1.21.1 build 133, CraftEntity#teleport(Location, TeleportCause, TeleportFlag...)
+        // (javap -c, offsets 57-147): the three refusals below, in this order, all come before
+        // EntityTeleportEvent is created at offset 148, and they compare the Location's world with
+        // getWorld() by reference, so a null world counts as a different world.
+        boolean sameWorld = target != null && target.equals(getWorld());
         boolean vehicle = !bridge.passengers().isEmpty();
         boolean passenger = bridge.vehicle().isPresent();
         if (retainPassengers && vehicle && !sameWorld) {
@@ -339,9 +343,24 @@ public class ErisEntity extends UnsupportedEntity {
         }
         // Paper: load the destination chunk first (urgently, generating), then teleport on the
         // server thread, which fires the Bukkit events at that moment.
-        return world.bridge()
+        CompletableFuture<Boolean> result = new CompletableFuture<>();
+        world.bridge()
                 .chunkAsync(destination.getBlockX() >> 4, destination.getBlockZ() >> 4, true, true)
-                .thenApply(chunk -> chunk.isPresent() && teleport(destination, cause, flags));
+                .whenComplete((chunk, failure) ->
+                        // The bridge completes on the server thread, but the teleport and
+                        // its events must not depend on that: hop explicitly.
+                        server.mainQueue()
+                                .execute(() -> {
+                                    try {
+                                        result.complete(
+                                                failure == null
+                                                        && chunk.isPresent()
+                                                        && teleport(destination, cause, flags));
+                                    } catch (Throwable t) {
+                                        result.completeExceptionally(t);
+                                    }
+                                }));
+        return result;
     }
 
     static TeleportCause cause(TeleportReason reason) {

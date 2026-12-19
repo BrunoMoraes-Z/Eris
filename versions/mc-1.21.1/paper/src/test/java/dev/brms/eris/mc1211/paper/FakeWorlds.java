@@ -49,6 +49,15 @@ final class FakeWorlds implements WorldDirectory {
         return world;
     }
 
+    /** Replaces a world by a new bridge object with the same key, as unload and reload do. */
+    FakeWorld reload(String key) {
+        FakeWorld old = world(key);
+        old.loaded = false;
+        FakeWorld fresh = new FakeWorld(game, key, old.name, old.environment);
+        worlds.set(worlds.indexOf(old), fresh);
+        return fresh;
+    }
+
     FakeWorld world(String key) {
         return worlds.stream().filter(w -> w.key.equals(key)).findFirst().orElseThrow();
     }
@@ -85,6 +94,10 @@ final class FakeWorlds implements WorldDirectory {
         final UUID uuid;
         final WorldEnvironment environment;
         volatile boolean loaded = true;
+
+        /** Completes asynchronous chunk loads on another thread, as a mod's executor might. */
+        volatile boolean completeOffThread;
+
         volatile LocationRecord spawn;
         volatile long dayTime = 1000;
         volatile long age = 123456;
@@ -247,7 +260,14 @@ final class FakeWorlds implements WorldDirectory {
         public CompletableFuture<Optional<ChunkBridge>> chunkAsync(
                 int chunkX, int chunkZ, boolean generate, boolean urgent) {
             CompletableFuture<Optional<ChunkBridge>> future = new CompletableFuture<>();
-            game.later(() -> future.complete(chunk(chunkX, chunkZ, generate)));
+            game.later(() -> {
+                Optional<ChunkBridge> loadedChunk = chunk(chunkX, chunkZ, generate);
+                if (completeOffThread) {
+                    new Thread(() -> future.complete(loadedChunk)).start();
+                } else {
+                    future.complete(loadedChunk);
+                }
+            });
             return future;
         }
 

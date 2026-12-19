@@ -72,12 +72,25 @@ final class ErisObjects {
 
     /** The wrapper of a world, created on first use and unique per dimension key. */
     ErisWorld world(WorldBridge world) {
-        return worlds.computeIfAbsent(
+        ErisWorld cached = worlds.get(world.key());
+        if (cached != null && cached.bridge() == world) {
+            return cached;
+        }
+        // A world unloaded and created again under the same key has a new bridge object: the old
+        // wrapper must not be handed out for it.
+        return worlds.compute(
                 world.key(),
-                key ->
-                        facade == null
-                                ? new ErisWorld(server, world)
-                                : facade.newWorld(server, world));
+                (key, old) ->
+                        old != null && old.bridge() == world
+                                ? old
+                                : facade == null
+                                        ? new ErisWorld(server, world)
+                                        : facade.newWorld(server, world));
+    }
+
+    /** Drops the wrapper of an unloaded world; a later load creates a fresh one. */
+    void forgetWorld(String key) {
+        worlds.remove(key);
     }
 
     /** The wrapper of the loaded world with this dimension key, or null when it is not loaded. */
@@ -107,6 +120,11 @@ final class ErisObjects {
                 ref != null;
                 ref = (EntityRef) collected.poll()) {
             entities.remove(ref.uuid, ref);
+        }
+        EntityRef known = entities.get(entity.uuid());
+        Entity existing = known == null ? null : known.get();
+        if (existing != null) {
+            return existing;
         }
         Entity[] result = new Entity[1];
         entities.compute(
@@ -159,7 +177,7 @@ final class ErisObjects {
 
     /** The wrapped online players; safe on any thread (joins wrap, quits forget). */
     java.util.Collection<Player> onlinePlayers() {
-        return java.util.List.copyOf(players.values());
+        return java.util.Collections.unmodifiableCollection(players.values());
     }
 
     /** The wrapper of a player who is online and was already wrapped; safe on any thread. */
