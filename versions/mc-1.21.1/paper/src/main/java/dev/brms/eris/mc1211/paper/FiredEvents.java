@@ -5,7 +5,10 @@ package dev.brms.eris.mc1211.paper;
 import java.util.List;
 import org.bukkit.event.Event;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
+import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerKickEvent;
+import org.bukkit.event.player.PlayerLoginEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.event.server.PluginEnableEvent;
@@ -24,7 +27,10 @@ public final class FiredEvents {
 
     private static final List<Class<? extends Event>> TYPES =
             List.of(
+                    AsyncPlayerPreLoginEvent.class,
+                    PlayerLoginEvent.class,
                     PlayerJoinEvent.class,
+                    PlayerKickEvent.class,
                     PlayerQuitEvent.class,
                     AsyncPlayerChatEvent.class,
                     PluginEnableEvent.class,

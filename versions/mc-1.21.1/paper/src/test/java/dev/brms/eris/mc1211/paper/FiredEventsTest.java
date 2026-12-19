@@ -4,8 +4,15 @@ package dev.brms.eris.mc1211.paper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.brms.eris.bridge.KickCause;
+import dev.brms.eris.bridge.LoginResult;
 import dev.brms.eris.bridge.PlayerChat;
+import dev.brms.eris.bridge.PlayerKick;
+import dev.brms.eris.bridge.PlayerLogin;
+import dev.brms.eris.bridge.PlayerPreLogin;
 import dev.brms.eris.bridge.PlayerQuit;
+import dev.brms.eris.bridge.ProfileData;
+import java.net.InetAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -55,7 +62,27 @@ class FiredEventsTest {
                                 plugin);
             }
 
-            FakeBridge.FakePlayer player = bridge.connect("Probe");
+            FakeBridge.FakePlayer player = new FakeBridge.FakePlayer("Probe");
+            // The pre-login hook fires off the main thread, the others on it.
+            java.util.concurrent.CompletableFuture.runAsync(() ->
+                            bridge.preLogin.fire(
+                                    new PlayerPreLogin(
+                                            "Probe",
+                                            player.uuid(),
+                                            InetAddress.getLoopbackAddress(),
+                                            false,
+                                            "",
+                                            new ProfileData(
+                                                    player.uuid(), "Probe", java.util.List.of()))))
+                    .get();
+            bridge.login.fire(
+                    new PlayerLogin(
+                            player, InetAddress.getLoopbackAddress(), "", LoginResult.ALLOWED, ""));
+            bridge.online.add(player);
+            bridge.join.fire(new dev.brms.eris.bridge.PlayerJoin(player));
+            bridge.kick.fire(
+                    new PlayerKick(
+                            player, KickCause.PLUGIN, "{\"text\":\"bye\"}", "{\"text\":\"gone\"}"));
             bridge.chat.fire(new PlayerChat(player, "hi"));
             bridge.quit.fire(new PlayerQuit(player));
             bridge.tick(1);

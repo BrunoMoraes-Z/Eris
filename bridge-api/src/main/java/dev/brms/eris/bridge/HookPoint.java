@@ -13,7 +13,10 @@ import java.util.function.Consumer;
  */
 public interface HookPoint<E> {
 
-    /** Subscribes a handler. Handlers run on the thread that fires the hook (the main thread). */
+    /**
+     * Subscribes a handler. Handlers run on the thread that fires the hook: the main thread, except
+     * for {@link PlayerHooks#preLogin()}.
+     */
     @AnyThread
     Subscription subscribe(Consumer<? super E> handler);
 

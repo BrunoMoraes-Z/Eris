@@ -172,7 +172,9 @@ final class McPlayer extends McLivingEntity implements PlayerBridge {
         bridge.requireMainThread("player kick");
         ServerPlayer player = current();
         if (player != null && player.connection != null) {
-            player.connection.disconnect(Texts.legacy(legacyReason));
+            net.minecraft.network.chat.Component reason = Texts.legacy(legacyReason);
+            // The kick hook reports a plugin kick as PLUGIN; the game cannot tell from the message.
+            LoginFlow.asPluginKick(() -> player.connection.disconnect(reason));
         }
     }
 

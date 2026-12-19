@@ -2,7 +2,10 @@
 
 package dev.brms.eris.bridge;
 
-/** The player lifecycle hook points the platform fires. All fire on the main thread. */
+/**
+ * The player lifecycle hook points the platform fires. All fire on the main thread except {@link
+ * #preLogin()}, which fires on a platform thread that may block (see {@link PlayerPreLogin}).
+ */
 public interface PlayerHooks {
 
     @AnyThread
@@ -21,4 +24,20 @@ public interface PlayerHooks {
     /** Before a player respawns; the respawn point may be changed. */
     @AnyThread
     HookPoint<PlayerRespawn> respawn();
+
+    /**
+     * After authentication, before the game's ban, whitelist and limit checks. <b>Not</b> the main
+     * thread: handlers run on a platform login thread and may block; they must not touch game
+     * state. The one exception to {@link HookPoint#subscribe}'s thread rule.
+     */
+    @AnyThread
+    HookPoint<PlayerPreLogin> preLogin();
+
+    /** Before the player is placed in the world; may refuse or allow the login. */
+    @AnyThread
+    HookPoint<PlayerLogin> login();
+
+    /** Before the game disconnects a player in the world; may cancel the kick. */
+    @AnyThread
+    HookPoint<PlayerKick> kick();
 }

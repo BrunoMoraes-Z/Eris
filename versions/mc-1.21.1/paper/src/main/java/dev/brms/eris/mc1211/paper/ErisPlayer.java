@@ -122,6 +122,35 @@ public class ErisPlayer extends UnsupportedPlayer {
         SenderSupport.send(bridge, message);
     }
 
+    // --- Kick -----------------------------------------------------------------------------
+
+    @Override
+    public void kick() {
+        kick(null);
+    }
+
+    @Override
+    public void kick(Component message) {
+        kick(message, org.bukkit.event.player.PlayerKickEvent.Cause.PLUGIN);
+    }
+
+    @Override
+    public void kick(Component message, org.bukkit.event.player.PlayerKickEvent.Cause cause) {
+        // The cause is reported by the platform from what the game does; a plugin kick is PLUGIN.
+        bridge.kick(
+                message == null
+                        ? "Kicked by an operator"
+                        : net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
+                                .legacySection()
+                                .serialize(message));
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void kickPlayer(String message) {
+        bridge.kick(message == null ? "Kicked by an operator" : message);
+    }
+
     // --- Permissible ----------------------------------------------------------------------
 
     @Override

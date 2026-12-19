@@ -58,6 +58,11 @@ final class Texts {
         }
     }
 
+    /** A component as Minecraft JSON, the form the login and kick hooks carry. */
+    static String toJson(Component component, HolderLookup.Provider registries) {
+        return Component.Serializer.toJson(component, registries);
+    }
+
     /**
      * A component as legacy-formatted text: each styled run starts with a reset and the colour
      * code, then the format codes. Colours that are not one of the 16 named ones (hex colours) are

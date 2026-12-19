@@ -8,6 +8,9 @@ import dev.brms.eris.bridge.PlayerChangedWorld;
 import dev.brms.eris.bridge.PlayerChat;
 import dev.brms.eris.bridge.PlayerHooks;
 import dev.brms.eris.bridge.PlayerJoin;
+import dev.brms.eris.bridge.PlayerKick;
+import dev.brms.eris.bridge.PlayerLogin;
+import dev.brms.eris.bridge.PlayerPreLogin;
 import dev.brms.eris.bridge.PlayerQuit;
 import dev.brms.eris.bridge.PlayerRespawn;
 import dev.brms.eris.bridge.RespawnCause;
@@ -15,6 +18,10 @@ import dev.brms.eris.bridge.SimpleHookPoint;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -54,6 +61,9 @@ final class ErisHooks implements PlayerHooks {
      */
     static final EventPriority CHAT_PRIORITY = EventPriority.LOW;
 
+    /** Threads of the pre-login hook; a login is mostly waiting for a database or a web call. */
+    private static final int LOGIN_THREADS = 8;
+
     private final Consumer<PlayerEvent.PlayerLoggedInEvent> joinListener = this::onJoin;
     private final Consumer<PlayerEvent.PlayerLoggedOutEvent> quitListener = this::onQuit;
     private final Consumer<ServerChatEvent> chatListener = this::onChat;
@@ -70,6 +80,11 @@ final class ErisHooks implements PlayerHooks {
     private final SimpleHookPoint<PlayerChat> chat;
     private final SimpleHookPoint<PlayerChangedWorld> changedWorld;
     private final SimpleHookPoint<PlayerRespawn> respawn;
+    private final SimpleHookPoint<PlayerPreLogin> preLogin;
+    private final SimpleHookPoint<PlayerLogin> login;
+    private final SimpleHookPoint<PlayerKick> kick;
+    private final Object loginPoolLock = new Object();
+    private ThreadPoolExecutor loginPool;
 
     ErisHooks(ErisGameBridge bridge, System.Logger logger) {
         this.bridge = bridge;
@@ -79,6 +94,9 @@ final class ErisHooks implements PlayerHooks {
         this.chat = new SimpleHookPoint<>("player.chat", logger);
         this.changedWorld = new SimpleHookPoint<>("player.changedWorld", logger);
         this.respawn = new SimpleHookPoint<>("player.respawn", logger);
+        this.preLogin = new SimpleHookPoint<>("player.preLogin", logger);
+        this.login = new SimpleHookPoint<>("player.login", logger);
+        this.kick = new SimpleHookPoint<>("player.kick", logger);
         NeoForge.EVENT_BUS.addListener(joinListener);
         NeoForge.EVENT_BUS.addListener(quitListener);
         NeoForge.EVENT_BUS.addListener(CHAT_PRIORITY, false, ServerChatEvent.class, chatListener);
@@ -89,6 +107,58 @@ final class ErisHooks implements PlayerHooks {
                 PlayerRespawnPositionEvent.class,
                 respawnPositionListener);
         NeoForge.EVENT_BUS.addListener(respawnedListener);
+        LoginFlow.install(this);
+    }
+
+    ErisGameBridge bridge() {
+        return bridge;
+    }
+
+    SimpleHookPoint<PlayerPreLogin> preLoginHook() {
+        return preLogin;
+    }
+
+    SimpleHookPoint<PlayerLogin> loginHook() {
+        return login;
+    }
+
+    SimpleHookPoint<PlayerKick> kickHook() {
+        return kick;
+    }
+
+    void log(System.Logger.Level level, String message, Throwable thrown) {
+        logger.log(level, message, thrown);
+    }
+
+    /**
+     * The threads the pre-login hook runs on: created on first use (a server whose plugins never
+     * subscribe never starts one), daemon, and left to time out when no login is in flight. The
+     * game's authenticator threads and the network threads never wait on it.
+     */
+    ThreadPoolExecutor loginExecutor() {
+        synchronized (loginPoolLock) {
+            if (loginPool == null) {
+                AtomicInteger ids = new AtomicInteger();
+                ThreadPoolExecutor pool =
+                        new ThreadPoolExecutor(
+                                LOGIN_THREADS,
+                                LOGIN_THREADS,
+                                30,
+                                TimeUnit.SECONDS,
+                                new LinkedBlockingQueue<>(),
+                                task -> {
+                                    Thread thread =
+                                            new Thread(
+                                                    task,
+                                                    "Eris pre-login #" + ids.incrementAndGet());
+                                    thread.setDaemon(true);
+                                    return thread;
+                                });
+                pool.allowCoreThreadTimeOut(true);
+                loginPool = pool;
+            }
+            return loginPool;
+        }
     }
 
     @Override
@@ -116,7 +186,28 @@ final class ErisHooks implements PlayerHooks {
         return respawn;
     }
 
+    @Override
+    public HookPoint<PlayerPreLogin> preLogin() {
+        return preLogin;
+    }
+
+    @Override
+    public HookPoint<PlayerLogin> login() {
+        return login;
+    }
+
+    @Override
+    public HookPoint<PlayerKick> kick() {
+        return kick;
+    }
+
     void close() {
+        LoginFlow.uninstall(this);
+        synchronized (loginPoolLock) {
+            if (loginPool != null) {
+                loginPool.shutdownNow();
+            }
+        }
         NeoForge.EVENT_BUS.unregister(joinListener);
         NeoForge.EVENT_BUS.unregister(quitListener);
         NeoForge.EVENT_BUS.unregister(chatListener);
