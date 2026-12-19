@@ -424,6 +424,12 @@ public class ErisPlayer extends UnsupportedPlayer {
                 name == null ? null : LegacyComponentSerializer.legacySection().deserialize(name);
     }
 
+    /** {@code CraftPlayer#teleport} refuses a player with no health or a removed one. */
+    @Override
+    protected boolean canTeleport() {
+        return super.canTeleport() && bridge.health() != 0;
+    }
+
     /** Players get {@code PlayerTeleportEvent} with the cause and the relative flags. */
     @Override
     protected Location decide(

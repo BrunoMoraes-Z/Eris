@@ -291,7 +291,7 @@ public class ErisEntity extends UnsupportedEntity {
         if (retainVehicle && passenger && !sameWorld) {
             return false;
         }
-        if ((!retainPassengers && vehicle) || !bridge.isAlive()) {
+        if ((!retainPassengers && vehicle) || !canTeleport()) {
             return false;
         }
         Location destination = decide(getLocation(), location, cause, given);
@@ -304,6 +304,11 @@ public class ErisEntity extends UnsupportedEntity {
                         reason(cause),
                         retainVehicle,
                         retainPassengers));
+    }
+
+    /** Whether the entity may be teleported at all; a player also needs health above zero. */
+    protected boolean canTeleport() {
+        return bridge.isAlive();
     }
 
     /**
