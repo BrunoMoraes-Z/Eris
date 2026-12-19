@@ -79,6 +79,7 @@ jobs:
             testkit/build/reports/tests/systemTest/
             testkit/build/test-results/systemTest/
             local/systemtest/servers/**/logs/
+            local/systemtest/servers/**/test-logs/
             local/systemtest/servers/**/crash-reports/
           if-no-files-found: warn
 
