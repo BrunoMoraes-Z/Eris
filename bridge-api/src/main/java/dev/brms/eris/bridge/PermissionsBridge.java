@@ -33,6 +33,16 @@ public interface PermissionsBridge {
     @AnyThread
     Tri check(UUID subject, String node);
 
+    /**
+     * Like {@link #check} but asks only the {@link ProviderKind#MOD} and {@link
+     * ProviderKind#PLUGIN} providers, in the order of the node's owner, and never {@link
+     * ProviderKind#DEFAULT}: the result is {@link Tri#UNDEFINED} when no provider has an opinion.
+     * Callers that already have a real fallback (for example a vanilla permission level) use it so
+     * that operator status and node defaults never stand in for an answer (ADR-014, Amendment A.3).
+     */
+    @AnyThread
+    Tri checkExplicit(UUID subject, String node);
+
     /** Whether {@code subject} is an operator. */
     @AnyThread
     boolean isOp(UUID subject);

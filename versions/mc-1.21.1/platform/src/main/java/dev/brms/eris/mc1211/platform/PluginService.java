@@ -59,6 +59,12 @@ public final class PluginService {
         return service == null ? List.of() : service.binding.plugins();
     }
 
+    /** The live game bridge, or {@code null} when plugins are not running (tests). */
+    static ErisGameBridge bridge() {
+        PluginService service = running;
+        return service == null ? null : service.bridge;
+    }
+
     /** The plugin layer loader, or {@code null} when plugins are not running. */
     public static ClassLoader layerLoader() {
         PluginService service = running;

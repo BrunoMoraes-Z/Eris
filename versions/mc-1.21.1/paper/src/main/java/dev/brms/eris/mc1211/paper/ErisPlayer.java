@@ -107,12 +107,12 @@ final class ErisPlayer extends UnsupportedPlayer {
 
     @Override
     public boolean isPermissionSet(String name) {
-        return subject.base.isPermissionSet(name);
+        return server.permissions().isSet(subject, name);
     }
 
     @Override
     public boolean isPermissionSet(Permission perm) {
-        return subject.base.isPermissionSet(perm);
+        return server.permissions().isSet(subject, perm.getName());
     }
 
     @Override

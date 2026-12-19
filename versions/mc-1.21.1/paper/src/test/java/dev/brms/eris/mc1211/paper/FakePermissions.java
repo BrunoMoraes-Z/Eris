@@ -60,6 +60,18 @@ final class FakePermissions implements PermissionsBridge {
     }
 
     @Override
+    public Tri checkExplicit(UUID subject, String node) {
+        Optional<PermissionNodeSpec> spec = Optional.ofNullable(nodes.get(node));
+        PermissionOrder order =
+                PermissionDefaults.orderFor(
+                        spec, PermissionOrder.FOR_PLUGIN_NODES, PermissionOrder.FOR_MOD_NODES);
+        return order.resolve(
+                subject,
+                node,
+                kind -> kind == ProviderKind.DEFAULT ? List.of() : providers.get(kind));
+    }
+
+    @Override
     public boolean isOp(UUID subject) {
         return ops.contains(subject);
     }

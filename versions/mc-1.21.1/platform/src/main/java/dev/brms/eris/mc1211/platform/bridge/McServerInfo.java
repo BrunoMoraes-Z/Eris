@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.platform.bridge;
+
+import dev.brms.eris.bridge.BanEntry;
+import dev.brms.eris.bridge.ServerInfoBridge;
+import dev.brms.eris.bridge.TickStats;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Consumer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.BanListEntry;
+import net.minecraft.server.players.IpBanListEntry;
+import net.minecraft.server.players.UserBanListEntry;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+
+/**
+ * Server facts. Tick statistics come from the server's own tick durations ({@code
+ * getTickTimesNanos}, the last 100 ticks, for {@code mspt}) and from {@link TickAverages} for the
+ * 1, 5 and 15 minute rates; the averages start (and the per-tick listeners are registered) on the
+ * first call to {@link #tickStats()}, so a plugin that never asks costs nothing per tick.
+ */
+final class McServerInfo implements ServerInfoBridge {
+
+    private final MinecraftServer server;
+    private final McPermissions permissions;
+    private final Object lock = new Object();
+    private final Consumer<ServerTickEvent.Pre> preListener = e -> tickStart = System.nanoTime();
+    private final Consumer<ServerTickEvent.Post> tickListener = this::onTick;
+    private volatile long tickStart;
+    private volatile TickAverages averages;
+
+    McServerInfo(MinecraftServer server, McPermissions permissions) {
+        this.server = server;
+        this.permissions = permissions;
+    }
+
+    void close() {
+        NeoForge.EVENT_BUS.unregister(preListener);
+        NeoForge.EVENT_BUS.unregister(tickListener);
+        averages = null;
+    }
+
+    @Override
+    public int maxPlayers() {
+        return server.getMaxPlayers();
+    }
+
+    @Override
+    public String motd() {
+        String motd = server.getMotd();
+        return motd == null ? "" : motd;
+    }
+
+    @Override
+    public String ip() {
+        String ip = server.getLocalIp();
+        return ip == null ? "" : ip;
+    }
+
+    @Override
+    public int port() {
+        return server.getPort();
+    }
+
+    @Override
+    public Path worldContainer() {
+        return server.getServerDirectory().toAbsolutePath().normalize();
+    }
+
+    @Override
+    public Path pluginsFolder() {
+        return worldContainer().resolve("plugins");
+    }
+
+    @Override
+    public TickStats tickStats() {
+        TickAverages current = averages;
+        if (current == null) {
+            synchronized (lock) {
+                current = averages;
+                if (current == null) {
+                    current = new TickAverages(recentMillis());
+                    averages = current;
+                    NeoForge.EVENT_BUS.addListener(preListener);
+                    NeoForge.EVENT_BUS.addListener(tickListener);
+                }
+            }
+        }
+        return current.stats(recentMillis());
+    }
+
+    private void onTick(ServerTickEvent.Post event) {
+        TickAverages current = averages;
+        long start = tickStart;
+        if (current != null && start != 0) {
+            // The duration of this tick alone (Pre to Post), not the 100-tick mean: feeding a mean
+            // into an exponential average would smooth twice.
+            long nanos = System.nanoTime() - start;
+            current.record(nanos / 1_000_000.0, server.tickRateManager().tickrate());
+        }
+    }
+
+    /** Mean of the last 100 recorded tick durations in milliseconds, 0 before the first tick. */
+    private double recentMillis() {
+        long total = 0;
+        int count = 0;
+        for (long nanos : server.getTickTimesNanos()) {
+            if (nanos > 0) {
+                total += nanos;
+                count++;
+            }
+        }
+        return count == 0 ? 0 : total / (double) count / 1_000_000.0;
+    }
+
+    @Override
+    public int broadcast(String legacyText) {
+        Component message = Texts.legacy(legacyText);
+        // PlayerList.broadcastSystemMessage also logs to the console
+        // (MinecraftServer.sendSystemMessage).
+        server.getPlayerList().broadcastSystemMessage(message, false);
+        // Bukkit counts the console among the recipients.
+        return server.getPlayerList().getPlayerCount() + 1;
+    }
+
+    @Override
+    public int broadcast(String legacyText, String permission) {
+        Component message = Texts.legacy(legacyText);
+        int recipients = 1;
+        server.sendSystemMessage(message);
+        for (ServerPlayer player : new ArrayList<>(server.getPlayerList().getPlayers())) {
+            UUID uuid = player.getUUID();
+            if (permissions.check(uuid, permission).orElse(false)) {
+                player.sendSystemMessage(message);
+                recipients++;
+            }
+        }
+        return recipients;
+    }
+
+    @Override
+    public List<BanEntry> bannedNames() {
+        List<BanEntry> result = new ArrayList<>();
+        for (UserBanListEntry entry : server.getPlayerList().getBans().getEntries()) {
+            if (entry.getUser() != null && !expired(entry)) {
+                result.add(convert(entry, entry.getUser().getName()));
+            }
+        }
+        return result;
+    }
+
+    @Override
+    public List<BanEntry> bannedIps() {
+        List<BanEntry> result = new ArrayList<>();
+        for (IpBanListEntry entry : server.getPlayerList().getIpBans().getEntries()) {
+            if (entry.getUser() != null && !expired(entry)) {
+                result.add(convert(entry, entry.getUser()));
+            }
+        }
+        return result;
+    }
+
+    @Override
+    public boolean isIpBanned(String address) {
+        return server.getPlayerList().getIpBans().isBanned(address);
+    }
+
+    @Override
+    public boolean whitelistEnforced() {
+        return server.getPlayerList().isUsingWhitelist();
+    }
+
+    private static boolean expired(BanListEntry<?> entry) {
+        Date expires = entry.getExpires();
+        return expires != null && expires.before(new Date());
+    }
+
+    private static BanEntry convert(BanListEntry<?> entry, String target) {
+        Date expires = entry.getExpires();
+        return new BanEntry(
+                target == null ? "" : target,
+                entry.getReason(),
+                entry.getSource(),
+                entry.getCreated().toInstant(),
+                expires == null
+                        ? Optional.empty()
+                        : Optional.of(Instant.ofEpochMilli(expires.getTime())));
+    }
+}

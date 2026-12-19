@@ -83,4 +83,14 @@ public record PermissionOrder(List<ProviderKind> order) {
             return Tri.UNDEFINED;
         });
     }
+
+    /**
+     * Like {@link #resolve(UUID, String, Function)} but skips {@link ProviderKind#DEFAULT}, so the
+     * result is {@link Tri#UNDEFINED} unless a MOD or PLUGIN provider answered.
+     */
+    public Tri resolveExplicit(
+            UUID subject, String node, Function<ProviderKind, List<PermissionProvider>> providers) {
+        return resolve(
+                subject, node, kind -> kind == ProviderKind.DEFAULT ? null : providers.apply(kind));
+    }
 }

@@ -223,6 +223,22 @@ class M1ServiceEndToEndTest {
     }
 
     @Test
+    @Order(15)
+    void modAnswersReachUnregisteredPermissionObjectsAndIsPermissionSet() {
+        Player pat = Bukkit.getPlayer("Pat");
+        Permission loose = new Permission("loose.mod", PermissionDefault.FALSE);
+        bridge.permissions.mod.put("loose.mod", Tri.TRUE);
+        try {
+            assertThat(pat.hasPermission(loose)).isTrue();
+            assertThat(pat.isPermissionSet("loose.mod")).isTrue();
+        } finally {
+            bridge.permissions.mod.clear();
+        }
+        assertThat(pat.hasPermission(loose)).isFalse();
+        assertThat(pat.isPermissionSet("loose.mod")).isFalse();
+    }
+
+    @Test
     @Order(16)
     void aModOwnedNodeKeepsItsOwnerWhenAPluginDeclaresTheSameName() {
         bridge.permissions.registerNode(

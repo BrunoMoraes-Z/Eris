@@ -163,12 +163,19 @@ final class ErisPermissions {
         if (bridge.node(name).isPresent()) {
             return has(uuid, name);
         }
-        Subject subject = subjects.get(uuid);
-        Boolean explicit = subject == null ? null : subject.explicit.get(name);
-        if (explicit != null) {
-            return explicit;
+        // Mod and plugin providers may still have an opinion; only then fall back to the object's
+        // own default, never to operator status alone.
+        Tri explicit = bridge.checkExplicit(uuid, name);
+        if (explicit.isDefined()) {
+            return explicit == Tri.TRUE;
         }
         return permission.getDefault().getValue(bridge.isOp(uuid));
+    }
+
+    /** {@code isPermissionSet}: Bukkit's own tracking, or an explicit mod or plugin answer. */
+    boolean isSet(Subject subject, String name) {
+        return subject.base.isPermissionSet(name)
+                || bridge.checkExplicit(subject.uuid, name.toLowerCase(Locale.ROOT)).isDefined();
     }
 
     boolean isOp(UUID uuid) {
