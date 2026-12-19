@@ -271,12 +271,17 @@ Deviations from the original sketch, found while implementing F1a:
 ```
 FML loads the platform        → Eris Mixins applied; hooks registered (inactive)
 FMLCommonSetup                → one-line log with the Eris version; metrics
-ServerAboutToStart            → GameBridge created; plugin-runtime discovers plugins/
-                                → bootstrap → load → enable (graph order)
+ServerAboutToStart            → if plugins/ holds a jar: extract the plugin layer, ServiceLoader finds the
+                                binding, GameBridge created; discover → load → enable (graph order)
                                 (NeoForge registries are already frozen: see 9.1)
-ServerStarted                 → plugin scheduler starts running on the tick
+                                if plugins/ is absent or has no jar: nothing happens, nothing is logged
+first tick                    → plugin scheduler runs on ServerTickEvent.Pre (registered on first use)
 ServerStopping                → disable in reverse order; scheduler drained with a timeout
 ```
+
+Implemented in F4b (`PluginService`): the lifecycle listeners are the only plugin-related listeners an idle server has; the bridge registers its NeoForge listeners (login, logout, chat, commands, tick) only when it is created.
+
+**Commands and `RegisterCommandsEvent` (verified in NeoForge 21.1.268).** The event is posted from the `Commands` constructor (`EventHooks.onCommandRegister`), which `ReloadableServerResources` runs while the world is loaded, before the `MinecraftServer` exists and therefore before `ServerAboutToStartEvent` (posted from `DedicatedServer.initServer`, `GameTestServer.initServer`). Plugins enable after the dispatcher is built, so plugin commands are registered dynamically into `server.getCommands().getDispatcher()`, and the client command tree is resent to online players. `/reload` builds a new `Commands` and fires the event again, so every live plugin command is registered again from the event. Brigadier has no node removal and reflection on it is forbidden: each label has one permanent node that delegates to a platform-owned map, and `requires` turns false once the plugin unregisters it. A label that already belongs to a vanilla or mod command is never replaced (Brigadier would overwrite its executor); the plugin command stays reachable as `plugin:label`.
 
 ### 8.2 Commands and branding
 
@@ -327,6 +332,13 @@ Paper events are fired from NeoForge events wherever those exist, with a defined
 - **Plugin layer (Eris class loader):** Paper API, Adventure, snakeyaml and the other dependencies, the Paper binding and the plugins. It delegates to its parent only `dev.brms.eris.bridge.*`, `dev.brms.eris.plugin.*` and the JDK.
 
 Plugin libraries therefore never compete for versions with mod libraries. (Arclight needs package filters and jar-in-jar hacks precisely because it skips this separation.) The final shape comes from the F4a spike and ADR-007.
+
+As built in F4b:
+
+- **Parent filter.** `PluginLayerLoader` (`plugin-runtime`) has a gate as parent: `dev.brms.eris.bridge.*` and `dev.brms.eris.plugin.*` go to the game-layer loader; every other name is tried only on the JDK **platform class loader**, which sees JDK modules and nothing else, then on the layer's own jars, else `ClassNotFoundException`. No prefix guessing: `java.*`, `javax.*`, `jdk.*` and `sun.*` (Guava needs `sun.misc.Unsafe`) are visible because they are JDK classes, while jsr305's `javax.annotation` and `javax.inject` are not JDK classes and come from the layer's own jars, never from the game layer's copy. Resources are not delegated.
+- **Packaging.** The paper module collects the binding jar and the resolved runtime jars of paper-api 1.21.1 (Adventure, Guava, Gson, snakeyaml, Brigadier, bungeecord-chat, fastutil, joml, ASM, slf4j-api, log4j-api, the Maven resolver chain, ...) except the game-layer projects, writes `layer.sha256`, and the platform embeds that directory as data files under `eris/plugin-layer/`. At `ServerAboutToStart`, and only when `plugins/` has a jar, `LayerFiles` extracts them to `<server>/.eris/runtime/plugin-layer/` (hash check, temp file plus atomic move, stale jars removed). A warm boot hashes and writes nothing.
+- **Service.** `dev.brms.eris.plugin.PluginBinding` (in `plugin-runtime`) is implemented by the Paper binding (`PaperPluginBinding`, `META-INF/services`) and loaded with `ServiceLoader.load(PluginBinding.class, layerLoader)`. The platform never references a Paper class.
+- **Context class loader.** `FailureBoundary` sets the thread context class loader to the layer loader around every call into a plugin (event handlers, tasks, lifecycle, commands) and restores it afterwards.
 
 ## 10. Performance
 

@@ -44,6 +44,7 @@ public final class FailureBoundary {
     private final LongAccumulator maxNanos = new LongAccumulator(Math::max, 0L);
     private final AtomicBoolean tripped = new AtomicBoolean();
     private volatile boolean retired;
+    private volatile ClassLoader contextLoader;
 
     private final Object windowLock = new Object();
     private long windowStart;
@@ -89,6 +90,16 @@ public final class FailureBoundary {
                 onTrip);
     }
 
+    /**
+     * Sets the thread context class loader installed around every call into the plugin (ADR-007:
+     * the plugin layer, so that {@code ServiceLoader} and friends inside plugin libraries find
+     * plugin-layer classes instead of the game layer's). {@code null} leaves it untouched. The
+     * previous loader is restored when the call returns, normally or not.
+     */
+    public void contextLoader(ClassLoader loader) {
+        this.contextLoader = loader;
+    }
+
     /** The plugin this boundary guards. */
     public String plugin() {
         return plugin;
@@ -112,11 +123,18 @@ public final class FailureBoundary {
             return false;
         }
         long start = clock.getAsLong();
+        Thread thread = Thread.currentThread();
+        ClassLoader context = contextLoader;
+        ClassLoader previous = context == null ? null : enter(thread, context);
         try {
             invoker.invoke(event);
         } catch (Throwable t) {
             failed(start, "event " + event.getClass().getName(), t);
             return false;
+        } finally {
+            if (context != null) {
+                thread.setContextClassLoader(previous);
+            }
         }
         succeeded(start);
         return true;
@@ -128,11 +146,18 @@ public final class FailureBoundary {
             return false;
         }
         long start = clock.getAsLong();
+        Thread thread = Thread.currentThread();
+        ClassLoader context = contextLoader;
+        ClassLoader previous = context == null ? null : enter(thread, context);
         try {
             task.run();
         } catch (Throwable t) {
             failed(start, "task", t);
             return false;
+        } finally {
+            if (context != null) {
+                thread.setContextClassLoader(previous);
+            }
         }
         succeeded(start);
         return true;
@@ -156,11 +181,18 @@ public final class FailureBoundary {
      */
     public boolean lifecycle(String what, ThrowingRunnable step) {
         long start = clock.getAsLong();
+        Thread thread = Thread.currentThread();
+        ClassLoader context = contextLoader;
+        ClassLoader previous = context == null ? null : enter(thread, context);
         try {
             step.run();
         } catch (Throwable t) {
             failed(start, what, t);
             return false;
+        } finally {
+            if (context != null) {
+                thread.setContextClassLoader(previous);
+            }
         }
         succeeded(start);
         return true;
@@ -180,6 +212,12 @@ public final class FailureBoundary {
                 totalNanos.sum(),
                 maxNanos.get(),
                 tripped.get());
+    }
+
+    private static ClassLoader enter(Thread thread, ClassLoader context) {
+        ClassLoader previous = thread.getContextClassLoader();
+        thread.setContextClassLoader(context);
+        return previous;
     }
 
     private void succeeded(long start) {

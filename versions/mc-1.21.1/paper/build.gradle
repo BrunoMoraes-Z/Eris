@@ -54,7 +54,80 @@ def generateStubs = tasks.register('generateStubs', JavaExec) {
 
 sourceSets.main.java.srcDir(generateStubs.map { generatedDir })
 
-// The generated sources are large and are not formatted code: keep them out of Spotless.
+// The generated sources live under build/, outside Spotless's `src/**/*.java` target (see
+// eris.java-conventions), so they are never reformatted and never carry the licence header check.
+
+base {
+    archivesName = 'eris-paper-binding'
+}
+
+// ---- Coverage metric: how many Paper API methods are still Unsupported ----------------------
+def coverageReport = tasks.register('paperCoverageReport', JavaExec) {
+    group = 'verification'
+    description = 'Writes build/reports/paper-binding/unsupported.txt: stub methods Eris does not implement yet.'
+    dependsOn tasks.named('classes'), tasks.named('generatorClasses')
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    classpath = files(sourceSets.generator.output, sourceSets.main.runtimeClasspath)
+    mainClass = 'dev.brms.eris.mc1211.paper.generator.CoverageReport'
+    def report = layout.buildDirectory.file('reports/paper-binding/unsupported.txt')
+    outputs.file(report)
+    inputs.files(sourceSets.main.output)
+    args(report.get().asFile.absolutePath,
+         'UnsupportedServer=ErisServer',
+         'UnsupportedPlayer=ErisPlayer',
+         'UnsupportedConsoleSender=ErisConsoleSender',
+         'UnsupportedUnsafeValues=ErisUnsafeValues',
+         'UnsupportedPluginManager=ErisPluginManager',
+         'UnsupportedScheduler=ErisScheduler',
+         'UnsupportedLifecycleEventManager=ErisLifecycleEventManager')
+}
+tasks.named('check') {
+    dependsOn coverageReport
+}
+
+// ---- Plugin layer packaging (ADR-007) -------------------------------------------------------
+// The binding jar plus every third-party jar of its runtime class path, except the game-layer
+// projects (bridge-api, plugin-runtime): those classes are shared through the layer's parent, and a
+// second copy would give GameBridge two identities. The platform embeds this directory as data
+// files; it never sees paper-api on its own class path.
+def layerDir = layout.buildDirectory.dir('plugin-layer')
+def layerLibraries = configurations.runtimeClasspath.incoming.artifactView {
+    componentFilter { id -> !(id instanceof ProjectComponentIdentifier) }
+}.files
+
+def pluginLayerFiles = tasks.register('pluginLayerFiles') {
+    description = 'Collects the plugin layer jars and their SHA-256 index.'
+    def bindingJar = tasks.named('jar').flatMap { it.archiveFile }
+    inputs.files(layerLibraries)
+    inputs.file(bindingJar)
+    outputs.dir(layerDir)
+    doLast {
+        def dir = layerDir.get().asFile
+        dir.deleteDir()
+        dir.mkdirs()
+        def jars = [bindingJar.get().asFile] + layerLibraries.files.sort { it.name }
+        def seen = new HashSet<String>()
+        def lines = []
+        jars.each { jar ->
+            assert seen.add(jar.name): "Duplicate plugin layer file name ${jar.name}"
+            def target = new File(dir, jar.name)
+            java.nio.file.Files.copy(jar.toPath(), target.toPath())
+            def hex = java.security.MessageDigest.getInstance('SHA-256').digest(target.bytes)
+                    .collect { String.format('%02x', it & 0xff) }.join()
+            lines << "${hex}  ${jar.name}"
+        }
+        new File(dir, 'layer.sha256').text = lines.join('\n') + '\n'
+    }
+}
+
+configurations.create('pluginLayerElements') {
+    canBeConsumed = true
+    canBeResolved = false
+}
+artifacts.add('pluginLayerElements', layerDir) {
+    builtBy pluginLayerFiles
+}
+
 tasks.withType(Test).configureEach {
     // Bukkit.setServer can run once per JVM: every test class gets a fresh one.
     forkEvery = 1

@@ -24,6 +24,11 @@ online players, command registration, a tick source, and join/quit/chat hooks.
   rewrite or cancel a message.
 - **Ticks.** `TickSource` is subscribed once by the scheduler and called on the main thread at the
   start of each tick, matching where Paper runs its scheduler heartbeat.
+- **Hook cost.** `SimpleHookPoint` is the reference `HookPoint`: copy-on-write handlers behind one
+  volatile field. `hasSubscribers()` is one volatile read, `fire` iterates a snapshot, neither
+  allocates (test: `SimpleHookPointTest`), and a throwing handler is logged and skipped so it never
+  reaches the code that fired the hook. `Subscription.close()` is idempotent, never throws and may
+  be called from any thread.
 - **Threads.** Every method carries `@MainThread` or `@AnyThread`, enforced by a test.
 
 Known gap: Paper's `PlayerJoinEvent` carries a mutable join message; NeoForge fires its login event

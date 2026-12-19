@@ -15,7 +15,7 @@ public final class PlatformHooks {
 
     /** Whether any hook is active. */
     static boolean pluginsActive() {
-        return BRAND.active();
+        return PluginService.active();
     }
 
     /** An on/off switch with a cheap read. */

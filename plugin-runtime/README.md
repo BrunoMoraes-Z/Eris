@@ -7,11 +7,19 @@ loaders, event bus, scheduler and failure boundary. Depends only on `bridge-api`
 |---|---|
 | `descriptor` | `paper-plugin.yml` / `plugin.yml` mapped to `PluginDescriptor` records (Bukkit's validation rules) |
 | `graph` | `DependencyGraph`: deterministic topological order, cycle detection, transitive rejection |
-| `loader` | `PluginClassLoader`: parent (plugin layer), own jar, then declared dependencies only (ADR-007) |
+| `loader` | `PluginClassLoader`: parent (plugin layer), own jar, then declared dependencies only (ADR-007); `PluginLayerLoader`: the filtered plugin layer; `LayerFiles`: verified, atomic extraction of the embedded layer jars |
 | `event` | `EventBus`: copy-on-write arrays per type, `LambdaMetafactory` invokers, no allocation per dispatch |
 | `scheduler` | `Scheduler`: sync tasks on the `TickSource`, async tasks on a bounded platform-thread pool |
 | `boundary` | `FailureBoundary`: catch, time, count, trip after N failures per window |
-| root | `PluginRuntime`: discovery, load/enable/disable orchestration, cleanup |
+| root | `PluginRuntime`: discovery, load/enable/disable orchestration, cleanup; `PluginBinding`: the service the plugin layer provides to the platform |
+
+## Plugin layer (ADR-007)
+
+`PluginLayerLoader` is generic: it takes the layer jars and the game-layer loader. Its parent gate
+delegates `dev.brms.eris.bridge.*` and `dev.brms.eris.plugin.*` to the game layer and everything else
+only to the JDK platform class loader, so JDK classes (including `sun.misc.Unsafe` for Guava) are
+visible and no game-layer, mod or application class is. `FailureBoundary` installs the layer loader as
+the thread context class loader around every call into a plugin.
 
 ## YAML
 

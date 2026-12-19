@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.paper;
+
+import dev.brms.eris.bridge.GameBridge;
+import dev.brms.eris.plugin.LoadedPlugin;
+import dev.brms.eris.plugin.PluginBinding;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+
+/**
+ * The {@link PluginBinding} service the platform discovers through {@code ServiceLoader} on the
+ * plugin layer. It only defers to {@link PaperBinding}: ServiceLoader needs a public no-argument
+ * constructor, and nothing may happen before {@link #start}.
+ */
+public final class PaperPluginBinding implements PluginBinding {
+
+    private PaperBinding binding;
+
+    /** Called by {@code ServiceLoader}; does nothing. */
+    public PaperPluginBinding() {}
+
+    @Override
+    public void start(
+            GameBridge bridge, ClassLoader pluginLayer, Path pluginsDirectory, System.Logger logger)
+            throws IOException {
+        PaperBinding created = new PaperBinding(bridge, pluginLayer, pluginsDirectory, logger);
+        created.start();
+        binding = created;
+    }
+
+    @Override
+    public List<LoadedPlugin> plugins() {
+        return binding == null ? List.of() : binding.runtime().plugins();
+    }
+
+    @Override
+    public void close() {
+        PaperBinding current = binding;
+        binding = null;
+        if (current != null) {
+            current.close();
+        }
+    }
+}

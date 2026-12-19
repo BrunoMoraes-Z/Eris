@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.plugin.loader;
+
+import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Path;
+import java.util.Collections;
+import java.util.Enumeration;
+import java.util.List;
+
+/**
+ * The plugin layer (ADR-007): one class loader holding the Paper API, Adventure, snakeyaml, the
+ * other libraries and the Paper binding, apart from the game layer that FML builds.
+ *
+ * <p>What the layer can see of the outside is decided by its parent, {@link Gate}:
+ *
+ * <ul>
+ *   <li>{@code dev.brms.eris.bridge.*} and {@code dev.brms.eris.plugin.*} come from the game layer,
+ *       so the platform and the binding share one {@code GameBridge} and one {@code PluginBinding};
+ *   <li>classes of the JDK itself (every {@code java.*}, {@code javax.*}, {@code jdk.*}, {@code
+ *       sun.*} and {@code org.w3c.*}-style class that lives in a JDK module) come from the platform
+ *       class loader, which sees JDK modules and nothing else. Nothing is decided by package
+ *       prefix: a {@code javax.annotation} from jsr305 or {@code javax.inject} is not a JDK class,
+ *       so it is loaded from the layer's own jar, never from the game layer's copy. Guava needs
+ *       {@code sun.misc.Unsafe}, which is why {@code sun.*}/{@code jdk.*} are not blocked;
+ *   <li>everything else is a {@link ClassNotFoundException} at the parent, so the layer falls back
+ *       to its own jars. Minecraft, NeoForge, mods and the Guava/Gson/Log4j of the game layer are
+ *       never reachable from a plugin.
+ * </ul>
+ *
+ * <p>Resources are not delegated at all: a plugin cannot read a game-layer resource.
+ */
+public final class PluginLayerLoader extends URLClassLoader {
+
+    static {
+        ClassLoader.registerAsParallelCapable();
+    }
+
+    private static final List<String> SHARED_PREFIXES =
+            List.of("dev.brms.eris.bridge.", "dev.brms.eris.plugin.");
+
+    /**
+     * @param jars the layer jars (data files, never mods)
+     * @param gameLayer the loader that serves the shared {@code dev.brms.eris.*} packages
+     */
+    public PluginLayerLoader(List<Path> jars, ClassLoader gameLayer) throws IOException {
+        super("eris-plugin-layer", urls(jars), new Gate(gameLayer));
+    }
+
+    private static URL[] urls(List<Path> jars) throws IOException {
+        URL[] urls = new URL[jars.size()];
+        for (int i = 0; i < urls.length; i++) {
+            urls[i] = jars.get(i).toUri().toURL();
+        }
+        return urls;
+    }
+
+    /** Whether {@code className} is served by the game layer rather than the layer's own jars. */
+    static boolean shared(String className) {
+        for (String prefix : SHARED_PREFIXES) {
+            if (className.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The filtered parent. */
+    private static final class Gate extends ClassLoader {
+
+        static {
+            ClassLoader.registerAsParallelCapable();
+        }
+
+        private final ClassLoader gameLayer;
+
+        Gate(ClassLoader gameLayer) {
+            super("eris-plugin-layer-gate", null);
+            this.gameLayer = gameLayer;
+        }
+
+        @Override
+        protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            if (shared(name)) {
+                return gameLayer.loadClass(name);
+            }
+            // Boot and platform modules only: never the application class path or the game layer.
+            return ClassLoader.getPlatformClassLoader().loadClass(name);
+        }
+
+        @Override
+        public URL getResource(String name) {
+            return null;
+        }
+
+        @Override
+        public Enumeration<URL> getResources(String name) {
+            return Collections.emptyEnumeration();
+        }
+    }
+}

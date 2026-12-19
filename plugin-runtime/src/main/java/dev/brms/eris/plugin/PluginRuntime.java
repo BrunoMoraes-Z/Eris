@@ -217,6 +217,7 @@ public final class PluginRuntime {
                                         system, () -> disable(self[0], "too many failures"));
                             }
                         });
+        boundary.contextLoader(pluginLayer);
         self[0] = new LoadedPlugin(descriptor, jar, data, boundary);
         return self[0];
     }

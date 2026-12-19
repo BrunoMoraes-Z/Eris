@@ -3,15 +3,21 @@
 package dev.brms.eris.mc1211.platform;
 
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import dev.brms.eris.plugin.LoadedPlugin;
+import dev.brms.eris.plugin.PluginState;
+import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -51,6 +57,25 @@ public final class ErisGameTests {
     public static void versionCommand(GameTestHelper helper) throws CommandSyntaxException {
         MinecraftServer server = server(helper);
         List<String> replies = new ArrayList<>();
+        // Permission level 0: the command must work for everybody.
+        CommandSourceStack source = capturingSource(helper, replies, 0);
+        int result = server.getCommands().getDispatcher().execute("eris version", source);
+        if (result != 1 || replies.size() != 1) {
+            helper.fail("Unexpected /eris version result " + result + " replies " + replies);
+        }
+        String reply = replies.get(0);
+        String javaVersion = Runtime.version().toString();
+        if (!reply.startsWith("Eris ")
+                || !reply.contains("Minecraft 1.21.1")
+                || !reply.contains("NeoForge 21.1.")
+                || !reply.contains("Java " + javaVersion)) {
+            helper.fail("Unexpected /eris version reply: " + reply);
+        }
+        helper.succeed();
+    }
+
+    private static CommandSourceStack capturingSource(
+            GameTestHelper helper, List<String> replies, int permissionLevel) {
         CommandSource capture =
                 new CommandSource() {
                     @Override
@@ -73,29 +98,127 @@ public final class ErisGameTests {
                         return false;
                     }
                 };
-        // Permission level 0: the command must work for everybody.
-        CommandSourceStack source =
-                new CommandSourceStack(
-                        capture,
-                        Vec3.ZERO,
-                        Vec2.ZERO,
-                        helper.getLevel(),
-                        0,
-                        "eris-test",
-                        Component.literal("eris-test"),
-                        server,
-                        null);
-        int result = server.getCommands().getDispatcher().execute("eris version", source);
-        if (result != 1 || replies.size() != 1) {
-            helper.fail("Unexpected /eris version result " + result + " replies " + replies);
+        return new CommandSourceStack(
+                capture,
+                Vec3.ZERO,
+                Vec2.ZERO,
+                helper.getLevel(),
+                permissionLevel,
+                "eris-test",
+                Component.literal("eris-test"),
+                server(helper),
+                null);
+    }
+
+    private static LoadedPlugin plugin(GameTestHelper helper, String name) {
+        return PluginService.plugins().stream()
+                .filter(p -> p.name().equals(name))
+                .findFirst()
+                .orElseGet(() -> {
+                    helper.fail("Plugin " + name + " is not known: " + PluginService.plugins());
+                    return null;
+                });
+    }
+
+    /** The hello fixture is enabled and the failing one failed without affecting it. */
+    @GameTest(template = "empty")
+    public static void fixturePluginsLoaded(GameTestHelper helper) {
+        if (!PluginService.active()) {
+            helper.fail("The plugin service is not active although plugins/ holds jars");
         }
-        String reply = replies.get(0);
-        String javaVersion = Runtime.version().toString();
-        if (!reply.startsWith("Eris ")
-                || !reply.contains("Minecraft 1.21.1")
-                || !reply.contains("NeoForge 21.1.")
-                || !reply.contains("Java " + javaVersion)) {
-            helper.fail("Unexpected /eris version reply: " + reply);
+        if (plugin(helper, "Hello").state() != PluginState.ENABLED) {
+            helper.fail("Hello is " + plugin(helper, "Hello").state());
+        }
+        LoadedPlugin failing = plugin(helper, "Failing");
+        if (failing.state() != PluginState.FAILED || !failing.failure().contains("onEnable")) {
+            helper.fail("Failing is " + failing.state() + " " + failing.failure());
+        }
+        helper.succeed();
+    }
+
+    /** ADR-007: the plugin layer owns the Paper API; the game layer cannot see it. */
+    @GameTest(template = "empty")
+    public static void pluginLayerDoesNotLeak(GameTestHelper helper) throws ClassNotFoundException {
+        ClassLoader layer = PluginService.layerLoader();
+        Class<?> bukkit = Class.forName("org.bukkit.Bukkit", false, layer);
+        if (bukkit.getClassLoader() != layer) {
+            helper.fail("Bukkit was loaded by " + bukkit.getClassLoader());
+        }
+        try {
+            Class.forName("org.bukkit.Bukkit", false, ErisPlatform.class.getClassLoader());
+            helper.fail("org.bukkit.Bukkit is visible from the game layer");
+        } catch (ClassNotFoundException expected) {
+            // The game layer must not load plugin-layer classes.
+        }
+        try {
+            Class.forName("net.minecraft.server.MinecraftServer", false, layer);
+            helper.fail("Minecraft is visible from the plugin layer");
+        } catch (ClassNotFoundException expected) {
+            // Plugins must not see the game.
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A plugin command dispatched through the server's Brigadier dispatcher replies to the sender.
+     */
+    @GameTest(template = "empty")
+    public static void pluginCommandReplies(GameTestHelper helper) throws CommandSyntaxException {
+        List<String> replies = new ArrayList<>();
+        CommandSourceStack source = capturingSource(helper, replies, 0);
+        int result = server(helper).getCommands().getDispatcher().execute("hello", source);
+        if (result != 1 || !replies.equals(List.of("Hello, eris-test!"))) {
+            helper.fail("Unexpected /hello result " + result + " replies " + replies);
+        }
+        // The namespaced form works too.
+        replies.clear();
+        server(helper).getCommands().getDispatcher().execute("hello:hello now", source);
+        if (!replies.equals(List.of("Hello, eris-test!"))) {
+            helper.fail("Unexpected /hello:hello replies " + replies);
+        }
+        helper.succeed();
+    }
+
+    /** {@code /eris plugins} lists the plugins and their state. */
+    @GameTest(template = "empty")
+    public static void erisPluginsCommand(GameTestHelper helper) throws CommandSyntaxException {
+        List<String> replies = new ArrayList<>();
+        server(helper)
+                .getCommands()
+                .getDispatcher()
+                .execute("eris plugins", capturingSource(helper, replies, 0));
+        String all = String.join("\n", replies);
+        if (!all.contains("Hello 1.0.0 [ENABLED]") || !all.contains("[FAILED]")) {
+            helper.fail("Unexpected /eris plugins output: " + all);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A player joining fires the NeoForge login event, which reaches the hello plugin's Bukkit
+     * {@code PlayerJoinEvent} handler (an invoker generated in the game layer against a
+     * plugin-layer class) and makes it message the player.
+     */
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal") // the only mock server player the game offers
+    public static void joinWelcomesThePlayer(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        try {
+            Connection connection = player.connection.getConnection();
+            EmbeddedChannel channel = (EmbeddedChannel) connection.channel();
+            boolean welcomed = false;
+            Object packet;
+            while ((packet = channel.readOutbound()) != null) {
+                if (packet instanceof ClientboundSystemChatPacket chat
+                        && chat.content().getString().equals("Welcome, test-mock-player!")) {
+                    welcomed = true;
+                }
+            }
+            if (!welcomed) {
+                helper.fail("The hello plugin did not welcome the joining player");
+            }
+        } finally {
+            server(helper).getPlayerList().remove(player);
         }
         helper.succeed();
     }

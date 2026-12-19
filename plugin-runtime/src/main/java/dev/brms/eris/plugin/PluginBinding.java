@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.plugin;
+
+import dev.brms.eris.bridge.GameBridge;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+
+/**
+ * The service the plugin layer provides to the platform (ADR-007). The platform discovers it with
+ * {@code ServiceLoader.load(PluginBinding.class, layerLoader)}: it never names a Paper class, and
+ * the implementation (the Paper binding) lives in the plugin layer, outside the game layer.
+ *
+ * <p>Implementations are registered in {@code META-INF/services} and have a public no-argument
+ * constructor that does nothing: construction must be cheap, all work happens in {@link #start}.
+ */
+public interface PluginBinding extends AutoCloseable {
+
+    /**
+     * Wires the binding to the game and runs the plugins found in {@code pluginsDirectory}:
+     * discovery, load, then enable in dependency order. Called on the server main thread. A plugin
+     * that fails is contained and recorded; only a failure of the binding itself throws.
+     *
+     * @param bridge the game contract
+     * @param pluginLayer the plugin-layer loader (the parent of every plugin loader)
+     * @param pluginsDirectory the directory scanned for plugin jars
+     * @param logger log sink
+     */
+    void start(
+            GameBridge bridge, ClassLoader pluginLayer, Path pluginsDirectory, System.Logger logger)
+            throws IOException;
+
+    /** Every plugin the runtime knows about, in load order, including failed ones. */
+    List<LoadedPlugin> plugins();
+
+    /** Disables every plugin in reverse order and releases hooks and schedulers. Idempotent. */
+    @Override
+    void close();
+}

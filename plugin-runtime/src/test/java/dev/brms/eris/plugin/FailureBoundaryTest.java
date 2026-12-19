@@ -45,6 +45,25 @@ class FailureBoundaryTest {
     }
 
     @Test
+    void installsAndRestoresTheContextClassLoader() {
+        FailureBoundary b = boundary(5);
+        ClassLoader layer = new ClassLoader("layer", null) {};
+        ClassLoader original = Thread.currentThread().getContextClassLoader();
+        List<ClassLoader> seen = new ArrayList<>();
+        b.contextLoader(layer);
+
+        b.run(() -> seen.add(Thread.currentThread().getContextClassLoader()));
+        b.invoke(e -> seen.add(Thread.currentThread().getContextClassLoader()), "event");
+        b.lifecycle("step", () -> seen.add(Thread.currentThread().getContextClassLoader()));
+        b.run(() -> {
+            throw new IllegalStateException("boom");
+        });
+
+        assertThat(seen).containsExactly(layer, layer, layer);
+        assertThat(Thread.currentThread().getContextClassLoader()).isSameAs(original);
+    }
+
+    @Test
     void catchesErrorsToo() {
         FailureBoundary b = boundary(5);
 

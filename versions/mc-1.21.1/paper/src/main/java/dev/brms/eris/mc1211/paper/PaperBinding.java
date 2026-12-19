@@ -58,6 +58,7 @@ public final class PaperBinding implements AutoCloseable {
             System.Logger logger) {
         this.pluginsDirectory = pluginsDirectory;
         this.server = new ErisServer(bridge);
+        JulBridge.install(server.getLogger(), logger);
         EventBus bus = new EventBus(event -> event instanceof Cancellable c && c.isCancelled());
         this.manager = new ErisPluginManager(server, bus);
         this.scheduler = new Scheduler(bridge.ticks(), ASYNC_THREADS, ASYNC_QUEUE, logger);

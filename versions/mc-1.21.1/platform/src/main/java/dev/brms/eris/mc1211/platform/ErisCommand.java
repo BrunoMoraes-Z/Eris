@@ -4,6 +4,8 @@ package dev.brms.eris.mc1211.platform;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.context.CommandContext;
+import dev.brms.eris.plugin.LoadedPlugin;
+import java.util.List;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -17,6 +19,7 @@ final class ErisCommand {
         dispatcher.register(
                 Commands.literal("eris")
                         .then(Commands.literal("version").executes(ErisCommand::version))
+                        .then(Commands.literal("plugins").executes(ErisCommand::plugins))
                         .then(
                                 Commands.literal("status")
                                         .requires(source -> source.hasPermission(2))
@@ -27,6 +30,29 @@ final class ErisCommand {
         String text = PlatformVersions.detect().describe();
         context.getSource().sendSuccess(() -> Component.literal(text), false);
         return 1;
+    }
+
+    private static int plugins(CommandContext<CommandSourceStack> context) {
+        List<LoadedPlugin> plugins = PluginService.plugins();
+        if (plugins.isEmpty()) {
+            context.getSource().sendSuccess(() -> Component.literal("No plugins loaded"), false);
+            return 0;
+        }
+        context.getSource()
+                .sendSuccess(() -> Component.literal("Plugins (" + plugins.size() + "):"), false);
+        for (LoadedPlugin plugin : plugins) {
+            String line =
+                    "- "
+                            + plugin.name()
+                            + " "
+                            + plugin.descriptor().version()
+                            + " ["
+                            + plugin.state()
+                            + "]"
+                            + (plugin.failure().isEmpty() ? "" : " " + plugin.failure());
+            context.getSource().sendSuccess(() -> Component.literal(line), false);
+        }
+        return plugins.size();
     }
 
     private static int status(CommandContext<CommandSourceStack> context) {

@@ -68,9 +68,16 @@ public final class ErisServer extends UnsupportedServer {
         return players.computeIfAbsent(player.uuid(), id -> new ErisPlayer(this, player));
     }
 
-    /** Wraps any command source: players as {@code Player}, the rest as the console. */
+    /**
+     * Wraps any command source: players as {@code Player}, the console as the console and every
+     * other source (command block, RCON, a test harness) as a console-like sender of its own, so a
+     * reply goes back to whoever ran the command and not to the server log.
+     */
     CommandSender wrap(CommandSenderBridge sender) {
-        return sender instanceof PlayerBridge player ? wrap(player) : console;
+        if (sender instanceof PlayerBridge player) {
+            return wrap(player);
+        }
+        return sender == bridge.console() ? console : new ErisConsoleSender(this, sender);
     }
 
     void forget(UUID uuid) {

@@ -11,8 +11,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Entry point of the Eris platform mod. It registers two listeners and nothing else: an Eris server
- * without plugins must behave and log like official NeoForge.
+ * Entry point of the Eris platform mod. It registers the {@code /eris} command and the two plugin
+ * lifecycle listeners and nothing else: an Eris server without plugins must behave and log like
+ * official NeoForge (the lifecycle listeners return after one directory check when {@code plugins/}
+ * holds no jar).
  */
 @Mod(ErisPlatform.MOD_ID)
 public final class ErisPlatform {
@@ -25,6 +27,8 @@ public final class ErisPlatform {
     public ErisPlatform(IEventBus modBus) {
         modBus.addListener(this::onCommonSetup);
         NeoForge.EVENT_BUS.addListener(this::onRegisterCommands);
+        NeoForge.EVENT_BUS.addListener(PluginService::onAboutToStart);
+        NeoForge.EVENT_BUS.addListener(PluginService::onStopping);
     }
 
     private void onCommonSetup(FMLCommonSetupEvent event) {
