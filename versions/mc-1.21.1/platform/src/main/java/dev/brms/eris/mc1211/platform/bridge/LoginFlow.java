@@ -125,11 +125,62 @@ public final class LoginFlow {
         }
         try {
             hooks.loginExecutor()
-                    .execute(() ->
-                            runPreLogin(hooks, connection, profile, transferred, proceed, refuse));
+                    .execute(
+                            new PendingLogin(
+                                    hooks, connection, profile, transferred, proceed, refuse));
             return true;
         } catch (RejectedExecutionException closing) {
             return false;
+        }
+    }
+
+    /** A login waiting for a pre-login thread; one that is dropped at shutdown is told so. */
+    static final class PendingLogin implements Runnable {
+        private final ErisHooks hooks;
+        private final Connection connection;
+        private final GameProfile profile;
+        private final boolean transferred;
+        private final Consumer<GameProfile> proceed;
+        private final Consumer<Component> refuse;
+
+        PendingLogin(
+                ErisHooks hooks,
+                Connection connection,
+                GameProfile profile,
+                boolean transferred,
+                Consumer<GameProfile> proceed,
+                Consumer<Component> refuse) {
+            this.hooks = hooks;
+            this.connection = connection;
+            this.profile = profile;
+            this.transferred = transferred;
+            this.proceed = proceed;
+            this.refuse = refuse;
+        }
+
+        @Override
+        public void run() {
+            runPreLogin(hooks, connection, profile, transferred, proceed, refuse);
+        }
+
+        /** The bridge closed before this login got a thread: disconnect it and say so. */
+        void drop() {
+            hooks.log(
+                    System.Logger.Level.WARNING,
+                    "Dropping the pending login of "
+                            + profile.getName()
+                            + ": the server is closing",
+                    null);
+            try {
+                refuse.accept(Component.translatable("multiplayer.disconnect.server_shutdown"));
+            } catch (Throwable t) {
+                try {
+                    connection.disconnect(
+                            Component.translatable("multiplayer.disconnect.server_shutdown"));
+                } catch (Throwable ignored) {
+                    // the connection is closing with the server anyway
+                }
+            }
         }
     }
 
@@ -179,6 +230,25 @@ public final class LoginFlow {
             }
         } catch (Throwable t) {
             hooks.log(System.Logger.Level.ERROR, "Could not continue a login after pre-login", t);
+            abandon(hooks, connection, refuse);
+        }
+    }
+
+    /**
+     * A login that cannot go on is ended with a generic message instead of waiting for the timeout.
+     */
+    private static void abandon(
+            ErisHooks hooks, Connection connection, Consumer<Component> refuse) {
+        Component generic = Component.translatable("multiplayer.disconnect.generic");
+        try {
+            refuse.accept(generic);
+        } catch (Throwable t) {
+            try {
+                connection.disconnect(generic);
+            } catch (Throwable ignored) {
+                hooks.log(
+                        System.Logger.Level.ERROR, "Could not disconnect a failed login", ignored);
+            }
         }
     }
 
@@ -241,29 +311,82 @@ public final class LoginFlow {
             return null;
         }
         ErisGameBridge bridge = hooks.bridge();
-        // A wrapper left by a login that never reached the world must not be reused: it would
-        // point at a player object nobody placed.
-        bridge.forget(profile.getId());
-        ServerPlayer player = list.getPlayerForLogin(profile, information);
-        String gameJson = verdict == null ? "" : toJson(hooks, verdict);
-        PlayerLogin event =
-                new PlayerLogin(
-                        bridge.wrap(player), inet(address), "", classify(verdict), gameJson);
-        hooks.loginHook().fire(event);
-        Component refusal;
-        if (event.result() == LoginResult.ALLOWED) {
-            refusal = null;
-        } else if (verdict != null
-                && event.result() == event.gameResult()
-                && event.messageJson().equals(gameJson)) {
-            refusal = verdict; // untouched: keep the game's own component
-        } else {
-            refusal = message(hooks, event.messageJson(), event.result());
-        }
-        if (refusal != null) {
+        ServerPlayer player = null;
+        try {
+            // A wrapper left by a login that never reached the world must not be reused: it
+            // would point at a player object nobody placed.
+            bridge.forget(profile.getId());
+            player = list.getPlayerForLogin(profile, information);
+            String gameJson = verdict == null ? "" : toJson(hooks, verdict);
+            PlayerLogin event =
+                    new PlayerLogin(
+                            bridge.wrap(player), inet(address), "", classify(verdict), gameJson);
+            hooks.loginHook().fire(event);
+            Component refusal;
+            if (event.result() == LoginResult.ALLOWED) {
+                refusal = null;
+            } else if (verdict != null
+                    && event.result() == event.gameResult()
+                    && event.messageJson().equals(gameJson)) {
+                refusal = verdict; // untouched: keep the game's own component
+            } else {
+                refusal = message(hooks, event.messageJson(), event.result());
+            }
+            if (refusal != null) {
+                bridge.forget(player);
+            }
+            return new LoginDecision(refusal, player);
+        } catch (Throwable t) {
+            // Fail open, like pre-login: the game's own verdict stands (a null verdict lets the
+            // player in), whatever a plugin's malformed message or the hook machinery did.
+            hooks.log(
+                    System.Logger.Level.ERROR,
+                    "The login hook failed for "
+                            + profile.getName()
+                            + "; the game's own verdict stands",
+                    t);
+            if (player == null) {
+                return null; // the game creates the player itself, as it would without plugins
+            }
             bridge.forget(player);
+            return new LoginDecision(verdict, player);
         }
-        return new LoginDecision(refusal, player);
+    }
+
+    // Connections whose login-phase check the game would have refused: for them the "an online
+    // session has the same profile" step was postponed too (a refused joiner must never kick it).
+    private static final java.util.Set<Connection> REFUSED_AT_LOGIN =
+            java.util.Collections.synchronizedSet(
+                    java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()));
+
+    /** Login phase: the game would have refused this connection; its duplicate step waits. */
+    public static void markRefusedAtLogin(Connection connection) {
+        REFUSED_AT_LOGIN.add(connection);
+    }
+
+    /** Whether the duplicate-session step of this connection was postponed (see above). */
+    public static boolean duplicatePostponed(Connection connection) {
+        return REFUSED_AT_LOGIN.contains(connection);
+    }
+
+    /**
+     * Configuration phase, after the login hook let a connection in that the game would have
+     * refused: handles an online session with the same profile exactly like the game does for a
+     * duplicate login (disconnect the old session, then continue). If the old session is somehow
+     * still there, the newcomer is refused with the duplicate-login message.
+     *
+     * @return the refusal, or {@code null} to let the player in
+     */
+    @Nullable
+    public static Component resolveDuplicate(
+            PlayerList list, GameProfile profile, Connection connection) {
+        if (!REFUSED_AT_LOGIN.remove(connection) || list.getPlayer(profile.getId()) == null) {
+            return null;
+        }
+        list.disconnectAllPlayersWithProfile(profile);
+        return list.getPlayer(profile.getId()) == null
+                ? null
+                : PlayerList.DUPLICATE_LOGIN_DISCONNECT_MESSAGE;
     }
 
     /** The player never reached the world after a positive login decision. */

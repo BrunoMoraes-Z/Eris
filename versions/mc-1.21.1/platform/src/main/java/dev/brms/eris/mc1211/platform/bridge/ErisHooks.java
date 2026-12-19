@@ -134,7 +134,11 @@ final class ErisHooks implements PlayerHooks {
     }
 
     void log(System.Logger.Level level, String message, Throwable thrown) {
-        logger.log(level, message, thrown);
+        if (thrown == null) {
+            logger.log(level, message);
+        } else {
+            logger.log(level, message, thrown);
+        }
     }
 
     /**
@@ -212,7 +216,12 @@ final class ErisHooks implements PlayerHooks {
         LoginFlow.uninstall(this);
         synchronized (loginPoolLock) {
             if (loginPool != null) {
-                loginPool.shutdownNow();
+                // Logins still queued are not dropped silently: each is disconnected and logged.
+                for (Runnable pending : loginPool.shutdownNow()) {
+                    if (pending instanceof LoginFlow.PendingLogin login) {
+                        login.drop();
+                    }
+                }
             }
         }
         NeoForge.EVENT_BUS.unregister(joinListener);

@@ -8,6 +8,7 @@ import com.mojang.authlib.GameProfile;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
 import dev.brms.eris.mc1211.platform.bridge.LoginFlow;
 import java.net.SocketAddress;
+import java.util.UUID;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ClientInformation;
@@ -64,11 +65,39 @@ abstract class ServerConfigurationPacketListenerImplMixin {
         }
         LoginFlow.LoginDecision decision =
                 LoginFlow.login(list, address, profile, clientInformation, verdict);
-        if (decision == null) {
-            return verdict;
+        Component refusal = decision == null ? verdict : decision.refusal();
+        if (decision != null) {
+            eris$player = decision.player();
         }
-        eris$player = decision.player();
-        return decision.refusal();
+        if (refusal == null) {
+            // A connection the game refused in the login phase and a plugin let in: its postponed
+            // duplicate-session step runs now, as the game would have run it.
+            refusal =
+                    LoginFlow.resolveDuplicate(
+                            list,
+                            profile,
+                            ((ServerConfigurationPacketListenerImpl) (Object) this)
+                                    .getConnection());
+        }
+        return refusal;
+    }
+
+    @WrapOperation(
+            method = "handleConfigurationFinished",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/server/players/PlayerList;getPlayer(Ljava/util/UUID;)Lnet/minecraft/server/level/ServerPlayer;"),
+            require = 1)
+    private ServerPlayer eris$duplicateCheck(
+            PlayerList list, UUID id, Operation<ServerPlayer> original) {
+        if (PlatformHooks.LOGIN.active()
+                && LoginFlow.duplicatePostponed(
+                        ((ServerConfigurationPacketListenerImpl) (Object) this).getConnection())) {
+            return null; // the login hook decides first; see eris$login
+        }
+        return original.call(list, id);
     }
 
     @WrapOperation(

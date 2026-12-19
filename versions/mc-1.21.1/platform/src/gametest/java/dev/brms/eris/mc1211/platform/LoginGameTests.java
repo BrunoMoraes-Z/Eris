@@ -37,6 +37,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerLoginPacketListenerImpl;
+import net.minecraft.server.players.PlayerList;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -279,6 +280,94 @@ public final class LoginGameTests {
                     "the online session lost its connection");
             list.remove(online);
         });
+    }
+
+    /**
+     * A plugin that lets in a joiner the game refused (a banned or full-server VIP) while an online
+     * session has the same profile: the old session is disconnected with the duplicate-login
+     * message and removed, exactly as the game handles a duplicate login, and the newcomer goes on.
+     */
+    @GameTest(template = "empty")
+    public static void aPluginAllowOverARefusalHandlesTheOnlineSessionLikeADuplicateLogin(
+            GameTestHelper helper) {
+        ServerPlayer online = mockPlayer(helper);
+        var list = server(helper).getPlayerList();
+        GameProfile profile = new GameProfile(online.getUUID(), "DupVip");
+        Connection joiner = new Connection(PacketFlow.SERVERBOUND);
+        LoginFlow.markRefusedAtLogin(joiner);
+        Subscription subscription =
+                loginHook().subscribe(event -> event.result(LoginResult.ALLOWED));
+        try {
+            sent(online);
+            LoginFlow.LoginDecision decision =
+                    LoginFlow.login(
+                            list,
+                            new InetSocketAddress("127.0.0.1", 1),
+                            profile,
+                            ClientInformation.createDefault(),
+                            Component.translatable("multiplayer.disconnect.server_full"));
+            require(helper, decision.refusal() == null, "the plugin's ALLOW was not honoured");
+            Component refusal = LoginFlow.resolveDuplicate(list, profile, joiner);
+            require(helper, refusal == null, "the newcomer was refused: " + refusal);
+            boolean told =
+                    sent(online).stream()
+                            .anyMatch(p ->
+                                    p instanceof ClientboundDisconnectPacket d
+                                            && d.reason()
+                                                    .getString()
+                                                    .equals(
+                                                            PlayerList
+                                                                    .DUPLICATE_LOGIN_DISCONNECT_MESSAGE
+                                                                    .getString()));
+            require(helper, told, "the old session was not told it logged in elsewhere");
+            require(
+                    helper,
+                    list.getPlayer(online.getUUID()) == null,
+                    "the old session is still online");
+            LoginFlow.placementFailed(decision.player());
+        } finally {
+            subscription.close();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Malformed refusal JSON from a plugin never breaks the login: whatever it does to the message,
+     * the hook returns a decision (a refusal with some text, or the game's verdict) and no
+     * exception reaches the game.
+     */
+    @GameTest(template = "empty")
+    public static void malformedRefusalJsonNeverBreaksTheLogin(GameTestHelper helper) {
+        for (String bad :
+                List.of(
+                        "{not json",
+                        "[1,2",
+                        "{\"text\":",
+                        "null",
+                        "{\"translate\":{}}",
+                        "\u0000")) {
+            Subscription subscription =
+                    loginHook()
+                            .subscribe(event -> {
+                                event.result(LoginResult.KICK_OTHER);
+                                event.messageJson(bad);
+                            });
+            try {
+                LoginFlow.LoginDecision decision =
+                        LoginFlow.login(
+                                server(helper).getPlayerList(),
+                                new InetSocketAddress("127.0.0.1", 1),
+                                new GameProfile(UUID.randomUUID(), "BadJson"),
+                                ClientInformation.createDefault(),
+                                null);
+                require(helper, decision != null, "no decision for " + bad);
+                require(helper, decision.player() != null, "no player for " + bad);
+                LoginFlow.placementFailed(decision.player());
+            } finally {
+                subscription.close();
+            }
+        }
+        helper.succeed();
     }
 
     // --- login ------------------------------------------------------------------------------

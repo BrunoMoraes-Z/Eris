@@ -53,6 +53,8 @@ abstract class ServerLoginPacketListenerImplMixin {
     @Unique private volatile boolean eris$preLoginPending;
 
     /** The game would have refused this connection; the verdict is postponed, the kick is not. */
+    // A plain field on purpose: it is written and read only by verifyLoginAndFinishConnectionSetup,
+    // which runs on the server thread (the listener's tick).
     @Unique private boolean eris$deferredRefusal;
 
     @WrapMethod(method = "startClientVerification", require = 1)
@@ -95,6 +97,9 @@ abstract class ServerLoginPacketListenerImplMixin {
             // Decided in the configuration phase, after PlayerLoginEvent. What the game would have
             // said is remembered only to keep vanilla's order below.
             eris$deferredRefusal = original.call(list, address, profile) != null;
+            if (eris$deferredRefusal) {
+                LoginFlow.markRefusedAtLogin(connection);
+            }
             return null;
         }
         return original.call(list, address, profile);
