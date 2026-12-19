@@ -12,6 +12,8 @@ import org.bukkit.entity.Player;
  * Player} to this class and call {@link #getHandle()}, which returns the live {@code ServerPlayer}
  * (Paper 1.21.1: {@code public ServerPlayer getHandle()}). The class is not final, as in Paper.
  *
+ * <p>Off the main thread {@code getHandle()} returns the last handle seen on the main thread.
+ *
  * <p>The object is the one the Paper binding created for the player, so identity holds: one wrapper
  * per live player.
  */
@@ -24,6 +26,9 @@ public class CraftPlayer extends CraftHumanEntity implements Player {
     public CraftPlayer(CraftServer server, PlayerBridge player) {
         super(server, player);
         this.player = player;
+        if (server.isPrimaryThread()) {
+            this.lastHandle = (ServerPlayer) player.nativeHandle();
+        }
     }
 
     /**
@@ -34,6 +39,15 @@ public class CraftPlayer extends CraftHumanEntity implements Player {
      */
     @Override
     public ServerPlayer getHandle() {
+        if (!getServer().isPrimaryThread()) {
+            // The bridge handle is main-thread only. Plugins call getHandle() from async tasks
+            // (ping, for one), so they get the last handle seen on the main thread: stale after a
+            // respawn until the next main-thread call, a known difference from Paper.
+            ServerPlayer cached = lastHandle;
+            if (cached != null) {
+                return cached;
+            }
+        }
         ServerPlayer current = (ServerPlayer) player.nativeHandle();
         if (current != null) {
             lastHandle = current;

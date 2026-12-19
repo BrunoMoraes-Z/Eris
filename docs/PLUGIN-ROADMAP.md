@@ -205,7 +205,7 @@ Numbers were reassigned when the ADRs were written (earlier draft: 011 CB, 012 v
 | **010** (existing, open) | Mixin policy | Fold ADR-008 hook rules; duck-interface rules for M3-M5 and N1 | M2 |
 | **011** | Licence and code reuse policy | Tiered reuse, clean room for Minecraft-facing code, legal flags | Accepted |
 | **012** | CraftBukkit facade module and early NMS access | Option B, `CB_BINDING`, N1/N2 timing | Accepted |
-| **013** | Plugin class visibility of Minecraft (amends 007) | Per-plugin NMS grant, `ParentPolicy` overlay | Accepted; implemented in N1 |
+| **013** | Plugin class visibility of Minecraft (amends 007) | Per-plugin NMS grant, `ParentPolicy` overlay | Proposed; implemented in N1, architect sign-off pending |
 | **014** | Bidirectional permission bridge | Providers, priority, handler wiring | Accepted (requirement), spike in M1 |
 | **015** | Modded content and world naming | Key-based parallel API, `world`/`world_nether`/`world_the_end`, `namespace_path` | Accepted |
 | **016** | Fake player and machine event policy | `ActorPolicy`, safe default `SKIP` | Accepted (requirement), API before M4 |

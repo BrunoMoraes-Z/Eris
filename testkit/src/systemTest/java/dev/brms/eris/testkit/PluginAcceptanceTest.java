@@ -64,6 +64,10 @@ class PluginAcceptanceTest {
 
         assertThat(baseline.exitCode()).as("exit code without plugins").isZero();
         assertThat(boot.exitCode()).as("exit code with the plugin").isZero();
+        // No grant, no facade: nothing of the CraftBukkit facade is extracted (ADR-012, ADR-013).
+        assertThat(withPlugin.resolve(".eris").resolve("runtime").resolve("craftbukkit"))
+                .as("facade extraction directory without a grant")
+                .doesNotExist();
         assertThat(boot.answers().get(0)).as("console hello").contains("Hello, ");
         assertThat(boot.answers().get(1)).as("eris plugins").contains("Hello 1.0.0 [ENABLED]");
 

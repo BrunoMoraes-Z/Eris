@@ -179,19 +179,21 @@ Missing:
 | Measure | Value | Source |
 |---|---|---|
 | CraftBukkit top-level classes in Paper 1.21.1 | 784 (block 305, entity 174, inventory 106, util 41, root 29, legacy 27, others 102) | pinned Paper build 133 jar |
-| Implemented in Eris (in review) | 5 of 784 (0.6%): `CraftServer`; `CraftEntity`, `CraftLivingEntity`, `CraftHumanEntity`, `CraftPlayer` | `FacadeShapeTest`, `NmsGameTests`, `NmsFacadeTest` |
+| Implemented in Eris (in review) | 5 present, 2 functional, of 784: functional `CraftServer` and `CraftPlayer`; `CraftEntity`, `CraftLivingEntity`, `CraftHumanEntity` exist only as the chain of `CraftPlayer` (`CraftHumanEntity` also holds `perm`) | `FacadeShapeTest`, `NmsGameTests`, `NmsFacadeTest` |
 | Members implemented | `CraftServer#getServer/getHandle`, `CraftPlayer#getHandle` and the covariant `getHandle()` chain, `CraftHumanEntity#perm` | same |
 | Classes plugins actually need | not measured; first list comes from target-plugin call sites (N1/N2) | PLUGIN-ROADMAP §4.1 |
-| Cost with no granted plugin | 0: no facade loader, no extraction, no log line (`PluginService` reads one optional file) | `PluginAcceptanceTest` |
+| Cost with no granted plugin | 0: no facade loader, no extraction (`.eris/runtime/craftbukkit` absent), no log line; `PluginService` checks one optional file | `PluginAcceptanceTest` |
 
 Done:
 - [x] Single object factory, opaque `nativeHandle()` on bridge objects, `CB_BINDING` architecture profile.
 - [x] **N1** public `CraftServer` (`getServer()` returns `DedicatedServer`, `getHandle()` returns `DedicatedPlayerList`, verified against Paper 1.21.1 with `javap`), `CraftPlayer#getHandle()` returning the live `ServerPlayer`, one wrapper per live player (`instanceof CraftPlayer` holds). Tested on the in-game test server and on a real dedicated server.
-- [x] **N1** `CraftHumanEntity#perm` (`protected volatile PermissibleBase`, same class and name LuckPerms reflects on). Replacing it (as LuckPerms' `PermissibleInjector` does) is honoured by `hasPermission`, `isPermissionSet`, attachments and by the permission bridge, so mod-side checks see it. Not tested with the real LuckPerms jar yet.
+- [x] **N1** `CraftHumanEntity#perm` (`protected volatile PermissibleBase`, same class and name LuckPerms reflects on). Replacing it by reflection (what LuckPerms' `PermissibleInjector` does, simulated by the fixture) is honoured by `hasPermission`, `isPermissionSet`, attachments and by the permission bridge (inside the owning plugin's failure boundary), so mod-side checks see it. **LuckPerms itself will not inject yet**: it loads data on `AsyncPlayerPreLoginEvent` and injects on `PlayerLoginEvent`, which Eris does not fire (read at LuckPerms source).
 
 Missing:
 - [ ] **N1** `CraftWorld` (needs the M2 world contract); `CraftEntity` is a placeholder on top of `ErisPlayer` until M2 (see ADR-012 notes).
-- [ ] **N1** Real LuckPerms jar differential (injection works; mod commands see LuckPerms answers only through the bridge cache, refreshed on `recalculatePermissions` and join).
+- [ ] **N1** Real LuckPerms jar differential; blocked by the missing `AsyncPlayerPreLoginEvent` and `PlayerLoginEvent` (and a facade-only grant tier, so LuckPerms does not need full NMS). Mod commands see LuckPerms answers through the bridge cache, refreshed on `recalculatePermissions` and join.
+- [ ] `CraftPlayer#getHandle()` off the main thread returns the last handle seen on the main thread (Paper returns the current one); stale after a respawn until the next main-thread call.
+- [ ] **N1** acceptance item not run: `MixinAuditTest` on ATM10 with a grant (N1 added no Mixin; ATM10 does not fit the 1 GB test heap).
 - [ ] **N2** `CraftItemStack`, `CraftMagicNumbers`, `CraftBlockData`, `CraftBlockState`, `CraftChunk`, driven by WorldEdit, SkinsRestorer and EssentialsX call sites.
 - [ ] Call-site report of which `Craft*` members the target plugins use, to turn the 784 into a measurable target.
 
@@ -201,7 +203,7 @@ Missing:
 
 **Goal:** plugins that use Minecraft classes directly (Mojang-mapped, like Paper 1.20.5+) work (ADR-013).
 
-**Current stage:** N1 in review: a plugin the server admin lists in `config/eris/nms-plugins.txt` sees `net.minecraft.*`, `com.mojang.*`, `io.netty.*` and the facade; every other plugin gets a clear `ClassNotFoundException` naming the allow-list. One fixture plugin proves both on the in-game test server and on a real dedicated server.
+**Current stage:** N1 in review (ADR-013 awaits architect sign-off on library sharing and public `ErisServer`/`ErisPlayer`): a plugin the server admin lists in `config/eris/nms-plugins.txt` sees `net.minecraft.*`, `com.mojang.*`, `io.netty.*` and the facade; every other plugin gets a clear `ClassNotFoundException` naming the allow-list. One fixture plugin proves both on the in-game test server and on a real dedicated server.
 
 | Measure | Value | Source |
 |---|---|---|
