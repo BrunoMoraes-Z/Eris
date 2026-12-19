@@ -35,6 +35,28 @@ class ErisPermissionsTest {
     }
 
     @Test
+    void invalidateReachesListenersAndSurvivesABrokenOne() {
+        java.util.List<java.util.UUID> seen = new java.util.ArrayList<>();
+        Subscription broken =
+                ErisPermissions.get()
+                        .addInvalidationListener(id -> {
+                            throw new IllegalStateException("boom");
+                        });
+        Subscription good = ErisPermissions.get().addInvalidationListener(seen::add);
+        java.util.UUID subject = java.util.UUID.randomUUID();
+        try {
+            ErisPermissions.get().invalidate(subject);
+            assertThat(seen).containsExactly(subject);
+            good.close();
+            ErisPermissions.get().invalidate(subject);
+            assertThat(seen).hasSize(1);
+        } finally {
+            broken.close();
+            good.close();
+        }
+    }
+
+    @Test
     void snapshotsAreImmutable() {
         Subscription s = ErisPermissions.get().addProvider((u, n) -> Tri.UNDEFINED);
         try {

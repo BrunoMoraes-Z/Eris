@@ -5,6 +5,7 @@
   "package": "dev.brms.eris.mc1211.platform.mixin",
   "plugin": "dev.brms.eris.mc1211.platform.mixin.ErisMixinPlugin",
   "mixins": [
+    "CommandsMixin",
     "MinecraftServerMixin"
   ],
   "injectors": {

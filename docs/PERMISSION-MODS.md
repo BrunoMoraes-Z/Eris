@@ -17,7 +17,7 @@ is an explicit grant or denial. To express an explicit deny reliably, use the Er
 ## 2. The Eris permission API (any mod, no registration of nodes)
 
 Artifact: `dev.brms:eris-permission-api:<version>` (Java 21, JDK plus `bridge-api` only). Package
-`dev.brms.eris.api.permission`. Stable surface: `ErisPermissions`, and `PermissionProvider`, `Tri`,
+`dev.brms.eris.api.permission`. Stable surface: `ErisPermissions` (`get`, `addProvider`, `invalidate`, `addInvalidationListener`, `providers`; the last two are meant for the platform), and `PermissionProvider`, `Tri`,
 `ProviderKind`, `Subscription` from `dev.brms.eris.bridge`. They keep their signatures within a major
 version.
 
@@ -65,11 +65,34 @@ branch loads. Publication: until a release repository exists the artifact is pub
 Maven repository only (`./gradlew :eris-permission-api:publishToMavenLocal`); it is not
 jar-in-jar material, because two copies of `Tri` would not match.
 
-### Not provided yet
+### Command permissions
 
-Command permissions (`command.<path>` nodes) need a hook in Brigadier, which Mixin cannot reach on
-NeoForge 21.1.268 (ADR-014, Amendment B). Until it is decided, a mod provider manages plugin nodes
-and any node a plugin asks about, not vanilla or mod command requirements.
+Every command node of the server (vanilla, mods, plugins, `/eris`) is an Eris node whose name is
+`command.<path>`: the dot-joined node names from the root, lower-cased, `*` spelled `all`, the same
+scheme as FTB Ranks (`command.gamemode`, `command.tp`, `command.mymod.reload`, an argument node
+contributes its argument name). Plugin commands are `command.<label>`. Ask your groups for these
+names in the provider above: `TRUE` lets the player use the command even when its own requirement
+says no (`hasPermission(2)`), `FALSE` hides and blocks it even for an operator, `UNDEFINED` leaves
+the command's own requirement in charge. The answer is used by parsing and execution, by tab
+completion and by the command tree the client receives. Only players are subjects: the console,
+RCON, command blocks and functions keep the command's own requirement.
+
+Mechanism and limits (ADR-014, Amendment A.8): Eris replaces the server's Brigadier dispatcher with
+a subclass whose nodes are converted whenever they are inserted (`register`, `getRoot().addChild`,
+at any depth, same-name merges included). Not covered: reflection on Brigadier's private maps,
+custom `CommandNode` subclasses (kept as they are and counted), and permission checks that a command
+does inside its own body. `/eris status` prints how many nodes are not Eris nodes; `0` is the goal.
+Call `ErisPermissions.get().invalidate(uuid)` when a player's answers change, so Eris resends the
+command tree to that player (coalesced per tick); after `/reload` Eris resends it to everybody.
+The `PermissionAPI` route also sees these nodes: Eris registers every `command.<path>` as a boolean
+node. A `PermissionAPI` handler can grant a command but cannot deny it (its default `false` is read as
+no opinion because a handler cannot say "unset"); use the Eris provider API to deny. Plugin
+command nodes (`command.<label>`) are MOD-owned, so mod providers are asked first and plugin
+providers are asked when they have no opinion (tested).
+
+Kill switch: start the server with `-Deris.command-nodes=false` to keep the stock dispatcher (no
+conversion, no grant or deny of commands; the rest of the permission bridge is unaffected). There
+is no `eris.toml` loader yet; the setting moves there when it exists.
 
 ### FTB Ranks
 

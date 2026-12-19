@@ -24,6 +24,7 @@ configurations {
 // plugins/. The location comes from the producing task, so no path is hard-coded.
 evaluationDependsOn(':test-plugins')
 def helloFixtureJar = project(':test-plugins').tasks.named('helloJar').flatMap { it.archiveFile }
+def lingeringFixtureJar = project(':test-plugins').tasks.named('lingeringJar').flatMap { it.archiveFile }
 def servicesFixtureJar = project(':test-plugins').tasks.named('servicesJar').flatMap { it.archiveFile }
 def servicePins = new Properties()
 rootProject.file('test-plugins/service-plugins.properties').withInputStream { servicePins.load(it) }
@@ -43,7 +44,8 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         classpath = sourceSets.systemTest.runtimeClasspath
         dependsOn ':distribution:jar'
         systemProperty 'eris.test.jar', distributionJar.get().asFile.absolutePath
-        dependsOn ':test-plugins:helloJar', ':test-plugins:servicesJar', ':test-plugins:fetchServicePlugins'
+        dependsOn ':test-plugins:helloJar', ':test-plugins:lingeringJar', ':test-plugins:servicesJar', ':test-plugins:fetchServicePlugins'
+        systemProperty 'eris.test.fixture.lingering', lingeringFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.services', servicesFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.service.vault', serviceCache.file(servicePins.getProperty('vault.file')).asFile.absolutePath
         systemProperty 'eris.test.service.papi', serviceCache.file(servicePins.getProperty('papi.file')).asFile.absolutePath
