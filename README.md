@@ -13,11 +13,13 @@ java -Xmx8G -jar eris-1.21.1-<version>.jar nogui
 | Target | Status | Progress |
 |---|---|---|
 | NeoForge mods | Parity with official NeoForge verified on the real ATM10 pack (468 mods, soak, real player); heavy multi-player load not yet covered | `[########--]` |
-| Paper API | 2.0% of the abstract API implemented on `main`, 4.3% in review | `[----------]` |
+| Paper API | 93 of 4696 abstract methods (2.0%) on `main`; 200 (4.3%) in review | `[----------]` |
+| Paper events | 3 of 402 events fire on `main` (join, quit, chat); 8 in review | `[----------]` |
 | Target plugins | Vault and PlaceholderAPI match Paper in review; 7 more planned | `[----------]` |
 | Permissions | Plugins and mods manage each other's permissions; per-command nodes in progress | `[#####-----]` |
-| CraftBukkit | Designed, guard-rails in place | `[#---------]` |
-| NMS | Designed, class-loader seams in place | `[#---------]` |
+| CraftBukkit | 0 of 784 `Craft*` classes; designed, guard-rails in place | `[#---------]` |
+| NMS | No plugin has NMS access yet; designed, class-loader seams in place | `[#---------]` |
+| Packets | Not started | `[----------]` |
 | Minecraft 26.1 | Not started | `[----------]` |
 
 - Stage 1 (phases F0–F4) is done: the single jar prepares and starts NeoForge 1.21.1 in-process with the Eris platform and loads basic Paper plugins.
