@@ -70,6 +70,7 @@ final class ErisPermissions {
     private final MainQueue main;
     private final ConcurrentHashMap<UUID, Subject> subjects = new ConcurrentHashMap<>();
     private final List<Subscription> subscriptions = new ArrayList<>();
+    private final java.util.Set<String> reportedMod = ConcurrentHashMap.newKeySet();
     private final ThreadLocal<boolean[]> inProvider = ThreadLocal.withInitial(() -> new boolean[1]);
     private volatile List<RegisteredServiceProvider<PermissionProvider>> serviceProviders =
             List.of();
@@ -235,10 +236,10 @@ final class ErisPermissions {
                             answer[0] = result == null ? Tri.UNDEFINED : result;
                         };
                 if (boundary == null) {
-                    call.run();
-                } else {
-                    boundary.guarded("permission provider", call::run);
+                    // The owning plugin is gone or unknown: never run its code unguarded.
+                    continue;
                 }
+                boundary.guarded("permission provider", call::run);
                 if (answer[0].isDefined()) {
                     return answer[0];
                 }
@@ -274,11 +275,14 @@ final class ErisPermissions {
         String name = permission.getName().toLowerCase(Locale.ROOT);
         Optional<PermissionNodeSpec> existing = bridge.node(name);
         if (existing.isPresent() && existing.get().owner() == ProviderKind.MOD) {
-            server.getLogger()
-                    .log(
-                            Level.FINE,
-                            "Permission {0} is already registered by a mod; the mod keeps it",
-                            name);
+            if (reportedMod.add(name)) {
+                server.getLogger()
+                        .log(
+                                Level.INFO,
+                                "Permission {0} is already registered by a mod; the mod keeps it"
+                                        + " and the plugin declaration is ignored",
+                                name);
+            }
             return;
         }
         bridge.registerNode(
