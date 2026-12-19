@@ -68,12 +68,20 @@ final class PaperPluginInstance implements PluginInstance {
         server.simpleCommandMap().registerAll(prefix, parsed);
         for (Command command : parsed) {
             commands.add(command);
+            // Like Bukkit's registerAll: every label also exists as "plugin:label", which stays
+            // usable when the bare label belongs to a vanilla or mod command.
+            List<String> aliases = new java.util.ArrayList<>();
+            aliases.add(prefix + ":" + command.getName());
+            for (String alias : command.getAliases()) {
+                aliases.add(alias);
+                aliases.add(prefix + ":" + alias);
+            }
             bridgeCommands.add(
                     server.bridge()
                             .commands()
                             .register(
                                     command.getName(),
-                                    command.getAliases(),
+                                    aliases,
                                     (sender, label, args) -> {
                                         loaded.boundary()
                                                 .guarded(

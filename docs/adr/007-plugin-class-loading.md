@@ -31,3 +31,10 @@ Option 2.
 - The context class loader must be managed on every call into plugin code.
 - A small cross-layer call cost.
 - Required test: `Bukkit.class.getClassLoader()` is the layer loader, and no `org.bukkit` class is loadable from the mod class loader.
+
+## Implementation notes (F4b)
+
+- The parent gate sends `dev.brms.eris.bridge.*` and `dev.brms.eris.plugin.*` to the game layer and everything else to the JDK platform class loader only. This replaces the prefix list `java.*`/`javax.*`: whether a name is a JDK class is decided by the platform loader, so `jdk.*`, `sun.*` and `org.w3c.*` JDK classes are visible (Guava needs `sun.misc.Unsafe`) and jsr305's `javax.annotation` is not (it comes from the layer's own jar).
+- Embedding and extraction, the `PluginBinding` service and the context class loader are described in ARCHITECTURE 9.5. Leak test: `Bukkit.class.getClassLoader()` is the layer loader, `org.bukkit.Bukkit` is not loadable from the mod class loader and Minecraft is not loadable from the layer (GameTest `pluginLayerDoesNotLeak`).
+- Known cost: the embedded layer is about 30 MB, mostly fastutil (23 MB). It is only extracted when plugins exist. Slimming it (fastutil, the Maven resolver chain) is possible once the plugin API surface is known.
+- Known gap: slf4j-api and log4j-api are in the layer without a binding, as on Paper without its logger setup; a plugin that uses them may print their "no provider" notice. Routing them to the server log is a follow-up.

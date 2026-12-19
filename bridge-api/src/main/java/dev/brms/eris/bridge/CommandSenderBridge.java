@@ -19,6 +19,12 @@ public interface CommandSenderBridge {
     /**
      * Sends a Minecraft JSON text component, the format Minecraft itself parses and Adventure's
      * Gson serializer produces. Chosen so the contract depends on neither Minecraft nor Adventure.
+     *
+     * <p>The format is the one of the Minecraft version the platform runs on (1.21.1 here): it is
+     * version-specific, and the platform parses it with that version's own component codec. Text
+     * that does not parse is delivered as plain text instead of throwing. {@link
+     * #sendMessage(String)} stays the cheap path for plain and legacy-formatted text: it needs no
+     * JSON round trip.
      */
     @MainThread
     void sendComponent(String componentJson);

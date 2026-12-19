@@ -25,6 +25,8 @@ neoForge {
             sourceSet sourceSets.main
             sourceSet sourceSets.gametest
             sourceSet project(':eris-meta').sourceSets.main
+            sourceSet project(':bridge-api').sourceSets.main
+            sourceSet project(':plugin-runtime').sourceSets.main
         }
     }
     runs {
@@ -50,11 +52,64 @@ neoForge {
 // eris-meta classes are copied into the platform jar, so FML loads one self-contained mod and
 // ErisVersion resolves its generated resource from the same module.
 evaluationDependsOn(':eris-meta')
+evaluationDependsOn(':bridge-api')
+evaluationDependsOn(':plugin-runtime')
 def erisMeta = project(':eris-meta')
+def bridgeApi = project(':bridge-api')
+def pluginRuntime = project(':plugin-runtime')
 
+// The game layer (ARCHITECTURE 9.5): eris-meta, bridge-api and plugin-runtime ship inside the
+// platform jar, so FML loads one self-contained mod. They import neither Minecraft nor Paper.
 dependencies {
     compileOnly project(':eris-meta')
     runtimeOnly project(':eris-meta')
+    compileOnly project(':bridge-api')
+    runtimeOnly project(':bridge-api')
+    compileOnly project(':plugin-runtime')
+    runtimeOnly project(':plugin-runtime')
+}
+
+// The plugin layer (ADR-007): the Paper binding, paper-api and their libraries, as DATA files
+// under eris/plugin-layer/ with a SHA-256 index. They are not on any class path of this project
+// and are not mod jars, so FML never puts them in the game layer. The paper module resolves them;
+// this project only receives the finished directory (its own repositories would not serve them).
+configurations {
+    pluginLayer {
+        canBeConsumed = false
+        canBeResolved = true
+    }
+}
+dependencies {
+    pluginLayer project(path: ':versions:mc-1.21.1:paper', configuration: 'pluginLayerElements')
+}
+
+def embedPluginLayer = tasks.register('embedPluginLayer', Sync) {
+    description = 'Places the plugin layer data files under eris/plugin-layer/ in the resources.'
+    from(configurations.pluginLayer)
+    into(layout.buildDirectory.dir('generated/pluginLayer/eris/plugin-layer'))
+}
+sourceSets.main.resources.srcDir(layout.buildDirectory.dir('generated/pluginLayer'))
+tasks.named('processResources') {
+    dependsOn embedPluginLayer
+}
+
+// GameTests run with the fixture plugins in <gametest dir>/plugins.
+def gameTestFixtures = configurations.create('gameTestFixtures') {
+    canBeConsumed = false
+    canBeResolved = true
+}
+dependencies {
+    add('gameTestFixtures', project(path: ':test-plugins', configuration: 'fixtureJars'))
+}
+def prepareGameTestPlugins = tasks.register('prepareGameTestPlugins', Sync) {
+    description = 'Copies the hello and failing fixture plugins into the GameTest server directory.'
+    from(gameTestFixtures) {
+        include 'eris-fixture-hello-*.jar', 'eris-fixture-failing-*.jar'
+    }
+    into(layout.projectDirectory.dir('run/gametest/plugins'))
+}
+tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+    dependsOn prepareGameTestPlugins
 }
 
 // neoforge.mods.toml is a template so the version comes from gradle.properties.
@@ -71,6 +126,8 @@ neoForge.ideSyncTask(generateModMetadata)
 
 tasks.named('jar') {
     from(erisMeta.sourceSets.main.output)
+    from(bridgeApi.sourceSets.main.output)
+    from(pluginRuntime.sourceSets.main.output)
 }
 
 tasks.named('test') {

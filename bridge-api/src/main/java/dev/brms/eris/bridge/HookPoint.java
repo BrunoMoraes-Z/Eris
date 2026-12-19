@@ -17,7 +17,10 @@ public interface HookPoint<E> {
     @AnyThread
     Subscription subscribe(Consumer<? super E> handler);
 
-    /** Whether at least one handler is subscribed. */
+    /**
+     * Whether at least one handler is subscribed. Implementations answer with a single volatile
+     * read and allocate nothing, so this is the only cost of a hook on a server without plugins.
+     */
     @AnyThread
     boolean hasSubscribers();
 }
