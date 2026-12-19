@@ -45,6 +45,18 @@ public interface GameBridge {
     @AnyThread
     PlayerHooks hooks();
 
+    /** The loaded worlds (ADR-009, ADR-015). */
+    @AnyThread
+    WorldDirectory worlds();
+
+    /** World lifecycle hooks. */
+    @AnyThread
+    WorldHooks worldHooks();
+
+    /** Entity hooks. */
+    @AnyThread
+    EntityHooks entityHooks();
+
     /** Permission authority (ADR-014). */
     @AnyThread
     PermissionsBridge permissions();

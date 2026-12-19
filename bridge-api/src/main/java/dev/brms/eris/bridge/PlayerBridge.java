@@ -2,12 +2,17 @@
 
 package dev.brms.eris.bridge;
 
+import java.util.Optional;
 import java.util.UUID;
 
-/** A connected player. Identity is the UUID, never a game object. */
-public interface PlayerBridge extends CommandSenderBridge {
+/**
+ * A connected player. Identity is the UUID, never a game object. A player is a living entity: the
+ * entity members (location, teleport, health) come from {@link LivingEntityBridge}.
+ */
+public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
 
     /** The player's stable identity. */
+    @Override
     @AnyThread
     UUID uuid();
 
@@ -20,6 +25,55 @@ public interface PlayerBridge extends CommandSenderBridge {
      * {@code versions/*}{@code /craftbukkit} may call it; an architecture rule enforces this
      * (ADR-012, roadmap G3).
      */
+    @Override
     @MainThread
     Object nativeHandle();
+
+    /** The player's game mode (racy snapshot). */
+    @AnyThread
+    GameModeKind gameMode();
+
+    /** Changes the game mode through the game's own path, so mods see the change. */
+    @MainThread
+    void setGameMode(GameModeKind mode);
+
+    /** Food level, 0 to 20 (racy snapshot). */
+    @AnyThread
+    int foodLevel();
+
+    /** Sets the food level, clamped to 0 to 20. */
+    @MainThread
+    void setFoodLevel(int level);
+
+    /** Saturation (racy snapshot). */
+    @AnyThread
+    float saturation();
+
+    /** Sets the saturation, clamped to the food level. */
+    @MainThread
+    void setSaturation(float saturation);
+
+    /** Whether the player may fly (racy snapshot). */
+    @AnyThread
+    boolean allowFlight();
+
+    /** Sets whether the player may fly; a player who may not fly stops flying. */
+    @MainThread
+    void setAllowFlight(boolean allow);
+
+    /** Whether the player is flying (racy snapshot). */
+    @AnyThread
+    boolean isFlying();
+
+    /** Starts or stops flying; ignored unless {@link #allowFlight()}. */
+    @MainThread
+    void setFlying(boolean flying);
+
+    /** Disconnects the player with a legacy-formatted reason. */
+    @MainThread
+    void kick(String legacyReason);
+
+    /** The player's bed or respawn anchor position, if one is set and the world is loaded. */
+    @MainThread
+    Optional<LocationRecord> respawnPoint();
 }

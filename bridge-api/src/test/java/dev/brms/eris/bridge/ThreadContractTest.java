@@ -5,29 +5,137 @@ package dev.brms.eris.bridge;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /** Every method of every bridge interface must declare its thread contract. */
 class ThreadContractTest {
 
-    private static final List<Class<?>> TYPES =
-            List.of(
-                    GameBridge.class,
-                    PlayerBridge.class,
-                    CommandSenderBridge.class,
-                    CommandBridge.class,
-                    CommandHandler.class,
-                    TickSource.class,
-                    HookPoint.class,
-                    PlayerHooks.class,
-                    Subscription.class,
-                    PermissionsBridge.class,
-                    PermissionProvider.class,
-                    OfflinePlayerBridge.class,
-                    OfflinePlayerDirectory.class,
-                    ProfileBridge.class,
-                    ServerInfoBridge.class);
+    /** Every interface of the package, found on disk so a new bridge type cannot be forgotten. */
+    private static final List<Class<?>> TYPES = bridgeInterfaces();
+
+    private static List<Class<?>> bridgeInterfaces() {
+        try {
+            Path dir =
+                    Path.of(
+                                    GameBridge.class
+                                            .getProtectionDomain()
+                                            .getCodeSource()
+                                            .getLocation()
+                                            .toURI())
+                            .resolve("dev/brms/eris/bridge");
+            try (Stream<Path> files = Files.list(dir)) {
+                return files.map(f -> f.getFileName().toString())
+                        .filter(n -> n.endsWith(".class") && !n.contains("$"))
+                        .map(n -> n.substring(0, n.length() - ".class".length()))
+                        .map(ThreadContractTest::load)
+                        .filter(Class::isInterface)
+                        .filter(c -> !c.isAnnotation())
+                        .sorted(java.util.Comparator.comparing(Class::getName))
+                        .collect(Collectors.toList());
+            }
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static Class<?> load(String simpleName) {
+        try {
+            return Class.forName("dev.brms.eris.bridge." + simpleName);
+        } catch (ClassNotFoundException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
+    void scanFindsTheM2Types() {
+        assertThat(TYPES)
+                .contains(
+                        WorldBridge.class,
+                        WorldDirectory.class,
+                        ChunkBridge.class,
+                        EntityBridge.class,
+                        LivingEntityBridge.class,
+                        WorldHooks.class,
+                        EntityHooks.class,
+                        PlayerBridge.class);
+    }
+
+    @Test
+    void gameObjectHandlesAreMainThread() throws Exception {
+        for (Class<?> type :
+                List.of(
+                        EntityBridge.class,
+                        ChunkBridge.class,
+                        WorldBridge.class,
+                        PlayerBridge.class)) {
+            assertThat(type.getMethod("nativeHandle").isAnnotationPresent(MainThread.class))
+                    .as(type.getSimpleName() + ".nativeHandle")
+                    .isTrue();
+        }
+    }
+
+    @Test
+    void asyncEntryPointsAreAnyThread() throws Exception {
+        assertThat(
+                        WorldBridge.class
+                                .getMethod(
+                                        "chunkAsync",
+                                        int.class,
+                                        int.class,
+                                        boolean.class,
+                                        boolean.class)
+                                .isAnnotationPresent(AnyThread.class))
+                .isTrue();
+        assertThat(
+                        EntityBridge.class
+                                .getMethod("teleportAsync", TeleportRequest.class)
+                                .isAnnotationPresent(AnyThread.class))
+                .isTrue();
+        assertThat(
+                        EntityBridge.class
+                                .getMethod("teleport", TeleportRequest.class)
+                                .isAnnotationPresent(MainThread.class))
+                .isTrue();
+    }
+
+    @Test
+    void mutatorsOfWorldsEntitiesAndPlayersAreMainThread() {
+        for (Class<?> type :
+                List.of(
+                        WorldBridge.class,
+                        EntityBridge.class,
+                        LivingEntityBridge.class,
+                        PlayerBridge.class)) {
+            for (Method method : type.getDeclaredMethods()) {
+                if (method.getName().startsWith("set")
+                        || method.getName().equals("remove")
+                        || method.getName().equals("kick")) {
+                    assertThat(method.isAnnotationPresent(MainThread.class))
+                            .as(type.getSimpleName() + "." + method.getName())
+                            .isTrue();
+                }
+            }
+        }
+    }
+
+    @Test
+    void asyncFuturesAreOnlyReturnedByAnyThreadMethods() {
+        for (Class<?> type : TYPES) {
+            for (Method method : type.getDeclaredMethods()) {
+                if (java.util.concurrent.CompletableFuture.class.isAssignableFrom(
+                        method.getReturnType())) {
+                    assertThat(method.isAnnotationPresent(AnyThread.class))
+                            .as(type.getSimpleName() + "." + method.getName())
+                            .isTrue();
+                }
+            }
+        }
+    }
 
     @Test
     void permissionChecksAreAnyThreadAndMutationsAreMainThread() throws Exception {
