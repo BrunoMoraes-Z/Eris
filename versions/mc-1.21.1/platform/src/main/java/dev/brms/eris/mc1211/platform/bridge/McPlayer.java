@@ -20,9 +20,11 @@ final class McPlayer implements PlayerBridge {
     private final MinecraftServer server;
     private final UUID uuid;
     private final String name;
+    private final McPermissions permissions;
 
-    McPlayer(MinecraftServer server, ServerPlayer player) {
+    McPlayer(MinecraftServer server, ServerPlayer player, McPermissions permissions) {
         this.server = server;
+        this.permissions = permissions;
         this.uuid = player.getUUID();
         this.name = player.getGameProfile().getName();
     }
@@ -60,8 +62,8 @@ final class McPlayer implements PlayerBridge {
 
     @Override
     public boolean hasPermission(String permission) {
-        ServerPlayer player = current();
-        return player != null && player.hasPermissions(OP_LEVEL);
+        // The whole bridge chain: plugin and mod providers, then node defaults and op status.
+        return permissions.check(uuid, permission).orElse(false);
     }
 
     private ServerPlayer current() {

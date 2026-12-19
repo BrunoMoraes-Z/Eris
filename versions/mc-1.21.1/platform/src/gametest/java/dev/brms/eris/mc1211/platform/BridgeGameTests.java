@@ -1,0 +1,501 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.platform;
+
+import com.mojang.authlib.GameProfile;
+import dev.brms.eris.bridge.BanEntry;
+import dev.brms.eris.bridge.OfflinePlayerBridge;
+import dev.brms.eris.bridge.PermissionDefault;
+import dev.brms.eris.bridge.PermissionNodeSpec;
+import dev.brms.eris.bridge.PermissionProvider;
+import dev.brms.eris.bridge.PermissionsBridge;
+import dev.brms.eris.bridge.ProviderKind;
+import dev.brms.eris.bridge.Subscription;
+import dev.brms.eris.bridge.TickStats;
+import dev.brms.eris.bridge.Tri;
+import dev.brms.eris.mc1211.platform.bridge.ErisGameBridge;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.IpBanListEntry;
+import net.minecraft.server.players.UserBanListEntry;
+import net.minecraft.server.players.UserWhiteListEntry;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.server.permission.events.PermissionGatherEvent;
+import net.neoforged.neoforge.server.permission.handler.IPermissionHandler;
+import net.neoforged.neoforge.server.permission.handler.IPermissionHandlerFactory;
+import net.neoforged.neoforge.server.permission.nodes.PermissionNode;
+import net.neoforged.neoforge.server.permission.nodes.PermissionTypes;
+
+/**
+ * In-game tests of the M1 bridges (permissions, offline players, profiles, server info) against the
+ * live game bridge that the plugin service created for the fixture plugins.
+ */
+@GameTestHolder(ErisPlatform.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class BridgeGameTests {
+
+    private BridgeGameTests() {}
+
+    private static ErisGameBridge bridge(GameTestHelper helper) {
+        ErisGameBridge bridge = PluginService.bridge();
+        if (bridge == null) {
+            helper.fail("The plugin service has no live bridge");
+        }
+        return bridge;
+    }
+
+    private static MinecraftServer server(GameTestHelper helper) {
+        return helper.getLevel().getServer();
+    }
+
+    private static void require(GameTestHelper helper, boolean condition, String message) {
+        if (!condition) {
+            helper.fail(message);
+        }
+    }
+
+    private static PermissionNodeSpec spec(String node, PermissionDefault def, ProviderKind owner) {
+        return new PermissionNodeSpec(node, "test node", def, owner);
+    }
+
+    private static PermissionProvider answers(String node, Tri answer) {
+        return (subject, asked) -> asked.equals(node) ? answer : Tri.UNDEFINED;
+    }
+
+    /** The first answer wins in the order of the node's owner; DEFAULT is always last. */
+    @GameTest(template = "empty")
+    public static void permissionOrderFollowsTheNodeOwner(GameTestHelper helper) {
+        PermissionsBridge permissions = bridge(helper).permissions();
+        UUID subject = UUID.randomUUID();
+        String pluginNode = "eristest.order.plugin";
+        String modNode = "eristest.order.mod";
+        List<Subscription> subscriptions = new ArrayList<>();
+        try {
+            permissions.registerNode(
+                    spec(pluginNode, PermissionDefault.FALSE, ProviderKind.PLUGIN));
+            permissions.registerNode(spec(modNode, PermissionDefault.FALSE, ProviderKind.MOD));
+            require(helper, permissions.check(subject, pluginNode) == Tri.FALSE, "default FALSE");
+
+            subscriptions.add(
+                    permissions.addProvider(ProviderKind.MOD, answers(pluginNode, Tri.TRUE)));
+            require(
+                    helper,
+                    permissions.check(subject, pluginNode) == Tri.TRUE,
+                    "MOD beats DEFAULT");
+            subscriptions.add(
+                    permissions.addProvider(ProviderKind.PLUGIN, answers(pluginNode, Tri.FALSE)));
+            require(
+                    helper,
+                    permissions.check(subject, pluginNode) == Tri.FALSE,
+                    "PLUGIN beats MOD on a plugin node");
+
+            subscriptions.add(
+                    permissions.addProvider(ProviderKind.MOD, answers(modNode, Tri.TRUE)));
+            subscriptions.add(
+                    permissions.addProvider(ProviderKind.PLUGIN, answers(modNode, Tri.FALSE)));
+            require(
+                    helper,
+                    permissions.check(subject, modNode) == Tri.TRUE,
+                    "MOD beats PLUGIN on a mod node");
+
+            // The check is safe from any thread.
+            AtomicReference<Tri> fromOtherThread = new AtomicReference<>();
+            Thread other =
+                    new Thread(() -> fromOtherThread.set(permissions.check(subject, modNode)));
+            other.start();
+            other.join();
+            require(helper, fromOtherThread.get() == Tri.TRUE, "check from another thread");
+        } catch (InterruptedException e) {
+            helper.fail("interrupted");
+        } finally {
+            subscriptions.forEach(Subscription::close);
+            permissions.unregisterNode(pluginNode);
+            permissions.unregisterNode(modNode);
+        }
+        require(helper, permissions.check(subject, "eristest.order.gone") == Tri.FALSE, "closed");
+        helper.succeed();
+    }
+
+    /** A provider that throws is ignored and never reaches the caller. */
+    @GameTest(template = "empty")
+    public static void aThrowingProviderIsIgnored(GameTestHelper helper) {
+        PermissionsBridge permissions = bridge(helper).permissions();
+        Subscription subscription =
+                permissions.addProvider(
+                        ProviderKind.PLUGIN,
+                        (subject, node) -> {
+                            throw new IllegalStateException("expected by the test");
+                        });
+        try {
+            Tri answer = permissions.check(UUID.randomUUID(), "eristest.throws");
+            require(helper, answer == Tri.FALSE, "falls through to the default, got " + answer);
+        } finally {
+            subscription.close();
+        }
+        helper.succeed();
+    }
+
+    /** Ops hold unregistered nodes, node defaults follow op status, and an explicit FALSE wins. */
+    @GameTest(template = "empty")
+    public static void opStatusDefaultsAndOverrides(GameTestHelper helper) {
+        PermissionsBridge permissions = bridge(helper).permissions();
+        UUID subject = UUID.randomUUID();
+        String opNode = "eristest.op.opnode";
+        String notOp = "eristest.op.notopnode";
+        List<Subscription> subscriptions = new ArrayList<>();
+        try {
+            permissions.registerNode(spec(opNode, PermissionDefault.OP, ProviderKind.PLUGIN));
+            permissions.registerNode(spec(notOp, PermissionDefault.NOT_OP, ProviderKind.PLUGIN));
+            require(helper, !permissions.isOp(subject), "not op yet");
+            require(helper, permissions.check(subject, "eristest.op.free") == Tri.FALSE, "unreg");
+            require(helper, permissions.check(subject, opNode) == Tri.FALSE, "OP node, not op");
+            require(helper, permissions.check(subject, notOp) == Tri.TRUE, "NOT_OP node, not op");
+
+            permissions.setOp(subject, true);
+            require(helper, permissions.isOp(subject), "op after setOp");
+            require(helper, permissions.check(subject, "eristest.op.free") == Tri.TRUE, "unreg op");
+            require(helper, permissions.check(subject, opNode) == Tri.TRUE, "OP node, op");
+            require(helper, permissions.check(subject, notOp) == Tri.FALSE, "NOT_OP node, op");
+
+            AtomicReference<Boolean> seen = new AtomicReference<>();
+            Thread other = new Thread(() -> seen.set(permissions.isOp(subject)));
+            other.start();
+            other.join();
+            require(helper, Boolean.TRUE.equals(seen.get()), "isOp from another thread");
+
+            // An explicit FALSE from a plugin provider beats op status.
+            subscriptions.add(
+                    permissions.addProvider(ProviderKind.PLUGIN, answers(opNode, Tri.FALSE)));
+            require(helper, permissions.check(subject, opNode) == Tri.FALSE, "explicit FALSE");
+        } catch (InterruptedException e) {
+            helper.fail("interrupted");
+        } finally {
+            subscriptions.forEach(Subscription::close);
+            permissions.setOp(subject, false);
+            permissions.unregisterNode(opNode);
+            permissions.unregisterNode(notOp);
+        }
+        require(helper, !permissions.isOp(subject), "not op after cleanup");
+        helper.succeed();
+    }
+
+    /** Plugin command checks and {@code PlayerBridge.hasPermission} go through the bridge. */
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void playerPermissionUsesTheBridge(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        Subscription subscription = null;
+        try {
+            var wrapped = bridge.player(player.getUUID()).orElseThrow();
+            require(helper, !wrapped.hasPermission("eristest.player.node"), "denied by default");
+            subscription =
+                    bridge.permissions()
+                            .addProvider(
+                                    ProviderKind.PLUGIN, answers("eristest.player.node", Tri.TRUE));
+            require(helper, wrapped.hasPermission("eristest.player.node"), "granted by provider");
+        } finally {
+            if (subscription != null) {
+                subscription.close();
+            }
+            server(helper).getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    /** Synthetic {@code Nodes} event: plugin nodes are added, mod nodes win and are mirrored. */
+    @GameTest(template = "empty")
+    public static void gatherEventRegistersPluginNodes(GameTestHelper helper) {
+        PermissionsBridge permissions = bridge(helper).permissions();
+        String plugin = "eristest.gather.fly";
+        String noDot = "EristTestNoDot";
+        String clash = "eristest.gather.clash";
+        String modOnly = "eristest.gather.modonly";
+        try {
+            permissions.registerNode(spec(plugin, PermissionDefault.OP, ProviderKind.PLUGIN));
+            permissions.registerNode(spec(noDot, PermissionDefault.TRUE, ProviderKind.PLUGIN));
+            permissions.registerNode(spec(clash, PermissionDefault.TRUE, ProviderKind.PLUGIN));
+            permissions.registerNode(
+                    spec("bad node*", PermissionDefault.TRUE, ProviderKind.PLUGIN));
+
+            PermissionGatherEvent.Nodes event = new PermissionGatherEvent.Nodes();
+            event.addNodes(
+                    booleanNode("eristest", "gather.clash"),
+                    booleanNode("eristest", "gather.modonly"));
+            NeoForge.EVENT_BUS.post(event);
+
+            PermissionNode<?> flyNode = find(event, plugin);
+            PermissionNode<?> noDotNode = find(event, "bukkit.eristtestnodot");
+            require(helper, flyNode != null, "plugin node was not added: " + names(event));
+            require(
+                    helper,
+                    noDotNode != null,
+                    "dotless plugin node was not added: " + names(event));
+            require(
+                    helper,
+                    PermissionTypes.BOOLEAN.equals(flyNode.getType())
+                            && flyNode.getDynamics().length == 0,
+                    "plugin node must be a plain boolean node");
+            require(helper, find(event, "bukkit.bad node*") == null, "unmirrorable node was added");
+            require(helper, count(event, clash) == 1, "the mod's node must stay the only one");
+
+            require(
+                    helper,
+                    permissions.node(clash).orElseThrow().owner() == ProviderKind.MOD,
+                    "a clashing node is MOD-owned");
+            require(
+                    helper,
+                    permissions.node(modOnly).orElseThrow().owner() == ProviderKind.MOD,
+                    "mod node is mirrored as MOD-owned");
+
+            // The default resolver reads only the node default and op status (no recursion).
+            @SuppressWarnings("unchecked")
+            PermissionNode<Boolean> fly = (PermissionNode<Boolean>) flyNode;
+            UUID subject = UUID.randomUUID();
+            require(
+                    helper,
+                    Boolean.FALSE.equals(fly.getDefaultResolver().resolve(null, subject)),
+                    "OP default, not op");
+            permissions.setOp(subject, true);
+            try {
+                require(
+                        helper,
+                        Boolean.TRUE.equals(fly.getDefaultResolver().resolve(null, subject)),
+                        "OP default, op");
+            } finally {
+                permissions.setOp(subject, false);
+            }
+        } finally {
+            permissions.unregisterNode(plugin);
+            permissions.unregisterNode(noDot);
+            permissions.unregisterNode(clash);
+            permissions.unregisterNode(modOnly);
+            permissions.unregisterNode("bad node*");
+        }
+        helper.succeed();
+    }
+
+    /** The {@code eris:bridge} factory routes plugin nodes through the whole chain. */
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void bridgeHandlerRoutesPluginNodes(GameTestHelper helper) {
+        PermissionsBridge permissions = bridge(helper).permissions();
+        String plugin = "eristest.handler.node";
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        Subscription subscription = null;
+        try {
+            permissions.registerNode(spec(plugin, PermissionDefault.FALSE, ProviderKind.PLUGIN));
+            PermissionGatherEvent.Nodes nodes = new PermissionGatherEvent.Nodes();
+            NeoForge.EVENT_BUS.post(nodes);
+            PermissionGatherEvent.Handler handlers = new PermissionGatherEvent.Handler();
+            NeoForge.EVENT_BUS.post(handlers);
+
+            IPermissionHandlerFactory factory =
+                    handlers.getAvailablePermissionHandlerFactories()
+                            .get(ResourceLocation.fromNamespaceAndPath("eris", "bridge"));
+            require(helper, factory != null, "eris:bridge is not offered");
+            IPermissionHandler handler = factory.create(nodes.getNodes());
+            require(
+                    helper,
+                    handler.getIdentifier().toString().equals("eris:bridge"),
+                    "identifier " + handler.getIdentifier());
+
+            @SuppressWarnings("unchecked")
+            PermissionNode<Boolean> node = (PermissionNode<Boolean>) find(nodes, plugin);
+            require(helper, node != null, "node missing");
+            require(helper, !handler.getPermission(player, node), "default FALSE");
+            subscription = permissions.addProvider(ProviderKind.PLUGIN, answers(plugin, Tri.TRUE));
+            require(helper, handler.getPermission(player, node), "plugin provider answer");
+            require(
+                    helper,
+                    handler.getOfflinePermission(UUID.randomUUID(), node),
+                    "the chain answers for an offline subject too");
+        } finally {
+            if (subscription != null) {
+                subscription.close();
+            }
+            permissions.unregisterNode(plugin);
+            server(helper).getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    private static PermissionNode<Boolean> booleanNode(String mod, String name) {
+        return new PermissionNode<>(mod, name, PermissionTypes.BOOLEAN, (p, u, c) -> false);
+    }
+
+    private static PermissionNode<?> find(PermissionGatherEvent.Nodes event, String name) {
+        return event.getNodes().stream()
+                .filter(n -> n.getNodeName().equals(name))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static long count(PermissionGatherEvent.Nodes event, String name) {
+        return event.getNodes().stream().filter(n -> n.getNodeName().equals(name)).count();
+    }
+
+    private static List<String> names(PermissionGatherEvent.Nodes event) {
+        return event.getNodes().stream().map(PermissionNode::getNodeName).toList();
+    }
+
+    /** Whitelist, ban and name lookups through the vanilla lists, with no Mixin. */
+    @GameTest(template = "empty")
+    public static void offlinePlayersReadTheServerLists(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        MinecraftServer server = server(helper);
+        UUID uuid = UUID.randomUUID();
+        GameProfile profile = new GameProfile(uuid, "EristTestPlayer");
+        OfflinePlayerBridge player = bridge.offlinePlayers().byUuid(uuid);
+        try {
+            require(helper, player.name().isEmpty(), "unknown player has no name");
+            require(helper, !player.hasPlayedBefore() && !player.isOnline(), "never played");
+            require(helper, player.firstPlayed() == 0L && player.lastPlayed() == 0L, "no times");
+            require(helper, bridge.offlinePlayers().byName("EristTestPlayer").isEmpty(), "absent");
+
+            server.getPlayerList().getWhiteList().add(new UserWhiteListEntry(profile));
+            require(helper, player.isWhitelisted(), "whitelisted");
+            require(helper, player.name().orElse("").equals("EristTestPlayer"), "name from list");
+            require(
+                    helper,
+                    bridge.offlinePlayers()
+                                    .byName("eristtestplayer")
+                                    .map(OfflinePlayerBridge::uuid)
+                                    .orElse(null)
+                            == uuid,
+                    "byName is case-insensitive");
+            require(
+                    helper,
+                    bridge.offlinePlayers().whitelisted().stream()
+                            .anyMatch(p -> p.uuid().equals(uuid)),
+                    "whitelisted() lists it");
+            require(
+                    helper,
+                    bridge.profiles().cached("EristTestPlayer").map(d -> d.uuid()).orElse(null)
+                            == uuid,
+                    "profile cached by name");
+            player.setWhitelisted(false);
+            require(helper, !player.isWhitelisted(), "removed from the whitelist");
+
+            require(helper, !player.isBanned(), "not banned");
+            server.getPlayerList().getBans().add(new UserBanListEntry(profile));
+            require(helper, player.isBanned(), "banned");
+            require(
+                    helper,
+                    bridge.offlinePlayers().banned().stream().anyMatch(p -> p.uuid().equals(uuid)),
+                    "banned() lists it");
+            List<BanEntry> bans = bridge.serverInfo().bannedNames();
+            require(
+                    helper,
+                    bans.stream()
+                            .anyMatch(b ->
+                                    b.target().equals("EristTestPlayer") && b.expires().isEmpty()),
+                    "bannedNames() lists it: " + bans);
+            require(
+                    helper,
+                    bridge.offlinePlayers().known().stream().anyMatch(p -> p.uuid().equals(uuid)),
+                    "known() includes listed players");
+
+            IpBanListEntry ip = new IpBanListEntry("203.0.113.9");
+            server.getPlayerList().getIpBans().add(ip);
+            require(helper, bridge.serverInfo().isIpBanned("203.0.113.9"), "ip banned");
+            require(
+                    helper,
+                    bridge.serverInfo().bannedIps().stream()
+                            .anyMatch(b -> b.target().equals("203.0.113.9")),
+                    "bannedIps() lists it");
+        } finally {
+            server.getPlayerList().getWhiteList().remove(profile);
+            server.getPlayerList().getBans().remove(profile);
+            server.getPlayerList().getIpBans().remove("203.0.113.9");
+        }
+        require(helper, !player.isBanned() && !player.isWhitelisted(), "cleaned up");
+        helper.succeed();
+    }
+
+    /** A player that is online is found by name and UUID, with its live profile. */
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void onlinePlayersAreVisibleOffline(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        try {
+            OfflinePlayerBridge offline = bridge.offlinePlayers().byUuid(player.getUUID());
+            require(helper, offline.isOnline() && offline.hasPlayedBefore(), "online");
+            require(
+                    helper,
+                    offline.name().orElse("").equals(player.getGameProfile().getName()),
+                    "name");
+            require(helper, offline.player().isPresent(), "player() resolves");
+            require(
+                    helper,
+                    bridge.offlinePlayers()
+                            .byName(player.getGameProfile().getName())
+                            .map(OfflinePlayerBridge::uuid)
+                            .orElse(null)
+                            .equals(player.getUUID()),
+                    "byName finds the online player");
+            require(
+                    helper,
+                    bridge.profiles()
+                            .ofPlayer(player.getUUID())
+                            .orElseThrow()
+                            .name()
+                            .equals(player.getGameProfile().getName()),
+                    "ofPlayer");
+        } finally {
+            server(helper).getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    /** Server facts and tick statistics. */
+    @GameTest(template = "empty")
+    public static void serverInfoReportsTheServer(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        MinecraftServer server = server(helper);
+        var info = bridge.serverInfo();
+        require(helper, info.maxPlayers() == server.getMaxPlayers(), "maxPlayers");
+        require(helper, info.port() == server.getPort(), "port");
+        require(
+                helper,
+                info.motd().equals(server.getMotd() == null ? "" : server.getMotd()),
+                "motd");
+        require(helper, info.worldContainer().isAbsolute(), "worldContainer is absolute");
+        require(
+                helper,
+                info.pluginsFolder().equals(info.worldContainer().resolve("plugins")),
+                "pluginsFolder " + info.pluginsFolder());
+        require(
+                helper,
+                info.whitelistEnforced() == server.getPlayerList().isUsingWhitelist(),
+                "whitelistEnforced");
+        TickStats stats = info.tickStats();
+        require(
+                helper,
+                stats.tps1() > 0
+                        && stats.tps1() <= 20.0001
+                        && stats.tps5() <= 20.0001
+                        && stats.tps15() <= 20.0001
+                        && stats.mspt() >= 0,
+                "tick stats " + stats);
+        require(
+                helper,
+                info.broadcast("eris test broadcast") >= 1,
+                "broadcast reaches the console");
+        require(
+                helper,
+                info.broadcast("eris test broadcast", "eristest.nobody.has.this") == 1,
+                "permission broadcast reaches only the console");
+        helper.succeed();
+    }
+}
