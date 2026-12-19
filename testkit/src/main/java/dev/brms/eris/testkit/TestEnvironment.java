@@ -43,6 +43,14 @@ public final class TestEnvironment {
         return required("eris.test.fixture.hello");
     }
 
+    /**
+     * The lingering fixture plugin jar ({@code eris.test.fixture.lingering}): it leaves a
+     * non-daemon thread running after the server stopped.
+     */
+    public static Path lingeringPlugin() {
+        return required("eris.test.fixture.lingering");
+    }
+
     /** The pinned Vault jar fetched by {@code :test-plugins:fetchServicePlugins}. */
     public static Path vaultPlugin() {
         return required("eris.test.service.vault");

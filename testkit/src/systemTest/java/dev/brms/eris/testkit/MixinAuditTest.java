@@ -37,7 +37,10 @@ class MixinAuditTest {
         assertThat(eris.exitCode()).isZero();
         assertThat(eris.answers().get(0))
                 .as("/eris status")
-                .contains("MinecraftServerMixin -> net.minecraft.server.MinecraftServer");
+                .contains("MinecraftServerMixin -> net.minecraft.server.MinecraftServer")
+                .contains("CommandsMixin -> net.minecraft.commands.Commands")
+                // The Mixin really substituted the dispatcher, and no node stayed a stock node.
+                .containsPattern("command nodes: (\\d+) of \\1 nodes are Eris nodes");
 
         assertThat(
                         eris.entries().stream()

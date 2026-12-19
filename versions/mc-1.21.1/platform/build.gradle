@@ -146,6 +146,12 @@ def generateModMetadata = tasks.register('generateModMetadata', ProcessResources
 }
 sourceSets.main.resources.srcDir(generateModMetadata)
 neoForge.addModdingDependenciesTo(sourceSets.gametest)
+// Unit tests of the command nodes build Brigadier trees typed with CommandSourceStack.
+neoForge.addModdingDependenciesTo(sourceSets.test)
+// ArchUnit (java-conventions) wants a newer slf4j than the one Minecraft pins strictly.
+configurations.matching { it.name.startsWith('test') }.configureEach {
+    resolutionStrategy.force 'org.slf4j:slf4j-api:2.0.9'
+}
 neoForge.ideSyncTask(generateModMetadata)
 
 tasks.named('jar') {
@@ -156,5 +162,9 @@ tasks.named('jar') {
 }
 
 tasks.named('test') {
+    // The Minecraft classes used by the command tests write logs/ into the working directory.
+    def testWorkDir = layout.buildDirectory.dir('test-work')
+    doFirst { testWorkDir.get().asFile.mkdirs() }
+    workingDir = testWorkDir
     systemProperty 'eris.expected.version', project.version.toString()
 }

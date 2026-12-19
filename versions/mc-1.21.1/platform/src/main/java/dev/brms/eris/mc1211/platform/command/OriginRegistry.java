@@ -1,0 +1,334 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.platform.command;
+
+import com.mojang.brigadier.tree.ArgumentCommandNode;
+import com.mojang.brigadier.tree.CommandNode;
+import com.mojang.brigadier.tree.LiteralCommandNode;
+import com.mojang.brigadier.tree.RootCommandNode;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Consumer;
+import net.minecraft.commands.CommandSourceStack;
+
+/**
+ * Converts stock Brigadier nodes into Eris nodes at insertion and remembers which stock original
+ * each Eris node came from (ADR-014, Amendment A.8.7). One registry belongs to one {@link
+ * ErisRootNode}, so it dies with the dispatcher on {@code /reload}.
+ *
+ * <p>Rules (A.8.3, A.8.7.2): only nodes whose class is exactly {@link LiteralCommandNode} or {@link
+ * ArgumentCommandNode} are converted, copying command, requirement object, redirect, modifier, fork
+ * flag and custom suggestions; any other class is kept and counted. A node reachable by two paths
+ * keeps the first name and stays one shared copy, so the DAG shape of a tree survives. An insertion
+ * that meets an existing child of the same name is left to the stock merge, which keeps the
+ * existing instance and re-enters {@code addChild} for every grandchild, so conversion applies at
+ * every depth.
+ *
+ * <p>Thread-safety: methods are synchronised; the dispatcher is mutated by one thread at a time in
+ * practice (after {@code /reload} the new dispatcher is filled on a worker thread).
+ */
+public final class OriginRegistry {
+
+    /** One recorded original. */
+    private static final class Entry {
+        final CommandNode<CommandSourceStack> copy;
+        CommandNode<CommandSourceStack> parent;
+
+        Entry(CommandNode<CommandSourceStack> copy, CommandNode<CommandSourceStack> parent) {
+            this.copy = copy;
+            this.parent = parent;
+        }
+    }
+
+    /** Result of a census of the final tree. */
+    public record Census(
+            int nodes,
+            int erisNodes,
+            Map<String, Integer> foreignByClass,
+            int keptRedirects,
+            int desyncs) {
+
+        /** Nodes that stayed stock or foreign. */
+        public int foreign() {
+            return nodes - erisNodes;
+        }
+    }
+
+    private final ErisRootNode root;
+    private final Map<CommandNode<CommandSourceStack>, Entry> entries = new IdentityHashMap<>();
+    // The originals in the order they were first recorded. sync() replays them in this order, so
+    // the last writer of a command wins exactly as in the stock merges (hash order would not).
+    private final List<CommandNode<CommandSourceStack>> order = new ArrayList<>();
+    private int keptRedirects;
+
+    OriginRegistry(ErisRootNode root) {
+        this.root = root;
+    }
+
+    // ---- insertion -------------------------------------------------------------------------
+
+    /**
+     * The body of every Eris {@code addChild}: converts {@code incoming} unless it is already an
+     * Eris node, then runs the stock insertion ({@code stockAdd}) so the stock merge semantics stay
+     * authoritative.
+     */
+    synchronized void insert(
+            ErisNode parent,
+            CommandNode<CommandSourceStack> incoming,
+            Consumer<CommandNode<CommandSourceStack>> stockAdd) {
+        if (incoming instanceof ErisNode || incoming instanceof RootCommandNode) {
+            stockAdd.accept(incoming); // the stock code throws for a root
+            return;
+        }
+        @SuppressWarnings("unchecked")
+        CommandNode<CommandSourceStack> parentNode = (CommandNode<CommandSourceStack>) parent;
+        CommandNode<CommandSourceStack> existing = parentNode.getChild(incoming.getName());
+        if (existing != null) {
+            // Stock merge: the existing node keeps its identity, takes the incoming command and
+            // receives the grandchildren through this override, which converts them.
+            if (existing instanceof ErisNode && !entries.containsKey(incoming)) {
+                entries.put(incoming, new Entry(existing, parentNode));
+                order.add(incoming);
+            }
+            stockAdd.accept(incoming);
+            return;
+        }
+        Conversion conversion = new Conversion();
+        conversion.collectPaths(incoming, NodeNames.child(parent.path(), incoming.getName()));
+        CommandNode<CommandSourceStack> converted = conversion.build(incoming, parentNode);
+        stockAdd.accept(converted);
+    }
+
+    /** The Eris copy of a stock original that went through {@code addChild}, or {@code null}. */
+    public synchronized CommandNode<CommandSourceStack> copyOf(
+            CommandNode<CommandSourceStack> original) {
+        Entry entry = entries.get(original);
+        return entry == null ? null : entry.copy;
+    }
+
+    // ---- resync and census -----------------------------------------------------------------
+
+    /**
+     * Re-offers every recorded original to its Eris parent, which by the stock merge converts any
+     * child added to the original after its insertion and propagates a command assigned later
+     * (A.8.7.4). Idempotent. Returns the number of originals offered.
+     */
+    public int sync() {
+        List<CommandNode<CommandSourceStack>> originals;
+        List<CommandNode<CommandSourceStack>> parents;
+        synchronized (this) {
+            originals = new ArrayList<>(order);
+            parents = new ArrayList<>(originals.size());
+            for (CommandNode<CommandSourceStack> original : originals) {
+                parents.add(entries.get(original).parent);
+            }
+        }
+        int offered = 0;
+        for (int i = 0; i < originals.size(); i++) {
+            CommandNode<CommandSourceStack> parent = parents.get(i);
+            if (parent != null) {
+                parent.addChild(originals.get(i)); // the merge converts anything new
+                offered++;
+            }
+        }
+        return offered;
+    }
+
+    /** Originals that have a child the registry has not seen (a mutation after the last sync). */
+    public synchronized int desyncs() {
+        int desynced = 0;
+        for (CommandNode<CommandSourceStack> original : entries.keySet()) {
+            for (CommandNode<CommandSourceStack> child : original.getChildren()) {
+                if (!entries.containsKey(child) && !(child instanceof ErisNode)) {
+                    desynced++;
+                    break;
+                }
+            }
+        }
+        return desynced;
+    }
+
+    /** Walks the final tree once (shared nodes once) and counts what is not an Eris node. */
+    public synchronized Census census() {
+        Set<CommandNode<CommandSourceStack>> seen =
+                Collections.newSetFromMap(new IdentityHashMap<>());
+        Map<String, Integer> foreign = new TreeMap<>();
+        int[] counts = new int[2];
+        walk(root, seen, foreign, counts);
+        return new Census(counts[0], counts[1], Map.copyOf(foreign), keptRedirects, desyncs());
+    }
+
+    /** The distinct permission node names of the tree, in depth-first order (root excluded). */
+    public synchronized java.util.Set<String> permissionNodes() {
+        Set<CommandNode<CommandSourceStack>> seen =
+                Collections.newSetFromMap(new IdentityHashMap<>());
+        java.util.Set<String> names = new java.util.LinkedHashSet<>();
+        collectNames(root, seen, names);
+        return names;
+    }
+
+    private static void collectNames(
+            CommandNode<CommandSourceStack> node,
+            Set<CommandNode<CommandSourceStack>> seen,
+            java.util.Set<String> names) {
+        if (!seen.add(node)) {
+            return;
+        }
+        if (node instanceof ErisNode eris && !(node instanceof RootCommandNode)) {
+            names.add(eris.permissionNode());
+        }
+        for (CommandNode<CommandSourceStack> child : node.getChildren()) {
+            collectNames(child, seen, names);
+        }
+    }
+
+    private static void walk(
+            CommandNode<CommandSourceStack> node,
+            Set<CommandNode<CommandSourceStack>> seen,
+            Map<String, Integer> foreign,
+            int[] counts) {
+        if (!seen.add(node)) {
+            return;
+        }
+        if (!(node instanceof RootCommandNode)) {
+            counts[0]++;
+            if (node instanceof ErisNode) {
+                counts[1]++;
+            } else {
+                foreign.merge(node.getClass().getName(), 1, Integer::sum);
+            }
+        }
+        for (CommandNode<CommandSourceStack> child : node.getChildren()) {
+            walk(child, seen, foreign, counts);
+        }
+    }
+
+    // ---- conversion ------------------------------------------------------------------------
+
+    private static boolean convertible(CommandNode<CommandSourceStack> node) {
+        Class<?> type = node.getClass();
+        return type == LiteralCommandNode.class || type == ArgumentCommandNode.class;
+    }
+
+    /** The state of one top-level conversion of an inserted subtree. */
+    private final class Conversion {
+        private final Map<CommandNode<CommandSourceStack>, String> paths = new IdentityHashMap<>();
+        private final Set<CommandNode<CommandSourceStack>> inProgress =
+                Collections.newSetFromMap(new IdentityHashMap<>());
+
+        /** Copies created by this conversion whose children are not attached yet. */
+        private final Set<CommandNode<CommandSourceStack>> pending =
+                Collections.newSetFromMap(new IdentityHashMap<>());
+
+        /** First path wins: depth-first order, nodes already converted or foreign are skipped. */
+        void collectPaths(CommandNode<CommandSourceStack> node, String path) {
+            if (node instanceof ErisNode
+                    || entries.containsKey(node)
+                    || !convertible(node)
+                    || paths.containsKey(node)) {
+                return;
+            }
+            paths.put(node, path);
+            for (CommandNode<CommandSourceStack> child : node.getChildren()) {
+                collectPaths(child, NodeNames.child(path, child.getName()));
+            }
+        }
+
+        /** The copy of {@code node} with its converted subtree attached below it. */
+        CommandNode<CommandSourceStack> build(
+                CommandNode<CommandSourceStack> node, CommandNode<CommandSourceStack> parent) {
+            CommandNode<CommandSourceStack> copy = copyOf(node);
+            Entry entry = entries.get(node);
+            if (entry != null && entry.parent == null) {
+                entry.parent = parent;
+            }
+            if (pending.remove(node)) {
+                for (CommandNode<CommandSourceStack> child : node.getChildren()) {
+                    // The child copy is an Eris node (or a kept foreign node): attaching it
+                    // re-enters addChild only for the foreign case, which is a plain insert.
+                    CommandNode<CommandSourceStack> childCopy = build(child, copy);
+                    copy.addChild(childCopy);
+                }
+            }
+            return copy;
+        }
+
+        private CommandNode<CommandSourceStack> copyOf(CommandNode<CommandSourceStack> node) {
+            if (node instanceof ErisNode) {
+                return node;
+            }
+            Entry known = entries.get(node);
+            if (known != null) {
+                return known.copy;
+            }
+            if (!convertible(node)) {
+                return node;
+            }
+            inProgress.add(node);
+            CommandNode<CommandSourceStack> target = node.getRedirect();
+            CommandNode<CommandSourceStack> redirect = target == null ? null : redirectOf(target);
+            String path = paths.get(node);
+            CommandNode<CommandSourceStack> copy = create(node, path, redirect);
+            entries.put(node, new Entry(copy, null));
+            order.add(node);
+            pending.add(node);
+            inProgress.remove(node);
+            return copy;
+        }
+
+        private CommandNode<CommandSourceStack> redirectOf(CommandNode<CommandSourceStack> target) {
+            if (target instanceof ErisNode) {
+                return target;
+            }
+            Entry known = entries.get(target);
+            if (known != null) {
+                return known.copy;
+            }
+            if (paths.containsKey(target) && !inProgress.contains(target)) {
+                return copyOf(target);
+            }
+            keptRedirects++; // outside the tree, or a redirect cycle: keep the stock target
+            return target;
+        }
+
+        private CommandNode<CommandSourceStack> create(
+                CommandNode<CommandSourceStack> node,
+                String path,
+                CommandNode<CommandSourceStack> redirect) {
+            if (node instanceof LiteralCommandNode<CommandSourceStack> literal) {
+                return new ErisLiteralNode(
+                        OriginRegistry.this,
+                        path,
+                        literal.getLiteral(),
+                        literal.getCommand(),
+                        literal.getRequirement(),
+                        redirect,
+                        literal.getRedirectModifier(),
+                        literal.isFork());
+            }
+            return argument((ArgumentCommandNode<CommandSourceStack, ?>) node, path, redirect);
+        }
+
+        private <T> CommandNode<CommandSourceStack> argument(
+                ArgumentCommandNode<CommandSourceStack, T> node,
+                String path,
+                CommandNode<CommandSourceStack> redirect) {
+            return new ErisArgumentNode<>(
+                    OriginRegistry.this,
+                    path,
+                    node.getName(),
+                    node.getType(),
+                    node.getCommand(),
+                    node.getRequirement(),
+                    redirect,
+                    node.getRedirectModifier(),
+                    node.isFork(),
+                    node.getCustomSuggestions());
+        }
+    }
+}

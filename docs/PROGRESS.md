@@ -12,7 +12,7 @@ Last update: 2026-12-19, `main`. "In review" means implemented and tested on a b
 | [Paper API](#paper-api) | The whole public Paper 1.21.1 API behaves as on Paper | M0 and M1 of M0–M6 done (M1 without login/kick events) | `[----------]` 4.3% |
 | [Paper events](#paper-events) | Every Paper event fires when the game does the matching action | 8 of 402 fire | `[----------]` 2.0% |
 | [Target plugins](#target-plugins) | 9 real plugins match Paper in a differential test | 2 of 9 match Paper (Vault, PlaceholderAPI) | `[##--------]` |
-| [Permissions](#permissions) | Plugins and any mod manage each other's permissions, commands included | Bridge, mod API and Bukkit side merged; per-command nodes in progress | `[######----]` |
+| [Permissions](#permissions) | Plugins and any mod manage each other's permissions, commands included | Bridge, mod API, Bukkit side and per-command nodes done; ATM10 census pending | `[########--]` |
 | [CraftBukkit](#craftbukkit-layer) | Plugins that cast to `Craft*` classes work | Designed; guard-rails only | `[#---------]` |
 | [NMS](#nms) | Plugins that use `net.minecraft` directly work | Designed; class-loader seams only | `[#---------]` |
 | [Packets](#packets) | ProtocolLib-style packet access without breaking mod networking | Not started | `[----------]` |
@@ -53,7 +53,8 @@ Missing:
 - [ ] Long runs (hours) on a modpack.
 - [ ] Other modpacks besides ATM10 and the 23-mod set.
 - [ ] A modded NeoForge client joining in an automated test.
-- [ ] Per-command permission nodes (ADR-014 A.8) verified on ATM10: command census, no regression in mod commands.
+- [x] Command census on the GameTest server (all nodes are Eris nodes, `/eris status` prints it).
+- [ ] Per-command permission nodes (ADR-014 A.8) verified on ATM10: census foreign count, FTB Ranks node count, login `sendCommands` cost with FTB active.
 
 ---
 
@@ -149,7 +150,7 @@ LuckPerms (not in the list, but common) replaces the player's `Permissible` thro
 
 **Goal:** plugins (LuckPerms, Vault-style) and any mod (FTB Ranks, a custom permission mod) manage the permissions of plugins, mods and every command (ADR-014).
 
-**Current stage:** bridge, public mod API, NeoForge route and Bukkit side merged; per-command nodes being implemented.
+**Current stage:** bridge, public mod API, NeoForge route, Bukkit side and per-command nodes merged; the ATM10 census run is pending.
 
 Done:
 - [x] One permission bridge with plugin, mod and default providers; explicit deny wins; ops never locked out by missing answers.
@@ -159,9 +160,7 @@ Done:
 - [x] Thread-safe checks from any thread.
 
 - [x] Bukkit permissions, attachments, `plugin.yml` nodes and Vault-style providers (M1).
-
-In progress:
-- [ ] A `command.<path>` node for every vanilla, mod and plugin command, with grant and deny, conversion on every insertion into the command tree (in progress, ADR-014 A.8).
+- [x] A `command.<path>` node for every vanilla, mod and plugin command, with grant and deny: dispatcher substitution and conversion on every insertion into the command tree (ADR-014 A.8), client tree resend, census in `/eris status`; 39 GameTests. A `PermissionAPI` handler can grant commands but not deny them (use the Eris provider API to deny).
 
 Missing:
 - [ ] Release Maven repository for `eris-permission-api` (local publishing only today).
@@ -243,7 +242,7 @@ Missing:
 - [x] Paper-vs-Eris differential test harness with a pinned Paper build.
 - [x] Coverage report generated in every build.
 - [ ] `eris.toml` configuration loader.
-- [ ] Shutdown with plugins that leave threads running (a fix is in progress: Eris must exit after `/stop` as Paper does).
+- [x] Shutdown with plugins that leave threads running: Eris ends the JVM after `/stop` as Paper does (`PluginShutdownTest`).
 
 ## Updating this file
 

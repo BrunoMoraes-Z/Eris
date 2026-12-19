@@ -12,6 +12,7 @@ import dev.brms.eris.bridge.PermissionsBridge;
 import dev.brms.eris.bridge.ProviderKind;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.Tri;
+import dev.brms.eris.mc1211.platform.command.CommandTreeResender;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
@@ -70,6 +71,12 @@ final class McPermissions implements PermissionsBridge {
     private volatile Set<UUID> opSnapshot = Set.of();
     private final java.util.concurrent.atomic.AtomicInteger asyncOps =
             new java.util.concurrent.atomic.AtomicInteger();
+    // MOD and PLUGIN providers added from outside (plugins, FTB Ranks); the built-in ones
+    // (PermissionAPI mirror, the public API mirror) are not counted, see hasModOrPluginProvider().
+    private final java.util.concurrent.atomic.AtomicInteger externalProviders =
+            new java.util.concurrent.atomic.AtomicInteger();
+    private final CommandTreeResender resender;
+    private final Subscription invalidationSubscription;
 
     private final Consumer<PlayerEvent.PlayerLoggedInEvent> loginListener =
             e -> trackPlayer(e.getEntity());
@@ -79,6 +86,13 @@ final class McPermissions implements PermissionsBridge {
             e -> trackPlayer(e.getEntity());
     private final Consumer<PermissionsChangedEvent> levelListener = this::onLevelChanged;
     private final Consumer<ServerTickEvent.Post> tickListener = this::onTick;
+    // /reload swaps the dispatcher and vanilla does not resend the command tree afterwards.
+    private final Consumer<net.neoforged.neoforge.event.OnDatapackSyncEvent> reloadListener =
+            event -> {
+                if (event.getPlayer() == null) {
+                    onReload();
+                }
+            };
 
     McPermissions(MinecraftServer server, System.Logger logger) {
         this(server, logger, PermissionOrder.FOR_PLUGIN_NODES, PermissionOrder.FOR_MOD_NODES);
@@ -102,7 +116,11 @@ final class McPermissions implements PermissionsBridge {
         NeoForge.EVENT_BUS.addListener(respawnListener);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, levelListener);
         NeoForge.EVENT_BUS.addListener(tickListener);
+        NeoForge.EVENT_BUS.addListener(reloadListener);
 
+        this.resender = new CommandTreeResender(server, this::hasModOrPluginProvider);
+        this.invalidationSubscription =
+                ErisPermissions.get().addInvalidationListener(resender::request);
         this.neoForge = new NeoForgePermissions(this, logger);
         // DEFAULT: a mod node's own default resolver first, then the node defaults and op status.
         install(ProviderKind.DEFAULT, neoForge.defaults());
@@ -133,6 +151,8 @@ final class McPermissions implements PermissionsBridge {
         NeoForge.EVENT_BUS.unregister(respawnListener);
         NeoForge.EVENT_BUS.unregister(levelListener);
         NeoForge.EVENT_BUS.unregister(tickListener);
+        NeoForge.EVENT_BUS.unregister(reloadListener);
+        invalidationSubscription.close();
         neoForge.close();
         online.clear();
         synchronized (lock) {
@@ -144,6 +164,14 @@ final class McPermissions implements PermissionsBridge {
     /** The server's online player with this UUID, safe on any thread; {@code null} if offline. */
     ServerPlayer onlinePlayer(UUID uuid) {
         return online.get(uuid);
+    }
+
+    MinecraftServer server() {
+        return server;
+    }
+
+    private void onReload() {
+        resender.requestAll();
     }
 
     boolean isFor(MinecraftServer other) {
@@ -166,10 +194,28 @@ final class McPermissions implements PermissionsBridge {
 
     @Override
     public Tri checkExplicit(UUID subject, String node) {
-        Optional<PermissionNodeSpec> spec = Optional.ofNullable(nodes.get(key(node)));
-        PermissionOrder order = PermissionDefaults.orderFor(spec, pluginOrder, modOrder);
+        // Hand-rolled instead of PermissionOrder#resolveExplicit: every Eris command node asks this
+        // from canUse, so it must not allocate (the generic form creates closures per call). The
+        // result is the same: the providers of the owner's order, DEFAULT never asked.
+        PermissionNodeSpec spec = nodes.get(key(node));
+        PermissionOrder order =
+                spec != null && spec.owner() == ProviderKind.MOD ? modOrder : pluginOrder;
         Map<ProviderKind, List<PermissionProvider>> table = providers;
-        return order.resolveExplicit(subject, node, table::get);
+        List<ProviderKind> kinds = order.order();
+        for (int k = 0; k < kinds.size(); k++) {
+            ProviderKind kind = kinds.get(k);
+            if (kind == ProviderKind.DEFAULT) {
+                continue;
+            }
+            List<PermissionProvider> list = table.get(kind);
+            for (int i = 0; i < list.size(); i++) {
+                Tri answer = list.get(i).check(subject, node);
+                if (answer != null && answer.isDefined()) {
+                    return answer;
+                }
+            }
+        }
+        return Tri.UNDEFINED;
     }
 
     /** The built-in DEFAULT answer: the node default, or op status for an unregistered node. */
@@ -179,7 +225,31 @@ final class McPermissions implements PermissionsBridge {
 
     @Override
     public Subscription addProvider(ProviderKind kind, PermissionProvider provider) {
-        return install(kind, provider);
+        if (kind == ProviderKind.DEFAULT) {
+            return install(kind, provider);
+        }
+        externalProviders.incrementAndGet();
+        Subscription installed = install(kind, provider);
+        java.util.concurrent.atomic.AtomicBoolean closed =
+                new java.util.concurrent.atomic.AtomicBoolean();
+        return () -> {
+            installed.close();
+            if (closed.compareAndSet(false, true)) {
+                externalProviders.decrementAndGet();
+            }
+        };
+    }
+
+    /**
+     * Whether some mod or plugin can have an opinion about a command: a plugin or mod provider
+     * added to the bridge, a provider registered through the public API, the FTB Ranks adapter, or
+     * a non-default {@code PermissionAPI} handler. It gates the provider layer of every command
+     * node, so it only reads volatile fields and allocates nothing.
+     */
+    boolean hasModOrPluginProvider() {
+        return externalProviders.get() != 0
+                || !ErisPermissions.get().providers().isEmpty()
+                || neoForge.customHandler();
     }
 
     private Subscription install(ProviderKind kind, PermissionProvider provider) {
@@ -207,6 +277,7 @@ final class McPermissions implements PermissionsBridge {
             ModList mods = ModList.get();
             if (mods != null && mods.isLoaded(FtbRanksProvider.MOD_ID)) {
                 install(ProviderKind.MOD, new FtbRanksProvider(this::onlinePlayer));
+                externalProviders.incrementAndGet();
             }
         } catch (Exception | LinkageError t) {
             logger.log(System.Logger.Level.WARNING, "FTB Ranks adapter not installed", t);
@@ -251,6 +322,17 @@ final class McPermissions implements PermissionsBridge {
         return Optional.ofNullable(nodes.get(key(node)));
     }
 
+    /** Registers many nodes with one copy of the registry (the command nodes are thousands). */
+    void registerNodes(Collection<PermissionNodeSpec> specs) {
+        synchronized (lock) {
+            Map<String, PermissionNodeSpec> next = new HashMap<>(nodes);
+            for (PermissionNodeSpec spec : specs) {
+                next.putIfAbsent(key(spec.node()), spec);
+            }
+            nodes = Map.copyOf(next);
+        }
+    }
+
     @Override
     public Collection<PermissionNodeSpec> nodes() {
         return nodes.values();
@@ -258,7 +340,8 @@ final class McPermissions implements PermissionsBridge {
 
     @Override
     public void invalidate(UUID subject) {
-        // Answers are not cached; see the class comment.
+        // Answers are not cached (see the class comment); the client command tree is resent.
+        resender.request(subject);
     }
 
     // ---- ops -------------------------------------------------------------------------------
