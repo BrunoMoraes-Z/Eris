@@ -1,0 +1,99 @@
+// The distribution has no sources of its own, so it does not apply eris.java-conventions (its
+// architecture check would find no classes). Everything it packs is checked in its own module.
+plugins {
+    id 'java'
+}
+
+description = 'Assembles the executable eris-<minecraft>-<version>.jar.'
+
+version = providers.gradleProperty('eris.version').get()
+
+def minecraft = '1.21.1'
+def releaseFile = rootProject.file("versions/mc-${minecraft}/release.json")
+
+// F1b adds this module; the distribution builds without it (and then has no launcher, so the
+// bootstrap reports "no server launcher" when it gets that far).
+def bootProject = findProject(":versions:mc-${minecraft}:boot")
+
+dependencies {
+    runtimeOnly project(':bootstrap')
+    if (bootProject != null) {
+        runtimeOnly bootProject
+    }
+}
+
+jar {
+    archiveBaseName = 'eris'
+    archiveVersion = "${minecraft}-${project.version}"
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    dependsOn configurations.runtimeClasspath
+
+    from({ configurations.runtimeClasspath.collect { zipTree(it) } }) {
+        // Signatures of dependency jars would invalidate the merged jar. None exist today.
+        exclude 'META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA', 'META-INF/MANIFEST.MF'
+        exclude 'module-info.class'
+    }
+    from(releaseFile) {
+        rename { 'eris-release.json' }
+    }
+
+    manifest {
+        attributes(
+            'Main-Class': 'dev.brms.eris.bootstrap.Main',
+            'Implementation-Title': 'Eris',
+            'Implementation-Version': project.version
+        )
+        // A Launcher-Agent-Class that does not exist aborts the JVM at startup, so the attribute
+        // is only written when the module that provides the agent is part of the build.
+        if (bootProject != null) {
+            attributes('Launcher-Agent-Class': 'dev.brms.eris.mc1211.boot.BootAgent')
+        }
+    }
+}
+
+// Checks the jar's shape and that it starts: an unknown Eris option must exit with code 12
+// (UsageError) before any network or disk access.
+def verifyDistribution = tasks.register('verifyDistribution') {
+    group = 'verification'
+    description = 'Checks the manifest, the packed contents and that the jar starts.'
+    def jarFile = tasks.named('jar').flatMap { it.archiveFile }
+    def expectAgent = bootProject != null
+    def java = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    inputs.file(jarFile)
+    inputs.file(releaseFile)
+    def marker = layout.buildDirectory.file('verifyDistribution.ok')
+    outputs.file(marker)
+    dependsOn tasks.named('jar')
+    doLast {
+        def file = jarFile.get().asFile
+        new java.util.jar.JarFile(file).withCloseable { jar ->
+            def attrs = jar.manifest.mainAttributes
+            assert attrs.getValue('Main-Class') == 'dev.brms.eris.bootstrap.Main'
+            assert (attrs.getValue('Launcher-Agent-Class') != null) == expectAgent
+            ['dev/brms/eris/bootstrap/Main.class',
+             'dev/brms/eris/bootstrap/core/ReleaseManifest.class',
+             'dev/brms/eris/meta/Banner.class',
+             'eris-version.properties',
+             'eris-release.json'].each { entry ->
+                assert jar.getEntry(entry) != null: "Missing ${entry} in ${file.name}"
+            }
+            assert jar.entries().toList().every { !it.name.startsWith('net/minecraft/') }:
+                'The jar must not contain Mojang code'
+            assert jar.getEntry('eris-release.json').size == releaseFile.length()
+        }
+        def process = new ProcessBuilder(
+                java.get().executablePath.asFile.absolutePath, '-jar', file.absolutePath,
+                '--eris-no-banner', '--eris-bogus')
+            .directory(temporaryDir)
+            .redirectErrorStream(true)
+            .start()
+        def output = process.inputStream.text
+        def exit = process.waitFor()
+        assert exit == 12: "Expected exit code 12, got ${exit}: ${output}"
+        marker.get().asFile.text = 'ok'
+    }
+}
+
+tasks.named('check') {
+    dependsOn verifyDistribution
+}

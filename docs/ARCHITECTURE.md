@@ -172,7 +172,7 @@ flowchart LR
 - `versions/*/paper` imports the Paper API, **never** Minecraft: it compiles in seconds and is tested against a fake bridge.
 - Only `versions/*/platform` touches Minecraft and NeoForge game classes; only `versions/*/boot` touches the NeoForge boot mechanism.
 - Nothing that runs in-game depends on `bootstrap`.
-- Rules are enforced with ArchUnit (`architecture-rules`, run by every module's `check`), not just documented. F0 enforces: no Minecraft/NeoForge/Paper packages outside `versions/`, no Lombok, everything under `dev.brms.eris`. Still to add as the modules appear (F1+): module-to-module edges (nothing in-game imports `bootstrap`; `bridge-api`/`plugin-runtime` import neither), `versions/*/paper` must not import Minecraft, and `platform`/`boot`/`paper` stay separate.
+- Rules are enforced with ArchUnit (`architecture-rules`, run by every module's `check`), not just documented. The profile follows where the module lives: `CORE` (everything else), `BOOTSTRAP` (`bootstrap`, `bootstrap-core`), `VERSIONED` (`versions/*/platform`, `paper`) and `VERSIONED_BOOT` (`versions/*/boot`). Enforced today: no Minecraft/NeoForge/Paper packages outside `versions/`; no `dev.brms.eris.mc*..` outside `versions/`; no `dev.brms.eris.bootstrap..` outside the bootstrap modules and `versions/*/boot`; no Lombok; everything under `dev.brms.eris`. Each rule has a failing-fixture test. Still to add as the modules appear: `bridge-api`/`plugin-runtime` import neither each other's internals nor the game, `versions/*/paper` must not import Minecraft, and `platform`/`boot`/`paper` stay separate.
 
 ### 6.3 Per-version strategy
 
@@ -205,7 +205,9 @@ EULA: same behaviour as vanilla (creates `eula.txt` with `false` and stops). Eri
 - At boot, everything is checked against that list. A mismatch is an error with its own exit code, never a warning.
 - `.eris/lock.json` records the prepared state; later boots do a fast check (size and timestamp; full hash with `--eris-verify`).
 - Parallel downloads on virtual threads, per-host connection limit, content-addressed cache in `.eris/cache/`.
-- The installer runs with `--offline` when the cache already holds every input.
+- The installer runs with `--offline` only when every input it needs is local. Measured in F1a: the installer also downloads about 100 libraries and a mirror list, none of which the release pins yet, so the bootstrap never passes `--offline` today. Pinning and caching the libraries (they are all listed in the installer's `install_profile.json` and `version.json`, with hashes) is the follow-up that makes a repair fully offline.
+- Placing the pinned `server.jar` at `libraries/net/minecraft/server/<mc>/server-<mc>.jar` (the install profile's `serverJarPath`) makes the installer skip its own download of the Mojang jar ("Considering Minecraft server jar" is followed directly by "Downloading libraries"). Verified by running the real installer.
+- In F1a every generated file is trust-on-first-use: the lock records SHA-256 of everything under `libraries/` after the first install. Reference hashes measured at build time remain open (section 15).
 
 ### 7.3 Server layout
 
@@ -230,35 +232,35 @@ EULA: same behaviour as vanilla (creates `eula.txt` with `false` and stops). Eri
 
 Fakes and real implementations run the same contract suite.
 
-### 7.5 Domain sketch
+### 7.5 Domain (as implemented in `bootstrap-core`)
+
+All types are in `dev.brms.eris.bootstrap.core` and are pure (no I/O).
 
 ```java
-package dev.brms.eris.bootstrap.core;
-
-public record Checksum(Algorithm algorithm, String hex) {
-    public enum Algorithm { SHA1, SHA256 }
-}
-
-public record PinnedComponent(String id, URI source, long size, Checksum checksum, String relativePath) {}
-
-public record ReleaseManifest(String erisVersion, String minecraft, String neoforge,
-                              int javaMajor, List<PinnedComponent> components,
-                              LaunchArgs capturedLaunchArgs) {}
-
-public sealed interface PrepareStep {
-    record Download(PinnedComponent component) implements PrepareStep {}
-    record RunInstaller(PinnedComponent installer, boolean offline) implements PrepareStep {}
-    record Verify(List<PinnedComponent> produced) implements PrepareStep {}
-    record ExtractPlatform(String resource) implements PrepareStep {}
-}
-
-public record PreparePlan(ReleaseManifest release, List<PrepareStep> steps) {}
-
-public sealed abstract class ErisException extends RuntimeException
-        permits UnsupportedJava, ChecksumMismatch, NetworkFailure, InstallerFailed, LaunchFailed {
-    public abstract int exitCode();   // stable, documented exit codes
-}
+record Checksum(Algorithm algorithm, String hex)            // SHA1 (Mojang, Maven) or SHA256 (lock)
+record PinnedComponent(String id, URI source, long size, Checksum checksum, String relativePath)
+record ReleaseManifest(String minecraft, String neoForge, int javaMajor,
+                       PinnedComponent serverJar, PinnedComponent installer,
+                       List<String> trackedRoots)            // fingerprint() identifies the release
+record Lock(String release, Instant preparedAt, List<LockedFile> files)
+record PrepareState(Optional<Lock> lock, Set<String> missingFiles, Set<String> modifiedFiles,
+                    Set<String> cachedComponents, boolean installerInputsCached)
+sealed interface PrepareStep { Download, Place, RunInstaller(installer, offline), RecordLock(roots) }
+record PreparePlan(ReleaseManifest release, List<PrepareStep> steps)
+PreparePlanner.plan(release, state)                          // pure: fresh, valid, missing, corrupted, changed release
+abstract sealed class ErisException { UnsupportedJava 10, InvalidServerDirectory 11, UsageError 12,
+    NetworkFailure 20, ChecksumMismatch 21, RuntimeNotPrepared 22, InstallerFailed 30,
+    LauncherNotFound 40, LaunchFailed 41 }
 ```
+
+Deviations from the original sketch, found while implementing F1a:
+
+- `ReleaseManifest` has named `serverJar` and `installer` components instead of a `components` list, and no `erisVersion` (the data file is version-independent; the version comes from `eris-meta`) and no `capturedLaunchArgs` (the captured `unix_args.txt` belongs to `versions/*/boot`, F1b, so `bootstrap-core` stays free of NeoForge knowledge).
+- `PrepareStep.Verify` and `ExtractPlatform` are replaced by `Place` (cache to `relativePath`) and `RecordLock`; platform extraction arrives with F2. A locked file that changed is not a step: the planner throws `ChecksumMismatch`, so it is never repaired silently. A locked file that is missing is repaired by installing again.
+- `ErisException` has nested subclasses and more cases (codes above); `1` and `2` are left to the JVM.
+- Release data is a JSON file (`versions/mc-1.21.1/release.json`) packed into the jar as `eris-release.json`. JSON is read and written by a small reader in `bootstrap-core` instead of Jackson: the bootstrap's classes stay on the application class path while NeoForge runs in its own layer, so it carries no third-party dependency.
+- Ports are `ArtifactDownloader` (one URL to one file; parallelism and the per-host limit live in the caller, so they are tested once), `InstallerRunner` and `ServerLauncher`. Clock is `java.time.Clock`; the file system is the default one on a temporary directory, not jimfs, because hashing, atomic moves and the installer child process need a real one.
+- The lock fast check is: size differs means modified; time differs means re-hash (equal hash is accepted); same size and time is trusted. `--eris-verify` always hashes.
 
 ## 8. In-game platform (`versions/<mc>/platform`)
 
@@ -415,6 +417,13 @@ Investigated on 2026-12-19 (details and sources in ADR-002):
 - [Verified] Installer flags: `--installServer`, `--offline`, `--debug`, `--skip-hash-check`, `--mirror`. The install profile declares no output hashes. `SimpleInstaller` calls `System.exit(1)` on failure.
 - [Verified] MixinExtras 0.5.5 ships (jar-in-jar) inside `neoforge-21.1.268-universal.jar`; Mixin is `sponge-mixin 0.16.4+mixin.0.8.7`.
 - [Verified] FML 4.0.45 offers `--fml.mavenRoots`, `--fml.mods`, `--fml.mixinConfig`; argument-registered Mixin configs are added after mod configs.
+
+Verified in F1a (2026-12-19, by running the real installer 21.1.268 on JDK 21):
+
+- [Verified] `server.jar` for 1.21.1: `https://piston-data.mojang.com/v1/objects/59353fb40c36d304f2035d51e7d6e6baa98dc05c/server.jar`, 51627615 bytes, SHA-1 `59353fb40c36d304f2035d51e7d6e6baa98dc05c` (`version_manifest_v2.json` to `downloads.server`). The installer: 6992416 bytes, SHA-1 `616fbe33217edd12e7a74b0264176efa831a1cdd` (`.sha1` file on maven.neoforged.net, matches the downloaded file).
+- [Verified] A pre-placed `libraries/net/minecraft/server/1.21.1/server-1.21.1.jar` makes the installer skip the Mojang download. `java -jar installer --installServer .` in a temporary directory finished in about 20 s with a warm network; the installer also fetched `neoforged.net/mirrorlist.json` and about 100 libraries, reusing local copies from `~/.m2` and `~/.minecraft` when their checksum matched.
+- [Verified] The install produces 101 files under `libraries/` besides the placed `server.jar`, including `libraries/net/neoforged/neoforge/21.1.268/unix_args.txt` and `win_args.txt` (not in the server root; `run.sh`/`run.bat` are written to the root).
+- [Open] Determinism of installer output across machines is still unmeasured; F1a records trust-on-first-use hashes only.
 
 Still open (F1 spike):
 

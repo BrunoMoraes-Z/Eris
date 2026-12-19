@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "minecraft": "1.21.1",
+  "neoforge": "21.1.268",
+  "javaMajor": 21,
+  "serverJar": {
+    "url": "https://piston-data.mojang.com/v1/objects/59353fb40c36d304f2035d51e7d6e6baa98dc05c/server.jar",
+    "size": 51627615,
+    "sha1": "59353fb40c36d304f2035d51e7d6e6baa98dc05c",
+    "path": "libraries/net/minecraft/server/1.21.1/server-1.21.1.jar"
+  },
+  "installer": {
+    "url": "https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.268/neoforge-21.1.268-installer.jar",
+    "size": 6992416,
+    "sha1": "616fbe33217edd12e7a74b0264176efa831a1cdd",
+    "path": ".eris/installer/neoforge-21.1.268-installer.jar"
+  },
+  "trackedRoots": ["libraries"]
+}
