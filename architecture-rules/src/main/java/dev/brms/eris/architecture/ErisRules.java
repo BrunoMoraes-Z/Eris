@@ -5,6 +5,8 @@ package dev.brms.eris.architecture;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.lang.ArchRule;
 import java.util.List;
 
@@ -70,6 +72,51 @@ public final class ErisRules {
                 .allowEmptyShould(true);
     }
 
+    /**
+     * Brigadier is part of the Paper API surface, so {@code com.mojang.brigadier..} is allowed; the
+     * rest of Minecraft, NeoForge and the module loader are not.
+     */
+    public static ArchRule noMinecraftOrLoaderDependencies() {
+        return noClasses()
+                .should()
+                .dependOnClassesThat(
+                        JavaClass.Predicates.resideInAnyPackage(
+                                        "net.minecraft..",
+                                        "com.mojang..",
+                                        "net.neoforged..",
+                                        "cpw.mods..")
+                                .and(
+                                        DescribedPredicate.not(
+                                                JavaClass.Predicates.resideInAPackage(
+                                                        "com.mojang.brigadier.."))))
+                .as(
+                        "The Paper binding and fixtures must not depend on Minecraft, NeoForge or"
+                                + " the module loader (com.mojang.brigadier is allowed)")
+                .allowEmptyShould(true);
+    }
+
+    /** The Paper binding must not reach into the other per-version modules. */
+    public static ArchRule paperDoesNotImportPlatformOrBoot() {
+        return noClasses()
+                .should()
+                .dependOnClassesThat()
+                .resideInAnyPackage("dev.brms.eris.mc*.platform..", "dev.brms.eris.mc*.boot..")
+                .as("versions/*/paper must not import versions/*/platform or versions/*/boot")
+                .allowEmptyShould(true);
+    }
+
+    /** The game contract must not know about the engines that consume it. */
+    public static ArchRule bridgeDoesNotImportPluginRuntime() {
+        return noClasses()
+                .that()
+                .resideInAPackage("dev.brms.eris.bridge..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage("dev.brms.eris.plugin..")
+                .as("bridge-api must not import plugin-runtime")
+                .allowEmptyShould(true);
+    }
+
     /** Lombok is banned everywhere (project convention). */
     public static ArchRule noLombok() {
         return noClasses()
@@ -97,6 +144,7 @@ public final class ErisRules {
                             noGameOrPluginApiDependencies(),
                             noVersionModuleImports(),
                             noBootstrapImports(),
+                            bridgeDoesNotImportPluginRuntime(),
                             noLombok(),
                             classesUnderRootPackage());
             case BOOTSTRAP ->
@@ -107,6 +155,20 @@ public final class ErisRules {
                             classesUnderRootPackage());
             case VERSIONED -> List.of(noBootstrapImports(), noLombok(), classesUnderRootPackage());
             case VERSIONED_BOOT -> List.of(noLombok(), classesUnderRootPackage());
+            case PAPER_BINDING ->
+                    List.of(
+                            noMinecraftOrLoaderDependencies(),
+                            paperDoesNotImportPlatformOrBoot(),
+                            noBootstrapImports(),
+                            noLombok(),
+                            classesUnderRootPackage());
+            case PAPER_FIXTURE ->
+                    List.of(
+                            noMinecraftOrLoaderDependencies(),
+                            noVersionModuleImports(),
+                            noBootstrapImports(),
+                            noLombok(),
+                            classesUnderRootPackage());
         };
     }
 }

@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.plugin.scheduler;
+
+import dev.brms.eris.bridge.Subscription;
+import dev.brms.eris.bridge.TickSource;
+import dev.brms.eris.plugin.boundary.FailureBoundary;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.PriorityQueue;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * Sync tasks run on the server thread when the {@link TickSource} fires; async tasks run on a
+ * bounded pool of platform threads (no virtual threads on Java 21: {@code synchronized} pins them).
+ *
+ * <p>Semantics follow Bukkit's {@code CraftScheduler}: a delay of 0 or less runs on the next tick,
+ * a delay of {@code n} runs {@code n} ticks later, and a repeating task is rescheduled {@code
+ * period} ticks after each run started. Every body runs through its owner's {@link
+ * FailureBoundary}. When no task is due a tick takes one lock and allocates nothing.
+ */
+public final class Scheduler implements AutoCloseable {
+
+    private static final Comparator<ScheduledTask> DUE_ORDER =
+            Comparator.comparingLong(ScheduledTask::nextRun)
+                    .thenComparingLong(ScheduledTask::sequence);
+
+    private final PriorityQueue<ScheduledTask> queue = new PriorityQueue<>(DUE_ORDER);
+    private final Object lock = new Object();
+    private final AtomicInteger ids = new AtomicInteger();
+    private final ThreadPoolExecutor async;
+    private final Subscription subscription;
+    private final System.Logger logger;
+    private long ticksRun;
+    private long sequence;
+
+    /**
+     * @param ticks the main-thread tick source
+     * @param asyncThreads size of the async pool
+     * @param asyncQueue how many async tasks may wait; beyond it submissions are rejected
+     * @param logger log sink
+     */
+    public Scheduler(TickSource ticks, int asyncThreads, int asyncQueue, System.Logger logger) {
+        this.logger = logger;
+        AtomicInteger threadNumber = new AtomicInteger();
+        ThreadFactory factory =
+                runnable -> {
+                    Thread thread =
+                            new Thread(
+                                    runnable,
+                                    "Eris Async Scheduler #" + threadNumber.incrementAndGet());
+                    thread.setDaemon(true);
+                    return thread;
+                };
+        this.async =
+                new ThreadPoolExecutor(
+                        asyncThreads,
+                        asyncThreads,
+                        30,
+                        TimeUnit.SECONDS,
+                        new ArrayBlockingQueue<>(asyncQueue),
+                        factory,
+                        new ThreadPoolExecutor.AbortPolicy());
+        this.async.allowCoreThreadTimeOut(true);
+        this.subscription = ticks.subscribe(this::tick);
+    }
+
+    /** Runs {@code body} on the next tick. Any thread. */
+    public ScheduledTask runTask(FailureBoundary owner, Runnable body) {
+        return add(owner, body, false, 0, 0);
+    }
+
+    /** Runs {@code body} after {@code delay} ticks. Any thread. */
+    public ScheduledTask runTaskLater(FailureBoundary owner, long delay, Runnable body) {
+        return add(owner, body, false, delay, 0);
+    }
+
+    /** Runs {@code body} after {@code delay} ticks and then every {@code period} ticks. */
+    public ScheduledTask runTaskTimer(
+            FailureBoundary owner, long delay, long period, Runnable body) {
+        return add(owner, body, false, delay, Math.max(1, period));
+    }
+
+    /** Runs {@code body} on the async pool as soon as a thread is free. Any thread. */
+    public ScheduledTask runTaskAsync(FailureBoundary owner, Runnable body) {
+        ScheduledTask task = new ScheduledTask(ids.incrementAndGet(), owner, body, true, 0);
+        submitAsync(task);
+        return task;
+    }
+
+    /** Runs {@code body} on the async pool after {@code delay} ticks. */
+    public ScheduledTask runTaskLaterAsync(FailureBoundary owner, long delay, Runnable body) {
+        return add(owner, body, true, delay, 0);
+    }
+
+    /** Runs {@code body} on the async pool after {@code delay} ticks, then every {@code period}. */
+    public ScheduledTask runTaskTimerAsync(
+            FailureBoundary owner, long delay, long period, Runnable body) {
+        return add(owner, body, true, delay, Math.max(1, period));
+    }
+
+    /** Cancels every task owned by {@code owner}. */
+    public void cancelAll(FailureBoundary owner) {
+        synchronized (lock) {
+            queue.removeIf(task -> {
+                if (task.owner() == owner) {
+                    task.cancel();
+                    return true;
+                }
+                return false;
+            });
+        }
+    }
+
+    /** Number of queued tick-based tasks. */
+    public int pendingTasks() {
+        synchronized (lock) {
+            return queue.size();
+        }
+    }
+
+    @Override
+    public void close() {
+        subscription.close();
+        async.shutdownNow();
+        synchronized (lock) {
+            queue.clear();
+        }
+    }
+
+    private ScheduledTask add(
+            FailureBoundary owner, Runnable body, boolean isAsync, long delay, long period) {
+        ScheduledTask task = new ScheduledTask(ids.incrementAndGet(), owner, body, isAsync, period);
+        synchronized (lock) {
+            task.schedule(ticksRun + Math.max(0, delay), sequence++);
+            queue.add(task);
+        }
+        return task;
+    }
+
+    private void tick() {
+        List<ScheduledTask> due = null;
+        long now;
+        synchronized (lock) {
+            now = ++ticksRun;
+            ScheduledTask head = queue.peek();
+            while (head != null && head.nextRun() <= now) {
+                if (due == null) {
+                    due = new ArrayList<>();
+                }
+                due.add(queue.poll());
+                head = queue.peek();
+            }
+        }
+        if (due == null) {
+            return;
+        }
+        for (ScheduledTask task : due) {
+            if (task.isCancelled()) {
+                continue;
+            }
+            if (task.isAsync()) {
+                submitAsync(task);
+            } else {
+                task.owner().run(task.body());
+            }
+            if (task.period() > 0 && !task.isCancelled()) {
+                synchronized (lock) {
+                    task.schedule(now + task.period(), sequence++);
+                    queue.add(task);
+                }
+            }
+        }
+    }
+
+    private void submitAsync(ScheduledTask task) {
+        try {
+            async.execute(() -> {
+                if (!task.isCancelled()) {
+                    task.owner().run(task.body());
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            logger.log(
+                    System.Logger.Level.WARNING,
+                    "Async task " + task.id() + " of " + task.owner().plugin() + " was rejected");
+        }
+    }
+}

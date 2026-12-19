@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.paper;
+
+import dev.brms.eris.bridge.Subscription;
+import dev.brms.eris.plugin.LoadedPlugin;
+import dev.brms.eris.plugin.PluginInstance;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import org.bukkit.command.Command;
+import org.bukkit.command.PluginCommandYamlParser;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/**
+ * Drives one {@link JavaPlugin}: {@code onLoad}, command registration plus {@code onEnable}, and
+ * {@code onDisable} plus command removal. Mirrors {@code PaperPluginInstanceManager.enablePlugin}:
+ * commands from {@code plugin.yml} are registered before {@code setEnabled(true)}.
+ */
+final class PaperPluginInstance implements PluginInstance {
+
+    private final ErisServer server;
+    private final LoadedPlugin loaded;
+    private final JavaPlugin plugin;
+    private final List<Command> commands = new ArrayList<>();
+    private final List<Subscription> bridgeCommands = new ArrayList<>();
+
+    PaperPluginInstance(ErisServer server, LoadedPlugin loaded, JavaPlugin plugin) {
+        this.server = server;
+        this.loaded = loaded;
+        this.plugin = plugin;
+    }
+
+    JavaPlugin plugin() {
+        return plugin;
+    }
+
+    @Override
+    public void load() {
+        plugin.onLoad();
+    }
+
+    @Override
+    public void enable() {
+        registerCommands();
+        plugin.setEnabled(true);
+    }
+
+    @Override
+    public void disable() {
+        try {
+            if (plugin.isEnabled()) {
+                plugin.setEnabled(false);
+            }
+        } finally {
+            unregisterCommands();
+        }
+    }
+
+    private void registerCommands() {
+        // Only plugin.yml declares commands; paper-plugin.yml plugins register them in code.
+        if (loaded.descriptor().format()
+                != dev.brms.eris.plugin.descriptor.DescriptorFormat.BUKKIT) {
+            return;
+        }
+        List<Command> parsed = PluginCommandYamlParser.parse(plugin);
+        String prefix = plugin.getName().toLowerCase(Locale.ROOT);
+        server.simpleCommandMap().registerAll(prefix, parsed);
+        for (Command command : parsed) {
+            commands.add(command);
+            bridgeCommands.add(
+                    server.bridge()
+                            .commands()
+                            .register(
+                                    command.getName(),
+                                    command.getAliases(),
+                                    (sender, label, args) -> {
+                                        loaded.boundary()
+                                                .guarded(
+                                                        "command /" + label,
+                                                        () ->
+                                                                command.execute(
+                                                                        server.wrap(sender),
+                                                                        label,
+                                                                        args));
+                                        return true;
+                                    }));
+        }
+    }
+
+    private void unregisterCommands() {
+        bridgeCommands.forEach(Subscription::close);
+        bridgeCommands.clear();
+        var known = server.simpleCommandMap().getKnownCommands();
+        for (Command command : commands) {
+            command.unregister(server.simpleCommandMap());
+            known.values().removeIf(c -> c == command);
+        }
+        commands.clear();
+    }
+}

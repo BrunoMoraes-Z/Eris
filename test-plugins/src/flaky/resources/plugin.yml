@@ -1,0 +1,4 @@
+name: Flaky
+version: 1.0.0
+main: dev.brms.eris.fixture.flaky.FlakyPlugin
+api-version: '1.21'

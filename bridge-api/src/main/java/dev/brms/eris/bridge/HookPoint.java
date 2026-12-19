@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.bridge;
+
+import java.util.function.Consumer;
+
+/**
+ * A point in the game where the platform notifies the plugin binding. The platform fires it; the
+ * binding subscribes. With no subscriber a hook costs one volatile read and allocates nothing, and
+ * callers must check {@link #hasSubscribers()} before building the event object.
+ *
+ * @param <E> the event type
+ */
+public interface HookPoint<E> {
+
+    /** Subscribes a handler. Handlers run on the thread that fires the hook (the main thread). */
+    @AnyThread
+    Subscription subscribe(Consumer<? super E> handler);
+
+    /** Whether at least one handler is subscribed. */
+    @AnyThread
+    boolean hasSubscribers();
+}

@@ -1,0 +1,9 @@
+name: Hello
+version: 1.0.0
+main: dev.brms.eris.fixture.hello.HelloPlugin
+api-version: '1.21'
+description: Eris fixture that says hello.
+commands:
+  hello:
+    description: Replies to the sender.
+    usage: /hello

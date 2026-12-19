@@ -1,0 +1,27 @@
+plugins {
+    id 'eris.java-conventions'
+}
+
+description = 'Fixture Paper plugins compiled against the Paper API; built as jars for the binding tests.'
+
+dependencies {
+    compileOnly libs.paper.api
+}
+
+// One jar per fixture, selected by source set so each carries only its own descriptor and classes.
+def fixtures = ['hello', 'failing', 'flaky', 'papermain']
+def fixtureJars = configurations.create('fixtureJars') {
+    canBeConsumed = true
+    canBeResolved = false
+}
+fixtures.each { name ->
+    def set = sourceSets.create(name) {
+        compileClasspath += configurations.compileClasspath
+    }
+    def jarTask = tasks.register("${name}Jar", Jar) {
+        archiveBaseName = "eris-fixture-${name}"
+        from set.output
+        destinationDirectory = layout.buildDirectory.dir('fixtures')
+    }
+    artifacts.add('fixtureJars', jarTask)
+}

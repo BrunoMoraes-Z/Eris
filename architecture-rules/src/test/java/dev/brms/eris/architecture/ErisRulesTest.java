@@ -152,6 +152,102 @@ class ErisRulesTest {
         }
     }
 
+    private static final List<ArchitectureProfile> PAPER_PROFILES =
+            List.of(ArchitectureProfile.PAPER_BINDING, ArchitectureProfile.PAPER_FIXTURE);
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "net.minecraft.world.Level",
+                "com.mojang.authlib.GameProfile",
+                "net.neoforged.fml.ModLoader",
+                "cpw.mods.modlauncher.Launcher"
+            })
+    void paperModulesRejectMinecraftAndLoaderClasses(String forbiddenClass) throws IOException {
+        Path classes = offenderUsing(forbiddenClass);
+
+        for (ArchitectureProfile profile : PAPER_PROFILES) {
+            assertThat(String.join("\n", ArchitectureCheck.violations(profile, List.of(classes))))
+                    .as(profile.name())
+                    .contains("Offender")
+                    .contains(forbiddenClass);
+        }
+        assertThat(ArchitectureCheck.violations(ArchitectureProfile.VERSIONED, List.of(classes)))
+                .isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"org.bukkit.Bukkit", "com.mojang.brigadier.Command"})
+    void paperModulesMayUseThePaperApiAndBrigadier(String allowedClass) throws IOException {
+        Path classes = offenderUsing(allowedClass);
+
+        for (ArchitectureProfile profile : PAPER_PROFILES) {
+            assertThat(ArchitectureCheck.violations(profile, List.of(classes)))
+                    .as(profile.name())
+                    .isEmpty();
+        }
+        assertThat(ArchitectureCheck.violations(ArchitectureProfile.CORE, List.of(classes)))
+                .isNotEmpty();
+    }
+
+    @Test
+    void paperBindingMustNotImportPlatformOrBoot() throws IOException {
+        for (String other :
+                List.of(
+                        "dev.brms.eris.mc1211.platform.Hook",
+                        "dev.brms.eris.mc1211.boot.BootAgent")) {
+            Path classes = offenderUsing(other);
+
+            assertThat(
+                            String.join(
+                                    "\n",
+                                    ArchitectureCheck.violations(
+                                            ArchitectureProfile.PAPER_BINDING, List.of(classes))))
+                    .contains("Offender")
+                    .contains(other);
+            assertThat(
+                            ArchitectureCheck.violations(
+                                    ArchitectureProfile.PAPER_FIXTURE, List.of(classes)))
+                    .isNotEmpty();
+        }
+    }
+
+    @Test
+    void bridgeApiMustNotImportPluginRuntime() throws IOException {
+        Path stubs =
+                compile(
+                        "stubs",
+                        Map.of(
+                                "dev/brms/eris/plugin/Engine.java",
+                                "package dev.brms.eris.plugin; public class Engine {}"));
+        Path offender =
+                compile(
+                        "bridge",
+                        Map.of(
+                                "dev/brms/eris/bridge/Leaky.java",
+                                "package dev.brms.eris.bridge; public class Leaky {"
+                                        + " dev.brms.eris.plugin.Engine engine; }"),
+                        stubs);
+        Path consumer =
+                compile(
+                        "consumer",
+                        Map.of(
+                                "dev/brms/eris/paperish/Uses.java",
+                                "package dev.brms.eris.paperish; public class Uses {"
+                                        + " dev.brms.eris.plugin.Engine engine; }"),
+                        stubs);
+
+        assertThat(
+                        String.join(
+                                "\n",
+                                ArchitectureCheck.violations(
+                                        ArchitectureProfile.CORE, List.of(offender))))
+                .contains("Leaky")
+                .contains("dev.brms.eris.plugin.Engine");
+        assertThat(ArchitectureCheck.violations(ArchitectureProfile.CORE, List.of(consumer)))
+                .isEmpty();
+    }
+
     /** Compiles {@code dev.brms.eris.fixture.Offender}, which has a field of the given class. */
     private Path offenderUsing(String fullyQualifiedClass) throws IOException {
         int dot = fullyQualifiedClass.lastIndexOf('.');

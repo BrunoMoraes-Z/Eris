@@ -8,6 +8,17 @@ dependencyResolutionManagement {
     repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
     repositories {
         mavenCentral()
+        // Paper API 1.21.1 and the libraries only the Paper repository serves (Brigadier,
+        // bungeecord-chat). Restricted to the groups the Paper binding needs.
+        maven {
+            url = 'https://repo.papermc.io/repository/maven-public/'
+            content {
+                includeGroup 'io.papermc.paper'
+                includeGroup 'io.papermc'
+                includeGroup 'com.mojang'
+                includeGroup 'net.md-5'
+            }
+        }
     }
 }
 include 'architecture-rules'
@@ -16,3 +27,7 @@ include 'bootstrap-core'
 include 'versions:mc-1.21.1:boot'
 include 'bootstrap'
 include 'distribution'
+include 'bridge-api'
+include 'plugin-runtime'
+include 'versions:mc-1.21.1:paper'
+include 'test-plugins'
