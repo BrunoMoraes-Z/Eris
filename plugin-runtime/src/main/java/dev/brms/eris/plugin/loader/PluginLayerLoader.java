@@ -30,6 +30,8 @@ import java.util.List;
  *       never reachable from a plugin.
  * </ul>
  *
+ * <p>The allow-list and the per-plugin overlay hook are a {@link ParentPolicy}.
+ *
  * <p>Resources are not delegated at all: a plugin cannot read a game-layer resource.
  */
 public final class PluginLayerLoader extends URLClassLoader {
@@ -38,15 +40,30 @@ public final class PluginLayerLoader extends URLClassLoader {
         ClassLoader.registerAsParallelCapable();
     }
 
-    private static final List<String> SHARED_PREFIXES =
-            List.of("dev.brms.eris.bridge.", "dev.brms.eris.plugin.");
+    private final ParentPolicy policy;
 
     /**
      * @param jars the layer jars (data files, never mods)
      * @param gameLayer the loader that serves the shared {@code dev.brms.eris.*} packages
      */
     public PluginLayerLoader(List<Path> jars, ClassLoader gameLayer) throws IOException {
-        super("eris-plugin-layer", urls(jars), new Gate(gameLayer));
+        this(jars, gameLayer, ParentPolicy.standard());
+    }
+
+    /**
+     * @param jars the layer jars (data files, never mods)
+     * @param gameLayer the loader that serves the shared packages
+     * @param policy which game-layer packages are shared, and the per-plugin overlays
+     */
+    public PluginLayerLoader(List<Path> jars, ClassLoader gameLayer, ParentPolicy policy)
+            throws IOException {
+        super("eris-plugin-layer", urls(jars), new Gate(gameLayer, policy));
+        this.policy = policy;
+    }
+
+    /** The policy this layer was built with. */
+    public ParentPolicy policy() {
+        return policy;
     }
 
     private static URL[] urls(List<Path> jars) throws IOException {
@@ -57,16 +74,6 @@ public final class PluginLayerLoader extends URLClassLoader {
         return urls;
     }
 
-    /** Whether {@code className} is served by the game layer rather than the layer's own jars. */
-    static boolean shared(String className) {
-        for (String prefix : SHARED_PREFIXES) {
-            if (className.startsWith(prefix)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /** The filtered parent. */
     private static final class Gate extends ClassLoader {
 
@@ -75,15 +82,17 @@ public final class PluginLayerLoader extends URLClassLoader {
         }
 
         private final ClassLoader gameLayer;
+        private final ParentPolicy policy;
 
-        Gate(ClassLoader gameLayer) {
+        Gate(ClassLoader gameLayer, ParentPolicy policy) {
             super("eris-plugin-layer-gate", null);
             this.gameLayer = gameLayer;
+            this.policy = policy;
         }
 
         @Override
         protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-            if (shared(name)) {
+            if (policy.shared(name)) {
                 return gameLayer.loadClass(name);
             }
             // Boot and platform modules only: never the application class path or the game layer.

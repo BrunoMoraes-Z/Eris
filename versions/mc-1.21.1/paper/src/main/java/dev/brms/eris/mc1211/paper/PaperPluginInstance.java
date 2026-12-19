@@ -88,7 +88,8 @@ final class PaperPluginInstance implements PluginInstance {
                                                         "command /" + label,
                                                         () ->
                                                                 command.execute(
-                                                                        server.wrap(sender),
+                                                                        server.objects()
+                                                                                .sender(sender),
                                                                         label,
                                                                         args));
                                         return true;

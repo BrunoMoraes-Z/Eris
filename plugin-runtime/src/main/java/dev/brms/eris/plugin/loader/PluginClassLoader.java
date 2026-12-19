@@ -7,6 +7,8 @@ import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Path;
+import java.security.CodeSigner;
+import java.security.CodeSource;
 import java.util.List;
 import java.util.function.Function;
 
@@ -29,6 +31,9 @@ public class PluginClassLoader extends URLClassLoader {
     private final String pluginName;
     private final List<String> visibleDependencies;
     private final Function<String, PluginClassLoader> registry;
+    private final PluginClassTransformer transformer;
+    private final URL jarUrl;
+    private final ParentPolicy.Overlay overlay;
 
     /**
      * @param pluginName the owning plugin
@@ -44,10 +49,37 @@ public class PluginClassLoader extends URLClassLoader {
             List<String> visibleDependencies,
             Function<String, PluginClassLoader> registry)
             throws MalformedURLException {
+        this(
+                pluginName,
+                jar,
+                parent,
+                visibleDependencies,
+                registry,
+                PluginClassTransformer.IDENTITY);
+    }
+
+    /**
+     * @param transformer rewrites class bytes before they are defined; {@link
+     *     PluginClassTransformer#IDENTITY} keeps the unmodified {@code URLClassLoader} path
+     */
+    public PluginClassLoader(
+            String pluginName,
+            Path jar,
+            ClassLoader parent,
+            List<String> visibleDependencies,
+            Function<String, PluginClassLoader> registry,
+            PluginClassTransformer transformer)
+            throws MalformedURLException {
         super(pluginName, new URL[] {jar.toUri().toURL()}, parent);
         this.pluginName = pluginName;
         this.visibleDependencies = List.copyOf(visibleDependencies);
         this.registry = registry;
+        this.transformer = transformer;
+        this.jarUrl = jar.toUri().toURL();
+        this.overlay =
+                parent instanceof PluginLayerLoader layer
+                        ? layer.policy().overlayFor(pluginName)
+                        : null;
     }
 
     /** The owning plugin's name. */
@@ -63,11 +95,15 @@ public class PluginClassLoader extends URLClassLoader {
                 try {
                     loaded = getParent().loadClass(name);
                 } catch (ClassNotFoundException ignored) {
-                    // Not in the plugin layer: try this plugin, then its declared dependencies.
-                    try {
-                        loaded = findClass(name);
-                    } catch (ClassNotFoundException own) {
-                        loaded = fromDependencies(name, own);
+                    // Not in the plugin layer: try this plugin's grant, then its jar, then its
+                    // declared dependencies.
+                    loaded = overlay == null ? null : overlay.find(name);
+                    if (loaded == null) {
+                        try {
+                            loaded = findClass(name);
+                        } catch (ClassNotFoundException own) {
+                            loaded = fromDependencies(name, own);
+                        }
                     }
                 }
             }
@@ -76,6 +112,46 @@ public class PluginClassLoader extends URLClassLoader {
             }
             return loaded;
         }
+    }
+
+    /**
+     * The transformer seam. With {@link PluginClassTransformer#IDENTITY} this is the plain {@code
+     * URLClassLoader} lookup; otherwise the class file is read, transformed and defined here with
+     * the jar as its code source, so plugins still find their own jar through the protection
+     * domain.
+     */
+    @Override
+    protected Class<?> findClass(String name) throws ClassNotFoundException {
+        if (transformer == PluginClassTransformer.IDENTITY) {
+            return super.findClass(name);
+        }
+        String path = name.replace('.', '/') + ".class";
+        URL resource = findResource(path);
+        if (resource == null) {
+            throw new ClassNotFoundException(name);
+        }
+        byte[] original;
+        try {
+            // No shared JarFile cache: closing this loader must release the jar (Windows locks it).
+            var connection = resource.openConnection();
+            connection.setUseCaches(false);
+            try (var in = connection.getInputStream()) {
+                original = in.readAllBytes();
+            }
+        } catch (IOException e) {
+            throw new ClassNotFoundException(name, e);
+        }
+        byte[] bytes = transformer.transform(name, original);
+        int dot = name.lastIndexOf('.');
+        if (dot > 0 && getDefinedPackage(name.substring(0, dot)) == null) {
+            try {
+                definePackage(name.substring(0, dot), null, null, null, null, null, null, null);
+            } catch (IllegalArgumentException alreadyDefined) {
+                // Defined concurrently by another thread.
+            }
+        }
+        return defineClass(
+                name, bytes, 0, bytes.length, new CodeSource(jarUrl, (CodeSigner[]) null));
     }
 
     private Class<?> fromDependencies(String name, ClassNotFoundException own)

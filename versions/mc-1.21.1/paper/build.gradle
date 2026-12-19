@@ -33,6 +33,44 @@ dependencies {
 
 def generatedDir = layout.buildDirectory.dir('generated/sources/paper-stubs')
 
+// Generated base -> [Paper API interface, hand-written implementation or '' when Eris has none yet].
+// Types with an implementation are implemented today; the others are stubs ready for the milestone
+// that needs them (docs/PLUGIN-ROADMAP.md section 3). The coverage report counts every API type,
+// stubbed or not.
+def stubTypes = [
+        UnsupportedServer              : ['org.bukkit.Server', 'ErisServer'],
+        UnsupportedPlayer              : ['org.bukkit.entity.Player', 'ErisPlayer'],
+        UnsupportedConsoleSender       : ['org.bukkit.command.ConsoleCommandSender', 'ErisConsoleSender'],
+        UnsupportedUnsafeValues        : ['org.bukkit.UnsafeValues', 'ErisUnsafeValues'],
+        UnsupportedPluginManager       : ['org.bukkit.plugin.PluginManager', 'ErisPluginManager'],
+        UnsupportedScheduler           : ['org.bukkit.scheduler.BukkitScheduler', 'ErisScheduler'],
+        UnsupportedLifecycleEventManager: ['io.papermc.paper.plugin.lifecycle.event.LifecycleEventManager', 'ErisLifecycleEventManager'],
+        // M1
+        UnsupportedOfflinePlayer       : ['org.bukkit.OfflinePlayer', ''],
+        UnsupportedPlayerProfile       : ['org.bukkit.profile.PlayerProfile', ''],
+        // M2
+        UnsupportedWorld               : ['org.bukkit.World', ''],
+        UnsupportedChunk               : ['org.bukkit.Chunk', ''],
+        UnsupportedEntity              : ['org.bukkit.entity.Entity', ''],
+        UnsupportedLivingEntity        : ['org.bukkit.entity.LivingEntity', ''],
+        // M3
+        UnsupportedBlock               : ['org.bukkit.block.Block', ''],
+        UnsupportedBlockState          : ['org.bukkit.block.BlockState', ''],
+        UnsupportedBlockData           : ['org.bukkit.block.data.BlockData', ''],
+        UnsupportedInventory           : ['org.bukkit.inventory.Inventory', ''],
+        UnsupportedPlayerInventory     : ['org.bukkit.inventory.PlayerInventory', ''],
+        UnsupportedItemFactory         : ['org.bukkit.inventory.ItemFactory', ''],
+        UnsupportedItemMeta            : ['org.bukkit.inventory.meta.ItemMeta', ''],
+        UnsupportedRegistry            : ['org.bukkit.Registry', ''],
+        UnsupportedRegistryAccess      : ['io.papermc.paper.registry.RegistryAccess', ''],
+        // M5
+        UnsupportedScoreboard          : ['org.bukkit.scoreboard.Scoreboard', ''],
+        UnsupportedTeam                : ['org.bukkit.scoreboard.Team', ''],
+        UnsupportedObjective           : ['org.bukkit.scoreboard.Objective', ''],
+        UnsupportedBossBar             : ['org.bukkit.boss.BossBar', ''],
+        UnsupportedPersistentDataContainer: ['org.bukkit.persistence.PersistentDataContainer', ''],
+]
+
 def generateStubs = tasks.register('generateStubs', JavaExec) {
     description = 'Generates the Unsupported* base classes from the Paper API interfaces.'
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
@@ -40,15 +78,10 @@ def generateStubs = tasks.register('generateStubs', JavaExec) {
     mainClass = 'dev.brms.eris.mc1211.paper.generator.StubGenerator'
     outputs.dir(generatedDir)
     inputs.files(sourceSets.generator.runtimeClasspath)
+    inputs.property('stubTypes', stubTypes.toString())
     argumentProviders.add({
-        [generatedDir.get().asFile.absolutePath, 'dev.brms.eris.mc1211.paper.generated',
-         'UnsupportedServer=org.bukkit.Server',
-         'UnsupportedPlayer=org.bukkit.entity.Player',
-         'UnsupportedConsoleSender=org.bukkit.command.ConsoleCommandSender',
-         'UnsupportedUnsafeValues=org.bukkit.UnsafeValues',
-         'UnsupportedPluginManager=org.bukkit.plugin.PluginManager',
-         'UnsupportedScheduler=org.bukkit.scheduler.BukkitScheduler',
-         'UnsupportedLifecycleEventManager=io.papermc.paper.plugin.lifecycle.event.LifecycleEventManager']
+        [generatedDir.get().asFile.absolutePath, 'dev.brms.eris.mc1211.paper.generated'] +
+                stubTypes.collect { name, spec -> "${name}=${spec[0]}".toString() }
     } as CommandLineArgumentProvider)
 }
 
@@ -61,25 +94,27 @@ base {
     archivesName = 'eris-paper-binding'
 }
 
-// ---- Coverage metric: how many Paper API methods are still Unsupported ----------------------
+// ---- Coverage metric: the full Paper API, not only the stubbed interfaces (roadmap M0/G9) --------
+def coverageDir = layout.buildDirectory.dir('reports/paper-binding')
 def coverageReport = tasks.register('paperCoverageReport', JavaExec) {
     group = 'verification'
-    description = 'Writes build/reports/paper-binding/unsupported.txt: stub methods Eris does not implement yet.'
+    description = 'Writes build/reports/paper-binding/api-coverage.{txt,json}, api-coverage-*.tsv and unsupported.txt.'
     dependsOn tasks.named('classes'), tasks.named('generatorClasses')
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
     classpath = files(sourceSets.generator.output, sourceSets.main.runtimeClasspath)
     mainClass = 'dev.brms.eris.mc1211.paper.generator.CoverageReport'
-    def report = layout.buildDirectory.file('reports/paper-binding/unsupported.txt')
-    outputs.file(report)
+    // -PcoverageExplain=org.bukkit.World prints the chain of implemented calls that reaches a type today.
+    if (project.hasProperty('coverageExplain')) {
+        systemProperty 'coverage.explain', project.property('coverageExplain')
+    }
+    outputs.dir(coverageDir)
+    inputs.property('coverageExplain', providers.gradleProperty('coverageExplain').orElse(''))
     inputs.files(sourceSets.main.output)
-    args(report.get().asFile.absolutePath,
-         'UnsupportedServer=ErisServer',
-         'UnsupportedPlayer=ErisPlayer',
-         'UnsupportedConsoleSender=ErisConsoleSender',
-         'UnsupportedUnsafeValues=ErisUnsafeValues',
-         'UnsupportedPluginManager=ErisPluginManager',
-         'UnsupportedScheduler=ErisScheduler',
-         'UnsupportedLifecycleEventManager=ErisLifecycleEventManager')
+    inputs.files(sourceSets.generator.output)
+    argumentProviders.add({
+        [coverageDir.get().asFile.absolutePath] +
+                stubTypes.collect { name, spec -> "${name}=${spec[1]}".toString() }
+    } as CommandLineArgumentProvider)
 }
 tasks.named('check') {
     dependsOn coverageReport
