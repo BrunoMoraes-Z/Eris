@@ -1,0 +1,418 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.platform.bridge;
+
+import dev.brms.eris.bridge.ChunkBridge;
+import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.bridge.WorldBridge;
+import dev.brms.eris.bridge.WorldEnvironment;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.LevelChunk;
+
+/**
+ * A world by dimension key. The immutable facts (name, UID, environment, seed, heights) are read
+ * once when the level first loads; the live {@code ServerLevel} is a volatile reference set on
+ * {@code LevelEvent.Load} and cleared on {@code Unload}, so the object stays valid across an unload
+ * and a reload of the same key (contract) and {@code @AnyThread} reads touch only fields the game
+ * itself reads from other threads.
+ *
+ * <p>Off-thread collection reads: players are a copy-on-write list refreshed on join, quit, world
+ * change and respawn; loaded chunks are a concurrent set maintained from {@code ChunkEvent}; the
+ * entities are an array the platform rebuilds at the end of each tick while an off-thread caller
+ * has asked within the last {@link #MIRROR_TICKS} ticks (ADR-009 decision 2). The first off-thread
+ * call before any rebuild sees an empty list.
+ */
+final class McWorld implements WorldBridge {
+
+    /** How long an off-thread request keeps the entity mirror alive, in ticks. */
+    static final int MIRROR_TICKS = 40;
+
+    private static volatile Map<String, GameRules.Key<?>> ruleKeys;
+
+    private final ErisGameBridge bridge;
+    private final MinecraftServer server;
+    private final String key;
+    private final String name;
+    private final UUID uuid;
+    private final WorldEnvironment environment;
+    private final long seed;
+    private final int minHeight;
+    private final int maxHeight;
+    private volatile ServerLevel level;
+    private volatile List<PlayerBridge> playerSnapshot = List.of();
+    private volatile Entity[] entityMirror = new Entity[0];
+    private volatile long mirrorDemand = Long.MIN_VALUE;
+    private final Set<Long> loadedChunks = ConcurrentHashMap.newKeySet();
+
+    McWorld(
+            ErisGameBridge bridge,
+            ServerLevel level,
+            String name,
+            UUID uuid,
+            WorldEnvironment environment) {
+        this.bridge = bridge;
+        this.server = bridge.server();
+        this.key = level.dimension().location().toString();
+        this.name = name;
+        this.uuid = uuid;
+        this.environment = environment;
+        this.seed = level.getSeed();
+        this.minHeight = level.getMinBuildHeight();
+        this.maxHeight = level.getMaxBuildHeight();
+        this.level = level;
+    }
+
+    void attach(ServerLevel loaded) {
+        this.level = loaded;
+    }
+
+    void detach() {
+        this.level = null;
+        this.playerSnapshot = List.of();
+        this.entityMirror = new Entity[0];
+        this.loadedChunks.clear();
+    }
+
+    ServerLevel levelOrNull() {
+        return level;
+    }
+
+    void chunkLoaded(int x, int z) {
+        loadedChunks.add(net.minecraft.world.level.ChunkPos.asLong(x, z));
+    }
+
+    void chunkUnloaded(int x, int z) {
+        loadedChunks.remove(net.minecraft.world.level.ChunkPos.asLong(x, z));
+    }
+
+    void setPlayers(List<PlayerBridge> players) {
+        this.playerSnapshot = players;
+    }
+
+    /** Rebuilds the entity mirror at the end of a tick when someone asked recently. */
+    void rebuildMirror(long tick) {
+        ServerLevel current = level;
+        if (current == null || tick - mirrorDemand > MIRROR_TICKS) {
+            return;
+        }
+        List<Entity> all = new ArrayList<>();
+        for (Entity entity : current.getAllEntities()) {
+            all.add(entity);
+        }
+        entityMirror = all.toArray(new Entity[0]);
+    }
+
+    private Entity[] mirror() {
+        mirrorDemand = server.getTickCount();
+        bridge.ensureMirrorListener();
+        return entityMirror;
+    }
+
+    @Override
+    public String key() {
+        return key;
+    }
+
+    @Override
+    public String name() {
+        return name;
+    }
+
+    @Override
+    public UUID uuid() {
+        return uuid;
+    }
+
+    @Override
+    public WorldEnvironment environment() {
+        return environment;
+    }
+
+    @Override
+    public long seed() {
+        return seed;
+    }
+
+    @Override
+    public int minHeight() {
+        return minHeight;
+    }
+
+    @Override
+    public int maxHeight() {
+        return maxHeight;
+    }
+
+    @Override
+    public boolean isLoaded() {
+        return level != null;
+    }
+
+    @Override
+    public LocationRecord spawn() {
+        ServerLevel current = level;
+        if (current == null) {
+            return new LocationRecord(key, 0, 0, 0, 0, 0);
+        }
+        BlockPos pos = current.getSharedSpawnPos();
+        return new LocationRecord(
+                key, pos.getX(), pos.getY(), pos.getZ(), current.getSharedSpawnAngle(), 0);
+    }
+
+    @Override
+    public boolean setSpawn(LocationRecord spawn) {
+        bridge.requireMainThread("world spawn");
+        ServerLevel current = level;
+        if (current == null || !spawn.worldKey().equals(key)) {
+            return false;
+        }
+        current.setDefaultSpawnPos(
+                BlockPos.containing(spawn.x(), spawn.y(), spawn.z()), spawn.yaw());
+        return true;
+    }
+
+    @Override
+    public long fullTime() {
+        ServerLevel current = level;
+        return current == null ? 0 : current.getGameTime();
+    }
+
+    @Override
+    public long dayTime() {
+        ServerLevel current = level;
+        return current == null ? 0 : Math.floorMod(current.getDayTime(), 24000L);
+    }
+
+    @Override
+    public void setDayTime(long ticks) {
+        bridge.requireMainThread("world time");
+        ServerLevel current = level;
+        if (current == null) {
+            return;
+        }
+        // Paper's CraftWorld#setTime: move to the requested time of day, keeping the day count.
+        long margin = Math.floorMod(ticks - current.getDayTime(), 24000L);
+        current.setDayTime(current.getDayTime() + margin);
+    }
+
+    @Override
+    public boolean isRaining() {
+        ServerLevel current = level;
+        return current != null && current.getLevelData().isRaining();
+    }
+
+    @Override
+    public boolean isThundering() {
+        ServerLevel current = level;
+        return current != null && current.getLevelData().isThundering();
+    }
+
+    @Override
+    public void setRaining(boolean raining) {
+        bridge.requireMainThread("world weather");
+        ServerLevel current = level;
+        if (current != null) {
+            // Zero durations: the game picks fresh random ones, as Paper's setStorm does.
+            current.setWeatherParameters(0, 0, raining, current.getLevelData().isThundering());
+        }
+    }
+
+    @Override
+    public void setThundering(boolean thundering) {
+        bridge.requireMainThread("world weather");
+        ServerLevel current = level;
+        if (current != null) {
+            current.setWeatherParameters(0, 0, current.getLevelData().isRaining(), thundering);
+        }
+    }
+
+    @Override
+    public Optional<String> gameRule(String ruleName) {
+        ServerLevel current = level;
+        if (current == null) {
+            return Optional.empty();
+        }
+        GameRules.Key<?> ruleKey = ruleKey(ruleName);
+        return ruleKey == null
+                ? Optional.empty()
+                : Optional.of(current.getGameRules().getRule(ruleKey).serialize());
+    }
+
+    private static GameRules.Key<?> ruleKey(String ruleName) {
+        Map<String, GameRules.Key<?>> keys = ruleKeys;
+        GameRules.Key<?> found = keys == null ? null : keys.get(ruleName);
+        if (found == null) {
+            // Mods register rules during startup; a miss rebuilds the table once per lookup.
+            Map<String, GameRules.Key<?>> fresh = new ConcurrentHashMap<>();
+            GameRules.visitGameRuleTypes(
+                    new GameRules.GameRuleTypeVisitor() {
+                        @Override
+                        public <T extends GameRules.Value<T>> void visit(
+                                GameRules.Key<T> ruleKey, GameRules.Type<T> type) {
+                            fresh.put(ruleKey.getId(), ruleKey);
+                        }
+                    });
+            ruleKeys = fresh;
+            found = fresh.get(ruleName);
+        }
+        return found;
+    }
+
+    @Override
+    public List<PlayerBridge> players() {
+        ServerLevel current = level;
+        if (current == null) {
+            return List.of();
+        }
+        if (!server.isSameThread()) {
+            return playerSnapshot;
+        }
+        List<ServerPlayer> inWorld = current.players();
+        List<PlayerBridge> result = new ArrayList<>(inWorld.size());
+        for (ServerPlayer player : inWorld) {
+            result.add(bridge.wrap(player));
+        }
+        return result;
+    }
+
+    @Override
+    public List<EntityBridge> entities() {
+        ServerLevel current = level;
+        if (current == null) {
+            return List.of();
+        }
+        List<EntityBridge> result = new ArrayList<>();
+        if (server.isSameThread()) {
+            for (Entity entity : current.getAllEntities()) {
+                result.add(bridge.entity(entity));
+            }
+        } else {
+            for (Entity entity : mirror()) {
+                result.add(bridge.entity(entity));
+            }
+        }
+        return result;
+    }
+
+    /** The entities in one chunk, from the game on the server thread, from the mirror elsewhere. */
+    List<EntityBridge> entitiesIn(int chunkX, int chunkZ) {
+        ServerLevel current = level;
+        if (current == null) {
+            return List.of();
+        }
+        List<EntityBridge> result = new ArrayList<>();
+        if (server.isSameThread()) {
+            LevelChunk chunk = current.getChunkSource().getChunkNow(chunkX, chunkZ);
+            if (chunk == null) {
+                return List.of();
+            }
+            net.minecraft.world.phys.AABB box =
+                    new net.minecraft.world.phys.AABB(
+                            chunkX * 16.0,
+                            minHeight,
+                            chunkZ * 16.0,
+                            chunkX * 16.0 + 16,
+                            maxHeight,
+                            chunkZ * 16.0 + 16);
+            for (Entity entity : current.getEntities((Entity) null, box, e -> true)) {
+                if (entity.chunkPosition().x == chunkX && entity.chunkPosition().z == chunkZ) {
+                    result.add(bridge.entity(entity));
+                }
+            }
+        } else {
+            for (Entity entity : mirror()) {
+                if (entity.chunkPosition().x == chunkX && entity.chunkPosition().z == chunkZ) {
+                    result.add(bridge.entity(entity));
+                }
+            }
+        }
+        return result;
+    }
+
+    @Override
+    public Optional<EntityBridge> entity(UUID entityId) {
+        ServerLevel current = level;
+        if (current == null) {
+            return Optional.empty();
+        }
+        if (server.isSameThread()) {
+            Entity entity = current.getEntity(entityId);
+            return entity == null ? Optional.empty() : Optional.of(bridge.entity(entity));
+        }
+        for (Entity entity : mirror()) {
+            if (entity.getUUID().equals(entityId)) {
+                return Optional.of(bridge.entity(entity));
+            }
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public boolean isChunkLoaded(int chunkX, int chunkZ) {
+        ServerLevel current = level;
+        if (current == null) {
+            return false;
+        }
+        if (server.isSameThread() && current.getChunkSource().hasChunk(chunkX, chunkZ)) {
+            return true;
+        }
+        // ChunkEvent.Load fires when the chunk reaches FULL, a moment before the game's visible
+        // chunk map reports it.
+        return loadedChunks.contains(net.minecraft.world.level.ChunkPos.asLong(chunkX, chunkZ));
+    }
+
+    @Override
+    public List<ChunkBridge> loadedChunks() {
+        List<ChunkBridge> result = new ArrayList<>(loadedChunks.size());
+        for (long packed : loadedChunks) {
+            result.add(
+                    new McChunk(
+                            bridge,
+                            this,
+                            net.minecraft.world.level.ChunkPos.getX(packed),
+                            net.minecraft.world.level.ChunkPos.getZ(packed)));
+        }
+        return result;
+    }
+
+    @Override
+    public Optional<ChunkBridge> chunk(int chunkX, int chunkZ, boolean generate) {
+        bridge.requireMainThread("chunk load");
+        ChunkAccess chunk = bridge.chunkLoads().loadNow(this, chunkX, chunkZ, generate);
+        return chunk == null
+                ? Optional.empty()
+                : Optional.of(new McChunk(bridge, this, chunkX, chunkZ));
+    }
+
+    @Override
+    public CompletableFuture<Optional<ChunkBridge>> chunkAsync(
+            int chunkX, int chunkZ, boolean generate, boolean urgent) {
+        return bridge.chunkLoads().load(this, chunkX, chunkZ, generate, urgent);
+    }
+
+    @Override
+    public Object nativeHandle() {
+        return level;
+    }
+
+    @Override
+    public String toString() {
+        return "McWorld[" + key + " as " + name + "]";
+    }
+}

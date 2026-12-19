@@ -2,50 +2,37 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
-import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.GameModeKind;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerBridge;
-import dev.brms.eris.bridge.TeleportRequest;
-import dev.brms.eris.bridge.Vec3d;
-import dev.brms.eris.bridge.WorldBridge;
-import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.GameType;
 
 /**
- * A connected player, by UUID. It holds no {@code ServerPlayer}: the game replaces that object on
- * respawn and dimension change, so every call resolves the current one from the player list (one
- * hash lookup). A player that has left makes every call a no-op.
+ * A connected player, by UUID. The entity members come from {@link McLivingEntity}: the wrapper
+ * holds a weak reference to the current {@code ServerPlayer}, refreshed by the bridge on respawn
+ * (the game builds a new object then), and resolves it again from the player list on the server
+ * thread when the cached one is gone. A player that has left makes every call a no-op.
  */
-final class McPlayer implements PlayerBridge {
+final class McPlayer extends McLivingEntity implements PlayerBridge {
 
     /** The vanilla operator level that stands in for "holds every permission". */
     static final int OP_LEVEL = 2;
 
     private final MinecraftServer server;
-    private final UUID uuid;
     private final String name;
     private final McPermissions permissions;
 
-    McPlayer(MinecraftServer server, ServerPlayer player, McPermissions permissions) {
-        this.server = server;
+    McPlayer(ErisGameBridge bridge, ServerPlayer player, McPermissions permissions) {
+        super(bridge, player);
+        this.server = bridge.server();
         this.permissions = permissions;
-        this.uuid = player.getUUID();
         this.name = player.getGameProfile().getName();
-    }
-
-    @Override
-    public UUID uuid() {
-        return uuid;
-    }
-
-    @Override
-    public Object nativeHandle() {
-        return current();
     }
 
     @Override
@@ -72,162 +59,148 @@ final class McPlayer implements PlayerBridge {
     @Override
     public boolean hasPermission(String permission) {
         // The whole bridge chain: plugin and mod providers, then node defaults and op status.
-        return permissions.check(uuid, permission).orElse(false);
-    }
-
-    // M2 platform track: the contract exists in bridge-api, the implementation is pending.
-
-    @Override
-    public int entityId() {
-        throw M2Pending.of("McPlayer.entityId");
-    }
-
-    @Override
-    public String typeKey() {
-        throw M2Pending.of("McPlayer.typeKey");
-    }
-
-    @Override
-    public LocationRecord location() {
-        throw M2Pending.of("McPlayer.location");
-    }
-
-    @Override
-    public Vec3d velocity() {
-        throw M2Pending.of("McPlayer.velocity");
-    }
-
-    @Override
-    public void setVelocity(Vec3d velocity) {
-        throw M2Pending.of("McPlayer.setVelocity");
-    }
-
-    @Override
-    public String worldKey() {
-        throw M2Pending.of("McPlayer.worldKey");
-    }
-
-    @Override
-    public Optional<WorldBridge> world() {
-        throw M2Pending.of("McPlayer.world");
-    }
-
-    @Override
-    public boolean isAlive() {
-        throw M2Pending.of("McPlayer.isAlive");
-    }
-
-    @Override
-    public Optional<String> customName() {
-        throw M2Pending.of("McPlayer.customName");
-    }
-
-    @Override
-    public void setCustomName(String legacyText) {
-        throw M2Pending.of("McPlayer.setCustomName");
-    }
-
-    @Override
-    public void remove() {
-        throw M2Pending.of("McPlayer.remove");
-    }
-
-    @Override
-    public List<EntityBridge> passengers() {
-        throw M2Pending.of("McPlayer.passengers");
-    }
-
-    @Override
-    public Optional<EntityBridge> vehicle() {
-        throw M2Pending.of("McPlayer.vehicle");
-    }
-
-    @Override
-    public boolean teleport(TeleportRequest request) {
-        throw M2Pending.of("McPlayer.teleport");
-    }
-
-    @Override
-    public CompletableFuture<Boolean> teleportAsync(TeleportRequest request) {
-        throw M2Pending.of("McPlayer.teleportAsync");
-    }
-
-    @Override
-    public double health() {
-        throw M2Pending.of("McPlayer.health");
-    }
-
-    @Override
-    public double maxHealth() {
-        throw M2Pending.of("McPlayer.maxHealth");
-    }
-
-    @Override
-    public void setHealth(double health) {
-        throw M2Pending.of("McPlayer.setHealth");
+        return permissions.check(uuid(), permission).orElse(false);
     }
 
     @Override
     public GameModeKind gameMode() {
-        throw M2Pending.of("McPlayer.gameMode");
+        ServerPlayer player = current();
+        if (player == null) {
+            return GameModeKind.SURVIVAL;
+        }
+        return switch (player.gameMode.getGameModeForPlayer()) {
+            case CREATIVE -> GameModeKind.CREATIVE;
+            case ADVENTURE -> GameModeKind.ADVENTURE;
+            case SPECTATOR -> GameModeKind.SPECTATOR;
+            default -> GameModeKind.SURVIVAL;
+        };
     }
 
     @Override
     public void setGameMode(GameModeKind mode) {
-        throw M2Pending.of("McPlayer.setGameMode");
+        bridge.requireMainThread("player game mode");
+        ServerPlayer player = current();
+        if (player != null) {
+            player.setGameMode(
+                    switch (mode) {
+                        case CREATIVE -> GameType.CREATIVE;
+                        case ADVENTURE -> GameType.ADVENTURE;
+                        case SPECTATOR -> GameType.SPECTATOR;
+                        case SURVIVAL -> GameType.SURVIVAL;
+                    });
+        }
     }
 
     @Override
     public int foodLevel() {
-        throw M2Pending.of("McPlayer.foodLevel");
+        ServerPlayer player = current();
+        return player == null ? 0 : player.getFoodData().getFoodLevel();
     }
 
     @Override
     public void setFoodLevel(int level) {
-        throw M2Pending.of("McPlayer.setFoodLevel");
+        bridge.requireMainThread("player food level");
+        ServerPlayer player = current();
+        if (player != null) {
+            player.getFoodData().setFoodLevel(Math.max(0, Math.min(20, level)));
+        }
     }
 
     @Override
     public float saturation() {
-        throw M2Pending.of("McPlayer.saturation");
+        ServerPlayer player = current();
+        return player == null ? 0 : player.getFoodData().getSaturationLevel();
     }
 
     @Override
     public void setSaturation(float saturation) {
-        throw M2Pending.of("McPlayer.setSaturation");
+        bridge.requireMainThread("player saturation");
+        ServerPlayer player = current();
+        if (player != null) {
+            float clamped = Math.max(0, Math.min(saturation, player.getFoodData().getFoodLevel()));
+            player.getFoodData().setSaturation(clamped);
+        }
     }
 
     @Override
     public boolean allowFlight() {
-        throw M2Pending.of("McPlayer.allowFlight");
+        ServerPlayer player = current();
+        // mayFly() also counts the CREATIVE_FLIGHT attribute mods use.
+        return player != null && player.mayFly();
     }
 
     @Override
+    @SuppressWarnings(
+            "deprecation") // NeoForge: the field is still what the abilities packet carries
     public void setAllowFlight(boolean allow) {
-        throw M2Pending.of("McPlayer.setAllowFlight");
+        bridge.requireMainThread("player allow flight");
+        ServerPlayer player = current();
+        if (player != null) {
+            player.getAbilities().mayfly = allow;
+            if (!allow) {
+                player.getAbilities().flying = false;
+            }
+            sendAbilities(player);
+        }
     }
 
     @Override
     public boolean isFlying() {
-        throw M2Pending.of("McPlayer.isFlying");
+        ServerPlayer player = current();
+        return player != null && player.getAbilities().flying;
     }
 
     @Override
     public void setFlying(boolean flying) {
-        throw M2Pending.of("McPlayer.setFlying");
+        bridge.requireMainThread("player flying");
+        ServerPlayer player = current();
+        if (player != null && player.mayFly()) {
+            player.getAbilities().flying = flying;
+            sendAbilities(player);
+        }
+    }
+
+    private static void sendAbilities(ServerPlayer player) {
+        // A player without a connection (an in-game test double) has no client to tell.
+        if (player.connection != null) {
+            player.onUpdateAbilities();
+        }
     }
 
     @Override
     public void kick(String legacyReason) {
-        throw M2Pending.of("McPlayer.kick");
+        bridge.requireMainThread("player kick");
+        ServerPlayer player = current();
+        if (player != null && player.connection != null) {
+            player.connection.disconnect(Texts.legacy(legacyReason));
+        }
     }
 
     @Override
     public Optional<LocationRecord> respawnPoint() {
-        throw M2Pending.of("McPlayer.respawnPoint");
+        bridge.requireMainThread("player respawn point");
+        ServerPlayer player = current();
+        BlockPos pos = player == null ? null : player.getRespawnPosition();
+        if (pos == null) {
+            return Optional.empty();
+        }
+        Optional<ServerLevel> level =
+                bridge.levelOf(player.getRespawnDimension().location().toString());
+        if (level.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(
+                new LocationRecord(
+                        player.getRespawnDimension().location().toString(),
+                        pos.getX() + 0.5,
+                        pos.getY(),
+                        pos.getZ() + 0.5,
+                        player.getRespawnAngle(),
+                        0));
     }
 
     private ServerPlayer current() {
-        return server.getPlayerList().getPlayer(uuid);
+        Entity entity = live();
+        return entity instanceof ServerPlayer player ? player : null;
     }
 }

@@ -81,7 +81,7 @@ public final class PluginService {
     }
 
     /** The live game bridge, or {@code null} when plugins are not running (tests). */
-    static ErisGameBridge bridge() {
+    public static ErisGameBridge bridge() {
         PluginService service = running;
         return service == null ? null : service.bridge;
     }

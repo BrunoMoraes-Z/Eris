@@ -116,7 +116,7 @@ Deferred out of M2 (each needs its own contract or a Mixin): `PlayerMoveEvent` (
 | `EntityHooks.death` | `ErisEntityHooks` | `LivingDeathEvent` at `EventPriority.LOWEST`, `receiveCanceled=false` | |
 | `EntityHooks.teleport` | `ErisEntityHooks` | `EntityTeleportEvent` subclasses (command, spread players, pearl, chorus, ender entity); map to `TeleportReason` | Same-dimension only; portals deferred; suppress while `McEntity.teleport` runs |
 
-**Blocker for closing M2:** the verified read path for "chunk exists on disk" (needed by `generate=false`, ADR-009).
+**Blocker for closing M2 resolved (2026-12-19):** the `generate=false` read path is `chunkMap.chunkScanner()` with status `minecraft:full` as the existence rule, see ADR-009 and `generateFalseFindsChunksOnDisk`.
 
 Acceptance for the platform track: unit tests for the name algorithm, thread guard and snapshot; GameTests for world list, teleport (same level and cross level), `chunkAsync` completing on the server thread without a tick-time spike on an ungenerated chunk, respawn relocation, death and spawn hooks; `Atm10Test` and the idle MSPT budget unchanged; allocation benchmark of the idle hooks at 0 B/op.
 
@@ -124,11 +124,13 @@ Acceptance for the platform track: unit tests for the name algorithm, thread gua
 
 **How the N1 CraftBukkit facade plugs in** (agent working in parallel on `CraftServer`/`CraftPlayer`). The convention is already in the contract and must not change: `nativeHandle()` is `@MainThread`, returns the live Minecraft object or `null` when gone, is never cached by the caller, and is callable only from `platform` and `craftbukkit`. `CraftWorld extends ErisWorld` and `CraftChunk extends ErisChunk`, `CraftEntity extends ErisEntity`, with `getHandle()` implemented as `(ServerLevel) bridge.nativeHandle()`, `(Entity) ...`, `(LevelChunk) ...`; the facade swaps the concrete classes only inside `ErisObjects` (G2), so M2 code never names `Craft*`. The facade must read the handle on every call: non-player entities get a new object on dimension change, and `CraftPlayer#getHandle()` after respawn already relies on this.
 
-**Decisions needed from the user**
-1. World name base: ADR-015 says vanilla worlds are `world`, `world_nether`, `world_the_end`; Paper derives the names from `level-name` in `server.properties` **[inferred, verify]**. Choose: follow `level-name` (Paper-identical saves) or keep literal `world`.
-2. Collisions: ADR-015 says names are stable per key and also that collisions get a hash suffix; `a_b:c` and `a:b_c` both flatten to `a_b_c`, and a mod added later could rename an existing world unless assignments are persisted. Choose: persist the key-to-name table (a small file under the world folder) or accept a deterministic suffix from the key hash.
-3. `World#getEnvironment` for a mod dimension that reuses overworld effects: `NORMAL` (what most plugins expect) or `CUSTOM` (what Paper reports for datapack dimensions with unknown types **[inferred]**). Proposed: derive from the dimension type's `effects` key.
-4. World UID: derived from the key (`nameUUIDFromBytes`) so it is stable and needs no file; Paper stores `uid.dat`. Proposed: derived.
+**Decisions from the user (accepted 2026-12-19)**, recorded in ADR-015 Amendment A and implemented in `WorldNames`:
+1. World name base: `level-name` of `server.properties`, as Paper (`<level>`, `<level>_nether`, `<level>_the_end`).
+2. Mod dimension names: `namespace_path` with a persisted key to name table (`eris-world-names.tsv`, written only when plugins run) and a hash suffix on collision; names never change once assigned. Paper itself prefixes the level name; Eris does not (one switch, `MOD_PREFIX_WITH_BASE`).
+3. `World#getEnvironment`: from the dimension type's `effects` key (overworld NORMAL, the_nether NETHER, the_end THE_END, else CUSTOM).
+4. World UID: `uid.dat` in the world folder, read if present and written otherwise, like Paper.
+
+**Platform track status (2026-12-19):** done on branch `worktree-agent-a5e8f22c1c22d572f`: every row of the table above plus the snapshot mirror, with 13 new GameTests (52 of 52 pass) and unit tests for `WorldNames`. Notes for the Paper track: `WorldBridge#fullTime` is the world age (`getGameTime`) as its Javadoc says, whereas Paper's `World#getFullTime` is the day time and `getGameTime` the age; the first off-thread entity or loaded-chunk read before the first end-of-tick rebuild sees an empty list; `EntityTeleport#to` is always in the entity's current world with its current rotation (the NeoForge event has neither), so a cross-dimension `/execute in ... run tp` shows destination coordinates labelled with the source world.
 
 ### 3.1 Parallel NMS/CraftBukkit tracks (user decision 6, ADR-012/013)
 

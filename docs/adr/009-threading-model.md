@@ -68,13 +68,15 @@ Evidence tags: **[verified 1.21.1]** read in Paper commit `35d43942e2bcdb0222e75
 - The queue-void-setters rule extends the existing `MainQueue` (M1) to the Paper binding's entity and world setters.
 - Not in this ADR: Folia-style regions (`RegionScheduler`, `EntityScheduler`) stay out; the schedulers run on the main thread (roadmap M0 notes).
 
-## Open decisions (user, not decided here)
+## Decisions taken by the user (2026-12-19)
 
-World base name (`level-name` or literal `world`), the collision table for dimension names, `World#getEnvironment` for mod dimensions, and the world UID source. They are listed in `docs/PLUGIN-ROADMAP.md` (M2 section) and do not change the thread contract.
+World base name (`level-name`, as Paper), the collision rule for dimension names (`namespace_path`, persisted table, hash suffix), `World#getEnvironment` for mod dimensions (from the `effects` key) and the world UID source (`uid.dat`, as Paper): accepted, recorded in ADR-015 Amendment A. They do not change the thread contract.
 
-## Blocker for closing M2
+## Blocker for closing M2 (resolved by the platform track, 2026-12-19)
 
-The read path for "does this chunk exist on disk" used by `chunkAsync(..., generate=false)` (and `World#loadChunk(x, z, false)`) must be verified and implemented before M2 can close: vanilla `getChunkFuture(..., true)` always generates, so without it `generate=false` would create chunks Paper would not.
+Resolution, verified in the game and by `generateFalseFindsChunksOnDisk`: `ServerChunkCache.chunkMap.chunkScanner().scanChunk(pos, new CollectFields(new FieldSelector(StringTag.TYPE, "Status")))` reads only the `Status` field through the IO worker, which also consults writes not yet flushed (`IOWorker.scanChunk` checks `pendingWrites` like `loadAsync`). The chunk "exists" only when the persisted status is `minecraft:full`, which is Paper's rule (`CraftWorld#isChunkGenerated` compares the persisted status with FULL **[verified 1.21.4]**); a proto-chunk on disk would be finished by generation, so it counts as absent. Otherwise nothing is created. Two corrections to decision 4 found on the way: vanilla's `UNKNOWN` ticket lasts one tick, so an asynchronous load across ticks fails as "unloaded" unless the platform holds its own ticket for the duration (`ASYNC_LOADING`), and `getChunkNow` still answers null for a chunk whose future just completed (the visible chunk map is promoted at the next tick), so the completion uses the future's own value.
+
+Original text of the blocker, kept for the record: the read path for "does this chunk exist on disk" used by `chunkAsync(..., generate=false)` (and `World#loadChunk(x, z, false)`) must be verified and implemented before M2 can close: vanilla `getChunkFuture(..., true)` always generates, so without it `generate=false` would create chunks Paper would not.
 
 ## Needs verification before the platform track
 
@@ -83,3 +85,12 @@ The read path for "does this chunk exist on disk" used by `chunkAsync(..., gener
 3. Which NeoForge events can post off the server thread in 21.1.268 (`EntityJoinLevelEvent` on chunk load, `LevelEvent.Load` for runtime dimensions).
 4. `SynchedEntityData` and `FoodData` thread-safety for the `@AnyThread` reads.
 5. Behaviour of mods that replace the chunk system (C2ME, Moonrise ports) with the `getChunkFuture` approach in a test with such a mod.
+
+### Verification results (platform track, 2026-12-19)
+
+1. Completion thread: stages run on the server thread through `whenCompleteAsync(..., server)`; `chunkLoadsSyncAndAsyncWithoutBlocking` asserts it. `BlockableEventLoop.execute` runs inline on the calling thread when the server is stopped, so the platform drains pending futures on `ServerStoppingEvent`, on `LevelEvent.Unload` and on close, and re-checks `isSameThread` in every completion.
+2. The `generate=false` read path: resolved above.
+3. Events off the server thread: none was observed in the GameTests; the guard (drop and count cancellable hooks, re-post notifications) is implemented and unobserved. Not verified against a mod that fires events from workers.
+4. `SynchedEntityData` in 1.21.1 has no lock (array of items) and `FoodData` is plain fields, so the `@AnyThread` reads are racy but safe; `AttributeMap` (max health) is a hash map read without a lock, racy as well.
+5. Mods that replace the chunk system: not tested.
+
