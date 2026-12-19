@@ -298,6 +298,81 @@ class ErisRulesTest {
     }
 
     @Test
+    void nativeHandleIsCallableOnlyFromPlatformAndCraftBukkit() throws IOException {
+        Path stubs =
+                compile(
+                        "stubs",
+                        Map.of(
+                                "dev/brms/eris/bridge/PlayerBridge.java",
+                                "package dev.brms.eris.bridge; public interface PlayerBridge {"
+                                        + " Object nativeHandle(); }"));
+        Path classes =
+                compile(
+                        "classes",
+                        Map.of(
+                                "dev/brms/eris/fixture/Peeker.java",
+                                "package dev.brms.eris.fixture; public class Peeker { Object peek("
+                                        + "dev.brms.eris.bridge.PlayerBridge p) { return"
+                                        + " p.nativeHandle(); } }"),
+                        stubs);
+
+        for (ArchitectureProfile profile :
+                List.of(
+                        ArchitectureProfile.CORE,
+                        ArchitectureProfile.BOOTSTRAP,
+                        ArchitectureProfile.PAPER_BINDING,
+                        ArchitectureProfile.PAPER_FIXTURE)) {
+            assertThat(String.join("\n", ArchitectureCheck.violations(profile, List.of(classes))))
+                    .as(profile.name())
+                    .contains("Peeker")
+                    .contains("nativeHandle");
+        }
+        for (ArchitectureProfile profile :
+                List.of(ArchitectureProfile.VERSIONED, ArchitectureProfile.CB_BINDING)) {
+            assertThat(ArchitectureCheck.violations(profile, List.of(classes)))
+                    .as(profile.name())
+                    .isEmpty();
+        }
+    }
+
+    @Test
+    void craftBukkitProfileAllowsMinecraftAndItsOwnPackageButNotPlatform() throws IOException {
+        Path stubs =
+                compile(
+                        "stubs",
+                        Map.of(
+                                "net/minecraft/server/level/ServerPlayer.java",
+                                "package net.minecraft.server.level; public class ServerPlayer {}",
+                                "dev/brms/eris/mc1211/platform/Hook.java",
+                                "package dev.brms.eris.mc1211.platform; public class Hook {}"));
+        Path good =
+                compile(
+                        "good",
+                        Map.of(
+                                "org/bukkit/craftbukkit/CraftPlayer.java",
+                                "package org.bukkit.craftbukkit; public class CraftPlayer {"
+                                        + " net.minecraft.server.level.ServerPlayer handle; }"),
+                        stubs);
+        assertThat(ArchitectureCheck.violations(ArchitectureProfile.CB_BINDING, List.of(good)))
+                .isEmpty();
+        Path bad =
+                compile(
+                        "bad",
+                        Map.of(
+                                "dev/brms/eris/craftbukkit/Bad.java",
+                                "package dev.brms.eris.craftbukkit; public class Bad {"
+                                        + " dev.brms.eris.mc1211.platform.Hook hook; }"),
+                        stubs);
+        assertThat(
+                        String.join(
+                                "\n",
+                                ArchitectureCheck.violations(
+                                        ArchitectureProfile.CB_BINDING, List.of(bad))))
+                .contains("Bad")
+                .contains("platform");
+    }
+
+    @Test
     void lombokIsRejectedInEveryProfile() throws IOException {
         Path stubs =
                 compile(

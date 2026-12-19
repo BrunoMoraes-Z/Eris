@@ -33,6 +33,11 @@ final class McPlayer implements PlayerBridge {
     }
 
     @Override
+    public Object nativeHandle() {
+        return current();
+    }
+
+    @Override
     public String name() {
         return name;
     }

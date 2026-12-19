@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.bridge;
+
+import java.nio.file.Path;
+import java.util.List;
+
+/** Server-level facts and actions behind {@code Server} and {@code Bukkit} getters. */
+public interface ServerInfoBridge {
+
+    /** The player limit. */
+    @AnyThread
+    int maxPlayers();
+
+    /** The message of the day, legacy formatted. */
+    @AnyThread
+    String motd();
+
+    /** The bound address, empty when the server binds every interface. */
+    @AnyThread
+    String ip();
+
+    /** The listening port. */
+    @AnyThread
+    int port();
+
+    /** The directory that holds the world folders. */
+    @AnyThread
+    Path worldContainer();
+
+    /** The plugins directory. */
+    @AnyThread
+    Path pluginsFolder();
+
+    /** Tick statistics; cheap, read from the server's own tick time samples. */
+    @AnyThread
+    TickStats tickStats();
+
+    /**
+     * Sends legacy-formatted text to every online player and the console.
+     *
+     * @return the number of recipients
+     */
+    @MainThread
+    int broadcast(String legacyText);
+
+    /** Sends legacy-formatted text to online players holding {@code permission} and the console. */
+    @MainThread
+    int broadcast(String legacyText, String permission);
+
+    /** Name bans. */
+    @MainThread
+    List<BanEntry> bannedNames();
+
+    /** IP bans. */
+    @MainThread
+    List<BanEntry> bannedIps();
+
+    /** Whether {@code address} is banned. */
+    @MainThread
+    boolean isIpBanned(String address);
+
+    /** Whether the whitelist is enforced. */
+    @MainThread
+    boolean whitelistEnforced();
+}

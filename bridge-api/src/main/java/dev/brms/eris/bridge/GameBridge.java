@@ -44,4 +44,31 @@ public interface GameBridge {
     /** Player lifecycle hooks. */
     @AnyThread
     PlayerHooks hooks();
+
+    /**
+     * Permission authority (ADR-014). Transitional default until the platform implements it, then
+     * made abstract.
+     */
+    @AnyThread
+    default PermissionsBridge permissions() {
+        throw new UnsupportedOperationException("permissions are not implemented");
+    }
+
+    /** Players that may be offline. Transitional default, see {@link #permissions()}. */
+    @AnyThread
+    default OfflinePlayerDirectory offlinePlayers() {
+        throw new UnsupportedOperationException("offline players are not implemented");
+    }
+
+    /** Game profiles. Transitional default, see {@link #permissions()}. */
+    @AnyThread
+    default ProfileBridge profiles() {
+        throw new UnsupportedOperationException("profiles are not implemented");
+    }
+
+    /** Server facts. Transitional default, see {@link #permissions()}. */
+    @AnyThread
+    default ServerInfoBridge serverInfo() {
+        throw new UnsupportedOperationException("server info is not implemented");
+    }
 }
