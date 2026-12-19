@@ -127,7 +127,7 @@ final class Preparer {
                         + component.source().getHost());
         Path temp = cache.newTempFile();
         try {
-            downloader.download(component.source(), temp);
+            downloader.download(component.source(), temp, component.size());
             verify(component, temp);
             cache.store(component, temp);
         } finally {

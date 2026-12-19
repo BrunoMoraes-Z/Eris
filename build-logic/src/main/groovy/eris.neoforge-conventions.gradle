@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Applies ModDevGradle on top of the Java conventions. It lives here (not in the module's plugins
+// block) because the plugin must share a classloader with Spotless; see build-logic/build.gradle.
+plugins {
+    id 'eris.java-conventions'
+    id 'net.neoforged.moddev'
+}

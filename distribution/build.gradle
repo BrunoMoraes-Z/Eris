@@ -15,10 +15,48 @@ def releaseFile = rootProject.file("versions/mc-${minecraft}/release.json")
 // bootstrap reports "no server launcher" when it gets that far).
 def bootProject = findProject(":versions:mc-${minecraft}:boot")
 
+// F2a adds this module (the Eris platform mod). Without it the jar has no embedded platform and
+// the bootstrap starts official NeoForge only, saying so.
+def platformProject = findProject(":versions:mc-${minecraft}:platform")
+
+configurations {
+    // Only the platform's own jar (not its dependencies); it is packed as a resource, not merged.
+    platformJar {
+        canBeConsumed = false
+        transitive = false
+    }
+}
+
 dependencies {
+    if (platformProject != null) {
+        platformJar project(path: platformProject.path, configuration: 'runtimeElements')
+    }
     runtimeOnly project(':bootstrap')
     if (bootProject != null) {
         runtimeOnly bootProject
+    }
+}
+
+// eris-platform.jar plus eris-platform.properties (version, sha256), read by the bootstrap.
+def platformResources = tasks.register('platformResources') {
+    def outDir = layout.buildDirectory.dir('generated/platform')
+    def platformFiles = configurations.platformJar
+    def erisVersion = project.version
+    inputs.files(platformFiles)
+    inputs.property('version', erisVersion)
+    outputs.dir(outDir)
+    doLast {
+        def jars = platformFiles.files.findAll { it.name.endsWith('.jar') }
+        assert jars.size() == 1: "Expected exactly one platform jar, got ${jars}"
+        def dir = outDir.get().asFile
+        dir.deleteDir()
+        dir.mkdirs()
+        def target = new File(dir, 'eris-platform.jar')
+        java.nio.file.Files.copy(jars[0].toPath(), target.toPath())
+        def hex = java.security.MessageDigest.getInstance('SHA-256').digest(target.bytes)
+                .collect { String.format('%02x', it & 0xff) }.join()
+        new File(dir, 'eris-platform.properties').text =
+                "version=${erisVersion}\nsha256=${hex}\n"
     }
 }
 
@@ -35,6 +73,9 @@ jar {
     }
     from(releaseFile) {
         rename { 'eris-release.json' }
+    }
+    if (platformProject != null) {
+        from(platformResources)
     }
 
     manifest {
@@ -58,6 +99,8 @@ def verifyDistribution = tasks.register('verifyDistribution') {
     description = 'Checks the manifest, the packed contents and that the jar starts.'
     def jarFile = tasks.named('jar').flatMap { it.archiveFile }
     def expectAgent = bootProject != null
+    def expectPlatform = platformProject != null
+    def expectedVersion = project.version.toString()
     def java = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
     inputs.file(jarFile)
     inputs.file(releaseFile)
@@ -80,6 +123,21 @@ def verifyDistribution = tasks.register('verifyDistribution') {
             assert jar.entries().toList().every { !it.name.startsWith('net/minecraft/') }:
                 'The jar must not contain Mojang code'
             assert jar.getEntry('eris-release.json').size == releaseFile.length()
+            assert (jar.getEntry('eris-platform.jar') != null) == expectPlatform
+            assert (jar.getEntry('eris-platform.properties') != null) == expectPlatform
+            if (expectPlatform) {
+                def props = new Properties()
+                jar.getInputStream(jar.getEntry('eris-platform.properties')).withCloseable {
+                    props.load(it)
+                }
+                def digest = java.security.MessageDigest.getInstance('SHA-256')
+                jar.getInputStream(jar.getEntry('eris-platform.jar')).withCloseable {
+                    digest.update(it.bytes)
+                }
+                def hex = digest.digest().collect { String.format('%02x', it & 0xff) }.join()
+                assert props.getProperty('sha256') == hex: 'Platform hash does not match the jar'
+                assert props.getProperty('version') == expectedVersion
+            }
         }
         def process = new ProcessBuilder(
                 java.get().executablePath.asFile.absolutePath, '-jar', file.absolutePath,

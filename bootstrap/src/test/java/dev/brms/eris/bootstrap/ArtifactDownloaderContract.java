@@ -33,7 +33,7 @@ abstract class ArtifactDownloaderContract {
         URI uri = serve("/a.bin", bytes);
         Path target = tmp.resolve("a.bin");
 
-        downloader().download(uri, target);
+        downloader().download(uri, target, 1024);
 
         assertThat(target).hasBinaryContent(bytes);
     }
@@ -45,7 +45,7 @@ abstract class ArtifactDownloaderContract {
         Path target = tmp.resolve("b.bin");
         Files.writeString(target, "old content that is longer");
 
-        downloader().download(uri, target);
+        downloader().download(uri, target, 1024);
 
         assertThat(target).hasBinaryContent(bytes);
     }
@@ -54,8 +54,28 @@ abstract class ArtifactDownloaderContract {
     void unknownSourceFailsWithNetworkFailureAndLeavesNoFile() {
         Path target = tmp.resolve("missing.bin");
 
-        assertThatThrownBy(() -> downloader().download(unknown(), target))
+        assertThatThrownBy(() -> downloader().download(unknown(), target, 1024))
                 .isInstanceOf(ErisException.NetworkFailure.class);
         assertThat(target).doesNotExist();
+    }
+
+    @Test
+    void bodyLongerThanTheLimitIsRejectedAndLeavesNoFile() {
+        URI uri = serve("/big.bin", new byte[100]);
+        Path target = tmp.resolve("big.bin");
+
+        assertThatThrownBy(() -> downloader().download(uri, target, 10))
+                .isInstanceOf(ErisException.NetworkFailure.class);
+        assertThat(target).doesNotExist();
+    }
+
+    @Test
+    void bodyExactlyAtTheLimitIsAccepted() {
+        URI uri = serve("/exact.bin", new byte[10]);
+        Path target = tmp.resolve("exact.bin");
+
+        downloader().download(uri, target, 10);
+
+        assertThat(target).hasSize(10);
     }
 }

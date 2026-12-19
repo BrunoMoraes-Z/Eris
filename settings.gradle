@@ -5,13 +5,17 @@ pluginManagement {
 rootProject.name = 'eris'
 
 dependencyResolutionManagement {
-    repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
+    // ModDevGradle adds project repositories (including a generated local one with the Minecraft
+    // dependency metadata), which FAIL_ON_PROJECT_REPOS and PREFER_SETTINGS both reject or ignore.
+    // Only the platform module applies it; every other module declares nothing at project level.
+    repositoriesMode = RepositoriesMode.PREFER_PROJECT
     repositories {
         mavenCentral()
     }
 }
 include 'architecture-rules'
 include 'eris-meta'
+include 'versions:mc-1.21.1:platform'
 include 'bootstrap-core'
 include 'versions:mc-1.21.1:boot'
 include 'bootstrap'

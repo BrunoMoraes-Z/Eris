@@ -1,0 +1,29 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "GPL-3.0-only"
+
+[[mods]]
+modId = "eris"
+version = "${version}"
+displayName = "Eris"
+description = '''
+The Eris platform: the in-game part of the Eris hybrid server distribution.
+'''
+authors = "Eris contributors"
+
+[[mixins]]
+config = "eris.mixins.json"
+
+[[dependencies.eris]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.268,21.2)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.eris]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1]"
+ordering = "NONE"
+side = "BOTH"

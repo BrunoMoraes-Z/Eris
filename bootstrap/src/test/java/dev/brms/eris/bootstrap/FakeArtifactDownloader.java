@@ -28,12 +28,16 @@ class FakeArtifactDownloader implements ArtifactDownloader {
     }
 
     @Override
-    public void download(URI source, Path target) {
+    public void download(URI source, Path target, long maxBytes) {
         requests.add(source);
         byte[] bytes = content.get(source);
         if (bytes == null) {
             throw new ErisException.NetworkFailure(
                     "Download of " + source + " failed: HTTP 404", null);
+        }
+        if (bytes.length > maxBytes) {
+            throw new ErisException.NetworkFailure(
+                    "Download of " + source + " failed: more than " + maxBytes + " bytes", null);
         }
         try {
             Files.write(target, bytes);

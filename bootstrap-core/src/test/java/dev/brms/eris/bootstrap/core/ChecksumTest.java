@@ -24,6 +24,18 @@ class ChecksumTest {
     }
 
     @Test
+    void prefixesWhitespaceAndOtherAlgorithmLengthsAreRejected() {
+        for (String bad :
+                new String[] {"0x" + "a".repeat(38), " " + "a".repeat(39), "a".repeat(41), ""}) {
+            assertThatThrownBy(() -> Checksum.sha1(bad))
+                    .as(bad)
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThatThrownBy(() -> Checksum.sha256("a".repeat(63) + "\n"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void pinnedComponentRejectsPathsThatEscapeTheServerDirectory() {
         for (String bad : new String[] {"../x", "/abs", "a/../b", "a\\b", "C:/x", "a//b", ""}) {
             assertThatThrownBy(() ->

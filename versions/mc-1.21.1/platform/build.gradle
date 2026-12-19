@@ -1,0 +1,78 @@
+plugins {
+    id 'eris.neoforge-conventions'
+}
+
+description = 'The Eris platform mod for Minecraft 1.21.1: loaded by FML next to the user mods.'
+
+// The bootstrap passes `--fml.mavenRoots .eris/runtime/maven --fml.mods dev.brms.eris:eris-platform:<v>`,
+// so the jar must be named eris-platform-<v>.jar.
+base {
+    archivesName = 'eris-platform'
+}
+
+// In-game tests live apart from the production code and never ship in the mod jar.
+sourceSets {
+    gametest {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
+}
+
+neoForge {
+    version = '21.1.268'
+    mods {
+        eris {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.gametest
+            sourceSet project(':eris-meta').sourceSets.main
+        }
+    }
+    runs {
+        server {
+            server()
+            gameDirectory = layout.projectDirectory.dir('run/server')
+            systemProperty 'eris.debug', 'true'
+            systemProperty 'mixin.debug.verify', 'true'
+            programArgument '--nogui'
+        }
+        // ./gradlew :versions:mc-1.21.1:platform:runGameTestServer: boots a real dedicated server with
+        // the platform, runs the in-game tests and exits non-zero if one fails.
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = layout.projectDirectory.dir('run/gametest')
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'eris'
+            systemProperty 'eris.debug', 'true'
+            systemProperty 'mixin.debug.verify', 'true'
+        }
+    }
+}
+
+// eris-meta classes are copied into the platform jar, so FML loads one self-contained mod and
+// ErisVersion resolves its generated resource from the same module.
+evaluationDependsOn(':eris-meta')
+def erisMeta = project(':eris-meta')
+
+dependencies {
+    compileOnly project(':eris-meta')
+    runtimeOnly project(':eris-meta')
+}
+
+// neoforge.mods.toml is a template so the version comes from gradle.properties.
+def generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
+    def props = [version: project.version.toString()]
+    inputs.properties(props)
+    expand(props)
+    from('src/main/templates')
+    into(layout.buildDirectory.dir('generated/modMetadata'))
+}
+sourceSets.main.resources.srcDir(generateModMetadata)
+neoForge.addModdingDependenciesTo(sourceSets.gametest)
+neoForge.ideSyncTask(generateModMetadata)
+
+tasks.named('jar') {
+    from(erisMeta.sourceSets.main.output)
+}
+
+tasks.named('test') {
+    systemProperty 'eris.expected.version', project.version.toString()
+}

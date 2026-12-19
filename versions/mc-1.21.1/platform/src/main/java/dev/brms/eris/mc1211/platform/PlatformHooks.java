@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.platform;
+
+/**
+ * Switch every Mixin handler reads first. It stays off until plugin-runtime registers plugins, so
+ * an Eris server without plugins takes the fast exit in every hook.
+ */
+public final class PlatformHooks {
+
+    /** The hook of the server brand. */
+    public static final Hook BRAND = new Hook();
+
+    private PlatformHooks() {}
+
+    /** Whether any hook is active. */
+    static boolean pluginsActive() {
+        return BRAND.active();
+    }
+
+    /** An on/off switch with a cheap read. */
+    public static final class Hook {
+        private volatile boolean active;
+
+        /** Whether a plugin wants this hook to run. */
+        public boolean active() {
+            return active;
+        }
+
+        /** Turns the hook on or off. */
+        public void setActive(boolean active) {
+            this.active = active;
+        }
+    }
+}

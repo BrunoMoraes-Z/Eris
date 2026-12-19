@@ -3,7 +3,9 @@
 package dev.brms.eris.bootstrap;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.brms.eris.bootstrap.core.ErisException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -38,5 +40,22 @@ class ProcessInstallerRunnerTest extends InstallerRunnerContract {
         runner().run(installer, server, true, lines::add);
 
         assertThat(lines).contains("args=--installServer . --offline");
+    }
+
+    @Test
+    void aHungInstallerIsKilledAndReportedAsInstallerFailed() throws IOException {
+        Path server = Files.createDirectories(tmp.resolve("server"));
+        Path installer = TestJars.hangingInstaller(tmp);
+        ProcessInstallerRunner impatient =
+                new ProcessInstallerRunner(
+                        ProcessInstallerRunner.currentJava(), java.time.Duration.ofSeconds(2));
+        long start = System.nanoTime();
+
+        assertThatThrownBy(() -> impatient.run(installer, server, false, line -> {}))
+                .isInstanceOf(ErisException.InstallerFailed.class)
+                .hasMessageContaining("did not finish");
+
+        assertThat(java.time.Duration.ofNanos(System.nanoTime() - start))
+                .isLessThan(java.time.Duration.ofSeconds(30));
     }
 }
