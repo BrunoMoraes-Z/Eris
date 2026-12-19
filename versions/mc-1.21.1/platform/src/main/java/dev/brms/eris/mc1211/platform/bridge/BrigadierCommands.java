@@ -11,10 +11,11 @@ import dev.brms.eris.bridge.CommandHandler;
 import dev.brms.eris.bridge.CommandSenderBridge;
 import dev.brms.eris.bridge.Subscription;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -22,6 +23,7 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import org.slf4j.Logger;
@@ -54,16 +56,20 @@ final class BrigadierCommands implements CommandBridge {
     private final Function<CommandSourceStack, CommandSenderBridge> senders;
     private final Consumer<RegisterCommandsEvent> listener = this::onRegisterCommands;
     private final Map<String, Registration> live = new ConcurrentHashMap<>();
-    // Nodes this class added to the current dispatcher, by label.
-    private final Map<String, CommandNode<CommandSourceStack>> installed = new HashMap<>();
-    private CommandDispatcher<CommandSourceStack> dispatcher;
+    // Labels this class added to each dispatcher. Guarded by `lock`: after /reload the event that
+    // announces the new dispatcher fires on a worker thread (ReloadableServerResources builds
+    // Commands inside a CompletableFuture continuation), while plugins register on the main thread.
+    private final Map<CommandDispatcher<CommandSourceStack>, Set<String>> installed =
+            new WeakHashMap<>();
+    private final Object lock = new Object();
 
     BrigadierCommands(
             MinecraftServer server, Function<CommandSourceStack, CommandSenderBridge> senders) {
         this.server = server;
         this.senders = senders;
-        this.dispatcher = server.getCommands().getDispatcher();
-        NeoForge.EVENT_BUS.addListener(listener);
+        // LOWEST: Brigadier merges a node onto an existing one of the same name and keeps the
+        // existing `requires`, so Eris must see every mod's literal first and then leave it alone.
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, listener);
     }
 
     @Override
@@ -79,7 +85,7 @@ final class BrigadierCommands implements CommandBridge {
         }
         for (String label : labels) {
             live.put(label, registration);
-            install(label);
+            install(label, server.getCommands().getDispatcher());
         }
         resend();
         return () -> {
@@ -98,25 +104,33 @@ final class BrigadierCommands implements CommandBridge {
 
     /** A new dispatcher (after {@code /reload}): every live command goes in again. */
     private void onRegisterCommands(RegisterCommandsEvent event) {
-        dispatcher = event.getDispatcher();
-        installed.clear();
-        for (String label : live.keySet()) {
-            install(label);
+        for (String label : List.copyOf(live.keySet())) {
+            install(label, event.getDispatcher());
         }
     }
 
-    private void install(String label) {
-        if (installed.containsKey(label)) {
-            return;
+    private void install(String label, CommandDispatcher<CommandSourceStack> dispatcher) {
+        synchronized (lock) {
+            Set<String> labels =
+                    installed.computeIfAbsent(dispatcher, key -> new java.util.HashSet<>());
+            if (labels.contains(label)) {
+                return;
+            }
+            CommandNode<CommandSourceStack> existing = dispatcher.getRoot().getChild(label);
+            if (existing != null) {
+                LOGGER.warn(
+                        "Plugin command /{} was not registered: the server already has a command"
+                                + " with that name (the plugin:label form still works)",
+                        label);
+                return;
+            }
+            dispatcher.register(literal(label));
+            labels.add(label);
         }
-        CommandNode<CommandSourceStack> existing = dispatcher.getRoot().getChild(label);
-        if (existing != null) {
-            LOGGER.warn(
-                    "Plugin command /{} was not registered: the server already has a command with"
-                            + " that name (the plugin:label form still works)",
-                    label);
-            return;
-        }
+    }
+
+    private com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> literal(
+            String label) {
         var builder =
                 Commands.literal(label)
                         .requires(source -> live.containsKey(label))
@@ -129,7 +143,7 @@ final class BrigadierCommands implements CommandBridge {
                                                         StringArgumentType.getString(
                                                                 context, "args"),
                                                         context)));
-        installed.put(label, dispatcher.register(builder));
+        return builder;
     }
 
     private int run(String label, String args, CommandContext<CommandSourceStack> context) {

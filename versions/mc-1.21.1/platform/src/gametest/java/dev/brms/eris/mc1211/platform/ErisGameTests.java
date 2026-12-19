@@ -2,14 +2,17 @@
 
 package dev.brms.eris.mc1211.platform;
 
+import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.brms.eris.plugin.LoadedPlugin;
 import dev.brms.eris.plugin.PluginState;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
@@ -20,6 +23,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -175,6 +180,37 @@ public final class ErisGameTests {
         server(helper).getCommands().getDispatcher().execute("hello:hello now", source);
         if (!replies.equals(List.of("Hello, eris-test!"))) {
             helper.fail("Unexpected /hello:hello replies " + replies);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * {@code /reload} builds a new dispatcher and fires {@code RegisterCommandsEvent} again: the
+     * live plugin commands must be registered into it, and a command a mod registered first must be
+     * left alone.
+     */
+    @GameTest(template = "empty")
+    public static void pluginCommandsSurviveAReload(GameTestHelper helper)
+            throws CommandSyntaxException {
+        MinecraftServer server = server(helper);
+        CommandDispatcher<CommandSourceStack> fresh = new CommandDispatcher<>();
+        fresh.register(Commands.literal("hi").executes(context -> 42));
+        // Another mod's command named like a plugin command: it must win.
+        fresh.register(Commands.literal("hello:hello").executes(context -> 7));
+        NeoForge.EVENT_BUS.post(
+                new RegisterCommandsEvent(
+                        fresh,
+                        Commands.CommandSelection.DEDICATED,
+                        CommandBuildContext.simple(
+                                server.registryAccess(), server.getWorldData().enabledFeatures())));
+
+        List<String> replies = new ArrayList<>();
+        CommandSourceStack source = capturingSource(helper, replies, 0);
+        if (fresh.execute("hello", source) != 1 || !replies.equals(List.of("Hello, eris-test!"))) {
+            helper.fail("The plugin command is missing after a reload: " + replies);
+        }
+        if (fresh.execute("hello:hello", source) != 7) {
+            helper.fail("A command registered by another mod was replaced");
         }
         helper.succeed();
     }

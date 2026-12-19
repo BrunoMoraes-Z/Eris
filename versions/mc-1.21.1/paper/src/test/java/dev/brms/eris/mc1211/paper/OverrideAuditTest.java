@@ -15,9 +15,10 @@ import org.junit.jupiter.api.Test;
 
 /**
  * {@code @Override} has source retention, so it cannot be checked on classes. This audit reads the
- * hand-written sources instead: every method of a class that extends a generated stub and has the
- * same name and arity as a stub method must carry {@code @Override}, so a Paper API change that
- * removes a method is a compile error and not a silently dead override.
+ * hand-written sources instead: every non-private method of every class in the binding that has the
+ * same name and arity as a method of a superclass or an implemented interface must carry
+ * {@code @Override}, so a Paper API change that removes a method is a compile error and not a
+ * silently dead override.
  */
 class OverrideAuditTest {
 
@@ -29,9 +30,6 @@ class OverrideAuditTest {
         try (Stream<Path> files = Files.list(SOURCES)) {
             for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
                 String source = Files.readString(file);
-                if (!source.contains(" extends Unsupported")) {
-                    continue;
-                }
                 String simple = file.getFileName().toString().replace(".java", "");
                 Class<?> type = Class.forName("dev.brms.eris.mc1211.paper." + simple);
                 audit(type, source.lines().toList(), missing);
@@ -40,21 +38,43 @@ class OverrideAuditTest {
         assertThat(missing).as("overrides without @Override").isEmpty();
     }
 
-    private static void audit(Class<?> type, List<String> lines, List<String> missing)
-            throws IOException {
-        Class<?> stub = type.getSuperclass();
-        for (Method method : type.getDeclaredMethods()) {
-            if (method.isSynthetic() || method.isBridge()) {
-                continue;
-            }
-            boolean overrides = false;
-            for (Method candidate : stub.getDeclaredMethods()) {
-                if (candidate.getName().equals(method.getName())
+    private static boolean overridesSomething(Class<?> type, Method method) {
+        List<Class<?>> supertypes = new ArrayList<>();
+        collect(type, supertypes);
+        for (Class<?> supertype : supertypes) {
+            for (Method candidate : supertype.getDeclaredMethods()) {
+                if (!java.lang.reflect.Modifier.isPrivate(candidate.getModifiers())
+                        && !java.lang.reflect.Modifier.isStatic(candidate.getModifiers())
+                        && candidate.getName().equals(method.getName())
                         && candidate.getParameterCount() == method.getParameterCount()) {
-                    overrides = true;
+                    return true;
                 }
             }
-            if (!overrides) {
+        }
+        return false;
+    }
+
+    private static void collect(Class<?> type, List<Class<?>> out) {
+        if (type.getSuperclass() != null) {
+            out.add(type.getSuperclass());
+            collect(type.getSuperclass(), out);
+        }
+        for (Class<?> iface : type.getInterfaces()) {
+            out.add(iface);
+            collect(iface, out);
+        }
+    }
+
+    private static void audit(Class<?> type, List<String> lines, List<String> missing)
+            throws IOException {
+        for (Method method : type.getDeclaredMethods()) {
+            if (method.isSynthetic()
+                    || method.isBridge()
+                    || java.lang.reflect.Modifier.isPrivate(method.getModifiers())
+                    || java.lang.reflect.Modifier.isStatic(method.getModifiers())) {
+                continue;
+            }
+            if (!overridesSomething(type, method)) {
                 continue;
             }
             // Find declarations of that name at member indentation and look upwards.

@@ -131,6 +131,8 @@ artifacts.add('pluginLayerElements', layerDir) {
 tasks.withType(Test).configureEach {
     // Bukkit.setServer can run once per JVM: every test class gets a fresh one.
     forkEvery = 1
+    // OverrideAuditTest reads the hand-written sources.
+    inputs.dir('src/main/java').withPropertyName('bindingSources')
     dependsOn fixtureJars
     systemProperty 'eris.fixtureJars', fixtureJars.files.collect { it.absolutePath }.join(File.pathSeparator)
 }
