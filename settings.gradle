@@ -13,3 +13,4 @@ dependencyResolutionManagement {
 
 include 'architecture-rules'
 include 'eris-meta'
+include 'bootstrap-core'

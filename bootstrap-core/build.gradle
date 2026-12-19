@@ -1,0 +1,5 @@
+plugins {
+    id 'eris.java-conventions'
+}
+
+description = 'Pure bootstrap domain: pinned components, prepare plan, lock, errors and the launch port.'
