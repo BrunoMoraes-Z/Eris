@@ -1,0 +1,24 @@
+# Porting Eris to a new Minecraft version
+
+Everything version-specific lives in `versions/mc-<version>/` (`boot`, `platform`, `paper`). Porting means creating a new folder, not editing the existing one. See ARCHITECTURE.md §6.3 and ADR-005.
+
+## Checklist
+
+1. **Investigate first** (`mc-internals-investigator`):
+   - Required Java version.
+   - NeoForge version line, FML version, installer flags and the new `unix_args.txt`.
+   - Whether the NeoForge boot mechanism changed (BootstrapLauncher, securejarhandler, ModLauncher). Redo ADR-002's evidence.
+   - Paper API coordinates and breaking changes.
+   - NeoForge events used by `platform` that were renamed or removed.
+2. Copy `versions/mc-<previous>` to `versions/mc-<new>` and register the projects in `settings.gradle`.
+3. Update the pinned components (Minecraft, NeoForge, Paper API) and the toolchain.
+4. `boot`: recapture the launch arguments; re-run the boot-layer graft canary.
+5. `platform`: fix compilation; re-verify every Mixin target; run the Mixin audit.
+6. `paper`: fix compilation against the new Paper API.
+7. Run the full suite: unit, contract, parity, stress, fixture plugins, benchmarks.
+8. Promote code that turned out identical in both versions into `bridge-api` or `plugin-runtime` (only when stable).
+9. Record below what broke and how it was fixed.
+
+## Port log
+
+_No ports yet. First expected: 1.21.1 → 26.1 (Stage 3)._

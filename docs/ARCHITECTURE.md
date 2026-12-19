@@ -1,0 +1,477 @@
+# Eris — Architecture
+
+> Status: **draft v4 (pre-implementation)** · Date: 2026-12-19
+> Open-source Java project, started as a learning project, aiming for production use.
+> groupId `dev.brms` · base package `dev.brms.eris` · main artifact `eris-<mc>-<version>.jar`
+
+---
+
+## 1. Overview
+
+Eris is a **hybrid Minecraft server distribution**: a single server jar that runs **NeoForge mods** and **Paper plugins** together. It belongs to the same lineage as MCPC+, Thermos, Crucible, Magma, Mohist, Youer and Arclight.
+
+Administrators run Eris like any other server:
+
+```
+java -Xmx8G -jar eris-1.21.1-0.1.0.jar nogui
+```
+
+What sets Eris apart within that lineage:
+
+1. **No source patches.** No decompiled fork of vanilla or NeoForge. Hybrid behaviour is injected at load time with Mixin (the Arclight route, not the Magma/Mohist/Youer route). This keeps each port cheaper and means no Mojang code is distributed.
+2. **Plugin layer written from scratch** against the **public Paper API**, instead of porting CraftBukkit. A `bridge-api` separates the Paper API from game classes.
+3. **NeoForge pinned per release.** Every Eris version is built and tested against one exact NeoForge version. Nothing is resolved to "latest" at runtime.
+4. **One folder per game version** (`versions/mc-1.21.1`, later `versions/mc-26.1`), so ports are fast.
+
+Non-negotiable priority: **mod stability → performance → plugin compatibility**. An Eris server without plugins must behave like official NeoForge, both in its logs and in tick cost.
+
+### Target
+
+| Item | Value |
+|---|---|
+| Minecraft | 1.21.1 (reference modpack: ATM10) |
+| Loader | NeoForge 21.1.x, exact version pinned per release (current candidate: 21.1.268, FML 4.0.45) |
+| Plugin API | Paper API 1.21.1 (`paper-plugin.yml` and `plugin.yml`) |
+| Java | 21 (required by 1.21.1; the whole jar runs on it) |
+| Next version | 26.1 (Stage 3; NeoForge 26.1.x exists and runs on Java 25) |
+| Build | Gradle multi-project, Groovy DSL |
+
+## 2. Reference projects
+
+| Project | Approach | What to study |
+|---|---|---|
+| **Arclight** (branch `FeudalKings`: 1.21.1 / NeoForge 21.1.264; default branch: 26.1.2) | Mixin over NeoForge + CraftBukkit | In-process boot, first-boot install, how it enters FML, mod conflicts |
+| **Youer** (MohistMC, NeoForge 21.1.268) | Fork of NeoForge with source patches | Build-time capture of launch args, single-jar distribution |
+| **Mohist** (1.21.1 runs on **Forge** 52, not NeoForge) | Source patches over Forge | Historical maintenance lessons only |
+| **Magma** | Source patches over Forge | Maintenance lessons across versions |
+| **Thermos / Crucible / MCPC+** | Source patches (1.7.10) | Compatibility and stability history |
+| **Paperclip** | Jar that downloads vanilla and patches it | Legal model: the jar holds no Mojang code |
+
+Studying is not copying. Third-party code only enters through an ADR that records its licence and origin. Arclight and Youer are GPL-3.0; Eris reimplements from behaviour, it does not copy.
+
+## 3. Non-goals
+
+- Fabric, Quilt or any other loader.
+- Source patches on vanilla or NeoForge; distributing Mojang code.
+- Plugins that rely on **NMS or CraftBukkit** (`net.minecraft.*`, `org.bukkit.craftbukkit.*`) until Stage 2 decides otherwise (ADR-004). As a consequence, no bytecode remapping of plugins.
+- Gameplay-changing optimisations (Paper-style) in Stage 1.
+- Folia, Velocity, BungeeCord; web panel; multi-instance management.
+
+## 4. Principles
+
+1. **Mods come first.** The hybrid layer must not add errors, warnings or behaviour changes to a mods-only server.
+2. **Zero cost when idle.** Without plugins, every hook returns on its first instruction and no Paper object is created.
+3. **NeoForge event before Mixin.** Mixin only where there is no event, and in the least invasive form (section 8.3).
+4. **A plugin failure never takes down a mod or the server.**
+5. **Prepare separately from execute.** What to download and verify is computed by pure functions; network, disk and processes sit behind ports.
+6. **Vertical before abstract.** Code moves into a shared module only once it exists in two real versions.
+7. **Dependencies point inwards** (section 6.2). Minecraft code is confined to `versions/`.
+8. **Touch as few internals as possible.** Use public NeoForge/FML/JDK APIs and arguments. Every unavoidable internal access lives in one small, tested class.
+9. **Always measure.** Every phase has a performance budget enforced by tests.
+10. **Verify, don't assume** (section 15).
+
+## 5. How the server starts
+
+```
+java -jar eris-1.21.1-x.y.z.jar nogui
+│
+├─ 1. Bootstrap (plain Java, inside the jar; Main-Class + Launcher-Agent-Class)
+│     banner · checks Java 21 · reads eris.toml · checks .eris/lock.json
+│     first boot / invalid runtime:
+│        downloads Mojang server.jar and the pinned NeoForge installer (hashes embedded at build time)
+│        runs the installer in a short-lived child process (ADR-002) → libraries/ and patched server jar
+│        verifies generated files against reference hashes recorded at build time
+│     extracts the embedded Eris platform to .eris/runtime/
+│
+├─ 2. NeoForge launch, same JVM and same process (ADR-002)
+│     replays the unix_args.txt captured at build time:
+│        grafts the 8 module-path jars into the boot layer (one isolated class)
+│        applies --add-opens/--add-exports via Instrumentation.redefineModule
+│        sets the -D properties (legacyClassPath, ignoreList, libraryDirectory, ...)
+│     appends --fml.mavenRoots/--fml.mods so FML loads the Eris platform
+│     calls cpw.mods.bootstraplauncher.BootstrapLauncher.main(args)
+│
+├─ 3. FML loads the Eris platform alongside the mods in mods/
+│     Eris Mixins applied · hooks registered (inactive) · /eris available
+│
+└─ 4. ServerAboutToStart → plugin-runtime loads plugins/ → server reaches "Done ("
+```
+
+### 5.1 FML integration (ADR-002)
+
+- **Same process (decided).** The server runs in the bootstrap's JVM. The only child process is the NeoForge installer, once, on first install or repair, because it calls `System.exit` on failure.
+- **Boot layer graft (decided, unavoidable).** BootstrapLauncher 2.0.2 and securejarhandler 3.0.8 require their modules in `ModuleLayer.boot()`. Without `-p` on the command line, the only known way is to graft them into the boot layer through JDK internals, as Arclight and Youer do. In Eris this lives in a single class in `versions/<mc>/boot`, is reimplemented rather than copied, and has a canary test per JDK version. The F1 spike first confirms that no public-API alternative works and records the result.
+- **Opens/exports** go through `Instrumentation.redefineModule` (public API, via `Launcher-Agent-Class`), not through `implAddOpens`.
+- **Platform entry (proposed, confirm in F1).** The platform is an ordinary mod jar under `.eris/runtime/maven/`, loaded with FML 4.0.45's public `--fml.mavenRoots`/`--fml.mods` arguments. It stays out of `mods/` and needs no custom locator.
+- **Forbidden:** reflection or `Unsafe` on ModLauncher, FML, Mixin, Brigadier or `JarContents` internals. This is what makes Arclight fragile with mods.
+
+This coupling changes between NeoForge versions, so it lives in `versions/<mc>/boot`.
+
+## 6. Repository layout
+
+```
+eris/
+├─ settings.gradle  build.gradle  gradle.properties
+├─ gradle/libs.versions.toml
+├─ build-logic/                      # convention plugins (Groovy)
+│  └─ src/main/groovy/
+│     ├─ eris.java-conventions.gradle      # toolchain 21, -Xlint, tests, ArchUnit
+│     ├─ eris.neoforge-conventions.gradle  # ModDevGradle
+│     └─ eris.distribution-conventions.gradle
+├─ eris-meta/                        # build-generated version, branding, banner
+├─ bootstrap-core/                   # pure bootstrap domain
+├─ bootstrap/                        # jar Main-Class: prepares and launches
+├─ bridge-api/                       # game ↔ plugin contracts, no MC and no Paper
+├─ plugin-runtime/                   # plugin engines, no MC and no Paper
+├─ versions/
+│  └─ mc-1.21.1/
+│     ├─ boot/                       # NeoForge 1.21.1 launch: captured args, boot-layer graft
+│     ├─ platform/                   # runs in-game: Mixins, hooks, bridge, /eris
+│     └─ paper/                      # Paper API 1.21.1 on top of the bridge
+├─ distribution/                     # assembles eris-<mc>-<version>.jar
+├─ test-plugins/                     # Paper fixture plugins
+├─ testkit/                          # boots real servers and compares
+├─ benchmarks/                       # JMH
+├─ docs/  (ARCHITECTURE.md, PORTING.md, adr/)
+└─ .claude/agents/
+```
+
+### 6.1 Modules
+
+| Module | Responsibility | Depends on | Phase |
+|---|---|---|---|
+| `eris-meta` | `ErisVersion` (build-generated resource), banner, name and branding | nothing | F0 |
+| `bootstrap-core` | Records and sealed types: pinned components, prepare plan, lock, checksums, errors with exit codes | nothing | F1 |
+| `bootstrap` | Jar main: Java check, config, downloads, verification, installer, extraction, launch | `bootstrap-core`, `eris-meta` | F1 |
+| `versions/mc-1.21.1/boot` | Captured launch args, boot-layer graft, `BootstrapLauncher` call, platform arguments | `bootstrap-core` | F1–F2 |
+| `versions/mc-1.21.1/platform` | Mixins, hooks, `bridge-api` implementation, `/eris`, plugin lifecycle | `bridge-api`, `plugin-runtime`, `eris-meta`, NeoForge + MC | F2 |
+| `bridge-api` | `GameBridge`, `PlayerBridge`, `WorldBridge`, `CommandBridge`, `TickSource`, `HookPoint<E>` | nothing | F4 |
+| `plugin-runtime` | Descriptors, dependency graph, class loaders, event bus, scheduler, failure boundary | `bridge-api` | F4 |
+| `versions/mc-1.21.1/paper` | Paper API `Server`, `Player`, `PluginManager`… on top of the bridge | `bridge-api`, `plugin-runtime`, `paper-api` | F4 |
+| `distribution` | Packs everything and embeds the pinned-component list with hashes | all of the above | F1 |
+| `test-plugins`, `testkit`, `benchmarks` | Fixtures, system tests, JMH | — | F1+ |
+
+### 6.2 Dependency rules
+
+```mermaid
+flowchart LR
+  bootstrap --> bootstrap-core
+  bootstrap --> eris-meta
+  boot["versions/mc-X/boot"] --> bootstrap-core
+  plugin-runtime --> bridge-api
+  paper["versions/mc-X/paper"] --> plugin-runtime
+  paper --> bridge-api
+  platform["versions/mc-X/platform"] --> plugin-runtime
+  platform --> bridge-api
+  platform --> eris-meta
+```
+
+- `bootstrap*`, `bridge-api`, `plugin-runtime` and `eris-meta` do not import Minecraft, NeoForge or Paper.
+- `versions/*/paper` imports the Paper API, **never** Minecraft: it compiles in seconds and is tested against a fake bridge.
+- Only `versions/*/platform` touches Minecraft and NeoForge game classes; only `versions/*/boot` touches the NeoForge boot mechanism.
+- Nothing that runs in-game depends on `bootstrap`.
+- Rules are enforced with ArchUnit, not just documented.
+
+### 6.3 Per-version strategy
+
+- Porting to 26.1 = copy `versions/mc-1.21.1` to `versions/mc-26.1`, change the pinned versions, fix what no longer compiles and run the same suite. Whatever repeats and proves stable moves into the shared modules (ADR-005).
+- One distribution jar per game version. No runtime adapter selection.
+- Each folder declares the toolchain of its version (21 for 1.21.1, 25 for 26.1); outside `versions/`, `--release 21`.
+- `docs/PORTING.md` records the steps and pitfalls of every port.
+
+## 7. Bootstrap
+
+### 7.1 Usage
+
+```
+java [-Xmx...] -jar eris-1.21.1-x.y.z.jar [nogui] [server args]
+```
+
+Eris-specific options use a prefix so they never collide with server arguments:
+
+- `--eris-prepare-only`: download, install and verify, then exit (Docker images, CI).
+- `--eris-verify`: check the runtime against the lock and exit.
+- `--eris-no-platform`: start official NeoForge without the Eris platform (parity-test baseline, and "is Eris the problem?" diagnostics).
+- `--eris-no-banner`.
+
+EULA: same behaviour as vanilla (creates `eula.txt` with `false` and stops). Eris never accepts the EULA on the user's behalf.
+
+### 7.2 Integrity
+
+- The Eris build embeds the pinned-component list: URL, size and hash of `server.jar` (Mojang SHA-1), of the NeoForge installer (Maven `.sha1`), and of the files the installer generates.
+- The installer profile declares no output hashes, so the build measures them from a reference install. Whether the installer output is deterministic is still to be measured (section 15). If it is not, the non-deterministic files fall back to trust-on-first-use recorded in the lock.
+- At boot, everything is checked against that list. A mismatch is an error with its own exit code, never a warning.
+- `.eris/lock.json` records the prepared state; later boots do a fast check (size and timestamp; full hash with `--eris-verify`).
+- Parallel downloads on virtual threads, per-host connection limit, content-addressed cache in `.eris/cache/`.
+- The installer runs with `--offline` when the cache already holds every input.
+
+### 7.3 Server layout
+
+```
+<server>/
+├─ eris-1.21.1-x.y.z.jar
+├─ eris.toml                 # Eris settings (plugins, banner, metrics)
+├─ eula.txt  server.properties
+├─ mods/  plugins/  config/  world/  logs/  crash-reports/
+├─ libraries/                # generated by the NeoForge installer
+└─ .eris/                    # cache, lock, extracted platform (runtime/maven/...)
+```
+
+### 7.4 Ports
+
+| Port | Real | Test |
+|---|---|---|
+| `ArtifactDownloader` | `HttpClient` + virtual threads | in-memory fake |
+| `InstallerRunner` | official NeoForge installer in a short-lived child process | fake that produces the expected tree |
+| `ServerLauncher` | in-process launch (ADR-002) | fake that emits scripted log lines |
+| `Clock` / file system | default / `Path` | fixed clock / jimfs |
+
+Fakes and real implementations run the same contract suite.
+
+### 7.5 Domain sketch
+
+```java
+package dev.brms.eris.bootstrap.core;
+
+public record Checksum(Algorithm algorithm, String hex) {
+    public enum Algorithm { SHA1, SHA256 }
+}
+
+public record PinnedComponent(String id, URI source, long size, Checksum checksum, String relativePath) {}
+
+public record ReleaseManifest(String erisVersion, String minecraft, String neoforge,
+                              int javaMajor, List<PinnedComponent> components,
+                              LaunchArgs capturedLaunchArgs) {}
+
+public sealed interface PrepareStep {
+    record Download(PinnedComponent component) implements PrepareStep {}
+    record RunInstaller(PinnedComponent installer, boolean offline) implements PrepareStep {}
+    record Verify(List<PinnedComponent> produced) implements PrepareStep {}
+    record ExtractPlatform(String resource) implements PrepareStep {}
+}
+
+public record PreparePlan(ReleaseManifest release, List<PrepareStep> steps) {}
+
+public sealed abstract class ErisException extends RuntimeException
+        permits UnsupportedJava, ChecksumMismatch, NetworkFailure, InstallerFailed, LaunchFailed {
+    public abstract int exitCode();   // stable, documented exit codes
+}
+```
+
+## 8. In-game platform (`versions/<mc>/platform`)
+
+### 8.1 Lifecycle
+
+```
+FML loads the platform        → Eris Mixins applied; hooks registered (inactive)
+FMLCommonSetup                → one-line log with the Eris version; metrics
+ServerAboutToStart            → GameBridge created; plugin-runtime discovers plugins/
+                                → bootstrap → load → enable (graph order)
+                                (NeoForge registries are already frozen: see 9.1)
+ServerStarted                 → plugin scheduler starts running on the tick
+ServerStopping                → disable in reverse order; scheduler drained with a timeout
+```
+
+### 8.2 Commands and branding
+
+- `/eris version` (Eris, MC, NeoForge, Paper API, Java), `/eris plugins`, `/eris status` (time per plugin per tick, counted errors).
+- Paper's `/version` and `/plugins` answer with Eris data.
+- The brand sent to clients (F3 screen) stays NeoForge's by default, so client mods that inspect it are not confused (to verify; configurable in `eris.toml`).
+
+### 8.3 Mixin policy
+
+- Order of preference: **NeoForge event → MixinExtras (`@WrapOperation`, `@WrapWithCondition`, `@ModifyExpressionValue`) → `@Inject`**. MixinExtras 0.5.5 ships inside NeoForge 21.1.268.
+- Forbidden: `@Overwrite`, `@Redirect`, coremods, broad access transformers.
+- Every Mixin has `require = 1`, a comment stating target and reason, and a test proving it was applied.
+- Every handler starts with `if (!hook.active()) return;`.
+- Ordering against other mods comes from the Mixin config `priority`, not from registration order (configs passed by FML argument register after mod configs). Eris Mixins use non-invasive wrapping so that they chain with other mods regardless of order. F1/F2 test this against a fixture mod that targets the same method.
+- The `testkit` boots with `-Dmixin.debug.verify=true` against ATM10; a conflict with a pack mod is a blocking bug.
+- Duck interfaces (`@Unique` + interface) keep the Paper object inside the entity instead of global maps.
+
+## 9. Paper plugins
+
+### 9.1 Scope
+
+- **Stage 1 (F4), basic injection:** `paper-plugin.yml` and `plugin.yml`, bootstrap/loader/lifecycle, commands through Brigadier (native to MC), sync and async scheduler, join/quit/chat events, basic `Player`, Adventure.
+- **Paper bootstrapper:** on Paper it runs before registries exist. In Eris, F4 supports only command registration in the bootstrapper; modifying registries is out of scope because NeoForge freezes them earlier. Moving the bootstrapper into NeoForge's registration phase is an ADR-004 topic.
+- **Stage 2, fine-tuning:** coverage driven by real plugins (LuckPerms, EssentialsX…), permissions, inventory, world, differential tests Paper vs Eris.
+- Out: NMS, CraftBukkit, Paper internals.
+
+### 9.2 `bridge-api`
+
+- Identity through `UUID` and stable keys, never through MC objects.
+- Explicit thread contract on every method (`@MainThread`/`@AnyThread`, checked by tests).
+- Grows only on demand from the Paper binding.
+
+### 9.3 `plugin-runtime`
+
+- **Descriptors:** parsed into Eris records; graph with topological ordering and cycle detection.
+- **Class loaders:** one per plugin; parent = the plugin layer (9.5); plugins see each other only through declared dependencies (ADR-007).
+- **Events:** copy-on-write arrays per type; invokers built with `LambdaMetafactory`; allocation-free dispatch when there are no listeners.
+- **Scheduler:** per-tick queue on the server thread; async on a bounded platform-thread pool (no virtual threads on Java 21 because of `synchronized` pinning; revisit on 26.1 / Java 25).
+- **Failure boundary:** every call into a plugin is caught, timed and counted; the plugin is disabled past a threshold.
+
+### 9.4 Hybrid semantics (ADR-008)
+
+Paper events are fired from NeoForge events wherever those exist, with a defined priority on the NeoForge bus. A plugin's cancellation is then seen by mods through the official path, and vice versa. Where there is no NeoForge event, the Mixin hook follows the same documented order.
+
+### 9.5 Class layers
+
+- **Game layer (FML):** `eris-meta`, `bridge-api`, `plugin-runtime` and `platform`.
+- **Plugin layer (Eris class loader):** Paper API, Adventure, snakeyaml and the other dependencies, the Paper binding and the plugins. It delegates to its parent only `dev.brms.eris.bridge.*`, `dev.brms.eris.plugin.*` and the JDK.
+
+Plugin libraries therefore never compete for versions with mod libraries. (Arclight needs package filters and jar-in-jar hacks precisely because it skips this separation.) The final shape comes from the F4a spike and ADR-007.
+
+## 10. Performance
+
+- **Budgets (provisional, gated in the nightly CI):**
+  - Eris without plugins vs official NeoForge: MSPT difference within noise (target < 1%); boot at most +2 s after the first preparation.
+  - Event dispatch without listeners: 0 allocations (JMH `-prof gc`).
+  - Boot with a prepared runtime: fast check, no network.
+- **Tools:** JMH, JFR on `testkit` boots, spark for manual analysis.
+- **Modern Java where it pays off:** records, sealed types + pattern matching in `switch`, record patterns, sequenced collections, text blocks, virtual threads (bootstrap only), `HttpClient`. No preview features.
+
+## 11. Banner
+
+Printed by the bootstrap, before any NeoForge log line. ASCII only; can be turned off with `--eris-no-banner` or in `eris.toml`:
+
+```
+ _____ ____  ___ ____
+| ____|  _ \|_ _/ ___|
+|  _| | |_) || |\___ \
+| |___|  _ < | | ___) |
+|_____|_| \_\___|____/
+
+ Eris 0.1.0 | Minecraft 1.21.1 | NeoForge 21.1.268 | Java 21.0.x
+```
+
+The version is never typed by hand: the build generates `eris-version.properties` from `gradle.properties` and `eris-meta` reads it. The NeoForge and JVM versions shown are the ones actually running.
+
+## 12. Code conventions
+
+- **Everything written into the project is in English:** code comments, Javadoc, README, docs, ADRs, commit messages, PR descriptions, log and error messages.
+- **No Lombok.** Records, static factories, explicit constructors.
+- Packages: `dev.brms.eris.<module>` (e.g. `dev.brms.eris.bootstrap.core`, `dev.brms.eris.bridge`, `dev.brms.eris.mc1211.platform`).
+- Immutable by default; `Optional` only as a return type; no `null` in public APIs.
+- **Logging:** the bootstrap has its own minimal output (Log4j2 does not exist yet); in-game, Minecraft's Log4j2 with an `eris` logger (used for attribution in the parity test).
+- Libraries: Jackson (lock), a TOML parser (`eris.toml`), JUnit 5, AssertJ, jimfs, ArchUnit, JMH. The bootstrap keeps its dependencies minimal.
+- Spotless, and `-Xlint:all -Werror` outside `versions/`.
+- SPDX header `GPL-3.0-only` in every source file (ADR-001).
+
+## 13. Multi-agent work
+
+### 13.1 Agents (`.claude/agents/`)
+
+| Agent | Domain | Modules owned |
+|---|---|---|
+| `eris-architect` | Phases, ADRs, contracts, dependency rules | `docs/`, approval of `bridge-api` |
+| `server-loader-engineer` | Bootstrap, runtime preparation, FML integration, launch, distribution | `bootstrap*`, `versions/*/boot`, `distribution`, `eris-meta` |
+| `neoforge-platform-engineer` | Mixins, NeoForge events, mod compatibility | `versions/*/platform` |
+| `paper-plugin-engineer` | Paper API, plugin loading, class loaders, events, scheduler | `plugin-runtime`, `versions/*/paper`, `test-plugins` |
+| `mc-internals-investigator` | Read-only research on MC, NeoForge, Paper and reference projects | notes in `docs/` |
+| `stability-perf-engineer` | Parity, stress, benchmarks, crash reports | `testkit`, `benchmarks` |
+| `eris-reviewer` | Independent validation before commit; complex debugging | none (read-only) |
+
+Model policy: engineers run on Sonnet (implementation); `eris-architect`, `mc-internals-investigator` and `eris-reviewer` run on Opus (design, research, validation).
+
+### 13.2 Rules
+
+- **Contract before implementation:** changes to `bridge-api`, ports or `ReleaseManifest` go through `eris-architect`.
+- **One track, one owner, one worktree.**
+- **Review before commit:** every track is validated by `eris-reviewer`, which runs the build and tests itself.
+- **Definition of done:** unit and contract tests green, architecture rules green, the phase's system test green, performance budget met, docs/ADRs updated.
+- **Findings are documented:** third-party behaviour goes into section 15 or `PORTING.md`, with sources.
+
+### 13.3 Parallel tracks
+
+```
+F0 ──┬── F1 bootstrap + boot spike ──── F2 platform ──── F3 stability ──┐
+     └── F4a plugin-runtime + Paper binding against a fake bridge ──────┴── F4 integration
+```
+
+## 14. Risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Boot-layer graft breaks on a new JDK (it broke for Youer on JDK 27) | High | Single isolated class; canary test on JDK 21, 24, 25 and EA builds; Java version checked at startup |
+| Fragile FML integration | High | Public `--fml.*` arguments only; no reflection on FML/ModLauncher/Mixin; system test comparing effective args with official `run.sh` |
+| Eris Mixins conflicting with mods | High | NeoForge event before Mixin; MixinExtras; Mixin audit against ATM10 |
+| Plugin class loading inside FML | High | F4a spike; ADR-007 |
+| Library conflicts between plugins and mods | High | Isolated plugin layer (9.5) |
+| Paper API surface | High | Scope per phase; real plugins; differential tests |
+| MSPT regression | High | Zero-cost hooks; budgets with gates |
+| NeoForge boot mechanism changes in 26.1 | Medium | `versions/*/boot` per version; investigation before the port |
+| Non-deterministic installer output | Medium | Measure in F1; trust-on-first-use fallback recorded in the lock |
+| Installer behaviour or format changes | Low | Version pinned per release; contract tests |
+
+## 15. Open verification points
+
+Investigated on 2026-12-19 (details and sources in ADR-002):
+
+- [Verified] Arclight (NeoForge 21.1.264) and Youer (NeoForge 21.1.268) start NeoForge in the same process: they replay `unix_args.txt` at runtime, graft the module-path jars into the boot layer through JDK internals, and call `BootstrapLauncher.main`.
+- [Verified] `unix_args.txt` for 21.1.268 is available as `data/unix_args.txt` inside the installer; capture it at build time.
+- [Verified] Installer flags: `--installServer`, `--offline`, `--debug`, `--skip-hash-check`, `--mirror`. The install profile declares no output hashes. `SimpleInstaller` calls `System.exit(1)` on failure.
+- [Verified] MixinExtras 0.5.5 ships (jar-in-jar) inside `neoforge-21.1.268-universal.jar`; Mixin is `sponge-mixin 0.16.4+mixin.0.8.7`.
+- [Verified] FML 4.0.45 offers `--fml.mavenRoots`, `--fml.mods`, `--fml.mixinConfig`; argument-registered Mixin configs are added after mod configs.
+
+Still open (F1 spike):
+
+- Confirm that no public-API alternative to the boot-layer graft works, and record why.
+- Minimal graft; canary on JDK 21, 24, 25 and EA; check for `Unsafe` warnings on JDK 24+.
+- `Launcher-Agent-Class` + `redefineModule` on grafted modules.
+- Platform through `--fml.mavenRoots`/`--fml.mods`: stays out of `mods/`, how it shows in the mod list and crash reports, `[[mixins]]` and `priority` applied.
+- Determinism of installer output (two clean installs, compare SHA-256); `--offline` with a pre-filled cache.
+- Paper API 1.21.1 coordinates and dependency licences.
+- Brand sent to clients and its effect on client mods.
+- 26.1: redo the boot investigation (Java 25, NeoForge 26.1.x boot mechanism, Paper API state) before the port.
+
+## 16. Phases and acceptance criteria
+
+### Stage 1: stable mods and basic plugin injection (1.21.1)
+
+| Phase | Delivery | Acceptance |
+|---|---|---|
+| **F0** Foundation | Multi-project build, convention plugins, version catalog, CI, ArchUnit, `eris-meta` with banner and generated version, `LICENSE` | `gradlew build` green; architecture rules tested |
+| **F1** Bootstrap | Single jar prepares and starts NeoForge 1.21.1 **without the platform**, in the same process; integrity; boot spike (ADR-002) | Reaches `Done (`; second boot downloads nothing; a corrupted file fails with its own exit code; logs equivalent to official `run.sh` |
+| **F2** Platform | Eris platform loaded through `--fml.*` arguments; one minimal Mixin with a test; `/eris version` | Log parity with official NeoForge: no new WARN/ERROR |
+| **F3** Stability | Full ATM10; Mixin audit; crash summary; budgets | ATM10 runs N minutes with no new errors; MSPT within budget |
+| **F4** Basic plugins | Minimal `bridge-api`, `plugin-runtime` and Paper binding; `test-plugins` | Fixture plugin: bootstrap, enable, Brigadier command, scheduled task, join/quit/chat; ATM10 + plugin stays stable |
+
+### Stage 2: plugin fine-tuning
+
+| Phase | Delivery | Acceptance |
+|---|---|---|
+| **F5** Coverage | API driven by real plugins | Target plugin list works; differential tests Paper vs Eris |
+| **F6** Hybrid semantics | Cross cancellation mod ↔ plugin | ADR-008 scenarios covered |
+
+### Stage 3: second version
+
+| Phase | Delivery | Acceptance |
+|---|---|---|
+| **F7** 26.1 | `versions/mc-26.1` | Same suite green; `PORTING.md` updated |
+
+## 17. Decisions
+
+### Accepted
+
+- Eris is a single-jar hybrid server distribution.
+- NeoForge only; exact version pinned per release.
+- Injection through Mixin; no source patches.
+- Plugins: public Paper API, implemented from scratch; NMS/CraftBukkit out of the initial scope.
+- groupId `dev.brms`, package `dev.brms.eris`. No Lombok. Java 21. Everything in the repository in English.
+- One distribution jar per game version.
+- Gradle with Groovy DSL, plain Java.
+- Licence GPL-3.0 ([ADR-001](adr/001-license.md)).
+- NeoForge runs in the bootstrap's JVM and process; the installer runs once in a short-lived child process ([ADR-002](adr/002-in-process-boot.md)).
+
+### Open (ADRs in `docs/adr/`)
+
+| ADR | Topic |
+|---|---|
+| 002 (part) | Confirm the boot mechanism and the platform entry in the F1 spike |
+| 004 | Paper API scope per phase; bootstrapper and registries; NMS/CraftBukkit policy |
+| 005 | Per-version strategy: copy-and-diverge + promotion into shared modules |
+| 007 | Plugin class loading inside FML |
+| 008 | Hybrid event semantics |
+| 009 | Threading model |
+| 010 | Mixin policy |

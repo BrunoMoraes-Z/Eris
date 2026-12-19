@@ -1,0 +1,38 @@
+# Eris
+
+A **hybrid** Minecraft server distribution: a single server jar that runs NeoForge 1.21.1 mods and Paper plugins together, in the lineage of MCPC+, Thermos, Crucible, Magma, Mohist, Youer and Arclight. It is neither a launcher nor an ordinary mod. Source of truth: `docs/ARCHITECTURE.md`; read it before any structural change.
+
+## Priorities
+Mod stability > performance > plugin compatibility. Eris without plugins = official NeoForge, both in logs and in tick cost.
+
+## Quick rules
+- Everything written into the project is in English: code comments, Javadoc, README, docs, ADRs, commit messages, PR descriptions, log and error messages.
+- NeoForge only, exact version pinned per release. Plugins: public Paper API, implemented from scratch (no NMS/CraftBukkit).
+- Injection through Mixin; no source patches and no Mojang code in the jar.
+- NeoForge runs in the bootstrap's JVM and process; only the installer runs once in a short-lived child process (ADR-002). Licence GPL-3.0 (ADR-001).
+- No reflection or `Unsafe` on ModLauncher, FML, Mixin, Brigadier or `JarContents`. The boot-layer graft is the only internal access and lives in one class in `versions/*/boot`.
+- groupId `dev.brms`, package `dev.brms.eris.*`. Java 21, no preview features. No Lombok.
+- Minecraft only in `versions/*/platform`; NeoForge boot mechanism only in `versions/*/boot`; Paper API only in `versions/*/paper` and `test-plugins`. `bootstrap*`, `bridge-api`, `plugin-runtime` and `eris-meta` import none of them.
+- Mixins: NeoForge event first, then MixinExtras; never `@Overwrite`/`@Redirect`; explicit `priority`; every hook exits early when there are no plugins.
+- Third-party behaviour (flags, endpoints, signatures) is verified at the source, never from memory.
+- Changes to `bridge-api`, bootstrap ports or `ReleaseManifest` go through the `eris-architect` agent.
+
+## Agents (`.claude/agents/`)
+- `eris-architect`: phases, ADRs, contracts, dependency rules.
+- `server-loader-engineer`: `bootstrap-core`, `bootstrap`, `versions/*/boot`, `distribution`, `eris-meta`.
+- `neoforge-platform-engineer`: `versions/*/platform` (Mixins, events, mod compatibility).
+- `paper-plugin-engineer`: `plugin-runtime`, `versions/*/paper`, `test-plugins`.
+- `mc-internals-investigator`: read-only research on MC/NeoForge/Paper and the reference projects.
+- `stability-perf-engineer`: `testkit`, `benchmarks`, parity, stress, crash reports.
+- `eris-reviewer`: independent validation of finished work before it is committed.
+
+Model policy: engineers (`*-engineer`) run on **Sonnet** for implementation; `eris-architect`, `mc-internals-investigator` and `eris-reviewer` run on **Opus** for design, research, validation and complex debugging.
+
+## Workflow
+1. The coordinator splits a phase into tracks (with `eris-architect` when contracts are involved).
+2. Each track goes to its engineer agent; independent tracks run in parallel.
+3. `eris-reviewer` validates each track: build, tests, rules. Findings go back to the engineer until approved.
+4. Commit per approved track. Commit messages in English, imperative mood, without any session links.
+
+## Definition of done
+Unit and contract tests green, architecture rules green, the phase's system test green, performance budget met, docs/ADRs updated.
