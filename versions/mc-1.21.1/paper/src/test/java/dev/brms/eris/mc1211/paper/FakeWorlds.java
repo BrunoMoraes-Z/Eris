@@ -99,7 +99,6 @@ final class FakeWorlds implements WorldDirectory {
         volatile boolean completeOffThread;
 
         volatile LocationRecord spawn;
-        volatile long dayTime = 1000;
         volatile long age = 123456;
         volatile boolean raining;
         volatile boolean thundering;
@@ -176,13 +175,27 @@ final class FakeWorlds implements WorldDirectory {
 
         @Override
         public long dayTime() {
-            return dayTime;
+            return Math.floorMod(total, 24000L);
         }
 
         @Override
         public void setDayTime(long ticks) {
             game.requireMain("world time");
-            this.dayTime = ticks;
+            this.total += Math.floorMod(ticks - total, 24000L);
+        }
+
+        /** The unbounded day time; {@link #dayTime} is derived like the platform does. */
+        volatile long total = 5 * 24000 + 1000;
+
+        @Override
+        public long dayTimeTotal() {
+            return total;
+        }
+
+        @Override
+        public void dayTimeTotal(long ticks) {
+            game.requireMain("world time");
+            this.total = ticks;
         }
 
         @Override

@@ -167,6 +167,14 @@ class WorldEntityTest {
         assertThat(world.getMinHeight()).isEqualTo(-64);
         assertThat(world.getMaxHeight()).isEqualTo(320);
         assertThat(world.getTime()).isEqualTo(1000);
+        // Paper: getFullTime is the unbounded day time, getTime its remainder, getGameTime the age.
+        assertThat(world.getFullTime()).isEqualTo(5 * 24000 + 1000);
+        world.setFullTime(7 * 24000 + 250);
+        assertThat(world.getFullTime()).isEqualTo(7 * 24000 + 250);
+        assertThat(world.getTime()).isEqualTo(250);
+        world.setTime(1000);
+        assertThat(world.getFullTime()).isEqualTo(7 * 24000 + 1000);
+        world.setFullTime(5 * 24000 + 1000);
         assertThat(world.getGameTime()).isEqualTo(123456);
         Location spawn = world.getSpawnLocation();
         assertThat(spawn.getWorld()).isSameAs(world);
@@ -185,7 +193,7 @@ class WorldEntityTest {
 
         world.setTime(6000);
         world.setStorm(true);
-        assertThat(fake.dayTime).isEqualTo(6000);
+        assertThat(fake.dayTime()).isEqualTo(6000);
         assertThat(fake.raining).isTrue();
 
         // Paper does not guard setTime: off-thread it is applied once, on the next tick.
@@ -193,9 +201,9 @@ class WorldEntityTest {
             world.setTime(18000);
             return null;
         });
-        assertThat(fake.dayTime).isEqualTo(6000);
+        assertThat(fake.dayTime()).isEqualTo(6000);
         bridge.tick(1);
-        assertThat(fake.dayTime).isEqualTo(18000);
+        assertThat(fake.dayTime()).isEqualTo(18000);
 
         // setSpawnLocation returns a value: it is guarded, with Paper's exception type.
         assertThatThrownBy(() -> offThread(() -> world.setSpawnLocation(1, 2, 3)))

@@ -133,6 +133,17 @@ class ThreadContractTest {
     }
 
     @Test
+    void theUnboundedDayTimeIsAnyThreadToReadAndMainThreadToWrite() throws Exception {
+        assertThat(WorldBridge.class.getMethod("dayTimeTotal").isAnnotationPresent(AnyThread.class))
+                .isTrue();
+        assertThat(
+                        WorldBridge.class
+                                .getMethod("dayTimeTotal", long.class)
+                                .isAnnotationPresent(MainThread.class))
+                .isTrue();
+    }
+
+    @Test
     void readsPaperDoesNotGuardAreRacySnapshotsNotMainThreadOnly() throws Exception {
         for (String name : List.of("players", "entities", "loadedChunks")) {
             assertThat(WorldBridge.class.getMethod(name).isAnnotationPresent(AnyThread.class))

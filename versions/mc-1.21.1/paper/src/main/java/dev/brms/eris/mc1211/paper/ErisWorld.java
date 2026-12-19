@@ -30,9 +30,8 @@ import org.bukkit.plugin.Plugin;
  * of M3 and later throw a clear {@link UnsupportedOperationException}.
  *
  * <p>The thread rules are those of ADR-009 (see {@link AsyncGuard}). Known differences from Paper:
- * {@link #getFullTime()} is the time of day (0 to 23999), not the unbounded day time, because the
- * bridge does not carry the day count; the world name of a modded dimension is {@code
- * namespace_path} (ADR-015).
+ * {@code setFullTime} fires no {@code TimeSkipEvent}; the world name of a modded dimension is
+ * {@code namespace_path} (ADR-015).
  *
  * <p>Public and non-final only so the CraftBukkit facade (ADR-012) can extend it; the constructor
  * is protected and nothing here is meant for plugins.
@@ -145,15 +144,17 @@ public class ErisWorld extends UnsupportedWorld {
                 server, "World#setTime", () -> bridge.setDayTime(Math.floorMod(time, 24000L)));
     }
 
-    /** The time of day: the bridge has no day count (known difference from Paper). */
+    /** Paper: the unbounded day time ({@code ServerLevel#getDayTime}), not the world age. */
     @Override
     public long getFullTime() {
-        return getTime();
+        AsyncGuard.racy(server, "World#getFullTime");
+        return bridge.dayTimeTotal();
     }
 
+    /** Paper's {@code setFullTime} also fires {@code TimeSkipEvent}; Eris does not (yet). */
     @Override
     public void setFullTime(long time) {
-        setTime(time);
+        AsyncGuard.run(server, "World#setFullTime", () -> bridge.dayTimeTotal(time));
     }
 
     @Override
