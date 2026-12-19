@@ -1,0 +1,240 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.paper;
+
+import com.destroystokyo.paper.profile.PlayerProfile;
+import com.destroystokyo.paper.profile.ProfileProperty;
+import dev.brms.eris.bridge.ProfileData;
+import dev.brms.eris.mc1211.paper.generated.UnsupportedPlayerProfile;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
+
+/**
+ * A mutable game profile: name, UUID and properties. Completion uses the profile cache (main thread
+ * only) and the session service through {@code ProfileBridge#lookup}; textures objects are not
+ * implemented yet.
+ */
+@SuppressWarnings({"unchecked", "rawtypes"}) // inherited stubs use erased signatures
+final class ErisPlayerProfile extends UnsupportedPlayerProfile {
+
+    private final ErisServer server;
+    private volatile UUID uuid;
+    private volatile String name;
+    private final Map<String, ProfileProperty> properties = new LinkedHashMap<>();
+
+    ErisPlayerProfile(ErisServer server, UUID uuid, String name) {
+        this.server = server;
+        this.uuid = uuid;
+        this.name = name;
+    }
+
+    ErisPlayerProfile(ErisServer server, ProfileData data) {
+        this(server, data.uuid(), data.name().isEmpty() ? null : data.name());
+        data.properties()
+                .forEach(p ->
+                        properties.put(
+                                p.name(),
+                                new ProfileProperty(
+                                        p.name(), p.value(), p.signature().orElse(null))));
+    }
+
+    @Override
+    public String getName() {
+        return name;
+    }
+
+    @Override
+    public String setName(String name) {
+        String previous = this.name;
+        this.name = name;
+        return previous;
+    }
+
+    @Override
+    public UUID getId() {
+        return uuid;
+    }
+
+    @Override
+    public UUID getUniqueId() {
+        return uuid;
+    }
+
+    @Override
+    public UUID setId(UUID uuid) {
+        UUID previous = this.uuid;
+        this.uuid = uuid;
+        return previous;
+    }
+
+    @Override
+    public synchronized Set<ProfileProperty> getProperties() {
+        return Set.copyOf(properties.values());
+    }
+
+    @Override
+    public synchronized boolean hasProperty(String property) {
+        return properties.containsKey(property);
+    }
+
+    @Override
+    public synchronized void setProperty(ProfileProperty property) {
+        properties.put(property.getName(), property);
+    }
+
+    @Override
+    public synchronized void setProperties(Collection newProperties) {
+        for (Object property : newProperties) {
+            setProperty((ProfileProperty) property);
+        }
+    }
+
+    @Override
+    public synchronized boolean removeProperty(String property) {
+        return properties.remove(property) != null;
+    }
+
+    @Override
+    public synchronized void clearProperties() {
+        properties.clear();
+    }
+
+    @Override
+    public boolean isComplete() {
+        return uuid != null && name != null && !name.isEmpty();
+    }
+
+    @Override
+    public boolean completeFromCache() {
+        return completeFromCache(false);
+    }
+
+    @Override
+    public boolean completeFromCache(boolean onlineMode) {
+        return completeFromCache(onlineMode, false);
+    }
+
+    @Override
+    public boolean completeFromCache(boolean lookupUUID, boolean onlineMode) {
+        if (!server.isPrimaryThread()) {
+            return isComplete();
+        }
+        Optional<ProfileData> cached = Optional.empty();
+        if (uuid != null) {
+            cached = server.bridge().profiles().cached(uuid);
+        } else if (name != null) {
+            cached = server.bridge().profiles().cached(name);
+        }
+        cached.ifPresent(this::absorb);
+        return isComplete();
+    }
+
+    @Override
+    public boolean complete(boolean textures) {
+        return complete(textures, false);
+    }
+
+    @Override
+    public boolean complete(boolean textures, boolean onlineMode) {
+        completeFromCache(onlineMode, onlineMode);
+        if (textures && !hasProperty("textures") && uuid != null) {
+            server.bridge().profiles().lookup(uuid).join().ifPresent(this::absorb);
+        }
+        return isComplete() && (!textures || hasProperty("textures"));
+    }
+
+    @Override
+    public CompletableFuture<PlayerProfile> update() {
+        if (uuid == null) {
+            return CompletableFuture.completedFuture(this);
+        }
+        return server.bridge()
+                .profiles()
+                .lookup(uuid)
+                .thenApply(data -> {
+                    data.ifPresent(this::absorb);
+                    return this;
+                });
+    }
+
+    private synchronized void absorb(ProfileData data) {
+        if (uuid == null) {
+            uuid = data.uuid();
+        }
+        if (name == null && !data.name().isEmpty()) {
+            name = data.name();
+        }
+        data.properties()
+                .forEach(p ->
+                        properties.put(
+                                p.name(),
+                                new ProfileProperty(
+                                        p.name(), p.value(), p.signature().orElse(null))));
+    }
+
+    @Override
+    public synchronized ErisPlayerProfile clone() {
+        ErisPlayerProfile copy = new ErisPlayerProfile(server, uuid, name);
+        copy.properties.putAll(properties);
+        return copy;
+    }
+
+    @Override
+    public synchronized Map<String, Object> serialize() {
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (uuid != null) {
+            result.put("uniqueId", uuid.toString());
+        }
+        if (name != null) {
+            result.put("name", name);
+        }
+        if (!properties.isEmpty()) {
+            List<Object> list = new ArrayList<>();
+            for (ProfileProperty p : properties.values()) {
+                Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("name", p.getName());
+                entry.put("value", p.getValue());
+                if (p.getSignature() != null) {
+                    entry.put("signature", p.getSignature());
+                }
+                list.add(entry);
+            }
+            result.put("properties", list);
+        }
+        return result;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof ErisPlayerProfile profile
+                && java.util.Objects.equals(uuid, profile.uuid)
+                && java.util.Objects.equals(name, profile.name)
+                && getProperties().equals(profile.getProperties());
+    }
+
+    @Override
+    public int hashCode() {
+        return java.util.Objects.hash(uuid, name);
+    }
+
+    @Override
+    public String toString() {
+        return "ErisPlayerProfile{id="
+                + uuid
+                + ", name="
+                + name
+                + ", properties="
+                + properties.values().stream()
+                        .map(ProfileProperty::getName)
+                        .collect(Collectors.toList())
+                + "}";
+    }
+}

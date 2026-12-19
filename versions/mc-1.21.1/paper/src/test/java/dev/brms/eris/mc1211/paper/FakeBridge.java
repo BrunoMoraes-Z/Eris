@@ -7,11 +7,15 @@ import dev.brms.eris.bridge.CommandHandler;
 import dev.brms.eris.bridge.CommandSenderBridge;
 import dev.brms.eris.bridge.GameBridge;
 import dev.brms.eris.bridge.HookPoint;
+import dev.brms.eris.bridge.OfflinePlayerDirectory;
+import dev.brms.eris.bridge.PermissionsBridge;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.PlayerChat;
 import dev.brms.eris.bridge.PlayerHooks;
 import dev.brms.eris.bridge.PlayerJoin;
 import dev.brms.eris.bridge.PlayerQuit;
+import dev.brms.eris.bridge.ProfileBridge;
+import dev.brms.eris.bridge.ServerInfoBridge;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.TickSource;
 import java.util.ArrayList;
@@ -99,6 +103,10 @@ final class FakeBridge implements GameBridge {
     private final List<Runnable> tickSubscribers = new CopyOnWriteArrayList<>();
     private long ticks;
 
+    final FakePermissions permissions = new FakePermissions();
+    final FakeDirectory directory = new FakeDirectory(this, permissions);
+    final FakeProfiles profiles = new FakeProfiles();
+    final FakeServerInfo serverInfo = new FakeServerInfo(this);
     final FakeSender console = new FakeSender("CONSOLE");
     final List<FakePlayer> online = new ArrayList<>();
     final Map<String, CommandHandler> commands = new ConcurrentHashMap<>();
@@ -128,6 +136,26 @@ final class FakeBridge implements GameBridge {
         }
         String[] args = java.util.Arrays.copyOfRange(parts, 1, parts.length);
         return handler.execute(sender, parts[0], args);
+    }
+
+    @Override
+    public PermissionsBridge permissions() {
+        return permissions;
+    }
+
+    @Override
+    public OfflinePlayerDirectory offlinePlayers() {
+        return directory;
+    }
+
+    @Override
+    public ProfileBridge profiles() {
+        return profiles;
+    }
+
+    @Override
+    public ServerInfoBridge serverInfo() {
+        return serverInfo;
     }
 
     @Override

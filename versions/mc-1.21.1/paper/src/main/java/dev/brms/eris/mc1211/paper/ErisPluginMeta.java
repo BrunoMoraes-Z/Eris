@@ -14,6 +14,7 @@ import org.bukkit.plugin.PluginLoadOrder;
 final class ErisPluginMeta implements PluginMeta {
 
     private final PluginDescriptor descriptor;
+    private volatile List<Permission> permissions;
 
     ErisPluginMeta(PluginDescriptor descriptor) {
         this.descriptor = descriptor;
@@ -89,12 +90,25 @@ final class ErisPluginMeta implements PluginMeta {
 
     @Override
     public List<Permission> getPermissions() {
-        return List.of();
+        List<Permission> parsed = permissions;
+        if (parsed == null) {
+            parsed =
+                    List.copyOf(
+                            Permission.loadPermissions(
+                                    descriptor.permissions(),
+                                    "Permission node '%s' in paper-plugin.yml of "
+                                            + descriptor.name()
+                                            + " is invalid",
+                                    getPermissionDefault()));
+            permissions = parsed;
+        }
+        return parsed;
     }
 
     @Override
     public PermissionDefault getPermissionDefault() {
-        return PermissionDefault.OP;
+        PermissionDefault value = PermissionDefault.getByName(descriptor.permissionDefault());
+        return value == null ? PermissionDefault.OP : value;
     }
 
     @Override

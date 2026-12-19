@@ -2,23 +2,41 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import com.destroystokyo.paper.profile.PlayerProfile;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedPlayer;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.Server;
+import org.bukkit.entity.Player;
+import org.bukkit.metadata.MetadataValue;
 import org.bukkit.permissions.Permission;
+import org.bukkit.permissions.PermissionAttachment;
+import org.bukkit.permissions.PermissionAttachmentInfo;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.messaging.StandardMessenger;
 
-/** A {@code Player} backed by a {@link PlayerBridge}: identity, text and permissions only. */
+/**
+ * A {@code Player} backed by a {@link PlayerBridge}: identity, text, permissions, the {@code
+ * OfflinePlayer} view, metadata and plugin messaging so far.
+ */
 @SuppressWarnings("unchecked") // inherited stubs use erased signatures
 final class ErisPlayer extends UnsupportedPlayer {
 
     private final ErisServer server;
     private final PlayerBridge bridge;
+    private final OfflineView offline;
+    private final ErisPermissions.Subject subject;
 
     ErisPlayer(ErisServer server, PlayerBridge bridge) {
         this.server = server;
         this.bridge = bridge;
+        this.offline = new OfflineView(server, bridge.uuid(), bridge.name());
+        this.subject = server.permissions().attach(bridge.uuid(), this);
     }
 
     PlayerBridge bridge() {
@@ -75,24 +93,169 @@ final class ErisPlayer extends UnsupportedPlayer {
         SenderSupport.send(bridge, message);
     }
 
+    // --- Permissible ----------------------------------------------------------------------
+
     @Override
     public boolean hasPermission(String name) {
-        return SenderSupport.has(bridge, name);
+        return server.permissions().has(bridge.uuid(), name);
     }
 
     @Override
     public boolean hasPermission(Permission perm) {
-        return SenderSupport.has(bridge, perm);
+        return server.permissions().has(bridge.uuid(), perm);
     }
 
     @Override
     public boolean isPermissionSet(String name) {
-        return true;
+        return subject.base.isPermissionSet(name);
+    }
+
+    @Override
+    public boolean isPermissionSet(Permission perm) {
+        return subject.base.isPermissionSet(perm);
+    }
+
+    @Override
+    public PermissionAttachment addAttachment(Plugin plugin) {
+        return subject.base.addAttachment(plugin);
+    }
+
+    @Override
+    public PermissionAttachment addAttachment(Plugin plugin, String name, boolean value) {
+        return subject.base.addAttachment(plugin, name, value);
+    }
+
+    @Override
+    public PermissionAttachment addAttachment(Plugin plugin, int ticks) {
+        return subject.base.addAttachment(plugin, ticks);
+    }
+
+    @Override
+    public PermissionAttachment addAttachment(
+            Plugin plugin, String name, boolean value, int ticks) {
+        return subject.base.addAttachment(plugin, name, value, ticks);
+    }
+
+    @Override
+    public void removeAttachment(PermissionAttachment attachment) {
+        subject.base.removeAttachment(attachment);
+        server.permissions().recalculate(subject);
+    }
+
+    @Override
+    public void recalculatePermissions() {
+        server.permissions().recalculate(subject);
+    }
+
+    @Override
+    public Set<PermissionAttachmentInfo> getEffectivePermissions() {
+        return subject.base.getEffectivePermissions();
+    }
+
+    @Override
+    public boolean isOp() {
+        return offline.isOp();
+    }
+
+    @Override
+    public void setOp(boolean value) {
+        offline.setOp(value);
+    }
+
+    // --- OfflinePlayer --------------------------------------------------------------------
+
+    @Override
+    public Player getPlayer() {
+        return this;
+    }
+
+    @Override
+    public boolean isBanned() {
+        return offline.isBanned();
+    }
+
+    @Override
+    public boolean isWhitelisted() {
+        return offline.isWhitelisted();
+    }
+
+    @Override
+    public void setWhitelisted(boolean value) {
+        offline.setWhitelisted(value);
+    }
+
+    @Override
+    public boolean hasPlayedBefore() {
+        return offline.hasPlayedBefore();
+    }
+
+    @Override
+    public long getFirstPlayed() {
+        return offline.firstPlayed();
+    }
+
+    @Override
+    public long getLastPlayed() {
+        return offline.lastPlayed();
+    }
+
+    @Override
+    public long getLastLogin() {
+        return offline.lastPlayed();
+    }
+
+    @Override
+    public long getLastSeen() {
+        return offline.lastPlayed();
+    }
+
+    @Override
+    public PlayerProfile getPlayerProfile() {
+        return offline.profile();
+    }
+
+    @Override
+    public Map<String, Object> serialize() {
+        return Map.of("name", bridge.name());
+    }
+
+    // --- Metadata and plugin messaging ----------------------------------------------------
+
+    @Override
+    public void setMetadata(String key, MetadataValue value) {
+        server.playerMetadata().setMetadata(bridge.uuid(), key, value);
+    }
+
+    @Override
+    public List<MetadataValue> getMetadata(String key) {
+        return server.playerMetadata().getMetadata(bridge.uuid(), key);
+    }
+
+    @Override
+    public boolean hasMetadata(String key) {
+        return server.playerMetadata().hasMetadata(bridge.uuid(), key);
+    }
+
+    @Override
+    public void removeMetadata(String key, Plugin plugin) {
+        server.playerMetadata().removeMetadata(bridge.uuid(), key, plugin);
+    }
+
+    @Override
+    public void sendPluginMessage(Plugin source, String channel, byte[] message) {
+        StandardMessenger.validatePluginMessage(server.getMessenger(), source, channel, message);
+        // Outgoing plugin messages are optional in the bridge (ARCHITECTURE 8.4): validated and
+        // dropped until a payload bridge exists.
+    }
+
+    @Override
+    public Set<String> getListeningPluginChannels() {
+        return Set.of();
     }
 
     @Override
     public boolean equals(Object other) {
-        return other instanceof ErisPlayer player && player.bridge.uuid().equals(bridge.uuid());
+        return other instanceof OfflinePlayer player && bridge.uuid().equals(player.getUniqueId());
     }
 
     @Override

@@ -5,8 +5,10 @@ package dev.brms.eris.mc1211.paper;
 import dev.brms.eris.bridge.CommandSenderBridge;
 import dev.brms.eris.bridge.GameBridge;
 import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.bridge.ProfileData;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
 
@@ -34,6 +36,33 @@ final class ErisObjects {
         return players.computeIfAbsent(player.uuid(), id -> new ErisPlayer(server, player));
     }
 
+    /** The wrapper of a player who is online and was already wrapped; safe on any thread. */
+    ErisPlayer onlinePlayer(UUID uuid) {
+        return players.get(uuid);
+    }
+
+    /**
+     * A player that may be offline. The online {@code Player} when connected, as in Paper (the same
+     * object, so identity comparisons hold), otherwise a new view over the UUID.
+     */
+    OfflinePlayer offlinePlayer(UUID uuid, String nameHint) {
+        ErisPlayer online = players.get(uuid);
+        if (online != null) {
+            return online;
+        }
+        return new ErisOfflinePlayer(server, uuid, nameHint);
+    }
+
+    /** A new, mutable profile. */
+    ErisPlayerProfile profile(UUID uuid, String name) {
+        return new ErisPlayerProfile(server, uuid, name);
+    }
+
+    /** A new, mutable profile holding the data the game reported. */
+    ErisPlayerProfile profile(ProfileData data) {
+        return new ErisPlayerProfile(server, data);
+    }
+
     /** The server console. */
     ConsoleCommandSender console() {
         return console;
@@ -54,5 +83,6 @@ final class ErisObjects {
     /** Drops the wrapper of a player who left. */
     void forget(UUID uuid) {
         players.remove(uuid);
+        server.permissions().detach(uuid);
     }
 }

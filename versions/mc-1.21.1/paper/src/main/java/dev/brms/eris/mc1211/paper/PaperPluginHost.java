@@ -107,6 +107,10 @@ final class PaperPluginHost implements PluginHost {
             if (loader.getPlugin() != instance) {
                 throw new IllegalStateException("Plugin was not initialised by its class loader");
             }
+            // Declared permissions are known to the bridge from load time on, which is before the
+            // NeoForge permission gather event (ADR-014).
+            server.erisPluginManager()
+                    .addPluginPermissions(instance, instance.getPluginMeta().getPermissions());
             return new PaperPluginInstance(server, plugin, instance);
         } catch (InvocationTargetException e) {
             throw e.getCause() instanceof Exception cause ? cause : e;
