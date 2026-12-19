@@ -16,6 +16,15 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [008](008-hybrid-events.md) | Hybrid event semantics | Accepted |
 | 009 | Threading model | Open |
 | 010 | Mixin policy | Draft in ARCHITECTURE.md §8.3 |
+| [011](011-licence-and-code-reuse-policy.md) | Licence and third-party code reuse policy | Accepted (legal points flagged) |
+| [012](012-craftbukkit-facade-and-nms-priority.md) | CraftBukkit facade module and early NMS access | Accepted |
+| [013](013-plugin-nms-class-visibility.md) | Plugin class visibility of Minecraft (amends 007) | Proposed |
+| [014](014-permission-bridge.md) | Bidirectional permission bridge | Accepted (requirement); algorithm pending spike |
+| [015](015-modded-content-and-world-naming.md) | Modded items/blocks and world naming | Accepted |
+| [016](016-fake-player-and-machine-event-policy.md) | Plugin control over fake-player and machine events | Accepted (requirement); API proposed |
+| 017 | Plugin bytecode remapper (Spigot-mapped plugins), optional and late | Reserved, not written |
+| 018 | Packet access and Netty pipeline policy | Reserved, not written |
+| 019 | PDC and Bukkit data storage format in world data | Reserved, not written |
 
 ## Template
 

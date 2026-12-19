@@ -1,0 +1,35 @@
+# ADR-012: CraftBukkit facade module and early NMS access
+
+- Status: accepted (user decision 2026-12-19: "NMS as early as possible, many plugins use NMS"; module shape proposed by `eris-architect`)
+- Date: 2026-12-19
+- Relates to: ADR-004 (NMS/CraftBukkit policy, still open: this ADR supplies its answer), ADR-007, ADR-011, docs/PLUGIN-ROADMAP.md sections 4 and 5
+
+## Context
+
+- Many plugins cast `Player` to `CraftPlayer` and call `getHandle()`, use `CraftItemStack`, `CraftMagicNumbers`, `CraftWorld#getHandle` (roadmap 4.1, **[inferred]** per plugin; ProtocolLib reflects on `net.minecraft` **[verified]** [README](https://github.com/dmulloy2/ProtocolLib)).
+- NeoForge 1.21.1 runs with Mojang names at runtime **[repo]** (`MinecraftServerMixin -> net.minecraft.server.MinecraftServer` applied), and Paper 1.20.5+ also uses a Mojang-mapped runtime **[verified]** [Paper userdev docs](https://docs.papermc.io/paper/dev/userdev/). Mojang-mapped plugins therefore need no remapping; the hard part is Paper-patched members missing on vanilla classes (`getBukkitEntity` etc.).
+- The dependency rules (ARCHITECTURE 6.2) forbid Minecraft in the Paper binding.
+- Reference hybrids ship CraftBukkit as patches (Arclight, Youer **[verified]** repo trees; mechanism **[inferred]**); Eris cannot (ADR-011).
+
+## Options
+
+1. CraftBukkit-named classes as the Paper binding itself (breaks 6.2).
+2. **Separate facade module** that wraps the Minecraft-free binding (chosen).
+3. Bytecode rewrite only (no real CB classes): cannot satisfy `instanceof CraftPlayer`.
+
+## Decision
+
+1. New module `versions/mc-1.21.1/craftbukkit` (package `org.bukkit.craftbukkit` for plugin-visible names, `dev.brms.eris.craftbukkit` for internals). It may import the Paper API and Minecraft; new ArchUnit profile `CB_BINDING`. `versions/*/paper` stays Minecraft-free.
+2. Objects are created through one factory (roadmap G2). When the facade is active, the factory creates `CraftPlayer extends ErisPlayer`, `CraftWorld`, `CraftServer`, `CraftItemStack`, and so on. `getHandle()` returns the native object obtained from `bridge-api` `nativeHandle()` (G3), implemented in `platform`.
+3. **Unversioned package** only: `org.bukkit.craftbukkit.*` as on current Paper (**[inferred]**, verify in the Paper 1.20.5 changelog). Version-suffixed packages (`v1_20_R3`) belong to the optional remapper (ADR-017).
+4. **Visibility** to `net.minecraft.*` is opt-in per plugin and specified in ADR-013.
+5. **Timing change (user decision)**: the facade and Mojang-mapped access are no longer late stretch goals. Roadmap milestones N1 (core, starts as soon as M1 ends, parallel with M2) and N2 (item/block/data handles, parallel with M3/M4). Mod stability still comes first: the facade is off by default until at least one plugin is granted NMS; with no grant the facade costs zero.
+6. Coverage is driven by plugin call sites (WorldEdit, SkinsRestorer, EssentialsX, ProtocolLib), measured with a "members called" report, not by cloning CraftBukkit.
+7. Duck interfaces added to vanilla classes (`@Unique`, early exit without plugins) follow ADR-008/010 and are gated by `MixinAuditTest` on ATM10.
+
+## Consequences
+
+- Plugins that cast to Craft classes can work from N1; WorldEdit's fast adapter and SkinsRestorer's NMS path become reachable earlier (they still need N2).
+- Two class hierarchies (`Eris*`, `Craft*`) must stay aligned; the factory keeps identity (one wrapper per live game object).
+- A plugin with an NMS grant can corrupt game state; failure boundary covers exceptions only. One log line per granted plugin at enable.
+- Must verify: a loader that sees `net.minecraft` from the plugin layer through public API only (`Class#getClassLoader`); Guava/Gson duplicate (spike in N1).
