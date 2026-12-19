@@ -1,0 +1,17 @@
+{
+  "required": true,
+  "minVersion": "0.8.5",
+  "priority": 1000,
+  "package": "dev.brms.eris.mc1211.platform.mixin",
+  "plugin": "dev.brms.eris.mc1211.platform.mixin.ErisMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "MinecraftServerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "mixinextras": {
+    "minVersion": "0.5.0"
+  }
+}

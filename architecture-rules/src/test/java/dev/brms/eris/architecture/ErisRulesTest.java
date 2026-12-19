@@ -152,6 +152,32 @@ class ErisRulesTest {
         }
     }
 
+    @Test
+    void platformClassesImportingTheBootstrapAreRejected() throws IOException {
+        Path stubs =
+                compile(
+                        "stubs",
+                        Map.of(
+                                "dev/brms/eris/bootstrap/core/ServerLauncher.java",
+                                "package dev.brms.eris.bootstrap.core; public interface ServerLauncher {}"));
+        Path classes =
+                compile(
+                        "classes",
+                        Map.of(
+                                "dev/brms/eris/mc1211/platform/BadPlatform.java",
+                                "package dev.brms.eris.mc1211.platform; public class BadPlatform {"
+                                        + " dev.brms.eris.bootstrap.core.ServerLauncher launcher; }"),
+                        stubs);
+
+        assertThat(
+                        String.join(
+                                "\n",
+                                ArchitectureCheck.violations(
+                                        ArchitectureProfile.VERSIONED, List.of(classes))))
+                .contains("BadPlatform")
+                .contains("dev.brms.eris.bootstrap");
+    }
+
     /** Compiles {@code dev.brms.eris.fixture.Offender}, which has a field of the given class. */
     private Path offenderUsing(String fullyQualifiedClass) throws IOException {
         int dot = fullyQualifiedClass.lastIndexOf('.');

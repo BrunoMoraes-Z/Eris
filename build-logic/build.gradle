@@ -4,4 +4,7 @@ plugins {
 
 dependencies {
     implementation libs.spotless.plugin
+    // ModDevGradle is applied by id (no version) by versions/*/platform: sharing one classloader with
+    // Spotless is required, a versioned plugin request in the module would split the build services.
+    implementation libs.moddev.plugin
 }
