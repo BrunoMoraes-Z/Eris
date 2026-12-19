@@ -269,7 +269,9 @@ public class ErisServer extends UnsupportedServer {
 
     @Override
     public World getWorld(NamespacedKey key) {
-        return key == null ? null : bridge.worlds().byKey(key.toString()).map(objects::world).orElse(null);
+        return key == null
+                ? null
+                : bridge.worlds().byKey(key.toString()).map(objects::world).orElse(null);
     }
 
     /** The loaded worlds, the overworld first, as Paper's {@code getWorlds}. */

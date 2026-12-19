@@ -116,7 +116,10 @@ public class ErisWorld extends UnsupportedWorld {
             throw new IllegalArgumentException("location");
         }
         return setSpawnLocation(
-                location.getBlockX(), location.getBlockY(), location.getBlockZ(), location.getYaw());
+                location.getBlockX(),
+                location.getBlockY(),
+                location.getBlockZ(),
+                location.getYaw());
     }
 
     @Override
@@ -138,7 +141,8 @@ public class ErisWorld extends UnsupportedWorld {
 
     @Override
     public void setTime(long time) {
-        AsyncGuard.run(server, "World#setTime", () -> bridge.setDayTime(Math.floorMod(time, 24000L)));
+        AsyncGuard.run(
+                server, "World#setTime", () -> bridge.setDayTime(Math.floorMod(time, 24000L)));
     }
 
     /** The time of day: the bridge has no day count (known difference from Paper). */

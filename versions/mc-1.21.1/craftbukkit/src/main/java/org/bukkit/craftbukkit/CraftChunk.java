@@ -29,8 +29,7 @@ public class CraftChunk extends ErisChunk {
     public ChunkAccess getHandle(ChunkStatus status) {
         Object handle = bridge().nativeHandle();
         if (!(handle instanceof LevelChunk chunk)) {
-            throw new IllegalStateException(
-                    "Chunk " + getX() + "," + getZ() + " is not loaded");
+            throw new IllegalStateException("Chunk " + getX() + "," + getZ() + " is not loaded");
         }
         return chunk;
     }

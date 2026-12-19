@@ -37,7 +37,10 @@ final class FakeWorlds implements WorldDirectory {
         this.game = game;
         add("minecraft:overworld", "world", WorldEnvironment.NORMAL);
         add("minecraft:the_nether", "world_nether", WorldEnvironment.NETHER);
-        add("twilightforest:twilight_forest", "twilightforest_twilight_forest", WorldEnvironment.CUSTOM);
+        add(
+                "twilightforest:twilight_forest",
+                "twilightforest_twilight_forest",
+                WorldEnvironment.CUSTOM);
     }
 
     FakeWorld add(String key, String name, WorldEnvironment environment) {
@@ -87,7 +90,8 @@ final class FakeWorlds implements WorldDirectory {
         volatile long age = 123456;
         volatile boolean raining;
         volatile boolean thundering;
-        final Map<String, String> rules = new HashMap<>(Map.of("doDaylightCycle", "true", "randomTickSpeed", "3"));
+        final Map<String, String> rules =
+                new HashMap<>(Map.of("doDaylightCycle", "true", "randomTickSpeed", "3"));
         final List<FakeEntity> entities = new CopyOnWriteArrayList<>();
         final Map<ChunkCoord, FakeChunk> chunks = new HashMap<>();
 
@@ -306,6 +310,7 @@ final class FakeWorlds implements WorldDirectory {
         volatile String customName;
         volatile FakeEntity vehicle;
         final List<FakeEntity> passengers = new CopyOnWriteArrayList<>();
+
         /** Every teleport the binding asked for, in order. */
         final List<TeleportRequest> teleports = new CopyOnWriteArrayList<>();
 

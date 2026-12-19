@@ -8,9 +8,9 @@ import dev.brms.eris.mc1211.paper.ErisWorld;
 import net.minecraft.server.level.ServerLevel;
 
 /**
- * The {@code World} of a server with the CraftBukkit facade (ADR-012). Plugins cast a {@code
- * World} to this class and call {@link #getHandle()}, which returns the live {@code ServerLevel}
- * (Paper 1.21.1: {@code public ServerLevel getHandle()}, verified with {@code javap}).
+ * The {@code World} of a server with the CraftBukkit facade (ADR-012). Plugins cast a {@code World}
+ * to this class and call {@link #getHandle()}, which returns the live {@code ServerLevel} (Paper
+ * 1.21.1: {@code public ServerLevel getHandle()}, verified with {@code javap}).
  *
  * <p>Everything else is the Eris implementation it extends. The handle is read from the game on
  * each call, because a world can be unloaded and loaded again; off the main thread, and after the

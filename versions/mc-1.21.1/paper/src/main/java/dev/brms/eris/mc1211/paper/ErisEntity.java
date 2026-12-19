@@ -136,7 +136,8 @@ public class ErisEntity extends UnsupportedEntity {
                 if (name.length() > 0) {
                     name.append(' ');
                 }
-                name.append(word.substring(0, 1).toUpperCase(Locale.ROOT)).append(word.substring(1));
+                name.append(word.substring(0, 1).toUpperCase(Locale.ROOT))
+                        .append(word.substring(1));
             }
         }
         return name.toString();
@@ -407,13 +408,15 @@ public class ErisEntity extends UnsupportedEntity {
     @Override
     public Component customName() {
         return bridge.customName()
-                .map(text -> (Component) LegacyComponentSerializer.legacySection().deserialize(text))
+                .map(text ->
+                        (Component) LegacyComponentSerializer.legacySection().deserialize(text))
                 .orElse(null);
     }
 
     @Override
     public void customName(Component name) {
-        String text = name == null ? null : LegacyComponentSerializer.legacySection().serialize(name);
+        String text =
+                name == null ? null : LegacyComponentSerializer.legacySection().serialize(name);
         AsyncGuard.run(server, "Entity#customName", () -> bridge.setCustomName(text));
     }
 

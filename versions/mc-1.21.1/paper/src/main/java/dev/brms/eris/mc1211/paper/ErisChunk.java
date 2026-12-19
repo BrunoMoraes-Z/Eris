@@ -12,8 +12,8 @@ import org.bukkit.entity.Entity;
 /**
  * A {@code Chunk} backed by a {@link ChunkBridge}: coordinates, world, loaded state, load and
  * entities. Block access (M3) throws a clear {@link UnsupportedOperationException}. A view, not an
- * owner: it does not keep the chunk loaded. Public and non-final only so the CraftBukkit facade
- * can extend it.
+ * owner: it does not keep the chunk loaded. Public and non-final only so the CraftBukkit facade can
+ * extend it.
  */
 @SuppressWarnings({"unchecked", "this-escape"}) // erased stubs; subclasses are the facade
 public class ErisChunk extends UnsupportedChunk {

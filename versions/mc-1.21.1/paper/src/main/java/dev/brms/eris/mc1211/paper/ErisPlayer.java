@@ -29,8 +29,8 @@ import org.bukkit.plugin.messaging.StandardMessenger;
 
 /**
  * A {@code Player} backed by a {@link PlayerBridge}: identity, text, permissions, the {@code
- * OfflinePlayer} view, metadata, plugin messaging and the M2 state (world, location, teleport,
- * game mode, food, flight, kick, respawn point, display name). It is a living entity ({@link
+ * OfflinePlayer} view, metadata, plugin messaging and the M2 state (world, location, teleport, game
+ * mode, food, flight, kick, respawn point, display name). It is a living entity ({@link
  * ErisLivingEntity}), so it inherits the entity and health members.
  *
  * <p>Public and non-final only so the CraftBukkit facade (ADR-012) can extend it from its own
@@ -299,7 +299,9 @@ public class ErisPlayer extends UnsupportedPlayer {
         return isOnline();
     }
 
-    /** Paper cannot remove a player this way; the bridge contract kicks (see EntityBridge#remove). */
+    /**
+     * Paper cannot remove a player this way; the bridge contract kicks (see EntityBridge#remove).
+     */
     @Override
     public void remove() {
         kickPlayer("Removed from the world");
@@ -362,7 +364,8 @@ public class ErisPlayer extends UnsupportedPlayer {
     @Override
     public void setFlying(boolean value) {
         if (!getAllowFlight() && value) {
-            throw new IllegalArgumentException("Cannot make player fly if getAllowFlight() is false");
+            throw new IllegalArgumentException(
+                    "Cannot make player fly if getAllowFlight() is false");
         }
         AsyncGuard.run(server, "Player#setFlying", () -> bridge.setFlying(value));
     }
@@ -382,7 +385,9 @@ public class ErisPlayer extends UnsupportedPlayer {
     public void kick(Component message) {
         AsyncGuard.catchOp(server, AsyncGuard.PLAYER_KICK);
         bridge.kick(
-                message == null ? "" : LegacyComponentSerializer.legacySection().serialize(message));
+                message == null
+                        ? ""
+                        : LegacyComponentSerializer.legacySection().serialize(message));
     }
 
     /** PlayerKickEvent is not fired yet (M1 gap); the cause is ignored. */
@@ -440,14 +445,16 @@ public class ErisPlayer extends UnsupportedPlayer {
         if (!server.erisPluginManager().hasListeners(PlayerTeleportEvent.class)) {
             return to;
         }
-        java.util.Set<io.papermc.paper.entity.TeleportFlag.Relative> relative = new java.util.HashSet<>();
+        java.util.Set<io.papermc.paper.entity.TeleportFlag.Relative> relative =
+                new java.util.HashSet<>();
         for (var flag : flags) {
             if (flag instanceof io.papermc.paper.entity.TeleportFlag.Relative r) {
                 relative.add(r);
             }
         }
         PlayerTeleportEvent event =
-                new PlayerTeleportEvent(getPlayer(), from, to, cause, java.util.Set.copyOf(relative));
+                new PlayerTeleportEvent(
+                        getPlayer(), from, to, cause, java.util.Set.copyOf(relative));
         server.erisPluginManager().callEvent(event);
         return event.isCancelled() ? null : event.getTo();
     }

@@ -33,11 +33,11 @@ import java.util.StringJoiner;
  *
  * <ul>
  *   <li>{@code extends=<class>}: the generated class extends this (hand-written) class instead of
- *       {@code Object}. This is how the entity chain is built: {@code ErisEntity} extends the Entity
- *       stub, the LivingEntity stub extends {@code ErisEntity}, and so on, so each hand-written
- *       level inherits what the level below implements;
- *   <li>{@code ctor=<type>,<type>}: a protected constructor with these parameter types that
- *       passes them to the superclass constructor;
+ *       {@code Object}. This is how the entity chain is built: {@code ErisEntity} extends the
+ *       Entity stub, the LivingEntity stub extends {@code ErisEntity}, and so on, so each
+ *       hand-written level inherits what the level below implements;
+ *   <li>{@code ctor=<type>,<type>}: a protected constructor with these parameter types that passes
+ *       them to the superclass constructor;
  *   <li>{@code minus=<interface>}: stub only the methods the parent interface does not already
  *       declare (with a return type at least as specific), because the superclass implements those;
  *   <li>{@code delegate=<class>} with {@code accessor=<name>}: instead of throwing, every method
@@ -125,7 +125,8 @@ public final class StubGenerator {
         String delegate = options.get("delegate");
         String accessor = options.get("accessor");
         if (delegate != null) {
-            source.append("\n    /** The object every method forwards to. */\n    protected abstract ")
+            source.append(
+                            "\n    /** The object every method forwards to. */\n    protected abstract ")
                     .append(delegate)
                     .append(' ')
                     .append(accessor)
@@ -143,10 +144,7 @@ public final class StubGenerator {
             if (inherited(method, parent)) {
                 continue;
             }
-            source.append(
-                    delegate == null
-                            ? render(type, method)
-                            : forward(method, accessor));
+            source.append(delegate == null ? render(type, method) : forward(method, accessor));
         }
         source.append("}\n");
         Files.writeString(dir.resolve(className + ".java"), source, StandardCharsets.UTF_8);

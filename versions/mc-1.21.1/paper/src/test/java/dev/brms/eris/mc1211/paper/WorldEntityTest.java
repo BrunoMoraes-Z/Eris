@@ -93,7 +93,11 @@ class WorldEntityTest {
                         WorldLoadEvent.class)) {
             Bukkit.getPluginManager()
                     .registerEvent(
-                            type, listener, EventPriority.NORMAL, (l, event) -> seen.add(event), plugin);
+                            type,
+                            listener,
+                            EventPriority.NORMAL,
+                            (l, event) -> seen.add(event),
+                            plugin);
         }
     }
 
@@ -115,14 +119,13 @@ class WorldEntityTest {
     private <T> T offThread(java.util.concurrent.Callable<T> action) throws Exception {
         AtomicReference<Object> result = new AtomicReference<>();
         Thread thread =
-                new Thread(
-                        () -> {
-                            try {
-                                result.set(action.call());
-                            } catch (Throwable t) {
-                                result.set(t);
-                            }
-                        });
+                new Thread(() -> {
+                    try {
+                        result.set(action.call());
+                    } catch (Throwable t) {
+                        result.set(t);
+                    }
+                });
         thread.start();
         thread.join();
         if (result.get() instanceof Exception e) {
@@ -147,8 +150,7 @@ class WorldEntityTest {
                 .containsExactly("world", "world_nether", "twilightforest_twilight_forest");
         assertThat(Bukkit.getWorld("WORLD")).isSameAs(worlds.get(0));
         assertThat(Bukkit.getWorld(worlds.get(1).getUID())).isSameAs(worlds.get(1));
-        assertThat(Bukkit.getWorld(worlds.get(2).getKey()))
-                .isSameAs(worlds.get(2));
+        assertThat(Bukkit.getWorld(worlds.get(2).getKey())).isSameAs(worlds.get(2));
         assertThat(worlds.get(0).getKey().toString()).isEqualTo("minecraft:overworld");
         assertThat(worlds.get(0).getEnvironment()).isEqualTo(World.Environment.NORMAL);
         assertThat(worlds.get(1).getEnvironment()).isEqualTo(World.Environment.NETHER);
@@ -187,11 +189,10 @@ class WorldEntityTest {
         assertThat(fake.raining).isTrue();
 
         // Paper does not guard setTime: off-thread it is applied once, on the next tick.
-        offThread(
-                () -> {
-                    world.setTime(18000);
-                    return null;
-                });
+        offThread(() -> {
+            world.setTime(18000);
+            return null;
+        });
         assertThat(fake.dayTime).isEqualTo(6000);
         bridge.tick(1);
         assertThat(fake.dayTime).isEqualTo(18000);
@@ -217,16 +218,18 @@ class WorldEntityTest {
         assertThat(chunk.isLoaded()).isTrue();
         assertThat(world.isChunkLoaded(3, -2)).isTrue();
         assertThat(world.getLoadedChunks()).contains(chunk);
-        assertThat(world.getChunkAt(new Location(world, 50, 64, -30))).isEqualTo(world.getChunkAt(3, -2));
+        assertThat(world.getChunkAt(new Location(world, 50, 64, -30)))
+                .isEqualTo(world.getChunkAt(3, -2));
         // generate=false on a chunk that does not exist: null, and nothing is created.
         assertThat(world.getChunkAt(900, 900, false)).isNull();
         assertThat(world.isChunkLoaded(900, 900)).isFalse();
 
         // Paper: loadChunk is guarded, getChunkAt is not (it waits for the server thread).
-        assertThatThrownBy(() -> offThread(() -> world.loadChunk(1, 1)))
+        assertThatThrownBy(() -> offThread(() -> world.loadChunk(1, 1, true)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Asynchronous chunk load!");
-        CompletableFuture<Chunk> waiting = CompletableFuture.supplyAsync(() -> world.getChunkAt(1, 1));
+        CompletableFuture<Chunk> waiting =
+                CompletableFuture.supplyAsync(() -> world.getChunkAt(1, 1));
         for (int i = 0; i < 200 && !waiting.isDone(); i++) {
             Thread.sleep(5);
             bridge.tick(1);
@@ -242,8 +245,7 @@ class WorldEntityTest {
         CompletableFuture<Chunk> missing = world.getChunkAtAsync(901, 901, false);
         bridge.tick(1);
         assertThat(missing.get()).isNull();
-        CompletableFuture<Chunk> fromThread =
-                offThread(() -> world.getChunkAtAsync(8, 8));
+        CompletableFuture<Chunk> fromThread = offThread(() -> world.getChunkAtAsync(8, 8));
         bridge.tick(1);
         assertThat(fromThread.get().getZ()).isEqualTo(8);
     }
@@ -415,18 +417,18 @@ class WorldEntityTest {
         player.setFoodLevel(7);
         assertThat(player.getFoodLevel()).isEqualTo(7);
         assertThat(player.getAllowFlight()).isFalse();
-        assertThatThrownBy(() -> player.setFlying(true)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> player.setFlying(true))
+                .isInstanceOf(IllegalArgumentException.class);
         player.setAllowFlight(true);
         player.setFlying(true);
         assertThat(player.isFlying()).isTrue();
         assertThatThrownBy(() -> player.setHealth(99)).isInstanceOf(IllegalArgumentException.class);
         player.setHealth(5);
         assertThat(fake.health).isEqualTo(5);
-        offThread(
-                () -> {
-                    player.setHealth(9);
-                    return null;
-                });
+        offThread(() -> {
+            player.setHealth(9);
+            return null;
+        });
         assertThat(fake.health).isEqualTo(5);
         bridge.tick(1);
         assertThat(fake.health).isEqualTo(9);
@@ -438,7 +440,8 @@ class WorldEntityTest {
         fake.bed = new LocationRecord("minecraft:overworld", 9, 64, 9, 0, 0);
         assertThat(player.getRespawnLocation().getX()).isEqualTo(9);
 
-        assertThatThrownBy(() -> offThread(() -> {
+        assertThatThrownBy(() ->
+                        offThread(() -> {
                             player.kickPlayer("x");
                             return null;
                         }))
@@ -483,7 +486,8 @@ class WorldEntityTest {
         assertThat(death.getEntity()).isSameAs(player);
         assertThat(death.getDamageSource().getDamageType().getKey().toString())
                 .isEqualTo("minecraft:fall");
-        assertThat(death.getDamageSource().getCausingEntity().getUniqueId()).isEqualTo(zombie.uuid());
+        assertThat(death.getDamageSource().getCausingEntity().getUniqueId())
+                .isEqualTo(zombie.uuid());
         assertThat(seen.stream().filter(e -> e.getClass() == EntityDeathEvent.class)).isEmpty();
         bridge.entityDeath.fire(new EntityDeath(zombie, "minecraft:generic", Optional.empty()));
         assertThat(last(EntityDeathEvent.class).getEntityType()).isEqualTo(EntityType.ZOMBIE);
@@ -499,7 +503,8 @@ class WorldEntityTest {
                             PlayerTeleportEvent event = (PlayerTeleportEvent) e;
                             if (event.getCause() == PlayerTeleportEvent.TeleportCause.ENDER_PEARL) {
                                 event.setCancelled(true);
-                            } else if (event.getCause() == PlayerTeleportEvent.TeleportCause.COMMAND) {
+                            } else if (event.getCause()
+                                    == PlayerTeleportEvent.TeleportCause.COMMAND) {
                                 event.setTo(event.getTo().clone().add(100, 0, 0));
                             }
                         },
@@ -522,7 +527,8 @@ class WorldEntityTest {
                         (l, e) ->
                                 ((PlayerRespawnEvent) e)
                                         .setRespawnLocation(
-                                                new Location(Bukkit.getWorld("world_nether"), 7, 70, 7)),
+                                                new Location(
+                                                        Bukkit.getWorld("world_nether"), 7, 70, 7)),
                         plugin);
         PlayerRespawn respawn = new PlayerRespawn(fake, at, RespawnCause.DEATH, false, false);
         bridge.respawn.fire(respawn);
@@ -532,8 +538,10 @@ class WorldEntityTest {
         // Changed world and world load.
         seen.clear();
         bridge.changedWorld.fire(new PlayerChangedWorld(fake, "minecraft:the_nether"));
-        assertThat(last(PlayerChangedWorldEvent.class).getFrom().getName()).isEqualTo("world_nether");
-        bridge.worldLoad.fire(new dev.brms.eris.bridge.WorldLoad(bridge.worlds.world("minecraft:overworld")));
+        assertThat(last(PlayerChangedWorldEvent.class).getFrom().getName())
+                .isEqualTo("world_nether");
+        bridge.worldLoad.fire(
+                new dev.brms.eris.bridge.WorldLoad(bridge.worlds.world("minecraft:overworld")));
         assertThat(last(WorldLoadEvent.class).getWorld()).isSameAs(Bukkit.getWorld("world"));
     }
 

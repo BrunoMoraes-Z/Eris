@@ -109,7 +109,11 @@ final class NmsProbe {
         CraftWorld world = (CraftWorld) player.getWorld();
         ServerLevel level = world.getHandle();
         boolean same = level == ((CraftPlayer) player).getHandle().serverLevel();
-        return level.dimension().location() + "/" + same + "/" + (world == Bukkit.getWorlds().get(0));
+        return level.dimension().location()
+                + "/"
+                + same
+                + "/"
+                + (world == Bukkit.getWorlds().get(0));
     }
 
     /** M2: the chain, the entity-level handle and the health forwarded to the Eris object. */
@@ -117,8 +121,13 @@ final class NmsProbe {
         CraftEntity entity = (CraftEntity) player;
         boolean living = player instanceof CraftLivingEntity;
         boolean sameHandle = entity.getHandle() == ((CraftPlayer) player).getHandle();
-        return living + "/" + sameHandle + "/" + player.getHealth()
-                + "/" + (player.getLocation().getWorld() == player.getWorld());
+        return living
+                + "/"
+                + sameHandle
+                + "/"
+                + player.getHealth()
+                + "/"
+                + (player.getLocation().getWorld() == player.getWorld());
     }
 
     private static String perm(Player player) throws ReflectiveOperationException {

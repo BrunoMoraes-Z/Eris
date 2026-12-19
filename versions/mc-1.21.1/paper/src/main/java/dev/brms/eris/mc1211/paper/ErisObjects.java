@@ -74,7 +74,10 @@ final class ErisObjects {
     ErisWorld world(WorldBridge world) {
         return worlds.computeIfAbsent(
                 world.key(),
-                key -> facade == null ? new ErisWorld(server, world) : facade.newWorld(server, world));
+                key ->
+                        facade == null
+                                ? new ErisWorld(server, world)
+                                : facade.newWorld(server, world));
     }
 
     /** The wrapper of the loaded world with this dimension key, or null when it is not loaded. */
@@ -131,7 +134,8 @@ final class ErisObjects {
 
     /** A Bukkit location for a bridge location; the world is null while it is not loaded. */
     Location location(LocationRecord at) {
-        return new Location(worldByKey(at.worldKey()), at.x(), at.y(), at.z(), at.yaw(), at.pitch());
+        return new Location(
+                worldByKey(at.worldKey()), at.x(), at.y(), at.z(), at.yaw(), at.pitch());
     }
 
     /**

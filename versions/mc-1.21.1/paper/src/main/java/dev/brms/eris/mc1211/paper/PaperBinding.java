@@ -168,7 +168,9 @@ public final class PaperBinding implements AutoCloseable {
         // then the game sees no subscriber and builds no payload (zero cost, ADR-008).
         var worldHooks = server.bridge().worldHooks();
         var entityHooks = server.bridge().entityHooks();
-        lazy(() -> hooks.changedWorld().subscribe(this::onChangedWorld), PlayerChangedWorldEvent.class);
+        lazy(
+                () -> hooks.changedWorld().subscribe(this::onChangedWorld),
+                PlayerChangedWorldEvent.class);
         lazy(() -> hooks.respawn().subscribe(this::onRespawn), PlayerRespawnEvent.class);
         lazy(() -> worldHooks.load().subscribe(this::onWorldLoad), WorldLoadEvent.class);
         lazy(() -> worldHooks.unload().subscribe(this::onWorldUnload), WorldUnloadEvent.class);
@@ -298,11 +300,12 @@ public final class PaperBinding implements AutoCloseable {
                         : new EntityDeathEvent(entity, source, drops));
     }
 
-    /** Game-originated teleports: players get {@code PlayerTeleportEvent}, others the entity one. */
+    /**
+     * Game-originated teleports: players get {@code PlayerTeleportEvent}, others the entity one.
+     */
     private void onEntityTeleport(EntityTeleport teleport) {
         boolean player = teleport.entity() instanceof PlayerBridge;
-        if (!manager.hasListeners(
-                player ? PlayerTeleportEvent.class : EntityTeleportEvent.class)) {
+        if (!manager.hasListeners(player ? PlayerTeleportEvent.class : EntityTeleportEvent.class)) {
             return;
         }
         Entity entity = server.objects().entity(teleport.entity());

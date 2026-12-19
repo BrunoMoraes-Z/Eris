@@ -27,6 +27,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * {@code probe}, which the test script summons and kills with vanilla commands, so natural spawns
  * never make two servers differ. Nothing printed depends on a seed, a UUID or a time.
  */
+@SuppressWarnings("deprecation") // the legacy string API is what most plugins still call
 public final class WorldsPlugin extends JavaPlugin implements Listener {
 
     private static final String BOT = "ErisBot";
@@ -60,13 +61,26 @@ public final class WorldsPlugin extends JavaPlugin implements Listener {
             return;
         }
         player.sendMessage("worlds: welcome world=" + player.getWorld().getName());
-        Bukkit.getScheduler().runTaskLater(this, () -> dump(player), 10L);
-        Bukkit.getScheduler().runTaskLater(this, () -> sameWorld(player), 20L);
-        Bukkit.getScheduler().runTaskLater(this, () -> crossWorld(player), 30L);
-        Bukkit.getScheduler().runTaskLater(this, () -> asyncTeleport(player), 40L);
-        Bukkit.getScheduler().runTaskLater(this, () -> chunks(player), 70L);
-        Bukkit.getScheduler().runTaskLater(this, () -> guards(player), 100L);
-        Bukkit.getScheduler().runTaskLater(this, () -> die(player), 130L);
+        step("dump", 10L, () -> dump(player));
+        step("same", 20L, () -> sameWorld(player));
+        step("cross", 30L, () -> crossWorld(player));
+        step("async", 40L, () -> asyncTeleport(player));
+        step("chunks", 70L, () -> chunks(player));
+        step("guards", 100L, () -> guards(player));
+        step("die", 130L, () -> die(player));
+        Bukkit.getScheduler()
+                .runTaskLater(this, () -> player.sendMessage("worlds: scenario done"), 140L);
+    }
+
+    /**
+     * Schedules a step of the scenario. A file {@code plugins/Worlds/skip-<step>} turns a step off,
+     * which narrows a difference between two servers down to one step without editing the plugin.
+     */
+    private void step(String name, long delay, Runnable action) {
+        if (new java.io.File(getDataFolder(), "skip-" + name).exists()) {
+            return;
+        }
+        Bukkit.getScheduler().runTaskLater(this, action, delay);
     }
 
     private void dump(Player player) {
@@ -148,33 +162,31 @@ public final class WorldsPlugin extends JavaPlugin implements Listener {
         World world = Bukkit.getWorlds().get(0);
         say("tp3 start main=" + Bukkit.isPrimaryThread());
         player.teleportAsync(new Location(world, 0.5, 100, 0.5))
-                .thenAccept(
-                        ok ->
-                                say(
-                                        "tp3 ok="
-                                                + ok
-                                                + " main="
-                                                + Bukkit.isPrimaryThread()
-                                                + " "
-                                                + position(player)));
+                .thenAccept(ok ->
+                        say(
+                                "tp3 ok="
+                                        + ok
+                                        + " main="
+                                        + Bukkit.isPrimaryThread()
+                                        + " "
+                                        + position(player)));
     }
 
     private void chunks(Player player) {
         World world = Bukkit.getWorlds().get(0);
         world.getChunkAtAsync(40, 40)
-                .thenAccept(
-                        chunk ->
-                                say(
-                                        "chunk x="
-                                                + chunk.getX()
-                                                + " z="
-                                                + chunk.getZ()
-                                                + " loaded="
-                                                + chunk.isLoaded()
-                                                + " main="
-                                                + Bukkit.isPrimaryThread()
-                                                + " world="
-                                                + chunk.getWorld().getName()));
+                .thenAccept(chunk ->
+                        say(
+                                "chunk x="
+                                        + chunk.getX()
+                                        + " z="
+                                        + chunk.getZ()
+                                        + " loaded="
+                                        + chunk.isLoaded()
+                                        + " main="
+                                        + Bukkit.isPrimaryThread()
+                                        + " world="
+                                        + chunk.getWorld().getName()));
         world.getChunkAtAsync(90000, 90000, false)
                 .thenAccept(chunk -> say("chunk without generation: " + chunk));
         org.bukkit.Chunk sync = world.getChunkAt(2, 2);
@@ -212,7 +224,6 @@ public final class WorldsPlugin extends JavaPlugin implements Listener {
     private void die(Player player) {
         say("health before=" + player.getHealth());
         player.setHealth(0);
-        player.sendMessage("worlds: scenario done");
     }
 
     @EventHandler
@@ -244,7 +255,8 @@ public final class WorldsPlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onEntityDeath(EntityDeathEvent event) {
-        if (!(event instanceof PlayerDeathEvent) && "probe".equals(event.getEntity().getCustomName())) {
+        if (!(event instanceof PlayerDeathEvent)
+                && "probe".equals(event.getEntity().getCustomName())) {
             say("entity-death type=" + event.getEntityType() + " name=probe");
         }
     }

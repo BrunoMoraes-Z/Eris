@@ -84,10 +84,7 @@ public final class NmsGameTests {
                     granted.contains("world=minecraft:overworld/true/true")
                             || granted.contains("world=minecraft:overworld/true/false"),
                     "world: " + granted);
-            require(
-                    helper,
-                    granted.contains("entity=true/true/20.0/true"),
-                    "entity: " + granted);
+            require(helper, granted.contains("entity=true/true/20.0/true"), "entity: " + granted);
             // The test server is not a dedicated server: getServer() is a ClassCastException, as
             // casting a non-dedicated server must be. The dedicated case is a system test.
             require(
@@ -130,14 +127,22 @@ public final class NmsGameTests {
         ClassLoader layer = PluginService.layerLoader();
         Class<?> bukkit = Class.forName("org.bukkit.Bukkit", true, layer);
         net.minecraft.world.entity.animal.Pig pig =
-                helper.spawn(net.minecraft.world.entity.EntityType.PIG, new net.minecraft.core.BlockPos(1, 2, 1));
+                helper.spawn(
+                        net.minecraft.world.entity.EntityType.PIG,
+                        new net.minecraft.core.BlockPos(1, 2, 1));
         net.minecraft.world.entity.item.ItemEntity item =
                 new net.minecraft.world.entity.item.ItemEntity(
-                        helper.getLevel(), pig.getX(), pig.getY(), pig.getZ(),
-                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE));
+                        helper.getLevel(),
+                        pig.getX(),
+                        pig.getY(),
+                        pig.getZ(),
+                        new net.minecraft.world.item.ItemStack(
+                                net.minecraft.world.item.Items.STONE));
         helper.getLevel().addFreshEntity(item);
         try {
-            Object world = bukkit.getMethod("getWorld", java.util.UUID.class).invoke(null, pigWorldUuid(helper, layer));
+            Object world =
+                    bukkit.getMethod("getWorld", java.util.UUID.class)
+                            .invoke(null, pigWorldUuid(helper, layer));
             require(helper, world != null, "world by uuid");
             require(
                     helper,
@@ -148,11 +153,15 @@ public final class NmsGameTests {
                     world.getClass().getMethod("getHandle").invoke(world) == helper.getLevel(),
                     "CraftWorld#getHandle is the level");
             Object wrapper =
-                    world.getClass().getMethod("getEntity", java.util.UUID.class).invoke(world, pig.getUUID());
+                    world.getClass()
+                            .getMethod("getEntity", java.util.UUID.class)
+                            .invoke(world, pig.getUUID());
             require(helper, wrapper != null, "pig wrapper");
             require(
                     helper,
-                    wrapper.getClass().getName().equals("org.bukkit.craftbukkit.entity.CraftLivingEntity"),
+                    wrapper.getClass()
+                            .getName()
+                            .equals("org.bukkit.craftbukkit.entity.CraftLivingEntity"),
                     "pig class " + wrapper.getClass().getName());
             require(
                     helper,
@@ -160,16 +169,23 @@ public final class NmsGameTests {
                     "CraftLivingEntity#getHandle is the pig");
             require(
                     helper,
-                    wrapper == world.getClass().getMethod("getEntity", java.util.UUID.class).invoke(world, pig.getUUID()),
+                    wrapper
+                            == world.getClass()
+                                    .getMethod("getEntity", java.util.UUID.class)
+                                    .invoke(world, pig.getUUID()),
                     "one wrapper per entity");
             Object health = wrapper.getClass().getMethod("getHealth").invoke(wrapper);
             require(helper, ((Double) health) == pig.getHealth(), "health forwarded: " + health);
             Object plain =
-                    world.getClass().getMethod("getEntity", java.util.UUID.class).invoke(world, item.getUUID());
+                    world.getClass()
+                            .getMethod("getEntity", java.util.UUID.class)
+                            .invoke(world, item.getUUID());
             require(
                     helper,
                     plain != null
-                            && plain.getClass().getName().equals("org.bukkit.craftbukkit.entity.CraftEntity"),
+                            && plain.getClass()
+                                    .getName()
+                                    .equals("org.bukkit.craftbukkit.entity.CraftEntity"),
                     "item class " + (plain == null ? null : plain.getClass().getName()));
             require(
                     helper,

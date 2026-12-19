@@ -72,20 +72,15 @@ final class AsyncGuard {
         }
         String caller =
                 StackWalker.getInstance()
-                        .walk(
-                                frames ->
-                                        frames.map(StackWalker.StackFrame::getClassName)
-                                                .filter(
-                                                        name ->
-                                                                !name.startsWith(
-                                                                                "dev.brms.eris.")
-                                                                        && !name.startsWith("java.")
-                                                                        && !name.startsWith(
-                                                                                "org.bukkit.")
-                                                                        && !name.startsWith(
-                                                                                "jdk."))
-                                                .findFirst()
-                                                .orElse("unknown"));
+                        .walk(frames ->
+                                frames.map(StackWalker.StackFrame::getClassName)
+                                        .filter(name ->
+                                                !name.startsWith("dev.brms.eris.")
+                                                        && !name.startsWith("java.")
+                                                        && !name.startsWith("org.bukkit.")
+                                                        && !name.startsWith("jdk."))
+                                        .findFirst()
+                                        .orElse("unknown"));
         server.getLogger()
                 .log(
                         Level.WARNING,
