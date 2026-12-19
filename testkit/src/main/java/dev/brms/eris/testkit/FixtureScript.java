@@ -64,6 +64,13 @@ public record FixtureScript(
     public record JoinRefused(String player) implements Step {}
 
     /**
+     * Joins as {@code player}, keeps the connection, sends {@code command} on the console, waits
+     * for its answer and then for the server to disconnect the player. The observations are the
+     * join, the console answer and the reason the player was shown.
+     */
+    public record JoinThenKick(String player, String command, Pattern answer) implements Step {}
+
+    /**
      * Waits for a file below the server directory (a plugin data file) whose content contains a
      * match of {@code content}. The observation is the matched text.
      */
@@ -118,6 +125,11 @@ public record FixtureScript(
 
         public Builder joinRefused(String player) {
             steps.add(new JoinRefused(player));
+            return this;
+        }
+
+        public Builder joinThenKick(String player, String command, String answerRegex) {
+            steps.add(new JoinThenKick(player, command, Pattern.compile(answerRegex)));
             return this;
         }
 

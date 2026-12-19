@@ -7,6 +7,7 @@ import dev.brms.eris.testkit.FixtureScript.AwaitFile;
 import dev.brms.eris.testkit.FixtureScript.Console;
 import dev.brms.eris.testkit.FixtureScript.Join;
 import dev.brms.eris.testkit.FixtureScript.JoinRefused;
+import dev.brms.eris.testkit.FixtureScript.JoinThenKick;
 import dev.brms.eris.testkit.FixtureScript.Step;
 import dev.brms.eris.testkit.FixtureScript.Stop;
 import java.io.IOException;
@@ -281,6 +282,7 @@ public final class DifferentialRun {
             }
             case Join join -> join(join, port);
             case JoinRefused refused -> joinRefused(refused, port);
+            case JoinThenKick kick -> joinThenKick(kick, server, port);
             case AwaitFile file -> List.of(awaitFile(file, directory));
             case Stop stop -> List.of();
         };
@@ -337,6 +339,44 @@ public final class DifferentialRun {
                                 seen ? Observation.observed(what) : Observation.missing(what));
                     }
                 }
+                return observations;
+            } catch (IOException | java.util.zip.DataFormatException e) {
+                last = e instanceof IOException io ? io : new IOException(e);
+                Thread.sleep(250);
+            }
+        }
+        throw last;
+    }
+
+    private static List<Observation> joinThenKick(JoinThenKick step, ServerProcess server, int port)
+            throws IOException, InterruptedException {
+        IOException last = null;
+        for (int attempt = 0; attempt < 20; attempt++) {
+            try (MinimalClient client =
+                    MinimalClient.connect("127.0.0.1", port, Duration.ofSeconds(20))) {
+                MinimalClient.JoinResult result = client.join("127.0.0.1", port, step.player());
+                if (!result.joined()) {
+                    return List.of(
+                            Observation.refused(
+                                    "join " + step.player() + ": " + result.disconnectReason()));
+                }
+                List<Observation> observations = new ArrayList<>();
+                observations.add(Observation.observed("join " + step.player() + ": joined"));
+                int mark = server.mark();
+                server.send(step.command());
+                observations.add(
+                        consoleMatch(
+                                server,
+                                mark,
+                                step.answer(),
+                                "command " + step.command(),
+                                "command " + step.command() + ": "));
+                observations.add(
+                        Observation.observed(
+                                "kicked "
+                                        + step.player()
+                                        + ": "
+                                        + client.awaitDisconnect(STEP_TIMEOUT)));
                 return observations;
             } catch (IOException | java.util.zip.DataFormatException e) {
                 last = e instanceof IOException io ? io : new IOException(e);

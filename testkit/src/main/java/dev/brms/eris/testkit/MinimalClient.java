@@ -225,6 +225,34 @@ public final class MinimalClient implements AutoCloseable {
         return chat;
     }
 
+    /**
+     * After {@link #join}: reads play packets until the server disconnects the player and returns
+     * the reason as the player reads it; keep-alives are echoed. When nothing ends the connection
+     * within {@code timeout}, or the stream closes without a reason, the text says so.
+     */
+    public String awaitDisconnect(Duration timeout) throws IOException, DataFormatException {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        try {
+            while (true) {
+                long remaining = (deadline - System.nanoTime()) / 1_000_000;
+                if (remaining <= 0) {
+                    return "(still connected)";
+                }
+                socket.setSoTimeout((int) Math.max(50, remaining));
+                Packet packet = read();
+                if (packet.id() == PLAY_KEEP_ALIVE_CLIENTBOUND) {
+                    send(PLAY_KEEP_ALIVE_SERVERBOUND, packet.data());
+                } else if (packet.id() == PLAY_DISCONNECT) {
+                    return nbtText(packet);
+                }
+            }
+        } catch (java.net.SocketTimeoutException e) {
+            return "(still connected)";
+        } catch (java.io.EOFException e) {
+            return "(connection closed without a reason)";
+        }
+    }
+
     private void handshake(String host, int port, int nextState) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream data = new DataOutputStream(bytes);

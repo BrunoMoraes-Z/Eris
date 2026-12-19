@@ -50,6 +50,24 @@ class LoginDifferentialTest {
                     .awaitConsole(
                             "vip login",
                             "login: login VipZed main=\\w+ result=\\w+ online=\\d+ known=\\w+")
+                    .console(
+                            "whitelist off",
+                            "(Whitelist is now turned off|Turned off the whitelist)")
+                    // Kicks: a plugin kick (cancelled for Stay*), a command kick with a changed
+                    // reason and leave message for Msg*, and a plain one.
+                    .joinThenKick("StayAmy", "lpkick StayAmy", "login: lpkick StayAmy found=\\w+")
+                    .awaitConsole(
+                            "stay kick",
+                            "login: kick StayAmy main=\\w+ cause=\\w+ reason=.* leave=.*")
+                    .joinThenKick("MsgGus", "lpkick MsgGus", "login: lpkick MsgGus found=\\w+")
+                    .awaitConsole(
+                            "msg kick",
+                            "login: kick MsgGus main=\\w+ cause=\\w+ reason=.* leave=.*")
+                    .awaitConsole("msg leave", "bye MsgGus")
+                    .joinThenKick("Plain", "kick Plain", "Kicked Plain: .*")
+                    .awaitConsole(
+                            "plain kick",
+                            "login: kick Plain main=\\w+ cause=\\w+ reason=.* leave=.*")
                     .stop()
                     .build();
 

@@ -4,7 +4,8 @@ package dev.brms.eris.fixture.login;
 
 import java.util.Locale;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.TranslatableComponent;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -125,8 +126,30 @@ public final class LoginPlugin extends JavaPlugin implements Listener {
         return false;
     }
 
+    /**
+     * The text of a component with translations left as {@code <key args>}: the stock plain
+     * serializer prints keys on some servers and English on others, which is not what is under
+     * test.
+     */
     private static String plain(Component component) {
-        return PlainTextComponentSerializer.plainText().serialize(component);
+        StringBuilder out = new StringBuilder();
+        if (component instanceof TextComponent text) {
+            out.append(text.content());
+        } else if (component instanceof TranslatableComponent translatable) {
+            out.append('<').append(translatable.key());
+            for (var argument : translatable.arguments()) {
+                out.append(' ')
+                        .append(
+                                argument.value() instanceof Component inner
+                                        ? plain(inner)
+                                        : String.valueOf(argument.value()));
+            }
+            out.append('>');
+        }
+        for (Component child : component.children()) {
+            out.append(plain(child));
+        }
+        return out.toString();
     }
 
     private void say(String text) {
