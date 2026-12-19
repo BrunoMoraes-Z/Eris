@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.testkit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.brms.eris.testkit.DifferentialRun.Result;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Milestone M1 acceptance (docs/PLUGIN-ROADMAP.md section 2): the real Vault and PlaceholderAPI
+ * jars, plus the {@code services} fixture (an economy provider and a PlaceholderAPI expansion), run
+ * the same script on the pinned Paper reference and on Eris, and every observation must be
+ * identical. A difference is a finding about Eris (or about the fixture), never normalised away.
+ */
+class ServicesDifferentialTest {
+
+    static final FixtureScript SERVICES =
+            FixtureScript.named("services")
+                    .plugin(TestEnvironment.vaultPlugin())
+                    .plugin(TestEnvironment.placeholderApiPlugin())
+                    .plugin(TestEnvironment.servicesFixturePlugin())
+                    // No update checks and no eCloud access: the run must not depend on the
+                    // network.
+                    .file("plugins/Vault/config.yml", "update-check: false\n")
+                    .file(
+                            "plugins/PlaceholderAPI/config.yml",
+                            "check_updates: false\ncloud_enabled: false\n")
+                    .awaitConsole("vault enabled", "\\[Vault\\] Enabled Version \\S+")
+                    .awaitConsole("fixture enabled", "svc: enabled expansion=\\w+")
+                    // PlaceholderAPI registers its expansions when ServerLoadEvent fires.
+                    .awaitConsole(
+                            "placeholder expansions initialised",
+                            "\\[PlaceholderAPI\\] Placeholder expansion registration initializing\\.\\.\\.")
+                    .console("vault-info", "Vault v\\S+ Information")
+                    .awaitConsole("vault economy", "\\[Vault\\] Economy: .*")
+                    .awaitConsole("vault permission", "\\[Vault\\] Permission: .*")
+                    .awaitConsole("vault chat", "\\[Vault\\] Chat: .*")
+                    .join("ErisBot", "ErisServices says hi ErisBot")
+                    .awaitConsole(
+                            "join permissions",
+                            "svc: join ErisBot use=\\w+ admin=\\w+ none=\\w+ unknown=\\w+ set=\\w+ op=\\w+")
+                    .awaitConsole(
+                            "join vault permission",
+                            "svc: join vault-perm ErisBot use=\\w+ admin=\\w+")
+                    .awaitConsole("join placeholders", "svc: join papi .*")
+                    .console("papi parse ErisBot %erisfx_motd%", "A Minecraft Server")
+                    .console("svcdump", "svc: end")
+                    .awaitConsole("economy", "svc: economy=.*")
+                    .awaitConsole("offline player", "svc: offline ErisBot .*")
+                    .awaitConsole("economy flow", "svc: economy-flow .*")
+                    .awaitConsole("permission service", "svc: permission=.*")
+                    .awaitConsole("chat service", "svc: chat=.*")
+                    .awaitConsole("known services", "svc: services=.*")
+                    .awaitConsole("placeholders", "svc: papi \\S.*")
+                    .awaitConsole("expansion registered", "svc: papi-registered=\\w+")
+                    .awaitConsole("server facts", "svc: server \\d+ \\d+")
+                    .stop()
+                    .build();
+
+    @Test
+    void vaultAndPlaceholderApiBehaveTheSameOnPaperAndOnEris() throws Exception {
+        Result result = DifferentialRun.both(SERVICES);
+        System.out.println(result.markdown());
+
+        result.requireMatch();
+        assertThat(result.reference().exitCode()).as("Paper exit code").isZero();
+        assertThat(result.eris().exitCode()).as("Eris exit code").isZero();
+    }
+}

@@ -124,6 +124,7 @@ final class FakeBridge implements GameBridge {
     FakePlayer connect(String name) {
         FakePlayer player = new FakePlayer(name);
         online.add(player);
+        directory.known(player.uuid(), name);
         join.fire(new PlayerJoin(player));
         return player;
     }

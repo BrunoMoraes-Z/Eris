@@ -132,7 +132,10 @@ final class FakeDirectory implements OfflinePlayerDirectory {
 
     @Override
     public List<OfflinePlayerBridge> operators() {
-        return known().stream().filter(OfflinePlayerBridge::isOp).toList();
+        return entries.values().stream()
+                .filter(Entry::isOp)
+                .map(e -> (OfflinePlayerBridge) e)
+                .toList();
     }
 
     @Override
