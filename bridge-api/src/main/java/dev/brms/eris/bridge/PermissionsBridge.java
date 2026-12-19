@@ -27,7 +27,8 @@ public interface PermissionsBridge {
      *
      * <p>Callable from any thread, because plugins call {@code hasPermission} off the main thread:
      * every {@link PermissionProvider} must therefore be thread-safe. Mutations stay on the main
-     * thread.
+     * thread, so the node registry and the provider lists must be safely published (copy-on-write
+     * or immutable snapshots).
      */
     @AnyThread
     Tri check(UUID subject, String node);

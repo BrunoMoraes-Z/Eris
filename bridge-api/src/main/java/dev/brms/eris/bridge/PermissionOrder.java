@@ -71,6 +71,9 @@ public record PermissionOrder(List<ProviderKind> order) {
             List<PermissionProvider> list = providers.apply(kind);
             if (list != null) {
                 for (PermissionProvider provider : list) {
+                    if (provider == null) {
+                        continue;
+                    }
                     Tri answer = provider.check(subject, node);
                     if (answer != null && answer.isDefined()) {
                         return answer;
