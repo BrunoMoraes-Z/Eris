@@ -604,9 +604,14 @@ public final class CommandNodeGameTests {
     /** The census finds no stock node in the live tree; the numbers are logged for the report. */
     @GameTest(template = "empty")
     public static void censusFindsNoStockNode(GameTestHelper helper) {
+        long start = System.nanoTime();
         OriginRegistry.Census census = CommandNodes.census(server(helper), true);
+        long syncMicros = (System.nanoTime() - start) / 1000;
         require(helper, census != null, "the live dispatcher is not an Eris dispatcher");
-        LOGGER.info("ERIS-CENSUS live tree: {}", CommandNodes.describe(census));
+        LOGGER.info(
+                "ERIS-CENSUS live tree: {} (sync and census took {} microseconds)",
+                CommandNodes.describe(census),
+                syncMicros);
         require(
                 helper,
                 census.foreign() == 0,

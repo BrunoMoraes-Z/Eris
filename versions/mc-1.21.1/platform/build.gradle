@@ -162,5 +162,9 @@ tasks.named('jar') {
 }
 
 tasks.named('test') {
+    // The Minecraft classes used by the command tests write logs/ into the working directory.
+    def testWorkDir = layout.buildDirectory.dir('test-work')
+    doFirst { testWorkDir.get().asFile.mkdirs() }
+    workingDir = testWorkDir
     systemProperty 'eris.expected.version', project.version.toString()
 }

@@ -179,6 +179,10 @@ class Atm10Test {
 
         // Mixin: the platform Mixin applied and nothing Mixin-related failed anywhere.
         assertThat(eris.answers().get(0)).contains("MinecraftServerMixin");
+        // The command-node census (ADR-014, A.8.5): recorded in the report, not asserted as N of N,
+        // because a mod may legitimately register a custom node subclass.
+        assertThat(eris.answers().get(0)).contains("CommandsMixin").contains("command nodes:");
+        System.out.println("ATM10 /eris status: " + eris.answers().get(0));
         for (Run run : List.of(eris, plugin)) {
             assertThat(run.lines().stream().filter(l -> StressTest.MIXIN_FAILURE.matcher(l).find()))
                     .as("Mixin failure signatures")

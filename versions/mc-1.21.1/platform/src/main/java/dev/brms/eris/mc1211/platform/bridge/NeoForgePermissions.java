@@ -281,7 +281,12 @@ final class NeoForgePermissions {
         }
         String key = node.toLowerCase(Locale.ROOT);
         Index current = index;
-        if (current.source() != registered || current.size() != registered.size()) {
+        // Keyed on the size only: a handler may hand out a fresh view of its nodes on every call,
+        // and
+        // the nodes are fixed once PermissionGatherEvent.Nodes ran; an identity check would rebuild
+        // the
+        // whole index (thousands of command nodes) on every canUse.
+        if (current.size() != registered.size()) {
             Map<String, PermissionNode<Boolean>> byName = new HashMap<>();
             for (PermissionNode<?> candidate : registered) {
                 if (PermissionTypes.BOOLEAN.equals(candidate.getType())
