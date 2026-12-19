@@ -10,7 +10,7 @@ Bukkit plugins assume the server thread owns the world and that most API calls a
 
 ### What Paper does (read at the source)
 
-Evidence tags: **[verified 1.21.1]** read in Paper commit `35d43942e2` (`mcVersion=1.21.1`, patches under `patches/server`); **[verified 1.21.4]** read in `ver/1.21.4` (the chunk system is rewritten there, so 1.21.1 internals differ); **[inferred]** not re-read.
+Evidence tags: **[verified 1.21.1]** read in Paper commit `35d43942e2bcdb0222e75c0f4cf5cb6236ab5f02` (`mcVersion=1.21.1`, patches under `patches/server`); **[verified 1.21.4]** read in the tree of tag `1.21.4` (the chunk system is rewritten there, so 1.21.1 internals differ). The 1.21.4 reads are pinned to tag `1.21.4` (object `70fe69cc213ba06d1575e683ecc452d70fedbb27`), not to the moving `ver/1.21.4` branch; re-resolve the SHA when citing again; **[inferred]** not re-read.
 
 1. `org.spigotmc.AsyncCatcher.catchOp(reason)` throws `IllegalStateException("Asynchronous " + reason + "!")` when the caller is not the server thread, after logging an ERROR with the stack **[verified 1.21.1, `Improve-and-expand-AsyncCatcher.patch`]**. On 1.21.4 the test is `TickThread.isTickThread()` instead **[verified 1.21.4]**.
 2. The guarded operations are a closed list of reasons, not "everything": `teleport` (`ServerGamePacketListenerImpl.internalTeleport`), `Entity add`, `Entity add by UUID`, `Entity remove`, `Entity move`, `Entity start/stop ticking`, `Entity start/stop tracking`, `Update chunk status`, entity chunk save/load/unload/manager tick, `effect add`, `play sound` **[verified 1.21.1]**; plus `chunk load`, `chunk unload`, `world save`, `getNearbyEntities`, `player kick`, `accessing sent chunks` **[verified 1.21.4; the Spigot ones are inherited by 1.21.1, inferred]**.
@@ -36,12 +36,15 @@ Evidence tags: **[verified 1.21.1]** read in Paper commit `35d43942e2` (`mcVersi
 
 ## Decision
 
-1. **Annotation semantics** (`bridge-api`, checked by `ThreadContractTest`, which now discovers every interface in the package on disk so a new bridge type cannot skip the check):
+1. **Annotation semantics** (`bridge-api`, checked by `ThreadContractTest`, which now discovers every interface in the package (from the class directory or from the jar) so a new bridge type cannot skip the check):
    - `@AnyThread` on a method that reads state: a *racy snapshot*. It never throws, never blocks, may be one tick stale, may see a torn pair of fields (for example x and z from different ticks). The implementation may touch only fields the game itself reads off the server thread, or a mirror the platform keeps (copy-on-write or volatile). Identity facts (UUIDs, keys, names, seed, height limits) are immutable and exact.
    - `@AnyThread` on a method that starts asynchronous work (`WorldBridge#chunkAsync`, `EntityBridge#teleportAsync`): it hops to the server thread itself and the future completes on the server thread (decision 4).
-   - `@MainThread` on every mutation and on every operation that walks a game structure (entity lists, loaded chunk lists, passengers). A test fails if a `set*`, `remove` or `kick` method lacks it.
+   - `@MainThread` on every mutation, on `nativeHandle()` and on the synchronous chunk load. Collection reads that Paper does not guard are `@AnyThread` (mirror, see decision 2). A test fails if a `set*`, `remove` or `kick` method lacks `@MainThread`, and if the unguarded collection reads lose `@AnyThread`.
 2. **Violation policy**. A call that breaks a `@MainThread` contract is a programming error and is handled in two layers:
-   - The **Paper binding** is the first line. For every Bukkit method that Paper guards with `catchOp(reason)` it throws `IllegalStateException("Asynchronous " + reason + "!")` with Paper's reason text (the table of reasons above), so plugin `try`/`catch` and tests match Paper. For a Bukkit read that Paper does not guard it calls only `@AnyThread` bridge methods. For a Bukkit read that Paper does not guard but that has no `@AnyThread` bridge path (for example `World#getEntities`, `World#getLoadedChunks`), it throws the same exception and logs one WARN per plugin and method naming the plugin and the call site; Paper does not throw there, so these are listed in the compatibility notes and promoted to `@AnyThread` (through a mirror) when a target plugin needs it. For an unguarded Bukkit **mutation** off-thread (for example `setHealth`, `setVelocity`, `setGameMode`, `setFlying` from an async task) the binding queues a **void** setter to the next tick through the existing `MainQueue` and logs one WARN per plugin and method; Paper races here and silently corrupts, Eris applies it once, in order, on the server thread. It never queues a call that returns a value; those throw.
+   - The **Paper binding** is the first line, with three classes of Bukkit method:
+     1. **Guarded by Paper** (`catchOp(reason)`: teleport, entity add/remove/move, effect add, play sound, chunk load/unload, world save, player kick, accessing sent chunks, `getNearbyEntities`): the binding throws `IllegalStateException("Asynchronous " + reason + "!")` with Paper's reason text, so plugin `try`/`catch` and tests match Paper. `getNearbyEntities` is guarded on 1.21.4 [verified 1.21.4, `CraftWorld`, `CraftEntity`]; on 1.21.1 it is a Spigot/CraftBukkit method that the Paper patch set does not touch, so it is [inferred] to be guarded there as well. Eris throws for it until verified otherwise.
+     2. **Reads Paper does not guard**: never throw. A read with an `@AnyThread` bridge method calls it. A collection read (`World#getEntities`, `getLivingEntities`, `getPlayers`, `getLoadedChunks`, `Chunk#getEntities`, `Entity#getPassengers`) is also `@AnyThread` in the bridge and is served off-thread from a **copy-on-write mirror**: a snapshot list the platform rebuilds on the server thread at the end of each tick, but only while an off-thread caller has asked within the last N ticks (demand-driven, so a server whose plugins never read from async threads pays nothing, and a pack with many entities pays one list copy per tick only for the worlds being read). On the server thread the read goes straight to the game. The first off-thread call of a plugin and method logs one WARN naming the plugin, the method and the call site; it is a racy best-effort snapshot, may be one tick stale and may contain entities already removed. Paper itself races here.
+     3. **Unguarded mutations off-thread** (for example `setHealth`, `setVelocity`, `setGameMode`, `setFlying` from an async task): a **void** setter is queued to the next tick through `MainQueue`, with one WARN per plugin and method; Paper races, Eris applies it once on the server thread. Ordering is only guaranteed relative to other queued calls: a later `@AnyThread` read in the same async task can still return the old value, because the write has not run yet. A setter whose Paper counterpart is guarded (`teleport`, `effect add`, `kick`, entity add/remove) never queues: it throws like Paper. A call that returns a value is never queued; it throws.
    - The **platform** is the second line: every `@MainThread` mutator of a bridge starts with one `server.isSameThread()` check and throws `IllegalStateException("Asynchronous <operation>!")` if it fails, so a binding bug cannot reach mod state. The check is a thread-identity compare, not a lock.
    - Events inherit Paper's rule (fact 4) because the binding fires them through `callEvent`.
 3. **No blocking, ever**: the platform never blocks the server thread waiting for another thread (chunk loads, futures) and never blocks a caller thread waiting for the server thread. `Future#get`/`join` do not appear in `platform`; a review rule.
@@ -65,10 +68,18 @@ Evidence tags: **[verified 1.21.1]** read in Paper commit `35d43942e2` (`mcVersi
 - The queue-void-setters rule extends the existing `MainQueue` (M1) to the Paper binding's entity and world setters.
 - Not in this ADR: Folia-style regions (`RegionScheduler`, `EntityScheduler`) stay out; the schedulers run on the main thread (roadmap M0 notes).
 
+## Open decisions (user, not decided here)
+
+World base name (`level-name` or literal `world`), the collision table for dimension names, `World#getEnvironment` for mod dimensions, and the world UID source. They are listed in `docs/PLUGIN-ROADMAP.md` (M2 section) and do not change the thread contract.
+
+## Blocker for closing M2
+
+The read path for "does this chunk exist on disk" used by `chunkAsync(..., generate=false)` (and `World#loadChunk(x, z, false)`) must be verified and implemented before M2 can close: vanilla `getChunkFuture(..., true)` always generates, so without it `generate=false` would create chunks Paper would not.
+
 ## Needs verification before the platform track
 
 1. The 1.21.1 chunk callback thread for `getChunkAtAsync` (fact 7).
-2. The public read path for "does this chunk exist on disk" without creating it.
+2. The public read path for "does this chunk exist on disk" without creating it (**blocks closing M2**).
 3. Which NeoForge events can post off the server thread in 21.1.268 (`EntityJoinLevelEvent` on chunk load, `LevelEvent.Load` for runtime dimensions).
 4. `SynchedEntityData` and `FoodData` thread-safety for the `@AnyThread` reads.
 5. Behaviour of mods that replace the chunk system (C2ME, Moonrise ports) with the `getChunkFuture` approach in a test with such a mod.

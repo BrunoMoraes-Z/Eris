@@ -28,7 +28,7 @@ public final class EntityTeleport {
             EntityBridge entity, LocationRecord from, LocationRecord to, TeleportReason reason) {
         this.entity = entity;
         this.from = from;
-        this.to = to;
+        this.to = java.util.Objects.requireNonNull(to, "to must not be null");
         this.reason = reason;
     }
 
@@ -45,7 +45,9 @@ public final class EntityTeleport {
     }
 
     public void to(LocationRecord to) {
-        this.to = to;
+        this.to =
+                java.util.Objects.requireNonNull(
+                        to, "to must not be null; cancel the teleport instead");
     }
 
     public TeleportReason reason() {

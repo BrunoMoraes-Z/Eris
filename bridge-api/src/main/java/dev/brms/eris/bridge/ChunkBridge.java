@@ -20,12 +20,12 @@ public interface ChunkBridge {
     @AnyThread
     ChunkCoord coord();
 
-    /** Whether the chunk is loaded (fully, and ticking or not). */
-    @MainThread
+    /** Whether the chunk is loaded (fully, and ticking or not); racy snapshot. */
+    @AnyThread
     boolean isLoaded();
 
-    /** The entities currently in the chunk; empty when it is not loaded. */
-    @MainThread
+    /** The entities currently in the chunk; empty when it is not loaded. Racy snapshot. */
+    @AnyThread
     List<EntityBridge> entities();
 
     /**

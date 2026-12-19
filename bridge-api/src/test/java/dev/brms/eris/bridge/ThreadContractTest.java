@@ -20,26 +20,35 @@ class ThreadContractTest {
 
     private static List<Class<?>> bridgeInterfaces() {
         try {
-            Path dir =
+            Path location =
                     Path.of(
-                                    GameBridge.class
-                                            .getProtectionDomain()
-                                            .getCodeSource()
-                                            .getLocation()
-                                            .toURI())
-                            .resolve("dev/brms/eris/bridge");
-            try (Stream<Path> files = Files.list(dir)) {
-                return files.map(f -> f.getFileName().toString())
-                        .filter(n -> n.endsWith(".class") && !n.contains("$"))
-                        .map(n -> n.substring(0, n.length() - ".class".length()))
-                        .map(ThreadContractTest::load)
-                        .filter(Class::isInterface)
-                        .filter(c -> !c.isAnnotation())
-                        .sorted(java.util.Comparator.comparing(Class::getName))
-                        .collect(Collectors.toList());
+                            GameBridge.class
+                                    .getProtectionDomain()
+                                    .getCodeSource()
+                                    .getLocation()
+                                    .toURI());
+            if (Files.isDirectory(location)) {
+                return interfacesIn(location.resolve("dev/brms/eris/bridge"));
+            }
+            // bridge-api on the class path as a jar: read the package out of the archive.
+            try (java.nio.file.FileSystem jar = java.nio.file.FileSystems.newFileSystem(location)) {
+                return interfacesIn(jar.getPath("dev/brms/eris/bridge"));
             }
         } catch (Exception e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    private static List<Class<?>> interfacesIn(Path dir) throws java.io.IOException {
+        try (Stream<Path> files = Files.list(dir)) {
+            return files.map(f -> f.getFileName().toString())
+                    .filter(n -> n.endsWith(".class") && !n.contains("$"))
+                    .map(n -> n.substring(0, n.length() - ".class".length()))
+                    .map(ThreadContractTest::load)
+                    .filter(Class::isInterface)
+                    .filter(c -> !c.isAnnotation())
+                    .sorted(java.util.Comparator.comparing(Class::getName))
+                    .collect(Collectors.toList());
         }
     }
 
@@ -121,6 +130,19 @@ class ThreadContractTest {
                 }
             }
         }
+    }
+
+    @Test
+    void readsPaperDoesNotGuardAreRacySnapshotsNotMainThreadOnly() throws Exception {
+        for (String name : List.of("players", "entities", "loadedChunks")) {
+            assertThat(WorldBridge.class.getMethod(name).isAnnotationPresent(AnyThread.class))
+                    .as("WorldBridge." + name)
+                    .isTrue();
+        }
+        assertThat(ChunkBridge.class.getMethod("entities").isAnnotationPresent(AnyThread.class))
+                .isTrue();
+        assertThat(EntityBridge.class.getMethod("passengers").isAnnotationPresent(AnyThread.class))
+                .isTrue();
     }
 
     @Test

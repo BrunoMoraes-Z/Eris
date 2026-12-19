@@ -111,6 +111,13 @@ class LocationRecordTest {
         respawn.location(from);
         assertThat(respawn.location()).isEqualTo(from);
 
+        assertThatThrownBy(() -> teleport.to(null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessageContaining("to must not be null");
+        assertThatThrownBy(() -> respawn.location(null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessageContaining("location must not be null");
+
         EntitySpawn spawn = new EntitySpawn(null, true);
         assertThat(spawn.loadedFromDisk()).isTrue();
         assertThat(spawn.cancelled()).isFalse();

@@ -27,7 +27,7 @@ public final class PlayerRespawn {
             boolean bedSpawn,
             boolean anchorSpawn) {
         this.player = player;
-        this.location = location;
+        this.location = java.util.Objects.requireNonNull(location, "location must not be null");
         this.cause = cause;
         this.bedSpawn = bedSpawn;
         this.anchorSpawn = anchorSpawn;
@@ -42,7 +42,7 @@ public final class PlayerRespawn {
     }
 
     public void location(LocationRecord location) {
-        this.location = location;
+        this.location = java.util.Objects.requireNonNull(location, "location must not be null");
     }
 
     public RespawnCause cause() {

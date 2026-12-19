@@ -91,28 +91,38 @@ public interface WorldBridge {
     @MainThread
     void setThundering(boolean thundering);
 
-    /** The value of a game rule by its vanilla name (for example {@code doDaylightCycle}). */
-    @MainThread
+    /**
+     * The value of a game rule by its vanilla name (for example {@code doDaylightCycle}). Racy
+     * snapshot.
+     */
+    @AnyThread
     Optional<String> gameRule(String name);
 
-    /** The players in this world, in join order. */
-    @MainThread
+    /**
+     * The players in this world, in join order. Off the server thread this is a racy best-effort
+     * snapshot served from a copy-on-write mirror (ADR-009 decision 2); Paper does not guard it.
+     */
+    @AnyThread
     List<PlayerBridge> players();
 
-    /** Every entity in the loaded chunks, players included. */
-    @MainThread
+    /**
+     * Every entity in the loaded chunks, players included. Off the server thread: a racy
+     * best-effort snapshot from a mirror the platform refreshes each tick while off-thread callers
+     * keep asking (ADR-009 decision 2).
+     */
+    @AnyThread
     List<EntityBridge> entities();
 
-    /** Looks an entity of this world up by UUID. */
-    @MainThread
+    /** Looks an entity of this world up by UUID (racy snapshot). */
+    @AnyThread
     Optional<EntityBridge> entity(UUID uuid);
 
-    /** Whether the chunk is loaded; never loads it. */
-    @MainThread
+    /** Whether the chunk is loaded; never loads it (racy snapshot). */
+    @AnyThread
     boolean isChunkLoaded(int chunkX, int chunkZ);
 
-    /** The chunks that are loaded now. */
-    @MainThread
+    /** The chunks that are loaded now (racy snapshot, mirror off-thread as {@link #entities()}). */
+    @AnyThread
     List<ChunkBridge> loadedChunks();
 
     /**

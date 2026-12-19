@@ -17,9 +17,11 @@ import java.util.concurrent.CompletableFuture;
  * <p>Thread contract (ADR-009). Methods marked {@link AnyThread} are <em>racy snapshots</em>, the
  * same guarantee Paper gives for unguarded getters: they never throw, never block, never touch a
  * structure the game does not itself read from other threads, and may be one tick stale or see a
- * torn pair of fields. Methods marked {@link MainThread} must only be called on the server thread;
- * the platform fails fast with {@code IllegalStateException("Asynchronous <operation>!")} (the text
- * Paper uses) instead of corrupting game state.
+ * torn pair of fields. Collection reads (passengers, entities of a world or chunk) are the same
+ * kind of snapshot, served off-thread from a mirror. Methods marked {@link MainThread} must only be
+ * called on the server thread; the platform fails fast with {@code
+ * IllegalStateException("Asynchronous <operation>!")} (the text Paper uses) instead of corrupting
+ * game state.
  */
 public interface EntityBridge {
 
@@ -82,12 +84,12 @@ public interface EntityBridge {
     @MainThread
     void remove();
 
-    /** The entities riding this one, in seat order. */
-    @MainThread
+    /** The entities riding this one, in seat order (racy snapshot). */
+    @AnyThread
     List<EntityBridge> passengers();
 
-    /** The entity this one rides, if any. */
-    @MainThread
+    /** The entity this one rides, if any (racy snapshot). */
+    @AnyThread
     Optional<EntityBridge> vehicle();
 
     /**
