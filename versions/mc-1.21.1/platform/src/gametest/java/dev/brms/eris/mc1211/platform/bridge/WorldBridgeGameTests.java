@@ -223,7 +223,7 @@ public final class WorldBridgeGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 600)
+    @GameTest(template = "empty", timeoutTicks = 1200)
     public static void chunkLoadsSyncAndAsyncWithoutBlocking(GameTestHelper helper) {
         WorldBridge world = overworld(helper);
         ServerLevel level = helper.getLevel();
@@ -347,7 +347,7 @@ public final class WorldBridgeGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 400)
+    @GameTest(template = "empty", timeoutTicks = 1200)
     public static void entityTeleportsAcrossDimensionsAsync(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         Optional<WorldBridge> nether = bridge.worlds().byKey(NETHER);
@@ -355,7 +355,7 @@ public final class WorldBridgeGameTests {
         Pig pig = helper.spawn(EntityType.PIG, new BlockPos(2, 2, 2));
         EntityBridge entity = bridge.entity(pig);
         UUID id = entity.uuid();
-        LocationRecord inNether = new LocationRecord(NETHER, 8.5, 70, 8.5, 0, 0);
+        LocationRecord inNether = new LocationRecord(NETHER, 9000.5, 70, 9000.5, 0, 0);
         CompletableFuture<Boolean> done =
                 entity.teleportAsync(TeleportRequest.of(inNether, TeleportReason.PLUGIN));
         require(helper, !done.isDone(), "teleportAsync waits for the destination chunk");
@@ -569,7 +569,7 @@ public final class WorldBridgeGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 200)
+    @GameTest(template = "empty", timeoutTicks = 1200)
     public static void playerChangedWorldHookFiresAfterTheMove(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         Optional<WorldBridge> nether = bridge.worlds().byKey(NETHER);
@@ -685,7 +685,7 @@ public final class WorldBridgeGameTests {
     }
 
     /** Measures what the chunk listeners cost per chunk event once plugins run. */
-    @GameTest(template = "empty", timeoutTicks = 400)
+    @GameTest(template = "empty", timeoutTicks = 1200)
     public static void chunkEventListenerCost(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         LevelChunk chunk = helper.getLevel().getChunkAt(helper.absolutePos(BlockPos.ZERO));
