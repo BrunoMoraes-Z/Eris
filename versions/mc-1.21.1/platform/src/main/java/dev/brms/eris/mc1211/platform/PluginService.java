@@ -77,6 +77,8 @@ public final class PluginService {
     }
 
     static void onAboutToStart(ServerAboutToStartEvent event) {
+        ran = false; // per server instance: a flag left by an earlier server never leaks into
+        // this one
         MinecraftServer server = event.getServer();
         Path root = server.getServerDirectory();
         Path plugins = root.resolve("plugins");
@@ -113,6 +115,18 @@ public final class PluginService {
      * guards the same case with {@code hasFullyShutdown}). A daemon thread waits for the server
      * thread to end, gives the JVM a grace period to exit by itself and then exits. Only the
      * dedicated server: tests and integrated servers own their exit code.
+     *
+     * <p>Priority: {@code EventPriority.LOWEST} runs last (verified in the sources of NeoForge's
+     * event bus 8.0.5: "HIGHEST, //First to execute ... LOWEST; //Last to execute"), so every other
+     * listener of the stop has run. The watchdog also waits for the server thread itself, so a
+     * later LOWEST listener of another mod is not a problem either.
+     *
+     * <p>Exit code: always 0, on purpose. The server cannot tell us how it stopped: {@code
+     * MinecraftServer.onServerCrash} is an empty method on the dedicated server, NeoForge keeps the
+     * crash state in private statics, and a Mixin only for this would be out of proportion.
+     * Official NeoForge also ends the JVM with 0 after a crash of the server thread (the crash
+     * report is the signal), so 0 is the official behaviour, not a loss. Paper's 70 comes from its
+     * own watchdog and is not reproduced.
      */
     static void onStopped(ServerStoppedEvent event) {
         if (!ran || !(event.getServer() instanceof DedicatedServer)) {

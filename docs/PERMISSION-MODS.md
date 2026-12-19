@@ -17,7 +17,7 @@ is an explicit grant or denial. To express an explicit deny reliably, use the Er
 ## 2. The Eris permission API (any mod, no registration of nodes)
 
 Artifact: `dev.brms:eris-permission-api:<version>` (Java 21, JDK plus `bridge-api` only). Package
-`dev.brms.eris.api.permission`. Stable surface: `ErisPermissions`, and `PermissionProvider`, `Tri`,
+`dev.brms.eris.api.permission`. Stable surface: `ErisPermissions` (`get`, `addProvider`, `invalidate`, `addInvalidationListener`, `providers`; the last two are meant for the platform), and `PermissionProvider`, `Tri`,
 `ProviderKind`, `Subscription` from `dev.brms.eris.bridge`. They keep their signatures within a major
 version.
 
@@ -85,7 +85,10 @@ does inside its own body. `/eris status` prints how many nodes are not Eris node
 Call `ErisPermissions.get().invalidate(uuid)` when a player's answers change, so Eris resends the
 command tree to that player (coalesced per tick); after `/reload` Eris resends it to everybody.
 The `PermissionAPI` route also sees these nodes: Eris registers every `command.<path>` as a boolean
-node (a handler can grant; a default `false` is read as no opinion, so deny through the Eris API).
+node. A `PermissionAPI` handler can grant a command but cannot deny it (its default `false` is read as
+no opinion because a handler cannot say "unset"); use the Eris provider API to deny. Plugin
+command nodes (`command.<label>`) are MOD-owned, so mod providers are asked first and plugin
+providers are asked when they have no opinion (tested).
 
 Kill switch: start the server with `-Deris.command-nodes=false` to keep the stock dispatcher (no
 conversion, no grant or deny of commands; the rest of the permission bridge is unaffected). There

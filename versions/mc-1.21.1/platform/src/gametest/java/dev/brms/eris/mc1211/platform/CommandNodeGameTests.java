@@ -193,7 +193,6 @@ public final class CommandNodeGameTests {
         CommandDispatcher<CommandSourceStack> dispatcher = dispatcher(helper);
         ServerPlayer player = mockPlayer(helper);
         CommandSourceStack source = source(player, 0);
-        require(helper, !PermissionService.commandProviders(), "a provider is left over");
         require(helper, !usable(dispatcher, source, "gamemode survival"), "stock denies a non-op");
         require(helper, clientTree(dispatcher, source).getChild("gamemode") == null, "stock tree");
         try (Subscription ignored = provider("command.gamemode", Tri.TRUE)) {
@@ -262,7 +261,6 @@ public final class CommandNodeGameTests {
     @GameTest(template = "empty")
     public static void noProviderEqualsStockAndSurvivesAReload(GameTestHelper helper) {
         MinecraftServer server = server(helper);
-        require(helper, !PermissionService.commandProviders(), "a provider is left over");
         CommandBuildContext context =
                 CommandBuildContext.simple(
                         server.registryAccess(), server.getWorldData().enabledFeatures());
@@ -305,6 +303,82 @@ public final class CommandNodeGameTests {
                         counted);
         require(helper, difference == null, "Eris tree differs from stock: " + difference);
         LOGGER.info("ERIS-CENSUS parity compared {} nodes", counted[0]);
+        helper.succeed();
+    }
+
+    /**
+     * A provider with no opinion about anything (what FTB Ranks answers for a command it has no
+     * rank rule for) leaves every {@code canUse} equal to stock for operator levels 0, 2, 4 and the
+     * console, although the provider layer is switched on.
+     */
+    @GameTest(template = "empty")
+    public static void aProviderWithNoOpinionEqualsStock(GameTestHelper helper) {
+        MinecraftServer server = server(helper);
+        CommandBuildContext context =
+                CommandBuildContext.simple(
+                        server.registryAccess(), server.getWorldData().enabledFeatures());
+        try (Subscription ignored =
+                ErisPermissions.get().addProvider((subject, node) -> Tri.UNDEFINED)) {
+            require(helper, PermissionService.commandProviders(), "the layer is not switched on");
+            Commands eris = new Commands(Commands.CommandSelection.DEDICATED, context);
+            String previous = System.getProperty(ErisCommandDispatcher.KILL_SWITCH);
+            Commands stock;
+            System.setProperty(ErisCommandDispatcher.KILL_SWITCH, "false");
+            try {
+                stock = new Commands(Commands.CommandSelection.DEDICATED, context);
+            } finally {
+                if (previous == null) {
+                    System.clearProperty(ErisCommandDispatcher.KILL_SWITCH);
+                } else {
+                    System.setProperty(ErisCommandDispatcher.KILL_SWITCH, previous);
+                }
+            }
+            ServerPlayer player = mockPlayer(helper);
+            List<CommandSourceStack> sources =
+                    List.of(
+                            source(player, 0),
+                            source(player, 2),
+                            source(player, 4),
+                            server.createCommandSourceStack());
+            String difference =
+                    firstDifference(
+                            eris.getDispatcher().getRoot(),
+                            stock.getDispatcher().getRoot(),
+                            "",
+                            sources,
+                            new int[1]);
+            require(helper, difference == null, "no-opinion provider changed: " + difference);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Plugin command nodes are MOD-owned, so mod providers are asked first; when they have no
+     * opinion the plugin providers are still asked.
+     */
+    @GameTest(template = "empty")
+    public static void pluginProvidersAnswerAfterModProvidersHaveNoOpinion(GameTestHelper helper) {
+        CommandDispatcher<CommandSourceStack> dispatcher = dispatcher(helper);
+        PermissionsBridge permissions = PermissionService.permissions();
+        require(
+                helper,
+                permissions
+                        .node("command.hello")
+                        .map(spec -> spec.owner() == ProviderKind.MOD)
+                        .orElse(false),
+                "command.hello is MOD-owned");
+        CommandSourceStack nonOp = source(mockPlayer(helper), 0);
+        require(helper, usable(dispatcher, nonOp, "hello"), "open without providers");
+        try (Subscription mod = ErisPermissions.get().addProvider((s, n) -> Tri.UNDEFINED);
+                Subscription plugin =
+                        permissions.addProvider(
+                                ProviderKind.PLUGIN,
+                                (s, n) -> n.equals("command.hello") ? Tri.FALSE : Tri.UNDEFINED)) {
+            require(helper, !usable(dispatcher, nonOp, "hello"), "the plugin provider denies");
+            try (Subscription grant = provider("command.hello", Tri.TRUE)) {
+                require(helper, usable(dispatcher, nonOp, "hello"), "a mod answer comes first");
+            }
+        }
         helper.succeed();
     }
 
@@ -662,7 +736,10 @@ public final class CommandNodeGameTests {
                 literal("gamemode").requires(source -> source.hasPermission(2)).build();
         ServerPlayer player = mockPlayer(helper);
         CommandSourceStack source = source(player, 4);
-        require(helper, !PermissionService.commandProviders(), "a provider is left over");
+        // With plugins loaded the Paper binding adds PLUGIN providers (attachments, services), so
+        // the
+        // layer is already on; this is the state every server with plugins is in.
+        boolean layerOn = PermissionService.commandProviders();
         double[] none = measure(eris, source);
         double[] reference = measure(stock, source);
         double[] with;
@@ -671,15 +748,20 @@ public final class CommandNodeGameTests {
             with = measure(eris, source);
         }
         LOGGER.info(
-                "ERIS-BENCH canUse ns/op and B/op: stock requirement {} ns {} B, Eris no provider"
+                "ERIS-BENCH canUse ns/op and B/op (layer on at start: {}): stock requirement {} ns {} B, Eris baseline"
                         + " {} ns {} B, Eris with a provider without opinion {} ns {} B",
+                layerOn,
                 String.format("%.2f", reference[0]),
                 String.format("%.3f", reference[1]),
                 String.format("%.2f", none[0]),
                 String.format("%.3f", none[1]),
                 String.format("%.2f", with[0]),
                 String.format("%.3f", with[1]));
-        require(helper, none[1] < 0.01, "canUse allocates with no provider: " + none[1] + " B/op");
+        require(helper, none[1] < 0.01, "canUse allocates: " + none[1] + " B/op");
+        require(
+                helper,
+                with[1] < 0.01,
+                "canUse with a mod provider allocates: " + with[1] + " B/op");
         helper.succeed();
     }
 

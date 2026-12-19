@@ -4,8 +4,11 @@ package dev.brms.eris.mc1211.platform.command;
 
 import dev.brms.eris.bridge.Tri;
 import dev.brms.eris.mc1211.platform.bridge.PermissionService;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.level.ServerPlayer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The provider layer of {@code canUse} (ADR-014, Amendment A.3 and A.8). Both methods are free of
@@ -13,6 +16,9 @@ import net.minecraft.server.level.ServerPlayer;
  * requirement decides.
  */
 final class CommandPermissions {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("eris");
+    private static final AtomicBoolean REPORTED = new AtomicBoolean();
 
     private CommandPermissions() {}
 
@@ -37,6 +43,13 @@ final class CommandPermissions {
             }
             return answer == Tri.FALSE ? 0 : -1;
         } catch (RuntimeException | LinkageError t) {
+            if (REPORTED.compareAndSet(false, true)) {
+                LOGGER.debug(
+                        "A permission provider failed while deciding command node {}; the"
+                                + " command's own requirement is used (reported once)",
+                        node,
+                        t);
+            }
             return -1; // a provider problem never reaches Brigadier
         }
     }
