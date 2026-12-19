@@ -57,6 +57,32 @@ class PermissionOrderTest {
     }
 
     @Test
+    void explicitResolutionNeverAsksDefault() {
+        Map<ProviderKind, List<PermissionProvider>> providers =
+                Map.of(
+                        ProviderKind.PLUGIN, List.<PermissionProvider>of((u, n) -> Tri.UNDEFINED),
+                        ProviderKind.MOD, List.<PermissionProvider>of((u, n) -> Tri.UNDEFINED),
+                        ProviderKind.DEFAULT, List.<PermissionProvider>of((u, n) -> Tri.TRUE));
+        assertThat(PermissionOrder.FOR_PLUGIN_NODES.resolveExplicit(SUBJECT, "a.b", providers::get))
+                .isEqualTo(Tri.UNDEFINED);
+        assertThat(PermissionOrder.FOR_PLUGIN_NODES.resolve(SUBJECT, "a.b", providers::get))
+                .isEqualTo(Tri.TRUE);
+    }
+
+    @Test
+    void explicitResolutionKeepsOwnerOrderAndExplicitDeny() {
+        Map<ProviderKind, List<PermissionProvider>> providers =
+                Map.of(
+                        ProviderKind.PLUGIN, List.<PermissionProvider>of((u, n) -> Tri.TRUE),
+                        ProviderKind.MOD, List.<PermissionProvider>of((u, n) -> Tri.FALSE),
+                        ProviderKind.DEFAULT, List.<PermissionProvider>of((u, n) -> Tri.TRUE));
+        assertThat(PermissionOrder.FOR_MOD_NODES.resolveExplicit(SUBJECT, "a.b", providers::get))
+                .isEqualTo(Tri.FALSE);
+        assertThat(PermissionOrder.FOR_PLUGIN_NODES.resolveExplicit(SUBJECT, "a.b", providers::get))
+                .isEqualTo(Tri.TRUE);
+    }
+
+    @Test
     void duplicateKindsAreRejected() {
         assertThatThrownBy(() -> new PermissionOrder(List.of(ProviderKind.MOD, ProviderKind.MOD)))
                 .isInstanceOf(IllegalArgumentException.class);

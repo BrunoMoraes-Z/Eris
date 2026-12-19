@@ -1,0 +1,27 @@
+plugins {
+    id 'eris.java-conventions'
+    id 'maven-publish'
+}
+
+description = 'Public API for mods that manage permissions of mod commands, plugin commands and plugin nodes. JDK plus bridge-api only.'
+
+java {
+    withSourcesJar()
+}
+
+dependencies {
+    // Tri, PermissionProvider, ProviderKind and Subscription are part of this API's stable surface.
+    api project(':bridge-api')
+}
+
+// The artifact is dev.brms:eris-permission-api. Mods compile against it with compileOnly; at runtime
+// the classes are provided by the Eris platform mod (they are inside its jar), so a mod must NOT
+// bundle them. Publishing is local until a release repository exists (docs/PERMISSION-MODS.md).
+publishing {
+    publications {
+        create('maven', MavenPublication) {
+            artifactId = 'eris-permission-api'
+            from components.java
+        }
+    }
+}

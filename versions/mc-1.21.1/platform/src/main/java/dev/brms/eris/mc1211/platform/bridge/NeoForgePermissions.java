@@ -30,9 +30,10 @@ import net.neoforged.neoforge.server.permission.nodes.PermissionNode;
 import net.neoforged.neoforge.server.permission.nodes.PermissionTypes;
 
 /**
- * The NeoForge {@code PermissionAPI} side of the bridge (ADR-014 points 2, 4, 5 and 6). It exists
- * only while plugins run (the game bridge creates it), so a server without plugins registers no
- * listener and installs no handler.
+ * The NeoForge {@code PermissionAPI} side of the bridge (ADR-014 points 2, 4, 5 and 6). It is
+ * installed always (one code path, ARCHITECTURE section 4): without plugins it only mirrors the
+ * mods' boolean nodes into the registry and offers the unselected {@code eris:bridge} factory, and
+ * changes no answer.
  *
  * <ul>
  *   <li>{@link #onNodes}: at {@code PermissionGatherEvent.Nodes} (LOWEST, so every mod's nodes are
@@ -96,7 +97,7 @@ final class NeoForgePermissions {
                     addPluginNode(event, existing, spec);
                 }
             }
-        } catch (Throwable t) {
+        } catch (Exception | LinkageError t) {
             // Never break the initialisation of PermissionAPI for every other mod.
             logger.log(System.Logger.Level.ERROR, "Eris could not register plugin permissions", t);
         }
@@ -166,7 +167,7 @@ final class NeoForgePermissions {
                     event.getAvailablePermissionHandlerFactories();
             event.addPermissionHandler(
                     ErisBridgeHandler.ID, nodes -> createWrapper(available, nodes));
-        } catch (Throwable t) {
+        } catch (Exception | LinkageError t) {
             logger.log(System.Logger.Level.ERROR, "Eris could not offer eris:bridge", t);
         }
     }
@@ -276,7 +277,19 @@ final class NeoForgePermissions {
                             ? PermissionAPI.getPermission(player, permissionNode)
                             : PermissionAPI.getOfflinePermission(subject, permissionNode);
         }
-        return value == null ? Tri.UNDEFINED : Tri.of(value);
+        if (value == null) {
+            return Tri.UNDEFINED;
+        }
+        if (pluginToNeo.containsKey(node.toLowerCase(Locale.ROOT))) {
+            // A PermissionAPI handler cannot say "no opinion": it returns the node's default
+            // resolver value. For a node Eris registered, that value is not an answer (ADR-014,
+            // Amendment A.1.1); only a different value is an explicit grant or denial.
+            Boolean fallback = permissionNode.getDefaultResolver().resolve(player, subject);
+            if (value.equals(fallback)) {
+                return Tri.UNDEFINED;
+            }
+        }
+        return Tri.of(value);
     }
 
     private Tri defaultAnswer(UUID subject, String node) {

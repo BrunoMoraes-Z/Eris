@@ -36,6 +36,11 @@ class ThreadContractTest {
                                 .getMethod("check", java.util.UUID.class, String.class)
                                 .isAnnotationPresent(AnyThread.class))
                 .isTrue();
+        assertThat(
+                        PermissionsBridge.class
+                                .getMethod("checkExplicit", java.util.UUID.class, String.class)
+                                .isAnnotationPresent(AnyThread.class))
+                .isTrue();
         assertThat(PermissionProvider.class.isAnnotationPresent(AnyThread.class)).isTrue();
         assertThat(
                         PermissionsBridge.class

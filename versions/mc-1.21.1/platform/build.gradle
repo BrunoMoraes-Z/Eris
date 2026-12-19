@@ -26,6 +26,7 @@ neoForge {
             sourceSet sourceSets.gametest
             sourceSet project(':eris-meta').sourceSets.main
             sourceSet project(':bridge-api').sourceSets.main
+            sourceSet project(':eris-permission-api').sourceSets.main
             sourceSet project(':plugin-runtime').sourceSets.main
         }
     }
@@ -53,18 +54,22 @@ neoForge {
 // ErisVersion resolves its generated resource from the same module.
 evaluationDependsOn(':eris-meta')
 evaluationDependsOn(':bridge-api')
+evaluationDependsOn(':eris-permission-api')
 evaluationDependsOn(':plugin-runtime')
 def erisMeta = project(':eris-meta')
 def bridgeApi = project(':bridge-api')
+def permissionApi = project(':eris-permission-api')
 def pluginRuntime = project(':plugin-runtime')
 
-// The game layer (ARCHITECTURE 9.5): eris-meta, bridge-api and plugin-runtime ship inside the
+// The game layer (ARCHITECTURE 9.5): eris-meta, bridge-api, eris-permission-api and plugin-runtime ship inside the
 // platform jar, so FML loads one self-contained mod. They import neither Minecraft nor Paper.
 dependencies {
     compileOnly project(':eris-meta')
     runtimeOnly project(':eris-meta')
     compileOnly project(':bridge-api')
     runtimeOnly project(':bridge-api')
+    compileOnly project(':eris-permission-api')
+    runtimeOnly project(':eris-permission-api')
     compileOnly project(':plugin-runtime')
     runtimeOnly project(':plugin-runtime')
     testImplementation project(':bridge-api')
@@ -146,6 +151,7 @@ neoForge.ideSyncTask(generateModMetadata)
 tasks.named('jar') {
     from(erisMeta.sourceSets.main.output)
     from(bridgeApi.sourceSets.main.output)
+    from(permissionApi.sourceSets.main.output)
     from(pluginRuntime.sourceSets.main.output)
 }
 

@@ -26,8 +26,8 @@ import net.minecraft.server.level.ServerPlayer;
 
 /**
  * The {@link GameBridge} of Minecraft 1.21.1. Created when the server is about to start and only
- * when there are plugins to run; it registers NeoForge listeners in its constructor and removes
- * them in {@link #close()}.
+ * when there are plugins to run; it registers NeoForge listeners in its constructor (the permission
+ * service is shared and always installed) and removes them in {@link #close()}.
  *
  * <p>Player wrappers are cached by UUID in a map cleared when the player logs out. A duck interface
  * on {@code ServerPlayer} would need a Mixin and would still hold a stale object after {@code
@@ -54,7 +54,8 @@ public final class ErisGameBridge implements GameBridge {
         this.ticks = new ServerTicks(server);
         this.commands = new BrigadierCommands(server, this::sender);
         this.hooks = new ErisHooks(this, logger);
-        this.permissions = new McPermissions(server, logger);
+        this.permissions = PermissionService.of(server, logger);
+        permissions.setAsyncOps(true);
         this.offlinePlayers = new McOfflinePlayers(server, permissions, () -> this);
         this.profiles = new McProfiles(server, offlinePlayers);
         this.serverInfo = new McServerInfo(server, permissions);
@@ -66,7 +67,8 @@ public final class ErisGameBridge implements GameBridge {
         commands.close();
         ticks.close();
         serverInfo.close();
-        permissions.close();
+        // The permission service outlives the plugins; only the op refresh stops.
+        permissions.setAsyncOps(false);
         players.clear();
     }
 
