@@ -19,10 +19,10 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.visitors.CollectFields;
 import net.minecraft.nbt.visitors.FieldSelector;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ChunkResult;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
-import net.minecraft.server.level.ChunkResult;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -61,7 +61,8 @@ final class ChunkLoads {
      * ticks: the holder would drop and the future fail as "unloaded". Removed when the load ends.
      */
     static final TicketType<ChunkPos> ASYNC_LOADING =
-            TicketType.create("eris_async_loading", Comparator.comparingLong(ChunkPos::toLong), 2400);
+            TicketType.create(
+                    "eris_async_loading", Comparator.comparingLong(ChunkPos::toLong), 2400);
 
     private static final String FULL_STATUS =
             BuiltInRegistries.CHUNK_STATUS.getKey(ChunkStatus.FULL).toString();
@@ -166,33 +167,37 @@ final class ChunkLoads {
         ServerChunkCache cache = level.getChunkSource();
         ChunkPos pos = new ChunkPos(x, z);
         cache.addRegionTicket(ASYNC_LOADING, pos, 0, pos);
-        result.whenComplete(
-                (done, failure) -> {
-                    // Removal is a server-thread operation; a stopped server has no tickets to keep.
-                    if (!server.isStopped()) {
-                        server.execute(
-                                () -> {
-                                    if (server.isSameThread()) {
-                                        cache.removeRegionTicket(ASYNC_LOADING, pos, 0, pos);
-                                    }
-                                });
+        result.whenComplete((done, failure) -> {
+            // Removal is a server-thread operation; a stopped server has no tickets to keep.
+            if (!server.isStopped()) {
+                server.execute(() -> {
+                    if (server.isSameThread()) {
+                        cache.removeRegionTicket(ASYNC_LOADING, pos, 0, pos);
                     }
                 });
+            }
+        });
         // Off the server thread getChunkFuture queues the work and returns without blocking.
         Util.backgroundExecutor()
-                .execute(
-                        () -> {
-                            try {
-                                cache.getChunkFuture(x, z, ChunkStatus.FULL, true)
-                                        .whenCompleteAsync(
-                                                (chunkResult, failure) ->
-                                                        deliver(world, level, x, z, chunkResult, failure, result),
-                                                server);
-                            } catch (Throwable t) {
-                                bridge.logFailure("chunk load", t);
-                                result.complete(Optional.empty());
-                            }
-                        });
+                .execute(() -> {
+                    try {
+                        cache.getChunkFuture(x, z, ChunkStatus.FULL, true)
+                                .whenCompleteAsync(
+                                        (chunkResult, failure) ->
+                                                deliver(
+                                                        world,
+                                                        level,
+                                                        x,
+                                                        z,
+                                                        chunkResult,
+                                                        failure,
+                                                        result),
+                                        server);
+                    } catch (Throwable t) {
+                        bridge.logFailure("chunk load", t);
+                        result.complete(Optional.empty());
+                    }
+                });
     }
 
     private void deliver(
@@ -250,7 +255,10 @@ final class ChunkLoads {
         if (!generate) {
             CollectFields fields = new CollectFields(new FieldSelector(StringTag.TYPE, "Status"));
             CompletableFuture<Void> scan =
-                    level.getChunkSource().chunkMap.chunkScanner().scanChunk(new ChunkPos(x, z), fields);
+                    level.getChunkSource()
+                            .chunkMap
+                            .chunkScanner()
+                            .scanChunk(new ChunkPos(x, z), fields);
             server.managedBlock(scan::isDone);
             if (scan.isCompletedExceptionally() || !isFull(fields.getResult())) {
                 return null;

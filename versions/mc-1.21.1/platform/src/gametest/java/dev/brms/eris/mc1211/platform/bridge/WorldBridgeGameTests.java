@@ -134,7 +134,10 @@ public final class WorldBridgeGameTests {
                 helper,
                 overworld.name().equals(base),
                 "overworld name is the level folder: " + overworld.name());
-        require(helper, overworld.environment() == WorldEnvironment.NORMAL, "overworld environment");
+        require(
+                helper,
+                overworld.environment() == WorldEnvironment.NORMAL,
+                "overworld environment");
         require(
                 helper,
                 bridge.worlds().byName(base.toUpperCase()).isPresent(),
@@ -143,17 +146,16 @@ public final class WorldBridgeGameTests {
         require(helper, Files.isRegularFile(levelDir.resolve("uid.dat")), "uid.dat exists");
         bridge.worlds()
                 .byKey(NETHER)
-                .ifPresent(
-                        nether -> {
-                            require(
-                                    helper,
-                                    nether.name().equals(base + "_nether"),
-                                    "nether name " + nether.name());
-                            require(
-                                    helper,
-                                    nether.environment() == WorldEnvironment.NETHER,
-                                    "nether environment");
-                        });
+                .ifPresent(nether -> {
+                    require(
+                            helper,
+                            nether.name().equals(base + "_nether"),
+                            "nether name " + nether.name());
+                    require(
+                            helper,
+                            nether.environment() == WorldEnvironment.NETHER,
+                            "nether environment");
+                });
         for (WorldBridge world : worlds) {
             ServerLevel level = (ServerLevel) world.nativeHandle();
             require(helper, level != null && world.isLoaded(), world.key() + " has a live level");
@@ -206,28 +208,22 @@ public final class WorldBridgeGameTests {
         require(helper, sync.get().nativeHandle() != null, "native handle");
         // generate=false on a chunk that was never generated must not create it.
         require(helper, world.chunk(-310, -310, false).isEmpty(), "sync generate=false is empty");
-        require(
-                helper,
-                !level.getChunkSource().hasChunk(-310, -310),
-                "and nothing was created");
+        require(helper, !level.getChunkSource().hasChunk(-310, -310), "and nothing was created");
         // Asynchronous: the call returns before the chunk is there, completion is on this thread.
         Thread caller = Thread.currentThread();
         AtomicReference<Thread> completedOn = new AtomicReference<>();
         CompletableFuture<Optional<ChunkBridge>> async = world.chunkAsync(400, 400, true, false);
         require(helper, !async.isDone(), "an ungenerated chunk is not ready at once");
         async.thenAccept(chunk -> completedOn.set(Thread.currentThread()));
-        CompletableFuture<Optional<ChunkBridge>> missing = world.chunkAsync(-410, -410, false, false);
-        helper.succeedWhen(
-                () -> {
-                    require(helper, async.isDone() && missing.isDone(), "futures complete");
-                    require(helper, async.join().isPresent(), "async chunk is present");
-                    require(helper, completedOn.get() == caller, "completed on the server thread");
-                    require(helper, missing.join().isEmpty(), "async generate=false is empty");
-                    require(
-                            helper,
-                            !level.getChunkSource().hasChunk(-410, -410),
-                            "no chunk was created");
-                });
+        CompletableFuture<Optional<ChunkBridge>> missing =
+                world.chunkAsync(-410, -410, false, false);
+        helper.succeedWhen(() -> {
+            require(helper, async.isDone() && missing.isDone(), "futures complete");
+            require(helper, async.join().isPresent(), "async chunk is present");
+            require(helper, completedOn.get() == caller, "completed on the server thread");
+            require(helper, missing.join().isEmpty(), "async generate=false is empty");
+            require(helper, !level.getChunkSource().hasChunk(-410, -410), "no chunk was created");
+        });
     }
 
     /**
@@ -243,34 +239,33 @@ public final class WorldBridgeGameTests {
         CompletableFuture<Optional<ChunkBridge>> generated = world.chunkAsync(x, z, true, false);
         AtomicInteger phase = new AtomicInteger();
         AtomicReference<CompletableFuture<Optional<ChunkBridge>>> second = new AtomicReference<>();
-        helper.succeedWhen(
-                () -> {
-                    if (phase.get() == 0) {
-                        require(helper, generated.isDone(), "generating");
-                        require(helper, generated.join().isPresent(), "generated");
-                        level.getChunkSource().save(true);
-                        CollectFields fields =
-                                new CollectFields(new FieldSelector(StringTag.TYPE, "Status"));
-                        level.getChunkSource()
-                                .chunkMap
-                                .chunkScanner()
-                                .scanChunk(new ChunkPos(x, z), fields)
-                                .join();
-                        require(helper, ChunkLoads.isFull(fields.getResult()), "saved as full");
-                        phase.set(1);
-                    }
-                    if (phase.get() == 1) {
-                        require(helper, !level.getChunkSource().hasChunk(x, z), "waiting for unload");
-                        second.set(world.chunkAsync(x, z, false, false));
-                        phase.set(2);
-                    }
-                    require(helper, second.get().isDone(), "second load pending");
-                    require(
-                            helper,
-                            second.get().join().isPresent(),
-                            "generate=false loads a chunk that exists on disk");
-                    require(helper, level.getChunkSource().hasChunk(x, z), "and it is loaded");
-                });
+        helper.succeedWhen(() -> {
+            if (phase.get() == 0) {
+                require(helper, generated.isDone(), "generating");
+                require(helper, generated.join().isPresent(), "generated");
+                level.getChunkSource().save(true);
+                CollectFields fields =
+                        new CollectFields(new FieldSelector(StringTag.TYPE, "Status"));
+                level.getChunkSource()
+                        .chunkMap
+                        .chunkScanner()
+                        .scanChunk(new ChunkPos(x, z), fields)
+                        .join();
+                require(helper, ChunkLoads.isFull(fields.getResult()), "saved as full");
+                phase.set(1);
+            }
+            if (phase.get() == 1) {
+                require(helper, !level.getChunkSource().hasChunk(x, z), "waiting for unload");
+                second.set(world.chunkAsync(x, z, false, false));
+                phase.set(2);
+            }
+            require(helper, second.get().isDone(), "second load pending");
+            require(
+                    helper,
+                    second.get().join().isPresent(),
+                    "generate=false loads a chunk that exists on disk");
+            require(helper, level.getChunkSource().hasChunk(x, z), "and it is loaded");
+        });
     }
 
     @GameTest(template = "empty")
@@ -339,16 +334,15 @@ public final class WorldBridgeGameTests {
         CompletableFuture<Boolean> done =
                 entity.teleportAsync(TeleportRequest.of(inNether, TeleportReason.PLUGIN));
         require(helper, !done.isDone(), "teleportAsync waits for the destination chunk");
-        helper.succeedWhen(
-                () -> {
-                    require(helper, done.isDone(), "teleportAsync pending");
-                    require(helper, done.join(), "teleportAsync moved the pig");
-                    // The game built a new object in the nether; the wrapper follows the UUID.
-                    require(helper, entity.worldKey().equals(NETHER), "world " + entity.worldKey());
-                    require(helper, nether.get().entity(id).isPresent(), "found in the nether");
-                    require(helper, pig.isRemoved(), "the old object is gone");
-                    entity.remove();
-                });
+        helper.succeedWhen(() -> {
+            require(helper, done.isDone(), "teleportAsync pending");
+            require(helper, done.join(), "teleportAsync moved the pig");
+            // The game built a new object in the nether; the wrapper follows the UUID.
+            require(helper, entity.worldKey().equals(NETHER), "world " + entity.worldKey());
+            require(helper, nether.get().entity(id).isPresent(), "found in the nether");
+            require(helper, pig.isRemoved(), "the old object is gone");
+            entity.remove();
+        });
     }
 
     @GameTest(template = "empty")
@@ -425,11 +419,10 @@ public final class WorldBridgeGameTests {
         Subscription sub =
                 bridge.entityHooks()
                         .spawn()
-                        .subscribe(
-                                (EntitySpawn spawn) -> {
-                                    seen.incrementAndGet();
-                                    spawn.cancelled(true);
-                                });
+                        .subscribe((EntitySpawn spawn) -> {
+                            seen.incrementAndGet();
+                            spawn.cancelled(true);
+                        });
         try {
             Pig cancelled = EntityType.PIG.create(helper.getLevel());
             cancelled.moveTo(helper.absoluteVec(new Vec3(2, 2, 2)));
@@ -454,17 +447,21 @@ public final class WorldBridgeGameTests {
         Subscription sub =
                 bridge.entityHooks()
                         .teleport()
-                        .subscribe(
-                                t -> {
-                                    seen.add(t);
-                                    if (t.to().x() > 1000) {
-                                        t.cancelled(true);
-                                    } else {
-                                        t.to(
-                                                new LocationRecord(
-                                                        t.to().worldKey(), 7, t.to().y(), t.to().z(), 0, 0));
-                                    }
-                                });
+                        .subscribe(t -> {
+                            seen.add(t);
+                            if (t.to().x() > 1000) {
+                                t.cancelled(true);
+                            } else {
+                                t.to(
+                                        new LocationRecord(
+                                                t.to().worldKey(),
+                                                7,
+                                                t.to().y(),
+                                                t.to().z(),
+                                                0,
+                                                0));
+                            }
+                        });
         try {
             EntityTeleportEvent.TeleportCommand moved =
                     new EntityTeleportEvent.TeleportCommand(pig, 100, 64, 100);
@@ -503,13 +500,12 @@ public final class WorldBridgeGameTests {
         Subscription sub =
                 bridge.hooks()
                         .respawn()
-                        .subscribe(
-                                respawn -> {
-                                    seen.set(respawn);
-                                    LocationRecord at = respawn.location();
-                                    respawn.location(
-                                            new LocationRecord(at.worldKey(), 12.5, at.y(), 34.5, 45, 0));
-                                });
+                        .subscribe(respawn -> {
+                            seen.set(respawn);
+                            LocationRecord at = respawn.location();
+                            respawn.location(
+                                    new LocationRecord(at.worldKey(), 12.5, at.y(), 34.5, 45, 0));
+                        });
         try {
             DimensionTransition original =
                     new DimensionTransition(
@@ -519,7 +515,8 @@ public final class WorldBridgeGameTests {
                             0,
                             0,
                             DimensionTransition.DO_NOTHING);
-            PlayerRespawnPositionEvent event = new PlayerRespawnPositionEvent(mock, original, false);
+            PlayerRespawnPositionEvent event =
+                    new PlayerRespawnPositionEvent(mock, original, false);
             NeoForge.EVENT_BUS.post(event);
             require(helper, seen.get() != null, "the hook fired");
             require(helper, seen.get().cause() == RespawnCause.DEATH, "cause");
@@ -532,7 +529,8 @@ public final class WorldBridgeGameTests {
             sub.close();
             seen.set(null);
             sub = bridge.hooks().respawn().subscribe(seen::set);
-            PlayerRespawnPositionEvent untouched = new PlayerRespawnPositionEvent(mock, original, true);
+            PlayerRespawnPositionEvent untouched =
+                    new PlayerRespawnPositionEvent(mock, original, true);
             NeoForge.EVENT_BUS.post(untouched);
             require(
                     helper,
@@ -558,30 +556,30 @@ public final class WorldBridgeGameTests {
         CompletableFuture<Boolean> moved =
                 player.teleportAsync(
                         TeleportRequest.of(
-                                new LocationRecord(NETHER, 8.5, 70, 8.5, 0, 0), TeleportReason.PLUGIN));
-        helper.succeedWhen(
-                () -> {
-                    require(helper, moved.isDone(), "teleport pending");
-                    try {
-                        require(helper, moved.join(), "the player moved");
-                        require(
-                                helper,
-                                seen.get() != null && seen.get().fromWorldKey().equals(OVERWORLD),
-                                "from world");
-                        require(
-                                helper,
-                                seen.get().player().worldKey().equals(NETHER),
-                                "already in the new world");
-                        require(
-                                helper,
-                                nether.get().players().stream()
-                                        .anyMatch(p -> p.uuid().equals(player.uuid())),
-                                "listed in the nether");
-                    } finally {
-                        sub.close();
-                        removePlayer(helper, mock);
-                    }
-                });
+                                new LocationRecord(NETHER, 8.5, 70, 8.5, 0, 0),
+                                TeleportReason.PLUGIN));
+        helper.succeedWhen(() -> {
+            require(helper, moved.isDone(), "teleport pending");
+            try {
+                require(helper, moved.join(), "the player moved");
+                require(
+                        helper,
+                        seen.get() != null && seen.get().fromWorldKey().equals(OVERWORLD),
+                        "from world");
+                require(
+                        helper,
+                        seen.get().player().worldKey().equals(NETHER),
+                        "already in the new world");
+                require(
+                        helper,
+                        nether.get().players().stream()
+                                .anyMatch(p -> p.uuid().equals(player.uuid())),
+                        "listed in the nether");
+            } finally {
+                sub.close();
+                removePlayer(helper, mock);
+            }
+        });
     }
 
     @GameTest(template = "empty")
@@ -594,34 +592,34 @@ public final class WorldBridgeGameTests {
         require(helper, seen.worldKey().equals(OVERWORLD), "off-thread location");
         require(helper, offThread(world::isRaining) == world.isRaining(), "off-thread weather");
         require(helper, offThread(() -> world.players().size()) >= 0, "off-thread players");
-        require(helper, offThread(() -> world.isChunkLoaded(0, 0)) != null, "off-thread chunk check");
+        require(
+                helper,
+                offThread(() -> world.isChunkLoaded(0, 0)) != null,
+                "off-thread chunk check");
         String message =
-                offThread(
-                        () -> {
-                            try {
-                                entity.setVelocity(Vec3d.ZERO);
-                                return "no exception";
-                            } catch (IllegalStateException e) {
-                                return e.getMessage();
-                            }
-                        });
+                offThread(() -> {
+                    try {
+                        entity.setVelocity(Vec3d.ZERO);
+                        return "no exception";
+                    } catch (IllegalStateException e) {
+                        return e.getMessage();
+                    }
+                });
         require(helper, "Asynchronous entity velocity!".equals(message), "message: " + message);
         // The first off-thread entity read asks for a mirror; later reads see the entity.
         offThread(() -> world.entities().size());
-        helper.succeedWhen(
-                () -> {
-                    require(
-                            helper,
-                            offThread(() -> world.entity(pig.getUUID()).isPresent()),
-                            "the mirror has the pig");
-                    require(
-                            helper,
-                            offThread(
-                                    () ->
-                                            world.entities().stream()
-                                                    .anyMatch(e -> e.uuid().equals(pig.getUUID()))),
-                            "the mirror list has the pig");
-                    pig.discard();
-                });
+        helper.succeedWhen(() -> {
+            require(
+                    helper,
+                    offThread(() -> world.entity(pig.getUUID()).isPresent()),
+                    "the mirror has the pig");
+            require(
+                    helper,
+                    offThread(() ->
+                            world.entities().stream()
+                                    .anyMatch(e -> e.uuid().equals(pig.getUUID()))),
+                    "the mirror list has the pig");
+            pig.discard();
+        });
     }
 }

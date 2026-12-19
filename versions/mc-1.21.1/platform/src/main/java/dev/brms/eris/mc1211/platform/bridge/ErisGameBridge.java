@@ -4,8 +4,8 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.CommandBridge;
 import dev.brms.eris.bridge.CommandSenderBridge;
-import dev.brms.eris.bridge.EntityHooks;
 import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.EntityHooks;
 import dev.brms.eris.bridge.GameBridge;
 import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.OfflinePlayerDirectory;
@@ -141,8 +141,8 @@ public final class ErisGameBridge implements GameBridge {
     }
 
     /**
-     * The second line of the thread contract (ADR-009 decision 2): a mutation off the server
-     * thread throws Paper's exception text instead of touching game state.
+     * The second line of the thread contract (ADR-009 decision 2): a mutation off the server thread
+     * throws Paper's exception text instead of touching game state.
      */
     void requireMainThread(String operation) {
         if (!server.isSameThread()) {

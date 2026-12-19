@@ -171,7 +171,8 @@ final class McWorld implements WorldBridge {
             return new LocationRecord(key, 0, 0, 0, 0, 0);
         }
         BlockPos pos = current.getSharedSpawnPos();
-        return new LocationRecord(key, pos.getX(), pos.getY(), pos.getZ(), current.getSharedSpawnAngle(), 0);
+        return new LocationRecord(
+                key, pos.getX(), pos.getY(), pos.getZ(), current.getSharedSpawnAngle(), 0);
     }
 
     @Override
@@ -181,7 +182,8 @@ final class McWorld implements WorldBridge {
         if (current == null || !spawn.worldKey().equals(key)) {
             return false;
         }
-        current.setDefaultSpawnPos(BlockPos.containing(spawn.x(), spawn.y(), spawn.z()), spawn.yaw());
+        current.setDefaultSpawnPos(
+                BlockPos.containing(spawn.x(), spawn.y(), spawn.z()), spawn.yaw());
         return true;
     }
 
@@ -322,7 +324,12 @@ final class McWorld implements WorldBridge {
             }
             net.minecraft.world.phys.AABB box =
                     new net.minecraft.world.phys.AABB(
-                            chunkX * 16.0, minHeight, chunkZ * 16.0, chunkX * 16.0 + 16, maxHeight, chunkZ * 16.0 + 16);
+                            chunkX * 16.0,
+                            minHeight,
+                            chunkZ * 16.0,
+                            chunkX * 16.0 + 16,
+                            maxHeight,
+                            chunkZ * 16.0 + 16);
             for (Entity entity : current.getEntities((Entity) null, box, e -> true)) {
                 if (entity.chunkPosition().x == chunkX && entity.chunkPosition().z == chunkZ) {
                     result.add(bridge.entity(entity));

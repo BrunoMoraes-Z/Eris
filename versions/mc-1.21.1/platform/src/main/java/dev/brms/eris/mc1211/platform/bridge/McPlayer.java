@@ -130,7 +130,8 @@ final class McPlayer extends McLivingEntity implements PlayerBridge {
     }
 
     @Override
-    @SuppressWarnings("deprecation") // NeoForge: the field is still what the abilities packet carries
+    @SuppressWarnings(
+            "deprecation") // NeoForge: the field is still what the abilities packet carries
     public void setAllowFlight(boolean allow) {
         bridge.requireMainThread("player allow flight");
         ServerPlayer player = current();
@@ -183,7 +184,8 @@ final class McPlayer extends McLivingEntity implements PlayerBridge {
         if (pos == null) {
             return Optional.empty();
         }
-        Optional<ServerLevel> level = bridge.levelOf(player.getRespawnDimension().location().toString());
+        Optional<ServerLevel> level =
+                bridge.levelOf(player.getRespawnDimension().location().toString());
         if (level.isEmpty()) {
             return Optional.empty();
         }

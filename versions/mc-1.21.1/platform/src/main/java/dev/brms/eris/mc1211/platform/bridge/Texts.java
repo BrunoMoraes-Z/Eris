@@ -76,7 +76,8 @@ final class Texts {
                         dirty[0] = true;
                         out.append(SECTION).append('r');
                         if (style.getColor() != null) {
-                            ChatFormatting color = ChatFormatting.getByName(style.getColor().serialize());
+                            ChatFormatting color =
+                                    ChatFormatting.getByName(style.getColor().serialize());
                             if (color != null && color.isColor()) {
                                 out.append(SECTION).append(color.getChar());
                             }

@@ -28,7 +28,8 @@ class WorldNamesTest {
     void modDimensionsFlattenKeyAndKeepAssignmentsAcrossRestarts(@TempDir Path dir) {
         Path table = dir.resolve("names.tsv");
         WorldNames first = new WorldNames("world", table);
-        assertEquals("twilightforest_twilight_forest", first.nameFor("twilightforest:twilight_forest"));
+        assertEquals(
+                "twilightforest_twilight_forest", first.nameFor("twilightforest:twilight_forest"));
         assertEquals("a_b_c", first.nameFor("a_b:c"));
         // The second flattens to the same text: hash suffix, never a silent clash.
         String second = first.nameFor("a:b_c");
@@ -68,7 +69,8 @@ class WorldNamesTest {
         Path other = dir.resolve("other");
         Files.createDirectories(other);
         UUID fixed = new UUID(0x0102030405060708L, 0x1112131415161718L);
-        try (DataOutputStream out = new DataOutputStream(Files.newOutputStream(other.resolve("uid.dat")))) {
+        try (DataOutputStream out =
+                new DataOutputStream(Files.newOutputStream(other.resolve("uid.dat")))) {
             out.writeLong(fixed.getMostSignificantBits());
             out.writeLong(fixed.getLeastSignificantBits());
         }

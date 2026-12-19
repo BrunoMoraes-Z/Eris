@@ -154,7 +154,8 @@ final class WorldNames {
         StringBuilder text = new StringBuilder("# Eris world names: dimension key, tab, name\n");
         assigned.entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
-                .forEach(e -> text.append(e.getKey()).append('\t').append(e.getValue()).append('\n'));
+                .forEach(e ->
+                        text.append(e.getKey()).append('\t').append(e.getValue()).append('\n'));
         try {
             Path tmp = tableFile.resolveSibling(tableFile.getFileName() + ".tmp");
             Files.writeString(tmp, text, StandardCharsets.UTF_8);

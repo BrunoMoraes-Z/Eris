@@ -130,7 +130,8 @@ final class ErisEntityHooks implements EntityHooks {
             drop(event);
             return;
         }
-        EntitySpawn payload = new EntitySpawn(bridge.entity(event.getEntity()), event.loadedFromDisk());
+        EntitySpawn payload =
+                new EntitySpawn(bridge.entity(event.getEntity()), event.loadedFromDisk());
         spawn.fire(payload);
         if (payload.cancelled()) {
             event.setCanceled(true);
@@ -190,7 +191,8 @@ final class ErisEntityHooks implements EntityHooks {
         } catch (IllegalArgumentException notFinite) {
             return;
         }
-        EntityTeleport payload = new EntityTeleport(bridge.entity(entity), from, to, reasonOf(event));
+        EntityTeleport payload =
+                new EntityTeleport(bridge.entity(entity), from, to, reasonOf(event));
         teleport.fire(payload);
         if (payload.cancelled()) {
             event.setCanceled(true);

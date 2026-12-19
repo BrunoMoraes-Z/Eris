@@ -3,15 +3,15 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.HookPoint;
+import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerChangedWorld;
 import dev.brms.eris.bridge.PlayerChat;
 import dev.brms.eris.bridge.PlayerHooks;
 import dev.brms.eris.bridge.PlayerJoin;
 import dev.brms.eris.bridge.PlayerQuit;
 import dev.brms.eris.bridge.PlayerRespawn;
-import dev.brms.eris.bridge.SimpleHookPoint;
-import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.RespawnCause;
+import dev.brms.eris.bridge.SimpleHookPoint;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -84,7 +84,10 @@ final class ErisHooks implements PlayerHooks {
         NeoForge.EVENT_BUS.addListener(CHAT_PRIORITY, false, ServerChatEvent.class, chatListener);
         NeoForge.EVENT_BUS.addListener(changedListener);
         NeoForge.EVENT_BUS.addListener(
-                EventPriority.LOW, false, PlayerRespawnPositionEvent.class, respawnPositionListener);
+                EventPriority.LOW,
+                false,
+                PlayerRespawnPositionEvent.class,
+                respawnPositionListener);
         NeoForge.EVENT_BUS.addListener(respawnedListener);
     }
 
@@ -218,7 +221,8 @@ final class ErisHooks implements PlayerHooks {
         boolean anchor = false;
         BlockPos respawnPos = player.getRespawnPosition();
         if (respawnPos != null && !transition.missingRespawnBlock()) {
-            Optional<ServerLevel> level = bridge.levelOf(player.getRespawnDimension().location().toString());
+            Optional<ServerLevel> level =
+                    bridge.levelOf(player.getRespawnDimension().location().toString());
             if (level.isPresent()) {
                 BlockState state = level.get().getBlockState(respawnPos);
                 bed = state.getBlock() instanceof BedBlock;

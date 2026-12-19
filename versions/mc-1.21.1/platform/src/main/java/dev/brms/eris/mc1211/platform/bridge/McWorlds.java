@@ -54,7 +54,8 @@ final class McWorlds implements WorldDirectory {
     private volatile Snapshot snapshot = EMPTY;
     private final java.util.function.Consumer<LevelEvent.Load> loadListener = this::onLoad;
     private final java.util.function.Consumer<LevelEvent.Unload> unloadListener = this::onUnload;
-    private final java.util.function.Consumer<ChunkEvent.Load> chunkLoadListener = this::onChunkLoad;
+    private final java.util.function.Consumer<ChunkEvent.Load> chunkLoadListener =
+            this::onChunkLoad;
     private final java.util.function.Consumer<ChunkEvent.Unload> chunkUnloadListener =
             this::onChunkUnload;
 
@@ -194,7 +195,8 @@ final class McWorlds implements WorldDirectory {
     }
 
     private void onChunkLoad(ChunkEvent.Load event) {
-        if (event.getLevel() instanceof ServerLevel level && event.getChunk() instanceof LevelChunk) {
+        if (event.getLevel() instanceof ServerLevel level
+                && event.getChunk() instanceof LevelChunk) {
             McWorld world = forLevel(level);
             if (world != null) {
                 ChunkPos pos = event.getChunk().getPos();
@@ -204,7 +206,8 @@ final class McWorlds implements WorldDirectory {
     }
 
     private void onChunkUnload(ChunkEvent.Unload event) {
-        if (event.getLevel() instanceof ServerLevel level && event.getChunk() instanceof LevelChunk) {
+        if (event.getLevel() instanceof ServerLevel level
+                && event.getChunk() instanceof LevelChunk) {
             McWorld world = forLevel(level);
             if (world != null) {
                 ChunkPos pos = event.getChunk().getPos();

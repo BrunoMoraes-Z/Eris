@@ -140,7 +140,8 @@ class McEntity implements EntityBridge {
         Entity entity = live();
         if (entity != null) {
             entity.setDeltaMovement(velocity.x(), velocity.y(), velocity.z());
-            // The flag the game uses to send the new motion to the client (knockback does the same).
+            // The flag the game uses to send the new motion to the client (knockback does the
+            // same).
             entity.hurtMarked = true;
         }
     }
@@ -239,7 +240,8 @@ class McEntity implements EntityBridge {
         try {
             if (entity instanceof ServerPlayer player) {
                 if (sameWorld) {
-                    return player.teleportTo(level, to.x(), to.y(), to.z(), Set.of(), to.yaw(), pitch);
+                    return player.teleportTo(
+                            level, to.x(), to.y(), to.z(), Set.of(), to.yaw(), pitch);
                 }
                 player.teleportTo(level, to.x(), to.y(), to.z(), to.yaw(), pitch);
                 // changeDimension returns early when a mod vetoes the travel event.
@@ -287,15 +289,14 @@ class McEntity implements EntityBridge {
                             return teleport(request);
                         },
                         server)
-                .whenComplete(
-                        (done, failure) -> {
-                            if (failure != null) {
-                                bridge.logFailure("teleportAsync", failure);
-                                result.complete(false);
-                            } else {
-                                result.complete(done);
-                            }
-                        });
+                .whenComplete((done, failure) -> {
+                    if (failure != null) {
+                        bridge.logFailure("teleportAsync", failure);
+                        result.complete(false);
+                    } else {
+                        result.complete(done);
+                    }
+                });
         return result;
     }
 

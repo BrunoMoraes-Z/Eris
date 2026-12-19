@@ -54,7 +54,11 @@ final class McChunk implements ChunkBridge {
         LevelChunk chunk = level.getChunkSource().getChunkNow(x, z);
         if (chunk == null && isLoaded()) {
             // Reached FULL this tick; the visible map catches up at the next one.
-            chunk = level.getChunkSource().getChunk(x, z, ChunkStatus.FULL, false) instanceof LevelChunk c ? c : null;
+            chunk =
+                    level.getChunkSource().getChunk(x, z, ChunkStatus.FULL, false)
+                                    instanceof LevelChunk c
+                            ? c
+                            : null;
         }
         return chunk;
     }
