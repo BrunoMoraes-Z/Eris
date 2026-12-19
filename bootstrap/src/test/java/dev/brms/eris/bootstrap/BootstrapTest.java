@@ -1,0 +1,443 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.bootstrap;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import dev.brms.eris.bootstrap.core.Checksum;
+import dev.brms.eris.bootstrap.core.ErisException;
+import dev.brms.eris.bootstrap.core.LaunchRequest;
+import dev.brms.eris.bootstrap.core.LockJson;
+import dev.brms.eris.bootstrap.core.PinnedComponent;
+import dev.brms.eris.bootstrap.core.ReleaseManifest;
+import dev.brms.eris.bootstrap.core.ServerLauncher;
+import dev.brms.eris.meta.ErisVersion;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.security.MessageDigest;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** The whole bootstrap flow with fake ports: no network, no installer, no server. */
+class BootstrapTest {
+
+    private static final byte[] SERVER = "server bytes".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] INSTALLER = "installer bytes".getBytes(StandardCharsets.UTF_8);
+    private static final URI SERVER_URI = URI.create("https://mojang.invalid/server.jar");
+    private static final URI INSTALLER_URI = URI.create("https://maven.invalid/installer.jar");
+
+    @TempDir Path serverDir;
+
+    private final FakeArtifactDownloader downloader = new FakeArtifactDownloader();
+    private final FakeInstallerRunner installer = new FakeInstallerRunner();
+    private final RecordingLauncher launcher = new RecordingLauncher("1.21.1");
+    private final ByteArrayOutputStream console = new ByteArrayOutputStream();
+    private ReleaseManifest release;
+
+    @BeforeEach
+    void setUp() {
+        release = release(SERVER, INSTALLER);
+        downloader.serve(SERVER_URI, SERVER);
+        downloader.serve(INSTALLER_URI, INSTALLER);
+    }
+
+    @Test
+    void prepareOnlyDownloadsInstallsAndLocksButDoesNotLaunch() throws IOException {
+        run("--eris-prepare-only", "--eris-no-banner");
+
+        assertThat(downloader.requests()).containsExactlyInAnyOrder(SERVER_URI, INSTALLER_URI);
+        assertThat(installer.runs()).containsExactly(false);
+        assertThat(launcher.requests).isEmpty();
+        assertThat(serverDir.resolve(release.serverJar().relativePath())).hasBinaryContent(SERVER);
+        assertThat(serverDir.resolve(release.installer().relativePath()))
+                .hasBinaryContent(INSTALLER);
+        var lock = LockJson.parse(Files.readString(serverDir.resolve(".eris/lock.json")));
+        assertThat(lock.release()).isEqualTo(release.fingerprint());
+        assertThat(lock.files())
+                .extracting(f -> f.path())
+                .contains(
+                        FakeInstallerRunner.ARGS_FILE,
+                        "libraries/x.jar",
+                        "libraries/sub/y.jar",
+                        release.serverJar().relativePath());
+        assertThat(console.toString(StandardCharsets.UTF_8)).doesNotContain("Eris 0.");
+    }
+
+    @Test
+    void secondBootTouchesNeitherNetworkNorInstallerAndLaunches() {
+        run("--eris-prepare-only", "--eris-no-banner");
+        FakeArtifactDownloader offline = new FakeArtifactDownloader(); // serves nothing
+        FakeInstallerRunner noInstall = new FakeInstallerRunner();
+
+        bootstrap(offline, noInstall, List.of(launcher)).run(List.of("nogui", "--eris-no-banner"));
+
+        assertThat(offline.requests()).isEmpty();
+        assertThat(noInstall.runs()).isEmpty();
+        assertThat(launcher.requests).hasSize(1);
+        LaunchRequest request = launcher.requests.get(0);
+        assertThat(request.serverArguments()).containsExactly("nogui");
+        assertThat(request.platform()).isEmpty();
+        assertThat(request.minecraftVersion()).isEqualTo("1.21.1");
+        assertThat(request.neoForgeVersion()).isEqualTo("21.1.268");
+        assertThat(request.serverDirectory()).isEqualTo(serverDir.toAbsolutePath().normalize());
+    }
+
+    @Test
+    void noPlatformKeepsThePlatformEmptyAndEverythingElseGoesToTheServerUntouched() {
+        run("--eris-no-banner", "--eris-no-platform", "--port", "25570", "nogui");
+
+        assertThat(launcher.requests.get(0).serverArguments())
+                .containsExactly("--port", "25570", "nogui");
+        assertThat(launcher.requests.get(0).platform()).isEmpty();
+    }
+
+    @Test
+    void bannerIsPrintedUnlessDisabled() {
+        run("--eris-prepare-only");
+
+        assertThat(console.toString(StandardCharsets.UTF_8))
+                .contains("Eris 9.9.9 | Minecraft 1.21.1 | NeoForge 21.1.268");
+    }
+
+    @Test
+    void downloadsRunInParallel() {
+        CountDownLatch bothStarted = new CountDownLatch(2);
+        AtomicBoolean overlapped = new AtomicBoolean();
+        FakeArtifactDownloader slow =
+                new FakeArtifactDownloader() {
+                    @Override
+                    public void download(URI source, Path target) {
+                        bothStarted.countDown();
+                        try {
+                            overlapped.set(bothStarted.await(5, TimeUnit.SECONDS));
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                        }
+                        super.download(source, target);
+                    }
+                };
+        slow.serve(SERVER_URI, SERVER);
+        slow.serve(INSTALLER_URI, INSTALLER);
+
+        bootstrap(slow, installer, List.of())
+                .run(List.of("--eris-prepare-only", "--eris-no-banner"));
+
+        assertThat(overlapped).isTrue();
+    }
+
+    @Test
+    void corruptedDownloadIsAChecksumMismatchAndNothingIsInstalled() {
+        downloader.serve(SERVER_URI, "tampered".getBytes(StandardCharsets.UTF_8));
+
+        assertThatThrownBy(() -> run("--eris-prepare-only", "--eris-no-banner"))
+                .isInstanceOf(ErisException.ChecksumMismatch.class);
+        assertThat(installer.runs()).isEmpty();
+        assertThat(serverDir.resolve(".eris/lock.json")).doesNotExist();
+    }
+
+    @Test
+    void sameSizeWrongHashIsAlsoRejected() {
+        byte[] sameSize = "SERVER BYTES".getBytes(StandardCharsets.UTF_8);
+        assertThat(sameSize).hasSameSizeAs(SERVER);
+        downloader.serve(SERVER_URI, sameSize);
+
+        assertThatThrownBy(() -> run("--eris-prepare-only", "--eris-no-banner"))
+                .isInstanceOf(ErisException.ChecksumMismatch.class)
+                .hasMessageContaining("pinned hash");
+    }
+
+    @Test
+    void networkFailureHasItsOwnExitCode() {
+        FakeArtifactDownloader empty = new FakeArtifactDownloader();
+
+        assertThatThrownBy(() ->
+                        bootstrap(empty, installer, List.of())
+                                .run(List.of("--eris-prepare-only", "--eris-no-banner")))
+                .isInstanceOf(ErisException.NetworkFailure.class)
+                .extracting(e -> ((ErisException) e).exitCode())
+                .isEqualTo(20);
+    }
+
+    @Test
+    void installerFailureHasItsOwnExitCodeAndWritesNoLock() {
+        installer.failNextRun();
+
+        assertThatThrownBy(() -> run("--eris-prepare-only", "--eris-no-banner"))
+                .isInstanceOf(ErisException.InstallerFailed.class)
+                .extracting(e -> ((ErisException) e).exitCode())
+                .isEqualTo(30);
+        assertThat(serverDir.resolve(".eris/lock.json")).doesNotExist();
+    }
+
+    @Test
+    void verifyPassesOnAPreparedRuntime() {
+        run("--eris-prepare-only", "--eris-no-banner");
+
+        run("--eris-verify", "--eris-no-banner");
+
+        assertThat(console.toString(StandardCharsets.UTF_8)).contains("Verified 4 files");
+        assertThat(launcher.requests).isEmpty();
+    }
+
+    @Test
+    void verifyFailsBeforeAnyPreparation() {
+        assertThatThrownBy(() -> run("--eris-verify", "--eris-no-banner"))
+                .isInstanceOf(ErisException.RuntimeNotPrepared.class)
+                .extracting(e -> ((ErisException) e).exitCode())
+                .isEqualTo(22);
+    }
+
+    @Test
+    void verifyDetectsCorruptionThatKeepsSizeAndTimestamp() throws IOException {
+        run("--eris-prepare-only", "--eris-no-banner");
+        Path file = serverDir.resolve("libraries/x.jar");
+        FileTime time = Files.getLastModifiedTime(file);
+        Files.writeString(file, "z"); // same size ("x" -> "z"), same timestamp restored below
+        Files.setLastModifiedTime(file, time);
+
+        // The fast check cannot see it by design...
+        run("--eris-no-banner");
+        // ...the full check can.
+        assertThatThrownBy(() -> run("--eris-verify", "--eris-no-banner"))
+                .isInstanceOf(ErisException.ChecksumMismatch.class)
+                .extracting(e -> ((ErisException) e).exitCode())
+                .isEqualTo(21);
+    }
+
+    @Test
+    void fastCheckDetectsAChangedSizeAndAChangedTimestampWithDifferentContent() throws IOException {
+        run("--eris-prepare-only", "--eris-no-banner");
+        Path file = serverDir.resolve("libraries/x.jar");
+        Files.writeString(file, "longer content");
+
+        assertThatThrownBy(() -> run("--eris-no-banner"))
+                .isInstanceOf(ErisException.ChecksumMismatch.class);
+        assertThat(launcher.requests).isEmpty();
+
+        Files.writeString(file, "x"); // original content again, newer timestamp
+        Files.setLastModifiedTime(file, FileTime.fromMillis(System.currentTimeMillis() + 5000));
+        run("--eris-no-banner"); // same hash: accepted
+        assertThat(launcher.requests).hasSize(1);
+
+        Files.writeString(file, "y"); // same size, different content, different timestamp
+        Files.setLastModifiedTime(file, FileTime.fromMillis(System.currentTimeMillis() + 9000));
+        assertThatThrownBy(() -> run("--eris-no-banner"))
+                .isInstanceOf(ErisException.ChecksumMismatch.class);
+    }
+
+    @Test
+    void missingLockedFileIsRepairedFromTheCacheWithoutNetwork() throws IOException {
+        run("--eris-prepare-only", "--eris-no-banner");
+        Files.delete(serverDir.resolve("libraries/x.jar"));
+        FakeArtifactDownloader offline = new FakeArtifactDownloader();
+        FakeInstallerRunner reinstall = new FakeInstallerRunner();
+
+        bootstrap(offline, reinstall, List.of(launcher)).run(List.of("--eris-no-banner"));
+
+        assertThat(offline.requests()).isEmpty();
+        assertThat(reinstall.runs()).hasSize(1);
+        assertThat(serverDir.resolve("libraries/x.jar")).exists();
+        assertThat(launcher.requests).hasSize(1);
+    }
+
+    @Test
+    void aChangedReleaseInstallsAgain() {
+        run("--eris-prepare-only", "--eris-no-banner");
+        byte[] newServer = "newer server".getBytes(StandardCharsets.UTF_8);
+        release = release(newServer, INSTALLER);
+        downloader.serve(SERVER_URI, newServer);
+        FakeInstallerRunner second = new FakeInstallerRunner();
+
+        bootstrap(downloader, second, List.of())
+                .run(List.of("--eris-prepare-only", "--eris-no-banner"));
+
+        assertThat(second.runs()).hasSize(1);
+        assertThat(serverDir.resolve(release.serverJar().relativePath()))
+                .hasBinaryContent(newServer);
+    }
+
+    @Test
+    void missingLauncherIsAClearErrorWithItsOwnExitCode() {
+        assertThatThrownBy(() ->
+                        bootstrap(downloader, installer, List.of())
+                                .run(List.of("--eris-no-banner")))
+                .isInstanceOf(ErisException.LauncherNotFound.class)
+                .hasMessageContaining("1.21.1")
+                .extracting(e -> ((ErisException) e).exitCode())
+                .isEqualTo(40);
+    }
+
+    @Test
+    void launcherForAnotherMinecraftVersionIsNotUsed() {
+        RecordingLauncher other = new RecordingLauncher("26.1");
+
+        assertThatThrownBy(() ->
+                        bootstrap(downloader, installer, List.of(other))
+                                .run(List.of("--eris-no-banner")))
+                .isInstanceOf(ErisException.LauncherNotFound.class)
+                .hasMessageContaining("26.1");
+        assertThat(other.requests).isEmpty();
+    }
+
+    @Test
+    void matchingLauncherIsPickedAmongSeveral() {
+        RecordingLauncher other = new RecordingLauncher("26.1");
+
+        bootstrap(downloader, installer, List.of(other, launcher)).run(List.of("--eris-no-banner"));
+
+        assertThat(other.requests).isEmpty();
+        assertThat(launcher.requests).hasSize(1);
+    }
+
+    @Test
+    void launcherFailureIsWrapped() {
+        launcher.failure = new IllegalStateException("boom");
+
+        assertThatThrownBy(() -> run("--eris-no-banner"))
+                .isInstanceOf(ErisException.LaunchFailed.class)
+                .hasMessageContaining("boom")
+                .extracting(e -> ((ErisException) e).exitCode())
+                .isEqualTo(41);
+    }
+
+    @Test
+    void oldJavaIsRejectedBeforeAnythingElse() {
+        Bootstrap old =
+                new Bootstrap(
+                        release,
+                        serverDir,
+                        downloader,
+                        installer,
+                        List.of(launcher),
+                        new ErisVersion("9.9.9"),
+                        17,
+                        clock(),
+                        new PrintStream(console));
+
+        assertThatThrownBy(() -> old.run(List.of("--eris-no-banner")))
+                .isInstanceOf(ErisException.UnsupportedJava.class)
+                .hasMessageContaining("Java 21")
+                .extracting(e -> ((ErisException) e).exitCode())
+                .isEqualTo(10);
+        assertThat(downloader.requests()).isEmpty();
+    }
+
+    @Test
+    void workingDirectoryMustBeADirectory() throws IOException {
+        Path file = Files.writeString(serverDir.resolve("not-a-dir"), "x");
+        Bootstrap bad =
+                new Bootstrap(
+                        release,
+                        file,
+                        downloader,
+                        installer,
+                        List.of(launcher),
+                        new ErisVersion("9.9.9"),
+                        21,
+                        clock(),
+                        new PrintStream(console));
+
+        assertThatThrownBy(() -> bad.run(List.of("--eris-no-banner")))
+                .isInstanceOf(ErisException.InvalidServerDirectory.class);
+    }
+
+    @Test
+    void unknownErisOptionsAndConflictsAreUsageErrors() {
+        assertThatThrownBy(() -> run("--eris-bogus"))
+                .isInstanceOf(ErisException.UsageError.class)
+                .hasMessageContaining("--eris-bogus");
+        assertThatThrownBy(() -> run("--eris-verify", "--eris-prepare-only"))
+                .isInstanceOf(ErisException.UsageError.class);
+    }
+
+    // --- helpers ---
+
+    private void run(String... args) {
+        bootstrap(downloader, installer, List.of(launcher)).run(List.of(args));
+    }
+
+    private Bootstrap bootstrap(
+            ArtifactDownloader downloads, InstallerRunner runner, List<ServerLauncher> launchers) {
+        return new Bootstrap(
+                release,
+                serverDir,
+                downloads,
+                runner,
+                launchers,
+                new ErisVersion("9.9.9"),
+                21,
+                clock(),
+                new PrintStream(console, true, StandardCharsets.UTF_8));
+    }
+
+    private static Clock clock() {
+        return Clock.fixed(Instant.parse("2026-12-19T12:00:00Z"), ZoneOffset.UTC);
+    }
+
+    private static ReleaseManifest release(byte[] server, byte[] installer) {
+        return new ReleaseManifest(
+                "1.21.1",
+                "21.1.268",
+                21,
+                component(
+                        "minecraft-server",
+                        SERVER_URI,
+                        server,
+                        "libraries/net/minecraft/server/1.21.1/server-1.21.1.jar"),
+                component(
+                        "neoforge-installer",
+                        INSTALLER_URI,
+                        installer,
+                        ".eris/installer/installer.jar"),
+                List.of("libraries"));
+    }
+
+    private static PinnedComponent component(String id, URI uri, byte[] bytes, String path) {
+        try {
+            String hex = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(bytes));
+            return new PinnedComponent(id, uri, bytes.length, Checksum.sha1(hex), path);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static final class RecordingLauncher implements ServerLauncher {
+        private final String version;
+        final List<LaunchRequest> requests = new ArrayList<>();
+        Exception failure;
+
+        RecordingLauncher(String version) {
+            this.version = version;
+        }
+
+        @Override
+        public String minecraftVersion() {
+            return version;
+        }
+
+        @Override
+        public void launch(LaunchRequest request) throws Exception {
+            if (failure != null) {
+                throw failure;
+            }
+            requests.add(request);
+        }
+    }
+}

@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.bootstrap.core;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import dev.brms.eris.bootstrap.core.json.JsonException;
+import java.time.Instant;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class ReleaseJsonTest {
+
+    @Test
+    void releaseRoundTrips() {
+        ReleaseManifest release = Fixtures.release();
+
+        assertThat(ReleaseManifestJson.parse(ReleaseManifestJson.write(release)))
+                .isEqualTo(release);
+    }
+
+    @Test
+    void releaseWithBadHashIsRejectedWithAJsonException() {
+        String text = ReleaseManifestJson.write(Fixtures.release()).replace("a".repeat(40), "zz");
+
+        assertThatThrownBy(() -> ReleaseManifestJson.parse(text)).isInstanceOf(JsonException.class);
+    }
+
+    @Test
+    void fingerprintChangesWithAnyPinnedHash() {
+        assertThat(Fixtures.release().fingerprint())
+                .isNotEqualTo(Fixtures.release("d".repeat(40)).fingerprint());
+    }
+
+    @Test
+    void lockRoundTrips() {
+        Lock lock =
+                new Lock(
+                        "fp",
+                        Instant.parse("2026-12-19T10:15:30Z"),
+                        List.of(
+                                new Lock.LockedFile(
+                                        "libraries/x.jar",
+                                        5,
+                                        99,
+                                        Checksum.sha256(Fixtures.SHA256_C))));
+
+        assertThat(LockJson.parse(LockJson.write(lock))).isEqualTo(lock);
+    }
+
+    @Test
+    void lockRejectsSha1Entries() {
+        assertThatThrownBy(() ->
+                        new Lock.LockedFile(
+                                "libraries/x.jar", 1, 1, Checksum.sha1(Fixtures.SHA1_A)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+}

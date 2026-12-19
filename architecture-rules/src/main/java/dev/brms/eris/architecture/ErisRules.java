@@ -23,6 +23,12 @@ public final class ErisRules {
                     "com.destroystokyo..",
                     "org.spigotmc..");
 
+    /** Packages of the per-version modules, for example {@code dev.brms.eris.mc1211.boot}. */
+    public static final String VERSION_MODULE_PACKAGES = "dev.brms.eris.mc*..";
+
+    /** Packages of the bootstrap modules ({@code bootstrap} and {@code bootstrap-core}). */
+    public static final String BOOTSTRAP_PACKAGES = "dev.brms.eris.bootstrap..";
+
     /** Root package of every class written in this repository. */
     public static final String ROOT_PACKAGE = "dev.brms.eris..";
 
@@ -36,6 +42,31 @@ public final class ErisRules {
                 .resideInAnyPackage(FORBIDDEN_OUTSIDE_VERSIONS.toArray(String[]::new))
                 .as(
                         "Modules outside versions/ must not depend on Minecraft, NeoForge or Paper APIs")
+                .allowEmptyShould(true);
+    }
+
+    /** Only {@code versions/*} modules may import the per-version packages. */
+    public static ArchRule noVersionModuleImports() {
+        return noClasses()
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage(VERSION_MODULE_PACKAGES)
+                .as("Modules outside versions/ must not import dev.brms.eris.mc*..")
+                .allowEmptyShould(true);
+    }
+
+    /**
+     * Only the bootstrap modules and {@code versions/*}{@code /boot} may import the bootstrap
+     * packages; nothing that runs in-game depends on the bootstrap.
+     */
+    public static ArchRule noBootstrapImports() {
+        return noClasses()
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage(BOOTSTRAP_PACKAGES)
+                .as(
+                        "Only bootstrap, bootstrap-core and versions/*/boot may"
+                                + " import dev.brms.eris.bootstrap..")
                 .allowEmptyShould(true);
     }
 
@@ -62,8 +93,20 @@ public final class ErisRules {
     public static List<ArchRule> forProfile(ArchitectureProfile profile) {
         return switch (profile) {
             case CORE ->
-                    List.of(noGameOrPluginApiDependencies(), noLombok(), classesUnderRootPackage());
-            case VERSIONED -> List.of(noLombok(), classesUnderRootPackage());
+                    List.of(
+                            noGameOrPluginApiDependencies(),
+                            noVersionModuleImports(),
+                            noBootstrapImports(),
+                            noLombok(),
+                            classesUnderRootPackage());
+            case BOOTSTRAP ->
+                    List.of(
+                            noGameOrPluginApiDependencies(),
+                            noVersionModuleImports(),
+                            noLombok(),
+                            classesUnderRootPackage());
+            case VERSIONED -> List.of(noBootstrapImports(), noLombok(), classesUnderRootPackage());
+            case VERSIONED_BOOT -> List.of(noLombok(), classesUnderRootPackage());
         };
     }
 }

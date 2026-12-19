@@ -37,7 +37,13 @@ class ErisRulesTest {
 
         assertThat(ArchitectureCheck.violations(ArchitectureProfile.CORE, List.of(classes)))
                 .isEmpty();
+        assertThat(ArchitectureCheck.violations(ArchitectureProfile.BOOTSTRAP, List.of(classes)))
+                .isEmpty();
         assertThat(ArchitectureCheck.violations(ArchitectureProfile.VERSIONED, List.of(classes)))
+                .isEmpty();
+        assertThat(
+                        ArchitectureCheck.violations(
+                                ArchitectureProfile.VERSIONED_BOOT, List.of(classes)))
                 .isEmpty();
     }
 
@@ -86,8 +92,87 @@ class ErisRulesTest {
                 ArchitectureCheck.violations(ArchitectureProfile.CORE, List.of(classes));
         assertThat(core).isNotEmpty();
         assertThat(String.join("\n", core)).contains("Offender").contains(forbiddenClass);
+        assertThat(ArchitectureCheck.violations(ArchitectureProfile.BOOTSTRAP, List.of(classes)))
+                .isNotEmpty();
         assertThat(ArchitectureCheck.violations(ArchitectureProfile.VERSIONED, List.of(classes)))
                 .isEmpty();
+        assertThat(
+                        ArchitectureCheck.violations(
+                                ArchitectureProfile.VERSIONED_BOOT, List.of(classes)))
+                .isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "dev.brms.eris.mc1211.boot.BootAgent",
+                "dev.brms.eris.mc1211.platform.Hook",
+                "dev.brms.eris.mc261.boot.BootAgent"
+            })
+    void versionPackagesAreRejectedOutsideVersions(String versionClass) throws IOException {
+        Path classes = offenderUsing(versionClass);
+
+        for (ArchitectureProfile profile :
+                List.of(ArchitectureProfile.CORE, ArchitectureProfile.BOOTSTRAP)) {
+            assertThat(String.join("\n", ArchitectureCheck.violations(profile, List.of(classes))))
+                    .as(profile.name())
+                    .contains("Offender")
+                    .contains(versionClass);
+        }
+        for (ArchitectureProfile profile :
+                List.of(ArchitectureProfile.VERSIONED, ArchitectureProfile.VERSIONED_BOOT)) {
+            assertThat(ArchitectureCheck.violations(profile, List.of(classes)))
+                    .as(profile.name())
+                    .isEmpty();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "dev.brms.eris.bootstrap.Main",
+                "dev.brms.eris.bootstrap.core.LaunchRequest"
+            })
+    void bootstrapPackagesAreOnlyForBootstrapModulesAndBootModules(String bootstrapClass)
+            throws IOException {
+        Path classes = offenderUsing(bootstrapClass);
+
+        for (ArchitectureProfile profile :
+                List.of(ArchitectureProfile.CORE, ArchitectureProfile.VERSIONED)) {
+            assertThat(String.join("\n", ArchitectureCheck.violations(profile, List.of(classes))))
+                    .as(profile.name())
+                    .contains("Offender")
+                    .contains(bootstrapClass);
+        }
+        for (ArchitectureProfile profile :
+                List.of(ArchitectureProfile.BOOTSTRAP, ArchitectureProfile.VERSIONED_BOOT)) {
+            assertThat(ArchitectureCheck.violations(profile, List.of(classes)))
+                    .as(profile.name())
+                    .isEmpty();
+        }
+    }
+
+    /** Compiles {@code dev.brms.eris.fixture.Offender}, which has a field of the given class. */
+    private Path offenderUsing(String fullyQualifiedClass) throws IOException {
+        int dot = fullyQualifiedClass.lastIndexOf('.');
+        Path stubs =
+                compile(
+                        "stubs",
+                        Map.of(
+                                fullyQualifiedClass.replace('.', '/') + ".java",
+                                "package "
+                                        + fullyQualifiedClass.substring(0, dot)
+                                        + "; public class "
+                                        + fullyQualifiedClass.substring(dot + 1)
+                                        + " {}"));
+        return compile(
+                "classes",
+                Map.of(
+                        "dev/brms/eris/fixture/Offender.java",
+                        "package dev.brms.eris.fixture; public class Offender { "
+                                + fullyQualifiedClass
+                                + " field; }"),
+                stubs);
     }
 
     @Test

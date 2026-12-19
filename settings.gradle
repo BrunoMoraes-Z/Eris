@@ -10,8 +10,9 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-
 include 'architecture-rules'
 include 'eris-meta'
 include 'bootstrap-core'
 include 'versions:mc-1.21.1:boot'
+include 'bootstrap'
+include 'distribution'

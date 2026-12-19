@@ -1,0 +1,45 @@
+plugins {
+    id 'eris.java-conventions'
+}
+
+description = 'Jar main: banner, checks, prepare pipeline (download, install, lock) and launch.'
+
+dependencies {
+    api project(':bootstrap-core')
+    implementation project(':eris-meta')
+}
+
+// The real integration test downloads Mojang and NeoForge components and runs the real installer,
+// so it is not part of `check`. Run it with `./gradlew :bootstrap:integrationTest`.
+sourceSets {
+    integrationTest {
+        java.srcDir 'src/integrationTest/java'
+        compileClasspath += sourceSets.main.output + sourceSets.test.output
+        runtimeClasspath += sourceSets.main.output + sourceSets.test.output
+    }
+}
+
+configurations {
+    integrationTestImplementation.extendsFrom testImplementation
+    integrationTestRuntimeOnly.extendsFrom testRuntimeOnly
+}
+
+def releaseFile = rootProject.file('versions/mc-1.21.1/release.json')
+
+tasks.named('test') {
+    systemProperty 'eris.release.file', releaseFile.absolutePath
+    inputs.file(releaseFile).withPropertyName('releaseFile')
+}
+
+tasks.register('integrationTest', Test) {
+    group = 'verification'
+    description = 'Downloads the real components and runs the real NeoForge installer (needs network).'
+    testClassesDirs = sourceSets.integrationTest.output.classesDirs
+    classpath = sourceSets.integrationTest.runtimeClasspath
+    systemProperty 'eris.release.file', releaseFile.absolutePath
+    testLogging {
+        events 'passed', 'failed'
+        showStandardStreams = true
+    }
+    outputs.upToDateWhen { false }
+}

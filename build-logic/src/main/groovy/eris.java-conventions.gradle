@@ -60,7 +60,15 @@ dependencies {
     add('architectureRules', project(path: ':architecture-rules'))
 }
 
-def profile = project.path.startsWith(':versions:') ? 'VERSIONED' : 'CORE'
+// The profile follows where the module lives: versions/*/boot may touch the boot mechanism and the
+// bootstrap packages, other versions/* modules may touch the game, the bootstrap modules own the
+// bootstrap packages, and everything else is core.
+def profile
+if (project.path.startsWith(':versions:')) {
+    profile = project.name == 'boot' ? 'VERSIONED_BOOT' : 'VERSIONED'
+} else {
+    profile = project.name in ['bootstrap', 'bootstrap-core'] ? 'BOOTSTRAP' : 'CORE'
+}
 def report = layout.buildDirectory.file("architecture/${project.name}.txt")
 def classDirs = [sourceSets.main.output.classesDirs, sourceSets.test.output.classesDirs]
 
