@@ -6,7 +6,19 @@ Eris is a **hybrid Minecraft server distribution**: one server jar that runs **N
 java -Xmx8G -jar eris-1.21.1-<version>.jar nogui
 ```
 
-> **Status:** pre-alpha. Architecture defined; implementation starting at phase F0. Not usable yet.
+> **Status:** pre-alpha. Stage 1 (phases F0–F4) is implemented: the single jar prepares and starts NeoForge 1.21.1 in-process with the Eris platform, and loads basic Paper plugins. Parity with official NeoForge is verified by `:testkit:systemTest`. Not production-ready.
+
+## Try it (development)
+
+```
+./gradlew build
+mkdir server && cp distribution/build/libs/eris-1.21.1-*.jar server/ && cd server
+java -jar eris-1.21.1-*.jar nogui      # first start downloads, installs and stops at the EULA
+# read and accept the Minecraft EULA in eula.txt, then start again
+java -jar eris-1.21.1-*.jar nogui
+```
+
+Drop Paper plugins (public API only) into `plugins/`. Console commands: `eris version`, `eris status`, `eris plugins`.
 
 ## Goals
 

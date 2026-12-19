@@ -34,11 +34,6 @@ class PluginAcceptanceTest {
                             "INFO \\[eris/\\] This server is running Eris version .* \\(Implementing"
                                     + " API version [^)]+\\)"),
                     Pattern.compile("INFO \\[eris/\\] Disabling Hello \\(server shutdown\\)"),
-                    // The Paper binding's own start-up and shutdown lines.
-                    Pattern.compile(
-                            "INFO \\[eris/\\] This server is running Eris version .* \\(Implementing API"
-                                    + " version [^)]+\\)"),
-                    Pattern.compile("INFO \\[eris/\\] Disabling Hello \\(server shutdown\\)"),
                     // The reply to the commands this test sends (only the first line of a reply
                     // is removed from the log by the harness).
                     Pattern.compile("INFO \\[[^\\]]+\\] Plugins \\(1\\):"),
