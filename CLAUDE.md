@@ -3,7 +3,7 @@
 A **hybrid** Minecraft server distribution: a single server jar that runs NeoForge 1.21.1 mods and Paper plugins together, in the lineage of MCPC+, Thermos, Crucible, Magma, Mohist, Youer and Arclight. It is neither a launcher nor an ordinary mod. Source of truth: `docs/ARCHITECTURE.md`; read it before any structural change.
 
 ## Priorities
-Mod stability > performance > plugin compatibility. Eris without plugins = official NeoForge, both in logs and in tick cost.
+Mod stability > performance > plugin compatibility. Without plugins, Eris behaves like official NeoForge: same game behaviour, no new warnings or errors, same tick cost. Eris's own injections (Mixins, access transformers, listeners) stay installed with or without plugins, so there is one code path, but with no plugins they must not change behaviour and must exit early.
 
 ## Quick rules
 - Everything written into the project is in English: code comments, Javadoc, README, docs, ADRs, commit messages, PR descriptions, log and error messages.
