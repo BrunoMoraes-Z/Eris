@@ -59,6 +59,7 @@ final class ErisServer extends UnsupportedServer {
     private final SimpleCommandMap commandMap;
     private volatile ErisPluginManager pluginManager;
     private volatile ErisScheduler scheduler;
+    private volatile ErisThreadedSchedulers threaded;
 
     ErisServer(GameBridge bridge) {
         this.bridge = bridge;
@@ -72,6 +73,7 @@ final class ErisServer extends UnsupportedServer {
     void install(ErisPluginManager pluginManager, ErisScheduler scheduler) {
         this.pluginManager = pluginManager;
         this.scheduler = scheduler;
+        this.threaded = new ErisThreadedSchedulers(scheduler);
     }
 
     GameBridge bridge() {
@@ -149,6 +151,22 @@ final class ErisServer extends UnsupportedServer {
     @Override
     public BukkitScheduler getScheduler() {
         return scheduler;
+    }
+
+    @Override
+    public io.papermc.paper.threadedregions.scheduler.GlobalRegionScheduler
+            getGlobalRegionScheduler() {
+        return threaded.global();
+    }
+
+    @Override
+    public io.papermc.paper.threadedregions.scheduler.RegionScheduler getRegionScheduler() {
+        return threaded.region();
+    }
+
+    @Override
+    public io.papermc.paper.threadedregions.scheduler.AsyncScheduler getAsyncScheduler() {
+        return threaded.async();
     }
 
     @Override

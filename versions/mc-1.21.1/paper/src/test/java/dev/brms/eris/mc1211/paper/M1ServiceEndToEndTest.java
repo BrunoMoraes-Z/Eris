@@ -598,6 +598,51 @@ class M1ServiceEndToEndTest {
     }
 
     @Test
+    @Order(64)
+    void paperSchedulersRunOnTheMainThreadTickAndTrackTheirState() throws Exception {
+        Plugin perms = Bukkit.getPluginManager().getPlugin("Perms");
+        var global = Bukkit.getGlobalRegionScheduler();
+        java.util.List<String> ran = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        var once = global.run(perms, task -> ran.add("once"));
+        var delayed = global.runDelayed(perms, task -> ran.add("delayed"), 2);
+        var repeating = global.runAtFixedRate(perms, task -> ran.add("repeat"), 1, 1);
+        Bukkit.getRegionScheduler()
+                .execute(perms, (org.bukkit.World) null, 0, 0, () -> ran.add("region"));
+        assertThat(once.getExecutionState())
+                .isEqualTo(
+                        io.papermc.paper.threadedregions.scheduler.ScheduledTask.ExecutionState
+                                .IDLE);
+
+        bridge.tick(1);
+        assertThat(ran).containsExactlyInAnyOrder("once", "region", "repeat");
+        bridge.tick(1);
+        assertThat(ran).contains("delayed");
+        assertThat(once.getExecutionState())
+                .isEqualTo(
+                        io.papermc.paper.threadedregions.scheduler.ScheduledTask.ExecutionState
+                                .FINISHED);
+        assertThat(delayed.isRepeatingTask()).isFalse();
+        assertThat(repeating.isRepeatingTask()).isTrue();
+
+        assertThat(repeating.cancel())
+                .isEqualTo(
+                        io.papermc.paper.threadedregions.scheduler.ScheduledTask.CancelledState
+                                .NEXT_RUNS_CANCELLED);
+        assertThat(repeating.isCancelled()).isTrue();
+        int before = ran.size();
+        bridge.tick(2);
+        assertThat(ran).hasSize(before);
+        assertThatThrownBy(() -> global.runDelayed(perms, t -> {}, 0))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        CompletableFuture<String> async = new CompletableFuture<>();
+        Bukkit.getAsyncScheduler()
+                .runNow(perms, task -> async.complete(Thread.currentThread().getName()));
+        assertThat(async.get(5, java.util.concurrent.TimeUnit.SECONDS)).isNotNull();
+    }
+
+    @Test
     @Order(70)
     void leavingForgetsThePlayerStateAndDefaultSubscription() {
         FakeBridge.FakePlayer quinn =

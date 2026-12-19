@@ -23,6 +23,11 @@ class ServicesDifferentialTest {
                     // No update checks and no eCloud access: the run must not depend on the
                     // network.
                     .file("plugins/Vault/config.yml", "update-check: false\n")
+                    // bStats would start a non-daemon thread that keeps a stopping Eris alive
+                    // (see the report: Paper ends the JVM itself, Eris does not yet).
+                    .file(
+                            "plugins/bStats/config.yml",
+                            "enabled: false\nserverUuid: 00000000-0000-0000-0000-000000000000\nlogFailedRequests: false\n")
                     .file(
                             "plugins/PlaceholderAPI/config.yml",
                             "check_updates: false\ncloud_enabled: false\n")
@@ -55,6 +60,21 @@ class ServicesDifferentialTest {
                     .awaitConsole("placeholders", "svc: papi \\S.*")
                     .awaitConsole("expansion registered", "svc: papi-registered=\\w+")
                     .awaitConsole("server facts", "svc: server \\d+ \\d+")
+                    // Operator, whitelist and ban state seen through OfflinePlayer and the bridge.
+                    .console("op ErisBot", "Made ErisBot a server operator")
+                    .join("ErisBot", "ErisServices says hi ErisBot")
+                    .awaitConsole(
+                            "operator permissions",
+                            "svc: join ErisBot use=true admin=true none=false unknown=true set=true op=true")
+                    .awaitConsole(
+                            "operator vault permission",
+                            "svc: join vault-perm ErisBot use=true admin=true")
+                    .console("whitelist add ErisBot", "Added ErisBot to the whitelist")
+                    .console("ban ErisBot", "Banned ErisBot")
+                    .console("svcdump", "svc: end")
+                    .awaitConsole(
+                            "offline player flags",
+                            "svc: offline ErisBot uuid=\\S+ name=ErisBot online=false op=true banned=true whitelisted=true")
                     .stop()
                     .build();
 

@@ -32,9 +32,11 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 final class PaperPluginHost implements PluginHost {
 
     private final ErisServer server;
+    private final System.Logger log;
 
-    PaperPluginHost(ErisServer server) {
+    PaperPluginHost(ErisServer server, System.Logger log) {
         this.server = server;
+        this.log = log;
     }
 
     @Override
@@ -81,6 +83,9 @@ final class PaperPluginHost implements PluginHost {
                         .map(PluginDependency::name)
                         .toList();
         Logger logger = PaperPluginLogger.getLogger(meta);
+        // The plugin logger hangs off the root logger: route it to the server log like Paper does.
+        String prefix = meta.getLoggerPrefix() == null ? meta.getName() : meta.getLoggerPrefix();
+        JulBridge.install(logger, log, "[" + prefix + "] ");
         return new PaperPluginClassLoader(
                 server,
                 description,

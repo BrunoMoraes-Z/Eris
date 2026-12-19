@@ -70,7 +70,7 @@ public final class PaperBinding implements AutoCloseable {
         this.scheduler = new Scheduler(bridge.ticks(), ASYNC_THREADS, ASYNC_QUEUE, logger);
         this.runtime =
                 new PluginRuntime(
-                        new PaperPluginHost(server),
+                        new PaperPluginHost(server, logger),
                         pluginLayer,
                         bus,
                         scheduler,
