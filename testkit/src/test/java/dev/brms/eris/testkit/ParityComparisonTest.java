@@ -76,4 +76,23 @@ class ParityComparisonTest {
         assertThat(with.extra())
                 .containsExactly("INFO [mixin/] Compatibility level set to JAVA_21");
     }
+
+    /** Linux colours the early console lines even on a pipe; the Windows console does not. */
+    @Test
+    void ansiColouredLinuxConsoleLinesParseLikeThePlainOnes() {
+        List<String> coloured = new ArrayList<>();
+        for (String line : withPlatform()) {
+            boolean early = line.startsWith("[00:00:0") && !line.contains("modloading-worker");
+            coloured.add(early ? "\u001B[m\u001B[32m" + line : line);
+        }
+        List<String> officialColoured = new ArrayList<>();
+        for (String line : OFFICIAL) {
+            officialColoured.add(line.startsWith("[00:00:01]") ? "\u001B[32m" + line : line);
+        }
+        ParityComparison result =
+                ParityComparison.compare(
+                        LogParser.parse(officialColoured), LogParser.parse(coloured), true);
+        assertThat(result.platformLinesSeen()).isEqualTo(ParityComparison.PLATFORM_LINES);
+        assertThat(result.isClean()).as(result.toString()).isTrue();
+    }
 }
