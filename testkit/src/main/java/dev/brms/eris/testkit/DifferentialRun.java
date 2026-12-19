@@ -6,6 +6,7 @@ import dev.brms.eris.testkit.FixtureScript.AwaitConsole;
 import dev.brms.eris.testkit.FixtureScript.AwaitFile;
 import dev.brms.eris.testkit.FixtureScript.Console;
 import dev.brms.eris.testkit.FixtureScript.Join;
+import dev.brms.eris.testkit.FixtureScript.JoinRefused;
 import dev.brms.eris.testkit.FixtureScript.Step;
 import dev.brms.eris.testkit.FixtureScript.Stop;
 import java.io.IOException;
@@ -279,6 +280,7 @@ public final class DifferentialRun {
                                 "command " + console.command() + ": "));
             }
             case Join join -> join(join, port);
+            case JoinRefused refused -> joinRefused(refused, port);
             case AwaitFile file -> List.of(awaitFile(file, directory));
             case Stop stop -> List.of();
         };
@@ -336,6 +338,29 @@ public final class DifferentialRun {
                     }
                 }
                 return observations;
+            } catch (IOException | java.util.zip.DataFormatException e) {
+                last = e instanceof IOException io ? io : new IOException(e);
+                Thread.sleep(250);
+            }
+        }
+        throw last;
+    }
+
+    private static List<Observation> joinRefused(JoinRefused step, int port)
+            throws IOException, InterruptedException {
+        IOException last = null;
+        for (int attempt = 0; attempt < 20; attempt++) {
+            try (MinimalClient client =
+                    MinimalClient.connect("127.0.0.1", port, Duration.ofSeconds(20))) {
+                MinimalClient.JoinResult result = client.join("127.0.0.1", port, step.player());
+                return List.of(
+                        result.joined()
+                                ? Observation.missing(step.player() + " was refused, but joined")
+                                : Observation.observed(
+                                        "refused "
+                                                + step.player()
+                                                + ": "
+                                                + result.disconnectReason()));
             } catch (IOException | java.util.zip.DataFormatException e) {
                 last = e instanceof IOException io ? io : new IOException(e);
                 Thread.sleep(250);

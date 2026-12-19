@@ -58,6 +58,12 @@ public record FixtureScript(
     }
 
     /**
+     * Tries to join as {@code player} and expects the server to refuse. The observation is the
+     * refusal as the player reads it; a player who gets in is a {@code MISSING} step.
+     */
+    public record JoinRefused(String player) implements Step {}
+
+    /**
      * Waits for a file below the server directory (a plugin data file) whose content contains a
      * match of {@code content}. The observation is the matched text.
      */
@@ -107,6 +113,11 @@ public record FixtureScript(
 
         public Builder join(String player, String... expectedChat) {
             steps.add(new Join(player, List.of(expectedChat)));
+            return this;
+        }
+
+        public Builder joinRefused(String player) {
+            steps.add(new JoinRefused(player));
             return this;
         }
 

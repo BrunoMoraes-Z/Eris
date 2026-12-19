@@ -51,6 +51,14 @@ public final class TestEnvironment {
         return required("eris.test.fixture.lingering");
     }
 
+    /**
+     * The login fixture plugin jar ({@code eris.test.fixture.login}): reports and steers the
+     * pre-login, login and kick events by player name.
+     */
+    public static Path loginPlugin() {
+        return required("eris.test.fixture.login");
+    }
+
     /** The NMS fixture the admin grants NMS access to ({@code eris.test.fixture.nmsGranted}). */
     public static Path nmsGrantedPlugin() {
         return required("eris.test.fixture.nmsGranted");

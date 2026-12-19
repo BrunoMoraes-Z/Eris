@@ -39,6 +39,9 @@ public final class MinimalClient implements AutoCloseable {
     private static final int PLAY_KEEP_ALIVE_SERVERBOUND = 0x18;
     private static final int PLAY_SYSTEM_CHAT = 0x6C;
 
+    /** Disconnect (play), protocol 767. */
+    private static final int PLAY_DISCONNECT = 0x1D;
+
     /** The result of a join attempt. */
     public record JoinResult(
             boolean joined,
@@ -104,7 +107,7 @@ public final class MinimalClient implements AutoCloseable {
             trace.add("login 0x" + Integer.toHexString(packet.id()));
             switch (packet.id()) {
                 case 0x00 -> {
-                    return new JoinResult(false, reason(packet), trace, channels);
+                    return new JoinResult(false, plainJson(reason(packet)), trace, channels);
                 }
                 case 0x01 -> {
                     return new JoinResult(
@@ -143,8 +146,8 @@ public final class MinimalClient implements AutoCloseable {
                     channels.add(readString(data));
                 }
                 case 0x02 -> {
-                    return new JoinResult(
-                            false, "Disconnected during configuration", trace, channels);
+                    // Disconnect (configuration): the reason is a network-NBT component.
+                    return new JoinResult(false, nbtText(packet), trace, channels);
                 }
                 case 0x03 -> {
                     send(0x03, new byte[0]); // Acknowledge Finish Configuration
@@ -169,10 +172,21 @@ public final class MinimalClient implements AutoCloseable {
             throws IOException, DataFormatException {
         // The server may send a few packets (such as channel registration) before Login (play).
         for (int i = 0; i < MAX_PLAY_PACKETS; i++) {
-            Packet packet = read();
+            Packet packet;
+            try {
+                packet = read();
+            } catch (java.io.EOFException closed) {
+                return new JoinResult(
+                        false, "Connection closed before Login (play)", trace, channels);
+            }
             trace.add("play 0x" + Integer.toHexString(packet.id()));
             if (packet.id() == PLAY_LOGIN) {
                 return new JoinResult(true, "", trace, channels);
+            }
+            if (packet.id() == PLAY_DISCONNECT) {
+                // The server refused the player after configuration ended (the outbound protocol
+                // had already switched to play): the reason is a network-NBT component.
+                return new JoinResult(false, nbtText(packet), trace, channels);
             }
         }
         return new JoinResult(false, "No Login (play) packet arrived", trace, channels);
@@ -288,6 +302,53 @@ public final class MinimalClient implements AutoCloseable {
         DataInputStream bodyIn = new DataInputStream(new ByteArrayInputStream(body));
         int id = readVarInt(bodyIn);
         return new Packet(id, bodyIn.readAllBytes());
+    }
+
+    /**
+     * The text of a JSON component as a player would read it, so that a refusal compares equal
+     * whichever phase delivered it: {@code text} as is, a translation as {@code <key args>}.
+     */
+    static String plainJson(String json) {
+        return english(plainJsonRaw(json));
+    }
+
+    /**
+     * What a vanilla client would show for the refusals the game sends as translation keys; Paper
+     * translates them on the server instead, so both must compare as the player reads them.
+     */
+    private static String english(String text) {
+        return text.replace(
+                        "<multiplayer.disconnect.not_whitelisted>",
+                        "You are not whitelisted on this server!")
+                .replace("<multiplayer.disconnect.server_full>", "The server is full!")
+                .replace("<multiplayer.disconnect.banned>", "You are banned from this server.");
+    }
+
+    private static String plainJsonRaw(String json) {
+        if (json.length() >= 2 && json.startsWith("\"") && json.endsWith("\"")) {
+            return json.substring(1, json.length() - 1); // a JSON string is a plain text component
+        }
+        java.util.regex.Matcher text =
+                java.util.regex.Pattern.compile("\"text\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
+                        .matcher(json);
+        java.util.regex.Matcher translate =
+                java.util.regex.Pattern.compile("\"translate\"\\s*:\\s*\"([^\"]*)\"").matcher(json);
+        if (text.find()) {
+            return text.group(1);
+        }
+        if (translate.find()) {
+            return "<" + translate.group(1) + ">";
+        }
+        return json;
+    }
+
+    private static String nbtText(Packet packet) {
+        try {
+            return english(
+                    NbtText.read(new DataInputStream(new ByteArrayInputStream(packet.data()))));
+        } catch (IOException unreadable) {
+            return "(unreadable reason)";
+        }
     }
 
     private static String reason(Packet packet) throws IOException {
