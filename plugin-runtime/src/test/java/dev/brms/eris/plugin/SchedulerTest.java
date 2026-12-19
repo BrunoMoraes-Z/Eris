@@ -112,6 +112,44 @@ class SchedulerTest {
     }
 
     @Test
+    void asyncTasksRunThroughTheFailureBoundary() throws Exception {
+        ClassLoader layer = new ClassLoader("layer", null) {};
+        owner.contextLoader(layer);
+        AtomicReference<ClassLoader> seen = new AtomicReference<>();
+        CountDownLatch done = new CountDownLatch(2);
+        scheduler.runTaskAsync(
+                owner,
+                () -> {
+                    seen.set(Thread.currentThread().getContextClassLoader());
+                    done.countDown();
+                });
+        scheduler.runTaskAsync(
+                owner,
+                () -> {
+                    done.countDown();
+                    throw new IllegalStateException("async boom");
+                });
+        scheduler.runTaskLaterAsync(
+                owner,
+                1,
+                () -> {
+                    throw new IllegalStateException("delayed async boom");
+                });
+        assertThat(done.await(5, TimeUnit.SECONDS)).isTrue();
+        ticks.tick(1);
+
+        // The throw never escapes the pool thread; both failures are counted by the boundary and
+        // the body ran with the plugin's context loader.
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (owner.stats().calls() < 3 && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        assertThat(owner.stats().failures()).isEqualTo(2);
+        assertThat(owner.stats().calls()).isEqualTo(3);
+        assertThat(seen.get()).isSameAs(layer);
+    }
+
+    @Test
     void idleTickAllocatesNothing() {
         com.sun.management.ThreadMXBean mx =
                 (com.sun.management.ThreadMXBean)

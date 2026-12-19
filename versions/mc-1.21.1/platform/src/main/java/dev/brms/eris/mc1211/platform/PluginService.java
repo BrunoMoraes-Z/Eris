@@ -108,6 +108,10 @@ public final class PluginService {
                         LAYER_INDEX,
                         root.resolve(".eris").resolve("runtime").resolve("plugin-layer"));
         PluginLayerLoader layer = new PluginLayerLoader(jars, PluginService.class.getClassLoader());
+        // The binding is Eris code outside every plugin's failure boundary (which installs the
+        // layer
+        // loader only around calls into plugin code), and the Paper API initialises through
+        // ServiceLoader, so the context loader is set here as well; restored in `finally`.
         Thread thread = Thread.currentThread();
         ClassLoader previous = thread.getContextClassLoader();
         thread.setContextClassLoader(layer);

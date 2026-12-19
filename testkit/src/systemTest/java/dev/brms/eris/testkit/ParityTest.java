@@ -34,7 +34,6 @@ class ParityTest {
                 .as("the platform's allow-listed lines")
                 .isEqualTo(ParityComparison.PLATFORM_LINES);
         assertThat(withPlatform.extra()).as("extra lines with the platform").isEmpty();
-        System.out.println("Explained extra lines: " + withPlatform.explained());
         assertThat(withPlatform.missing()).as("missing lines with the platform").isEmpty();
 
         ParityComparison without =

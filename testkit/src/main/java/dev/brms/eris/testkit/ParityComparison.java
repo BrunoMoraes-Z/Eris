@@ -16,15 +16,9 @@ import java.util.regex.Pattern;
  * @param missing keys present in the official log and not in the Eris log
  * @param newProblems WARN/ERROR/FATAL keys in the Eris log that the official log lacks
  * @param platformLinesSeen how many of the allow-listed platform lines were found and removed
- * @param explained extra lines that are a known consequence of the platform's Mixin config and were
- *     removed from {@code extra} (see {@link #MIXIN_COMPATIBILITY})
  */
 public record ParityComparison(
-        List<String> extra,
-        List<String> missing,
-        List<String> newProblems,
-        int platformLinesSeen,
-        List<String> explained) {
+        List<String> extra, List<String> missing, List<String> newProblems, int platformLinesSeen) {
 
     /** The platform's discovery line in the SCAN log. */
     static final Pattern DISCOVERY =
@@ -41,15 +35,6 @@ public record ParityComparison(
 
     /** The platform's entry inside the multi-line mod list. */
     static final Pattern MOD_LIST_ENTRY = Pattern.compile("^\\s*Eris \\S+ \\(eris\\)\\s*$");
-
-    /**
-     * Mixin logs this when the first Mixin config asks for a level above its default. The
-     * platform's Mixin config does (Java 21); official NeoForge alone does not log it, a pack with
-     * any Java 21 Mixin config does. It is allowed as an extra line only when the platform is
-     * loaded.
-     */
-    static final Pattern MIXIN_COMPATIBILITY =
-            Pattern.compile("INFO \\[mixin/\\] Compatibility level set to JAVA_\\d+");
 
     /** The number of allow-listed lines a boot with the platform must contain. */
     public static final int PLATFORM_LINES = 3;
@@ -73,15 +58,10 @@ public record ParityComparison(
         Map<String, Integer> erisKeys = counts(eris, platformExpected, seen);
 
         List<String> extra = new ArrayList<>();
-        List<String> explained = new ArrayList<>();
         List<String> newProblems = new ArrayList<>();
         erisKeys.forEach((key, count) -> {
             int surplus = count - officialKeys.getOrDefault(key, 0);
             for (int i = 0; i < surplus; i++) {
-                if (platformExpected && MIXIN_COMPATIBILITY.matcher(key).matches()) {
-                    explained.add(key);
-                    continue;
-                }
                 extra.add(key);
                 if (isProblem(key)) {
                     newProblems.add(key);
@@ -95,7 +75,7 @@ public record ParityComparison(
                 missing.add(key);
             }
         });
-        return new ParityComparison(extra, missing, newProblems, seen[0], explained);
+        return new ParityComparison(extra, missing, newProblems, seen[0]);
     }
 
     private static boolean isProblem(String key) {

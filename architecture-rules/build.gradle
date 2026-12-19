@@ -6,3 +6,13 @@ dependencies {
     api libs.archunit
     runtimeOnly libs.slf4j.nop // silences ArchUnit's SLF4J "no provider" notice
 }
+
+// RepositoryGuardTest runs the real root build.gradle inside a throw-away build (Gradle TestKit).
+dependencies {
+    testImplementation gradleTestKit()
+}
+tasks.named('test') {
+    def rootBuild = rootProject.layout.projectDirectory.file('build.gradle')
+    inputs.file(rootBuild).withPropertyName('rootBuildScript')
+    systemProperty 'eris.root.build.script', rootBuild.asFile.absolutePath
+}
