@@ -64,6 +64,51 @@ class FailureBoundaryTest {
     }
 
     @Test
+    void restoresTheContextClassLoaderWhenThePluginThrows() throws Exception {
+        FailureBoundary b = boundary(100);
+        ClassLoader layer = new ClassLoader("layer", null) {};
+        ClassLoader rogue = new ClassLoader("rogue", null) {};
+        ClassLoader original = Thread.currentThread().getContextClassLoader();
+        b.contextLoader(layer);
+        List<ClassLoader> inside = new ArrayList<>();
+
+        // A plugin that changes the context loader itself and then throws must not leak either.
+        b.run(() -> {
+            inside.add(Thread.currentThread().getContextClassLoader());
+            Thread.currentThread().setContextClassLoader(rogue);
+            throw new IllegalStateException("task");
+        });
+        assertThat(Thread.currentThread().getContextClassLoader()).isSameAs(original);
+
+        b.invoke(
+                e -> {
+                    inside.add(Thread.currentThread().getContextClassLoader());
+                    throw new IllegalStateException("event");
+                },
+                "event");
+        assertThat(Thread.currentThread().getContextClassLoader()).isSameAs(original);
+
+        b.lifecycle(
+                "onEnable",
+                () -> {
+                    inside.add(Thread.currentThread().getContextClassLoader());
+                    throw new Exception("lifecycle");
+                });
+        assertThat(Thread.currentThread().getContextClassLoader()).isSameAs(original);
+
+        b.guarded(
+                "command",
+                () -> {
+                    inside.add(Thread.currentThread().getContextClassLoader());
+                    throw new Exception("command");
+                });
+        assertThat(Thread.currentThread().getContextClassLoader()).isSameAs(original);
+
+        assertThat(inside).containsExactly(layer, layer, layer, layer);
+        assertThat(b.stats().failures()).isEqualTo(4);
+    }
+
+    @Test
     void catchesErrorsToo() {
         FailureBoundary b = boundary(5);
 

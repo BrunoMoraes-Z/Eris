@@ -4,7 +4,6 @@
   "priority": 1000,
   "package": "dev.brms.eris.mc1211.platform.mixin",
   "plugin": "dev.brms.eris.mc1211.platform.mixin.ErisMixinPlugin",
-  "compatibilityLevel": "JAVA_21",
   "mixins": [
     "MinecraftServerMixin"
   ],

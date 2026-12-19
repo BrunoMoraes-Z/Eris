@@ -25,7 +25,6 @@ public final class ParityCli {
         ParityComparison result =
                 ParityComparison.compare(read(Path.of(args[0])), read(Path.of(args[1])), platform);
         System.out.println("platform lines seen: " + result.platformLinesSeen());
-        System.out.println("explained: " + result.explained());
         System.out.println("new problems: " + result.newProblems());
         System.out.println("extra (eris only): " + result.extra());
         System.out.println("missing (official only): " + result.missing());

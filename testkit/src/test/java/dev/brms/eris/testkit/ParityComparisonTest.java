@@ -68,20 +68,12 @@ class ParityComparisonTest {
     }
 
     @Test
-    void theMixinCompatibilityLineIsExplainedOnlyWithThePlatform() {
+    void theMixinCompatibilityLineIsNoLongerAllowed() {
         List<String> eris = withPlatform();
         eris.add("[00:00:01] [main/INFO] [mixin/]: Compatibility level set to JAVA_21 ");
         ParityComparison with =
                 ParityComparison.compare(LogParser.parse(OFFICIAL), LogParser.parse(eris), true);
-        assertThat(with.isClean()).isTrue();
-        assertThat(with.explained())
+        assertThat(with.extra())
                 .containsExactly("INFO [mixin/] Compatibility level set to JAVA_21");
-
-        List<String> noPlatform = new ArrayList<>(OFFICIAL);
-        noPlatform.add("[00:00:01] [main/INFO] [mixin/]: Compatibility level set to JAVA_21 ");
-        ParityComparison without =
-                ParityComparison.compare(
-                        LogParser.parse(OFFICIAL), LogParser.parse(noPlatform), false);
-        assertThat(without.extra()).hasSize(1);
     }
 }

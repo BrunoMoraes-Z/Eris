@@ -335,6 +335,8 @@ The platform is a server-side mod and must never make a client without Eris refu
 
 Paper events are fired from NeoForge events wherever those exist, with a defined priority on the NeoForge bus. A plugin's cancellation is then seen by mods through the official path, and vice versa. Where there is no NeoForge event, the Mixin hook follows the same documented order.
 
+**Plugin command names.** A plugin command whose bare label is already taken by vanilla or a mod never overrides it: Eris logs one WARN (`Plugin command /<label> was not registered ...`) and the command stays reachable as `plugin:label`. Registration and unregistration touch the live dispatcher and the player list, so calls from any thread other than the server thread are queued to the server thread (`server.execute`); calls on the server thread (the normal case, `onEnable`) run inline.
+
 ### 9.5 Class layers
 
 - **Game layer (FML):** `eris-meta`, `bridge-api`, `plugin-runtime` and `platform`.
@@ -360,7 +362,7 @@ As built in F4b:
   - `./gradlew :testkit:systemTest`: `ParityTest` (official, Eris, `--eris-no-platform` on the same runtime), `MixinAuditTest` (`-Dmixin.debug.verify=true`, `/eris status`), `StressTest` (pinned Modrinth mod set, `testkit/src/main/resources/fixtures/stress-mods.tsv`), `ClientJoinTest`, `DistributionContentsTest`.
   - `./gradlew :testkit:perfTest [-Deris.perf.runs=N]`: boot time and idle MSPT, official vs Eris, interleaved runs; numbers in `docs/BASELINE.md`.
   - Test servers live in the gitignored `local/systemtest`; the harness writes `eula=true` there only and refuses any directory not named `local` or `build`. Each launch mode gets its own directory warmed up in that mode, because a world remembers the mods that saved it.
-- **Parity allow-list (platform loaded):** the discovery line `Found mod file "eris-platform-<v>.jar"`, the `Eris <v> (eris)` entry in the mod list, the one `platform loaded` line, and Mixin's `Compatibility level set to JAVA_21` (logged because the platform's Mixin config asks for Java 21; any pack mod with such a config produces it too). The `ModLauncher running: args` line is masked because the arguments differ by design. Everything else, in either direction, fails the test.
+- **Parity allow-list (platform loaded):** the discovery line `Found mod file "eris-platform-<v>.jar"`, the `Eris <v> (eris)` entry in the mod list, the one `platform loaded` line. The platform's Mixin config deliberately omits `compatibilityLevel`: setting it to `JAVA_21` makes Mixin log `Compatibility level set to JAVA_21`, a line official NeoForge does not print, and NeoForge 21.1's Mixin default already handles Java 21 class files (the Mixin applies under `-Dmixin.debug.verify=true`). The `ModLauncher running: args` line is masked because the arguments differ by design. Everything else, in either direction, fails the test.
 - **Modern Java where it pays off:** records, sealed types + pattern matching in `switch`, record patterns, sequenced collections, text blocks, virtual threads (bootstrap only), `HttpClient`. No preview features.
 
 ## 11. Banner

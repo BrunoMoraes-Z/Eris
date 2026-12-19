@@ -4,6 +4,8 @@ package dev.brms.eris.mc1211.platform;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import dev.brms.eris.bridge.Subscription;
+import dev.brms.eris.mc1211.platform.bridge.ErisGameBridge;
 import dev.brms.eris.plugin.LoadedPlugin;
 import dev.brms.eris.plugin.PluginState;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -155,6 +157,24 @@ public final class ErisGameTests {
         } catch (ClassNotFoundException expected) {
             // The game layer must not load plugin-layer classes.
         }
+        // The Paper binding's own classes are defined by the plugin layer loader, never by the game
+        // layer, and the game layer cannot see them either.
+        for (String name :
+                List.of(
+                        "dev.brms.eris.mc1211.paper.ErisServer",
+                        "dev.brms.eris.mc1211.paper.PaperPluginHost",
+                        "dev.brms.eris.mc1211.paper.ErisScheduler")) {
+            Class<?> binding = Class.forName(name, false, layer);
+            if (binding.getClassLoader() != layer) {
+                helper.fail(name + " was defined by " + binding.getClassLoader());
+            }
+            try {
+                Class.forName(name, false, ErisPlatform.class.getClassLoader());
+                helper.fail(name + " is visible from the game layer");
+            } catch (ClassNotFoundException expected) {
+                // Plugin-layer classes must not be reachable from the game layer.
+            }
+        }
         try {
             Class.forName("net.minecraft.server.MinecraftServer", false, layer);
             helper.fail("Minecraft is visible from the plugin layer");
@@ -213,6 +233,49 @@ public final class ErisGameTests {
             helper.fail("A command registered by another mod was replaced");
         }
         helper.succeed();
+    }
+
+    /**
+     * A command registered from a thread other than the server thread is queued to the server
+     * thread: the dispatcher is untouched when the call returns and holds the command one tick
+     * later; unregistering from that thread is queued the same way.
+     */
+    @GameTest(template = "empty")
+    public static void commandRegistrationHopsToTheServerThread(GameTestHelper helper)
+            throws InterruptedException {
+        MinecraftServer server = server(helper);
+        ErisGameBridge bridge = new ErisGameBridge(server, System.getLogger("eris-test"));
+        CommandDispatcher<CommandSourceStack> dispatcher = server.getCommands().getDispatcher();
+        List<Subscription> subscription = new ArrayList<>();
+        Thread other =
+                new Thread(
+                        () ->
+                                subscription.add(
+                                        bridge.commands()
+                                                .register(
+                                                        "eristhread",
+                                                        List.of(),
+                                                        (sender, label, args) -> true)),
+                        "eris-test-registrar");
+        other.start();
+        other.join();
+        if (dispatcher.getRoot().getChild("eristhread") != null) {
+            bridge.close();
+            helper.fail("The dispatcher was changed from a thread other than the server thread");
+        }
+        helper.runAfterDelay(
+                2,
+                () -> {
+                    try {
+                        if (dispatcher.getRoot().getChild("eristhread") == null) {
+                            helper.fail("The queued registration never reached the dispatcher");
+                        }
+                        subscription.get(0).close();
+                        helper.succeed();
+                    } finally {
+                        bridge.close();
+                    }
+                });
     }
 
     /** {@code /eris plugins} lists the plugins and their state. */

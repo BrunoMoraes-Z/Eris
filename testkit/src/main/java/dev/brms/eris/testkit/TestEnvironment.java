@@ -35,6 +35,14 @@ public final class TestEnvironment {
         return required("eris.test.jar");
     }
 
+    /**
+     * The hello fixture plugin jar built by {@code :test-plugins} ({@code
+     * eris.test.fixture.hello}).
+     */
+    public static Path helloPlugin() {
+        return required("eris.test.fixture.hello");
+    }
+
     /** The root of all test servers ({@code eris.test.work}). */
     public static Path workRoot() {
         Path root = required("eris.test.work").toAbsolutePath().normalize();

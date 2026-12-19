@@ -65,8 +65,11 @@ public final class SimpleHookPoint<E> implements HookPoint<E> {
     }
 
     /**
-     * Calls every handler with {@code event}, in subscription order, on the calling thread. Never
-     * throws. Callers check {@link #hasSubscribers()} first so they build no event when idle.
+     * Calls every handler with {@code event}, in subscription order, on the calling thread: no hop,
+     * no queue, so a handler runs inside the vanilla or mod code path that fired the hook and must
+     * be as cheap as that path allows. Never throws. Call sites must keep the {@link
+     * #hasSubscribers()} guard: it is what makes the idle cost one volatile read and no event
+     * allocation, and {@code fire} itself does not check it.
      */
     @SuppressWarnings("unchecked")
     public void fire(E event) {

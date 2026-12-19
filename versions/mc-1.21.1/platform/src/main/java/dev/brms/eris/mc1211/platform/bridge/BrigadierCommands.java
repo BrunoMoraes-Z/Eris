@@ -85,21 +85,41 @@ final class BrigadierCommands implements CommandBridge {
         }
         for (String label : labels) {
             live.put(label, registration);
-            install(label, server.getCommands().getDispatcher());
         }
-        resend();
+        onServerThread(() -> {
+            for (String label : labels) {
+                install(label, server.getCommands().getDispatcher());
+            }
+            resend();
+        });
         return () -> {
             for (String label : labels) {
                 live.remove(label, registration);
             }
-            resend();
+            onServerThread(this::resend);
         };
     }
 
     void close() {
         NeoForge.EVENT_BUS.unregister(listener);
         live.clear();
-        resend();
+        onServerThread(this::resend);
+    }
+
+    /**
+     * Mutating the live dispatcher and sending command trees touch state the server thread owns
+     * (the dispatcher is read by command execution, the player list by the tick). Plugins register
+     * from {@code onEnable}, on the server thread, so the common path runs inline; a call from any
+     * other thread (an async task, a plugin's own thread) is queued to the server thread instead of
+     * touching that state concurrently. The {@code live} map is updated immediately either way, so
+     * a queued install never makes a command appear later than the plugin asked for it to be gone.
+     */
+    private void onServerThread(Runnable action) {
+        if (server.isSameThread()) {
+            action.run();
+        } else {
+            server.execute(action);
+        }
     }
 
     /** A new dispatcher (after {@code /reload}): every live command goes in again. */
