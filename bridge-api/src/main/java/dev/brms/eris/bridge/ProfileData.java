@@ -18,6 +18,6 @@ public record ProfileData(UUID uuid, String name, List<ProfileProperty> properti
     public ProfileData {
         Objects.requireNonNull(uuid, "uuid");
         name = name == null ? "" : name;
-        properties = List.copyOf(properties);
+        properties = List.copyOf(Objects.requireNonNull(properties, "properties"));
     }
 }

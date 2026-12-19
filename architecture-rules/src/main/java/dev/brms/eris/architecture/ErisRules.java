@@ -205,6 +205,8 @@ public final class ErisRules {
                             noLombok(),
                             classesUnderRootPackage());
             case CB_BINDING ->
+                    // noVersionModuleImports does not apply: the layer is itself a versions/*
+                    // module; paperDoesNotImportPlatformOrBoot already forbids platform and boot.
                     List.of(
                             paperDoesNotImportPlatformOrBoot(),
                             noBootstrapImports(),

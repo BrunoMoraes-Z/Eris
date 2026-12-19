@@ -5,9 +5,10 @@ package dev.brms.eris.bridge;
 /**
  * One source of permission answers, queried by the bridge in the owner's order (ADR-014). A
  * provider answers only for what it knows and returns {@link Tri#UNDEFINED} otherwise; it never
- * throws for an unknown node.
+ * throws for an unknown node. Implementations must be thread-safe: the bridge may call them from
+ * any thread.
  */
-@MainThread
+@AnyThread
 @FunctionalInterface
 public interface PermissionProvider {
 

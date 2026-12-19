@@ -14,36 +14,56 @@ import java.util.UUID;
  * <p>Node names are plain strings; mod-side typed nodes are bridged only when boolean. Unknown
  * nodes answer {@link Tri#UNDEFINED}, never throw.
  */
-@MainThread
 public interface PermissionsBridge {
 
-    /** Resolves {@code node} for {@code subject} (online or offline) through the owner's order. */
+    /**
+     * Resolves {@code node} for {@code subject} (online or offline). The order is {@link
+     * PermissionOrder#FOR_MOD_NODES} for a MOD-owned node and {@link
+     * PermissionOrder#FOR_PLUGIN_NODES} otherwise, unregistered nodes included (see {@link
+     * PermissionDefaults#orderFor}); several providers of one kind are asked in registration order.
+     * DEFAULT is always last and never answers {@link Tri#UNDEFINED}, so the result of a node is
+     * never UNDEFINED when DEFAULT is installed. An explicit FALSE from a PLUGIN or MOD provider
+     * beats operator status.
+     *
+     * <p>Callable from any thread, because plugins call {@code hasPermission} off the main thread:
+     * every {@link PermissionProvider} must therefore be thread-safe. Mutations stay on the main
+     * thread.
+     */
+    @AnyThread
     Tri check(UUID subject, String node);
 
     /** Whether {@code subject} is an operator. */
+    @AnyThread
     boolean isOp(UUID subject);
 
     /** Grants or revokes operator status. */
+    @MainThread
     void setOp(UUID subject, boolean op);
 
     /** Registers a node; replaces an earlier registration of the same name and owner. */
+    @MainThread
     void registerNode(PermissionNodeSpec spec);
 
     /** Removes a node registered with {@link #registerNode}. Unknown nodes are ignored. */
+    @MainThread
     void unregisterNode(String node);
 
     /** The registered node, if any. */
+    @AnyThread
     Optional<PermissionNodeSpec> node(String node);
 
     /** A snapshot of every registered node. */
+    @AnyThread
     Collection<PermissionNodeSpec> nodes();
 
     /**
      * Adds a provider of the given family (for example a LuckPerms or Vault provider, or a mod side
      * adapter). The subscription removes it.
      */
+    @MainThread
     Subscription addProvider(ProviderKind kind, PermissionProvider provider);
 
     /** Drops cached answers for {@code subject}, for example after an attachment change. */
+    @MainThread
     void invalidate(UUID subject);
 }

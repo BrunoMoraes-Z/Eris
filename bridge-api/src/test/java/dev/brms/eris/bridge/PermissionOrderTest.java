@@ -15,11 +15,11 @@ class PermissionOrderTest {
     private static final UUID SUBJECT = UUID.randomUUID();
 
     private static Tri resolve(PermissionOrder order, Tri plugin, Tri mod, Tri def) {
-        Map<ProviderKind, PermissionProvider> providers =
+        Map<ProviderKind, List<PermissionProvider>> providers =
                 Map.of(
-                        ProviderKind.PLUGIN, (u, n) -> plugin,
-                        ProviderKind.MOD, (u, n) -> mod,
-                        ProviderKind.DEFAULT, (u, n) -> def);
+                        ProviderKind.PLUGIN, List.<PermissionProvider>of((u, n) -> plugin),
+                        ProviderKind.MOD, List.<PermissionProvider>of((u, n) -> mod),
+                        ProviderKind.DEFAULT, List.<PermissionProvider>of((u, n) -> def));
         return order.resolve(SUBJECT, "a.b", providers::get);
     }
 

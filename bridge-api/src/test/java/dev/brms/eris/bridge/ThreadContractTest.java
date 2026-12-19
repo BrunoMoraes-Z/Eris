@@ -30,6 +30,21 @@ class ThreadContractTest {
                     ServerInfoBridge.class);
 
     @Test
+    void permissionChecksAreAnyThreadAndMutationsAreMainThread() throws Exception {
+        assertThat(
+                        PermissionsBridge.class
+                                .getMethod("check", java.util.UUID.class, String.class)
+                                .isAnnotationPresent(AnyThread.class))
+                .isTrue();
+        assertThat(PermissionProvider.class.isAnnotationPresent(AnyThread.class)).isTrue();
+        assertThat(
+                        PermissionsBridge.class
+                                .getMethod("registerNode", PermissionNodeSpec.class)
+                                .isAnnotationPresent(MainThread.class))
+                .isTrue();
+    }
+
+    @Test
     void everyMethodDeclaresAThreadContract() {
         for (Class<?> type : TYPES) {
             boolean typeLevel =

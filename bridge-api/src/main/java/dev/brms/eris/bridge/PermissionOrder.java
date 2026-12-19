@@ -2,6 +2,7 @@
 
 package dev.brms.eris.bridge;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -9,9 +10,14 @@ import java.util.UUID;
 import java.util.function.Function;
 
 /**
- * The resolution rule of ADR-014, as pure logic: walk the providers in order, the first answer that
- * is not {@link Tri#UNDEFINED} wins, so an explicit {@code FALSE} from an earlier provider beats a
- * {@code TRUE} from a later one.
+ * Operator semantics (Bukkit and LuckPerms behaviour): an explicit {@code FALSE} from a PLUGIN or
+ * MOD provider beats operator status; operators are protected only against the absence of answers,
+ * because {@link ProviderKind#DEFAULT} is always last and answers for every node (see {@link
+ * PermissionDefaults}).
+ *
+ * <p>The resolution rule of ADR-014, as pure logic: walk the providers in order, the first answer
+ * that is not {@link Tri#UNDEFINED} wins, so an explicit {@code FALSE} from an earlier provider
+ * beats a {@code TRUE} from a later one.
  *
  * @param order the provider families in priority order, no duplicates
  */
@@ -27,11 +33,23 @@ public record PermissionOrder(List<ProviderKind> order) {
             new PermissionOrder(
                     List.of(ProviderKind.MOD, ProviderKind.PLUGIN, ProviderKind.DEFAULT));
 
+    /**
+     * Normalises the order: {@link ProviderKind#DEFAULT} is removed wherever it appears and
+     * appended last, so a configuration that omits it can never leave operators without answers.
+     * Duplicate kinds are rejected.
+     */
     public PermissionOrder {
-        order = List.copyOf(order);
-        if (order.size() != Set.copyOf(order).size()) {
+        List<ProviderKind> kinds = new ArrayList<>();
+        for (ProviderKind kind : order) {
+            if (kind != ProviderKind.DEFAULT) {
+                kinds.add(kind);
+            }
+        }
+        if (kinds.size() != Set.copyOf(kinds).size()) {
             throw new IllegalArgumentException("duplicate provider kind in " + order);
         }
+        kinds.add(ProviderKind.DEFAULT);
+        order = List.copyOf(kinds);
     }
 
     /** Resolves one question; {@code answers} gives the answer of a provider family. */
@@ -46,12 +64,20 @@ public record PermissionOrder(List<ProviderKind> order) {
         return Tri.UNDEFINED;
     }
 
-    /** Convenience for tests and callers holding one provider per family. */
+    /** Several providers per family: registration order inside a family, first defined wins. */
     public Tri resolve(
-            UUID subject, String node, Function<ProviderKind, PermissionProvider> providers) {
+            UUID subject, String node, Function<ProviderKind, List<PermissionProvider>> providers) {
         return resolve(kind -> {
-            PermissionProvider provider = providers.apply(kind);
-            return provider == null ? Tri.UNDEFINED : provider.check(subject, node);
+            List<PermissionProvider> list = providers.apply(kind);
+            if (list != null) {
+                for (PermissionProvider provider : list) {
+                    Tri answer = provider.check(subject, node);
+                    if (answer != null && answer.isDefined()) {
+                        return answer;
+                    }
+                }
+            }
+            return Tri.UNDEFINED;
         });
     }
 }
