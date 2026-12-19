@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.plugin.loader.PluginClassLoader;
+import dev.brms.eris.plugin.loader.PluginClassTransformer;
 import io.papermc.paper.plugin.configuration.PluginMeta;
 import io.papermc.paper.plugin.provider.classloader.ConfiguredPluginClassLoader;
 import io.papermc.paper.plugin.provider.classloader.PluginClassLoaderGroup;
@@ -23,6 +24,10 @@ import org.bukkit.plugin.java.JavaPlugin;
  * #init(JavaPlugin)}, where this loader hands the plugin its server, description, data folder, jar,
  * meta and logger. This is the same contract Paper's {@code PaperPluginClassLoader} fulfils (Paper
  * ver/1.21.4, {@code io.papermc.paper.plugin.provider.classloader}).
+ *
+ * <p>Class definition goes through the {@link PluginClassTransformer} seam of the runtime's {@code
+ * PluginClassLoader#findClass} (roadmap G5): identity today, so the unmodified {@code
+ * URLClassLoader} path.
  */
 final class PaperPluginClassLoader extends PluginClassLoader
         implements ConfiguredPluginClassLoader {
@@ -50,9 +55,10 @@ final class PaperPluginClassLoader extends PluginClassLoader
             Logger logger,
             ClassLoader parent,
             List<String> visibleDependencies,
-            Function<String, PluginClassLoader> registry)
+            Function<String, PluginClassLoader> registry,
+            PluginClassTransformer transformer)
             throws MalformedURLException {
-        super(description.getName(), jar, parent, visibleDependencies, registry);
+        super(description.getName(), jar, parent, visibleDependencies, registry, transformer);
         this.server = server;
         this.description = description;
         this.meta = meta;

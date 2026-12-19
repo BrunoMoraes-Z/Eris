@@ -83,6 +83,37 @@ class PaperBindingEndToEndTest {
     }
 
     @Test
+    @Order(1)
+    void versionStringsHavePapersShape() {
+        // Paper: ServerBuildInfo VERSION_SIMPLE + " (MC: " + minecraft version + ")".
+        assertThat(Bukkit.getVersion()).matches("1\\.21\\.1-DEV-eris[^\\s-]+ \\(MC: 1\\.21\\.1\\)");
+        assertThat(Bukkit.getMinecraftVersion()).isEqualTo("1.21.1");
+        // The regex PaperLib uses to read the Minecraft version from Server#getVersion.
+        var paperLib =
+                java.util.regex.Pattern.compile("\\(MC: (\\d)\\.(\\d+)\\.?(\\d+)?\\)")
+                        .matcher(Bukkit.getVersion());
+        assertThat(paperLib.find()).isTrue();
+        assertThat(paperLib.group(2)).isEqualTo("21");
+        assertThat(paperLib.group(3)).isEqualTo("1");
+        // What EssentialsX-style checks parse out of getBukkitVersion.
+        assertThat(Bukkit.getBukkitVersion())
+                .matches("\\d+\\.\\d+(\\.\\d+)?-R\\d+\\.\\d+(-SNAPSHOT)?");
+    }
+
+    @Test
+    @Order(1)
+    void packageSniffersDoNotCrashAndTheServerClassIsNotPublicApi() {
+        Class<?> serverClass = Bukkit.getServer().getClass();
+
+        // A sniffer doing getPackage().getName().split("\\.")[3] must not throw.
+        String[] segments = serverClass.getPackage().getName().split("\\.");
+        assertThat(segments).hasSizeGreaterThan(3);
+        assertThat(segments[3]).isEqualTo("mc1211");
+        // G1: plugins reach the server only through org.bukkit.Server.
+        assertThat(java.lang.reflect.Modifier.isPublic(serverClass.getModifiers())).isFalse();
+    }
+
+    @Test
     @Order(2)
     void pluginsLoadInDependencyOrderAndEnableAfterAllLoaded() {
         List<String> log = bridge.console.messages;

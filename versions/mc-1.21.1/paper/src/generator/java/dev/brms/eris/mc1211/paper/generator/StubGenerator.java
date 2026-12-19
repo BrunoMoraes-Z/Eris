@@ -25,6 +25,9 @@ import java.util.StringJoiner;
  * method's signature override it, which avoids resolving type variables through generic
  * superinterfaces (for example {@code Player} inheriting {@code HoverEventSource<ShowEntity>}).
  *
+ * <p>Interfaces that cannot be stubbed (sealed, annotations, classes) are skipped with a message;
+ * the coverage report (CoverageReport) still counts them.
+ *
  * <p>Usage: {@code StubGenerator <outputDir> <package> <ClassName>=<interface>...}.
  */
 public final class StubGenerator {
@@ -45,9 +48,19 @@ public final class StubGenerator {
         for (int i = 2; i < args.length; i++) {
             int eq = args[i].indexOf('=');
             String className = args[i].substring(0, eq);
-            Class<?> type = Class.forName(args[i].substring(eq + 1));
+            Class<?> type = Class.forName(args[i].substring(eq + 1), false, loader());
+            if (!type.isInterface() || type.isSealed() || type.isAnnotation()) {
+                // The generated class says "implements": only plain interfaces can be stubbed.
+                System.err.println(
+                        "StubGenerator: skipping " + type.getName() + " (not stubbable)");
+                continue;
+            }
             write(out, packageName, className, type);
         }
+    }
+
+    private static ClassLoader loader() {
+        return StubGenerator.class.getClassLoader();
     }
 
     private static void write(Path out, String packageName, String className, Class<?> type)
@@ -75,7 +88,7 @@ public final class StubGenerator {
     }
 
     /** The abstract methods to implement, deduplicated by name and erased parameters. */
-    private static List<Method> abstractMethods(Class<?> type) {
+    static List<Method> abstractMethods(Class<?> type) {
         Map<String, List<Method>> byKey = new LinkedHashMap<>();
         for (Method method : type.getMethods()) {
             if (method.isSynthetic()

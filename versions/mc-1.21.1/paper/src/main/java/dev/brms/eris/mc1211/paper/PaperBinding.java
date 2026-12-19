@@ -111,7 +111,7 @@ public final class PaperBinding implements AutoCloseable {
         if (!manager.hasListeners(PlayerJoinEvent.class)) {
             return;
         }
-        Player player = server.wrap(join.player());
+        Player player = server.objects().player(join.player());
         Component message =
                 Component.translatable(
                                 "multiplayer.player.joined", Component.text(player.getName()))
@@ -122,7 +122,7 @@ public final class PaperBinding implements AutoCloseable {
     private void onQuit(PlayerQuit quit) {
         try {
             if (manager.hasListeners(PlayerQuitEvent.class)) {
-                Player player = server.wrap(quit.player());
+                Player player = server.objects().player(quit.player());
                 Component message =
                         Component.translatable(
                                         "multiplayer.player.left", Component.text(player.getName()))
@@ -132,7 +132,7 @@ public final class PaperBinding implements AutoCloseable {
                                 player, message, PlayerQuitEvent.QuitReason.DISCONNECTED));
             }
         } finally {
-            server.forget(quit.player().uuid());
+            server.objects().forget(quit.player().uuid());
         }
     }
 
@@ -143,11 +143,11 @@ public final class PaperBinding implements AutoCloseable {
         }
         Set<Player> recipients = new HashSet<>();
         for (var online : server.bridge().onlinePlayers()) {
-            recipients.add(server.wrap(online));
+            recipients.add(server.objects().player(online));
         }
         AsyncPlayerChatEvent event =
                 new AsyncPlayerChatEvent(
-                        false, server.wrap(chat.player()), chat.message(), recipients);
+                        false, server.objects().player(chat.player()), chat.message(), recipients);
         manager.callEvent(event);
         chat.message(event.getMessage());
         chat.cancelled(event.isCancelled());

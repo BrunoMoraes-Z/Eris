@@ -2,7 +2,6 @@
 
 package dev.brms.eris.mc1211.paper;
 
-import dev.brms.eris.bridge.CommandSenderBridge;
 import dev.brms.eris.bridge.GameBridge;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedServer;
@@ -11,9 +10,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
 import org.bukkit.UnsafeValues;
 import org.bukkit.command.CommandException;
@@ -34,23 +31,22 @@ import org.bukkit.scheduler.BukkitScheduler;
  * clear {@link UnsupportedOperationException}.
  */
 @SuppressWarnings({"unchecked", "deprecation"}) // erased stubs; UnsafeValues is deprecated
-public final class ErisServer extends UnsupportedServer {
-
-    private static final String BUKKIT_VERSION = "1.21.1-R0.1-SNAPSHOT";
+final class ErisServer extends UnsupportedServer {
 
     private final GameBridge bridge;
+    private final String bukkitVersion = ErisVersions.bukkitVersion();
     private final Logger logger = Logger.getLogger("Minecraft");
     private final ErisUnsafeValues unsafe = new ErisUnsafeValues();
     private final ServicesManager services = new SimpleServicesManager();
-    private final ErisConsoleSender console;
+    private final ErisObjects objects;
     private final SimpleCommandMap commandMap;
-    private final Map<UUID, ErisPlayer> players = new ConcurrentHashMap<>();
     private volatile ErisPluginManager pluginManager;
     private volatile ErisScheduler scheduler;
 
     ErisServer(GameBridge bridge) {
         this.bridge = bridge;
-        this.console = new ErisConsoleSender(this, bridge.console());
+        ErisServerBuildInfo.identify(bridge.serverVersion());
+        this.objects = new ErisObjects(this, bridge);
         this.commandMap = new SimpleCommandMap(this, new HashMap<>());
     }
 
@@ -63,25 +59,9 @@ public final class ErisServer extends UnsupportedServer {
         return bridge;
     }
 
-    /** The Bukkit wrapper of a bridge player, created on first use. */
-    ErisPlayer wrap(PlayerBridge player) {
-        return players.computeIfAbsent(player.uuid(), id -> new ErisPlayer(this, player));
-    }
-
-    /**
-     * Wraps any command source: players as {@code Player}, the console as the console and every
-     * other source (command block, RCON, a test harness) as a console-like sender of its own, so a
-     * reply goes back to whoever ran the command and not to the server log.
-     */
-    CommandSender wrap(CommandSenderBridge sender) {
-        if (sender instanceof PlayerBridge player) {
-            return wrap(player);
-        }
-        return sender == bridge.console() ? console : new ErisConsoleSender(this, sender);
-    }
-
-    void forget(UUID uuid) {
-        players.remove(uuid);
+    /** The factory of every Bukkit object (G2). */
+    ErisObjects objects() {
+        return objects;
     }
 
     boolean isOnline(UUID uuid) {
@@ -95,12 +75,12 @@ public final class ErisServer extends UnsupportedServer {
 
     @Override
     public String getVersion() {
-        return bridge.serverVersion() + " (MC: " + bridge.minecraftVersion() + ")";
+        return ErisVersions.serverVersion(bridge.minecraftVersion());
     }
 
     @Override
     public String getBukkitVersion() {
-        return BUKKIT_VERSION;
+        return bukkitVersion;
     }
 
     @Override
@@ -140,7 +120,7 @@ public final class ErisServer extends UnsupportedServer {
 
     @Override
     public ConsoleCommandSender getConsoleSender() {
-        return console;
+        return objects.console();
     }
 
     @Override
@@ -173,21 +153,21 @@ public final class ErisServer extends UnsupportedServer {
     public Collection getOnlinePlayers() {
         List<Player> online = new ArrayList<>();
         for (PlayerBridge player : bridge.onlinePlayers()) {
-            online.add(wrap(player));
+            online.add(objects.player(player));
         }
         return List.copyOf(online);
     }
 
     @Override
     public Player getPlayer(UUID id) {
-        return bridge.player(id).map(this::wrap).orElse(null);
+        return bridge.player(id).map(objects::player).orElse(null);
     }
 
     @Override
     public Player getPlayerExact(String name) {
         for (PlayerBridge player : bridge.onlinePlayers()) {
             if (player.name().equalsIgnoreCase(name)) {
-                return wrap(player);
+                return objects.player(player);
             }
         }
         return null;
@@ -207,7 +187,7 @@ public final class ErisServer extends UnsupportedServer {
                 int delta = player.name().length() - name.length();
                 if (delta < bestDelta) {
                     bestDelta = delta;
-                    best = wrap(player);
+                    best = objects.player(player);
                 }
             }
         }
