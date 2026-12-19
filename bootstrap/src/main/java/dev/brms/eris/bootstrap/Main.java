@@ -2,6 +2,7 @@
 
 package dev.brms.eris.bootstrap;
 
+import dev.brms.eris.bootstrap.core.Checksum;
 import dev.brms.eris.bootstrap.core.ErisException;
 import dev.brms.eris.bootstrap.core.ReleaseManifest;
 import dev.brms.eris.bootstrap.core.ReleaseManifestJson;
@@ -9,12 +10,15 @@ import dev.brms.eris.bootstrap.core.ServerLauncher;
 import dev.brms.eris.meta.ErisVersion;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.Properties;
 import java.util.ServiceLoader;
 
 /** Entry point of the Eris jar ({@code java -jar eris-1.21.1-x.y.z.jar nogui}). */
@@ -34,6 +38,7 @@ public final class Main {
                             new HttpArtifactDownloader(),
                             new ProcessInstallerRunner(),
                             launchers(),
+                            loadPlatform(),
                             ErisVersion.current(),
                             Runtime.version().feature(),
                             Clock.systemUTC(),
@@ -55,6 +60,35 @@ public final class Main {
                         "Missing resource '" + RELEASE_RESOURCE + "' (corrupted jar?)");
             }
             return ReleaseManifestJson.parse(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** The embedded platform, or empty when this jar was built without one. */
+    static Optional<EmbeddedPlatform> loadPlatform() {
+        return loadPlatform(Main.class.getClassLoader());
+    }
+
+    static Optional<EmbeddedPlatform> loadPlatform(ClassLoader loader) {
+        try (InputStream in = loader.getResourceAsStream(EmbeddedPlatform.PROPERTIES_RESOURCE)) {
+            if (in == null || loader.getResource(EmbeddedPlatform.JAR_RESOURCE) == null) {
+                return Optional.empty();
+            }
+            Properties properties = new Properties();
+            properties.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+            return Optional.of(
+                    new EmbeddedPlatform(
+                            properties.getProperty("version", ""),
+                            Checksum.sha256(properties.getProperty("sha256", "")),
+                            () -> {
+                                InputStream jar =
+                                        loader.getResourceAsStream(EmbeddedPlatform.JAR_RESOURCE);
+                                if (jar == null) {
+                                    throw new IOException("Missing resource eris-platform.jar");
+                                }
+                                return jar;
+                            }));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
