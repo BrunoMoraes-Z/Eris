@@ -162,7 +162,7 @@ public final class Scheduler implements AutoCloseable {
             return;
         }
         for (ScheduledTask task : due) {
-            if (task.isCancelled()) {
+            if (task.isCancelled() || task.owner().blocked()) {
                 continue;
             }
             if (task.isAsync()) {
@@ -170,7 +170,7 @@ public final class Scheduler implements AutoCloseable {
             } else {
                 task.owner().run(task.body());
             }
-            if (task.period() > 0 && !task.isCancelled()) {
+            if (task.period() > 0 && !task.isCancelled() && !task.owner().blocked()) {
                 synchronized (lock) {
                     task.schedule(now + task.period(), sequence++);
                     queue.add(task);

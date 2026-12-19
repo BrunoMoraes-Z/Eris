@@ -5,6 +5,7 @@ package dev.brms.eris.plugin;
 import dev.brms.eris.plugin.boundary.FailureBoundary;
 import dev.brms.eris.plugin.descriptor.DescriptorException;
 import dev.brms.eris.plugin.descriptor.DescriptorParser;
+import dev.brms.eris.plugin.descriptor.LoadOrder;
 import dev.brms.eris.plugin.descriptor.PluginDependency;
 import dev.brms.eris.plugin.descriptor.PluginDescriptor;
 import dev.brms.eris.plugin.event.EventBus;
@@ -48,6 +49,9 @@ public final class PluginRuntime {
             Collections.synchronizedMap(new LinkedHashMap<>());
     private final Map<String, PluginClassLoader> loaders = new ConcurrentHashMap<>();
     private final List<LoadedPlugin> loadOrder = new ArrayList<>();
+    // Owner of runtime housekeeping tasks. Not a plugin boundary: a tripped plugin must still be
+    // disabled, and its own boundary skips every task it owns.
+    private final FailureBoundary system;
 
     /**
      * @param host the binding
@@ -70,6 +74,7 @@ public final class PluginRuntime {
         this.scheduler = scheduler;
         this.onMainThread = onMainThread;
         this.logger = logger;
+        this.system = FailureBoundary.withDefaults("eris-runtime", logger, b -> {});
     }
 
     /** All known plugins in load order, including failed ones. */
@@ -152,7 +157,7 @@ public final class PluginRuntime {
             return false;
         }
         for (PluginDependency dependency : plugin.descriptor().dependencies()) {
-            if (!dependency.required()) {
+            if (!mustBeReady(dependency)) {
                 continue;
             }
             LoadedPlugin other = plugins.get(dependency.name());
@@ -209,7 +214,7 @@ public final class PluginRuntime {
                                 disable(self[0], "too many failures");
                             } else {
                                 scheduler.runTask(
-                                        tripped, () -> disable(self[0], "too many failures"));
+                                        system, () -> disable(self[0], "too many failures"));
                             }
                         });
         self[0] = new LoadedPlugin(descriptor, jar, data, boundary);
@@ -218,7 +223,7 @@ public final class PluginRuntime {
 
     private boolean load(LoadedPlugin plugin) {
         for (PluginDependency dependency : plugin.descriptor().dependencies()) {
-            if (dependency.required()) {
+            if (mustBeReady(dependency)) {
                 LoadedPlugin other = plugins.get(dependency.name());
                 if (other == null) {
                     other = providerOf(dependency.name());
@@ -247,6 +252,15 @@ public final class PluginRuntime {
             return false;
         }
         return true;
+    }
+
+    /**
+     * Only a required dependency that loads before this plugin has to be ready first. Presence of
+     * the others (OMIT, AFTER) was already checked by {@link DependencyGraph}, and they impose no
+     * order, so their state at this point proves nothing.
+     */
+    private static boolean mustBeReady(PluginDependency dependency) {
+        return dependency.required() && dependency.load() == LoadOrder.BEFORE;
     }
 
     private LoadedPlugin providerOf(String name) {

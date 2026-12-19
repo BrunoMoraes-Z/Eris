@@ -83,7 +83,7 @@ public final class ErisServer extends UnsupportedServer {
 
     @Override
     public String getName() {
-        return "Eris";
+        return bridge.serverName();
     }
 
     @Override
@@ -94,6 +94,11 @@ public final class ErisServer extends UnsupportedServer {
     @Override
     public String getBukkitVersion() {
         return BUKKIT_VERSION;
+    }
+
+    @Override
+    public int getCurrentTick() {
+        return (int) bridge.ticks().currentTick();
     }
 
     @Override

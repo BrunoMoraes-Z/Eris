@@ -124,6 +124,13 @@ class PaperBindingEndToEndTest {
     }
 
     @Test
+    @Order(3)
+    void classLoadersAreParallelCapable() {
+        assertThat(((PaperPluginClassLoader) plugin("Hello").classLoader()).parallelCapable())
+                .isTrue();
+    }
+
+    @Test
     @Order(6)
     void scheduledTaskRunsOnTheNextTick() {
         assertThat(bridge.console.messages).doesNotContain("hello: scheduled task ran");
@@ -131,6 +138,7 @@ class PaperBindingEndToEndTest {
         bridge.tick(1);
 
         assertThat(bridge.console.messages).contains("hello: scheduled task ran");
+        assertThat(Bukkit.getCurrentTick()).isEqualTo(1);
     }
 
     @Test

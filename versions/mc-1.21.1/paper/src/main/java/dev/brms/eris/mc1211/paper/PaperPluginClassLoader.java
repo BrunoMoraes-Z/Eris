@@ -27,6 +27,12 @@ import org.bukkit.plugin.java.JavaPlugin;
 final class PaperPluginClassLoader extends PluginClassLoader
         implements ConfiguredPluginClassLoader {
 
+    static {
+        // Registration is per class: the superclass registered itself, the subclass must too, or
+        // class loading locks the whole loader and two plugins that see each other can deadlock.
+        ClassLoader.registerAsParallelCapable();
+    }
+
     private final Server server;
     private final PluginDescriptionFile description;
     private final PluginMeta meta;
@@ -79,6 +85,11 @@ final class PaperPluginClassLoader extends PluginClassLoader
     @Override
     public JavaPlugin getPlugin() {
         return plugin;
+    }
+
+    /** For tests: whether per-class loading locks are in effect. */
+    boolean parallelCapable() {
+        return isRegisteredAsParallelCapable();
     }
 
     @Override

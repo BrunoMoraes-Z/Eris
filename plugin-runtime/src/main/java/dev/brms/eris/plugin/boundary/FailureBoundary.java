@@ -94,6 +94,11 @@ public final class FailureBoundary {
         return plugin;
     }
 
+    /** Whether the boundary has tripped or been retired, so its plugin must not run any more. */
+    public boolean blocked() {
+        return tripped.get() || retired;
+    }
+
     /**
      * Whether the boundary has tripped. A tripped boundary skips {@code invoke} and {@code run}.
      */
