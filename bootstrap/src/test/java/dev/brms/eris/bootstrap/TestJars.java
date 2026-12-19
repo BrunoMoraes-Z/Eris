@@ -58,6 +58,31 @@ final class TestJars {
         return jar;
     }
 
+    /** An "installer" that never finishes (sleeps for an hour). */
+    static Path hangingInstaller(Path directory) throws IOException {
+        String source =
+                """
+                public class HangingInstaller {
+                    public static void main(String[] args) throws Exception {
+                        System.out.println("started");
+                        Thread.sleep(3_600_000L);
+                    }
+                }
+                """;
+        Path classes = Files.createDirectories(directory.resolve("classes-hang"));
+        compile("HangingInstaller", source, classes);
+        Path jar = directory.resolve("installer-hang.jar");
+        Manifest manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        manifest.getMainAttributes().put(Attributes.Name.MAIN_CLASS, "HangingInstaller");
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar), manifest)) {
+            out.putNextEntry(new ZipEntry("HangingInstaller.class"));
+            out.write(Files.readAllBytes(classes.resolve("HangingInstaller.class")));
+            out.closeEntry();
+        }
+        return jar;
+    }
+
     private static void compile(String name, String source, Path out) throws IOException {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         JavaFileObject file =

@@ -28,6 +28,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -43,6 +44,9 @@ class BootstrapTest {
     private static final URI SERVER_URI = URI.create("https://mojang.invalid/server.jar");
     private static final URI INSTALLER_URI = URI.create("https://maven.invalid/installer.jar");
 
+    private static final byte[] PLATFORM_JAR = "platform jar".getBytes(StandardCharsets.UTF_8);
+    private static final EmbeddedPlatform PLATFORM = platformOf(PLATFORM_JAR);
+
     @TempDir Path serverDir;
 
     private final FakeArtifactDownloader downloader = new FakeArtifactDownloader();
@@ -50,6 +54,7 @@ class BootstrapTest {
     private final RecordingLauncher launcher = new RecordingLauncher("1.21.1");
     private final ByteArrayOutputStream console = new ByteArrayOutputStream();
     private ReleaseManifest release;
+    private Optional<EmbeddedPlatform> platform = Optional.of(PLATFORM);
 
     @BeforeEach
     void setUp() {
@@ -93,10 +98,113 @@ class BootstrapTest {
         assertThat(launcher.requests).hasSize(1);
         LaunchRequest request = launcher.requests.get(0);
         assertThat(request.serverArguments()).containsExactly("nogui");
-        assertThat(request.platform()).isEmpty();
+        assertThat(request.platform()).isPresent();
+        assertThat(request.platform().get().coordinate())
+                .isEqualTo("dev.brms.eris:eris-platform:1.2.3");
+        assertThat(request.platform().get().mavenRoot())
+                .isEqualTo(serverDir.toAbsolutePath().normalize().resolve(".eris/runtime/maven"));
+        assertThat(platformFile()).hasBinaryContent(PLATFORM_JAR);
         assertThat(request.minecraftVersion()).isEqualTo("1.21.1");
         assertThat(request.neoForgeVersion()).isEqualTo("21.1.268");
         assertThat(request.serverDirectory()).isEqualTo(serverDir.toAbsolutePath().normalize());
+    }
+
+    @Test
+    void noPlatformExtractsNothingAndSaysNothing() {
+        run("--eris-no-banner", "--eris-no-platform", "nogui");
+
+        assertThat(launcher.requests.get(0).platform()).isEmpty();
+        assertThat(serverDir.resolve(".eris/runtime")).doesNotExist();
+        assertThat(console.toString(StandardCharsets.UTF_8)).doesNotContain("platform");
+    }
+
+    @Test
+    void aBuildWithoutAPlatformStartsOfficialNeoForgeAndSaysSoOnce() {
+        platform = Optional.empty();
+        run("--eris-no-banner", "nogui");
+
+        assertThat(launcher.requests.get(0).platform()).isEmpty();
+        assertThat(erisLines())
+                .contains(
+                        "[Eris] This build has no embedded platform; starting official NeoForge only.");
+    }
+
+    @Test
+    void aFullyPreparedBootPrintsOnlyTheBanner() {
+        run("--eris-prepare-only", "--eris-no-banner");
+        console.reset();
+        String banner =
+                dev.brms.eris.meta.Banner.render(
+                                new ErisVersion("9.9.9"),
+                                dev.brms.eris.meta.BannerInfo.of(
+                                        release.minecraft(), release.neoForge()))
+                        + System.lineSeparator()
+                        + System.lineSeparator();
+
+        run("nogui");
+        assertThat(console.toString(StandardCharsets.UTF_8)).isEqualTo(banner);
+
+        // The platform is already extracted now; the next boot is just as quiet.
+        console.reset();
+        run("nogui");
+        assertThat(console.toString(StandardCharsets.UTF_8)).isEqualTo(banner);
+    }
+
+    @Test
+    void platformIsOnlyRewrittenWhenMissingOrDifferent() throws IOException {
+        run("--eris-no-banner");
+        Path file = platformFile();
+        FileTime marker = FileTime.fromMillis(1_000_000_000_000L);
+        Files.setLastModifiedTime(file, marker);
+
+        run("--eris-no-banner"); // Same content: untouched.
+        assertThat(Files.getLastModifiedTime(file)).isEqualTo(marker);
+
+        Files.writeString(file, "tampered"); // Different content: restored.
+        run("--eris-no-banner");
+        assertThat(file).hasBinaryContent(PLATFORM_JAR);
+
+        Files.delete(file); // Missing: extracted again.
+        run("--eris-no-banner");
+        assertThat(file).hasBinaryContent(PLATFORM_JAR);
+        assertThat(file.getParent()).isDirectoryContaining(p -> p.equals(file));
+        try (var left = Files.list(file.getParent())) {
+            assertThat(left.count()).isEqualTo(1); // No temp file left behind.
+        }
+    }
+
+    @Test
+    void anEmbeddedPlatformThatDoesNotMatchItsHashIsRejected() {
+        platform =
+                Optional.of(
+                        new EmbeddedPlatform(
+                                "1.2.3",
+                                PLATFORM.sha256(),
+                                () ->
+                                        new java.io.ByteArrayInputStream(
+                                                "other".getBytes(StandardCharsets.UTF_8))));
+
+        assertThatThrownBy(() -> run("--eris-no-banner"))
+                .isInstanceOf(ErisException.ChecksumMismatch.class);
+        assertThat(platformFile()).doesNotExist();
+        assertThat(launcher.requests).isEmpty();
+    }
+
+    @Test
+    void staleTemporaryFilesAreRemovedAtPrepareStart() throws IOException {
+        Path cache = Files.createDirectories(serverDir.resolve(".eris/cache/sha1"));
+        Path part = Files.writeString(cache.resolve("download-1.part"), "x");
+        Path tmp = Files.writeString(cache.resolve("y.tmp"), "x");
+        Path serverJar = serverDir.resolve(release.serverJar().relativePath());
+        Files.createDirectories(serverJar.getParent());
+        Path placed =
+                Files.writeString(serverJar.resolveSibling("server-1.21.1.jar.eris-tmp"), "x");
+
+        run("--eris-prepare-only", "--eris-no-banner");
+
+        assertThat(part).doesNotExist();
+        assertThat(tmp).doesNotExist();
+        assertThat(placed).doesNotExist();
     }
 
     @Test
@@ -123,14 +231,14 @@ class BootstrapTest {
         FakeArtifactDownloader slow =
                 new FakeArtifactDownloader() {
                     @Override
-                    public void download(URI source, Path target) {
+                    public void download(URI source, Path target, long maxBytes) {
                         bothStarted.countDown();
                         try {
                             overlapped.set(bothStarted.await(5, TimeUnit.SECONDS));
                         } catch (InterruptedException e) {
                             Thread.currentThread().interrupt();
                         }
-                        super.download(source, target);
+                        super.download(source, target, maxBytes);
                     }
                 };
         slow.serve(SERVER_URI, SERVER);
@@ -326,6 +434,7 @@ class BootstrapTest {
                         downloader,
                         installer,
                         List.of(launcher),
+                        Optional.of(PLATFORM),
                         new ErisVersion("9.9.9"),
                         17,
                         clock(),
@@ -349,6 +458,7 @@ class BootstrapTest {
                         downloader,
                         installer,
                         List.of(launcher),
+                        Optional.of(PLATFORM),
                         new ErisVersion("9.9.9"),
                         21,
                         clock(),
@@ -369,6 +479,28 @@ class BootstrapTest {
 
     // --- helpers ---
 
+    private Path platformFile() {
+        return serverDir.resolve(
+                ".eris/runtime/maven/dev/brms/eris/eris-platform/1.2.3/eris-platform-1.2.3.jar");
+    }
+
+    private List<String> erisLines() {
+        return console.toString(StandardCharsets.UTF_8)
+                .lines()
+                .filter(l -> l.startsWith("[Eris]"))
+                .toList();
+    }
+
+    private static EmbeddedPlatform platformOf(byte[] jar) {
+        try {
+            String hex = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(jar));
+            return new EmbeddedPlatform(
+                    "1.2.3", Checksum.sha256(hex), () -> new java.io.ByteArrayInputStream(jar));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private void run(String... args) {
         bootstrap(downloader, installer, List.of(launcher)).run(List.of(args));
     }
@@ -381,6 +513,7 @@ class BootstrapTest {
                 downloads,
                 runner,
                 launchers,
+                platform,
                 new ErisVersion("9.9.9"),
                 21,
                 clock(),

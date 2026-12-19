@@ -29,6 +29,7 @@ public final class Bootstrap {
     private final ArtifactDownloader downloader;
     private final InstallerRunner installer;
     private final Iterable<ServerLauncher> launchers;
+    private final Optional<EmbeddedPlatform> platform;
     private final ErisVersion version;
     private final int runningJava;
     private final Clock clock;
@@ -40,6 +41,7 @@ public final class Bootstrap {
             ArtifactDownloader downloader,
             InstallerRunner installer,
             Iterable<ServerLauncher> launchers,
+            Optional<EmbeddedPlatform> platform,
             ErisVersion version,
             int runningJavaMajor,
             Clock clock,
@@ -49,6 +51,7 @@ public final class Bootstrap {
         this.downloader = downloader;
         this.installer = installer;
         this.launchers = launchers;
+        this.platform = platform;
         this.version = version;
         this.runningJava = runningJavaMajor;
         this.clock = clock;
@@ -73,6 +76,7 @@ public final class Bootstrap {
         server.requireUsable();
 
         ContentCache cache = new ContentCache(server.cacheDir());
+        StaleFiles.clean(server, List.of(release.serverJar(), release.installer()));
         RuntimeInspector inspector = new RuntimeInspector(server, cache, clock);
 
         if (options.verify()) {
@@ -112,15 +116,14 @@ public final class Bootstrap {
 
     private void launch(Options options) {
         ServerLauncher launcher = findLauncher();
-        // The platform stays empty until the platform exists (F2); --eris-no-platform then keeps it
-        // empty on purpose.
+        Optional<LaunchRequest.PlatformEntry> entry = platformEntry(options);
         LaunchRequest request =
                 new LaunchRequest(
                         server.root(),
                         release.minecraft(),
                         release.neoForge(),
                         options.serverArguments(),
-                        Optional.empty());
+                        entry);
         try {
             launcher.launch(request);
         } catch (ErisException e) {
@@ -128,6 +131,22 @@ public final class Bootstrap {
         } catch (Exception e) {
             throw new ErisException.LaunchFailed("The server failed to start: " + e, e);
         }
+    }
+
+    /**
+     * --eris-no-platform: nothing is extracted and the request has no platform (parity with the
+     * official start). A jar built without a platform behaves the same and says so once.
+     */
+    private Optional<LaunchRequest.PlatformEntry> platformEntry(Options options) {
+        if (options.noPlatform()) {
+            return Optional.empty();
+        }
+        if (platform.isEmpty()) {
+            out.println(
+                    "[Eris] This build has no embedded platform; starting official NeoForge only.");
+            return Optional.empty();
+        }
+        return Optional.of(new PlatformExtractor(server).ensureExtracted(platform.get()));
     }
 
     private ServerLauncher findLauncher() {

@@ -5,6 +5,7 @@ package dev.brms.eris.bootstrap;
 import dev.brms.eris.bootstrap.core.ErisException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -28,7 +29,7 @@ public final class HttpArtifactDownloader implements ArtifactDownloader {
     }
 
     @Override
-    public void download(URI source, Path target) {
+    public void download(URI source, Path target, long maxBytes) {
         HttpRequest request =
                 HttpRequest.newBuilder(source)
                         .timeout(Duration.ofMinutes(10))
@@ -45,7 +46,11 @@ public final class HttpArtifactDownloader implements ArtifactDownloader {
                             "Download of " + source + " failed: HTTP " + response.statusCode(),
                             null);
                 }
-                Files.copy(body, partial, StandardCopyOption.REPLACE_EXISTING);
+                long declared = response.headers().firstValueAsLong("Content-Length").orElse(-1);
+                if (declared > maxBytes) {
+                    throw tooLarge(source, maxBytes);
+                }
+                copyAtMost(body, partial, source, maxBytes);
             }
             Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
@@ -60,5 +65,27 @@ public final class HttpArtifactDownloader implements ArtifactDownloader {
                 // Nothing useful to do; the file is in the cache directory and harmless.
             }
         }
+    }
+
+    private static void copyAtMost(InputStream body, Path partial, URI source, long maxBytes)
+            throws IOException {
+        byte[] buffer = new byte[64 * 1024];
+        long total = 0;
+        try (OutputStream out = Files.newOutputStream(partial)) {
+            int read;
+            while ((read = body.read(buffer)) != -1) {
+                total += read;
+                if (total > maxBytes) {
+                    throw tooLarge(source, maxBytes);
+                }
+                out.write(buffer, 0, read);
+            }
+        }
+    }
+
+    private static ErisException.NetworkFailure tooLarge(URI source, long maxBytes) {
+        return new ErisException.NetworkFailure(
+                "Download of " + source + " failed: more than the expected " + maxBytes + " bytes",
+                null);
     }
 }
