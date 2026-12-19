@@ -9,6 +9,7 @@ import dev.brms.eris.bridge.ProviderKind;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.Tri;
 import dev.brms.eris.plugin.boundary.FailureBoundary;
+import io.papermc.paper.plugin.provider.classloader.ConfiguredPluginClassLoader;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -58,6 +59,9 @@ final class ErisPermissions {
         final UUID uuid;
         final PermissibleBase base;
         volatile Map<String, Boolean> explicit = Map.of();
+
+        /** Where the player's current permissible comes from; null until a facade sets it. */
+        volatile java.util.function.Supplier<PermissibleBase> source;
 
         Subject(UUID uuid, PermissibleBase base) {
             this.uuid = uuid;
@@ -211,8 +215,50 @@ final class ErisPermissions {
         if (state == null) {
             return Tri.UNDEFINED;
         }
+        java.util.function.Supplier<PermissibleBase> source = state.source;
+        if (source != null) {
+            PermissibleBase current = source.get();
+            if (current != null && current != state.base) {
+                // A plugin (LuckPerms style) replaced the permissible: its answer is the explicit
+                // one for this player, also for checks that come from mods.
+                return replacementAnswer(current, node);
+            }
+        }
         Boolean value = state.explicit.get(node);
         return value == null ? Tri.UNDEFINED : Tri.of(value);
+    }
+
+    /**
+     * Asks a permissible a plugin swapped in. This runs on whatever thread a mod's permission check
+     * runs on, and the code is a plugin's, so it goes through the owning plugin's failure boundary
+     * like a service provider does. The owner is the plugin whose class loader defined the class; a
+     * permissible that no plugin owns is never called. A failure, an unknown owner or a nested call
+     * from inside the replacement answers "undefined".
+     */
+    private Tri replacementAnswer(PermissibleBase current, String node) {
+        if (!(current.getClass().getClassLoader() instanceof ConfiguredPluginClassLoader loader)
+                || loader.getPlugin() == null) {
+            return Tri.UNDEFINED;
+        }
+        FailureBoundary boundary = boundaryOf(loader.getPlugin());
+        boolean[] guard = inProvider.get();
+        if (boundary == null || guard[0]) {
+            return Tri.UNDEFINED;
+        }
+        guard[0] = true;
+        try {
+            Tri[] answer = {Tri.UNDEFINED};
+            boundary.guarded(
+                    "replaced permissible",
+                    () ->
+                            answer[0] =
+                                    current.isPermissionSet(node)
+                                            ? Tri.of(current.hasPermission(node))
+                                            : Tri.UNDEFINED);
+            return answer[0];
+        } finally {
+            guard[0] = false;
+        }
     }
 
     private Tri serviceAnswer(UUID subject, String node) {

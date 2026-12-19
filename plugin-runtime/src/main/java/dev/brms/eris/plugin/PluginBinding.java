@@ -31,6 +31,23 @@ public interface PluginBinding extends AutoCloseable {
             GameBridge bridge, ClassLoader pluginLayer, Path pluginsDirectory, System.Logger logger)
             throws IOException;
 
+    /**
+     * Like {@link #start(GameBridge, ClassLoader, Path, System.Logger)}, with the CraftBukkit
+     * facade active (ADR-012). The default ignores {@code nms}, so a binding without a facade keeps
+     * working.
+     *
+     * @param nms the facade loader, the live server handle and the grants
+     */
+    default void start(
+            GameBridge bridge,
+            ClassLoader pluginLayer,
+            Path pluginsDirectory,
+            System.Logger logger,
+            NmsAccess nms)
+            throws IOException {
+        start(bridge, pluginLayer, pluginsDirectory, logger);
+    }
+
     /** Every plugin the runtime knows about, in load order, including failed ones. */
     List<LoadedPlugin> plugins();
 

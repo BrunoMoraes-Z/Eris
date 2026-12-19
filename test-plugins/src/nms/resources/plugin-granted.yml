@@ -1,0 +1,5 @@
+name: NmsGranted
+version: 1.0.0
+main: dev.brms.eris.fixture.nms.NmsPlugin
+api-version: '1.21'
+description: Eris fixture that uses CraftPlayer and ServerPlayer; the admin grants it NMS access.

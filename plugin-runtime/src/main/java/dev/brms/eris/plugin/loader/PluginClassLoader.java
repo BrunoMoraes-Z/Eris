@@ -34,6 +34,7 @@ public class PluginClassLoader extends URLClassLoader {
     private final PluginClassTransformer transformer;
     private final URL jarUrl;
     private final ParentPolicy.Overlay overlay;
+    private final boolean gated;
 
     /**
      * @param pluginName the owning plugin
@@ -80,6 +81,8 @@ public class PluginClassLoader extends URLClassLoader {
                 parent instanceof PluginLayerLoader layer
                         ? layer.policy().overlayFor(pluginName)
                         : null;
+        // Only a layer parent defines what is grant-gated; a bare parent (tests) has no grants.
+        this.gated = parent instanceof PluginLayerLoader;
     }
 
     /** The owning plugin's name. */
@@ -102,7 +105,11 @@ public class PluginClassLoader extends URLClassLoader {
                         try {
                             loaded = findClass(name);
                         } catch (ClassNotFoundException own) {
-                            loaded = fromDependencies(name, own);
+                            try {
+                                loaded = fromDependencies(name, own);
+                            } catch (ClassNotFoundException missing) {
+                                throw withGrantHint(name, missing);
+                            }
                         }
                     }
                 }
@@ -173,6 +180,14 @@ public class PluginClassLoader extends URLClassLoader {
         }
         return defineClass(
                 name, bytes, 0, bytes.length, new CodeSource(jarUrl, (CodeSigner[]) null));
+    }
+
+    /** Names the grant when a Minecraft or facade class is missing for a plugin without it. */
+    private ClassNotFoundException withGrantHint(String name, ClassNotFoundException missing) {
+        String hint = gated && overlay == null ? ParentPolicy.grantHint(name, pluginName) : null;
+        return hint == null
+                ? missing
+                : new ClassNotFoundException(name + " (" + hint + ")", missing);
     }
 
     private Class<?> fromDependencies(String name, ClassNotFoundException own)

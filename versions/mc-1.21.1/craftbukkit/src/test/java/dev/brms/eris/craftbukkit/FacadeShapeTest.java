@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.craftbukkit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.ServiceLoader;
+import org.bukkit.permissions.PermissibleBase;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The shape plugins depend on, checked without Minecraft on the class path: class names, the class
+ * chain, visibility and the {@code perm} field LuckPerms reflects on (verified against the Paper
+ * 1.21.1-133 server jar with {@code javap}: {@code protected final PermissibleBase perm} in {@code
+ * CraftHumanEntity}). The members that return Minecraft types are exercised by the NMS GameTests.
+ */
+class FacadeShapeTest {
+
+    private Class<?> load(String name) throws ClassNotFoundException {
+        return Class.forName(name, false, getClass().getClassLoader());
+    }
+
+    private final ClassLoader loader = getClass().getClassLoader();
+
+    @Test
+    void theCraftClassesArePublicWithPaperNames() throws Exception {
+        for (String name :
+                new String[] {
+                    "org.bukkit.craftbukkit.CraftServer",
+                    "org.bukkit.craftbukkit.entity.CraftEntity",
+                    "org.bukkit.craftbukkit.entity.CraftLivingEntity",
+                    "org.bukkit.craftbukkit.entity.CraftHumanEntity",
+                    "org.bukkit.craftbukkit.entity.CraftPlayer"
+                }) {
+            assertThat(Modifier.isPublic(load(name).getModifiers())).as(name).isTrue();
+        }
+        // Paper: CraftServer is final, CraftPlayer is not.
+        assertThat(Modifier.isFinal(load("org.bukkit.craftbukkit.CraftServer").getModifiers()))
+                .isTrue();
+        assertThat(
+                        Modifier.isFinal(
+                                load("org.bukkit.craftbukkit.entity.CraftPlayer").getModifiers()))
+                .isFalse();
+    }
+
+    @Test
+    void theChainReachesTheEverythingThePlayerIs() throws Exception {
+        Class<?> craftPlayer = load("org.bukkit.craftbukkit.entity.CraftPlayer");
+
+        assertThat(org.bukkit.entity.Player.class).isAssignableFrom(craftPlayer);
+        assertThat(load("org.bukkit.craftbukkit.entity.CraftHumanEntity"))
+                .isAssignableFrom(craftPlayer);
+        assertThat(load("org.bukkit.craftbukkit.entity.CraftLivingEntity"))
+                .isAssignableFrom(craftPlayer);
+        assertThat(load("org.bukkit.craftbukkit.entity.CraftEntity")).isAssignableFrom(craftPlayer);
+        assertThat(load("dev.brms.eris.mc1211.paper.ErisPlayer")).isAssignableFrom(craftPlayer);
+        assertThat(load("dev.brms.eris.mc1211.paper.ErisServer"))
+                .isAssignableFrom(load("org.bukkit.craftbukkit.CraftServer"));
+        assertThat(org.bukkit.Server.class)
+                .isAssignableFrom(load("org.bukkit.craftbukkit.CraftServer"));
+    }
+
+    @Test
+    void humanEntityDeclaresThePermFieldLuckPermsReflectsOn() throws Exception {
+        Field perm =
+                load("org.bukkit.craftbukkit.entity.CraftHumanEntity").getDeclaredField("perm");
+
+        assertThat(perm.getType()).isEqualTo(PermissibleBase.class);
+        assertThat(Modifier.isStatic(perm.getModifiers())).isFalse();
+        // Replaceable by reflection, and visible across threads.
+        assertThat(Modifier.isFinal(perm.getModifiers())).isFalse();
+        assertThat(Modifier.isVolatile(perm.getModifiers())).isTrue();
+    }
+
+    @Test
+    void theBindingFindsTheFacadeThroughServiceLoader() {
+        var providers = ServiceLoader.load(dev.brms.eris.mc1211.paper.CraftFacade.class, loader);
+
+        assertThat(providers.stream().map(p -> p.type().getName()))
+                .containsExactly("dev.brms.eris.craftbukkit.CraftFacadeImpl");
+    }
+}

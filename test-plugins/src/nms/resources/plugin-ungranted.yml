@@ -1,0 +1,5 @@
+name: NmsUngranted
+version: 1.0.0
+main: dev.brms.eris.fixture.nms.NmsPlugin
+api-version: '1.21'
+description: Eris fixture that uses CraftPlayer and ServerPlayer; the admin does not grant it NMS access.

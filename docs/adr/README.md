@@ -18,7 +18,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | 010 | Mixin policy | Draft in ARCHITECTURE.md §8.3 |
 | [011](011-licence-and-code-reuse-policy.md) | Licence and third-party code reuse policy | Accepted (legal points flagged) |
 | [012](012-craftbukkit-facade-and-nms-priority.md) | CraftBukkit facade module and early NMS access | Accepted |
-| [013](013-plugin-nms-class-visibility.md) | Plugin class visibility of Minecraft (amends 007) | Proposed |
+| [013](013-plugin-nms-class-visibility.md) | Plugin class visibility of Minecraft (amends 007) | Proposed (implemented in N1, sign-off pending) |
 | [014](014-permission-bridge.md) | Bidirectional permission bridge | Accepted (requirement); algorithm pending spike |
 | [015](015-modded-content-and-world-naming.md) | Modded items/blocks and world naming | Accepted |
 | [016](016-fake-player-and-machine-event-policy.md) | Plugin control over fake-player and machine events | Accepted (requirement); API proposed |

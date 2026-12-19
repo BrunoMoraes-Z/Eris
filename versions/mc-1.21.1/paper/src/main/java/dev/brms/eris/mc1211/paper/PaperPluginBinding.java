@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.GameBridge;
 import dev.brms.eris.plugin.LoadedPlugin;
+import dev.brms.eris.plugin.NmsAccess;
 import dev.brms.eris.plugin.PluginBinding;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -25,7 +26,18 @@ public final class PaperPluginBinding implements PluginBinding {
     public void start(
             GameBridge bridge, ClassLoader pluginLayer, Path pluginsDirectory, System.Logger logger)
             throws IOException {
-        PaperBinding created = new PaperBinding(bridge, pluginLayer, pluginsDirectory, logger);
+        start(bridge, pluginLayer, pluginsDirectory, logger, null);
+    }
+
+    @Override
+    public void start(
+            GameBridge bridge,
+            ClassLoader pluginLayer,
+            Path pluginsDirectory,
+            System.Logger logger,
+            NmsAccess nms)
+            throws IOException {
+        PaperBinding created = new PaperBinding(bridge, pluginLayer, pluginsDirectory, logger, nms);
         created.start();
         binding = created;
     }

@@ -69,7 +69,7 @@ class RepositoryGuardTest {
         BuildResult result = run("versions:mc-9:platform", "bridge-api");
 
         assertThat(result.getOutput())
-                .contains("Only :versions:*:platform may declare project repositories")
+                .contains("Only :versions:*:platform and :versions:*:craftbukkit may declare")
                 .contains(":bridge-api (MavenRepo)")
                 .doesNotContain(":versions:mc-9:platform (");
     }
@@ -89,6 +89,16 @@ class RepositoryGuardTest {
         project(":bridge-api", "// declares nothing\n");
 
         BuildResult result = runExpectingSuccess("versions:mc-9:platform", "bridge-api");
+
+        assertThat(result.getOutput()).contains("BUILD SUCCESSFUL");
+    }
+
+    @Test
+    void theCraftBukkitFacadeMayDeclareRepositories() throws IOException {
+        project(":versions:mc-9:craftbukkit", "repositories { mavenCentral() }\n");
+        project(":bridge-api", "// declares nothing\n");
+
+        BuildResult result = runExpectingSuccess("versions:mc-9:craftbukkit", "bridge-api");
 
         assertThat(result.getOutput()).contains("BUILD SUCCESSFUL");
     }
