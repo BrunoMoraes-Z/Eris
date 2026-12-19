@@ -13,12 +13,12 @@ java -Xmx8G -jar eris-1.21.1-<version>.jar nogui
 | Target | Status | Progress |
 |---|---|---|
 | NeoForge mods | Parity with official NeoForge verified on the real ATM10 pack (468 mods, soak, real player); heavy multi-player load not yet covered | `[########--]` |
-| Paper API | 200 of 4696 abstract methods (4.3%); milestones M0 and M1 of M0–M6 done | `[----------]` |
+| Paper API | 200 of 4696 abstract methods (4.3%); M0 and M1 done, M2 (worlds, chunks, entities) platform side done | `[----------]` |
 | Paper events | 8 of 402 events fire (join, quit, chat, plugin enable/disable, server load, service register/unregister) | `[----------]` |
 | Target plugins | 2 of 9 match Paper (Vault, PlaceholderAPI) | `[##--------]` |
-| Permissions | Plugins and mods manage each other's permissions; per-command nodes in progress | `[######----]` |
-| CraftBukkit | 0 of 784 `Craft*` classes; designed, guard-rails in place | `[#---------]` |
-| NMS | No plugin has NMS access yet; designed, class-loader seams in place | `[#---------]` |
+| Permissions | Plugins and mods manage each other's permissions, any permission mod can plug in; every command node (mod and plugin) checked through the bridge | `[########--]` |
+| CraftBukkit | 5 of 784 `Craft*` classes present, 2 functional (`CraftServer`, `CraftPlayer`) | `[#---------]` |
+| NMS | Per-plugin NMS access granted by the admin (`config/eris/nms-plugins.txt`); no remapping yet | `[##--------]` |
 | Packets | Not started | `[----------]` |
 | Minecraft 26.1 | Not started | `[----------]` |
 
