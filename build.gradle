@@ -1,0 +1,2 @@
+// Root project: intentionally empty. Every module applies the `eris.java-conventions` plugin
+// from build-logic; running `./gradlew build` at the root builds all of them.

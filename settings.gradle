@@ -1,0 +1,15 @@
+pluginManagement {
+    includeBuild('build-logic')
+}
+
+rootProject.name = 'eris'
+
+dependencyResolutionManagement {
+    repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
+    repositories {
+        mavenCentral()
+    }
+}
+
+include 'architecture-rules'
+include 'eris-meta'

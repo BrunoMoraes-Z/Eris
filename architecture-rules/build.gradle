@@ -1,0 +1,8 @@
+plugins {
+    id 'eris.java-conventions'
+}
+
+dependencies {
+    api libs.archunit
+    runtimeOnly libs.slf4j.nop // silences ArchUnit's SLF4J "no provider" notice
+}

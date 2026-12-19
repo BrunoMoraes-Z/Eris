@@ -1,0 +1,20 @@
+plugins {
+    id 'eris.java-conventions'
+}
+
+// The version is never typed in Java: the build writes eris-version.properties from gradle.properties.
+def erisVersion = providers.gradleProperty('eris.version')
+
+def generateVersionResource = tasks.register('generateVersionResource', WriteProperties) {
+    description = 'Generates eris-version.properties from gradle.properties (eris.version).'
+    destinationFile = layout.buildDirectory.file('generated/resources/eris-version/eris-version.properties')
+    property('version', erisVersion)
+}
+
+sourceSets.main.resources.srcDir(generateVersionResource.map { it.destinationFile.get().asFile.parentFile })
+
+tasks.named('test') {
+    systemProperty 'eris.expected.version', erisVersion.get()
+    systemProperty 'eris.architecture.doc', rootProject.file('docs/ARCHITECTURE.md').absolutePath
+    inputs.file(rootProject.file('docs/ARCHITECTURE.md')).withPropertyName('architectureDoc')
+}

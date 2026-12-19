@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.architecture;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/**
+ * Proves each rule fails on a violating class, not only that it passes on clean code. Fixtures are
+ * compiled at test time into temporary directories, so no forbidden dependency exists in the real
+ * source tree.
+ */
+class ErisRulesTest {
+
+    @TempDir Path tmp;
+
+    @Test
+    void cleanClassPassesEveryProfile() throws IOException {
+        Path classes =
+                compile(
+                        "classes",
+                        Map.of(
+                                "dev/brms/eris/fixture/Clean.java",
+                                "package dev.brms.eris.fixture; public class Clean {}"));
+
+        assertThat(ArchitectureCheck.violations(ArchitectureProfile.CORE, List.of(classes)))
+                .isEmpty();
+        assertThat(ArchitectureCheck.violations(ArchitectureProfile.VERSIONED, List.of(classes)))
+                .isEmpty();
+    }
+
+    @Test
+    void emptyModulePasses() throws IOException {
+        Path empty = Files.createDirectories(tmp.resolve("empty"));
+
+        assertThat(ArchitectureCheck.violations(ArchitectureProfile.CORE, List.of(empty)))
+                .isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "net.minecraft.world.Level",
+                "com.mojang.brigadier.Command",
+                "net.neoforged.fml.ModLoader",
+                "cpw.mods.modlauncher.Launcher",
+                "org.bukkit.Bukkit",
+                "io.papermc.paper.Paper",
+                "com.destroystokyo.paper.Legacy",
+                "org.spigotmc.Spigot"
+            })
+    void forbiddenPackagesAreRejectedOutsideVersionsButAllowedInside(String forbiddenClass)
+            throws IOException {
+        int dot = forbiddenClass.lastIndexOf('.');
+        String pkg = forbiddenClass.substring(0, dot);
+        String simple = forbiddenClass.substring(dot + 1);
+        Path stubs =
+                compile(
+                        "stubs",
+                        Map.of(
+                                forbiddenClass.replace('.', '/') + ".java",
+                                "package " + pkg + "; public class " + simple + " {}"));
+        Path classes =
+                compile(
+                        "classes",
+                        Map.of(
+                                "dev/brms/eris/fixture/Offender.java",
+                                "package dev.brms.eris.fixture; public class Offender { "
+                                        + forbiddenClass
+                                        + " field; }"),
+                        stubs);
+
+        List<String> core =
+                ArchitectureCheck.violations(ArchitectureProfile.CORE, List.of(classes));
+        assertThat(core).isNotEmpty();
+        assertThat(String.join("\n", core)).contains("Offender").contains(forbiddenClass);
+        assertThat(ArchitectureCheck.violations(ArchitectureProfile.VERSIONED, List.of(classes)))
+                .isEmpty();
+    }
+
+    @Test
+    void lombokIsRejectedInEveryProfile() throws IOException {
+        Path stubs =
+                compile(
+                        "stubs",
+                        Map.of(
+                                "lombok/Getter.java",
+                                "package lombok; public @interface Getter {}"));
+        Path classes =
+                compile(
+                        "classes",
+                        Map.of(
+                                "dev/brms/eris/fixture/UsesLombok.java",
+                                "package dev.brms.eris.fixture; @lombok.Getter public class UsesLombok {}"),
+                        stubs);
+
+        for (ArchitectureProfile profile : ArchitectureProfile.values()) {
+            assertThat(String.join("\n", ArchitectureCheck.violations(profile, List.of(classes))))
+                    .as(profile.name())
+                    .contains("UsesLombok")
+                    .contains("lombok.Getter");
+        }
+    }
+
+    @Test
+    void classesOutsideTheRootPackageAreRejectedInEveryProfile() throws IOException {
+        Path classes =
+                compile(
+                        "classes",
+                        Map.of(
+                                "org/example/Stray.java",
+                                "package org.example; public class Stray {}"));
+
+        for (ArchitectureProfile profile : ArchitectureProfile.values()) {
+            assertThat(String.join("\n", ArchitectureCheck.violations(profile, List.of(classes))))
+                    .as(profile.name())
+                    .contains("org.example.Stray");
+        }
+    }
+
+    private Path compile(String outName, Map<String, String> sources, Path... classpath)
+            throws IOException {
+        Path srcDir = Files.createDirectories(tmp.resolve(outName + "-src"));
+        Path out = Files.createDirectories(tmp.resolve(outName));
+        List<String> args = new ArrayList<>(List.of("-d", out.toString(), "-proc:none"));
+        if (classpath.length > 0) {
+            args.add("-cp");
+            args.add(
+                    String.join(
+                            System.getProperty("path.separator"),
+                            java.util.Arrays.stream(classpath).map(Path::toString).toList()));
+        }
+        for (Map.Entry<String, String> source : sources.entrySet()) {
+            Path file = srcDir.resolve(source.getKey());
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, source.getValue());
+            args.add(file.toString());
+        }
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertThat(compiler).as("tests must run on a JDK").isNotNull();
+        int status = compiler.run(null, null, null, args.toArray(String[]::new));
+        assertThat(status).as("fixture compilation").isZero();
+        return out;
+    }
+}

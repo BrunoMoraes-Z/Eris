@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+plugins {
+    id 'java-library'
+    id 'com.diffplug.spotless'
+}
+
+def catalog = extensions.getByType(VersionCatalogsExtension).named('libs')
+
+version = providers.gradleProperty('eris.version').get()
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 21
+    options.encoding = 'UTF-8'
+    options.compilerArgs.addAll(['-Xlint:all', '-Werror', '-parameters'])
+}
+
+tasks.withType(Javadoc).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+dependencies {
+    testImplementation platform(catalog.findLibrary('junit-bom').get())
+    testImplementation catalog.findLibrary('junit-jupiter').get()
+    testImplementation catalog.findLibrary('assertj-core').get()
+    testImplementation catalog.findLibrary('archunit').get()
+    testRuntimeOnly catalog.findLibrary('junit-platform-launcher').get()
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+    testLogging {
+        events 'failed'
+        exceptionFormat = 'full'
+    }
+}
+
+spotless {
+    java {
+        target 'src/**/*.java'
+        // AOSP style = google-java-format with 4-space indentation and 100 columns.
+        googleJavaFormat(catalog.findVersion('google-java-format').get().requiredVersion).aosp()
+        licenseHeader('// SPDX-License-Identifier: GPL-3.0-only\n\n', 'package ')
+    }
+}
+
+// Architecture rules (see the architecture-rules module) are shared by every module: the same
+// rule set runs against each module's compiled classes, selected by where the module lives.
+def rulesConfiguration = configurations.create('architectureRules') {
+    canBeConsumed = false
+    canBeResolved = true
+}
+dependencies {
+    add('architectureRules', project(path: ':architecture-rules'))
+}
+
+def profile = project.path.startsWith(':versions:') ? 'VERSIONED' : 'CORE'
+def report = layout.buildDirectory.file("architecture/${project.name}.txt")
+def classDirs = [sourceSets.main.output.classesDirs, sourceSets.test.output.classesDirs]
+
+def architectureCheck = tasks.register('architectureCheck', JavaExec) {
+    group = 'verification'
+    description = "Checks the shared architecture rules (profile ${profile}) against compiled classes."
+    classpath = rulesConfiguration
+    mainClass = 'dev.brms.eris.architecture.ArchitectureCheck'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    inputs.files(classDirs).withPropertyName('classes')
+    outputs.file(report).withPropertyName('report')
+    args(profile, report.get().asFile.absolutePath)
+    argumentProviders.add({ classDirs.collectMany { it.files }.collect { it.absolutePath } } as CommandLineArgumentProvider)
+    dependsOn tasks.named('classes'), tasks.named('testClasses')
+}
+
+tasks.named('check') {
+    dependsOn architectureCheck
+}

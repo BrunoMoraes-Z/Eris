@@ -119,6 +119,7 @@ eris/
 │     ├─ eris.neoforge-conventions.gradle  # ModDevGradle
 │     └─ eris.distribution-conventions.gradle
 ├─ eris-meta/                        # build-generated version, branding, banner
+├─ architecture-rules/               # shared ArchUnit rules, run by every module (F0)
 ├─ bootstrap-core/                   # pure bootstrap domain
 ├─ bootstrap/                        # jar Main-Class: prepares and launches
 ├─ bridge-api/                       # game ↔ plugin contracts, no MC and no Paper
@@ -141,6 +142,7 @@ eris/
 | Module | Responsibility | Depends on | Phase |
 |---|---|---|---|
 | `eris-meta` | `ErisVersion` (build-generated resource), banner, name and branding | nothing | F0 |
+| `architecture-rules` | ArchUnit rule set and `architectureCheck` entry point, applied to every module by `eris.java-conventions` so rules are never copy-pasted | ArchUnit only | F0 |
 | `bootstrap-core` | Records and sealed types: pinned components, prepare plan, lock, checksums, errors with exit codes | nothing | F1 |
 | `bootstrap` | Jar main: Java check, config, downloads, verification, installer, extraction, launch | `bootstrap-core`, `eris-meta` | F1 |
 | `versions/mc-1.21.1/boot` | Captured launch args, boot-layer graft, `BootstrapLauncher` call, platform arguments | `bootstrap-core` | F1–F2 |
@@ -170,7 +172,7 @@ flowchart LR
 - `versions/*/paper` imports the Paper API, **never** Minecraft: it compiles in seconds and is tested against a fake bridge.
 - Only `versions/*/platform` touches Minecraft and NeoForge game classes; only `versions/*/boot` touches the NeoForge boot mechanism.
 - Nothing that runs in-game depends on `bootstrap`.
-- Rules are enforced with ArchUnit, not just documented.
+- Rules are enforced with ArchUnit (`architecture-rules`, run by every module's `check`), not just documented. F0 enforces: no Minecraft/NeoForge/Paper packages outside `versions/`, no Lombok, everything under `dev.brms.eris`. Still to add as the modules appear (F1+): module-to-module edges (nothing in-game imports `bootstrap`; `bridge-api`/`plugin-runtime` import neither), `versions/*/paper` must not import Minecraft, and `platform`/`boot`/`paper` stay separate.
 
 ### 6.3 Per-version strategy
 
@@ -355,7 +357,7 @@ The version is never typed by hand: the build generates `eris-version.properties
 - Immutable by default; `Optional` only as a return type; no `null` in public APIs.
 - **Logging:** the bootstrap has its own minimal output (Log4j2 does not exist yet); in-game, Minecraft's Log4j2 with an `eris` logger (used for attribution in the parity test).
 - Libraries: Jackson (lock), a TOML parser (`eris.toml`), JUnit 5, AssertJ, jimfs, ArchUnit, JMH. The bootstrap keeps its dependencies minimal.
-- Spotless, and `-Xlint:all -Werror` outside `versions/`.
+- Spotless (google-java-format, AOSP style: 4-space indent, 100 columns), and `-Xlint:all -Werror` outside `versions/`.
 - SPDX header `GPL-3.0-only` in every source file (ADR-001).
 
 ## 13. Multi-agent work
