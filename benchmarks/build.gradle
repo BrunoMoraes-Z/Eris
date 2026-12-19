@@ -1,0 +1,57 @@
+plugins {
+    id 'eris.java-conventions'
+}
+
+description = 'JMH benchmarks of the Eris hot paths (hooks, event bus, scheduler tick, failure boundary) and the allocation gate.'
+
+// Plain JMH (annotation processing), not the me.champeau.jmh plugin: the plugin would add a second
+// source set and a Gradle-version coupling to build-logic for no gain. The benchmarks compile as
+// part of `build` and `check`; they only RUN through the tasks below, never through `check`
+// (JMH is too slow), except the fast ThreadMXBean allocation test in src/test.
+dependencies {
+    implementation project(':bridge-api')
+    implementation project(':plugin-runtime')
+    implementation libs.jmh.core
+    annotationProcessor libs.jmh.generator.annprocess
+}
+
+tasks.withType(JavaCompile).configureEach {
+    // The JMH processor does not declare every option it reads.
+    options.compilerArgs.add('-Xlint:-processing')
+}
+
+def reportsDir = layout.buildDirectory.dir('reports/benchmarks')
+
+// ./gradlew :benchmarks:jmh [-Pjmh.include=<regex>] [-Pjmh.args='-f 1 -wi 2 -i 3']
+// Full run with the GC profiler; results in build/reports/benchmarks/jmh.json.
+tasks.register('jmh', JavaExec) {
+    group = 'verification'
+    description = 'Runs the JMH benchmarks with -prof gc (slow; not part of check).'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'org.openjdk.jmh.Main'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    def resultFile = reportsDir.map { it.file('jmh.json') }
+    def include = providers.gradleProperty('jmh.include').orElse('dev\\.brms\\.eris\\.benchmarks\\.')
+    def extra = providers.gradleProperty('jmh.args').orElse('-f 2 -wi 5 -w 1s -i 5 -r 1s')
+    outputs.file(resultFile)
+    outputs.upToDateWhen { false }
+    doFirst { resultFile.get().asFile.parentFile.mkdirs() }
+    argumentProviders.add({
+        [include.get()] + extra.get().trim().split(/\s+/).toList() +
+        ['-prof', 'gc', '-rf', 'json', '-rff', resultFile.get().asFile.absolutePath]
+    } as CommandLineArgumentProvider)
+}
+
+// ./gradlew :benchmarks:allocationGate
+// Runs the no-subscriber/idle paths under -prof gc and fails above the allocation threshold
+// (ARCHITECTURE section 10). Fast enough for the nightly workflow (about 2 minutes).
+tasks.register('allocationGate', JavaExec) {
+    group = 'verification'
+    description = 'JMH allocation gate: idle hot paths must allocate 0 B/op under -prof gc.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'dev.brms.eris.benchmarks.AllocationGate'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    outputs.dir(reportsDir)
+    outputs.upToDateWhen { false }
+    args(reportsDir.get().asFile.absolutePath)
+}

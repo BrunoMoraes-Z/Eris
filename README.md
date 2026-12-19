@@ -6,7 +6,7 @@ Eris is a **hybrid Minecraft server distribution**: one server jar that runs **N
 java -Xmx8G -jar eris-1.21.1-<version>.jar nogui
 ```
 
-> **Status:** pre-alpha. Stage 1 (phases F0–F4) is implemented: the single jar prepares and starts NeoForge 1.21.1 in-process with the Eris platform, and loads basic Paper plugins. Parity with official NeoForge is verified by `:testkit:systemTest`, including an opt-in run on the real ATM10 server pack (boot and idle MSPT within the budget, 10 minute soak, plus a plugin; see `docs/BASELINE.md`). Not production-ready.
+> **Status:** pre-alpha. Stage 1 (phases F0–F4) is implemented: the single jar prepares and starts NeoForge 1.21.1 in-process with the Eris platform, and loads basic Paper plugins. Parity with official NeoForge is verified by `:testkit:systemTest`, including an opt-in run on the real ATM10 server pack (boot and idle MSPT within the budget, 10 minute soak, plus a plugin; see `docs/BASELINE.md`). Performance budgets (zero allocation on idle hot paths, boot and idle MSPT against official NeoForge) are gated nightly (`.github/workflows/nightly.yml`, `:benchmarks:allocationGate`, `:testkit:perfTest`). Not production-ready.
 
 ## Try it (development)
 

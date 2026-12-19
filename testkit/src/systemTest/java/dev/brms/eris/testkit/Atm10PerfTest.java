@@ -87,18 +87,10 @@ class Atm10PerfTest {
                 TestEnvironment.reportsDir().resolve("atm10-baseline.md"), report.toString());
         System.out.println(report);
 
-        assertThat(erisBoot.mean() - officialBoot.mean())
-                .as("boot time: Eris minus official, seconds")
-                .isLessThanOrEqualTo(2.0);
-        double noise =
-                2
-                        * Math.sqrt(
-                                Math.pow(officialMspt.standardError(), 2)
-                                        + Math.pow(erisMspt.standardError(), 2));
-        double allowed = Math.max(noise, 0.01 * officialMspt.mean());
-        assertThat(erisMspt.mean() - officialMspt.mean())
-                .as("idle MSPT: Eris minus official, ms (allowed %.4f)", allowed)
-                .isLessThanOrEqualTo(allowed);
+        PerfBudget budget = new PerfBudget("ATM10", officialBoot, erisBoot, officialMspt, erisMspt);
+        budget.write(TestEnvironment.reportsDir(), "atm10-perf-budget");
+        System.out.println(budget.toMarkdown());
+        assertThat(budget.failures()).as("performance budget (ARCHITECTURE section 10)").isEmpty();
     }
 
     private static Stats boot(List<Run> runs) {

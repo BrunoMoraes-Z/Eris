@@ -57,20 +57,11 @@ class PerfBaselineTest {
         Files.writeString(TestEnvironment.reportsDir().resolve("baseline.md"), report);
         System.out.println(report);
 
-        double bootDelta = erisBoot.mean() - officialBoot.mean();
-        assertThat(bootDelta)
-                .as("boot time: Eris minus official, seconds")
-                .isLessThanOrEqualTo(2.0);
-
-        double noise =
-                2
-                        * Math.sqrt(
-                                Math.pow(officialMspt.standardError(), 2)
-                                        + Math.pow(erisMspt.standardError(), 2));
-        double allowed = Math.max(noise, 0.01 * officialMspt.mean());
-        assertThat(erisMspt.mean() - officialMspt.mean())
-                .as("idle MSPT: Eris minus official, ms (allowed %.4f)", allowed)
-                .isLessThanOrEqualTo(allowed);
+        PerfBudget budget =
+                new PerfBudget("stress set", officialBoot, erisBoot, officialMspt, erisMspt);
+        budget.write(TestEnvironment.reportsDir(), "perf-budget");
+        System.out.println(budget.toMarkdown());
+        assertThat(budget.failures()).as("performance budget (ARCHITECTURE section 10)").isEmpty();
     }
 
     private static Run measure(Path dir, LaunchMode mode, int index) throws Exception {

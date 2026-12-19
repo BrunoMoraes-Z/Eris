@@ -151,7 +151,8 @@ eris/
 | `plugin-runtime` | Descriptors, dependency graph, class loaders, event bus, scheduler, failure boundary | `bridge-api` | F4 |
 | `versions/mc-1.21.1/paper` | Paper API `Server`, `Player`, `PluginManager`… on top of the bridge | `bridge-api`, `plugin-runtime`, `paper-api` | F4 |
 | `distribution` | Packs everything and embeds the pinned-component list with hashes | all of the above | F1 |
-| `test-plugins`, `testkit`, `benchmarks` | Fixtures, system tests, JMH | — | F1+ |
+| `test-plugins`, `testkit` | Fixtures, system tests, perf budgets | — | F1+ |
+| `benchmarks` | JMH benchmarks of the idle hot paths and the allocation gate (profile `CORE`: `bridge-api` and `plugin-runtime` only) | `bridge-api`, `plugin-runtime`, JMH | F3+ |
 
 ### 6.2 Dependency rules
 
@@ -353,11 +354,16 @@ As built in F4b:
 
 ## 10. Performance
 
-- **Budgets (provisional, gated in the nightly CI):**
+- **Budgets (provisional, gated in the nightly CI, `.github/workflows/nightly.yml`):**
   - Eris without plugins vs official NeoForge: MSPT difference within noise (target < 1%); boot at most +2 s after the first preparation.
   - Event dispatch without listeners: 0 allocations (JMH `-prof gc`).
   - Boot with a prepared runtime: fast check, no network.
-- **Tools:** JMH, JFR on `testkit` boots, spark for manual analysis.
+- **How each budget is gated:**
+  - *Allocation, every build:* `IdlePathsAllocationTest` (`benchmarks`, part of `check`) drives the idle benchmark classes (hook guard and fire with no subscriber, event bus `hasListeners`/`post` with no listener, `FailureBoundary` success path, idle `Scheduler` tick) through `com.sun.management.ThreadMXBean#getThreadAllocatedBytes`: a 10 M-call warm-up, then 5 rounds of 1 M calls; a path fails only when every round exceeds 1 B/op (a real regression allocates at least 16 B/op per call; one stray allocation cannot fail the build) and the message lists all rounds. A negative control proves the meter sees an allocating path.
+  - *Allocation, nightly:* `./gradlew :benchmarks:allocationGate` runs the same paths under JMH with the GC profiler (`gc.alloc.rate.norm`) and fails above 0.01 B/op, NaN included (the profiler measures below 0.001 B/op on the idle paths). The gate also fails when any benchmark of an explicit expected list did not run, or an unlisted one did (so the `subscribers=0`/`listeners=0` pinning cannot silently change), and `AllocationControl` allocates on purpose: the gate fails if it does *not* report at least 8 B/op, so a blind measurement cannot pass. Output: `benchmarks/build/reports/benchmarks/allocation-gate.{json,md}`.
+  - *Boot and idle MSPT, nightly:* `PerfBudget` (`testkit`, unit-tested with injected numbers) judges the interleaved runs of `:testkit:perfTest` (5 runs per mode in the nightly). Boot: `mean(Eris) - mean(official) <= 2 s`. MSPT: `mean(Eris) - mean(official) <= max(t * SE_diff, 1 % of mean(official))`, where `SE_diff = sqrt(SE_official^2 + SE_eris^2)` (SE: standard error of the mean over the runs) and `t` is the two-sided 97.5 % Student-t quantile with `df = min(n_official, n_eris) - 1` (4.30 at 3 runs, 2.78 at 5; table up to 30 df, 2.042 beyond). "Noise" is therefore the 95 % interval of the difference of the means; the 1 % term is the budget's target and binds only when the runs are quieter than that. There is no absolute floor. Fewer than 3 runs per mode is rejected, not judged (the standard error would be meaningless). Output: `testkit/build/reports/system/perf-budget.{json,md}` (`atm10-perf-budget.*` for ATM10).
+  - GitHub-hosted runners are shared machines. The nightly perf job fails on a real budget breach (no `continue-on-error`) and writes its markdown verdict to the step summary even then, but a red perf nightly must be re-measured on a quiet machine (and the spread in the JSON inspected) before anyone acts on it; the official-vs-Eris comparison inside one job is what keeps the gate meaningful.
+- **Tools:** JMH (`benchmarks`, plain JMH with annotation processing, `./gradlew :benchmarks:jmh [-Pjmh.include=<regex>]`, results in `benchmarks/build/reports/benchmarks/jmh.json`; compiled by `build`, never run by `check`), JFR on `testkit` boots, spark for manual analysis. The benchmarks use `bridge-api` and `plugin-runtime` only (profile `CORE`); the Paper binding's `callEvent` wrapper (a thread check and a registration-class lookup around `EventBus#post`) is not covered because the module may not depend on the Paper API.
 - **`testkit` (package `dev.brms.eris.testkit`):** boots the distribution jar as a child JVM (harness only; the product never does, ADR-002), waits for `Done (`, sends console commands, stops with `stop`, and normalises logs (no timestamps, thread names, absolute paths, durations, UUIDs; stack traces cut to two lines). System tests are never part of `check`:
   - `./gradlew :testkit:systemTest`: `ParityTest` (official, Eris, `--eris-no-platform` on the same runtime), `MixinAuditTest` (`-Dmixin.debug.verify=true`, `/eris status`), `StressTest` (pinned Modrinth mod set, `testkit/src/main/resources/fixtures/stress-mods.tsv`), `ClientJoinTest`, `DistributionContentsTest`.
   - `./gradlew :testkit:perfTest [-Deris.perf.runs=N]`: boot time and idle MSPT, official vs Eris, interleaved runs; numbers in `docs/BASELINE.md`.
@@ -481,6 +487,13 @@ Verified in F3/F4 on the real ATM10 server pack 8.8 (2026-12-19, `Atm10Test`, `A
 - [Verified] A vanilla-protocol client is refused identically by official NeoForge and Eris (the pack needs client mods); a join with a modded client was not exercised.
 - [Verified] `MinecraftServer#runServer` builds the server status after `initServer` returns, that is after the `Done (` line (bytecode of the 21.1.268 server jar), so a status ping in that tens-of-milliseconds gap gets a closed connection on official NeoForge and on Eris alike. `ClientJoinTest` hit it on roughly half of the Eris runs and none of the official ones, so it now retries the ping for a few seconds instead of racing the window.
 - [Open] Player-driven load (a connected modded client, chunk generation, entity ticking) is not covered by the idle soak.
+
+Verified in the performance-gate work (2026-12-19, JMH 1.37, details in `docs/BASELINE.md`):
+
+- [Verified] JMH 1.37 is the latest release on Maven Central; plain annotation processing (`jmh-generator-annprocess`) works with Gradle 9.9.4 and the configuration cache, so the `me.champeau.jmh` plugin was not needed.
+- [Verified] With no subscribers, no listeners and no scheduled tasks, `SimpleHookPoint`, `EventBus#post`, `FailureBoundary` and the `Scheduler` tick allocate under 0.001 B/op under `-prof gc` (JMH reports the key `gc.alloc.rate.norm`); the gates fail on an injected allocation (a copy in `hasSubscribers` tripped `IdlePathsAllocationTest`).
+- [Open] The nightly workflow has not run on GitHub-hosted runners yet; the Linux paths of the harness (`unix_args.txt`, headless `ClientJoinTest`, installer) are covered by code but not exercised on Linux, and runner-to-runner timing noise is unmeasured.
+- [Open] The Paper binding's `callEvent` wrapper and `ErisHooks` (platform) are not benchmarked: `benchmarks` may not depend on the Paper API or Minecraft.
 
 Still open (F1 spike):
 

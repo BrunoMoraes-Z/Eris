@@ -1,0 +1,119 @@
+name: Nightly
+
+# Performance budgets (ARCHITECTURE section 10) and the real-server system tests. These are too
+# slow for every push, so they run once a day and on demand. The ATM10 suites stay manual: they need
+# a server pack that is never part of the repository.
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+env:
+  ERIS_PERF_RUNS: '5'
+
+jobs:
+  allocation-gate:
+    name: JMH allocation gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+      # Every idle hot path must allocate 0 B/op under -prof gc; fails the job otherwise.
+      - name: Allocation gate
+        run: ./gradlew :benchmarks:allocationGate --console=plain
+      # Informational numbers for the trend (not a gate): the full benchmark set with -prof gc.
+      - name: JMH (all benchmarks)
+        if: ${{ !cancelled() }}
+        run: ./gradlew :benchmarks:jmh --console=plain
+      - name: Job summary
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f benchmarks/build/reports/benchmarks/allocation-gate.md ]; then
+            cat benchmarks/build/reports/benchmarks/allocation-gate.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: jmh-reports
+          path: benchmarks/build/reports/benchmarks/
+          if-no-files-found: error
+
+  system-tests:
+    name: System tests (real servers)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+      # Mod jars are SHA-512 checked on use, so a stale or poisoned cache entry cannot be used.
+      - uses: actions/cache@v6
+        with:
+          path: local/systemtest/cache
+          key: systemtest-mods-${{ hashFiles('testkit/src/main/resources/fixtures/stress-mods.tsv') }}
+          restore-keys: systemtest-mods-
+      # Downloads Mojang, NeoForge and Modrinth files; writes eula=true only under local/ (harness).
+      - name: System tests
+        run: ./gradlew :testkit:systemTest --console=plain
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: system-test-reports
+          path: |
+            testkit/build/reports/system/
+            testkit/build/reports/tests/systemTest/
+            testkit/build/test-results/systemTest/
+            local/systemtest/servers/**/logs/
+            local/systemtest/servers/**/crash-reports/
+          if-no-files-found: warn
+
+  perf-tests:
+    name: Boot time and MSPT budget
+    # A separate runner from the system tests: timing runs must not share a machine with them.
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/cache@v6
+        with:
+          path: local/systemtest/cache
+          key: systemtest-mods-${{ hashFiles('testkit/src/main/resources/fixtures/stress-mods.tsv') }}
+          restore-keys: systemtest-mods-
+      # Fails when Eris exceeds the boot (+2 s) or idle MSPT (noise) budget against official.
+      - name: Perf tests
+        run: ./gradlew :testkit:perfTest -Deris.perf.runs=${ERIS_PERF_RUNS} --console=plain
+      - name: Job summary
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f testkit/build/reports/system/perf-budget.md ]; then
+            cat testkit/build/reports/system/perf-budget.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: perf-reports
+          path: |
+            testkit/build/reports/system/
+            testkit/build/reports/tests/perfTest/
+            testkit/build/test-results/perfTest/
+          if-no-files-found: warn

@@ -9,6 +9,7 @@ jetbrains-annotations = "26.0.2"
 spotless = "8.12.0"
 moddevgradle = "2.0.151"
 google-java-format = "2.0.0"
+jmh = "1.37"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -19,6 +20,8 @@ archunit = { module = "com.tngtech.archunit:archunit", version.ref = "archunit" 
 snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
 paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper-api" }
 slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }
+jmh-core = { module = "org.openjdk.jmh:jmh-core", version.ref = "jmh" }
+jmh-generator-annprocess = { module = "org.openjdk.jmh:jmh-generator-annprocess", version.ref = "jmh" }
 # Gradle plugins consumed by build-logic (the plugin marker is not needed: build-logic applies them by id).
 spotless-plugin = { module = "com.diffplug.spotless:spotless-plugin-gradle", version.ref = "spotless" }
 moddev-plugin = { module = "net.neoforged:moddev-gradle", version.ref = "moddevgradle" }

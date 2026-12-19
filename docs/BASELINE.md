@@ -24,7 +24,7 @@ Mean +/- sample standard deviation over the 5 runs (min, max).
 | Metric | Official NeoForge | Eris | Difference |
 |---|---|---|---|
 | Boot (s) | 22.606 +/- 0.334 (22.233 - 22.904) | 22.457 +/- 0.275 (22.021 - 22.762) | -0.15 s (budget: at most +2 s) |
-| Idle MSPT (ms) | 0.190 +/- 0.038 (0.122 - 0.213) | 0.206 +/- 0.006 (0.198 - 0.213) | +0.016 ms (within noise; budget: noise or 1 %) |
+| Idle MSPT (ms) | 0.190 +/- 0.038 (0.122 - 0.213) | 0.206 +/- 0.006 (0.198 - 0.213) | +0.016 ms (within noise; budget: max(t * SE_diff, 1 %)) |
 
 Raw per-run values (boot s, MSPT ms):
 
@@ -37,9 +37,51 @@ Reading the numbers:
 - MSPT: the server is idle, so the value is about 0.2 ms and dominated by the mods' own ticking. One official run (0.122 ms) is an outlier that widens its spread; without it both modes agree to 0.01 ms. This test cannot see a per-tick cost that appears only with players or plugins; those need their own scenarios (JMH `-prof gc` for hot paths, a bot-driven load run) in later phases.
 - The directory was warmed up in Eris mode, so the official runs load a world that remembers the `eris` mod and log one extra NeoForge WARN about it. This does not affect timing.
 
+## Hot paths (JMH)
+
+Measured by `./gradlew :benchmarks:jmh` (JMH 1.37, `-prof gc`, 2 forks x 5 warm-up x 5 measured iterations of 1 s, average time per operation). Scores are the mean over the 10 measured iterations with JMH's 99.9 % confidence half-width (`+/-`); `gc.alloc.rate.norm` is bytes allocated per operation.
+
+| Item | Value |
+|---|---|
+| Date | 2026-12-19 |
+| Machine | AMD Ryzen 7 7800X3D, Windows 11 Pro |
+| JDK | the Gradle toolchain for Java 21 (JetBrains Runtime 21.0.7+9) |
+| Load | NOT a quiet machine: the author's modded Minecraft client and an ATM10 play server were running (limited free RAM, the 7800X3D was mostly idle). The absolute nanoseconds are indicative; the 0 B/op results do not depend on load. |
+
+| Benchmark | Parameter | ns/op | B/op |
+|---|---|---|---|
+| `HookPointBenchmark.hasSubscribers` | 0 / 1 / 8 subscribers | 0.500 +/- 0.016 / 0.497 +/- 0.004 / 0.499 +/- 0.006 | < 0.0001 |
+| `HookPointBenchmark.guardedFire` | 0 subscribers | 0.552 +/- 0.003 | < 0.0001 |
+| `HookPointBenchmark.guardedFire` | 1 / 8 subscribers | 2.060 +/- 0.031 / 6.155 +/- 0.030 | < 0.001 |
+| `HookPointBenchmark.guardedBuildAndFire` | 0 subscribers | 0.560 +/- 0.006 | < 0.0001 |
+| `HookPointBenchmark.guardedBuildAndFire` | 1 / 8 subscribers | 2.437 +/- 0.056 / 7.461 +/- 0.064 | < 0.001 (1) |
+| `EventBusBenchmark.hasListeners` | 0 / 1 / 8 listeners | 2.003 +/- 0.040 / 2.003 +/- 0.040 / 2.002 +/- 0.016 | < 0.0001 |
+| `EventBusBenchmark.post` | 0 listeners | 2.132 +/- 0.024 | < 0.0001 |
+| `EventBusBenchmark.post` | 1 / 8 listeners | 50.493 +/- 0.452 / 404.859 +/- 3.576 | < 0.01 |
+| `EventBusBenchmark.postByInstance` | 0 / 1 / 8 listeners | 2.140 +/- 0.016 / 50.678 +/- 0.247 / 405.264 +/- 2.301 | < 0.01 |
+| `FailureBoundaryBenchmark.invoke` | success path | 50.907 +/- 0.252 | < 0.01 |
+| `FailureBoundaryBenchmark.invokeWithContextLoader` | success path | 55.247 +/- 0.464 | < 0.01 |
+| `FailureBoundaryBenchmark.run` | success path | 50.830 +/- 0.384 | < 0.01 |
+| `SchedulerBenchmark.idleTick` | no tasks | 4.301 +/- 0.022 | < 0.0001 |
+| `SchedulerBenchmark.repeatingTaskTick` | one repeating task due | 57.193 +/- 2.198 | 56.000 +/- 0.001 |
+| `AllocationControl.allocates` | deliberate allocation | 2.303 +/- 0.036 | 16.000 +/- 0.001 |
+
+Reading the numbers:
+
+- Every path a server without plugins takes (0 subscribers, 0 listeners, idle scheduler tick) allocates nothing: the budget "event dispatch without listeners: 0 allocations" holds. The gate (`:benchmarks:allocationGate`) passed with at most 0.00035 B/op (`FailureBoundary`, the highest) and saw the control at 16 B/op.
+- (1) The 1- and 8-subscriber `guardedBuildAndFire` shows no allocation because the JIT removes the event through escape analysis once `fire` and the handlers are inlined; with megamorphic handlers in a real server the event is allocated. The 0-subscriber result does not depend on that: the event is built behind the guard.
+- A tick with a repeating task due allocates 56 B (the `ArrayList` of due tasks that `Scheduler#tick` creates). That is not on the idle path and is not gated; it is the first thing to look at if a plugin-heavy server shows scheduler garbage.
+- The `EventBus` path costs about 50 ns per listener (the `FailureBoundary` timing, clock reads and context class loader switch), which is the price of the isolation guarantees.
+
 ## Gate
 
-`PerfBaselineTest` asserts the coarse budget of ARCHITECTURE section 10 only: boot difference at most +2 s, and Eris MSPT at most official MSPT plus the larger of two standard errors of the difference and 1 %. Tighter gates wait for JMH and loaded-server scenarios.
+The gates are defined in ARCHITECTURE section 10 and enforced by code, not by reading this file:
+
+- `PerfBudget` (unit-tested with injected numbers, `PerfBudgetTest`) judges `PerfBaselineTest` and `Atm10PerfTest`: boot at most +2 s; idle MSPT at most `max(t * SE_diff, 1 % of the official mean)` above official, with `SE_diff = sqrt(SE_official^2 + SE_eris^2)` and `t` the Student-t 97.5 % quantile for `min(n) - 1` degrees of freedom (no absolute floor); at least 3 runs per mode. The verdict is written to `testkit/build/reports/system/perf-budget.{json,md}` (`atm10-perf-budget.*` for ATM10).
+- `:benchmarks:allocationGate` (JMH `-prof gc`) and `IdlePathsAllocationTest` (`ThreadMXBean`, in `check`) hold every idle hot path to at most 0.01 B/op (nightly, JMH) and 1 B/op in at least one of five rounds (every build, a robustness margin; a real regression is at least 16 B/op). A red perf nightly must be re-measured on a quiet machine before acting on it.
+- All of it runs nightly (`.github/workflows/nightly.yml`); ATM10 stays manual.
+
+Tighter gates on a loaded server wait for a bot-driven load scenario.
 
 ## Stress set
 
