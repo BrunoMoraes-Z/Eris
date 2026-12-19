@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.plugin;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import dev.brms.eris.plugin.loader.FacadeLoader;
+import dev.brms.eris.plugin.loader.NmsGrants;
+import dev.brms.eris.plugin.loader.ParentPolicy;
+import dev.brms.eris.plugin.loader.PluginClassLoader;
+import dev.brms.eris.plugin.loader.PluginLayerLoader;
+import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * The per-plugin NMS grant (ADR-013) and the facade loader (ADR-012) with stand-ins: a "game layer"
+ * jar holding {@code net.minecraft.fake.Game} and a "facade" jar holding {@code
+ * org.bukkit.craftbukkit.Facade}, which refers to it. Real Minecraft is covered by the NMS
+ * GameTests.
+ */
+class NmsGrantTest {
+
+    private static final String GAME_SOURCE =
+            "package net.minecraft.fake; public class Game { public static String hi() { return \"game\"; } }";
+    private static final String FACADE_SOURCE =
+            "package org.bukkit.craftbukkit; public class Facade {"
+                    + " public static Class<?> handleType() { return net.minecraft.fake.Game.class; } }";
+
+    /** Compiles {@code source} (and what is already compiled in {@code classpath}) into a jar. */
+    private static Path jar(Path dir, String jarName, String className, String source, Path... cp)
+            throws IOException {
+        Path src = dir.resolve(jarName + "-src");
+        Path out = dir.resolve(jarName + "-out");
+        Files.createDirectories(
+                src.resolve(className.substring(0, className.lastIndexOf('.')).replace('.', '/')));
+        Files.createDirectories(out);
+        Path file = src.resolve(className.replace('.', '/') + ".java");
+        Files.writeString(file, source, StandardCharsets.UTF_8);
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        StringBuilder classpath = new StringBuilder();
+        for (Path p : cp) {
+            classpath.append(p).append(java.io.File.pathSeparator);
+        }
+        int status =
+                compiler.run(
+                        null,
+                        null,
+                        null,
+                        "-d",
+                        out.toString(),
+                        "-cp",
+                        classpath.toString(),
+                        file.toString());
+        assertThat(status).isZero();
+        Path jar = dir.resolve(jarName + ".jar");
+        try (JarOutputStream zip = new JarOutputStream(Files.newOutputStream(jar))) {
+            zip.putNextEntry(new JarEntry(className.replace('.', '/') + ".class"));
+            zip.write(Files.readAllBytes(out.resolve(className.replace('.', '/') + ".class")));
+            zip.closeEntry();
+        }
+        return jar;
+    }
+
+    private static Path pluginJar(Path dir) throws IOException {
+        return jar(
+                dir,
+                "plugin",
+                "dev.brms.eris.fixture.P",
+                "package dev.brms.eris.fixture; public class P {}");
+    }
+
+    @Test
+    void grantsParseCommentsBlankLinesAndCase() {
+        NmsGrants grants =
+                NmsGrants.parse(
+                        List.of(
+                                "# the admin list",
+                                "",
+                                "  WorldEdit  # fast adapter",
+                                "LuckPerms"));
+
+        assertThat(grants.isEmpty()).isFalse();
+        assertThat(grants.granted("worldedit")).isTrue();
+        assertThat(grants.granted("LUCKPERMS")).isTrue();
+        assertThat(grants.granted("Vault")).isFalse();
+        assertThat(NmsGrants.parse(List.of("# nothing", " ")).isEmpty()).isTrue();
+    }
+
+    @Test
+    void aMissingGrantFileMeansNoGrants(@TempDir Path tmp) throws IOException {
+        assertThat(NmsGrants.load(tmp.resolve("absent.txt")).isEmpty()).isTrue();
+        Path file = tmp.resolve("nms-plugins.txt");
+        Files.writeString(file, "A\nB\n");
+        assertThat(NmsGrants.load(file).names()).containsExactlyInAnyOrder("a", "b");
+    }
+
+    @Test
+    void theHintOnlyAppliesToMinecraftAndFacadeNames() {
+        assertThat(ParentPolicy.grantHint("net.minecraft.server.MinecraftServer", "P"))
+                .contains("plugin P")
+                .contains("config/eris/nms-plugins.txt");
+        assertThat(ParentPolicy.grantHint("org.bukkit.craftbukkit.entity.CraftPlayer", "P"))
+                .isNotNull();
+        assertThat(ParentPolicy.grantHint("com.mojang.authlib.GameProfile", "P")).isNotNull();
+        assertThat(ParentPolicy.grantHint("org.bukkit.Bukkit", "P")).isNull();
+        assertThat(ParentPolicy.grantHint("com.example.Missing", "P")).isNull();
+    }
+
+    @Test
+    void anUngrantedPluginGetsAClearMessageAndAGrantedOneSeesTheClasses(@TempDir Path tmp)
+            throws Exception {
+        Path game = jar(tmp, "game", "net.minecraft.fake.Game", GAME_SOURCE);
+        Path facade = jar(tmp, "facade", "org.bukkit.craftbukkit.Facade", FACADE_SOURCE, game);
+        Path plugin = pluginJar(tmp);
+        AtomicReference<ParentPolicy.Overlay> overlay = new AtomicReference<>();
+        ParentPolicy policy =
+                ParentPolicy.standard()
+                        .withOverlays(name -> name.equals("Granted") ? overlay.get() : null);
+        try (URLClassLoader gameLayer =
+                        new URLClassLoader(
+                                new URL[] {game.toUri().toURL()}, getClass().getClassLoader());
+                PluginLayerLoader layer =
+                        new PluginLayerLoader(List.of(), getClass().getClassLoader(), policy);
+                FacadeLoader facadeLoader = new FacadeLoader(List.of(facade), layer, gameLayer)) {
+            overlay.set(facadeLoader.overlay());
+            try (PluginClassLoader granted =
+                            new PluginClassLoader("Granted", plugin, layer, List.of(), n -> null);
+                    PluginClassLoader ungranted =
+                            new PluginClassLoader(
+                                    "Ungranted", plugin, layer, List.of(), n -> null)) {
+                Class<?> facadeClass = granted.loadClass("org.bukkit.craftbukkit.Facade");
+                Class<?> gameClass = granted.loadClass("net.minecraft.fake.Game");
+
+                assertThat(facadeClass.getClassLoader()).isSameAs(facadeLoader);
+                assertThat(gameClass.getClassLoader()).isSameAs(gameLayer);
+                // The facade resolved the Minecraft class through the game layer: one class.
+                assertThat(facadeClass.getMethod("handleType").invoke(null)).isSameAs(gameClass);
+
+                assertThatThrownBy(() -> ungranted.loadClass("org.bukkit.craftbukkit.Facade"))
+                        .isInstanceOf(ClassNotFoundException.class)
+                        .hasMessageContaining("plugin Ungranted has no NMS access")
+                        .hasMessageContaining("nms-plugins.txt");
+                assertThatThrownBy(() -> ungranted.loadClass("net.minecraft.fake.Game"))
+                        .isInstanceOf(ClassNotFoundException.class)
+                        .hasMessageContaining("nms-plugins.txt");
+                // A name outside the grant keeps the plain message, for both.
+                assertThatThrownBy(() -> ungranted.loadClass("com.example.Missing"))
+                        .isInstanceOf(ClassNotFoundException.class)
+                        .hasMessage("com.example.Missing");
+                assertThatThrownBy(() -> granted.loadClass("net.minecraft.fake.Absent"))
+                        .isInstanceOf(ClassNotFoundException.class)
+                        .hasMessage("net.minecraft.fake.Absent");
+            }
+            // Neither the layer nor the game layer can see the facade.
+            assertThatThrownBy(() -> layer.loadClass("org.bukkit.craftbukkit.Facade"))
+                    .isInstanceOf(ClassNotFoundException.class);
+            assertThatThrownBy(() -> gameLayer.loadClass("org.bukkit.craftbukkit.Facade"))
+                    .isInstanceOf(ClassNotFoundException.class);
+        }
+    }
+
+    @Test
+    void sharedGameLibrariesComeFromTheGameLayerOnlyWhenAsked() throws Exception {
+        ParentPolicy plain = ParentPolicy.standard();
+        ParentPolicy shared = plain.withShared(ParentPolicy.GAME_LIBRARY_PREFIXES);
+
+        assertThat(plain.shared("com.google.common.collect.Multimap")).isFalse();
+        assertThat(shared.shared("com.google.common.collect.Multimap")).isTrue();
+        assertThat(shared.shared("com.mojang.brigadier.CommandDispatcher")).isTrue();
+        assertThat(shared.shared("com.mojang.authlib.GameProfile")).isFalse();
+        assertThat(shared.shared("dev.brms.eris.bridge.GameBridge")).isTrue();
+    }
+}

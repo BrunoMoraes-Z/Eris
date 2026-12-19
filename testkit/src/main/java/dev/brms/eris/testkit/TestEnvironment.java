@@ -43,6 +43,16 @@ public final class TestEnvironment {
         return required("eris.test.fixture.hello");
     }
 
+    /** The NMS fixture the admin grants NMS access to ({@code eris.test.fixture.nmsGranted}). */
+    public static Path nmsGrantedPlugin() {
+        return required("eris.test.fixture.nmsGranted");
+    }
+
+    /** The same NMS fixture under another name, never granted. */
+    public static Path nmsUngrantedPlugin() {
+        return required("eris.test.fixture.nmsUngranted");
+    }
+
     /** The pinned Vault jar fetched by {@code :test-plugins:fetchServicePlugins}. */
     public static Path vaultPlugin() {
         return required("eris.test.service.vault");

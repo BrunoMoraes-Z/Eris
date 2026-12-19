@@ -13,8 +13,8 @@ Last update: 2026-12-19, `main`. "In review" means implemented and tested on a b
 | [Paper events](#paper-events) | Every Paper event fires when the game does the matching action | 8 of 402 fire | `[----------]` 2.0% |
 | [Target plugins](#target-plugins) | 9 real plugins match Paper in a differential test | 2 of 9 match Paper (Vault, PlaceholderAPI) | `[##--------]` |
 | [Permissions](#permissions) | Plugins and any mod manage each other's permissions, commands included | Bridge, mod API and Bukkit side merged; per-command nodes in progress | `[######----]` |
-| [CraftBukkit](#craftbukkit-layer) | Plugins that cast to `Craft*` classes work | Designed; guard-rails only | `[#---------]` |
-| [NMS](#nms) | Plugins that use `net.minecraft` directly work | Designed; class-loader seams only | `[#---------]` |
+| [CraftBukkit](#craftbukkit-layer) | Plugins that cast to `Craft*` classes work | N1 player half in review: `CraftServer`, `CraftPlayer` chain, `perm`; no world, item or block classes yet | `[#---------]` |
+| [NMS](#nms) | Plugins that use `net.minecraft` directly work | N1 in review: per-plugin grant, `getHandle()` returns `ServerPlayer`; Guava/Gson spike done | `[##--------]` |
 | [Packets](#packets) | ProtocolLib-style packet access without breaking mod networking | Not started | `[----------]` |
 | [Minecraft 26.1](#minecraft-261) | Same feature set on 26.1 | Not started (phase F7) | `[----------]` |
 
@@ -174,19 +174,24 @@ Missing:
 
 **Goal:** plugins that cast to or reflect on CraftBukkit classes work (ADR-012). Eris re-implements the signatures plugins call; it never copies CraftBukkit code that touches Minecraft (ADR-011).
 
-**Current stage:** designed, guard-rails in place, no `Craft*` class yet.
+**Current stage:** N1 player half in review (branch, not merged): module `versions/mc-1.21.1/craftbukkit`, built only into the platform as a data jar and loaded only when the admin granted at least one plugin. `CraftWorld`, items and blocks wait for M2/N2.
 
 | Measure | Value | Source |
 |---|---|---|
 | CraftBukkit top-level classes in Paper 1.21.1 | 784 (block 305, entity 174, inventory 106, util 41, root 29, legacy 27, others 102) | pinned Paper build 133 jar |
-| Implemented in Eris | 0 | |
-| Classes plugins actually need | not measured; first list comes from target-plugin call sites (N1/N2) | PLUGIN-ROADMAP ยง4.1 |
+| Implemented in Eris (in review) | 5 of 784 (0.6%): `CraftServer`; `CraftEntity`, `CraftLivingEntity`, `CraftHumanEntity`, `CraftPlayer` | `FacadeShapeTest`, `NmsGameTests`, `NmsFacadeTest` |
+| Members implemented | `CraftServer#getServer/getHandle`, `CraftPlayer#getHandle` and the covariant `getHandle()` chain, `CraftHumanEntity#perm` | same |
+| Classes plugins actually need | not measured; first list comes from target-plugin call sites (N1/N2) | PLUGIN-ROADMAP ง4.1 |
+| Cost with no granted plugin | 0: no facade loader, no extraction, no log line (`PluginService` reads one optional file) | `PluginAcceptanceTest` |
 
 Done:
 - [x] Single object factory, opaque `nativeHandle()` on bridge objects, `CB_BINDING` architecture profile.
+- [x] **N1** public `CraftServer` (`getServer()` returns `DedicatedServer`, `getHandle()` returns `DedicatedPlayerList`, verified against Paper 1.21.1 with `javap`), `CraftPlayer#getHandle()` returning the live `ServerPlayer`, one wrapper per live player (`instanceof CraftPlayer` holds). Tested on the in-game test server and on a real dedicated server.
+- [x] **N1** `CraftHumanEntity#perm` (`protected volatile PermissibleBase`, same class and name LuckPerms reflects on). Replacing it (as LuckPerms' `PermissibleInjector` does) is honoured by `hasPermission`, `isPermissionSet`, attachments and by the permission bridge, so mod-side checks see it. Not tested with the real LuckPerms jar yet.
 
 Missing:
-- [ ] **N1** Module `versions/mc-1.21.1/craftbukkit`: public `CraftServer`, `CraftPlayer`, `CraftWorld` with `getHandle()`, `CraftHumanEntity.perm` for LuckPerms.
+- [ ] **N1** `CraftWorld` (needs the M2 world contract); `CraftEntity` is a placeholder on top of `ErisPlayer` until M2 (see ADR-012 notes).
+- [ ] **N1** Real LuckPerms jar differential (injection works; mod commands see LuckPerms answers only through the bridge cache, refreshed on `recalculatePermissions` and join).
 - [ ] **N2** `CraftItemStack`, `CraftMagicNumbers`, `CraftBlockData`, `CraftBlockState`, `CraftChunk`, driven by WorldEdit, SkinsRestorer and EssentialsX call sites.
 - [ ] Call-site report of which `Craft*` members the target plugins use, to turn the 784 into a measurable target.
 
@@ -196,22 +201,26 @@ Missing:
 
 **Goal:** plugins that use Minecraft classes directly (Mojang-mapped, like Paper 1.20.5+) work (ADR-013).
 
-**Current stage:** designed, class-loader seams in place, no plugin can see `net.minecraft` yet.
+**Current stage:** N1 in review: a plugin the server admin lists in `config/eris/nms-plugins.txt` sees `net.minecraft.*`, `com.mojang.*`, `io.netty.*` and the facade; every other plugin gets a clear `ClassNotFoundException` naming the allow-list. One fixture plugin proves both on the in-game test server and on a real dedicated server.
 
 | Measure | Value | Source |
 |---|---|---|
 | Minecraft classes in Paper 1.21.1 (with inner classes) | 6184 | pinned Paper build 133 jar |
 | Same classes available under the same names on NeoForge 1.21.1 | yes, NeoForge runs Mojang-mapped | ADR-013 |
 | Paper-only members added to Minecraft classes (for example `getBukkitEntity`) | not measured | to measure from target-plugin call sites |
-| Plugins granted NMS access | 0 | |
+| Plugins granted NMS access | 0 by default; 1 fixture in tests | `nms-plugins.txt` |
+| NMS call patterns verified from a granted plugin | 5: `ServerPlayer` public fields and methods, `GameProfile` properties as Guava `Multimap`, Brigadier dispatcher, dedicated server and player list, `perm` injection | `NmsGameTests`, `NmsFacadeTest` |
+| Library duplication between plugin layer and game layer | spiked and resolved: while the facade is active Guava, Gson, fastutil, Brigadier and JOML come from the game layer (ADR-013 notes) | `NmsGameTests` |
 
 Done:
 - [x] Per-plugin parent-policy overlay and class-transformer seam in the plugin class loader (identity today).
+- [x] **N1** Per-plugin NMS grant by admin allow-list; `getHandle()` returns real Minecraft objects; ungranted plugin fails with a message naming the allow-list and nothing else breaks.
+- [x] Guava and Gson version duplication between plugins and the game layer (spike): without sharing, `IncompatibleClassChangeError` (Multimap) and `LinkageError` (Brigadier) reproduce; with sharing they pass.
 
 Missing:
-- [ ] **N1** Per-plugin NMS grant; `getHandle()` returns real Minecraft objects.
-- [ ] Guava and Gson version duplication between plugins and the game layer (spike).
+- [ ] `eris.toml` `[nms]` as the home of the allow-list (waits for the config loader).
 - [ ] Paper-only members on Minecraft classes that target plugins call.
+- [ ] Mixin audit on ATM10 with the facade active (no Mixin was added by N1; run `MixinAuditTest` with a grant before merging).
 - [ ] **L1** Optional remapper for Spigot-mapped or obfuscated plugins (deprioritised, following Paper).
 
 ---

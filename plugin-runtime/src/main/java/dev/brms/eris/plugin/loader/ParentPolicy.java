@@ -28,6 +28,32 @@ public final class ParentPolicy {
     public static final List<String> DEFAULT_SHARED_PREFIXES =
             List.of("dev.brms.eris.bridge.", "dev.brms.eris.plugin.");
 
+    /**
+     * Minecraft and its own libraries: what a plugin that holds the NMS grant (ADR-013) sees from
+     * the game layer. Never visible to a plugin without the grant.
+     */
+    public static final List<String> NMS_PREFIXES =
+            List.of("net.minecraft.", "com.mojang.", "io.netty.");
+
+    /** The CraftBukkit facade (ADR-012), served by the facade loader to granted plugins only. */
+    public static final List<String> FACADE_PREFIXES =
+            List.of("org.bukkit.craftbukkit.", "dev.brms.eris.craftbukkit.");
+
+    /**
+     * Libraries whose types appear in Minecraft signatures and in the Paper API. While the facade
+     * is active the whole plugin layer takes them from the game layer, so a {@code Multimap} from
+     * {@code GameProfile#getProperties()} is the same class the plugin and the Paper API see (one
+     * copy, as on Paper). Verified by the NMS GameTest; see ADR-013 amendment.
+     */
+    public static final List<String> GAME_LIBRARY_PREFIXES =
+            List.of(
+                    "com.google.common.",
+                    "com.google.thirdparty.",
+                    "com.google.gson.",
+                    "it.unimi.dsi.fastutil.",
+                    "com.mojang.brigadier.",
+                    "org.joml.");
+
     private static final ParentPolicy STANDARD = new ParentPolicy(DEFAULT_SHARED_PREFIXES, null);
 
     /** Extra classes visible to one plugin only; consulted after the layer and before its jar. */
@@ -58,6 +84,13 @@ public final class ParentPolicy {
         return new ParentPolicy(List.copyOf(sharedPrefixes), null);
     }
 
+    /** A copy of this policy that also shares {@code extraPrefixes} from the game layer. */
+    public ParentPolicy withShared(List<String> extraPrefixes) {
+        List<String> all = new java.util.ArrayList<>(sharedPrefixes);
+        all.addAll(extraPrefixes);
+        return new ParentPolicy(List.copyOf(all), overlays);
+    }
+
     /**
      * A copy of this policy with a per-plugin overlay.
      *
@@ -71,6 +104,40 @@ public final class ParentPolicy {
     public boolean shared(String className) {
         for (String prefix : sharedPrefixes) {
             if (className.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether {@code className} belongs to Minecraft or its libraries (the NMS grant, ADR-013). */
+    public static boolean isNms(String className) {
+        return startsWithAny(className, NMS_PREFIXES);
+    }
+
+    /** Whether {@code className} belongs to the CraftBukkit facade (ADR-012). */
+    public static boolean isFacade(String className) {
+        return startsWithAny(className, FACADE_PREFIXES);
+    }
+
+    /**
+     * Why {@code className} is invisible to a plugin without the NMS grant, or null when the name
+     * is not grant-gated. Used for the message of the {@code ClassNotFoundException} so a plugin
+     * author and a server admin see what to do.
+     */
+    public static String grantHint(String className, String pluginName) {
+        if (!isNms(className) && !isFacade(className)) {
+            return null;
+        }
+        return "plugin "
+                + pluginName
+                + " has no NMS access: Minecraft and the CraftBukkit facade are visible only to"
+                + " plugins the server admin lists in config/eris/nms-plugins.txt";
+    }
+
+    private static boolean startsWithAny(String name, List<String> prefixes) {
+        for (String prefix : prefixes) {
+            if (name.startsWith(prefix)) {
                 return true;
             }
         }

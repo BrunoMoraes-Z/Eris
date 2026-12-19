@@ -59,6 +59,9 @@ final class ErisPermissions {
         final PermissibleBase base;
         volatile Map<String, Boolean> explicit = Map.of();
 
+        /** Where the player's current permissible comes from; null until a facade sets it. */
+        volatile java.util.function.Supplier<PermissibleBase> source;
+
         Subject(UUID uuid, PermissibleBase base) {
             this.uuid = uuid;
             this.base = base;
@@ -210,6 +213,17 @@ final class ErisPermissions {
         Subject state = subjects.get(subject);
         if (state == null) {
             return Tri.UNDEFINED;
+        }
+        java.util.function.Supplier<PermissibleBase> source = state.source;
+        if (source != null) {
+            PermissibleBase current = source.get();
+            if (current != null && current != state.base) {
+                // A plugin (LuckPerms style) replaced the permissible: its answer is the explicit
+                // one for this player, also for checks that come from mods.
+                return current.isPermissionSet(node)
+                        ? Tri.of(current.hasPermission(node))
+                        : Tri.UNDEFINED;
+            }
         }
         Boolean value = state.explicit.get(node);
         return value == null ? Tri.UNDEFINED : Tri.of(value);

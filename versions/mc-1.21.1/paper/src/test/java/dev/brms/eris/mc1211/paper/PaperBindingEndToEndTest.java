@@ -136,8 +136,13 @@ class PaperBindingEndToEndTest {
         String[] segments = serverClass.getPackage().getName().split("\\.");
         assertThat(segments).hasSizeGreaterThan(3);
         assertThat(segments[3]).isEqualTo("mc1211");
-        // G1: plugins reach the server only through org.bukkit.Server.
-        assertThat(java.lang.reflect.Modifier.isPublic(serverClass.getModifiers())).isFalse();
+        // G1, amended by ADR-012: the class is public only so the CraftBukkit facade can extend
+        // it, but plugins cannot construct it and reach the server through org.bukkit.Server.
+        for (var constructor : serverClass.getDeclaredConstructors()) {
+            assertThat(java.lang.reflect.Modifier.isPublic(constructor.getModifiers()))
+                    .as("constructor %s", constructor)
+                    .isFalse();
+        }
     }
 
     @Test

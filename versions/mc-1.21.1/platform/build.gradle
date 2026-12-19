@@ -117,6 +117,27 @@ tasks.named('processResources') {
     dependsOn embedPluginLayer
 }
 
+// The CraftBukkit facade (ADR-012): a data jar under eris/craftbukkit/, extracted and loaded only when
+// a plugin holds the NMS grant. Not a mod jar and not on any class path of this project.
+configurations {
+    craftbukkitFacade {
+        canBeConsumed = false
+        canBeResolved = true
+    }
+}
+dependencies {
+    craftbukkitFacade project(path: ':versions:mc-1.21.1:craftbukkit', configuration: 'facadeElements')
+}
+def embedFacade = tasks.register('embedFacade', Sync) {
+    description = 'Places the CraftBukkit facade data files under eris/craftbukkit/ in the resources.'
+    from(configurations.craftbukkitFacade)
+    into(layout.buildDirectory.dir('generated/facade/eris/craftbukkit'))
+}
+sourceSets.main.resources.srcDir(layout.buildDirectory.dir('generated/facade'))
+tasks.named('processResources') {
+    dependsOn embedFacade
+}
+
 // GameTests run with the fixture plugins in <gametest dir>/plugins.
 def gameTestFixtures = configurations.create('gameTestFixtures') {
     canBeConsumed = false
@@ -125,15 +146,33 @@ def gameTestFixtures = configurations.create('gameTestFixtures') {
 dependencies {
     add('gameTestFixtures', project(path: ':test-plugins', configuration: 'fixtureJars'))
 }
+def gameTestNmsFixtures = configurations.create('gameTestNmsFixtures') {
+    canBeConsumed = false
+    canBeResolved = true
+}
+dependencies {
+    add('gameTestNmsFixtures', project(path: ':test-plugins', configuration: 'nmsFixtureJars'))
+}
 def prepareGameTestPlugins = tasks.register('prepareGameTestPlugins', Sync) {
-    description = 'Copies the hello and failing fixture plugins into the GameTest server directory.'
+    description = 'Copies the hello, failing and NMS fixture plugins into the GameTest server directory.'
     from(gameTestFixtures) {
         include 'eris-fixture-hello-*.jar', 'eris-fixture-failing-*.jar'
     }
+    from(gameTestNmsFixtures)
     into(layout.projectDirectory.dir('run/gametest/plugins'))
 }
+// The admin allow-list of ADR-013: only NmsGranted may see Minecraft; NmsUngranted is the control.
+def prepareGameTestGrants = tasks.register('prepareGameTestGrants') {
+    description = 'Writes config/eris/nms-plugins.txt of the GameTest server.'
+    def file = layout.projectDirectory.file('run/gametest/config/eris/nms-plugins.txt')
+    outputs.file(file)
+    doLast {
+        file.asFile.parentFile.mkdirs()
+        file.asFile.text = '# GameTest: NmsUngranted is deliberately absent.\nNmsGranted\n'
+    }
+}
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
-    dependsOn prepareGameTestPlugins
+    dependsOn prepareGameTestPlugins, prepareGameTestGrants
 }
 
 // neoforge.mods.toml is a template so the version comes from gradle.properties.

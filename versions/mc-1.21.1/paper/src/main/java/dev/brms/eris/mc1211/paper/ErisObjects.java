@@ -23,10 +23,12 @@ final class ErisObjects {
     private final ErisServer server;
     private final GameBridge bridge;
     private final ErisConsoleSender console;
+    private final CraftFacade facade;
     private final ConcurrentHashMap<UUID, ErisPlayer> players = new ConcurrentHashMap<>();
 
-    ErisObjects(ErisServer server, GameBridge bridge) {
+    ErisObjects(ErisServer server, GameBridge bridge, CraftFacade facade) {
         this.server = server;
+        this.facade = facade;
         this.bridge = bridge;
         this.console = new ErisConsoleSender(server, bridge.console());
     }
@@ -37,7 +39,9 @@ final class ErisObjects {
                 player.uuid(),
                 id -> {
                     server.playerCache().name(id, player.name());
-                    return new ErisPlayer(server, player);
+                    return facade == null
+                            ? new ErisPlayer(server, player)
+                            : facade.newPlayer(server, player);
                 });
     }
 

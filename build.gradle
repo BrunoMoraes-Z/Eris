@@ -3,14 +3,14 @@
 
 // Repository guard. settings.gradle uses PREFER_PROJECT because ModDevGradle needs project-level
 // repositories, which would also let any other module add one silently. Only the platform modules
-// may declare repositories; everything else resolves from the settings-level list.
+// and the CraftBukkit facade (it applies ModDevGradle too) may declare repositories; everything else resolves from the settings-level list.
 gradle.projectsEvaluated {
     def offenders = rootProject.allprojects.findAll {
-        !(it.path ==~ /:versions:[^:]+:platform/) && !it.repositories.isEmpty()
+        !(it.path ==~ /:versions:[^:]+:(platform|craftbukkit)/) && !it.repositories.isEmpty()
     }.collect { "${it.path} (${it.repositories*.name.join(', ')})" }
     if (!offenders.isEmpty()) {
         throw new GradleException(
-            'Only :versions:*:platform may declare project repositories (ModDevGradle needs them); ' +
+            'Only :versions:*:platform and :versions:*:craftbukkit may declare project repositories (ModDevGradle needs them); ' +
             'declare shared repositories in settings.gradle instead. Offending projects: ' +
             offenders.join('; '))
     }

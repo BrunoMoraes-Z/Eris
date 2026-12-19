@@ -43,8 +43,12 @@ import org.bukkit.scheduler.BukkitScheduler;
  * players, console, commands, scheduler, plugin manager and services; everything else throws a
  * clear {@link UnsupportedOperationException}.
  */
-@SuppressWarnings({"unchecked", "deprecation"}) // erased stubs; UnsafeValues is deprecated
-final class ErisServer extends UnsupportedServer {
+@SuppressWarnings({
+    "unchecked",
+    "deprecation",
+    "this-escape"
+}) // erased stubs; UnsafeValues is deprecated
+public class ErisServer extends UnsupportedServer {
 
     private final GameBridge bridge;
     private final String bukkitVersion = ErisVersions.bukkitVersion();
@@ -63,11 +67,22 @@ final class ErisServer extends UnsupportedServer {
     private volatile ErisThreadedSchedulers threaded;
 
     ErisServer(GameBridge bridge) {
+        this(bridge, null);
+    }
+
+    /**
+     * Public and non-final only so the CraftBukkit facade (ADR-012) can extend it from its own
+     * loader; plugins reach the server through {@code org.bukkit.Server}.
+     *
+     * @param facade creates the player wrappers of the CraftBukkit facade, or null for the plain
+     *     Eris classes
+     */
+    protected ErisServer(GameBridge bridge, CraftFacade facade) {
         this.bridge = bridge;
         ErisServerBuildInfo.identify(bridge.serverVersion());
         this.mainQueue = new MainQueue(bridge.ticks()::isMainThread, logger);
         this.permissions = new ErisPermissions(this, bridge.permissions(), mainQueue);
-        this.objects = new ErisObjects(this, bridge);
+        this.objects = new ErisObjects(this, bridge, facade);
         this.commandMap = new SimpleCommandMap(this, new HashMap<>());
     }
 

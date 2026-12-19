@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.platform;
+
+import dev.brms.eris.bridge.Tri;
+import io.netty.channel.embedded.EmbeddedChannel;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/**
+ * In-game tests of the CraftBukkit facade and the per-plugin NMS grant (ADR-012, ADR-013, track
+ * N1). The server runs with {@code config/eris/nms-plugins.txt} listing only {@code NmsGranted};
+ * {@code NmsUngranted} runs the same code without the grant.
+ */
+@GameTestHolder(ErisPlatform.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class NmsGameTests {
+
+    private NmsGameTests() {}
+
+    private static void require(GameTestHelper helper, boolean condition, String message) {
+        if (!condition) {
+            helper.fail(message);
+        }
+    }
+
+    /** The "nms[...]" report lines the fixture plugins sent to the joining player. */
+    @SuppressWarnings("removal") // the only mock server player the game offers
+    private static List<String> reports(GameTestHelper helper, ServerPlayer player) {
+        List<String> lines = new ArrayList<>();
+        EmbeddedChannel channel = (EmbeddedChannel) player.connection.getConnection().channel();
+        Object packet;
+        while ((packet = channel.readOutbound()) != null) {
+            if (packet instanceof ClientboundSystemChatPacket chat) {
+                String text = chat.content().getString();
+                if (text.startsWith("nms[")) {
+                    lines.add(text);
+                }
+            }
+        }
+        return lines;
+    }
+
+    private static String line(GameTestHelper helper, List<String> lines, String plugin) {
+        return lines.stream()
+                .filter(l -> l.startsWith("nms[" + plugin + "] "))
+                .findFirst()
+                .orElseGet(() -> {
+                    helper.fail("No report from " + plugin + " in " + lines);
+                    return null;
+                });
+    }
+
+    /**
+     * A granted plugin casts to {@code CraftPlayer}, reads the {@code ServerPlayer}, gets the same
+     * Guava and Brigadier classes as Minecraft and replaces {@code perm} like LuckPerms; the
+     * ungranted twin gets a clear error naming the allow-list and nothing crashes.
+     */
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void craftPlayerGrantedAndUngranted(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        try {
+            List<String> lines = reports(helper, player);
+            String granted = line(helper, lines, "NmsGranted");
+            String ungranted = line(helper, lines, "NmsUngranted");
+
+            require(helper, granted.contains("cast=ok"), "cast: " + granted);
+            require(
+                    helper,
+                    granted.contains("field=" + player.getGameProfile().getName() + "/true/0"),
+                    "field: " + granted);
+            require(helper, granted.contains("guava=size0"), "guava: " + granted);
+            require(helper, granted.contains("brigadier=ok"), "brigadier: " + granted);
+            // The test server is not a dedicated server: getServer() is a ClassCastException, as
+            // casting a non-dedicated server must be. The dedicated case is a system test.
+            require(
+                    helper,
+                    granted.contains("server=ERR(ClassCastException"),
+                    "server: " + granted);
+            // before: Eris's own PermissibleBase, answers false; after the injection: the
+            // replacement answers, only for its node, and reports the node as set.
+            require(
+                    helper,
+                    granted.contains("perm=PermissibleBase/false/true/false/true"),
+                    "perm: " + granted);
+
+            require(helper, ungranted.contains("ERR(NoClassDefFoundError"), ungranted);
+            require(helper, !ungranted.contains("=ok"), ungranted);
+            require(helper, ungranted.contains("config/eris/nms-plugins.txt"), ungranted);
+            require(helper, ungranted.contains("NmsUngranted"), ungranted);
+
+            // The plugin replaced the permissible: a check from the mod side (the bridge) sees it.
+            Tri bridge =
+                    PluginService.bridge().permissions().check(player.getUUID(), "nms.probe.yes");
+            require(helper, bridge == Tri.TRUE, "bridge answer after injection: " + bridge);
+            Tri other =
+                    PluginService.bridge().permissions().check(player.getUUID(), "nms.probe.no");
+            require(helper, other != Tri.TRUE, "unrelated node granted: " + other);
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The facade is defined by its own loader: not by the plugin layer, not by the game layer. The
+     * server singleton is its {@code CraftServer}, and the libraries that cross the Paper
+     * API/Minecraft border are one copy.
+     */
+    @GameTest(template = "empty")
+    public static void facadeIsIsolated(GameTestHelper helper) throws ReflectiveOperationException {
+        ClassLoader layer = PluginService.layerLoader();
+        ClassLoader game = ErisPlatform.class.getClassLoader();
+        Class<?> bukkit = Class.forName("org.bukkit.Bukkit", true, layer);
+        Object server = bukkit.getMethod("getServer").invoke(null);
+        require(
+                helper,
+                server.getClass().getName().equals("org.bukkit.craftbukkit.CraftServer"),
+                "server is " + server.getClass().getName());
+        ClassLoader facade = server.getClass().getClassLoader();
+        require(
+                helper,
+                "eris-craftbukkit-facade".equals(facade.getName()),
+                "facade loader " + facade);
+        for (ClassLoader other : List.of(layer, game)) {
+            try {
+                Class.forName("org.bukkit.craftbukkit.CraftServer", false, other);
+                helper.fail("CraftServer is visible from " + other);
+            } catch (ClassNotFoundException expected) {
+                // Only granted plugins reach the facade, through their overlay.
+            }
+        }
+        for (String name :
+                List.of(
+                        "com.google.common.collect.Multimap",
+                        "com.google.gson.Gson",
+                        "it.unimi.dsi.fastutil.objects.Object2IntMap",
+                        "com.mojang.brigadier.CommandDispatcher",
+                        "org.joml.Vector3f")) {
+            Class<?> fromLayer = Class.forName(name, false, layer);
+            Class<?> fromGame = Class.forName(name, false, game);
+            require(helper, fromLayer == fromGame, name + " exists twice (layer and game)");
+        }
+        helper.succeed();
+    }
+}
