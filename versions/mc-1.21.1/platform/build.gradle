@@ -67,6 +67,25 @@ dependencies {
     runtimeOnly project(':bridge-api')
     compileOnly project(':plugin-runtime')
     runtimeOnly project(':plugin-runtime')
+    testImplementation project(':bridge-api')
+}
+
+// FTB Ranks API for the optional permission adapter (ADR-014). compileOnly and non-transitive: it is
+// never bundled (All Rights Reserved) and the adapter class is only instantiated when the mod is
+// loaded. The repository is limited to its group; verified: dev.ftb.mods:ftb-ranks-neoforge:2101.1.5
+// is the 1.21.1 build and contains FTBRanksAPI and PermissionValue.
+repositories {
+    maven {
+        url = 'https://maven.ftb.dev/releases'
+        content {
+            includeGroup 'dev.ftb.mods'
+        }
+    }
+}
+dependencies {
+    compileOnly('dev.ftb.mods:ftb-ranks-neoforge:2101.1.5') {
+        transitive = false
+    }
 }
 
 // The plugin layer (ADR-007): the Paper binding, paper-api and their libraries, as DATA files

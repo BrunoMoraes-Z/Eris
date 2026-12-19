@@ -215,4 +215,25 @@ final class FakeBridge implements GameBridge {
             }
         };
     }
+
+    // The M1 bridges are not faked yet; the paper engineer extends these when routing the getters.
+    @Override
+    public dev.brms.eris.bridge.PermissionsBridge permissions() {
+        throw new UnsupportedOperationException("not faked yet");
+    }
+
+    @Override
+    public dev.brms.eris.bridge.OfflinePlayerDirectory offlinePlayers() {
+        throw new UnsupportedOperationException("not faked yet");
+    }
+
+    @Override
+    public dev.brms.eris.bridge.ProfileBridge profiles() {
+        throw new UnsupportedOperationException("not faked yet");
+    }
+
+    @Override
+    public dev.brms.eris.bridge.ServerInfoBridge serverInfo() {
+        throw new UnsupportedOperationException("not faked yet");
+    }
 }

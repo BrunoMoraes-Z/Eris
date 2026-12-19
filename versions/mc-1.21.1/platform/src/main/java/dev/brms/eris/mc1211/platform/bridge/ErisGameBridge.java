@@ -5,8 +5,12 @@ package dev.brms.eris.mc1211.platform.bridge;
 import dev.brms.eris.bridge.CommandBridge;
 import dev.brms.eris.bridge.CommandSenderBridge;
 import dev.brms.eris.bridge.GameBridge;
+import dev.brms.eris.bridge.OfflinePlayerDirectory;
+import dev.brms.eris.bridge.PermissionsBridge;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.PlayerHooks;
+import dev.brms.eris.bridge.ProfileBridge;
+import dev.brms.eris.bridge.ServerInfoBridge;
 import dev.brms.eris.bridge.TickSource;
 import dev.brms.eris.meta.ErisVersion;
 import java.util.ArrayList;
@@ -38,6 +42,10 @@ public final class ErisGameBridge implements GameBridge {
     private final BrigadierCommands commands;
     private final ServerTicks ticks;
     private final ErisHooks hooks;
+    private final McPermissions permissions;
+    private final McOfflinePlayers offlinePlayers;
+    private final McProfiles profiles;
+    private final McServerInfo serverInfo;
     private final String minecraftVersion = SharedConstants.getCurrentVersion().getName();
 
     public ErisGameBridge(MinecraftServer server, System.Logger logger) {
@@ -46,6 +54,10 @@ public final class ErisGameBridge implements GameBridge {
         this.ticks = new ServerTicks(server);
         this.commands = new BrigadierCommands(server, this::sender);
         this.hooks = new ErisHooks(this, logger);
+        this.permissions = new McPermissions(server, logger);
+        this.offlinePlayers = new McOfflinePlayers(server, permissions, () -> this);
+        this.profiles = new McProfiles(server, offlinePlayers);
+        this.serverInfo = new McServerInfo(server, permissions);
     }
 
     /** Removes every NeoForge listener this bridge registered. */
@@ -53,11 +65,14 @@ public final class ErisGameBridge implements GameBridge {
         hooks.close();
         commands.close();
         ticks.close();
+        serverInfo.close();
+        permissions.close();
         players.clear();
     }
 
     McPlayer wrap(ServerPlayer player) {
-        return players.computeIfAbsent(player.getUUID(), id -> new McPlayer(server, player));
+        return players.computeIfAbsent(
+                player.getUUID(), id -> new McPlayer(server, player, permissions));
     }
 
     void forget(ServerPlayer player) {
@@ -121,5 +136,25 @@ public final class ErisGameBridge implements GameBridge {
     @Override
     public PlayerHooks hooks() {
         return hooks;
+    }
+
+    @Override
+    public PermissionsBridge permissions() {
+        return permissions;
+    }
+
+    @Override
+    public OfflinePlayerDirectory offlinePlayers() {
+        return offlinePlayers;
+    }
+
+    @Override
+    public ProfileBridge profiles() {
+        return profiles;
+    }
+
+    @Override
+    public ServerInfoBridge serverInfo() {
+        return serverInfo;
     }
 }
