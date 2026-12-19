@@ -9,7 +9,7 @@ dependencies {
 }
 
 // One jar per fixture, selected by source set so each carries only its own descriptor and classes.
-def fixtures = ['hello', 'failing', 'flaky', 'papermain']
+def fixtures = ['hello', 'failing', 'flaky', 'papermain', 'perms']
 def fixtureJars = configurations.create('fixtureJars') {
     canBeConsumed = true
     canBeResolved = false
@@ -25,3 +25,74 @@ fixtures.each { name ->
     }
     artifacts.add('fixtureJars', jarTask)
 }
+
+// ---- Third-party service plugins (Vault, PlaceholderAPI) ------------------------------------
+// Pinned in service-plugins.properties, fetched into <repository>/local/cache/service-plugins and
+// verified by SHA-256 on every run. Only the `services` fixture and the real-plugin tests need
+// them, so the ordinary build never touches the network.
+def servicePins = new Properties()
+file('service-plugins.properties').withInputStream { servicePins.load(it) }
+def serviceCache = rootProject.layout.projectDirectory.dir('local/cache/service-plugins')
+def serviceJar = { String key -> serviceCache.file(servicePins.getProperty("${key}.file")).asFile }
+
+def fetchServicePlugins = tasks.register('fetchServicePlugins') {
+    group = 'verification'
+    description = 'Downloads the pinned Vault and PlaceholderAPI jars and verifies their SHA-256.'
+    inputs.file('service-plugins.properties')
+    outputs.dir(serviceCache)
+    doLast {
+        serviceCache.asFile.mkdirs()
+        ['vault', 'papi'].each { key ->
+            def target = serviceJar(key)
+            def expected = servicePins.getProperty("${key}.sha256")
+            def sha256 = { File f ->
+                def digest = java.security.MessageDigest.getInstance('SHA-256')
+                f.withInputStream { s -> byte[] buffer = new byte[65536]; int n; while ((n = s.read(buffer)) > 0) { digest.update(buffer, 0, n) } }
+                digest.digest().collect { String.format('%02x', it & 0xff) }.join()
+            }
+            if (target.isFile() && sha256(target) == expected) {
+                return
+            }
+            def temp = new File(target.parentFile, target.name + '.part')
+            def connection = new URL(servicePins.getProperty("${key}.url")).openConnection()
+            connection.setRequestProperty('User-Agent', 'eris-testkit (development test harness)')
+            connection.connectTimeout = 30000
+            connection.readTimeout = 120000
+            connection.inputStream.withStream { input -> temp.withOutputStream { out -> out << input } }
+            def actual = sha256(temp)
+            if (actual != expected) {
+                temp.delete()
+                throw new GradleException("SHA-256 mismatch for ${servicePins.getProperty("${key}.url")}: expected ${expected}, got ${actual}")
+            }
+            java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+}
+
+ext.vaultJar = serviceJar('vault')
+ext.papiJar = serviceJar('papi')
+ext.fetchServicePlugins = fetchServicePlugins
+
+// The services fixture compiles against the real Vault and PlaceholderAPI APIs. It is a plain
+// compile task and not a source set on purpose: source sets feed `architectureCheck` and so `check`,
+// and the ordinary build must never need the network (the jars come from fetchServicePlugins).
+def compileServices = tasks.register('compileServices', JavaCompile) {
+    description = 'Compiles the services fixture against the pinned Vault and PlaceholderAPI jars.'
+    source = fileTree('src/services/java')
+    classpath = configurations.compileClasspath + files(serviceJar('vault'), serviceJar('papi'))
+    destinationDirectory = layout.buildDirectory.dir('classes/java/services')
+    javaCompiler = javaToolchains.compilerFor(java.toolchain)
+    dependsOn fetchServicePlugins
+}
+def servicesJar = tasks.register('servicesJar', Jar) {
+    archiveBaseName = 'eris-fixture-services'
+    from compileServices
+    from('src/services/resources')
+    exclude 'previous-compilation-data.bin'
+    destinationDirectory = layout.buildDirectory.dir('fixtures')
+}
+def serviceFixtureJars = configurations.create('serviceFixtureJars') {
+    canBeConsumed = true
+    canBeResolved = false
+}
+artifacts.add('serviceFixtureJars', servicesJar)

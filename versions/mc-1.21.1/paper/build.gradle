@@ -46,8 +46,8 @@ def stubTypes = [
         UnsupportedScheduler           : ['org.bukkit.scheduler.BukkitScheduler', 'ErisScheduler'],
         UnsupportedLifecycleEventManager: ['io.papermc.paper.plugin.lifecycle.event.LifecycleEventManager', 'ErisLifecycleEventManager'],
         // M1
-        UnsupportedOfflinePlayer       : ['org.bukkit.OfflinePlayer', ''],
-        UnsupportedPlayerProfile       : ['org.bukkit.profile.PlayerProfile', ''],
+        UnsupportedOfflinePlayer       : ['org.bukkit.OfflinePlayer', 'ErisOfflinePlayer'],
+        UnsupportedPlayerProfile       : ['com.destroystokyo.paper.profile.PlayerProfile', 'ErisPlayerProfile'],
         // M2
         UnsupportedWorld               : ['org.bukkit.World', ''],
         UnsupportedChunk               : ['org.bukkit.Chunk', ''],

@@ -1,0 +1,20 @@
+name: Perms
+version: 1.0.0
+main: dev.brms.eris.fixture.perms.PermsPlugin
+api-version: '1.21'
+description: Eris fixture that declares permissions and logs server-level events.
+loadbefore: [Hello]
+permissions:
+  perms.use:
+    description: Use the fixture
+    default: true
+  perms.admin:
+    description: Everything of the fixture
+    default: op
+    children:
+      perms.use: true
+      perms.secret: true
+  perms.secret:
+    default: false
+  perms.denied:
+    default: not op

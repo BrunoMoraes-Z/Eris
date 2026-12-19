@@ -25,6 +25,7 @@ import org.bukkit.event.Cancellable;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.server.ServerLoadEvent;
 
 /**
  * Composition root of the Paper binding: wires the runtime, the Bukkit objects and the bridge
@@ -43,6 +44,7 @@ public final class PaperBinding implements AutoCloseable {
     private final Scheduler scheduler;
     private final PluginRuntime runtime;
     private final List<Subscription> subscriptions = new ArrayList<>();
+    private boolean loadEventFired;
 
     /**
      * @param bridge the game contract
@@ -61,10 +63,14 @@ public final class PaperBinding implements AutoCloseable {
         JulBridge.install(server.getLogger(), logger);
         EventBus bus = new EventBus(event -> event instanceof Cancellable c && c.isCancelled());
         this.manager = new ErisPluginManager(server, bus);
+        // Subscribed before the scheduler subscribes itself, so that on the first tick
+        // ServerLoadEvent fires before any task a plugin scheduled while enabling (Paper fires it
+        // before the first tick as well, but earlier: right after the worlds are loaded).
+        subscriptions.add(bridge.ticks().subscribe(this::onTick));
         this.scheduler = new Scheduler(bridge.ticks(), ASYNC_THREADS, ASYNC_QUEUE, logger);
         this.runtime =
                 new PluginRuntime(
-                        new PaperPluginHost(server),
+                        new PaperPluginHost(server, logger),
                         pluginLayer,
                         bus,
                         scheduler,
@@ -107,11 +113,22 @@ public final class PaperBinding implements AutoCloseable {
         subscriptions.add(hooks.chat().subscribe(this::onChat));
     }
 
+    private void onTick() {
+        server.mainQueue().drain();
+        if (!loadEventFired) {
+            loadEventFired = true;
+            if (manager.hasListeners(ServerLoadEvent.class)) {
+                manager.callEvent(new ServerLoadEvent(ServerLoadEvent.LoadType.STARTUP));
+            }
+        }
+    }
+
     private void onJoin(PlayerJoin join) {
+        // Always wrapped: attachments and metadata live on the wrapper from the first moment.
+        Player player = server.objects().player(join.player());
         if (!manager.hasListeners(PlayerJoinEvent.class)) {
             return;
         }
-        Player player = server.objects().player(join.player());
         Component message =
                 Component.translatable(
                                 "multiplayer.player.joined", Component.text(player.getName()))

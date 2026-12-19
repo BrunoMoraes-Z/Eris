@@ -159,4 +159,29 @@ class DescriptorParserTest {
         new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)).transferTo(zip);
         zip.closeEntry();
     }
+
+    @Test
+    void keepsThePermissionsSectionAndDefaultForTheBinding() throws Exception {
+        PluginDescriptor d =
+                DescriptorParser.parse(
+                        DescriptorFormat.PAPER,
+                        yaml(
+                                """
+                                name: P
+                                main: com.example.P
+                                version: 1
+                                defaultPermission: true
+                                permissions:
+                                  p.use:
+                                    description: Use it
+                                    default: not op
+                                  p.admin:
+                                    children:
+                                      p.use: true
+                                """));
+
+        assertThat(d.permissionDefault()).isEqualTo("true");
+        assertThat(d.permissions()).containsOnlyKeys("p.use", "p.admin");
+        assertThat(((Map<?, ?>) d.permissions().get("p.use")).get("default")).isEqualTo("not op");
+    }
 }

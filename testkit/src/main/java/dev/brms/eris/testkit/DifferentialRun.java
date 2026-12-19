@@ -216,6 +216,14 @@ public final class DifferentialRun {
         for (Path jar : script.plugins()) {
             Files.copy(jar, plugins.resolve(jar.getFileName()));
         }
+        for (Map.Entry<String, String> file : script.files().entrySet()) {
+            Path seeded = directory.resolve(file.getKey()).normalize();
+            if (!seeded.startsWith(directory)) {
+                throw new IllegalArgumentException("Seeded file escapes the server: " + seeded);
+            }
+            Files.createDirectories(seeded.getParent());
+            Files.writeString(seeded, file.getValue());
+        }
         List<Observation> observations = new ArrayList<>();
         int exit = -1;
         try (ServerProcess server = ServerProcess.start(directory, command, "differential")) {

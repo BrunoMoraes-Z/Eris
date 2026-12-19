@@ -2,16 +2,28 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import com.destroystokyo.paper.profile.PlayerProfile;
+import dev.brms.eris.bridge.BanEntry;
 import dev.brms.eris.bridge.GameBridge;
+import dev.brms.eris.bridge.OfflinePlayerBridge;
 import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.bridge.TickStats;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedServer;
+import dev.brms.eris.plugin.boundary.FailureBoundary;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Logger;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.UnsafeValues;
 import org.bukkit.command.CommandException;
 import org.bukkit.command.CommandMap;
@@ -22,7 +34,8 @@ import org.bukkit.command.SimpleCommandMap;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.ServicesManager;
-import org.bukkit.plugin.SimpleServicesManager;
+import org.bukkit.plugin.messaging.Messenger;
+import org.bukkit.plugin.messaging.StandardMessenger;
 import org.bukkit.scheduler.BukkitScheduler;
 
 /**
@@ -37,15 +50,23 @@ final class ErisServer extends UnsupportedServer {
     private final String bukkitVersion = ErisVersions.bukkitVersion();
     private final Logger logger = Logger.getLogger("Minecraft");
     private final ErisUnsafeValues unsafe = new ErisUnsafeValues();
-    private final ServicesManager services = new SimpleServicesManager();
+    private final ServicesManager services = new ErisServicesManager(this);
+    private final Messenger messenger = new StandardMessenger();
+    private final ErisPlayerMetadata playerMetadata = new ErisPlayerMetadata();
+    private final MainQueue mainQueue;
+    private final PlayerCache playerCache = new PlayerCache();
+    private final ErisPermissions permissions;
     private final ErisObjects objects;
     private final SimpleCommandMap commandMap;
     private volatile ErisPluginManager pluginManager;
     private volatile ErisScheduler scheduler;
+    private volatile ErisThreadedSchedulers threaded;
 
     ErisServer(GameBridge bridge) {
         this.bridge = bridge;
         ErisServerBuildInfo.identify(bridge.serverVersion());
+        this.mainQueue = new MainQueue(bridge.ticks()::isMainThread, logger);
+        this.permissions = new ErisPermissions(this, bridge.permissions(), mainQueue);
         this.objects = new ErisObjects(this, bridge);
         this.commandMap = new SimpleCommandMap(this, new HashMap<>());
     }
@@ -53,6 +74,7 @@ final class ErisServer extends UnsupportedServer {
     void install(ErisPluginManager pluginManager, ErisScheduler scheduler) {
         this.pluginManager = pluginManager;
         this.scheduler = scheduler;
+        this.threaded = new ErisThreadedSchedulers(scheduler);
     }
 
     GameBridge bridge() {
@@ -65,7 +87,35 @@ final class ErisServer extends UnsupportedServer {
     }
 
     boolean isOnline(UUID uuid) {
-        return bridge.player(uuid).isPresent();
+        // The game is a main-thread contract; other threads see the players already wrapped.
+        return isPrimaryThread()
+                ? bridge.player(uuid).isPresent()
+                : objects.onlinePlayer(uuid) != null;
+    }
+
+    ErisPermissions permissions() {
+        return permissions;
+    }
+
+    /** Work that must run on the main thread: now when already there, else on the next tick. */
+    MainQueue mainQueue() {
+        return mainQueue;
+    }
+
+    PlayerCache playerCache() {
+        return playerCache;
+    }
+
+    ErisPlayerMetadata playerMetadata() {
+        return playerMetadata;
+    }
+
+    ErisPluginManager erisPluginManager() {
+        return pluginManager;
+    }
+
+    FailureBoundary pluginBoundary(org.bukkit.plugin.Plugin plugin) {
+        return pluginManager.boundaryOf(plugin);
     }
 
     @Override
@@ -109,6 +159,22 @@ final class ErisServer extends UnsupportedServer {
     }
 
     @Override
+    public io.papermc.paper.threadedregions.scheduler.GlobalRegionScheduler
+            getGlobalRegionScheduler() {
+        return threaded.global();
+    }
+
+    @Override
+    public io.papermc.paper.threadedregions.scheduler.RegionScheduler getRegionScheduler() {
+        return threaded.region();
+    }
+
+    @Override
+    public io.papermc.paper.threadedregions.scheduler.AsyncScheduler getAsyncScheduler() {
+        return threaded.async();
+    }
+
+    @Override
     public ServicesManager getServicesManager() {
         return services;
     }
@@ -148,26 +214,42 @@ final class ErisServer extends UnsupportedServer {
         return bridge.ticks().isMainThread();
     }
 
+    /**
+     * The online players. The bridge is a main-thread contract; other threads (async chat, a
+     * placeholder parsed on a worker) see the players that have been wrapped, which is every player
+     * who joined, because joins always wrap and quits forget.
+     */
+    private List<Player> online() {
+        List<Player> online = new ArrayList<>();
+        if (isPrimaryThread()) {
+            for (PlayerBridge player : bridge.onlinePlayers()) {
+                online.add(objects.player(player));
+            }
+        } else {
+            online.addAll(objects.onlinePlayers());
+        }
+        return online;
+    }
+
     @Override
     @SuppressWarnings("rawtypes")
     public Collection getOnlinePlayers() {
-        List<Player> online = new ArrayList<>();
-        for (PlayerBridge player : bridge.onlinePlayers()) {
-            online.add(objects.player(player));
-        }
-        return List.copyOf(online);
+        return List.copyOf(online());
     }
 
     @Override
     public Player getPlayer(UUID id) {
+        if (!isPrimaryThread()) {
+            return objects.onlinePlayer(id);
+        }
         return bridge.player(id).map(objects::player).orElse(null);
     }
 
     @Override
     public Player getPlayerExact(String name) {
-        for (PlayerBridge player : bridge.onlinePlayers()) {
-            if (player.name().equalsIgnoreCase(name)) {
-                return objects.player(player);
+        for (Player player : online()) {
+            if (player.getName().equalsIgnoreCase(name)) {
+                return player;
             }
         }
         return null;
@@ -182,15 +264,352 @@ final class ErisServer extends UnsupportedServer {
         String lower = name.toLowerCase(Locale.ROOT);
         Player best = null;
         int bestDelta = Integer.MAX_VALUE;
-        for (PlayerBridge player : bridge.onlinePlayers()) {
-            if (player.name().toLowerCase(Locale.ROOT).startsWith(lower)) {
-                int delta = player.name().length() - name.length();
+        for (Player player : online()) {
+            if (player.getName().toLowerCase(Locale.ROOT).startsWith(lower)) {
+                int delta = player.getName().length() - name.length();
                 if (delta < bestDelta) {
                     bestDelta = delta;
-                    best = objects.player(player);
+                    best = player;
                 }
             }
         }
         return best;
+    }
+
+    // --- Server facts ---------------------------------------------------------------------
+
+    @Override
+    public int getMaxPlayers() {
+        return bridge.serverInfo().maxPlayers();
+    }
+
+    @Override
+    public String getMotd() {
+        return bridge.serverInfo().motd();
+    }
+
+    @Override
+    public Component motd() {
+        return LegacyComponentSerializer.legacySection().deserialize(getMotd());
+    }
+
+    @Override
+    public String getIp() {
+        return bridge.serverInfo().ip();
+    }
+
+    @Override
+    public int getPort() {
+        return bridge.serverInfo().port();
+    }
+
+    @Override
+    public File getWorldContainer() {
+        return bridge.serverInfo().worldContainer().toFile();
+    }
+
+    @Override
+    public File getPluginsFolder() {
+        return bridge.serverInfo().pluginsFolder().toFile();
+    }
+
+    @Override
+    public String getUpdateFolder() {
+        return "update";
+    }
+
+    @Override
+    public File getUpdateFolderFile() {
+        return new File(getPluginsFolder(), getUpdateFolder());
+    }
+
+    @Override
+    public double[] getTPS() {
+        TickStats stats = bridge.serverInfo().tickStats();
+        return new double[] {stats.tps1(), stats.tps5(), stats.tps15()};
+    }
+
+    @Override
+    public double getAverageTickTime() {
+        return bridge.serverInfo().tickStats().mspt();
+    }
+
+    @Override
+    public boolean hasWhitelist() {
+        return bridge.serverInfo().whitelistEnforced();
+    }
+
+    @Override
+    public Set<String> getIPBans() {
+        Set<String> addresses = new LinkedHashSet<>();
+        for (BanEntry entry : bridge.serverInfo().bannedIps()) {
+            addresses.add(entry.target());
+        }
+        return addresses;
+    }
+
+    // --- Broadcast ------------------------------------------------------------------------
+
+    @Override
+    public int broadcastMessage(String message) {
+        return bridge.serverInfo().broadcast(message);
+    }
+
+    @Override
+    public int broadcast(String message, String permission) {
+        return bridge.serverInfo().broadcast(message, permission);
+    }
+
+    @Override
+    public int broadcast(Component message) {
+        return bridge.serverInfo().broadcast(legacy(message));
+    }
+
+    @Override
+    public int broadcast(Component message, String permission) {
+        return bridge.serverInfo().broadcast(legacy(message), permission);
+    }
+
+    private static String legacy(Component message) {
+        return LegacyComponentSerializer.builder()
+                .character('\u00a7')
+                .hexColors()
+                .useUnusualXRepeatedCharacterHexFormat()
+                .build()
+                .serialize(message);
+    }
+
+    // --- Players that may be offline ------------------------------------------------------
+
+    @Override
+    public OfflinePlayer getOfflinePlayer(UUID id) {
+        return objects.offlinePlayer(id, playerCache.name(id));
+    }
+
+    @Override
+    public OfflinePlayer getOfflinePlayer(String name) {
+        Player online = getPlayerExact(name);
+        if (online != null) {
+            return online;
+        }
+        Optional<UUID> known = lookUp(name);
+        if (known.isPresent()) {
+            return objects.offlinePlayer(known.get(), playerCache.name(known.get()));
+        }
+        // Paper: a name without a profile gets the offline-mode UUID of that name.
+        UUID offline =
+                UUID.nameUUIDFromBytes(
+                        ("OfflinePlayer:" + name)
+                                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return objects.offlinePlayer(offline, name);
+    }
+
+    @Override
+    public OfflinePlayer getOfflinePlayerIfCached(String name) {
+        Player online = getPlayerExact(name);
+        if (online != null) {
+            return online;
+        }
+        return lookUp(name)
+                .map(uuid -> objects.offlinePlayer(uuid, playerCache.name(uuid)))
+                .orElse(null);
+    }
+
+    @Override
+    public UUID getPlayerUniqueId(String name) {
+        Player online = getPlayerExact(name);
+        if (online != null) {
+            return online.getUniqueId();
+        }
+        return lookUp(name).orElse(null);
+    }
+
+    /** A UUID by name: the directory on the main thread (refreshing the cache), else the cache. */
+    private Optional<UUID> lookUp(String name) {
+        if (isPrimaryThread()) {
+            Optional<OfflinePlayerBridge> found = bridge.offlinePlayers().byName(name);
+            if (found.isPresent()) {
+                playerCache.name(found.get().uuid(), found.get().name().orElse(name));
+                return Optional.of(found.get().uuid());
+            }
+        }
+        return playerCache.uuidOf(name);
+    }
+
+    @Override
+    public OfflinePlayer[] getOfflinePlayers() {
+        List<OfflinePlayer> players = new ArrayList<>();
+        if (isPrimaryThread()) {
+            for (OfflinePlayerBridge player : bridge.offlinePlayers().known()) {
+                playerCache.name(player.uuid(), player.name().orElse(null));
+                playerCache.of(player.uuid()).played = true;
+            }
+        }
+        for (UUID uuid : playerCache.all()) {
+            PlayerCache.Known state = playerCache.peek(uuid);
+            if (state != null && (state.played || objects.onlinePlayer(uuid) != null)) {
+                players.add(objects.offlinePlayer(uuid, state.name));
+            }
+        }
+        return players.toArray(new OfflinePlayer[0]);
+    }
+
+    @Override
+    @SuppressWarnings("rawtypes")
+    public Set getOperators() {
+        Set<OfflinePlayer> operators = new LinkedHashSet<>();
+        if (isPrimaryThread()) {
+            for (OfflinePlayerBridge player : bridge.offlinePlayers().operators()) {
+                playerCache.name(player.uuid(), player.name().orElse(null));
+                operators.add(
+                        objects.offlinePlayer(player.uuid(), playerCache.name(player.uuid())));
+            }
+        } else {
+            for (UUID uuid : playerCache.all()) {
+                if (permissions.isOp(uuid)) {
+                    operators.add(objects.offlinePlayer(uuid, playerCache.name(uuid)));
+                }
+            }
+        }
+        return operators;
+    }
+
+    @Override
+    @SuppressWarnings("rawtypes")
+    public Set getWhitelistedPlayers() {
+        Set<OfflinePlayer> listed = new LinkedHashSet<>();
+        if (isPrimaryThread()) {
+            Set<UUID> now = new java.util.HashSet<>();
+            for (OfflinePlayerBridge player : bridge.offlinePlayers().whitelisted()) {
+                playerCache.name(player.uuid(), player.name().orElse(null));
+                now.add(player.uuid());
+            }
+            for (UUID uuid : playerCache.all()) {
+                playerCache.of(uuid).whitelisted = now.contains(uuid);
+            }
+            for (UUID uuid : now) {
+                playerCache.of(uuid).whitelisted = true;
+                listed.add(objects.offlinePlayer(uuid, playerCache.name(uuid)));
+            }
+        } else {
+            for (UUID uuid : playerCache.all()) {
+                if (playerCache.of(uuid).whitelisted) {
+                    listed.add(objects.offlinePlayer(uuid, playerCache.name(uuid)));
+                }
+            }
+        }
+        return listed;
+    }
+
+    @Override
+    @SuppressWarnings("rawtypes")
+    public Set getBannedPlayers() {
+        Set<OfflinePlayer> banned = new LinkedHashSet<>();
+        if (isPrimaryThread()) {
+            Set<UUID> now = new java.util.HashSet<>();
+            for (OfflinePlayerBridge player : bridge.offlinePlayers().banned()) {
+                playerCache.name(player.uuid(), player.name().orElse(null));
+                now.add(player.uuid());
+            }
+            for (UUID uuid : playerCache.all()) {
+                playerCache.of(uuid).banned = now.contains(uuid);
+            }
+            for (UUID uuid : now) {
+                playerCache.of(uuid).banned = true;
+                banned.add(objects.offlinePlayer(uuid, playerCache.name(uuid)));
+            }
+        } else {
+            for (UUID uuid : playerCache.all()) {
+                if (playerCache.of(uuid).banned) {
+                    banned.add(objects.offlinePlayer(uuid, playerCache.name(uuid)));
+                }
+            }
+        }
+        return banned;
+    }
+
+    @Override
+    @SuppressWarnings("rawtypes")
+    public List matchPlayer(String partial) {
+        List<Player> matches = new ArrayList<>();
+        String lower = partial.toLowerCase(Locale.ROOT);
+        for (Player player : online()) {
+            String name = player.getName();
+            if (name.equalsIgnoreCase(partial)) {
+                return new ArrayList<>(List.of(player));
+            }
+            if (name.toLowerCase(Locale.ROOT).contains(lower)) {
+                matches.add(player);
+            }
+        }
+        return matches;
+    }
+
+    // --- Profiles -------------------------------------------------------------------------
+
+    @Override
+    public PlayerProfile createProfile(UUID id) {
+        return objects.profile(id, null);
+    }
+
+    @Override
+    public PlayerProfile createProfile(String name) {
+        return objects.profile(null, name);
+    }
+
+    @Override
+    public PlayerProfile createProfile(UUID id, String name) {
+        return objects.profile(id, name);
+    }
+
+    @Override
+    public PlayerProfile createProfileExact(UUID id, String name) {
+        return objects.profile(id, name);
+    }
+
+    @Override
+    public org.bukkit.profile.PlayerProfile createPlayerProfile(UUID id) {
+        return objects.profile(id, null);
+    }
+
+    @Override
+    public org.bukkit.profile.PlayerProfile createPlayerProfile(String name) {
+        return objects.profile(null, name);
+    }
+
+    @Override
+    public org.bukkit.profile.PlayerProfile createPlayerProfile(UUID id, String name) {
+        return objects.profile(id, name);
+    }
+
+    // --- Plugin messaging -----------------------------------------------------------------
+
+    @Override
+    public Messenger getMessenger() {
+        return messenger;
+    }
+
+    @Override
+    @SuppressWarnings("rawtypes")
+    public Set getListeningPluginChannels() {
+        return Set.of();
+    }
+
+    @Override
+    public void sendPluginMessage(org.bukkit.plugin.Plugin source, String channel, byte[] message) {
+        StandardMessenger.validatePluginMessage(messenger, source, channel, message);
+        for (Player player : online()) {
+            player.sendPluginMessage(source, channel, message);
+        }
+    }
+
+    // --- Server-level plugin cleanup ------------------------------------------------------
+
+    /** What Paper releases when a plugin is disabled: services, channels and metadata. */
+    void releasePlugin(org.bukkit.plugin.Plugin plugin) {
+        services.unregisterAll(plugin);
+        messenger.unregisterIncomingPluginChannel(plugin);
+        messenger.unregisterOutgoingPluginChannel(plugin);
+        playerMetadata.removeAll(plugin);
     }
 }

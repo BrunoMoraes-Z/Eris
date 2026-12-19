@@ -110,7 +110,9 @@ public final class DescriptorParser {
                 loader,
                 deps,
                 stringList(root.get("provides")),
-                commands(root.get("commands")));
+                commands(root.get("commands")),
+                permissions(root.get("permissions")),
+                text(root, "defaultPermission"));
     }
 
     private static void paperDependencies(Object node, List<PluginDependency> out)
@@ -154,6 +156,18 @@ public final class DescriptorParser {
                                 sectionName.equals("bootstrap")));
             }
         }
+    }
+
+    private static Map<String, Object> permissions(Object node) throws DescriptorException {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (node == null) {
+            return out;
+        }
+        if (!(node instanceof Map<?, ?> map)) {
+            throw new DescriptorException("permissions must be a mapping");
+        }
+        map.forEach((key, value) -> out.put(String.valueOf(key), value));
+        return out;
     }
 
     private static Map<String, CommandSpec> commands(Object node) throws DescriptorException {

@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Locale;
 import org.bukkit.command.Command;
 import org.bukkit.command.PluginCommandYamlParser;
+import org.bukkit.event.server.PluginDisableEvent;
+import org.bukkit.event.server.PluginEnableEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -44,16 +46,42 @@ final class PaperPluginInstance implements PluginInstance {
     public void enable() {
         registerCommands();
         plugin.setEnabled(true);
+        // JavaPluginLoader fires the event after onEnable returned; a listener failure must not
+        // undo an enabled plugin.
+        if (plugin.isEnabled()) {
+            fire(new PluginEnableEvent(plugin));
+        }
     }
 
     @Override
     public void disable() {
         try {
             if (plugin.isEnabled()) {
+                // Before onDisable, as in JavaPluginLoader#disablePlugin.
+                fire(new PluginDisableEvent(plugin));
                 plugin.setEnabled(false);
             }
         } finally {
-            unregisterCommands();
+            try {
+                unregisterCommands();
+            } finally {
+                server.releasePlugin(plugin);
+            }
+        }
+    }
+
+    private void fire(org.bukkit.event.server.PluginEvent event) {
+        ErisPluginManager manager = server.erisPluginManager();
+        if (manager.hasListeners(event.getClass())) {
+            try {
+                manager.callEvent(event);
+            } catch (RuntimeException e) {
+                server.getLogger()
+                        .log(
+                                java.util.logging.Level.SEVERE,
+                                "Could not pass " + event.getEventName(),
+                                e);
+            }
         }
     }
 

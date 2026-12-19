@@ -4,7 +4,9 @@ package dev.brms.eris.testkit;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
@@ -15,11 +17,18 @@ import java.util.regex.Pattern;
  *
  * <p>Adding a plugin scenario (Vault, PlaceholderAPI, ...) is a few lines: the jars plus the steps.
  */
-public record FixtureScript(String name, List<Path> plugins, List<Step> steps) {
+public record FixtureScript(
+        String name, List<Path> plugins, List<Step> steps, Map<String, String> files) {
 
     public FixtureScript {
         plugins = List.copyOf(plugins);
         steps = List.copyOf(steps);
+        files = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(files));
+    }
+
+    /** A script that installs plugins only. */
+    public FixtureScript(String name, List<Path> plugins, List<Step> steps) {
+        this(name, plugins, steps, Map.of());
     }
 
     /** One scripted action with its expected observation. */
@@ -66,6 +75,7 @@ public record FixtureScript(String name, List<Path> plugins, List<Step> steps) {
         private final String name;
         private final List<Path> plugins = new ArrayList<>();
         private final List<Step> steps = new ArrayList<>();
+        private final Map<String, String> files = new LinkedHashMap<>();
 
         private Builder(String name) {
             this.name = name;
@@ -73,6 +83,15 @@ public record FixtureScript(String name, List<Path> plugins, List<Step> steps) {
 
         public Builder plugin(Path jar) {
             plugins.add(jar);
+            return this;
+        }
+
+        /**
+         * Seeds a file below the server directory before the server starts and after its warm-up
+         * boot, such as a plugin's {@code config.yml} that switches off update checks.
+         */
+        public Builder file(String relativePath, String content) {
+            files.put(relativePath, content);
             return this;
         }
 
@@ -102,7 +121,7 @@ public record FixtureScript(String name, List<Path> plugins, List<Step> steps) {
         }
 
         public FixtureScript build() {
-            return new FixtureScript(name, plugins, steps);
+            return new FixtureScript(name, plugins, steps, files);
         }
     }
 }

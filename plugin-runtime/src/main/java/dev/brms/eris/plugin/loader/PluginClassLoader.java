@@ -141,7 +141,28 @@ public class PluginClassLoader extends URLClassLoader {
         } catch (IOException e) {
             throw new ClassNotFoundException(name, e);
         }
-        byte[] bytes = transformer.transform(name, original);
+        byte[] bytes;
+        try {
+            bytes = transformer.transform(name, original);
+        } catch (RuntimeException e) {
+            ClassFormatError error =
+                    new ClassFormatError(
+                            "The class transformer failed on "
+                                    + name
+                                    + " of plugin "
+                                    + pluginName
+                                    + ": "
+                                    + e);
+            error.initCause(e);
+            throw error;
+        }
+        if (bytes == null) {
+            throw new ClassFormatError(
+                    "The class transformer returned no bytes for "
+                            + name
+                            + " of plugin "
+                            + pluginName);
+        }
         int dot = name.lastIndexOf('.');
         if (dot > 0 && getDefinedPackage(name.substring(0, dot)) == null) {
             try {
