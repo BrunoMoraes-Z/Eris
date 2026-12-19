@@ -2,8 +2,15 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import dev.brms.eris.bridge.ChunkBridge;
+import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.GameBridge;
+import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.bridge.WorldBridge;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
 
 /**
  * The seam between the Minecraft-free Paper binding and the CraftBukkit facade (ADR-012). The
@@ -12,7 +19,12 @@ import dev.brms.eris.bridge.PlayerBridge;
  * ErisObjects} creates the plain {@code Eris*} classes and this type is never loaded.
  *
  * <p>Every Bukkit object the facade replaces is created here, through the single factory of roadmap
- * guard-rail G2, so there is still exactly one wrapper per live player.
+ * guard-rail G2, so there is still exactly one wrapper per live player, world and entity.
+ *
+ * <p>ADR-012 change (M2): a facade player is no longer an {@link ErisPlayer}. Java has single
+ * inheritance and the facade needs {@code CraftEntity}, {@code CraftLivingEntity} and {@code
+ * CraftPlayer} to be one chain, so the facade classes forward to an Eris object they own and tell
+ * it (through {@code ErisEntity#adoptedBy}) which object plugins see.
  */
 public interface CraftFacade {
 
@@ -30,7 +42,23 @@ public interface CraftFacade {
      *
      * @param server the server returned by {@link #newServer}
      * @param player the bridge player
-     * @return the wrapper; its class must extend {@link ErisPlayer} and be public
+     * @return the wrapper, a public class
      */
-    ErisPlayer newPlayer(ErisServer server, PlayerBridge player);
+    Player newPlayer(ErisServer server, PlayerBridge player);
+
+    /**
+     * Creates the wrapper of a world, once per dimension key.
+     *
+     * @return the world; its class must extend {@link ErisWorld} and be public
+     */
+    ErisWorld newWorld(ErisServer server, WorldBridge world);
+
+    /** Creates a chunk view; its class must extend {@link ErisChunk} and be public. */
+    ErisChunk newChunk(ErisServer server, ChunkBridge chunk);
+
+    /** Creates the wrapper of an entity that is neither living nor a player. */
+    Entity newEntity(ErisServer server, EntityBridge entity);
+
+    /** Creates the wrapper of a living entity that is not a player. */
+    LivingEntity newLivingEntity(ErisServer server, LivingEntityBridge entity);
 }

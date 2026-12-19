@@ -1,0 +1,465 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.paper;
+
+import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.TeleportReason;
+import dev.brms.eris.bridge.TeleportRequest;
+import dev.brms.eris.bridge.Vec3d;
+import dev.brms.eris.mc1211.paper.generated.UnsupportedEntity;
+import io.papermc.paper.entity.TeleportFlag;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import org.bukkit.Location;
+import org.bukkit.Server;
+import org.bukkit.World;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.EntityType;
+import org.bukkit.event.entity.EntityTeleportEvent;
+import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
+import org.bukkit.metadata.MetadataValue;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.util.Vector;
+
+/**
+ * An {@code Entity} backed by an {@link EntityBridge}: identity, location, velocity, teleport,
+ * passengers, custom name, removal and metadata. Everything else (bounding boxes, fire, effects,
+ * scoreboard tags, nearby entities) throws a clear {@link UnsupportedOperationException} until the
+ * bridge carries it.
+ *
+ * <p>Teleports follow {@code CraftEntity#teleport} of Paper 1.21.1 (verified with {@code javap} on
+ * build 133): the checks first, then the Bukkit event (here {@link EntityTeleportEvent}; {@link
+ * ErisPlayer} fires {@code PlayerTeleportEvent}), then the move. A teleport off the server thread
+ * throws {@code Asynchronous entity teleport!}.
+ *
+ * <p>Public and non-final only so the CraftBukkit facade (ADR-012) can extend it; the constructor
+ * is protected and nothing here is meant for plugins.
+ */
+@SuppressWarnings({"unchecked", "this-escape"}) // erased stubs; subclasses are the facade
+public class ErisEntity extends UnsupportedEntity {
+
+    private static volatile Map<String, EntityType> types;
+
+    private final ErisServer server;
+    private final EntityBridge bridge;
+    private volatile Entity owner;
+
+    protected ErisEntity(ErisServer server, EntityBridge bridge) {
+        this.server = server;
+        this.bridge = bridge;
+    }
+
+    /** The bridge entity this wrapper stands for (facade use). */
+    protected final EntityBridge entityBridge() {
+        return bridge;
+    }
+
+    /** The server (facade use). */
+    protected final ErisServer erisServer() {
+        return server;
+    }
+
+    /**
+     * Tells this object that another one is the Bukkit object plugins see (the CraftBukkit facade
+     * forwards to an Eris object it owns). Events and results then carry the owner, so identity and
+     * {@code instanceof} checks of plugins hold.
+     */
+    public final void adoptedBy(Entity owner) {
+        this.owner = owner;
+    }
+
+    /** The object plugins see: the owner when this is a delegate, else this. */
+    protected final Entity self() {
+        Entity current = owner;
+        return current != null ? current : this;
+    }
+
+    // --- Identity ---------------------------------------------------------------------------
+
+    @Override
+    public UUID getUniqueId() {
+        return bridge.uuid();
+    }
+
+    @Override
+    public int getEntityId() {
+        return bridge.entityId();
+    }
+
+    @Override
+    public Server getServer() {
+        return server;
+    }
+
+    @Override
+    public EntityType getType() {
+        Map<String, EntityType> map = types;
+        if (map == null) {
+            map = new HashMap<>();
+            for (EntityType type : EntityType.values()) {
+                try {
+                    map.put(type.getKey().toString(), type);
+                } catch (IllegalArgumentException | UnsupportedOperationException e) {
+                    // UNKNOWN has no key
+                }
+            }
+            types = map;
+        }
+        // Paper: an entity type without a Bukkit constant (a mod's) is UNKNOWN.
+        return map.getOrDefault(bridge.typeKey(), EntityType.UNKNOWN);
+    }
+
+    @Override
+    public String getName() {
+        return bridge.customName().orElseGet(() -> typeName(bridge.typeKey()));
+    }
+
+    @Override
+    public Component name() {
+        return Component.text(getName());
+    }
+
+    /** "minecraft:iron_golem" as "Iron Golem"; Paper translates the type name, Eris derives it. */
+    static String typeName(String key) {
+        String path = key.substring(key.indexOf(':') + 1);
+        StringBuilder name = new StringBuilder();
+        for (String word : path.split("[_/]")) {
+            if (!word.isEmpty()) {
+                if (name.length() > 0) {
+                    name.append(' ');
+                }
+                name.append(word.substring(0, 1).toUpperCase(Locale.ROOT)).append(word.substring(1));
+            }
+        }
+        return name.toString();
+    }
+
+    // --- State ------------------------------------------------------------------------------
+
+    @Override
+    public boolean isDead() {
+        return !bridge.isAlive();
+    }
+
+    @Override
+    public boolean isValid() {
+        return bridge.isAlive();
+    }
+
+    @Override
+    public boolean isInWorld() {
+        return bridge.isAlive();
+    }
+
+    @Override
+    public void remove() {
+        AsyncGuard.catchOp(server, AsyncGuard.ENTITY_REMOVE);
+        bridge.remove();
+    }
+
+    // --- Position ---------------------------------------------------------------------------
+
+    @Override
+    public Location getLocation() {
+        return server.objects().location(bridge.location());
+    }
+
+    @Override
+    public Location getLocation(Location loc) {
+        if (loc != null) {
+            LocationRecord at = bridge.location();
+            loc.setWorld(server.objects().worldByKey(at.worldKey()));
+            loc.setX(at.x());
+            loc.setY(at.y());
+            loc.setZ(at.z());
+            loc.setYaw(at.yaw());
+            loc.setPitch(at.pitch());
+        }
+        return loc;
+    }
+
+    @Override
+    public double getX() {
+        return bridge.location().x();
+    }
+
+    @Override
+    public double getY() {
+        return bridge.location().y();
+    }
+
+    @Override
+    public double getZ() {
+        return bridge.location().z();
+    }
+
+    @Override
+    public float getYaw() {
+        return bridge.location().yaw();
+    }
+
+    @Override
+    public float getPitch() {
+        return bridge.location().pitch();
+    }
+
+    @Override
+    public World getWorld() {
+        return server.objects().worldByKey(bridge.worldKey());
+    }
+
+    @Override
+    public Vector getVelocity() {
+        Vec3d velocity = bridge.velocity();
+        return new Vector(velocity.x(), velocity.y(), velocity.z());
+    }
+
+    @Override
+    public void setVelocity(Vector velocity) {
+        if (velocity == null) {
+            throw new IllegalArgumentException("velocity");
+        }
+        velocity.checkFinite();
+        Vec3d value = new Vec3d(velocity.getX(), velocity.getY(), velocity.getZ());
+        AsyncGuard.run(server, "Entity#setVelocity", () -> bridge.setVelocity(value));
+    }
+
+    @Override
+    public void setRotation(float yaw, float pitch) {
+        if (!Float.isFinite(yaw) || !Float.isFinite(pitch)) {
+            throw new IllegalArgumentException("rotation not finite");
+        }
+        AsyncGuard.run(
+                server,
+                "Entity#setRotation",
+                () ->
+                        bridge.teleport(
+                                new TeleportRequest(
+                                        bridge.location().withRotation(yaw, pitch),
+                                        TeleportReason.PLUGIN,
+                                        true,
+                                        true)));
+    }
+
+    // --- Teleport ---------------------------------------------------------------------------
+
+    @Override
+    public boolean teleport(Location location) {
+        return teleport(location, TeleportCause.PLUGIN);
+    }
+
+    @Override
+    public boolean teleport(Location location, TeleportCause cause) {
+        return teleport(location, cause, new TeleportFlag[0]);
+    }
+
+    @Override
+    public boolean teleport(Entity destination) {
+        return teleport(destination.getLocation());
+    }
+
+    @Override
+    public boolean teleport(Entity destination, TeleportCause cause) {
+        return teleport(destination.getLocation(), cause);
+    }
+
+    @Override
+    public boolean teleport(Location location, TeleportCause cause, TeleportFlag... flags) {
+        if (location == null) {
+            throw new IllegalArgumentException("location cannot be null");
+        }
+        location.checkFinite();
+        AsyncGuard.catchOp(server, AsyncGuard.ENTITY_TELEPORT);
+        java.util.Set<TeleportFlag> given = java.util.Set.of(flags);
+        boolean retainVehicle = given.contains(TeleportFlag.EntityState.RETAIN_VEHICLE);
+        boolean retainPassengers = given.contains(TeleportFlag.EntityState.RETAIN_PASSENGERS);
+        World target = location.getWorld();
+        boolean sameWorld = target == null || target.equals(getWorld());
+        boolean vehicle = !bridge.passengers().isEmpty();
+        boolean passenger = bridge.vehicle().isPresent();
+        if (retainPassengers && vehicle && !sameWorld) {
+            return false;
+        }
+        if (retainVehicle && passenger && !sameWorld) {
+            return false;
+        }
+        if ((!retainPassengers && vehicle) || !bridge.isAlive()) {
+            return false;
+        }
+        Location destination = decide(getLocation(), location, cause, given);
+        if (destination == null) {
+            return false;
+        }
+        return bridge.teleport(
+                new TeleportRequest(
+                        server.objects().record(destination),
+                        reason(cause),
+                        retainVehicle,
+                        retainPassengers));
+    }
+
+    /**
+     * Fires the Bukkit event that authorises a teleport and returns the final destination, or null
+     * when it was cancelled. {@link ErisPlayer} fires {@code PlayerTeleportEvent} instead.
+     */
+    protected Location decide(
+            Location from, Location to, TeleportCause cause, java.util.Set<TeleportFlag> flags) {
+        if (!server.erisPluginManager().hasListeners(EntityTeleportEvent.class)) {
+            return to;
+        }
+        EntityTeleportEvent event = new EntityTeleportEvent(self(), from, to);
+        server.erisPluginManager().callEvent(event);
+        return event.isCancelled() ? null : event.getTo();
+    }
+
+    @Override
+    public CompletableFuture<Boolean> teleportAsync(
+            Location location, TeleportCause cause, TeleportFlag... flags) {
+        if (location == null) {
+            throw new IllegalArgumentException("location cannot be null");
+        }
+        location.checkFinite();
+        Location destination = location.clone();
+        if (!(destination.getWorld() instanceof ErisWorld world)) {
+            throw new IllegalArgumentException("location.world cannot be null");
+        }
+        // Paper: load the destination chunk first (urgently, generating), then teleport on the
+        // server thread, which fires the Bukkit events at that moment.
+        return world.bridge()
+                .chunkAsync(destination.getBlockX() >> 4, destination.getBlockZ() >> 4, true, true)
+                .thenApply(chunk -> chunk.isPresent() && teleport(destination, cause, flags));
+    }
+
+    static TeleportCause cause(TeleportReason reason) {
+        try {
+            return TeleportCause.valueOf(reason.name());
+        } catch (IllegalArgumentException e) {
+            return TeleportCause.UNKNOWN;
+        }
+    }
+
+    static TeleportReason reason(TeleportCause cause) {
+        try {
+            return TeleportReason.valueOf(cause.name());
+        } catch (IllegalArgumentException e) {
+            return TeleportReason.UNKNOWN;
+        }
+    }
+
+    // --- Passengers -------------------------------------------------------------------------
+
+    @Override
+    public List<Entity> getPassengers() {
+        AsyncGuard.racy(server, "Entity#getPassengers");
+        List<Entity> passengers = new ArrayList<>();
+        for (EntityBridge passenger : bridge.passengers()) {
+            passengers.add(server.objects().entity(passenger));
+        }
+        return passengers;
+    }
+
+    @Override
+    public Entity getPassenger() {
+        List<Entity> passengers = getPassengers();
+        return passengers.isEmpty() ? null : passengers.get(0);
+    }
+
+    @Override
+    public boolean isEmpty() {
+        return bridge.passengers().isEmpty();
+    }
+
+    @Override
+    public boolean isInsideVehicle() {
+        return bridge.vehicle().isPresent();
+    }
+
+    @Override
+    public Entity getVehicle() {
+        return bridge.vehicle().map(server.objects()::entity).orElse(null);
+    }
+
+    // --- Custom name ------------------------------------------------------------------------
+
+    @Override
+    public String getCustomName() {
+        return bridge.customName().orElse(null);
+    }
+
+    @Override
+    public void setCustomName(String name) {
+        AsyncGuard.run(server, "Entity#setCustomName", () -> bridge.setCustomName(name));
+    }
+
+    @Override
+    public Component customName() {
+        return bridge.customName()
+                .map(text -> (Component) LegacyComponentSerializer.legacySection().deserialize(text))
+                .orElse(null);
+    }
+
+    @Override
+    public void customName(Component name) {
+        String text = name == null ? null : LegacyComponentSerializer.legacySection().serialize(name);
+        AsyncGuard.run(server, "Entity#customName", () -> bridge.setCustomName(text));
+    }
+
+    // --- Messages: an entity that is not a player receives nothing, as in Paper --------------
+
+    @Override
+    public void sendMessage(String message) {}
+
+    @Override
+    public void sendMessage(String... messages) {}
+
+    @Override
+    public void sendMessage(UUID sender, String message) {}
+
+    @Override
+    public void sendMessage(UUID sender, String... messages) {}
+
+    // --- Metadata ---------------------------------------------------------------------------
+
+    @Override
+    public void setMetadata(String key, MetadataValue value) {
+        server.playerMetadata().setMetadata(bridge.uuid(), key, value);
+    }
+
+    @Override
+    public List<MetadataValue> getMetadata(String key) {
+        return server.playerMetadata().getMetadata(bridge.uuid(), key);
+    }
+
+    @Override
+    public boolean hasMetadata(String key) {
+        return server.playerMetadata().hasMetadata(bridge.uuid(), key);
+    }
+
+    @Override
+    public void removeMetadata(String key, Plugin plugin) {
+        server.playerMetadata().removeMetadata(bridge.uuid(), key, plugin);
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof Entity entity && bridge.uuid().equals(entity.getUniqueId());
+    }
+
+    @Override
+    public int hashCode() {
+        return bridge.uuid().hashCode();
+    }
+
+    @Override
+    public String toString() {
+        return "CraftEntity{id=" + bridge.entityId() + "}";
+    }
+}

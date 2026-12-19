@@ -28,7 +28,22 @@ import java.util.StringJoiner;
  * <p>Interfaces that cannot be stubbed (sealed, annotations, classes) are skipped with a message;
  * the coverage report (CoverageReport) still counts them.
  *
- * <p>Usage: {@code StubGenerator <outputDir> <package> <ClassName>=<interface>...}.
+ * <p>Usage: {@code StubGenerator <outputDir> <package> <ClassName>=<interface>[;option=value]...}.
+ * Options, all optional:
+ *
+ * <ul>
+ *   <li>{@code extends=<class>}: the generated class extends this (hand-written) class instead of
+ *       {@code Object}. This is how the entity chain is built: {@code ErisEntity} extends the Entity
+ *       stub, the LivingEntity stub extends {@code ErisEntity}, and so on, so each hand-written
+ *       level inherits what the level below implements;
+ *   <li>{@code ctor=<type>,<type>}: a protected constructor with these parameter types that
+ *       passes them to the superclass constructor;
+ *   <li>{@code minus=<interface>}: stub only the methods the parent interface does not already
+ *       declare (with a return type at least as specific), because the superclass implements those;
+ *   <li>{@code delegate=<class>} with {@code accessor=<name>}: instead of throwing, every method
+ *       forwards to {@code accessor()} (an abstract protected method the subclass implements), the
+ *       way the CraftBukkit facade reuses the Eris entity classes without inheriting from them.
+ * </ul>
  */
 public final class StubGenerator {
 
@@ -48,14 +63,20 @@ public final class StubGenerator {
         for (int i = 2; i < args.length; i++) {
             int eq = args[i].indexOf('=');
             String className = args[i].substring(0, eq);
-            Class<?> type = Class.forName(args[i].substring(eq + 1), false, loader());
+            String[] parts = args[i].substring(eq + 1).split(";");
+            Map<String, String> options = new LinkedHashMap<>();
+            for (int o = 1; o < parts.length; o++) {
+                int sep = parts[o].indexOf('=');
+                options.put(parts[o].substring(0, sep), parts[o].substring(sep + 1));
+            }
+            Class<?> type = Class.forName(parts[0], false, loader());
             if (!type.isInterface() || type.isSealed() || type.isAnnotation()) {
                 // The generated class says "implements": only plain interfaces can be stubbed.
                 System.err.println(
                         "StubGenerator: skipping " + type.getName() + " (not stubbable)");
                 continue;
             }
-            write(out, packageName, className, type);
+            write(out, packageName, className, type, options);
         }
     }
 
@@ -63,7 +84,12 @@ public final class StubGenerator {
         return StubGenerator.class.getClassLoader();
     }
 
-    private static void write(Path out, String packageName, String className, Class<?> type)
+    private static void write(
+            Path out,
+            String packageName,
+            String className,
+            Class<?> type,
+            Map<String, String> options)
             throws IOException {
         Path dir = out.resolve(packageName.replace('.', '/'));
         Files.createDirectories(dir);
@@ -79,12 +105,96 @@ public final class StubGenerator {
         source.append(
                 "@SuppressWarnings({\"deprecation\", \"removal\", \"unchecked\", \"rawtypes\", \"dep-ann\"})\n");
         source.append("public abstract class ").append(className);
+        if (options.containsKey("extends")) {
+            source.append(" extends ").append(options.get("extends"));
+        }
         source.append(" implements ").append(type.getCanonicalName()).append(" {\n");
+        if (options.containsKey("ctor")) {
+            String[] types = options.get("ctor").split(",");
+            StringJoiner formal = new StringJoiner(", ");
+            StringJoiner actual = new StringJoiner(", ");
+            for (int i = 0; i < types.length; i++) {
+                formal.add(types[i] + " a" + i);
+                actual.add("a" + i);
+            }
+            source.append("\n    protected ").append(className).append('(').append(formal);
+            source.append(") {\n        super(").append(actual).append(");\n    }\n");
+        }
+        String delegate = options.get("delegate");
+        String accessor = options.get("accessor");
+        if (delegate != null) {
+            source.append("\n    /** The object every method forwards to. */\n    protected abstract ")
+                    .append(delegate)
+                    .append(' ')
+                    .append(accessor)
+                    .append("();\n");
+        }
+        List<Method> parent = List.of();
+        if (options.containsKey("minus")) {
+            try {
+                parent = abstractMethods(Class.forName(options.get("minus"), false, loader()));
+            } catch (ClassNotFoundException e) {
+                throw new IllegalStateException(e);
+            }
+        }
         for (Method method : abstractMethods(type)) {
-            source.append(render(type, method));
+            if (inherited(method, parent)) {
+                continue;
+            }
+            source.append(
+                    delegate == null
+                            ? render(type, method)
+                            : forward(method, accessor));
         }
         source.append("}\n");
         Files.writeString(dir.resolve(className + ".java"), source, StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Whether the superclass already implements the method: the parent interface declares it with
+     * the same erased parameters and a return type that is at least as specific.
+     */
+    private static boolean inherited(Method method, List<Method> parent) {
+        for (Method candidate : parent) {
+            if (candidate.getName().equals(method.getName())
+                    && java.util.Arrays.equals(
+                            candidate.getParameterTypes(), method.getParameterTypes())
+                    && method.getReturnType().isAssignableFrom(candidate.getReturnType())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String forward(Method method, String accessor) {
+        Class<?>[] parameters = method.getParameterTypes();
+        StringBuilder sb = new StringBuilder("\n    @Override\n    public ");
+        sb.append(name(method.getReturnType())).append(' ').append(method.getName()).append('(');
+        StringJoiner params = new StringJoiner(", ");
+        StringJoiner names = new StringJoiner(", ");
+        for (int i = 0; i < parameters.length; i++) {
+            boolean varargs = method.isVarArgs() && i == parameters.length - 1;
+            String typeName =
+                    varargs ? name(parameters[i].getComponentType()) + "..." : name(parameters[i]);
+            params.add(typeName + " p" + i);
+            names.add("p" + i);
+        }
+        sb.append(params).append(')');
+        Class<?>[] thrown = method.getExceptionTypes();
+        if (thrown.length > 0) {
+            StringJoiner throwsClause = new StringJoiner(", ");
+            for (Class<?> exception : thrown) {
+                throwsClause.add(name(exception));
+            }
+            sb.append(" throws ").append(throwsClause);
+        }
+        sb.append(" {\n        ");
+        if (method.getReturnType() != void.class) {
+            sb.append("return ");
+        }
+        sb.append(accessor).append("().").append(method.getName()).append('(').append(names);
+        sb.append(");\n    }\n");
+        return sb.toString();
     }
 
     /** The abstract methods to implement, deduplicated by name and erased parameters. */

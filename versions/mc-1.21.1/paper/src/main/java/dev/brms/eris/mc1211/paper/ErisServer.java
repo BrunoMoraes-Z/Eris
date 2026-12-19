@@ -23,8 +23,10 @@ import java.util.UUID;
 import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import org.bukkit.NamespacedKey;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.UnsafeValues;
+import org.bukkit.World;
 import org.bukkit.command.CommandException;
 import org.bukkit.command.CommandMap;
 import org.bukkit.command.CommandSender;
@@ -250,6 +252,34 @@ public class ErisServer extends UnsupportedServer {
     @SuppressWarnings("rawtypes")
     public Collection getOnlinePlayers() {
         return List.copyOf(online());
+    }
+
+    @Override
+    public World getWorld(String name) {
+        if (name == null) {
+            return null;
+        }
+        return bridge.worlds().byName(name).map(objects::world).orElse(null);
+    }
+
+    @Override
+    public World getWorld(UUID uid) {
+        return uid == null ? null : bridge.worlds().byUuid(uid).map(objects::world).orElse(null);
+    }
+
+    @Override
+    public World getWorld(NamespacedKey key) {
+        return key == null ? null : bridge.worlds().byKey(key.toString()).map(objects::world).orElse(null);
+    }
+
+    /** The loaded worlds, the overworld first, as Paper's {@code getWorlds}. */
+    @Override
+    public List<World> getWorlds() {
+        List<World> worlds = new ArrayList<>();
+        for (var world : bridge.worlds().list()) {
+            worlds.add(objects.world(world));
+        }
+        return java.util.Collections.unmodifiableList(worlds);
     }
 
     @Override

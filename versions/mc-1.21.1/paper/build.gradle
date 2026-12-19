@@ -39,7 +39,11 @@ def generatedDir = layout.buildDirectory.dir('generated/sources/paper-stubs')
 // stubbed or not.
 def stubTypes = [
         UnsupportedServer              : ['org.bukkit.Server', 'ErisServer'],
-        UnsupportedPlayer              : ['org.bukkit.entity.Player', 'ErisPlayer'],
+        // The entity chain is linear (generator options, see StubGenerator): the LivingEntity stub
+        // extends ErisEntity and stubs only what Entity does not declare, the Player stub extends
+        // ErisLivingEntity likewise. A class cannot extend two of them, so ErisPlayer is a living
+        // entity and the CraftBukkit facade forwards to it (ADR-012).
+        UnsupportedPlayer              : ['org.bukkit.entity.Player', 'ErisPlayer', ';extends=dev.brms.eris.mc1211.paper.ErisLivingEntity;minus=org.bukkit.entity.LivingEntity;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
         UnsupportedConsoleSender       : ['org.bukkit.command.ConsoleCommandSender', 'ErisConsoleSender'],
         UnsupportedUnsafeValues        : ['org.bukkit.UnsafeValues', 'ErisUnsafeValues'],
         UnsupportedPluginManager       : ['org.bukkit.plugin.PluginManager', 'ErisPluginManager'],
@@ -49,10 +53,10 @@ def stubTypes = [
         UnsupportedOfflinePlayer       : ['org.bukkit.OfflinePlayer', 'ErisOfflinePlayer'],
         UnsupportedPlayerProfile       : ['com.destroystokyo.paper.profile.PlayerProfile', 'ErisPlayerProfile'],
         // M2
-        UnsupportedWorld               : ['org.bukkit.World', ''],
-        UnsupportedChunk               : ['org.bukkit.Chunk', ''],
-        UnsupportedEntity              : ['org.bukkit.entity.Entity', ''],
-        UnsupportedLivingEntity        : ['org.bukkit.entity.LivingEntity', ''],
+        UnsupportedWorld               : ['org.bukkit.World', 'ErisWorld'],
+        UnsupportedChunk               : ['org.bukkit.Chunk', 'ErisChunk'],
+        UnsupportedEntity              : ['org.bukkit.entity.Entity', 'ErisEntity'],
+        UnsupportedLivingEntity        : ['org.bukkit.entity.LivingEntity', 'ErisLivingEntity', ';extends=dev.brms.eris.mc1211.paper.ErisEntity;minus=org.bukkit.entity.Entity;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.EntityBridge'],
         // M3
         UnsupportedBlock               : ['org.bukkit.block.Block', ''],
         UnsupportedBlockState          : ['org.bukkit.block.BlockState', ''],
@@ -81,7 +85,7 @@ def generateStubs = tasks.register('generateStubs', JavaExec) {
     inputs.property('stubTypes', stubTypes.toString())
     argumentProviders.add({
         [generatedDir.get().asFile.absolutePath, 'dev.brms.eris.mc1211.paper.generated'] +
-                stubTypes.collect { name, spec -> "${name}=${spec[0]}".toString() }
+                stubTypes.collect { name, spec -> "${name}=${spec[0]}${spec.size() > 2 ? spec[2] : ''}".toString() }
     } as CommandLineArgumentProvider)
 }
 
