@@ -48,6 +48,14 @@ public final class LogParser {
                             + "|For more information see: https://www\\.graalvm\\.org/.*"
                             + "|To disable this warning use the '--engine\\.WarnInterpreterOnly=false'.*)$");
 
+    /**
+     * ANSI colour sequences. On Linux the early FML/ModLauncher console appender colours its lines
+     * (a {@code ESC[32m} prefix, and {@code ESC[m} glued in front of the next line) even when
+     * stdout is a pipe; on Windows it does not. Left in, they hide the {@code [time]} header and
+     * the line is glued to the previous event.
+     */
+    private static final Pattern ANSI = Pattern.compile("\u001B\\[[0-9;]*m");
+
     private LogParser() {}
 
     public static List<LogEntry> parse(List<String> lines) {
@@ -57,7 +65,8 @@ public final class LogParser {
         String logger = null;
         String message = null;
         List<String> continuation = new ArrayList<>();
-        for (String line : lines) {
+        for (String rawLine : lines) {
+            String line = ANSI.matcher(rawLine).replaceAll("");
             Matcher header = HEADER.matcher(line);
             Matcher status = STATUS.matcher(line);
             boolean polyglot = POLYGLOT_RAW.matcher(line).matches();
