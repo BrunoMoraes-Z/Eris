@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import com.mojang.authlib.GameProfile;
+import dev.brms.eris.api.permission.ErisPermissions;
 import dev.brms.eris.bridge.PermissionDefaults;
 import dev.brms.eris.bridge.PermissionNodeSpec;
 import dev.brms.eris.bridge.PermissionOrder;
@@ -67,6 +68,8 @@ final class McPermissions implements PermissionsBridge {
     private volatile Map<String, PermissionNodeSpec> nodes = Map.of();
     private volatile Map<ProviderKind, List<PermissionProvider>> providers = emptyProviders();
     private volatile Set<UUID> opSnapshot = Set.of();
+    private final java.util.concurrent.atomic.AtomicInteger asyncOps =
+            new java.util.concurrent.atomic.AtomicInteger();
 
     private final Consumer<PlayerEvent.PlayerLoggedInEvent> loginListener =
             e -> trackPlayer(e.getEntity());
@@ -105,7 +108,22 @@ final class McPermissions implements PermissionsBridge {
         install(ProviderKind.DEFAULT, neoForge.defaults());
         install(ProviderKind.DEFAULT, this::nodeDefault);
         install(ProviderKind.MOD, neoForge.mod());
+        // Mods that manage permissions register through the public API (ADR-014, Amendment A).
+        install(ProviderKind.MOD, new ModApiProvider(logger));
         installFtbRanks();
+    }
+
+    /**
+     * Starts refreshing the op snapshot every {@link #OP_REFRESH_TICKS} ticks. Only needed while
+     * something asks {@link #isOp} off the server thread (plugins), so a server without plugins
+     * does no per-tick work here.
+     */
+    void setAsyncOps(boolean enabled) {
+        if (enabled) {
+            asyncOps.incrementAndGet();
+        } else {
+            asyncOps.updateAndGet(n -> Math.max(0, n - 1));
+        }
     }
 
     /** Removes every NeoForge listener and drops the providers. */
@@ -128,6 +146,10 @@ final class McPermissions implements PermissionsBridge {
         return online.get(uuid);
     }
 
+    boolean isFor(MinecraftServer other) {
+        return server == other;
+    }
+
     System.Logger logger() {
         return logger;
     }
@@ -140,6 +162,14 @@ final class McPermissions implements PermissionsBridge {
         PermissionOrder order = PermissionDefaults.orderFor(spec, pluginOrder, modOrder);
         Map<ProviderKind, List<PermissionProvider>> table = providers;
         return order.resolve(subject, node, table::get);
+    }
+
+    @Override
+    public Tri checkExplicit(UUID subject, String node) {
+        Optional<PermissionNodeSpec> spec = Optional.ofNullable(nodes.get(key(node)));
+        PermissionOrder order = PermissionDefaults.orderFor(spec, pluginOrder, modOrder);
+        Map<ProviderKind, List<PermissionProvider>> table = providers;
+        return order.resolveExplicit(subject, node, table::get);
     }
 
     /** The built-in DEFAULT answer: the node default, or op status for an unregistered node. */
@@ -178,7 +208,7 @@ final class McPermissions implements PermissionsBridge {
             if (mods != null && mods.isLoaded(FtbRanksProvider.MOD_ID)) {
                 install(ProviderKind.MOD, new FtbRanksProvider(this::onlinePlayer));
             }
-        } catch (Throwable t) {
+        } catch (Exception | LinkageError t) {
             logger.log(System.Logger.Level.WARNING, "FTB Ranks adapter not installed", t);
         }
     }
@@ -293,7 +323,7 @@ final class McPermissions implements PermissionsBridge {
     }
 
     private void onTick(ServerTickEvent.Post event) {
-        if (server.getTickCount() % OP_REFRESH_TICKS == 0) {
+        if (asyncOps.get() > 0 && server.getTickCount() % OP_REFRESH_TICKS == 0) {
             refreshOps();
         }
     }
@@ -320,7 +350,7 @@ final class McPermissions implements PermissionsBridge {
             try {
                 Tri answer = delegate.check(subject, node);
                 return answer == null ? Tri.UNDEFINED : answer;
-            } catch (Throwable t) {
+            } catch (Exception | LinkageError t) {
                 if (!reported) {
                     reported = true;
                     logger.log(
@@ -330,6 +360,43 @@ final class McPermissions implements PermissionsBridge {
                 }
                 return Tri.UNDEFINED;
             }
+        }
+    }
+
+    /**
+     * The MOD provider over {@link ErisPermissions}: asks the providers that mods registered
+     * through the public API, in registration order, first defined answer wins. A failing provider
+     * is skipped and reported once. With no registration it is an empty loop.
+     */
+    private static final class ModApiProvider implements PermissionProvider {
+        private final System.Logger logger;
+        private final Set<PermissionProvider> reported = ConcurrentHashMap.newKeySet();
+
+        ModApiProvider(System.Logger logger) {
+            this.logger = logger;
+        }
+
+        @Override
+        public Tri check(UUID subject, String node) {
+            List<PermissionProvider> registered = ErisPermissions.get().providers();
+            for (int i = 0; i < registered.size(); i++) {
+                PermissionProvider provider = registered.get(i);
+                try {
+                    Tri answer = provider.check(subject, node);
+                    if (answer != null && answer.isDefined()) {
+                        return answer;
+                    }
+                } catch (Exception | LinkageError t) {
+                    if (reported.add(provider)) {
+                        logger.log(
+                                System.Logger.Level.WARNING,
+                                "A mod permission provider failed; its answers are ignored when"
+                                        + " it throws",
+                                t);
+                    }
+                }
+            }
+            return Tri.UNDEFINED;
         }
     }
 }

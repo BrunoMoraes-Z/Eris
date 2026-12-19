@@ -299,6 +299,7 @@ Implemented in F4b (`PluginService`): the lifecycle listeners are the only plugi
 - Ordering against other mods comes from the Mixin config `priority`, not from registration order (configs passed by FML argument register after mod configs). Eris Mixins use non-invasive wrapping so that they chain with other mods regardless of order. F1/F2 test this against a fixture mod that targets the same method.
 - The `testkit` boots with `-Dmixin.debug.verify=true` against ATM10; a conflict with a pack mod is a blocking bug.
 - Duck interfaces (`@Unique` + interface) keep the Paper object inside the entity instead of global maps.
+- **Prove every Mixin applied.** A Mixin whose target class is not loaded by ModLauncher's `TransformingClassLoader` (for example a library in the boot layer such as Brigadier) is skipped silently: `require = 1`, `"required": true` and `-Dmixin.debug.verify=true` report nothing. Every Mixin therefore ships with a GameTest asserting `MixinAudit.isApplied("<MixinSimpleName>")` (see `ErisGameTests.mixinApplied`). A Mixin without that test is not accepted.
 
 ### 8.4 Client compatibility
 

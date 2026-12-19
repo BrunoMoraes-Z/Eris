@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform;
 
 import com.mojang.authlib.GameProfile;
+import dev.brms.eris.api.permission.ErisPermissions;
 import dev.brms.eris.bridge.BanEntry;
 import dev.brms.eris.bridge.OfflinePlayerBridge;
 import dev.brms.eris.bridge.PermissionDefault;
@@ -14,6 +15,7 @@ import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.TickStats;
 import dev.brms.eris.bridge.Tri;
 import dev.brms.eris.mc1211.platform.bridge.ErisGameBridge;
+import dev.brms.eris.mc1211.platform.bridge.PermissionService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -69,6 +71,106 @@ public final class BridgeGameTests {
 
     private static PermissionProvider answers(String node, Tri answer) {
         return (subject, asked) -> asked.equals(node) ? answer : Tri.UNDEFINED;
+    }
+
+    /**
+     * The permission service exists independently of plugins, and a mod that registers through the
+     * public API (a stand-in for a custom "areas permissions" mod with its own groups) manages mod
+     * command nodes, plugin nodes and unregistered nodes alike (ADR-014, Amendment A).
+     */
+    @GameTest(template = "empty")
+    public static void permissionModManagesNodesThroughThePublicApi(GameTestHelper helper) {
+        PermissionsBridge permissions = PermissionService.permissions();
+        require(helper, permissions != null, "the permission service is not installed");
+        UUID member = UUID.randomUUID();
+        UUID outsider = UUID.randomUUID();
+        String pluginNode = "eristest.areas.plugin";
+        permissions.registerNode(spec(pluginNode, PermissionDefault.FALSE, ProviderKind.PLUGIN));
+        // A group "builders" holds a mod command and a plugin node; "outsider" is denied
+        // explicitly.
+        PermissionProvider areas =
+                (subject, node) -> {
+                    if (subject.equals(member)
+                            && (node.equals("command.gamemode") || node.equals(pluginNode))) {
+                        return Tri.TRUE;
+                    }
+                    return subject.equals(outsider) && node.equals(pluginNode)
+                            ? Tri.FALSE
+                            : Tri.UNDEFINED;
+                };
+        Subscription registration = ErisPermissions.get().addProvider(areas);
+        try {
+            require(
+                    helper,
+                    permissions.check(member, "command.gamemode") == Tri.TRUE,
+                    "group grants a mod command node");
+            require(
+                    helper,
+                    permissions.checkExplicit(member, pluginNode) == Tri.TRUE,
+                    "group grants a plugin node");
+            require(
+                    helper,
+                    permissions.checkExplicit(outsider, pluginNode) == Tri.FALSE,
+                    "explicit deny");
+            require(
+                    helper,
+                    permissions.checkExplicit(UUID.randomUUID(), "command.gamemode")
+                            == Tri.UNDEFINED,
+                    "no opinion stays UNDEFINED, DEFAULT is never asked");
+            require(
+                    helper,
+                    permissions.check(UUID.randomUUID(), "command.gamemode") == Tri.FALSE,
+                    "check falls back to DEFAULT for a non-operator");
+            // A failing mod provider is ignored.
+            Subscription failing =
+                    ErisPermissions.get()
+                            .addProvider((s, n) -> {
+                                throw new IllegalStateException("boom");
+                            });
+            try {
+                require(
+                        helper,
+                        permissions.checkExplicit(member, pluginNode) == Tri.TRUE,
+                        "a throwing provider does not break the others");
+            } finally {
+                failing.close();
+            }
+        } finally {
+            registration.close();
+            permissions.unregisterNode(pluginNode);
+        }
+        require(
+                helper,
+                permissions.checkExplicit(member, "command.gamemode") == Tri.UNDEFINED,
+                "closed registration");
+        helper.succeed();
+    }
+
+    /** The plugin side ({@code PLUGIN} kind) also answers explicit questions in the owner order. */
+    @GameTest(template = "empty")
+    public static void explicitCheckSkipsDefaultAndFollowsOwnerOrder(GameTestHelper helper) {
+        PermissionsBridge permissions = bridge(helper).permissions();
+        UUID subject = UUID.randomUUID();
+        String node = "eristest.explicit.node";
+        permissions.registerNode(spec(node, PermissionDefault.TRUE, ProviderKind.PLUGIN));
+        List<Subscription> subscriptions = new ArrayList<>();
+        try {
+            require(helper, permissions.check(subject, node) == Tri.TRUE, "DEFAULT grants");
+            require(
+                    helper,
+                    permissions.checkExplicit(subject, node) == Tri.UNDEFINED,
+                    "checkExplicit ignores DEFAULT");
+            subscriptions.add(
+                    permissions.addProvider(ProviderKind.PLUGIN, answers(node, Tri.FALSE)));
+            require(
+                    helper,
+                    permissions.checkExplicit(subject, node) == Tri.FALSE,
+                    "plugin deny is explicit");
+        } finally {
+            subscriptions.forEach(Subscription::close);
+            permissions.unregisterNode(node);
+        }
+        helper.succeed();
     }
 
     /** The first answer wins in the order of the node's owner; DEFAULT is always last. */

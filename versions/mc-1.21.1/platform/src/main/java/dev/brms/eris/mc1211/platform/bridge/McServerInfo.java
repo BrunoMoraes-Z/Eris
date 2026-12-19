@@ -25,7 +25,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 /**
  * Server facts. Tick statistics come from the server's own tick durations ({@code
  * getTickTimesNanos}, the last 100 ticks, for {@code mspt}) and from {@link TickAverages} for the
- * 1, 5 and 15 minute rates; the averages start (and the per-tick listener is registered) on the
+ * 1, 5 and 15 minute rates; the averages start (and the per-tick listeners are registered) on the
  * first call to {@link #tickStats()}, so a plugin that never asks costs nothing per tick.
  */
 final class McServerInfo implements ServerInfoBridge {
@@ -33,7 +33,9 @@ final class McServerInfo implements ServerInfoBridge {
     private final MinecraftServer server;
     private final McPermissions permissions;
     private final Object lock = new Object();
+    private final Consumer<ServerTickEvent.Pre> preListener = e -> tickStart = System.nanoTime();
     private final Consumer<ServerTickEvent.Post> tickListener = this::onTick;
+    private volatile long tickStart;
     private volatile TickAverages averages;
 
     McServerInfo(MinecraftServer server, McPermissions permissions) {
@@ -42,6 +44,7 @@ final class McServerInfo implements ServerInfoBridge {
     }
 
     void close() {
+        NeoForge.EVENT_BUS.unregister(preListener);
         NeoForge.EVENT_BUS.unregister(tickListener);
         averages = null;
     }
@@ -87,6 +90,7 @@ final class McServerInfo implements ServerInfoBridge {
                 if (current == null) {
                     current = new TickAverages(recentMillis());
                     averages = current;
+                    NeoForge.EVENT_BUS.addListener(preListener);
                     NeoForge.EVENT_BUS.addListener(tickListener);
                 }
             }
@@ -96,8 +100,11 @@ final class McServerInfo implements ServerInfoBridge {
 
     private void onTick(ServerTickEvent.Post event) {
         TickAverages current = averages;
-        if (current != null) {
-            long nanos = server.getAverageTickTimeNanos();
+        long start = tickStart;
+        if (current != null && start != 0) {
+            // The duration of this tick alone (Pre to Post), not the 100-tick mean: feeding a mean
+            // into an exponential average would smooth twice.
+            long nanos = System.nanoTime() - start;
             current.record(nanos / 1_000_000.0, server.tickRateManager().tickrate());
         }
     }

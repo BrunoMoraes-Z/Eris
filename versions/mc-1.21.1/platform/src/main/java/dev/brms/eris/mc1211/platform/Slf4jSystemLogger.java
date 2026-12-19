@@ -8,11 +8,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /** Routes the plugin runtime's {@link System.Logger} into the server's SLF4J/Log4j log. */
-final class Slf4jSystemLogger implements System.Logger {
+public final class Slf4jSystemLogger implements System.Logger {
 
     private final Logger logger;
 
-    Slf4jSystemLogger(String name) {
+    public Slf4jSystemLogger(String name) {
         this.logger = LoggerFactory.getLogger(name);
     }
 

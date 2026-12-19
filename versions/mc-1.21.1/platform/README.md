@@ -16,6 +16,7 @@ tick cost: with no jar in `plugins/` the platform logs one line at common setup,
 | `PluginService` | Plugin lifecycle: layer extraction, `ServiceLoader`, start at `ServerAboutToStart`, stop at `ServerStopping` |
 | `ErisCommand` | `/eris version`, `/eris plugins`, `/eris status` |
 | `bridge/ErisGameBridge` | `GameBridge` for 1.21.1: players, console, text, commands, ticks, hooks |
+| `bridge/PermissionService`, `bridge/McPermissions` | Permission registry, always installed; mods register through `eris-permission-api` (docs/PERMISSION-MODS.md) |
 | `mixin/*`, `MixinAudit`, `PlatformHooks` | Mixin policy, proof that Mixins were applied |
 
 ## Hook call-site rule
