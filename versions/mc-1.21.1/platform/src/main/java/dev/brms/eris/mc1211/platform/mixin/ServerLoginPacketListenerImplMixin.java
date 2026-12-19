@@ -33,7 +33,9 @@ import org.spongepowered.asm.mixin.injection.At;
  *   <li>{@code verifyLoginAndFinishConnectionSetup} (wrapped call): vanilla checks bans, the
  *       whitelist and the player limit here and again when the configuration phase ends. While a
  *       login subscriber exists the first check is skipped so that {@code PlayerLoginEvent} can
- *       override the verdict; the second one stays and carries the verdict to the event.
+ *       override the verdict; the second one stays and carries the verdict to the event. The game's
+ *       next step, disconnecting an online session of the same profile, is skipped for a connection
+ *       the game would have refused (vanilla's order: verdict first).
  * </ul>
  *
  * With no plugins {@link PlatformHooks#LOGIN} is off and both handlers call the original.
@@ -49,6 +51,9 @@ abstract class ServerLoginPacketListenerImplMixin {
     public abstract void disconnect(Component reason);
 
     @Unique private volatile boolean eris$preLoginPending;
+
+    /** The game would have refused this connection; the verdict is postponed, the kick is not. */
+    @Unique private boolean eris$deferredRefusal;
 
     @WrapMethod(method = "startClientVerification", require = 1)
     private void eris$preLogin(GameProfile profile, Operation<Void> original) {
@@ -87,8 +92,30 @@ abstract class ServerLoginPacketListenerImplMixin {
             GameProfile profile,
             Operation<Component> original) {
         if (PlatformHooks.LOGIN.active() && LoginFlow.defersVerdict()) {
-            return null; // decided in the configuration phase, after PlayerLoginEvent
+            // Decided in the configuration phase, after PlayerLoginEvent. What the game would have
+            // said is remembered only to keep vanilla's order below.
+            eris$deferredRefusal = original.call(list, address, profile) != null;
+            return null;
         }
         return original.call(list, address, profile);
+    }
+
+    @WrapOperation(
+            method = "verifyLoginAndFinishConnectionSetup",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/server/players/PlayerList;disconnectAllPlayersWithProfile(Lcom/mojang/authlib/GameProfile;)Z"),
+            require = 1)
+    private boolean eris$noKickForARefusedConnection(
+            PlayerList list, GameProfile profile, Operation<Boolean> original) {
+        if (eris$deferredRefusal) {
+            // Vanilla refuses before it disconnects an online session of the same profile; a
+            // connection it would have refused must never kick one. If a plugin lets the player in
+            // later, the configuration phase's duplicate check still protects the online session.
+            return false;
+        }
+        return original.call(list, profile);
     }
 }

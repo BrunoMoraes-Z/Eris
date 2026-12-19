@@ -64,6 +64,13 @@ final class ErisHooks implements PlayerHooks {
     /** Threads of the pre-login hook; a login is mostly waiting for a database or a web call. */
     private static final int LOGIN_THREADS = 8;
 
+    /**
+     * Logins waiting for a free pre-login thread. When it is full, {@code LoginFlow#preLogin} gets
+     * a rejection and the login continues without the plugin hooks (fail open; the game's own ban
+     * and whitelist checks still run).
+     */
+    private static final int LOGIN_QUEUE = 256;
+
     private final Consumer<PlayerEvent.PlayerLoggedInEvent> joinListener = this::onJoin;
     private final Consumer<PlayerEvent.PlayerLoggedOutEvent> quitListener = this::onQuit;
     private final Consumer<ServerChatEvent> chatListener = this::onChat;
@@ -145,7 +152,7 @@ final class ErisHooks implements PlayerHooks {
                                 LOGIN_THREADS,
                                 30,
                                 TimeUnit.SECONDS,
-                                new LinkedBlockingQueue<>(),
+                                new LinkedBlockingQueue<>(LOGIN_QUEUE),
                                 task -> {
                                     Thread thread =
                                             new Thread(

@@ -16,7 +16,15 @@ import java.util.UUID;
  * <p>The binding may refuse the login ({@link #result(LoginResult)}, {@link #message(String)}) and
  * may replace the profile properties ({@link #profile(ProfileData)}: the id and the name of the
  * authenticated profile are kept). Instances are confined to the thread that fires them and read
- * back by the platform before it continues, so the fields need no synchronisation.
+ * back by the platform before it continues. The platform guarantees the happens-before edges that
+ * make plain fields safe: the event is built before it is handed to the executor (submit
+ * happens-before the run), and the platform reads the outcome only after the handlers returned on
+ * that same thread; no other thread touches it.
+ *
+ * <p>Every {@link LoginResult} is a legal refusal here, {@link LoginResult#KICK_FULL} included (the
+ * Paper event's result enum has the same five constants). "Empty" text means the Java empty string
+ * {@code ""}; a blank component (JSON {@code ""} or {@code {"text":""}}) counts as empty too, and
+ * then the game's default message for the result is used.
  *
  * <p>NeoForge has no event for this phase; the platform wraps {@code
  * ServerLoginPacketListenerImpl#startClientVerification} (MixinExtras {@code @WrapMethod}), which
@@ -90,12 +98,15 @@ public final class PlayerPreLogin {
         this.result = Objects.requireNonNull(result, "result");
     }
 
-    /** The refusal message as a Minecraft JSON component; empty text means "the game's default". */
+    /**
+     * The refusal message as a Minecraft JSON component; empty or blank text means "the game's
+     * default".
+     */
     public String messageJson() {
         return messageJson;
     }
 
-    public void message(String componentJson) {
+    public void messageJson(String componentJson) {
         this.messageJson = Objects.requireNonNull(componentJson, "componentJson");
     }
 }

@@ -58,6 +58,10 @@ public final class PaperBinding implements AutoCloseable {
     private final PluginRuntime runtime;
     private final List<Subscription> subscriptions = new ArrayList<>();
     private boolean loadEventFired;
+    private volatile boolean hooksReady;
+    private Subscription preLoginSubscription;
+    private Subscription loginSubscription;
+    private Subscription kickSubscription;
 
     /**
      * @param bridge the game contract
@@ -93,6 +97,7 @@ public final class PaperBinding implements AutoCloseable {
         // ServerLoadEvent fires before any task a plugin scheduled while enabling (Paper fires it
         // before the first tick as well, but earlier: right after the worlds are loaded).
         subscriptions.add(bridge.ticks().subscribe(this::onTick));
+        manager.onRegistration(this::refreshLoginHooks);
         this.scheduler = new Scheduler(bridge.ticks(), ASYNC_THREADS, ASYNC_QUEUE, logger);
         this.runtime =
                 new PluginRuntime(
@@ -131,8 +136,19 @@ public final class PaperBinding implements AutoCloseable {
 
     /** Disables every plugin, drops the hooks and stops the schedulers. */
     @Override
-    public void close() {
+    public synchronized void close() {
         runtime.disableAll();
+        hooksReady = false;
+        for (Subscription s :
+                java.util.Arrays.asList(
+                        preLoginSubscription, loginSubscription, kickSubscription)) {
+            if (s != null) {
+                s.close();
+            }
+        }
+        preLoginSubscription = null;
+        loginSubscription = null;
+        kickSubscription = null;
         subscriptions.forEach(Subscription::close);
         subscriptions.clear();
         scheduler.close();
@@ -148,9 +164,47 @@ public final class PaperBinding implements AutoCloseable {
         subscriptions.add(hooks.join().subscribe(this::onJoin));
         subscriptions.add(hooks.quit().subscribe(this::onQuit));
         subscriptions.add(hooks.chat().subscribe(this::onChat));
-        subscriptions.add(hooks.preLogin().subscribe(this::onPreLogin));
-        subscriptions.add(hooks.login().subscribe(this::onLogin));
-        subscriptions.add(hooks.kick().subscribe(this::onKick));
+        hooksReady = true;
+        refreshLoginHooks();
+    }
+
+    /**
+     * Subscribes the pre-login, login and kick hooks only while a plugin listens to the matching
+     * event, so a plugin that does not listen leaves the game's login flow untouched (the platform
+     * changes it only for hooks that have a subscriber).
+     */
+    private synchronized void refreshLoginHooks() {
+        if (!hooksReady) {
+            return;
+        }
+        var hooks = server.bridge().hooks();
+        preLoginSubscription =
+                follow(
+                        preLoginSubscription,
+                        manager.hasListeners(AsyncPlayerPreLoginEvent.class),
+                        () -> hooks.preLogin().subscribe(this::onPreLogin));
+        loginSubscription =
+                follow(
+                        loginSubscription,
+                        manager.hasListeners(PlayerLoginEvent.class),
+                        () -> hooks.login().subscribe(this::onLogin));
+        kickSubscription =
+                follow(
+                        kickSubscription,
+                        manager.hasListeners(PlayerKickEvent.class),
+                        () -> hooks.kick().subscribe(this::onKick));
+    }
+
+    private static Subscription follow(
+            Subscription current, boolean wanted, java.util.function.Supplier<Subscription> open) {
+        if (wanted && current == null) {
+            return open.get();
+        }
+        if (!wanted && current != null) {
+            current.close();
+            return null;
+        }
+        return current;
     }
 
     /**
@@ -177,7 +231,7 @@ public final class PaperBinding implements AutoCloseable {
         AsyncPlayerPreLoginEvent.Result result = event.getLoginResult();
         if (result != AsyncPlayerPreLoginEvent.Result.ALLOWED) {
             login.result(LoginResult.valueOf(result.name()));
-            login.message(GsonComponentSerializer.gson().serialize(event.kickMessage()));
+            login.messageJson(GsonComponentSerializer.gson().serialize(event.kickMessage()));
             return;
         }
         // Read back from the event: a plugin may replace the profile as well as change this one.
@@ -224,7 +278,7 @@ public final class PaperBinding implements AutoCloseable {
         login.result(LoginResult.valueOf(event.getResult().name()));
         if (!event.kickMessage().equals(initial)) {
             // Only a changed message replaces the game's own component (translations, ban dates).
-            login.message(GsonComponentSerializer.gson().serialize(event.kickMessage()));
+            login.messageJson(GsonComponentSerializer.gson().serialize(event.kickMessage()));
         }
         if (login.result() != LoginResult.ALLOWED) {
             // Refused: the player never joins, so nothing would forget the wrapper later.
@@ -247,13 +301,17 @@ public final class PaperBinding implements AutoCloseable {
         PlayerKickEvent event =
                 new PlayerKickEvent(server.objects().player(kick.player()), reason, leave, cause);
         manager.callEvent(event);
+        if (event.isCancelled() && !kick.cancellable()) {
+            event.setCancelled(
+                    false); // not optional (a duplicate login): never report it as cancelled
+        }
         kick.cancelled(event.isCancelled());
         // Only what a plugin changed is handed back, so the game's own JSON survives untouched.
         if (!event.reason().equals(reason)) {
-            kick.reason(GsonComponentSerializer.gson().serialize(event.reason()));
+            kick.reasonJson(GsonComponentSerializer.gson().serialize(event.reason()));
         }
         if (!event.leaveMessage().equals(leave)) {
-            kick.leaveMessage(GsonComponentSerializer.gson().serialize(event.leaveMessage()));
+            kick.leaveMessageJson(GsonComponentSerializer.gson().serialize(event.leaveMessage()));
         }
     }
 

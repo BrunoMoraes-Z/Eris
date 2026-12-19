@@ -323,6 +323,7 @@ The platform is a server-side mod and must never make a client without Eris refu
 
 - Identity through `UUID` and stable keys, never through MC objects.
 - Explicit thread contract on every method (`@MainThread`/`@AnyThread`, checked by tests that scan the whole package). `@AnyThread` on a read means a racy snapshot as Paper gives; mutations are `@MainThread`; violations throw Paper's `Asynchronous <op>!` ([ADR-009](adr/009-threading-model.md)).
+- Every hook fires on the server thread except `PlayerHooks#preLogin()`, the one exception (ADR-009 Amendment A): it runs on a bounded daemon pool that exists only while a plugin listens to `AsyncPlayerPreLoginEvent`, never on the network or server thread, and `ThreadContractTest` keeps the set of off-thread hooks closed. The login, pre-login and kick hooks are subscribed lazily, only while a plugin listens to the matching Paper event, and change the vanilla login flow only then.
 - Game objects (`PlayerBridge`, `EntityBridge`, `WorldBridge`, `ChunkBridge`) are identified by UUID or key and expose an opaque `nativeHandle()` (`@MainThread`, `null` when gone, never cached; platform and CraftBukkit layer only).
 - Grows only on demand from the Paper binding.
 

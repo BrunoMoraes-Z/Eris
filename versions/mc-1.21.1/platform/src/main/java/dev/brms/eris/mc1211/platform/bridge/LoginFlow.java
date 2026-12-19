@@ -45,7 +45,8 @@ public final class LoginFlow {
 
     // The most recent open bridge wins; closing one restores the previous (a server runs one
     // bridge, but tests open and close extra ones next to it).
-    private static final java.util.List<ErisHooks> OPEN = new java.util.ArrayList<>();
+    private static final java.util.List<ErisHooks> OPEN =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
     private static volatile ErisHooks installed;
 
     // Written and read on the server thread only: Player#kick (McPlayer) sets it around the
@@ -53,6 +54,21 @@ public final class LoginFlow {
     private static boolean pluginKick;
 
     private LoginFlow() {}
+
+    /**
+     * The open bridge whose hook has a subscriber. A server has one bridge; tests open extra ones
+     * next to it, so the choice is made per hook and not by who opened last.
+     */
+    @Nullable
+    private static ErisHooks pick(
+            java.util.function.Function<ErisHooks, dev.brms.eris.bridge.SimpleHookPoint<?>> hook) {
+        for (ErisHooks hooks : OPEN) {
+            if (hook.apply(hooks).hasSubscribers()) {
+                return hooks;
+            }
+        }
+        return null;
+    }
 
     static synchronized void install(ErisHooks hooks) {
         OPEN.add(hooks);
@@ -87,8 +103,7 @@ public final class LoginFlow {
      * configuration phase, where the login hook can still override it.
      */
     public static boolean defersVerdict() {
-        ErisHooks hooks = installed;
-        return hooks != null && hooks.loginHook().hasSubscribers();
+        return pick(ErisHooks::loginHook) != null;
     }
 
     /**
@@ -104,8 +119,8 @@ public final class LoginFlow {
             boolean transferred,
             Consumer<GameProfile> proceed,
             Consumer<Component> refuse) {
-        ErisHooks hooks = installed;
-        if (hooks == null || !hooks.preLoginHook().hasSubscribers()) {
+        ErisHooks hooks = pick(ErisHooks::preLoginHook);
+        if (hooks == null) {
             return false;
         }
         try {
@@ -221,8 +236,8 @@ public final class LoginFlow {
             GameProfile profile,
             ClientInformation information,
             @Nullable Component verdict) {
-        ErisHooks hooks = installed;
-        if (hooks == null || !hooks.loginHook().hasSubscribers()) {
+        ErisHooks hooks = pick(ErisHooks::loginHook);
+        if (hooks == null) {
             return null;
         }
         ErisGameBridge bridge = hooks.bridge();
@@ -253,8 +268,7 @@ public final class LoginFlow {
 
     /** The player never reached the world after a positive login decision. */
     public static void placementFailed(ServerPlayer player) {
-        ErisHooks hooks = installed;
-        if (hooks != null) {
+        for (ErisHooks hooks : OPEN) {
             hooks.bridge().forget(player);
         }
     }
@@ -315,8 +329,8 @@ public final class LoginFlow {
      */
     @Nullable
     public static KickDecision kick(ServerPlayer player, DisconnectionDetails details) {
-        ErisHooks hooks = installed;
-        if (hooks == null || !hooks.kickHook().hasSubscribers()) {
+        ErisHooks hooks = pick(ErisHooks::kickHook);
+        if (hooks == null) {
             return null;
         }
         ErisGameBridge bridge = hooks.bridge();

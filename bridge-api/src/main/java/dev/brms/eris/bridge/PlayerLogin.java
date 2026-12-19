@@ -79,12 +79,15 @@ public final class PlayerLogin {
         this.result = Objects.requireNonNull(result, "result");
     }
 
-    /** The refusal message as a Minecraft JSON component; empty text means "the game's default". */
+    /**
+     * The refusal message as a Minecraft JSON component; empty or blank text means "the game's
+     * default".
+     */
     public String messageJson() {
         return messageJson;
     }
 
-    public void message(String componentJson) {
+    public void messageJson(String componentJson) {
         this.messageJson = Objects.requireNonNull(componentJson, "componentJson");
     }
 }

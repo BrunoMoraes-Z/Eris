@@ -45,17 +45,29 @@ public final class PlayerKick {
         return reasonJson;
     }
 
-    public void reason(String componentJson) {
+    public void reasonJson(String componentJson) {
         this.reasonJson = Objects.requireNonNull(componentJson, "componentJson");
     }
 
-    /** What the other players are told, as a JSON component; empty text suppresses the message. */
+    /**
+     * What the other players are told, as a JSON component; empty or blank text (see {@link
+     * PlayerPreLogin}) suppresses the message.
+     */
     public String leaveMessageJson() {
         return leaveMessageJson;
     }
 
-    public void leaveMessage(String componentJson) {
+    public void leaveMessageJson(String componentJson) {
         this.leaveMessageJson = Objects.requireNonNull(componentJson, "componentJson");
+    }
+
+    /**
+     * Whether a cancellation is honoured: {@code false} for {@link KickCause#DUPLICATE_LOGIN},
+     * where the old connection has to go. {@link #cancelled(boolean)} is then ignored and {@link
+     * #cancelled()} stays {@code false}.
+     */
+    public boolean cancellable() {
+        return cause != KickCause.DUPLICATE_LOGIN;
     }
 
     public boolean cancelled() {
@@ -63,6 +75,6 @@ public final class PlayerKick {
     }
 
     public void cancelled(boolean cancelled) {
-        this.cancelled = cancelled;
+        this.cancelled = cancelled && cancellable();
     }
 }

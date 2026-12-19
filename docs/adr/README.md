@@ -14,7 +14,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | 006 | Reserved (former launcher packaging topic, obsolete since Eris became a single server jar) | — |
 | [007](007-plugin-class-loading.md) | Plugin class loading | Accepted |
 | [008](008-hybrid-events.md) | Hybrid event semantics | Accepted |
-| [009](009-threading-model.md) | Threading model | Accepted |
+| [009](009-threading-model.md) | Threading model (Amendment A: the pre-login hook) | Accepted |
 | 010 | Mixin policy | Draft in ARCHITECTURE.md §8.3 |
 | [011](011-licence-and-code-reuse-policy.md) | Licence and third-party code reuse policy | Accepted (legal points flagged) |
 | [012](012-craftbukkit-facade-and-nms-priority.md) | CraftBukkit facade module and early NMS access | Accepted |

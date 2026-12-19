@@ -120,6 +120,7 @@ final class ErisPluginManager extends UnsupportedPluginManager {
     @Override
     public void disablePlugin(Plugin plugin) {
         runtime.plugin(plugin.getName()).ifPresent(p -> runtime.disable(p, "disablePlugin"));
+        registrationListener.run();
     }
 
     @Override
@@ -153,8 +154,20 @@ final class ErisPluginManager extends UnsupportedPluginManager {
         return bus.hasListeners(registrationClasses.get(type));
     }
 
+    private volatile Runnable registrationListener = () -> {};
+
+    /** Called after every listener registration and plugin disable (lazy hook subscription). */
+    void onRegistration(Runnable listener) {
+        this.registrationListener = listener;
+    }
+
     @Override
     public void registerEvents(Listener listener, Plugin plugin) {
+        registerEventsInternal(listener, plugin);
+        registrationListener.run();
+    }
+
+    private void registerEventsInternal(Listener listener, Plugin plugin) {
         requireEnabled(plugin, listener);
         FailureBoundary boundary = boundaryOf(plugin);
         Set<Method> methods = new LinkedHashSet<>();
@@ -246,6 +259,7 @@ final class ErisPluginManager extends UnsupportedPluginManager {
                         executor.execute(listener, (Event) e);
                     }
                 });
+        registrationListener.run();
     }
 
     private static void requireEnabled(Plugin plugin, Listener listener) {

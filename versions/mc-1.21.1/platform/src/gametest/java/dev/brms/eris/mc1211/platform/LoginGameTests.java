@@ -107,7 +107,10 @@ public final class LoginGameTests {
 
     /** A login over an embedded channel; {@code poll} reads what the server sent. */
     private record Login(
-            ServerLoginPacketListenerImpl listener, EmbeddedChannel channel, String name) {
+            ServerLoginPacketListenerImpl listener,
+            EmbeddedChannel channel,
+            String name,
+            List<String> trace) {
 
         @SuppressWarnings("unchecked")
         static Login start(GameTestHelper helper, String name) {
@@ -118,7 +121,7 @@ public final class LoginGameTests {
             listener.handleHello(
                     new ServerboundHelloPacket(
                             name, UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes())));
-            return new Login(listener, channel, name);
+            return new Login(listener, channel, name, new ArrayList<>());
         }
 
         /** Ticks the listener like the server does and returns the packets sent so far. */
@@ -128,6 +131,10 @@ public final class LoginGameTests {
             Object packet;
             while ((packet = channel.readOutbound()) != null) {
                 sent.add(packet);
+                trace.add(
+                        packet instanceof ClientboundLoginDisconnectPacket d
+                                ? "disconnect:" + d.getReason().getString()
+                                : packet.getClass().getSimpleName());
             }
             return sent;
         }
@@ -160,7 +167,7 @@ public final class LoginGameTests {
                             } else if (event.name().equals("PreRefused")) {
                                 refusedFired.set(true);
                                 event.result(LoginResult.KICK_OTHER);
-                                event.message("{\"text\":\"refused by the test\"}");
+                                event.messageJson("{\"text\":\"refused by the test\"}");
                             }
                         });
         long started = System.nanoTime();
@@ -189,7 +196,8 @@ public final class LoginGameTests {
                         !(packet instanceof ClientboundGameProfilePacket),
                         "a refused login went on");
             }
-            helper.assertTrue(allowedSeen.get(), "the allowed login never continued");
+            helper.assertTrue(
+                    allowedSeen.get(), "the allowed login never continued: " + allowed.trace());
             helper.assertTrue(refusedSeen.get(), "the refusal was never sent");
             Thread thread = allowedThread.get();
             require(helper, thread != serverThread, "pre-login ran on the server thread");
@@ -230,6 +238,47 @@ public final class LoginGameTests {
             subscription.close();
         }
         helper.succeed();
+    }
+
+    /**
+     * Vanilla's order is verdict first, then the disconnect of an online session with the same
+     * profile. A joiner the game would refuse (not whitelisted) must therefore never kick the
+     * online player, although the verdict itself is postponed while plugins run.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void aRefusedJoinerNeverKicksTheOnlineSessionOfTheSameProfile(
+            GameTestHelper helper) {
+        if (!offlineLogins(helper)) {
+            helper.fail("The test server must run offline for the login tests");
+            return;
+        }
+        ServerPlayer online = mockPlayer(helper);
+        String name = "SameProfile";
+        online.setUUID(UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes()));
+        var list = server(helper).getPlayerList();
+        boolean whitelist = list.isUsingWhitelist();
+        list.setUsingWhiteList(true); // the joiner is not on it: vanilla would refuse
+        sent(online);
+        Login joiner = Login.start(helper, name);
+        AtomicBoolean continued = new AtomicBoolean();
+        helper.succeedWhen(() -> {
+            for (Object packet : joiner.poll()) {
+                if (packet instanceof ClientboundGameProfilePacket) {
+                    continued.set(true);
+                }
+            }
+            helper.assertTrue(
+                    continued.get(), "the postponed login never continued: " + joiner.trace());
+            list.setUsingWhiteList(whitelist);
+            boolean kicked =
+                    sent(online).stream().anyMatch(p -> p instanceof ClientboundDisconnectPacket);
+            require(helper, !kicked, "the online session was disconnected");
+            require(
+                    helper,
+                    online.connection.getConnection().isConnected(),
+                    "the online session lost its connection");
+            list.remove(online);
+        });
     }
 
     // --- login ------------------------------------------------------------------------------
@@ -383,7 +432,7 @@ public final class LoginGameTests {
                 kickHook()
                         .subscribe(event -> {
                             causes.add(event.cause());
-                            event.reason("{\"text\":\"edited reason\"}");
+                            event.reasonJson("{\"text\":\"edited reason\"}");
                         });
         try {
             sent(player);
@@ -427,7 +476,7 @@ public final class LoginGameTests {
                 kickHook()
                         .subscribe(event -> {
                             if (event.player().uuid().equals(leaving.getUUID())) {
-                                event.leaveMessage("{\"text\":\"custom goodbye\"}");
+                                event.leaveMessageJson("{\"text\":\"custom goodbye\"}");
                             }
                         });
         try {
@@ -444,6 +493,69 @@ public final class LoginGameTests {
         } finally {
             subscription.close();
             server(helper).getPlayerList().remove(watching);
+        }
+        helper.succeed();
+    }
+
+    /** An empty or blank leave message suppresses the "left the game" broadcast. */
+    @GameTest(template = "empty")
+    public static void aBlankLeaveMessageSuppressesTheBroadcast(GameTestHelper helper) {
+        for (String blank : List.of("\"\"", "{\"text\":\"\"}")) {
+            ServerPlayer leaving = mockPlayer(helper);
+            ServerPlayer watching = mockPlayer(helper);
+            Subscription subscription =
+                    kickHook()
+                            .subscribe(event -> {
+                                if (event.player().uuid().equals(leaving.getUUID())) {
+                                    event.leaveMessageJson(blank);
+                                }
+                            });
+            try {
+                sent(watching);
+                leaving.connection.disconnect(
+                        Component.translatable("multiplayer.disconnect.kicked"));
+                leaving.connection.onDisconnect(
+                        new DisconnectionDetails(Component.literal("kicked in the test")));
+                boolean broadcast =
+                        sent(watching).stream()
+                                .anyMatch(p -> p instanceof ClientboundSystemChatPacket);
+                require(helper, !broadcast, "a broadcast was sent for leave message " + blank);
+            } finally {
+                subscription.close();
+                server(helper).getPlayerList().remove(watching);
+            }
+        }
+        helper.succeed();
+    }
+
+    /** A blank refusal message means the game's default text for the result. */
+    @GameTest(template = "empty")
+    public static void aBlankLoginMessageFallsBackToTheGamesDefault(GameTestHelper helper) {
+        GameProfile profile = new GameProfile(UUID.randomUUID(), "BlankMsg");
+        Subscription subscription =
+                loginHook()
+                        .subscribe(event -> {
+                            event.result(LoginResult.KICK_WHITELIST);
+                            event.messageJson("{\"text\":\"\"}");
+                        });
+        try {
+            LoginFlow.LoginDecision decision =
+                    LoginFlow.login(
+                            server(helper).getPlayerList(),
+                            new InetSocketAddress("127.0.0.1", 1),
+                            profile,
+                            ClientInformation.createDefault(),
+                            null);
+            require(helper, decision.refusal() != null, "no refusal");
+            require(
+                    helper,
+                    decision.refusal().getContents()
+                                    instanceof
+                                    net.minecraft.network.chat.contents.TranslatableContents t
+                            && t.getKey().equals("multiplayer.disconnect.not_whitelisted"),
+                    "refusal: " + decision.refusal());
+        } finally {
+            subscription.close();
         }
         helper.succeed();
     }

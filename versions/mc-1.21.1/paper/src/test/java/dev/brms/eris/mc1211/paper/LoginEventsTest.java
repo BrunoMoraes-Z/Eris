@@ -152,4 +152,30 @@ class LoginEventsTest {
         assertThat(plain.reasonJson()).isEqualTo(reason);
         assertThat(plain.leaveMessageJson()).isEqualTo(leave);
     }
+
+    @Test
+    void everyKickCauseNameIsAPaperCauseOrUnknown() {
+        java.util.Set<String> paper =
+                java.util.Arrays.stream(org.bukkit.event.player.PlayerKickEvent.Cause.values())
+                        .map(Enum::name)
+                        .collect(java.util.stream.Collectors.toSet());
+        for (KickCause cause : KickCause.values()) {
+            assertThat(cause == KickCause.UNKNOWN || paper.contains(cause.name()))
+                    .as(cause.name())
+                    .isTrue();
+        }
+    }
+
+    @Test
+    void aDuplicateLoginKickIsNeverReportedCancelled() {
+        // StayAmy's name would cancel; a duplicate-login kick ignores it.
+        PlayerKick kick =
+                new PlayerKick(
+                        new FakeBridge.FakePlayer("StayDup"),
+                        KickCause.DUPLICATE_LOGIN,
+                        "{\"translate\":\"multiplayer.disconnect.duplicate_login\"}",
+                        "{\"text\":\"x\"}");
+        bridge.kick.fire(kick);
+        assertThat(kick.cancelled()).isFalse();
+    }
 }
