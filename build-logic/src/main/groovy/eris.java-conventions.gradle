@@ -60,17 +60,21 @@ dependencies {
     add('architectureRules', project(path: ':architecture-rules'))
 }
 
-// The profile follows where the module lives: versions/*/boot may touch the boot mechanism and the
+// The profile follows where the module lives: versions/*/paper and test-plugins may use the Paper API
+// but not Minecraft; versions/*/boot may touch the boot mechanism and the
 // bootstrap packages, other versions/* modules may touch the game, the bootstrap modules own the
 // bootstrap packages, and everything else is core.
 def profile
 if (project.path.startsWith(':versions:')) {
-    profile = project.name == 'boot' ? 'VERSIONED_BOOT' : 'VERSIONED'
+    profile = project.name == 'boot' ? 'VERSIONED_BOOT' : (project.name == 'paper' ? 'PAPER_BINDING' : 'VERSIONED')
+} else if (project.name == 'test-plugins') {
+    profile = 'PAPER_FIXTURE'
 } else {
     profile = project.name in ['bootstrap', 'bootstrap-core'] ? 'BOOTSTRAP' : 'CORE'
 }
 def report = layout.buildDirectory.file("architecture/${project.name}.txt")
-def classDirs = [sourceSets.main.output.classesDirs, sourceSets.test.output.classesDirs]
+// Every source set is checked (a module may keep fixtures or generators in extra source sets).
+def classDirs = files({ sourceSets.collect { it.output.classesDirs } }) // lazy: modules may add source sets later
 
 def architectureCheck = tasks.register('architectureCheck', JavaExec) {
     group = 'verification'
@@ -81,8 +85,8 @@ def architectureCheck = tasks.register('architectureCheck', JavaExec) {
     inputs.files(classDirs).withPropertyName('classes')
     outputs.file(report).withPropertyName('report')
     args(profile, report.get().asFile.absolutePath)
-    argumentProviders.add({ classDirs.collectMany { it.files }.collect { it.absolutePath } } as CommandLineArgumentProvider)
-    dependsOn tasks.named('classes'), tasks.named('testClasses')
+    argumentProviders.add({ classDirs.files.collect { it.absolutePath } } as CommandLineArgumentProvider)
+    dependsOn({ sourceSets.collect { it.classesTaskName } })
 }
 
 tasks.named('check') {

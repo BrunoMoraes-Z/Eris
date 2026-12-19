@@ -24,5 +24,16 @@ public enum ArchitectureProfile {
      * {@code versions/*}{@code /boot}: may touch the NeoForge boot mechanism and implements the
      * {@code bootstrap-core} port, so it may import {@code dev.brms.eris.bootstrap..}.
      */
-    VERSIONED_BOOT
+    VERSIONED_BOOT,
+    /**
+     * {@code versions/*}{@code /paper}: the Paper binding. May use the Paper API (and Brigadier,
+     * which is part of it) but not Minecraft, NeoForge or the other version modules ({@code
+     * platform}, {@code boot}); everything from the game comes through {@code bridge-api}.
+     */
+    PAPER_BINDING,
+    /**
+     * {@code test-plugins}: fixture plugins written against the Paper API only. No Minecraft, no
+     * Eris internals.
+     */
+    PAPER_FIXTURE
 }

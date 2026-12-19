@@ -63,7 +63,7 @@ class RealPrepareIntegrationTest {
 
         // Second boot: nothing may touch the network, and a full verification must pass.
         ArtifactDownloader forbidden =
-                (source, target) -> {
+                (source, target, maxBytes) -> {
                     throw new AssertionError("The second boot used the network: " + source);
                 };
         bootstrap(release, forbidden, out).run(List.of("--eris-verify", "--eris-no-banner"));
@@ -85,6 +85,7 @@ class RealPrepareIntegrationTest {
                 downloader,
                 new ProcessInstallerRunner(),
                 List.of(),
+                java.util.Optional.empty(),
                 new ErisVersion("integration"),
                 Runtime.version().feature(),
                 Clock.systemUTC(),

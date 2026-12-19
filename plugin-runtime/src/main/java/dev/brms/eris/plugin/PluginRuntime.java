@@ -1,0 +1,309 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.plugin;
+
+import dev.brms.eris.plugin.boundary.FailureBoundary;
+import dev.brms.eris.plugin.descriptor.DescriptorException;
+import dev.brms.eris.plugin.descriptor.DescriptorParser;
+import dev.brms.eris.plugin.descriptor.LoadOrder;
+import dev.brms.eris.plugin.descriptor.PluginDependency;
+import dev.brms.eris.plugin.descriptor.PluginDescriptor;
+import dev.brms.eris.plugin.event.EventBus;
+import dev.brms.eris.plugin.graph.DependencyGraph;
+import dev.brms.eris.plugin.graph.LoadPlan;
+import dev.brms.eris.plugin.loader.PluginClassLoader;
+import dev.brms.eris.plugin.scheduler.Scheduler;
+import java.io.IOException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
+
+/**
+ * Discovers, loads, enables and disables plugins. It owns the load order, the per-plugin class
+ * loaders and failure boundaries, and the cleanup when a plugin is disabled; construction and the
+ * API objects come from the {@link PluginHost}.
+ *
+ * <p>A plugin whose descriptor is invalid, whose required dependency is missing or failed, or whose
+ * {@code onLoad}/{@code onEnable} throws is marked {@link PluginState#FAILED} and the others carry
+ * on. This mirrors Paper's behaviour of disabling a plugin that throws in {@code onEnable} ({@code
+ * PaperPluginInstanceManager.enablePlugin}, Paper ver/1.21.4).
+ */
+public final class PluginRuntime {
+
+    private final PluginHost host;
+    private final ClassLoader pluginLayer;
+    private final EventBus events;
+    private final Scheduler scheduler;
+    private final BooleanSupplier onMainThread;
+    private final System.Logger logger;
+
+    private final Map<String, LoadedPlugin> plugins =
+            Collections.synchronizedMap(new LinkedHashMap<>());
+    private final Map<String, PluginClassLoader> loaders = new ConcurrentHashMap<>();
+    private final List<LoadedPlugin> loadOrder = new ArrayList<>();
+    // Owner of runtime housekeeping tasks. Not a plugin boundary: a tripped plugin must still be
+    // disabled, and its own boundary skips every task it owns.
+    private final FailureBoundary system;
+
+    /**
+     * @param host the binding
+     * @param pluginLayer parent of every plugin class loader
+     * @param events the shared event bus
+     * @param scheduler the shared scheduler
+     * @param onMainThread whether the calling thread is the server thread
+     * @param logger log sink
+     */
+    public PluginRuntime(
+            PluginHost host,
+            ClassLoader pluginLayer,
+            EventBus events,
+            Scheduler scheduler,
+            BooleanSupplier onMainThread,
+            System.Logger logger) {
+        this.host = host;
+        this.pluginLayer = pluginLayer;
+        this.events = events;
+        this.scheduler = scheduler;
+        this.onMainThread = onMainThread;
+        this.logger = logger;
+        this.system = FailureBoundary.withDefaults("eris-runtime", logger, b -> {});
+    }
+
+    /** All known plugins in load order, including failed ones. */
+    public List<LoadedPlugin> plugins() {
+        synchronized (plugins) {
+            return List.copyOf(plugins.values());
+        }
+    }
+
+    public Optional<LoadedPlugin> plugin(String name) {
+        return Optional.ofNullable(plugins.get(name));
+    }
+
+    /**
+     * Reads every {@code *.jar} in {@code directory}, plans the order, then creates class loaders,
+     * constructs plugins and runs their load hooks. Nothing is enabled yet.
+     */
+    public List<LoadedPlugin> loadAll(Path directory) throws IOException {
+        Map<String, Path> jars = new LinkedHashMap<>();
+        List<PluginDescriptor> descriptors = new ArrayList<>();
+        List<Path> candidates = new ArrayList<>();
+        if (Files.isDirectory(directory)) {
+            try (DirectoryStream<Path> stream = Files.newDirectoryStream(directory, "*.jar")) {
+                stream.forEach(candidates::add);
+            }
+        }
+        Collections.sort(candidates);
+        for (Path jar : candidates) {
+            try {
+                PluginDescriptor descriptor = DescriptorParser.readJar(jar, host.yaml());
+                if (jars.putIfAbsent(descriptor.name(), jar) == null) {
+                    descriptors.add(descriptor);
+                } else {
+                    logger.log(
+                            System.Logger.Level.ERROR,
+                            "Ambiguous plugin name "
+                                    + descriptor.name()
+                                    + " in "
+                                    + jar.getFileName());
+                }
+            } catch (DescriptorException e) {
+                logger.log(
+                        System.Logger.Level.ERROR,
+                        "Invalid plugin " + jar.getFileName() + ": " + e.getMessage(),
+                        e.getCause());
+            }
+        }
+
+        LoadPlan plan = DependencyGraph.plan(descriptors);
+        plan.rejected()
+                .forEach((name, reason) ->
+                        logger.log(
+                                System.Logger.Level.ERROR,
+                                "Cannot load plugin " + name + ": " + reason));
+
+        List<LoadedPlugin> loaded = new ArrayList<>();
+        for (PluginDescriptor descriptor : plan.order()) {
+            LoadedPlugin plugin = create(descriptor, jars.get(descriptor.name()), directory);
+            plugins.put(plugin.name(), plugin);
+            loadOrder.add(plugin);
+            if (load(plugin)) {
+                loaded.add(plugin);
+            }
+        }
+        return loaded;
+    }
+
+    /** Enables every loaded plugin in order, skipping plugins whose required dependency failed. */
+    public void enableAll() {
+        for (LoadedPlugin plugin : new ArrayList<>(loadOrder)) {
+            if (plugin.state() == PluginState.LOADED) {
+                enable(plugin);
+            }
+        }
+    }
+
+    /** Enables one loaded plugin. Failures are contained and recorded. */
+    public boolean enable(LoadedPlugin plugin) {
+        if (plugin.state() != PluginState.LOADED) {
+            return false;
+        }
+        for (PluginDependency dependency : plugin.descriptor().dependencies()) {
+            if (!mustBeReady(dependency)) {
+                continue;
+            }
+            LoadedPlugin other = plugins.get(dependency.name());
+            if (other == null) {
+                other = providerOf(dependency.name());
+            }
+            if (other == null || other.state() != PluginState.ENABLED) {
+                fail(plugin, "required dependency " + dependency.name() + " is not enabled");
+                return false;
+            }
+        }
+        boolean ok = plugin.boundary().lifecycle("onEnable", () -> plugin.instance().enable());
+        if (!ok) {
+            logger.log(
+                    System.Logger.Level.ERROR,
+                    "Error occurred while enabling " + plugin.name() + "; disabling it");
+            cleanup(plugin);
+            fail(plugin, "onEnable threw");
+            return false;
+        }
+        plugin.state(PluginState.ENABLED);
+        return true;
+    }
+
+    /** Disables every enabled plugin, dependents first. */
+    public void disableAll() {
+        List<LoadedPlugin> reversed = new ArrayList<>(loadOrder);
+        Collections.reverse(reversed);
+        for (LoadedPlugin plugin : reversed) {
+            disable(plugin, "server shutdown");
+        }
+    }
+
+    /** Disables one plugin and releases everything registered for it. Idempotent. */
+    public void disable(LoadedPlugin plugin, String reason) {
+        if (plugin.state() != PluginState.ENABLED) {
+            return;
+        }
+        logger.log(System.Logger.Level.INFO, "Disabling " + plugin.name() + " (" + reason + ")");
+        cleanup(plugin);
+        plugin.state(PluginState.DISABLED);
+    }
+
+    private LoadedPlugin create(PluginDescriptor descriptor, Path jar, Path directory) {
+        Path data = directory.resolve(descriptor.name());
+        // Declared before it exists so the trip callback can refer to the plugin.
+        LoadedPlugin[] self = new LoadedPlugin[1];
+        FailureBoundary boundary =
+                FailureBoundary.withDefaults(
+                        descriptor.name(),
+                        logger,
+                        tripped -> {
+                            if (onMainThread.getAsBoolean()) {
+                                disable(self[0], "too many failures");
+                            } else {
+                                scheduler.runTask(
+                                        system, () -> disable(self[0], "too many failures"));
+                            }
+                        });
+        self[0] = new LoadedPlugin(descriptor, jar, data, boundary);
+        return self[0];
+    }
+
+    private boolean load(LoadedPlugin plugin) {
+        for (PluginDependency dependency : plugin.descriptor().dependencies()) {
+            if (mustBeReady(dependency)) {
+                LoadedPlugin other = plugins.get(dependency.name());
+                if (other == null) {
+                    other = providerOf(dependency.name());
+                }
+                if (other == null || other.state() == PluginState.FAILED) {
+                    fail(plugin, "required dependency " + dependency.name() + " failed to load");
+                    return false;
+                }
+            }
+        }
+        try {
+            PluginClassLoader loader = host.createClassLoader(plugin, pluginLayer, loaders::get);
+            plugin.classLoader(loader);
+            loaders.put(plugin.name(), loader);
+            plugin.instance(host.instantiate(plugin));
+        } catch (Throwable t) {
+            logger.log(
+                    System.Logger.Level.ERROR,
+                    "Could not load plugin " + plugin.name() + ": " + t,
+                    t);
+            fail(plugin, "construction failed: " + t);
+            return false;
+        }
+        if (!plugin.boundary().lifecycle("onLoad", () -> plugin.instance().load())) {
+            fail(plugin, "onLoad threw");
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Only a required dependency that loads before this plugin has to be ready first. Presence of
+     * the others (OMIT, AFTER) was already checked by {@link DependencyGraph}, and they impose no
+     * order, so their state at this point proves nothing.
+     */
+    private static boolean mustBeReady(PluginDependency dependency) {
+        return dependency.required() && dependency.load() == LoadOrder.BEFORE;
+    }
+
+    private LoadedPlugin providerOf(String name) {
+        synchronized (plugins) {
+            for (LoadedPlugin candidate : plugins.values()) {
+                if (candidate.descriptor().provides().contains(name)) {
+                    return candidate;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Runs onDisable and removes listeners, tasks and the class loader. */
+    private void cleanup(LoadedPlugin plugin) {
+        PluginInstance instance = plugin.instance();
+        if (instance != null) {
+            plugin.boundary().lifecycle("onDisable", instance::disable);
+        }
+        plugin.boundary().retire();
+        events.unregisterAll(plugin.boundary());
+        scheduler.cancelAll(plugin.boundary());
+        closeLoader(plugin);
+    }
+
+    private void closeLoader(LoadedPlugin plugin) {
+        PluginClassLoader loader = plugin.classLoader();
+        if (loader != null) {
+            loaders.remove(plugin.name(), loader);
+            try {
+                loader.close();
+            } catch (IOException e) {
+                logger.log(
+                        System.Logger.Level.WARNING,
+                        "Could not close the class loader of " + plugin.name(),
+                        e);
+            }
+        }
+    }
+
+    private void fail(LoadedPlugin plugin, String reason) {
+        plugin.fail(reason);
+        logger.log(System.Logger.Level.ERROR, "Plugin " + plugin.name() + " failed: " + reason);
+        closeLoader(plugin);
+    }
+}

@@ -12,8 +12,8 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | 004 | Paper API scope per phase; bootstrapper and registries; NMS/CraftBukkit policy | Open |
 | 005 | Per-version strategy: copy-and-diverge + promotion into shared modules | Open |
 | 006 | Reserved (former launcher packaging topic, obsolete since Eris became a single server jar) | — |
-| 007 | Plugin class loading inside FML | Open |
-| 008 | Hybrid event semantics (order and cancellation) | Open |
+| [007](007-plugin-class-loading.md) | Plugin class loading | Accepted |
+| [008](008-hybrid-events.md) | Hybrid event semantics | Accepted |
 | 009 | Threading model | Open |
 | 010 | Mixin policy | Draft in ARCHITECTURE.md §8.3 |
 

@@ -1,0 +1,4 @@
+name: Failing
+version: 1.0.0
+main: dev.brms.eris.fixture.failing.FailingPlugin
+api-version: '1.21'

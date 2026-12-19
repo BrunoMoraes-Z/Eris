@@ -1,0 +1,12 @@
+plugins {
+    id 'eris.java-conventions'
+}
+
+description = 'Plugin engines: descriptors, dependency graph, class loaders, event bus, scheduler, failure boundary.'
+
+dependencies {
+    api project(':bridge-api')
+    // YAML parsing happens in the plugin layer (the Paper binding); the runtime only maps the parsed
+    // tree. snakeyaml (Apache-2.0, GPL-3.0 compatible) is therefore a test dependency here.
+    testImplementation libs.snakeyaml
+}

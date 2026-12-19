@@ -1,0 +1,245 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.plugin;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.brms.eris.plugin.descriptor.YamlTreeParser;
+import dev.brms.eris.plugin.event.EventBus;
+import dev.brms.eris.plugin.loader.PluginClassLoader;
+import dev.brms.eris.plugin.scheduler.Scheduler;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
+
+/** The orchestration: load order, dependency gating, failure isolation and trip handling. */
+class PluginRuntimeTest {
+
+    @TempDir Path plugins;
+
+    private final ManualTicks ticks = new ManualTicks();
+    private final Scheduler scheduler = new Scheduler(ticks, 2, 64, System.getLogger("test"));
+    private final EventBus bus = new EventBus(e -> false);
+    private final List<String> log = Collections.synchronizedList(new ArrayList<>());
+    private final Map<String, Consumer<LoadedPlugin>> onEnable = new HashMap<>();
+    private final PluginHost host = new ScriptedHost();
+    private final PluginRuntime runtime =
+            new PluginRuntime(
+                    host,
+                    getClass().getClassLoader(),
+                    bus,
+                    scheduler,
+                    ticks::isMainThread,
+                    System.getLogger("test"));
+
+    @AfterEach
+    void close() {
+        scheduler.close();
+    }
+
+    private final class ScriptedHost implements PluginHost {
+        @Override
+        public YamlTreeParser yaml() {
+            return in ->
+                    new Yaml(new SafeConstructor(new LoaderOptions()))
+                            .load(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        }
+
+        @Override
+        public PluginClassLoader createClassLoader(
+                LoadedPlugin plugin,
+                ClassLoader parent,
+                Function<String, PluginClassLoader> registry)
+                throws IOException {
+            return new PluginClassLoader(plugin.name(), plugin.jar(), parent, List.of(), registry);
+        }
+
+        @Override
+        public PluginInstance instantiate(LoadedPlugin plugin) {
+            return new PluginInstance() {
+                @Override
+                public void load() {
+                    log.add("load " + plugin.name());
+                }
+
+                @Override
+                public void enable() {
+                    log.add("enable " + plugin.name());
+                    onEnable.getOrDefault(plugin.name(), p -> {}).accept(plugin);
+                }
+
+                @Override
+                public void disable() {
+                    log.add("disable " + plugin.name());
+                }
+            };
+        }
+    }
+
+    private void jar(String name, String extraYaml) throws IOException {
+        try (OutputStream out = Files.newOutputStream(plugins.resolve(name + ".jar"));
+                ZipOutputStream zip = new ZipOutputStream(out)) {
+            zip.putNextEntry(new ZipEntry("paper-plugin.yml"));
+            zip.write(
+                    ("name: " + name + "\nmain: x.Main\nversion: '1'\n" + extraYaml)
+                            .getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+    }
+
+    private static String serverDep(String name, String load, boolean required) {
+        return "dependencies:\n  server:\n    "
+                + name
+                + ": {load: "
+                + load
+                + ", required: "
+                + required
+                + "}\n";
+    }
+
+    private PluginState state(String name) {
+        return runtime.plugin(name).orElseThrow().state();
+    }
+
+    @Test
+    void requiredOmitDependencyThatSortsLaterStillLoads() throws Exception {
+        jar("Alpha", serverDep("Zeta", "OMIT", true));
+        jar("Zeta", "");
+
+        runtime.loadAll(plugins);
+        runtime.enableAll();
+
+        assertThat(state("Alpha")).isEqualTo(PluginState.ENABLED);
+        assertThat(state("Zeta")).isEqualTo(PluginState.ENABLED);
+    }
+
+    @Test
+    void requiredAfterDependencyLoadsAfterAndDoesNotBlockTheDeclaringPlugin() throws Exception {
+        jar("A", serverDep("B", "AFTER", true));
+        jar("B", "");
+
+        runtime.loadAll(plugins);
+        runtime.enableAll();
+
+        assertThat(log).containsSubsequence("load A", "load B", "enable A", "enable B");
+        assertThat(state("A")).isEqualTo(PluginState.ENABLED);
+        assertThat(state("B")).isEqualTo(PluginState.ENABLED);
+    }
+
+    @Test
+    void loadsAllBeforeEnablingAnyInDependencyOrder() throws Exception {
+        jar("Client", serverDep("Core", "BEFORE", true));
+        jar("Core", "");
+
+        runtime.loadAll(plugins);
+        runtime.enableAll();
+
+        assertThat(log).containsExactly("load Core", "load Client", "enable Core", "enable Client");
+    }
+
+    @Test
+    void failingDependencyFailsItsDependentButNotOthers() throws Exception {
+        jar("Client", serverDep("Core", "BEFORE", true));
+        jar("Core", "");
+        jar("Other", "");
+        onEnable.put(
+                "Core",
+                p -> {
+                    throw new IllegalStateException("boom");
+                });
+
+        runtime.loadAll(plugins);
+        runtime.enableAll();
+
+        assertThat(state("Core")).isEqualTo(PluginState.FAILED);
+        assertThat(state("Client")).isEqualTo(PluginState.FAILED);
+        assertThat(runtime.plugin("Client").orElseThrow().failure()).contains("Core");
+        assertThat(state("Other")).isEqualTo(PluginState.ENABLED);
+        assertThat(log).contains("disable Core"); // onDisable runs after a failed onEnable
+    }
+
+    @Test
+    void tripOnAnAsyncThreadDisablesThePluginOnTheNextTick() throws Exception {
+        jar("Bad", "");
+        onEnable.put(
+                "Bad",
+                p -> {
+                    for (int i = 0; i < 12; i++) {
+                        scheduler.runTaskAsync(
+                                p.boundary(),
+                                () -> {
+                                    throw new IllegalStateException("async boom");
+                                });
+                    }
+                });
+        runtime.loadAll(plugins);
+        runtime.enableAll();
+        LoadedPlugin bad = runtime.plugin("Bad").orElseThrow();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!bad.boundary().tripped() && System.nanoTime() < deadline) {
+            Thread.sleep(5);
+        }
+
+        assertThat(bad.boundary().tripped()).isTrue();
+        assertThat(bad.state()).isEqualTo(PluginState.ENABLED); // waiting for the main thread
+        ticks.tick(1);
+
+        assertThat(bad.state()).isEqualTo(PluginState.DISABLED);
+        assertThat(log).contains("disable Bad");
+    }
+
+    @Test
+    void aRepeatingTaskThatTripsItsPluginStopsBeingRescheduled() throws Exception {
+        jar("Loop", "");
+        onEnable.put(
+                "Loop",
+                p ->
+                        scheduler.runTaskTimer(
+                                p.boundary(),
+                                1,
+                                1,
+                                () -> {
+                                    throw new IllegalStateException("loop boom");
+                                }));
+        runtime.loadAll(plugins);
+        runtime.enableAll();
+
+        ticks.tick(20);
+
+        assertThat(state("Loop")).isEqualTo(PluginState.DISABLED);
+        assertThat(scheduler.pendingTasks()).isZero();
+    }
+
+    @Test
+    void disableAllRunsInReverseOrderAndClosesLoaders() throws Exception {
+        jar("Client", serverDep("Core", "BEFORE", true));
+        jar("Core", "");
+        runtime.loadAll(plugins);
+        runtime.enableAll();
+        PluginClassLoader loader = runtime.plugin("Core").orElseThrow().classLoader();
+
+        runtime.disableAll();
+
+        assertThat(log).containsSubsequence("disable Client", "disable Core");
+        assertThat(state("Core")).isEqualTo(PluginState.DISABLED);
+        assertThat(loader.getResource("paper-plugin.yml")).isNull(); // URLClassLoader closed
+    }
+}

@@ -1,0 +1,10 @@
+name: PaperMain
+version: 1.0.0
+main: dev.brms.eris.fixture.papermain.PaperMainPlugin
+api-version: '1.21'
+dependencies:
+  server:
+    Hello:
+      load: BEFORE
+      required: true
+      join-classpath: true

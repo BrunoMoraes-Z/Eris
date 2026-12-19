@@ -1,0 +1,63 @@
+plugins {
+    id 'eris.java-conventions'
+}
+
+description = 'Paper API 1.21.1 on top of bridge-api and plugin-runtime. Never imports Minecraft.'
+
+// The Paper API stubs are generated at build time from the paper-api jar (see the generator source
+// set): one abstract class per API interface whose every abstract method throws
+// UnsupportedOperationException. Hand-written classes override what Eris implements.
+sourceSets {
+    generator
+}
+
+dependencies {
+    api project(':bridge-api')
+    api project(':plugin-runtime')
+    api libs.paper.api
+
+    generatorImplementation libs.paper.api
+
+    // Fixture plugins are built jars, not classpath entries: on the classpath, parent-first loading
+    // would load the plugin's main class from the application loader and JavaPlugin would reject it.
+    testImplementation project(':bridge-api')
+}
+
+def fixtureJars = configurations.create('fixtureJars') {
+    canBeConsumed = false
+    canBeResolved = true
+}
+dependencies {
+    add('fixtureJars', project(path: ':test-plugins', configuration: 'fixtureJars'))
+}
+
+def generatedDir = layout.buildDirectory.dir('generated/sources/paper-stubs')
+
+def generateStubs = tasks.register('generateStubs', JavaExec) {
+    description = 'Generates the Unsupported* base classes from the Paper API interfaces.'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    classpath = sourceSets.generator.runtimeClasspath
+    mainClass = 'dev.brms.eris.mc1211.paper.generator.StubGenerator'
+    outputs.dir(generatedDir)
+    inputs.files(sourceSets.generator.runtimeClasspath)
+    argumentProviders.add({
+        [generatedDir.get().asFile.absolutePath, 'dev.brms.eris.mc1211.paper.generated',
+         'UnsupportedServer=org.bukkit.Server',
+         'UnsupportedPlayer=org.bukkit.entity.Player',
+         'UnsupportedConsoleSender=org.bukkit.command.ConsoleCommandSender',
+         'UnsupportedUnsafeValues=org.bukkit.UnsafeValues',
+         'UnsupportedPluginManager=org.bukkit.plugin.PluginManager',
+         'UnsupportedScheduler=org.bukkit.scheduler.BukkitScheduler',
+         'UnsupportedLifecycleEventManager=io.papermc.paper.plugin.lifecycle.event.LifecycleEventManager']
+    } as CommandLineArgumentProvider)
+}
+
+sourceSets.main.java.srcDir(generateStubs.map { generatedDir })
+
+// The generated sources are large and are not formatted code: keep them out of Spotless.
+tasks.withType(Test).configureEach {
+    // Bukkit.setServer can run once per JVM: every test class gets a fresh one.
+    forkEvery = 1
+    dependsOn fixtureJars
+    systemProperty 'eris.fixtureJars', fixtureJars.files.collect { it.absolutePath }.join(File.pathSeparator)
+}

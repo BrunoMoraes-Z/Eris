@@ -1,0 +1,5 @@
+plugins {
+    id 'eris.java-conventions'
+}
+
+description = 'Minimal contracts between the game platform and the plugin binding. JDK only.'

@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.bridge;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/** Entry point of the contract: the platform implements it, the plugin binding consumes it. */
+public interface GameBridge {
+
+    /** The server brand, for example {@code Eris}. */
+    @AnyThread
+    String serverName();
+
+    /** The Minecraft version string, for example {@code 1.21.1}. */
+    @AnyThread
+    String minecraftVersion();
+
+    /** The server version string, for example {@code 0.1.0}. */
+    @AnyThread
+    String serverVersion();
+
+    /** A snapshot of the online players, in join order. */
+    @MainThread
+    List<PlayerBridge> onlinePlayers();
+
+    /** Looks an online player up by UUID. */
+    @MainThread
+    Optional<PlayerBridge> player(UUID uuid);
+
+    /** The console command sender. */
+    @AnyThread
+    CommandSenderBridge console();
+
+    /** Command registration. */
+    @AnyThread
+    CommandBridge commands();
+
+    /** The server tick. */
+    @AnyThread
+    TickSource ticks();
+
+    /** Player lifecycle hooks. */
+    @AnyThread
+    PlayerHooks hooks();
+}

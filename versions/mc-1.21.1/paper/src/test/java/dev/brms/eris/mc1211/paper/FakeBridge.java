@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.paper;
+
+import dev.brms.eris.bridge.CommandBridge;
+import dev.brms.eris.bridge.CommandHandler;
+import dev.brms.eris.bridge.CommandSenderBridge;
+import dev.brms.eris.bridge.GameBridge;
+import dev.brms.eris.bridge.HookPoint;
+import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.bridge.PlayerChat;
+import dev.brms.eris.bridge.PlayerHooks;
+import dev.brms.eris.bridge.PlayerJoin;
+import dev.brms.eris.bridge.PlayerQuit;
+import dev.brms.eris.bridge.Subscription;
+import dev.brms.eris.bridge.TickSource;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
+
+/** A game bridge with no game behind it: records messages, runs ticks and fires hooks on demand. */
+final class FakeBridge implements GameBridge {
+
+    /** A sender that records what it is sent. */
+    static class FakeSender implements CommandSenderBridge {
+        final String name;
+        final List<String> messages = new CopyOnWriteArrayList<>();
+
+        FakeSender(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public String name() {
+            return name;
+        }
+
+        @Override
+        public void sendMessage(String legacyText) {
+            messages.add(legacyText);
+        }
+
+        @Override
+        public void sendComponent(String componentJson) {
+            messages.add("json:" + componentJson);
+        }
+
+        @Override
+        public boolean hasPermission(String permission) {
+            return true;
+        }
+    }
+
+    static final class FakePlayer extends FakeSender implements PlayerBridge {
+        private final UUID uuid;
+
+        FakePlayer(String name) {
+            super(name);
+            this.uuid =
+                    UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+
+        @Override
+        public UUID uuid() {
+            return uuid;
+        }
+    }
+
+    static final class FakeHook<E> implements HookPoint<E> {
+        private final List<Consumer<? super E>> handlers = new CopyOnWriteArrayList<>();
+
+        @Override
+        public Subscription subscribe(Consumer<? super E> handler) {
+            handlers.add(handler);
+            return () -> handlers.remove(handler);
+        }
+
+        @Override
+        public boolean hasSubscribers() {
+            return !handlers.isEmpty();
+        }
+
+        void fire(E event) {
+            handlers.forEach(h -> h.accept(event));
+        }
+    }
+
+    private final Thread mainThread = Thread.currentThread();
+    private final List<Runnable> tickSubscribers = new CopyOnWriteArrayList<>();
+    private long ticks;
+
+    final FakeSender console = new FakeSender("CONSOLE");
+    final List<FakePlayer> online = new ArrayList<>();
+    final Map<String, CommandHandler> commands = new ConcurrentHashMap<>();
+    final FakeHook<PlayerJoin> join = new FakeHook<>();
+    final FakeHook<PlayerQuit> quit = new FakeHook<>();
+    final FakeHook<PlayerChat> chat = new FakeHook<>();
+
+    void tick(int count) {
+        for (int i = 0; i < count; i++) {
+            ticks++;
+            tickSubscribers.forEach(Runnable::run);
+        }
+    }
+
+    FakePlayer connect(String name) {
+        FakePlayer player = new FakePlayer(name);
+        online.add(player);
+        join.fire(new PlayerJoin(player));
+        return player;
+    }
+
+    boolean dispatch(CommandSenderBridge sender, String line) {
+        String[] parts = line.split(" ");
+        CommandHandler handler = commands.get(parts[0]);
+        if (handler == null) {
+            return false;
+        }
+        String[] args = java.util.Arrays.copyOfRange(parts, 1, parts.length);
+        return handler.execute(sender, parts[0], args);
+    }
+
+    @Override
+    public String serverName() {
+        return "Eris";
+    }
+
+    @Override
+    public String minecraftVersion() {
+        return "1.21.1";
+    }
+
+    @Override
+    public String serverVersion() {
+        return "test";
+    }
+
+    @Override
+    public List<PlayerBridge> onlinePlayers() {
+        return List.copyOf(online);
+    }
+
+    @Override
+    public Optional<PlayerBridge> player(UUID uuid) {
+        return online.stream()
+                .filter(p -> p.uuid().equals(uuid))
+                .map(p -> (PlayerBridge) p)
+                .findFirst();
+    }
+
+    @Override
+    public CommandSenderBridge console() {
+        return console;
+    }
+
+    @Override
+    public CommandBridge commands() {
+        return (name, aliases, handler) -> {
+            commands.put(name, handler);
+            aliases.forEach(alias -> commands.put(alias, handler));
+            return () -> {
+                commands.remove(name, handler);
+                aliases.forEach(alias -> commands.remove(alias, handler));
+            };
+        };
+    }
+
+    @Override
+    public TickSource ticks() {
+        return new TickSource() {
+            @Override
+            public Subscription subscribe(Runnable onTick) {
+                tickSubscribers.add(onTick);
+                return () -> tickSubscribers.remove(onTick);
+            }
+
+            @Override
+            public long currentTick() {
+                return ticks;
+            }
+
+            @Override
+            public boolean isMainThread() {
+                return Thread.currentThread() == mainThread;
+            }
+        };
+    }
+
+    @Override
+    public PlayerHooks hooks() {
+        return new PlayerHooks() {
+            @Override
+            public HookPoint<PlayerJoin> join() {
+                return join;
+            }
+
+            @Override
+            public HookPoint<PlayerQuit> quit() {
+                return quit;
+            }
+
+            @Override
+            public HookPoint<PlayerChat> chat() {
+                return chat;
+            }
+        };
+    }
+}

@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.paper;
+
+import com.destroystokyo.paper.utils.PaperPluginLogger;
+import dev.brms.eris.plugin.LoadedPlugin;
+import dev.brms.eris.plugin.PluginHost;
+import dev.brms.eris.plugin.PluginInstance;
+import dev.brms.eris.plugin.descriptor.DescriptorFormat;
+import dev.brms.eris.plugin.descriptor.PluginDependency;
+import dev.brms.eris.plugin.descriptor.YamlTreeParser;
+import dev.brms.eris.plugin.loader.PluginClassLoader;
+import io.papermc.paper.plugin.configuration.PluginMeta;
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.InvocationTargetException;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.logging.Logger;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import org.bukkit.plugin.InvalidDescriptionException;
+import org.bukkit.plugin.PluginDescriptionFile;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
+
+/** Builds Paper plugin class loaders and instances for {@code plugin-runtime}. */
+final class PaperPluginHost implements PluginHost {
+
+    private final ErisServer server;
+
+    PaperPluginHost(ErisServer server) {
+        this.server = server;
+    }
+
+    @Override
+    public YamlTreeParser yaml() {
+        return in -> {
+            Yaml yaml = new Yaml(new SafeConstructor(new LoaderOptions()));
+            Object tree = yaml.load(in);
+            if (tree instanceof Map<?, ?> map) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> typed = (Map<String, Object>) map;
+                return typed;
+            }
+            throw new IOException("The descriptor root must be a mapping");
+        };
+    }
+
+    @Override
+    public PluginClassLoader createClassLoader(
+            LoadedPlugin plugin, ClassLoader parent, Function<String, PluginClassLoader> registry)
+            throws IOException {
+        PluginDescriptionFile description;
+        PluginMeta meta;
+        if (plugin.descriptor().format() == DescriptorFormat.BUKKIT) {
+            try (ZipFile zip = new ZipFile(plugin.jar().toFile())) {
+                ZipEntry entry = zip.getEntry(DescriptorFormat.BUKKIT.fileName());
+                try (InputStream in = zip.getInputStream(entry)) {
+                    description = new PluginDescriptionFile(in);
+                }
+            } catch (InvalidDescriptionException e) {
+                throw new IOException(e);
+            }
+            meta = description;
+        } else {
+            description =
+                    new PluginDescriptionFile(
+                            plugin.name(),
+                            plugin.descriptor().version(),
+                            plugin.descriptor().main());
+            meta = new ErisPluginMeta(plugin.descriptor());
+        }
+        List<String> visible =
+                plugin.descriptor().dependencies().stream()
+                        .filter(PluginDependency::joinClasspath)
+                        .map(PluginDependency::name)
+                        .toList();
+        Logger logger = PaperPluginLogger.getLogger(meta);
+        return new PaperPluginClassLoader(
+                server,
+                description,
+                meta,
+                plugin.dataFolder(),
+                plugin.jar(),
+                logger,
+                parent,
+                visible,
+                registry);
+    }
+
+    @Override
+    public PluginInstance instantiate(LoadedPlugin plugin) throws Exception {
+        PaperPluginClassLoader loader = (PaperPluginClassLoader) plugin.classLoader();
+        Class<?> main = loader.loadClass(plugin.descriptor().main());
+        if (!JavaPlugin.class.isAssignableFrom(main)) {
+            throw new IllegalStateException(
+                    "main class " + main.getName() + " does not extend JavaPlugin");
+        }
+        try {
+            JavaPlugin instance = (JavaPlugin) main.getDeclaredConstructor().newInstance();
+            if (loader.getPlugin() != instance) {
+                throw new IllegalStateException("Plugin was not initialised by its class loader");
+            }
+            return new PaperPluginInstance(server, plugin, instance);
+        } catch (InvocationTargetException e) {
+            throw e.getCause() instanceof Exception cause ? cause : e;
+        }
+    }
+}
