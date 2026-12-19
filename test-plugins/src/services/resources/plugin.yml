@@ -1,0 +1,20 @@
+name: ErisServices
+version: 1.0.0
+main: dev.brms.eris.fixture.services.ServicesPlugin
+api-version: '1.21'
+description: Eris fixture that uses Vault services and a PlaceholderAPI expansion.
+depend: [Vault, PlaceholderAPI]
+commands:
+  svcdump:
+    description: Prints what the service lookups answer, one line per fact.
+    usage: /svcdump
+permissions:
+  erisfx.use:
+    description: Granted to everybody
+    default: true
+  erisfx.admin:
+    description: Granted to operators
+    default: op
+  erisfx.none:
+    description: Granted to nobody
+    default: false

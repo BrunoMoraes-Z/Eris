@@ -23,6 +23,10 @@ import java.util.Map;
  * @param dependencies every dependency and ordering relation, including {@code loadbefore}
  * @param provides names this plugin stands in for
  * @param commands the declared commands by name
+ * @param permissions the {@code permissions} section exactly as parsed (names to their YAML
+ *     bodies), for the binding to turn into permission objects; empty when there is none
+ * @param permissionDefault the {@code defaultPermission} of {@code paper-plugin.yml} (the default
+ *     of declared permissions that give none), or empty
  */
 public record PluginDescriptor(
         DescriptorFormat format,
@@ -39,12 +43,17 @@ public record PluginDescriptor(
         String loader,
         List<PluginDependency> dependencies,
         List<String> provides,
-        Map<String, CommandSpec> commands) {
+        Map<String, CommandSpec> commands,
+        Map<String, Object> permissions,
+        String permissionDefault) {
 
     public PluginDescriptor {
         authors = List.copyOf(authors);
         dependencies = List.copyOf(dependencies);
         provides = List.copyOf(provides);
         commands = Map.copyOf(commands);
+        permissions =
+                java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(permissions));
+        permissionDefault = permissionDefault == null ? "" : permissionDefault;
     }
 }

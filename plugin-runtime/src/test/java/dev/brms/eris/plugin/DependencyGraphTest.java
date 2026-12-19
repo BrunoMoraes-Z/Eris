@@ -38,7 +38,9 @@ class DependencyGraphTest {
                 "",
                 List.of(deps),
                 provides,
-                Map.of());
+                Map.of(),
+                Map.of(),
+                "");
     }
 
     static PluginDependency before(String name, boolean required) {

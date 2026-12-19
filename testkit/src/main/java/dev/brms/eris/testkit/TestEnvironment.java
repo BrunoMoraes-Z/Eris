@@ -51,6 +51,21 @@ public final class TestEnvironment {
         return required("eris.test.fixture.lingering");
     }
 
+    /** The pinned Vault jar fetched by {@code :test-plugins:fetchServicePlugins}. */
+    public static Path vaultPlugin() {
+        return required("eris.test.service.vault");
+    }
+
+    /** The pinned PlaceholderAPI jar fetched by {@code :test-plugins:fetchServicePlugins}. */
+    public static Path placeholderApiPlugin() {
+        return required("eris.test.service.papi");
+    }
+
+    /** The {@code services} fixture plugin (Vault economy provider and a PAPI expansion). */
+    public static Path servicesFixturePlugin() {
+        return required("eris.test.fixture.services");
+    }
+
     /** The root of all test servers ({@code eris.test.work}). */
     public static Path workRoot() {
         Path root = required("eris.test.work").toAbsolutePath().normalize();

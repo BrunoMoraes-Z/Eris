@@ -10,11 +10,13 @@ import dev.brms.eris.plugin.boundary.FailureBoundary;
 import dev.brms.eris.plugin.event.EventBus;
 import dev.brms.eris.plugin.event.EventInvoker;
 import dev.brms.eris.plugin.event.ListenerInvokers;
+import io.papermc.paper.plugin.configuration.PluginMeta;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
@@ -22,7 +24,9 @@ import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.permissions.Permissible;
 import org.bukkit.permissions.Permission;
+import org.bukkit.permissions.PermissionDefault;
 import org.bukkit.plugin.EventExecutor;
 import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.Plugin;
@@ -44,6 +48,13 @@ final class ErisPluginManager extends UnsupportedPluginManager {
     private final EventBus bus;
     private final java.util.logging.Logger logger;
     private final ConcurrentHashMap<String, Permission> permissions = new ConcurrentHashMap<>();
+    // Permissions granted by default, keyed by "for operators" (OP, TRUE) and "for others"
+    // (NOT_OP, TRUE); the subscribers are the permissibles to recalculate when they change.
+    private final Map<Boolean, Set<Permission>> defaultPerms =
+            Map.of(true, ConcurrentHashMap.newKeySet(), false, ConcurrentHashMap.newKeySet());
+    private final Map<Boolean, Set<Permissible>> defaultSubs =
+            Map.of(true, ConcurrentHashMap.newKeySet(), false, ConcurrentHashMap.newKeySet());
+    private final ConcurrentHashMap<String, Set<Permissible>> permSubs = new ConcurrentHashMap<>();
     private final ClassValue<Class<?>> registrationClasses =
             new ClassValue<>() {
                 @Override
@@ -261,7 +272,7 @@ final class ErisPluginManager extends UnsupportedPluginManager {
         }
     }
 
-    // --- Permissions: a flat in-memory registry, enough for descriptors and PluginCommand. ---
+    // --- Permission registry and default subscriptions (Bukkit's SimplePluginManager) ----------
 
     @Override
     public Permission getPermission(String name) {
@@ -270,21 +281,190 @@ final class ErisPluginManager extends UnsupportedPluginManager {
 
     @Override
     public void addPermission(Permission permission) {
-        permissions.put(permission.getName().toLowerCase(Locale.ROOT), permission);
+        define(permission, true);
+    }
+
+    @Override
+    public void addPermissions(List perms) {
+        for (Object permission : perms) {
+            define((Permission) permission, false);
+        }
+        dirtyPermissibles();
+    }
+
+    /** Registers one permission; a duplicate is an error, as in Bukkit. */
+    private void define(Permission permission, boolean dirty) {
+        String name = permission.getName().toLowerCase(Locale.ROOT);
+        if (permissions.putIfAbsent(name, permission) != null) {
+            throw new IllegalArgumentException("The permission " + name + " is already defined!");
+        }
+        calculatePermissionDefault(permission, dirty);
+        server.permissions().registerNode(permission);
+    }
+
+    /** Registers the permissions a plugin declares, logging (not throwing) on a duplicate. */
+    void addPluginPermissions(Plugin plugin, List<Permission> declared) {
+        for (Permission permission : declared) {
+            try {
+                define(permission, false);
+            } catch (IllegalArgumentException duplicate) {
+                logger.log(
+                        Level.WARNING,
+                        "Plugin "
+                                + plugin.getName()
+                                + " tried to register permission '"
+                                + permission.getName()
+                                + "' but it's already registered");
+            }
+        }
+        dirtyPermissibles();
     }
 
     @Override
     public void removePermission(Permission permission) {
-        permissions.remove(permission.getName().toLowerCase(Locale.ROOT));
+        removePermission(permission.getName());
     }
 
     @Override
     public void removePermission(String name) {
-        permissions.remove(name.toLowerCase(Locale.ROOT));
+        String key = name.toLowerCase(Locale.ROOT);
+        Permission removed = permissions.remove(key);
+        if (removed != null) {
+            defaultPerms.get(true).remove(removed);
+            defaultPerms.get(false).remove(removed);
+            server.permissions().unregisterNode(key);
+            dirtyPermissibles();
+        }
+    }
+
+    @Override
+    public void clearPermissions() {
+        for (String name : List.copyOf(permissions.keySet())) {
+            server.permissions().unregisterNode(name);
+        }
+        permissions.clear();
+        defaultPerms.get(true).clear();
+        defaultPerms.get(false).clear();
+        dirtyPermissibles();
     }
 
     @Override
     public Set getPermissions() {
         return Set.copyOf(permissions.values());
+    }
+
+    @Override
+    public Set getDefaultPermissions(boolean op) {
+        return Set.copyOf(defaultPerms.get(op));
+    }
+
+    @Override
+    public void recalculatePermissionDefaults(Permission permission) {
+        if (permission != null
+                && permissions.containsKey(permission.getName().toLowerCase(Locale.ROOT))) {
+            defaultPerms.get(true).remove(permission);
+            defaultPerms.get(false).remove(permission);
+            calculatePermissionDefault(permission, true);
+            server.permissions().registerNode(permission);
+        }
+    }
+
+    private void calculatePermissionDefault(Permission permission, boolean dirty) {
+        PermissionDefault value = permission.getDefault();
+        if (value == PermissionDefault.OP || value == PermissionDefault.TRUE) {
+            defaultPerms.get(true).add(permission);
+            if (dirty) {
+                dirtyPermissibles(true);
+            }
+        }
+        if (value == PermissionDefault.NOT_OP || value == PermissionDefault.TRUE) {
+            defaultPerms.get(false).add(permission);
+            if (dirty) {
+                dirtyPermissibles(false);
+            }
+        }
+    }
+
+    private void dirtyPermissibles() {
+        dirtyPermissibles(true);
+        dirtyPermissibles(false);
+    }
+
+    private void dirtyPermissibles(boolean op) {
+        for (Permissible permissible : defaultSubs.get(op)) {
+            permissible.recalculatePermissions();
+        }
+        server.permissions().refreshAll();
+    }
+
+    @Override
+    public void subscribeToPermission(String permission, Permissible permissible) {
+        permSubs.computeIfAbsent(
+                        permission.toLowerCase(Locale.ROOT), k -> ConcurrentHashMap.newKeySet())
+                .add(permissible);
+    }
+
+    @Override
+    public void unsubscribeFromPermission(String permission, Permissible permissible) {
+        String key = permission.toLowerCase(Locale.ROOT);
+        Set<Permissible> subscribers = permSubs.get(key);
+        if (subscribers != null) {
+            subscribers.remove(permissible);
+            if (subscribers.isEmpty()) {
+                permSubs.remove(key, subscribers);
+            }
+        }
+    }
+
+    @Override
+    public Set getPermissionSubscriptions(String permission) {
+        Set<Permissible> subscribers = permSubs.get(permission.toLowerCase(Locale.ROOT));
+        return subscribers == null ? Set.of() : Set.copyOf(subscribers);
+    }
+
+    @Override
+    public void subscribeToDefaultPerms(boolean op, Permissible permissible) {
+        defaultSubs.get(op).add(permissible);
+    }
+
+    @Override
+    public void unsubscribeFromDefaultPerms(boolean op, Permissible permissible) {
+        defaultSubs.get(op).remove(permissible);
+    }
+
+    @Override
+    public Set getDefaultPermSubscriptions(boolean op) {
+        return Set.copyOf(defaultSubs.get(op));
+    }
+
+    @Override
+    public boolean useTimings() {
+        return false;
+    }
+
+    @Override
+    public boolean isTransitiveDependency(PluginMeta plugin, PluginMeta dependency) {
+        // Whether `plugin` reaches `dependency` through depend, softdepend and provides.
+        Set<String> seen = new java.util.HashSet<>();
+        java.util.ArrayDeque<PluginMeta> queue = new java.util.ArrayDeque<>();
+        queue.add(plugin);
+        while (!queue.isEmpty()) {
+            PluginMeta current = queue.poll();
+            List<String> names = new ArrayList<>(current.getPluginDependencies());
+            names.addAll(current.getPluginSoftDependencies());
+            for (String name : names) {
+                if (name.equals(dependency.getName())
+                        || dependency.getProvidedPlugins().contains(name)) {
+                    return true;
+                }
+                if (seen.add(name)) {
+                    Plugin next = getPlugin(name);
+                    if (next != null) {
+                        queue.add(next.getPluginMeta());
+                    }
+                }
+            }
+        }
+        return false;
     }
 }

@@ -100,6 +100,33 @@ class PaperBindingEndToEndTest {
                 .matches("\\d+\\.\\d+(\\.\\d+)?-R\\d+\\.\\d+(-SNAPSHOT)?");
     }
 
+    /** What the pinned Paper 1.21.1 build 133 prints (manifest Implementation-Version + MC). */
+    private static final String PAPER_133_VERSION = "1.21.1-133-3cb8529 (MC: 1.21.1)";
+
+    @Test
+    @Order(1)
+    void versionRegexesThatPluginsUseReadTheSameValuesFromPaperAndEris() {
+        // PaperLib, EssentialsX style and ProtocolLib style extraction of the Minecraft version.
+        List<java.util.regex.Pattern> patterns =
+                List.of(
+                        java.util.regex.Pattern.compile("\\(MC: (\\d)\\.(\\d+)\\.?(\\d+)?\\)"),
+                        java.util.regex.Pattern.compile("\\(MC: (\\d+\\.\\d+(?:\\.\\d+)?)\\)"),
+                        java.util.regex.Pattern.compile(".*\\(MC: (\\d\\.\\d+(\\.\\d+)?)\\)"));
+
+        for (java.util.regex.Pattern pattern : patterns) {
+            var paper = pattern.matcher(PAPER_133_VERSION);
+            var eris = pattern.matcher(Bukkit.getVersion());
+            assertThat(paper.find()).as("Paper matches " + pattern).isTrue();
+            assertThat(eris.find()).as("Eris matches " + pattern).isTrue();
+            assertThat(eris.group(1)).isEqualTo(paper.group(1));
+        }
+        // The overall shape: "<version-and-build> (MC: <minecraft>)", one space before the bracket.
+        assertThat(Bukkit.getVersion()).matches("\\S+ \\(MC: \\d+\\.\\d+(\\.\\d+)?\\)");
+        assertThat(PAPER_133_VERSION).matches("\\S+ \\(MC: \\d+\\.\\d+(\\.\\d+)?\\)");
+        // The Bukkit version that ViaVersion and EssentialsX parse is the API version.
+        assertThat(Bukkit.getBukkitVersion()).isEqualTo("1.21.1-R0.1-SNAPSHOT");
+    }
+
     @Test
     @Order(1)
     void packageSniffersDoNotCrashAndTheServerClassIsNotPublicApi() {

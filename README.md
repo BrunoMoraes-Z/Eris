@@ -6,7 +6,26 @@ Eris is a **hybrid Minecraft server distribution**: one server jar that runs **N
 java -Xmx8G -jar eris-1.21.1-<version>.jar nogui
 ```
 
-> **Status:** pre-alpha. Stage 1 (phases F0–F4) is implemented: the single jar prepares and starts NeoForge 1.21.1 in-process with the Eris platform, and loads basic Paper plugins. Parity with official NeoForge is verified by `:testkit:systemTest`, including an opt-in run on the real ATM10 server pack (boot and idle MSPT within the budget, 10 minute soak, plus a plugin; see `docs/BASELINE.md`). Performance budgets (zero allocation on idle hot paths, boot and idle MSPT against official NeoForge) are gated nightly (`.github/workflows/nightly.yml`, `:benchmarks:allocationGate`, `:testkit:perfTest`). Not production-ready.
+> **Status:** pre-alpha, not production-ready. Full breakdown and checklists: [docs/PROGRESS.md](docs/PROGRESS.md).
+
+## Compatibility at a glance
+
+| Target | Status | Progress |
+|---|---|---|
+| NeoForge mods | Parity with official NeoForge verified on the real ATM10 pack (468 mods, soak, real player); heavy multi-player load not yet covered | `[########--]` |
+| Paper API | 200 of 4696 abstract methods (4.3%); milestones M0 and M1 of M0–M6 done | `[----------]` |
+| Paper events | 8 of 402 events fire (join, quit, chat, plugin enable/disable, server load, service register/unregister) | `[----------]` |
+| Target plugins | 2 of 9 match Paper (Vault, PlaceholderAPI) | `[##--------]` |
+| Permissions | Plugins and mods manage each other's permissions; per-command nodes in progress | `[######----]` |
+| CraftBukkit | 0 of 784 `Craft*` classes; designed, guard-rails in place | `[#---------]` |
+| NMS | No plugin has NMS access yet; designed, class-loader seams in place | `[#---------]` |
+| Packets | Not started | `[----------]` |
+| Minecraft 26.1 | Not started | `[----------]` |
+
+- Stage 1 (phases F0–F4) is done: the single jar prepares and starts NeoForge 1.21.1 in-process with the Eris platform and loads basic Paper plugins.
+- Parity with official NeoForge is checked by `:testkit:systemTest` on Windows and Linux; ATM10 runs are opt-in (`docs/BASELINE.md`).
+- Performance budgets (zero allocation on idle hot paths, boot time and idle MSPT against official NeoForge) are gated nightly (`.github/workflows/nightly.yml`).
+- Paper behaviour is compared against a pinned Paper 1.21.1 build with the same plugin jars (differential tests).
 
 ## Try it (development)
 
@@ -22,9 +41,9 @@ Drop Paper plugins (public API only) into `plugins/`. Console commands: `eris ve
 
 ## Goals
 
-- **Mod stability first.** Without plugins, an Eris server behaves like official NeoForge, in logs and in tick cost.
+- **Mod stability first.** Without plugins, an Eris server behaves like official NeoForge: same game behaviour, no new warnings or errors, same tick cost.
 - **Performance.** Zero-cost hooks when no plugin is listening; budgets enforced by tests.
-- **Paper plugins** through a from-scratch implementation of the public Paper API (no CraftBukkit, no NMS).
+- **Paper plugins** through an implementation of the public Paper API, followed by a CraftBukkit layer and NMS access for the many plugins that need them.
 - **Fast ports** to new game versions: everything version-specific lives in `versions/mc-<version>/`.
 
 ## Target
@@ -38,6 +57,9 @@ Drop Paper plugins (public API only) into `plugins/`. Console commands: `eris ve
 
 ## Documentation
 
+- [Compatibility progress](docs/PROGRESS.md): what works today and what is left.
+- [Plugin roadmap](docs/PLUGIN-ROADMAP.md): Paper API, CraftBukkit and NMS plans.
+- [Writing a permission mod for Eris](docs/PERMISSION-MODS.md).
 - [Architecture](docs/ARCHITECTURE.md): the source of truth.
 - [Architecture decision records](docs/adr/README.md).
 - [Porting guide](docs/PORTING.md).
