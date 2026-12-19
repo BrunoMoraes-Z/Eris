@@ -92,7 +92,7 @@ By area, abstract methods declared there and implemented (after M0 → `main`):
 Milestones (details in PLUGIN-ROADMAP §3):
 - [x] **M0** Full-API coverage metric, `Unsupported*` stubs, guard-rails.
 - [x] **M1** Service plugins: permissions, offline players, profiles, server info, services, messaging, metadata, Paper schedulers. Missing: `PlayerLoginEvent`, `AsyncPlayerPreLoginEvent`, `PlayerKickEvent` (need new platform hooks).
-- [ ] **M2** Worlds, chunks, entities, locations, teleport. Contracts done (`bridge-api`: `WorldBridge`, `ChunkBridge`, `EntityBridge`, `LocationRecord`, hooks; ADR-009 threading model accepted). Platform implementation, Paper `World`/`Chunk`/`Entity` classes and the EssentialsX differential are not started; the implemented-method count above does not move until then.
+- [ ] **M2** Worlds, chunks, entities, locations, teleport. Platform side done (2026-12-19, branch `worktree-agent-a5e8f22c1c22d572f`): `WorldDirectory`/`WorldBridge`, `ChunkBridge`, `EntityBridge`/`LivingEntityBridge`, the `PlayerBridge` additions, async chunk loading with the `generate=false` disk check, teleport (same and cross dimension, async), the off-thread snapshot mirror, and the hooks `world.load/unload`, `entity.spawn/death/teleport`, `player.changedWorld/respawn` (every hook from a NeoForge event, no Mixin; 13 new GameTests, 52 of 52 pass). Open: the Paper `World`/`Chunk`/`Entity` classes and events (paper track) and the EssentialsX differential; the implemented-method count above does not move until the Paper side lands.
 - [ ] **M3** Blocks, items, inventories, item meta.
 - [ ] **M4** Block and entity events with cancellation.
 - [ ] **M5** Scoreboards, boss bars, persistent data, skins.
