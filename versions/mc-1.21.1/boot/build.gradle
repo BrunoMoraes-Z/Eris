@@ -1,0 +1,46 @@
+plugins {
+    id 'eris.java-conventions'
+}
+
+description = 'In-process NeoForge 21.1.268 launch for Minecraft 1.21.1 (ADR-002): args replay and boot-layer graft.'
+
+dependencies {
+    implementation project(':bootstrap-core')
+}
+
+jar {
+    manifest {
+        // Lets the smoke task (and tests) attach the agent with -javaagent. The distribution jar
+        // declares Launcher-Agent-Class instead.
+        attributes(
+                'Premain-Class': 'dev.brms.eris.mc1211.boot.BootAgent',
+                'Agent-Class': 'dev.brms.eris.mc1211.boot.BootAgent')
+    }
+}
+
+// Smoke source set: a tiny main that finds the launcher through ServiceLoader, like the bootstrap.
+sourceSets {
+    smoke {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
+}
+
+// Not part of `check`. Needs a server prepared by the official NeoForge installer:
+//   ./gradlew :versions:mc-1.21.1:boot:smokeBoot -PserverDir=<dir> [-PserverArgs=nogui]
+tasks.register('smokeBoot', JavaExec) {
+    group = 'verification'
+    description = 'Boots an installed NeoForge server in-process (stops at the EULA check unless accepted).'
+    dependsOn tasks.named('jar')
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    classpath = sourceSets.smoke.output + files(tasks.named('jar')) + configurations.runtimeClasspath
+    mainClass = 'dev.brms.eris.mc1211.boot.SmokeMain'
+    def agentJar = tasks.named('jar').flatMap { it.archiveFile }
+    def serverDirProp = providers.gradleProperty('serverDir').orElse(
+            rootProject.layout.projectDirectory.dir('local/neoforge-server').asFile.absolutePath)
+    def serverArgsProp = providers.gradleProperty('serverArgs').orElse('nogui')
+    workingDir = serverDirProp.get()
+    jvmArgumentProviders.add({ ["-javaagent:${agentJar.get().asFile.absolutePath}".toString()] } as CommandLineArgumentProvider)
+    args(serverDirProp.get(), serverArgsProp.get())
+    standardInput = System.in
+}

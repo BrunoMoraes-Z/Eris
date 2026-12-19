@@ -416,11 +416,15 @@ Investigated on 2026-12-19 (details and sources in ADR-002):
 - [Verified] MixinExtras 0.5.5 ships (jar-in-jar) inside `neoforge-21.1.268-universal.jar`; Mixin is `sponge-mixin 0.16.4+mixin.0.8.7`.
 - [Verified] FML 4.0.45 offers `--fml.mavenRoots`, `--fml.mods`, `--fml.mixinConfig`; argument-registered Mixin configs are added after mod configs.
 
+Verified in the F1b boot spike (2026-12-19, NeoForge 21.1.268, details in ADR-002):
+
+- [Verified] No public-API alternative to the boot-layer graft works (a child layer cannot satisfy BootstrapLauncher, which hard-codes `ModuleLayer.boot()` as parent).
+- [Verified] Minimal graft: public `ModuleLayer.defineModules` for the `Module` objects, plus `BuiltinClassLoader.loadModule` and the boot layer's `cf`/`nameToModule` fields, reached through `redefineModule` opens of `java.base`. Boots on JDK 21, 23 and 25 with output identical to the official launch. JDK 25 prints securejarhandler's own `sun.misc.Unsafe` warning.
+- [Verified] `redefineModule` applies `--add-opens`/`--add-exports` on grafted modules without warnings.
+
 Still open (F1 spike):
 
-- Confirm that no public-API alternative to the boot-layer graft works, and record why.
-- Minimal graft; canary on JDK 21, 24, 25 and EA; check for `Unsafe` warnings on JDK 24+.
-- `Launcher-Agent-Class` + `redefineModule` on grafted modules.
+- Canary on JDK 24 and EA; final-field mutation policy of JDK 26+.
 - Platform through `--fml.mavenRoots`/`--fml.mods`: stays out of `mods/`, how it shows in the mod list and crash reports, `[[mixins]]` and `priority` applied.
 - Determinism of installer output (two clean installs, compare SHA-256); `--offline` with a pre-filled cache.
 - Paper API 1.21.1 coordinates and dependency licences.

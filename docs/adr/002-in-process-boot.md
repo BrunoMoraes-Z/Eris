@@ -45,7 +45,19 @@ The platform is an ordinary mod jar extracted to `.eris/runtime/maven/` and load
 - The requirement "Eris Mixins load before mods" becomes "Eris Mixins use an explicit `priority` and non-invasive wrapping".
 - The bootstrap runs on the Java version the game requires (21 for 1.21.1).
 
-## To confirm in the F1 spike
+## F1 spike findings (2026-12-19)
+
+Implemented in `versions/mc-1.21.1/boot` (`BootLayerGraft`, `ModuleAccess`, `NeoForgeServerLauncher`, `BootAgent`).
+
+1. **No public-API alternative.** Loading the 8 jars into a separate layer (`defineModulesWithOneLoader`, parent boot) and calling `BootstrapLauncher.main` from it fails with `Couldn't find UnionFileSystemProvider`: `FileSystemProvider.installedProviders()` only sees providers registered with the system class loader. Even past that, `BootstrapLauncher.run` resolves the game layer against `ModuleLayer.boot()` (`Configuration.resolveAndBind` and `ModuleLayer.defineModules` with the boot layer as sole parent), so modlauncher could not find `cpw.mods.securejarhandler` and ASM. `Instrumentation.appendToSystemClassLoaderSearch` only adds to the class path. The remaining public route is reimplementing `BootstrapLauncher`, which breaks parity and is rejected.
+2. **Minimal graft** (one class, `BootLayerGraft`): (a) `redefineModule` opens `java.lang` and `jdk.internal.loader` of `java.base` to the boot jar's module; (b) resolve the jars against the boot configuration and define the `Module` objects with the public `ModuleLayer.defineModules` on an auxiliary layer mapped to the application loader (this also registers their services with that loader); (c) call `BuiltinClassLoader.loadModule(ModuleReference)` on the application loader; (d) build one flat `Configuration` (boot modules plus grafted ones) and set the boot layer's `cf` and `nameToModule` to it, clearing the caches `allLayers`, `modules` and `servicesCatalog`. Reflection touches only those JDK members. Verified: JDK 21.0.5, 23 and 25 reach the server's EULA check with the same output as the official launch; JDK 25 additionally prints securejarhandler's own `sun.misc.Unsafe::objectFieldOffset` warning. JDK 26+ warns on reflective mutation of final fields (JEP 500); the canary on 24 and EA is still open.
+3. **`redefineModule` on grafted modules** works: the `--add-opens java.base/java.util.jar=cpw.mods.securejarhandler` and `--add-exports` directives are applied through it with no warnings.
+4. **Argument file at runtime, not at build time.** F1b reads the installed `libraries/net/neoforged/neoforge/<version>/unix_args.txt` (`win_args.txt` on Windows) after the installer ran, instead of an embedded copy. This is acceptable because the prepare step records its hash in the lock (F1a); step 2 of "Launch mechanism" is relaxed accordingly.
+5. **JVM options that cannot be replayed in-process:** `user_jvm_args.txt` (heap and GC flags). `-Djava.net.preferIPv6Addresses=system` is set as a runtime property and only takes effect if `InetAddress` is not yet initialised (the bootstrap must set it first or avoid network classes before launch).
+6. The working directory must be the server directory; the launcher fails with a clear message otherwise.
+7. FML runs mod discovery before the EULA check, so the proof stops after discovery and Mixin initialisation but before world loading.
+
+## Still to confirm
 
 1. Whether any public-API alternative to the graft works (expected: no); record the failure.
 2. Minimal graft; canary on JDK 21, 24, 25 and EA; `Unsafe` warnings on JDK 24+.

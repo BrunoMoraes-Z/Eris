@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.boot;
+
+import dev.brms.eris.bootstrap.core.LaunchRequest;
+import dev.brms.eris.bootstrap.core.ServerLauncher;
+import java.io.File;
+import java.io.IOException;
+import java.lang.instrument.Instrumentation;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Starts an installed NeoForge 21.1.268 server in this JVM (ADR-002): replays the installer's
+ * argument file, grafts the module-path jars into the boot layer, applies opens/exports and calls
+ * {@code BootstrapLauncher.main}.
+ */
+public final class NeoForgeServerLauncher implements ServerLauncher {
+
+    private static final String BOOTSTRAP_MAIN = "cpw.mods.bootstraplauncher.BootstrapLauncher";
+
+    @Override
+    public String minecraftVersion() {
+        return "1.21.1";
+    }
+
+    @Override
+    public void launch(LaunchRequest request) throws Exception {
+        requireWorkingDirectory(request.serverDirectory());
+        Instrumentation inst =
+                BootAgent.instrumentation()
+                        .orElseThrow(() ->
+                                new IllegalStateException(
+                                        "No Instrumentation: the JVM was not started with"
+                                                + " Launcher-Agent-Class or -javaagent for "
+                                                + BootAgent.class.getName()));
+
+        boolean windows = File.separatorChar == '\\';
+        Path argsPath =
+                request.serverDirectory()
+                        .resolve("libraries/net/neoforged/neoforge")
+                        .resolve(request.neoForgeVersion())
+                        .resolve(windows ? "win_args.txt" : "unix_args.txt");
+        ArgsFile args = readArgs(argsPath, windows);
+        if (!args.mainClass().equals(BOOTSTRAP_MAIN)) {
+            throw new IllegalStateException(
+                    "Unexpected main class in " + argsPath + ": " + args.mainClass());
+        }
+
+        List<Path> jars = args.modulePath().stream().map(Path::of).toList();
+        BootLayerGraft.graft(inst, jars);
+        ModuleAccess.apply(inst, ModuleLayer.boot(), args.addOpens(), args.addExports());
+        args.systemProperties().forEach(System::setProperty);
+
+        List<String> programArguments = new ArrayList<>(args.programArguments());
+        request.platform()
+                .ifPresent(platform -> {
+                    programArguments.add("--fml.mavenRoots");
+                    programArguments.add(platform.mavenRoot().toString());
+                    programArguments.add("--fml.mods");
+                    programArguments.add(platform.coordinate());
+                });
+        programArguments.addAll(request.serverArguments());
+
+        callMain(programArguments.toArray(String[]::new));
+    }
+
+    private static void callMain(String[] arguments) throws Exception {
+        // BootstrapLauncher is a named module of the (grafted) boot layer, loaded by the
+        // application class loader; its public main method is the documented entry point.
+        Class<?> main = Class.forName(BOOTSTRAP_MAIN, true, ClassLoader.getSystemClassLoader());
+        MethodHandle handle =
+                MethodHandles.publicLookup()
+                        .findStatic(
+                                main, "main", MethodType.methodType(void.class, String[].class));
+        try {
+            handle.asFixedArity().invoke(arguments);
+        } catch (Exception | Error e) {
+            throw e;
+        } catch (Throwable t) {
+            throw new IllegalStateException(t);
+        }
+    }
+
+    private static void requireWorkingDirectory(Path serverDirectory) throws IOException {
+        Path cwd = Path.of("").toAbsolutePath();
+        if (!Files.isSameFile(cwd, serverDirectory.toAbsolutePath())) {
+            throw new IllegalStateException(
+                    "The server directory must be the JVM working directory (Minecraft resolves"
+                            + " paths relative to it): working directory is "
+                            + cwd
+                            + " but the server directory is "
+                            + serverDirectory.toAbsolutePath());
+        }
+    }
+
+    private static ArgsFile readArgs(Path argsPath, boolean windows) throws IOException {
+        if (!Files.isRegularFile(argsPath)) {
+            throw new IllegalStateException("NeoForge argument file not found: " + argsPath);
+        }
+        String content = Files.readString(argsPath, StandardCharsets.UTF_8);
+        return ArgsFile.parse(content, windows ? ";" : ":");
+    }
+}
