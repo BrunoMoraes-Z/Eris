@@ -1,0 +1,56 @@
+plugins {
+    id 'eris.java-conventions'
+}
+
+description = 'Harness that boots real servers (official NeoForge and Eris) and compares them.'
+
+// System tests download components and mods, then boot real servers: they are never part of
+// `check`. `./gradlew :testkit:systemTest` runs the functional ones, `:testkit:perfTest` the
+// timing runs (slow). Test servers live under <repo>/local/systemtest (gitignored).
+sourceSets {
+    systemTest {
+        java.srcDir 'src/systemTest/java'
+        compileClasspath += sourceSets.main.output + sourceSets.test.output
+        runtimeClasspath += sourceSets.main.output + sourceSets.test.output
+    }
+}
+
+configurations {
+    systemTestImplementation.extendsFrom testImplementation, implementation
+    systemTestRuntimeOnly.extendsFrom testRuntimeOnly
+}
+
+def distributionJar = project(':distribution').tasks.named('jar').flatMap { it.archiveFile }
+def workRoot = rootProject.layout.projectDirectory.dir('local/systemtest')
+def reportsDir = layout.buildDirectory.dir('reports/system')
+
+['systemTest', 'perfTest'].each { taskName ->
+    tasks.register(taskName, Test) {
+        group = 'verification'
+        description = taskName == 'systemTest'
+            ? 'Boots real servers: parity, Mixin audit, stress mods, client join (needs network).'
+            : 'Boots the stress set repeatedly to measure boot time and idle MSPT (slow).'
+        testClassesDirs = sourceSets.systemTest.output.classesDirs
+        classpath = sourceSets.systemTest.runtimeClasspath
+        dependsOn ':distribution:jar'
+        systemProperty 'eris.test.jar', distributionJar.get().asFile.absolutePath
+        systemProperty 'eris.test.work', workRoot.asFile.absolutePath
+        systemProperty 'eris.test.reports', reportsDir.get().asFile.absolutePath
+        ['eris.perf.runs', 'eris.test.heap'].each { name ->
+            providers.systemProperty(name).orNull?.with { value -> systemProperty name, value }
+        }
+        useJUnitPlatform {
+            if (taskName == 'systemTest') {
+                excludeTags 'perf'
+            } else {
+                includeTags 'perf'
+            }
+        }
+        testLogging {
+            events 'passed', 'failed', 'skipped'
+            showStandardStreams = true
+            exceptionFormat = 'full'
+        }
+        outputs.upToDateWhen { false }
+    }
+}

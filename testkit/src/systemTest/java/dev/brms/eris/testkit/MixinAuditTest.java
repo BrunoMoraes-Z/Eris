@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.testkit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.brms.eris.testkit.Boots.Boot;
+import dev.brms.eris.testkit.Boots.Command;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/** Boots with Mixin's strict verification on and checks that the platform's Mixin applied. */
+class MixinAuditTest {
+
+    static final List<String> VERIFY = List.of("-Dmixin.debug.verify=true");
+
+    @Test
+    void theMixinAppliesCleanlyUnderVerification() throws Exception {
+        Map<LaunchMode, Boot> boots =
+                Boots.threeWay(
+                        "mixin-audit",
+                        false,
+                        VERIFY,
+                        List.of(
+                                new Command(
+                                        "eris status",
+                                        line -> line.contains("Eris platform | plugins active")),
+                                new Command(
+                                        "eris version",
+                                        line ->
+                                                line.contains("Eris ")
+                                                        && line.contains("Minecraft"))));
+        Boot official = boots.get(LaunchMode.OFFICIAL);
+        Boot eris = boots.get(LaunchMode.ERIS);
+
+        assertThat(eris.exitCode()).isZero();
+        assertThat(eris.answers().get(0))
+                .as("/eris status")
+                .contains("MinecraftServerMixin -> net.minecraft.server.MinecraftServer");
+
+        assertThat(
+                        eris.entries().stream()
+                                .filter(LogEntry::isWarnOrWorse)
+                                .filter(MixinAuditTest::mentionsMixin)
+                                .map(LogNormalizer::key))
+                .as("Mixin warnings or errors")
+                .isEmpty();
+
+        ParityComparison comparison =
+                ParityComparison.compare(official.entries(), eris.entries(), true);
+        assertThat(comparison.newProblems()).as("new WARN/ERROR under verification").isEmpty();
+    }
+
+    static boolean mentionsMixin(LogEntry entry) {
+        // The normalised key has no paths: a test directory named after Mixin must not match.
+        String text = LogNormalizer.key(entry).toLowerCase(java.util.Locale.ROOT);
+        return text.contains("mixin") || text.contains("dev.brms.eris");
+    }
+}

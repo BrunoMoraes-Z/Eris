@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.testkit;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.zip.DataFormatException;
+import java.util.zip.Deflater;
+import java.util.zip.Inflater;
+
+/**
+ * A just-enough Minecraft 1.21.1 (protocol 767) client for offline-mode servers. It behaves like a
+ * vanilla client: it answers no mod-specific payloads, so a server that refuses vanilla clients
+ * refuses this one. It speaks the status, login and configuration phases and stops at the first
+ * play packet, which is {@code Login (play)} when the join worked.
+ *
+ * <p>Packet ids are those of protocol 767 (Minecraft 1.21 and 1.21.1); the join test is what
+ * verifies them against a real server.
+ */
+public final class MinimalClient implements AutoCloseable {
+
+    /** Protocol number shared by Minecraft 1.21 and 1.21.1. */
+    public static final int PROTOCOL = 767;
+
+    private static final int PLAY_LOGIN = 0x2B;
+    private static final int MAX_PLAY_PACKETS = 20;
+
+    /** The result of a join attempt. */
+    public record JoinResult(
+            boolean joined,
+            String disconnectReason,
+            List<String> trace,
+            List<String> configurationChannels) {
+
+        public JoinResult {
+            trace = List.copyOf(trace);
+            configurationChannels = List.copyOf(configurationChannels);
+        }
+    }
+
+    private final Socket socket;
+    private final DataInputStream in;
+    private final DataOutputStream out;
+    private int compressionThreshold = -1;
+
+    private MinimalClient(Socket socket) throws IOException {
+        this.socket = socket;
+        this.in = new DataInputStream(socket.getInputStream());
+        this.out = new DataOutputStream(socket.getOutputStream());
+    }
+
+    public static MinimalClient connect(String host, int port, Duration timeout)
+            throws IOException {
+        Socket socket = new Socket();
+        socket.connect(new InetSocketAddress(host, port), (int) timeout.toMillis());
+        socket.setSoTimeout((int) timeout.toMillis());
+        return new MinimalClient(socket);
+    }
+
+    /** Asks for the server status and returns the raw JSON. */
+    public String status(String host, int port) throws IOException, DataFormatException {
+        handshake(host, port, 1);
+        send(0x00, new byte[0]);
+        Packet response = read();
+        if (response.id() != 0x00) {
+            throw new IOException(
+                    "Unexpected status packet 0x" + Integer.toHexString(response.id()));
+        }
+        return readString(new DataInputStream(new ByteArrayInputStream(response.data())));
+    }
+
+    /** Logs in as {@code name} and follows the configuration phase until the first play packet. */
+    public JoinResult join(String host, int port, String name)
+            throws IOException, DataFormatException {
+        List<String> trace = new ArrayList<>();
+        List<String> channels = new ArrayList<>();
+        handshake(host, port, 2);
+        ByteArrayOutputStream login = new ByteArrayOutputStream();
+        DataOutputStream loginOut = new DataOutputStream(login);
+        writeString(loginOut, name);
+        UUID uuid =
+                UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
+        loginOut.writeLong(uuid.getMostSignificantBits());
+        loginOut.writeLong(uuid.getLeastSignificantBits());
+        send(0x00, login.toByteArray());
+
+        // Login phase.
+        while (true) {
+            Packet packet = read();
+            trace.add("login 0x" + Integer.toHexString(packet.id()));
+            switch (packet.id()) {
+                case 0x00 -> {
+                    return new JoinResult(false, reason(packet), trace, channels);
+                }
+                case 0x01 -> {
+                    return new JoinResult(
+                            false,
+                            "The server asked for encryption (online mode)",
+                            trace,
+                            channels);
+                }
+                case 0x02 -> {
+                    send(0x03, new byte[0]); // Login Acknowledged
+                    return configuration(trace, channels);
+                }
+                case 0x03 -> compressionThreshold = varInt(packet.data(), 0);
+                case 0x04 -> {
+                    // Login plugin request: answer "not understood", like a vanilla client.
+                    ByteArrayOutputStream response = new ByteArrayOutputStream();
+                    DataOutputStream responseOut = new DataOutputStream(response);
+                    writeVarInt(responseOut, varInt(packet.data(), 0));
+                    responseOut.writeBoolean(false);
+                    send(0x02, response.toByteArray());
+                }
+                default -> throw new IOException("Unexpected login packet " + trace);
+            }
+        }
+    }
+
+    private JoinResult configuration(List<String> trace, List<String> channels)
+            throws IOException, DataFormatException {
+        while (true) {
+            Packet packet = read();
+            trace.add("config 0x" + Integer.toHexString(packet.id()));
+            switch (packet.id()) {
+                case 0x01 -> {
+                    DataInputStream data =
+                            new DataInputStream(new ByteArrayInputStream(packet.data()));
+                    channels.add(readString(data));
+                }
+                case 0x02 -> {
+                    return new JoinResult(
+                            false, "Disconnected during configuration", trace, channels);
+                }
+                case 0x03 -> {
+                    send(0x03, new byte[0]); // Acknowledge Finish Configuration
+                    return play(trace, channels);
+                }
+                case 0x04 -> send(0x04, packet.data()); // Keep Alive echo
+                case 0x05 -> send(0x05, packet.data()); // Ping -> Pong
+                case 0x0E -> {
+                    // Known packs: say we have none, so the server sends full registry data.
+                    ByteArrayOutputStream none = new ByteArrayOutputStream();
+                    writeVarInt(new DataOutputStream(none), 0);
+                    send(0x07, none.toByteArray());
+                }
+                default -> {
+                    // Registry data, tags, feature flags, server links...: nothing to answer.
+                }
+            }
+        }
+    }
+
+    private JoinResult play(List<String> trace, List<String> channels)
+            throws IOException, DataFormatException {
+        // The server may send a few packets (such as channel registration) before Login (play).
+        for (int i = 0; i < MAX_PLAY_PACKETS; i++) {
+            Packet packet = read();
+            trace.add("play 0x" + Integer.toHexString(packet.id()));
+            if (packet.id() == PLAY_LOGIN) {
+                return new JoinResult(true, "", trace, channels);
+            }
+        }
+        return new JoinResult(false, "No Login (play) packet arrived", trace, channels);
+    }
+
+    private void handshake(String host, int port, int nextState) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream data = new DataOutputStream(bytes);
+        writeVarInt(data, PROTOCOL);
+        writeString(data, host);
+        data.writeShort(port);
+        writeVarInt(data, nextState);
+        send(0x00, bytes.toByteArray());
+    }
+
+    private record Packet(int id, byte[] data) {}
+
+    private void send(int id, byte[] data) throws IOException {
+        ByteArrayOutputStream payload = new ByteArrayOutputStream();
+        writeVarInt(new DataOutputStream(payload), id);
+        payload.write(data);
+        byte[] body = payload.toByteArray();
+        ByteArrayOutputStream frame = new ByteArrayOutputStream();
+        DataOutputStream frameOut = new DataOutputStream(frame);
+        if (compressionThreshold < 0) {
+            writeVarInt(frameOut, body.length);
+            frameOut.write(body);
+        } else if (body.length < compressionThreshold) {
+            writeVarInt(frameOut, body.length + 1);
+            writeVarInt(frameOut, 0);
+            frameOut.write(body);
+        } else {
+            Deflater deflater = new Deflater();
+            deflater.setInput(body);
+            deflater.finish();
+            ByteArrayOutputStream compressed = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            while (!deflater.finished()) {
+                compressed.write(buffer, 0, deflater.deflate(buffer));
+            }
+            deflater.end();
+            ByteArrayOutputStream lengthBytes = new ByteArrayOutputStream();
+            writeVarInt(new DataOutputStream(lengthBytes), body.length);
+            writeVarInt(frameOut, lengthBytes.size() + compressed.size());
+            frameOut.write(lengthBytes.toByteArray());
+            frameOut.write(compressed.toByteArray());
+        }
+        out.write(frame.toByteArray());
+        out.flush();
+    }
+
+    private Packet read() throws IOException, DataFormatException {
+        int length = readVarInt(in);
+        byte[] frame = in.readNBytes(length);
+        if (frame.length != length) {
+            throw new IOException("Connection closed in the middle of a packet");
+        }
+        byte[] body = frame;
+        if (compressionThreshold >= 0) {
+            DataInputStream frameIn = new DataInputStream(new ByteArrayInputStream(frame));
+            int uncompressed = readVarInt(frameIn);
+            byte[] rest = frameIn.readAllBytes();
+            if (uncompressed == 0) {
+                body = rest;
+            } else {
+                Inflater inflater = new Inflater();
+                inflater.setInput(rest);
+                body = new byte[uncompressed];
+                int total = 0;
+                while (total < uncompressed) {
+                    int count = inflater.inflate(body, total, uncompressed - total);
+                    if (count == 0 && (inflater.finished() || inflater.needsInput())) {
+                        break;
+                    }
+                    total += count;
+                }
+                inflater.end();
+            }
+        }
+        DataInputStream bodyIn = new DataInputStream(new ByteArrayInputStream(body));
+        int id = readVarInt(bodyIn);
+        return new Packet(id, bodyIn.readAllBytes());
+    }
+
+    private static String reason(Packet packet) throws IOException {
+        return readString(new DataInputStream(new ByteArrayInputStream(packet.data())));
+    }
+
+    private static int varInt(byte[] data, int offset) throws IOException {
+        return readVarInt(
+                new DataInputStream(new ByteArrayInputStream(data, offset, data.length - offset)));
+    }
+
+    private static int readVarInt(DataInputStream in) throws IOException {
+        int value = 0;
+        int shift = 0;
+        while (true) {
+            int b = in.readUnsignedByte();
+            value |= (b & 0x7F) << shift;
+            if ((b & 0x80) == 0) {
+                return value;
+            }
+            shift += 7;
+            if (shift > 35) {
+                throw new IOException("VarInt too long");
+            }
+        }
+    }
+
+    private static void writeVarInt(DataOutputStream out, int value) throws IOException {
+        int v = value;
+        while ((v & ~0x7F) != 0) {
+            out.writeByte((v & 0x7F) | 0x80);
+            v >>>= 7;
+        }
+        out.writeByte(v);
+    }
+
+    private static String readString(DataInputStream in) throws IOException {
+        int length = readVarInt(in);
+        return new String(in.readNBytes(length), StandardCharsets.UTF_8);
+    }
+
+    private static void writeString(DataOutputStream out, String text) throws IOException {
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        writeVarInt(out, bytes.length);
+        out.write(bytes);
+    }
+
+    @Override
+    public void close() throws IOException {
+        socket.close();
+    }
+}

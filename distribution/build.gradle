@@ -137,6 +137,25 @@ def verifyDistribution = tasks.register('verifyDistribution') {
                 def hex = digest.digest().collect { String.format('%02x', it & 0xff) }.join()
                 assert props.getProperty('sha256') == hex: 'Platform hash does not match the jar'
                 assert props.getProperty('version') == expectedVersion
+                // The mod's own metadata must agree with the version the bootstrap passes to FML.
+                def embedded = new java.io.ByteArrayInputStream(
+                        jar.getInputStream(jar.getEntry('eris-platform.jar')).bytes)
+                new java.util.jar.JarInputStream(embedded).withCloseable { platformJar ->
+                    def entry
+                    def modsToml = null
+                    while ((entry = platformJar.nextJarEntry) != null) {
+                        if (entry.name == 'META-INF/neoforge.mods.toml') {
+                            modsToml = new String(platformJar.readAllBytes(), 'UTF-8')
+                            break
+                        }
+                    }
+                    assert modsToml != null: 'The platform jar has no META-INF/neoforge.mods.toml'
+                    def matcher = modsToml =~ /(?m)^version\s*=\s*"([^"]+)"/
+                    assert matcher.find(): 'The platform neoforge.mods.toml has no mod version'
+                    assert matcher.group(1) == props.getProperty('version'):
+                        "neoforge.mods.toml version ${matcher.group(1)} differs from" +
+                        " eris-platform.properties version ${props.getProperty('version')}"
+                }
             }
         }
         def process = new ProcessBuilder(
