@@ -71,7 +71,8 @@ final class FakeServerInfo implements ServerInfoBridge {
         broadcasts.add(legacyText);
         int recipients = 0;
         for (PlayerBridge player : game.onlinePlayers()) {
-            if (permission == null || player.hasPermission(permission)) {
+            if (permission == null
+                    || game.permissions.check(player.uuid(), permission).orElse(false)) {
                 player.sendMessage(legacyText);
                 recipients++;
             }

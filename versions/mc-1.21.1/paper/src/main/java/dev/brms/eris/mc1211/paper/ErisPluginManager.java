@@ -394,7 +394,7 @@ final class ErisPluginManager extends UnsupportedPluginManager {
         for (Permissible permissible : defaultSubs.get(op)) {
             permissible.recalculatePermissions();
         }
-        server.permissions().recalculateAll();
+        server.permissions().refreshAll();
     }
 
     @Override

@@ -117,10 +117,15 @@ final class ErisPermissions {
         invalidate(subject.uuid);
     }
 
-    /** Recomputes every online player, after the permission registry changed. */
-    void recalculateAll() {
+    /**
+     * Re-reads every online player's attachment snapshot after the permission registry changed. The
+     * permissibles themselves were recalculated through their default subscriptions already, so
+     * only the snapshots and the bridge cache are refreshed here.
+     */
+    void refreshAll() {
         for (Subject subject : subjects.values()) {
-            recalculate(subject);
+            refresh(subject);
+            invalidate(subject.uuid);
         }
     }
 

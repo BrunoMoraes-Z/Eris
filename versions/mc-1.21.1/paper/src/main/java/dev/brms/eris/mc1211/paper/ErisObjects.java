@@ -33,7 +33,17 @@ final class ErisObjects {
 
     /** The Bukkit wrapper of a bridge player, created on first use and unique per player. */
     ErisPlayer player(PlayerBridge player) {
-        return players.computeIfAbsent(player.uuid(), id -> new ErisPlayer(server, player));
+        return players.computeIfAbsent(
+                player.uuid(),
+                id -> {
+                    server.playerCache().name(id, player.name());
+                    return new ErisPlayer(server, player);
+                });
+    }
+
+    /** The wrapped online players; safe on any thread (joins wrap, quits forget). */
+    java.util.Collection<ErisPlayer> onlinePlayers() {
+        return java.util.List.copyOf(players.values());
     }
 
     /** The wrapper of a player who is online and was already wrapped; safe on any thread. */

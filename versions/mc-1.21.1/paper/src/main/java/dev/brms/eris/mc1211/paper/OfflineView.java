@@ -15,81 +15,83 @@ import org.bukkit.entity.Player;
  * What {@code OfflinePlayer} answers, shared by {@link ErisOfflinePlayer} and {@link ErisPlayer}
  * (an online {@code Player} is an {@code OfflinePlayer} too). The directory is a main-thread
  * contract, but plugins (Vault economies, PlaceholderAPI) ask for names and flags from worker
- * threads; off the main thread the view therefore answers from the last snapshot it took on the
- * main thread and never touches the game.
+ * threads; off the main thread the view therefore answers from the shared {@link PlayerCache} (the
+ * last value the main thread saw) and never touches the game.
  */
 final class OfflineView {
 
-    /** What the directory said the last time it was asked on the main thread. */
-    private record Snapshot(
-            String name,
-            long first,
-            long last,
-            boolean played,
-            boolean banned,
-            boolean whitelisted) {}
-
-    private static final Snapshot UNKNOWN = new Snapshot(null, 0, 0, false, false, false);
-
     private final ErisServer server;
     private final UUID uuid;
-    private volatile Snapshot snapshot;
 
     OfflineView(ErisServer server, UUID uuid, String nameHint) {
         this.server = server;
         this.uuid = uuid;
-        this.snapshot =
-                nameHint == null ? UNKNOWN : new Snapshot(nameHint, 0, 0, false, false, false);
+        server.playerCache().name(uuid, nameHint);
     }
 
     UUID uuid() {
         return uuid;
     }
 
-    private Snapshot read() {
-        if (!server.isPrimaryThread()) {
-            return snapshot;
-        }
-        OfflinePlayerBridge player = server.bridge().offlinePlayers().byUuid(uuid);
-        Snapshot fresh =
-                new Snapshot(
-                        player.name().orElse(snapshot.name),
-                        player.firstPlayed(),
-                        player.lastPlayed(),
-                        player.hasPlayedBefore(),
-                        player.isBanned(),
-                        player.isWhitelisted());
-        snapshot = fresh;
-        return fresh;
+    private OfflinePlayerBridge live() {
+        return server.bridge().offlinePlayers().byUuid(uuid);
+    }
+
+    private PlayerCache.Known cached() {
+        return server.playerCache().of(uuid);
     }
 
     String name() {
-        return read().name;
+        if (server.isPrimaryThread()) {
+            server.playerCache().name(uuid, live().name().orElse(null));
+        }
+        return cached().name;
     }
 
     long firstPlayed() {
-        return read().first;
+        PlayerCache.Known known = cached();
+        if (server.isPrimaryThread()) {
+            known.first = live().firstPlayed();
+        }
+        return known.first;
     }
 
     long lastPlayed() {
-        return read().last;
+        PlayerCache.Known known = cached();
+        if (server.isPrimaryThread()) {
+            known.last = live().lastPlayed();
+        }
+        return known.last;
     }
 
     boolean hasPlayedBefore() {
-        return read().played;
+        PlayerCache.Known known = cached();
+        if (server.isPrimaryThread()) {
+            known.played = live().hasPlayedBefore();
+        }
+        return known.played;
     }
 
     boolean isBanned() {
-        return read().banned;
+        PlayerCache.Known known = cached();
+        if (server.isPrimaryThread()) {
+            known.banned = live().isBanned();
+        }
+        return known.banned;
     }
 
     boolean isWhitelisted() {
-        return read().whitelisted;
+        PlayerCache.Known known = cached();
+        if (server.isPrimaryThread()) {
+            known.whitelisted = live().isWhitelisted();
+        }
+        return known.whitelisted;
     }
 
     void setWhitelisted(boolean whitelisted) {
         requireMain("setWhitelisted");
-        server.bridge().offlinePlayers().byUuid(uuid).setWhitelisted(whitelisted);
+        live().setWhitelisted(whitelisted);
+        cached().whitelisted = whitelisted;
     }
 
     boolean isOp() {

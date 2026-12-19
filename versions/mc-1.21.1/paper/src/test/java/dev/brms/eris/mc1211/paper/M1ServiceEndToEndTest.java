@@ -529,13 +529,53 @@ class M1ServiceEndToEndTest {
     void broadcastsReachEveryoneOrOnlyHoldersOfAPermission() {
         FakeBridge.FakePlayer pat =
                 bridge.online.stream().filter(p -> p.name.equals("Pat")).findFirst().orElseThrow();
+        FakeBridge.FakePlayer olive =
+                bridge.online.stream()
+                        .filter(p -> p.name.equals("Olive"))
+                        .findFirst()
+                        .orElseThrow();
         pat.messages.clear();
+        olive.messages.clear();
 
         Bukkit.broadcastMessage("hello all");
         Bukkit.broadcast("for admins", "perms.admin");
 
-        assertThat(pat.messages).contains("hello all", "for admins");
+        assertThat(pat.messages).containsExactly("hello all");
+        assertThat(olive.messages).containsExactly("hello all", "for admins");
         assertThat(bridge.serverInfo.broadcasts).containsExactly("hello all", "for admins");
+    }
+
+    @Test
+    @Order(52)
+    void workerThreadsSeeOnlinePlayersAndNamesWithoutTouchingTheGame() throws Exception {
+        UUID rowan = UUID.randomUUID();
+        bridge.directory.known(rowan, "Rowan2");
+        Bukkit.getOfflinePlayer("Rowan2"); // learned on the main thread
+
+        CompletableFuture<List<String>> seen =
+                CompletableFuture.supplyAsync(() -> {
+                    // An instance that was never read on the main thread.
+                    String byUuid = Bukkit.getOfflinePlayer(rowan).getName();
+                    String byName = Bukkit.getOfflinePlayer("rowan2").getName();
+                    OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached("ROWAN2");
+                    Player online = Bukkit.getPlayerExact("pat");
+                    return List.of(
+                            String.valueOf(byUuid),
+                            String.valueOf(byName),
+                            String.valueOf(cached == null ? null : cached.getUniqueId()),
+                            String.valueOf(online == null ? null : online.getName()),
+                            String.valueOf(Bukkit.getOnlinePlayers().size()),
+                            String.valueOf(Bukkit.getOperators().size()));
+                });
+
+        assertThat(seen.get(5, java.util.concurrent.TimeUnit.SECONDS))
+                .containsExactly(
+                        "Rowan2",
+                        "Rowan2",
+                        rowan.toString(),
+                        "Pat",
+                        String.valueOf(bridge.online.size()),
+                        String.valueOf(Bukkit.getOperators().size()));
     }
 
     // --- Messaging, metadata, cleanup -----------------------------------------------------

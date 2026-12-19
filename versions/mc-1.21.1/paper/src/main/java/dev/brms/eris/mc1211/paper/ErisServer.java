@@ -54,6 +54,7 @@ final class ErisServer extends UnsupportedServer {
     private final Messenger messenger = new StandardMessenger();
     private final ErisPlayerMetadata playerMetadata = new ErisPlayerMetadata();
     private final MainQueue mainQueue;
+    private final PlayerCache playerCache = new PlayerCache();
     private final ErisPermissions permissions;
     private final ErisObjects objects;
     private final SimpleCommandMap commandMap;
@@ -99,6 +100,10 @@ final class ErisServer extends UnsupportedServer {
     /** Work that must run on the main thread: now when already there, else on the next tick. */
     MainQueue mainQueue() {
         return mainQueue;
+    }
+
+    PlayerCache playerCache() {
+        return playerCache;
     }
 
     ErisPlayerMetadata playerMetadata() {
@@ -209,26 +214,42 @@ final class ErisServer extends UnsupportedServer {
         return bridge.ticks().isMainThread();
     }
 
+    /**
+     * The online players. The bridge is a main-thread contract; other threads (async chat, a
+     * placeholder parsed on a worker) see the players that have been wrapped, which is every player
+     * who joined, because joins always wrap and quits forget.
+     */
+    private List<Player> online() {
+        List<Player> online = new ArrayList<>();
+        if (isPrimaryThread()) {
+            for (PlayerBridge player : bridge.onlinePlayers()) {
+                online.add(objects.player(player));
+            }
+        } else {
+            online.addAll(objects.onlinePlayers());
+        }
+        return online;
+    }
+
     @Override
     @SuppressWarnings("rawtypes")
     public Collection getOnlinePlayers() {
-        List<Player> online = new ArrayList<>();
-        for (PlayerBridge player : bridge.onlinePlayers()) {
-            online.add(objects.player(player));
-        }
-        return List.copyOf(online);
+        return List.copyOf(online());
     }
 
     @Override
     public Player getPlayer(UUID id) {
+        if (!isPrimaryThread()) {
+            return objects.onlinePlayer(id);
+        }
         return bridge.player(id).map(objects::player).orElse(null);
     }
 
     @Override
     public Player getPlayerExact(String name) {
-        for (PlayerBridge player : bridge.onlinePlayers()) {
-            if (player.name().equalsIgnoreCase(name)) {
-                return objects.player(player);
+        for (Player player : online()) {
+            if (player.getName().equalsIgnoreCase(name)) {
+                return player;
             }
         }
         return null;
@@ -243,12 +264,12 @@ final class ErisServer extends UnsupportedServer {
         String lower = name.toLowerCase(Locale.ROOT);
         Player best = null;
         int bestDelta = Integer.MAX_VALUE;
-        for (PlayerBridge player : bridge.onlinePlayers()) {
-            if (player.name().toLowerCase(Locale.ROOT).startsWith(lower)) {
-                int delta = player.name().length() - name.length();
+        for (Player player : online()) {
+            if (player.getName().toLowerCase(Locale.ROOT).startsWith(lower)) {
+                int delta = player.getName().length() - name.length();
                 if (delta < bestDelta) {
                     bestDelta = delta;
-                    best = objects.player(player);
+                    best = player;
                 }
             }
         }
@@ -362,7 +383,7 @@ final class ErisServer extends UnsupportedServer {
 
     @Override
     public OfflinePlayer getOfflinePlayer(UUID id) {
-        return objects.offlinePlayer(id, null);
+        return objects.offlinePlayer(id, playerCache.name(id));
     }
 
     @Override
@@ -371,9 +392,9 @@ final class ErisServer extends UnsupportedServer {
         if (online != null) {
             return online;
         }
-        Optional<OfflinePlayerBridge> known = bridge.offlinePlayers().byName(name);
+        Optional<UUID> known = lookUp(name);
         if (known.isPresent()) {
-            return objects.offlinePlayer(known.get().uuid(), known.get().name().orElse(name));
+            return objects.offlinePlayer(known.get(), playerCache.name(known.get()));
         }
         // Paper: a name without a profile gets the offline-mode UUID of that name.
         UUID offline =
@@ -389,9 +410,8 @@ final class ErisServer extends UnsupportedServer {
         if (online != null) {
             return online;
         }
-        return bridge.offlinePlayers()
-                .byName(name)
-                .map(player -> objects.offlinePlayer(player.uuid(), player.name().orElse(name)))
+        return lookUp(name)
+                .map(uuid -> objects.offlinePlayer(uuid, playerCache.name(uuid)))
                 .orElse(null);
     }
 
@@ -401,38 +421,111 @@ final class ErisServer extends UnsupportedServer {
         if (online != null) {
             return online.getUniqueId();
         }
-        return bridge.offlinePlayers().byName(name).map(OfflinePlayerBridge::uuid).orElse(null);
+        return lookUp(name).orElse(null);
+    }
+
+    /** A UUID by name: the directory on the main thread (refreshing the cache), else the cache. */
+    private Optional<UUID> lookUp(String name) {
+        if (isPrimaryThread()) {
+            Optional<OfflinePlayerBridge> found = bridge.offlinePlayers().byName(name);
+            if (found.isPresent()) {
+                playerCache.name(found.get().uuid(), found.get().name().orElse(name));
+                return Optional.of(found.get().uuid());
+            }
+        }
+        return playerCache.uuidOf(name);
     }
 
     @Override
     public OfflinePlayer[] getOfflinePlayers() {
-        return wrap(bridge.offlinePlayers().known()).toArray(new OfflinePlayer[0]);
+        List<OfflinePlayer> players = new ArrayList<>();
+        if (isPrimaryThread()) {
+            for (OfflinePlayerBridge player : bridge.offlinePlayers().known()) {
+                playerCache.name(player.uuid(), player.name().orElse(null));
+                playerCache.of(player.uuid()).played = true;
+            }
+        }
+        for (UUID uuid : playerCache.all()) {
+            PlayerCache.Known state = playerCache.peek(uuid);
+            if (state != null && (state.played || objects.onlinePlayer(uuid) != null)) {
+                players.add(objects.offlinePlayer(uuid, state.name));
+            }
+        }
+        return players.toArray(new OfflinePlayer[0]);
     }
 
     @Override
     @SuppressWarnings("rawtypes")
     public Set getOperators() {
-        return new LinkedHashSet<>(wrap(bridge.offlinePlayers().operators()));
+        Set<OfflinePlayer> operators = new LinkedHashSet<>();
+        if (isPrimaryThread()) {
+            for (OfflinePlayerBridge player : bridge.offlinePlayers().operators()) {
+                playerCache.name(player.uuid(), player.name().orElse(null));
+                operators.add(
+                        objects.offlinePlayer(player.uuid(), playerCache.name(player.uuid())));
+            }
+        } else {
+            for (UUID uuid : playerCache.all()) {
+                if (permissions.isOp(uuid)) {
+                    operators.add(objects.offlinePlayer(uuid, playerCache.name(uuid)));
+                }
+            }
+        }
+        return operators;
     }
 
     @Override
     @SuppressWarnings("rawtypes")
     public Set getWhitelistedPlayers() {
-        return new LinkedHashSet<>(wrap(bridge.offlinePlayers().whitelisted()));
+        Set<OfflinePlayer> listed = new LinkedHashSet<>();
+        if (isPrimaryThread()) {
+            Set<UUID> now = new java.util.HashSet<>();
+            for (OfflinePlayerBridge player : bridge.offlinePlayers().whitelisted()) {
+                playerCache.name(player.uuid(), player.name().orElse(null));
+                now.add(player.uuid());
+            }
+            for (UUID uuid : playerCache.all()) {
+                playerCache.of(uuid).whitelisted = now.contains(uuid);
+            }
+            for (UUID uuid : now) {
+                playerCache.of(uuid).whitelisted = true;
+                listed.add(objects.offlinePlayer(uuid, playerCache.name(uuid)));
+            }
+        } else {
+            for (UUID uuid : playerCache.all()) {
+                if (playerCache.of(uuid).whitelisted) {
+                    listed.add(objects.offlinePlayer(uuid, playerCache.name(uuid)));
+                }
+            }
+        }
+        return listed;
     }
 
     @Override
     @SuppressWarnings("rawtypes")
     public Set getBannedPlayers() {
-        return new LinkedHashSet<>(wrap(bridge.offlinePlayers().banned()));
-    }
-
-    private List<OfflinePlayer> wrap(List<OfflinePlayerBridge> players) {
-        List<OfflinePlayer> wrapped = new ArrayList<>(players.size());
-        for (OfflinePlayerBridge player : players) {
-            wrapped.add(objects.offlinePlayer(player.uuid(), player.name().orElse(null)));
+        Set<OfflinePlayer> banned = new LinkedHashSet<>();
+        if (isPrimaryThread()) {
+            Set<UUID> now = new java.util.HashSet<>();
+            for (OfflinePlayerBridge player : bridge.offlinePlayers().banned()) {
+                playerCache.name(player.uuid(), player.name().orElse(null));
+                now.add(player.uuid());
+            }
+            for (UUID uuid : playerCache.all()) {
+                playerCache.of(uuid).banned = now.contains(uuid);
+            }
+            for (UUID uuid : now) {
+                playerCache.of(uuid).banned = true;
+                banned.add(objects.offlinePlayer(uuid, playerCache.name(uuid)));
+            }
+        } else {
+            for (UUID uuid : playerCache.all()) {
+                if (playerCache.of(uuid).banned) {
+                    banned.add(objects.offlinePlayer(uuid, playerCache.name(uuid)));
+                }
+            }
         }
-        return wrapped;
+        return banned;
     }
 
     @Override
@@ -440,13 +533,13 @@ final class ErisServer extends UnsupportedServer {
     public List matchPlayer(String partial) {
         List<Player> matches = new ArrayList<>();
         String lower = partial.toLowerCase(Locale.ROOT);
-        for (PlayerBridge player : bridge.onlinePlayers()) {
-            String name = player.name();
+        for (Player player : online()) {
+            String name = player.getName();
             if (name.equalsIgnoreCase(partial)) {
-                return new ArrayList<>(List.of(objects.player(player)));
+                return new ArrayList<>(List.of(player));
             }
             if (name.toLowerCase(Locale.ROOT).contains(lower)) {
-                matches.add(objects.player(player));
+                matches.add(player);
             }
         }
         return matches;
@@ -505,8 +598,8 @@ final class ErisServer extends UnsupportedServer {
     @Override
     public void sendPluginMessage(org.bukkit.plugin.Plugin source, String channel, byte[] message) {
         StandardMessenger.validatePluginMessage(messenger, source, channel, message);
-        for (PlayerBridge player : bridge.onlinePlayers()) {
-            objects.player(player).sendPluginMessage(source, channel, message);
+        for (Player player : online()) {
+            player.sendPluginMessage(source, channel, message);
         }
     }
 

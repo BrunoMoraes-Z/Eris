@@ -73,14 +73,22 @@ ext.vaultJar = serviceJar('vault')
 ext.papiJar = serviceJar('papi')
 ext.fetchServicePlugins = fetchServicePlugins
 
-// The services fixture compiles against the real Vault and PlaceholderAPI APIs.
-def servicesSet = sourceSets.create('services') {
-    compileClasspath += configurations.compileClasspath
-    compileClasspath += files(serviceJar('vault'), serviceJar('papi')).builtBy(fetchServicePlugins)
+// The services fixture compiles against the real Vault and PlaceholderAPI APIs. It is a plain
+// compile task and not a source set on purpose: source sets feed `architectureCheck` and so `check`,
+// and the ordinary build must never need the network (the jars come from fetchServicePlugins).
+def compileServices = tasks.register('compileServices', JavaCompile) {
+    description = 'Compiles the services fixture against the pinned Vault and PlaceholderAPI jars.'
+    source = fileTree('src/services/java')
+    classpath = configurations.compileClasspath + files(serviceJar('vault'), serviceJar('papi'))
+    destinationDirectory = layout.buildDirectory.dir('classes/java/services')
+    javaCompiler = javaToolchains.compilerFor(java.toolchain)
+    dependsOn fetchServicePlugins
 }
 def servicesJar = tasks.register('servicesJar', Jar) {
     archiveBaseName = 'eris-fixture-services'
-    from servicesSet.output
+    from compileServices
+    from('src/services/resources')
+    exclude 'previous-compilation-data.bin'
     destinationDirectory = layout.buildDirectory.dir('fixtures')
 }
 def serviceFixtureJars = configurations.create('serviceFixtureJars') {
