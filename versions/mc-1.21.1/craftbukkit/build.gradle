@@ -71,3 +71,38 @@ configurations.create('facadeElements') {
 artifacts.add('facadeElements', facadeDir) {
     builtBy facadeFiles
 }
+
+// ---- Forwarding classes of the entity chain -----------------------------------------------------
+// CraftLivingEntity and CraftPlayer cannot extend the Eris classes (single inheritance), so the
+// generator emits CraftLivingEntityBase and CraftPlayerBase: every method of LivingEntity and of
+// Player forwards to the Eris object the Craft class owns. The generator is the binding's own
+// (StubGenerator, delegate mode), so the forwards cannot drift from the API.
+def stubGenerator = configurations.create('stubGenerator') {
+    canBeConsumed = false
+    canBeResolved = true
+}
+dependencies {
+    add('stubGenerator', project(path: ':versions:mc-1.21.1:paper', configuration: 'stubGeneratorElements'))
+}
+def forwardsDir = layout.buildDirectory.dir('generated/sources/craft-forwards')
+def generateForwards = tasks.register('generateForwards', JavaExec) {
+    description = 'Generates the forwarding base classes of the entity chain.'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    classpath = stubGenerator
+    mainClass = 'dev.brms.eris.mc1211.paper.generator.StubGenerator'
+    outputs.dir(forwardsDir)
+    inputs.files(stubGenerator)
+    args = [
+            forwardsDir.get().asFile.absolutePath,
+            'org.bukkit.craftbukkit.entity',
+            'CraftLivingEntityBase=org.bukkit.entity.LivingEntity' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftEntity' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge' +
+                    ';delegate=dev.brms.eris.mc1211.paper.ErisLivingEntity;accessor=livingDelegate',
+            'CraftPlayerBase=org.bukkit.entity.Player' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftLivingEntity' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';delegate=dev.brms.eris.mc1211.paper.ErisPlayer;accessor=playerDelegate',
+    ]
+}
+sourceSets.main.java.srcDir(generateForwards.map { forwardsDir })

@@ -3,6 +3,8 @@
 package org.bukkit.craftbukkit.entity;
 
 import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.mc1211.paper.ErisPlayer;
+import dev.brms.eris.mc1211.paper.ErisServer;
 import java.util.Set;
 import net.minecraft.world.entity.player.Player;
 import org.bukkit.craftbukkit.CraftServer;
@@ -25,20 +27,42 @@ import org.bukkit.plugin.Plugin;
  * what the bridge's plugin provider asks, so checks that come from mods see it too.
  */
 @SuppressWarnings({"unchecked", "deprecation"}) // erased stubs inherited from the binding
-public abstract class CraftHumanEntity extends CraftLivingEntity {
+public abstract class CraftHumanEntity extends CraftPlayerBase {
+
+    /** The Eris player the facade forwards to (see {@link CraftLivingEntity}). */
+    public static final class Delegate extends ErisPlayer {
+        public Delegate(ErisServer server, PlayerBridge bridge) {
+            super(server, bridge);
+        }
+    }
 
     /** Replaceable by plugins through reflection; volatile because the bridge reads it anywhere. */
     protected volatile PermissibleBase perm;
 
     @SuppressWarnings("this-escape") // the source is read only after construction
     protected CraftHumanEntity(CraftServer server, PlayerBridge bridge) {
-        super(server, bridge);
+        super(server, bridge, new Delegate(server, bridge));
         this.perm = defaultPermissible();
-        permissibleSource(() -> this.perm);
+        playerDelegate().permissibleSource(() -> this.perm);
     }
 
     @Override
-    public abstract Player getHandle();
+    protected final ErisPlayer playerDelegate() {
+        return (ErisPlayer) livingDelegate();
+    }
+
+    @Override
+    public Player getHandle() {
+        return (Player) super.getHandle();
+    }
+
+    private PermissibleBase defaultPermissible() {
+        return playerDelegate().defaultPermissible();
+    }
+
+    private void invalidatePermissions() {
+        playerDelegate().invalidatePermissions();
+    }
 
     private PermissibleBase replaced() {
         PermissibleBase current = perm;

@@ -101,7 +101,9 @@ public final class StubGenerator {
         source.append("package ").append(packageName).append(";\n\n");
         source.append("/** Every method of {@link ").append(type.getCanonicalName());
         source.append(
-                "} throws {@link UnsupportedOperationException}; subclasses override what Eris implements. */\n");
+                options.containsKey("delegate")
+                        ? "} forwards to a delegate; subclasses override what they change. */\n"
+                        : "} throws {@link UnsupportedOperationException}; subclasses override what Eris implements. */\n");
         source.append(
                 "@SuppressWarnings({\"deprecation\", \"removal\", \"unchecked\", \"rawtypes\", \"dep-ann\"})\n");
         source.append("public abstract class ").append(className);

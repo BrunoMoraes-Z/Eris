@@ -75,6 +75,19 @@ def stubTypes = [
         UnsupportedPersistentDataContainer: ['org.bukkit.persistence.PersistentDataContainer', ''],
 ]
 
+// The stub generator is also run by the CraftBukkit facade module (forwarding classes), so it is
+// published as a variant: its classes plus the Paper API it reflects on.
+def generatorJar = tasks.register('generatorJar', Jar) {
+    archiveClassifier = 'generator'
+    from sourceSets.generator.output
+}
+configurations.create('stubGeneratorElements') {
+    canBeConsumed = true
+    canBeResolved = false
+    extendsFrom configurations.generatorImplementation
+}
+artifacts.add('stubGeneratorElements', generatorJar)
+
 def generateStubs = tasks.register('generateStubs', JavaExec) {
     description = 'Generates the Unsupported* base classes from the Paper API interfaces.'
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
