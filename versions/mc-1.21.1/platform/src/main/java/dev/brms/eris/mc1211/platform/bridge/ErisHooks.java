@@ -3,10 +3,12 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.HookPoint;
+import dev.brms.eris.bridge.PlayerChangedWorld;
 import dev.brms.eris.bridge.PlayerChat;
 import dev.brms.eris.bridge.PlayerHooks;
 import dev.brms.eris.bridge.PlayerJoin;
 import dev.brms.eris.bridge.PlayerQuit;
+import dev.brms.eris.bridge.PlayerRespawn;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
@@ -46,12 +48,17 @@ final class ErisHooks implements PlayerHooks {
     private final SimpleHookPoint<PlayerJoin> join;
     private final SimpleHookPoint<PlayerQuit> quit;
     private final SimpleHookPoint<PlayerChat> chat;
+    private final SimpleHookPoint<PlayerChangedWorld> changedWorld;
+    private final SimpleHookPoint<PlayerRespawn> respawn;
 
     ErisHooks(ErisGameBridge bridge, System.Logger logger) {
         this.bridge = bridge;
         this.join = new SimpleHookPoint<>("player.join", logger);
         this.quit = new SimpleHookPoint<>("player.quit", logger);
         this.chat = new SimpleHookPoint<>("player.chat", logger);
+        // M2: these exist but are not fired yet (roadmap M2, platform track).
+        this.changedWorld = new SimpleHookPoint<>("player.changedWorld", logger);
+        this.respawn = new SimpleHookPoint<>("player.respawn", logger);
         NeoForge.EVENT_BUS.addListener(joinListener);
         NeoForge.EVENT_BUS.addListener(quitListener);
         NeoForge.EVENT_BUS.addListener(CHAT_PRIORITY, false, ServerChatEvent.class, chatListener);
@@ -70,6 +77,16 @@ final class ErisHooks implements PlayerHooks {
     @Override
     public HookPoint<PlayerChat> chat() {
         return chat;
+    }
+
+    @Override
+    public HookPoint<PlayerChangedWorld> changedWorld() {
+        return changedWorld;
+    }
+
+    @Override
+    public HookPoint<PlayerRespawn> respawn() {
+        return respawn;
     }
 
     void close() {

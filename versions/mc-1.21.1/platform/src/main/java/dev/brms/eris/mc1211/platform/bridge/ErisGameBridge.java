@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.CommandBridge;
 import dev.brms.eris.bridge.CommandSenderBridge;
+import dev.brms.eris.bridge.EntityHooks;
 import dev.brms.eris.bridge.GameBridge;
 import dev.brms.eris.bridge.OfflinePlayerDirectory;
 import dev.brms.eris.bridge.PermissionsBridge;
@@ -12,6 +13,8 @@ import dev.brms.eris.bridge.PlayerHooks;
 import dev.brms.eris.bridge.ProfileBridge;
 import dev.brms.eris.bridge.ServerInfoBridge;
 import dev.brms.eris.bridge.TickSource;
+import dev.brms.eris.bridge.WorldDirectory;
+import dev.brms.eris.bridge.WorldHooks;
 import dev.brms.eris.meta.ErisVersion;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +45,8 @@ public final class ErisGameBridge implements GameBridge {
     private final BrigadierCommands commands;
     private final ServerTicks ticks;
     private final ErisHooks hooks;
+    private final ErisWorldHooks worldHooks;
+    private final ErisEntityHooks entityHooks;
     private final McPermissions permissions;
     private final McOfflinePlayers offlinePlayers;
     private final McProfiles profiles;
@@ -54,6 +59,8 @@ public final class ErisGameBridge implements GameBridge {
         this.ticks = new ServerTicks(server);
         this.commands = new BrigadierCommands(server, this::sender);
         this.hooks = new ErisHooks(this, logger);
+        this.worldHooks = new ErisWorldHooks(logger);
+        this.entityHooks = new ErisEntityHooks(logger);
         this.permissions = PermissionService.of(server, logger);
         permissions.setAsyncOps(true);
         this.offlinePlayers = new McOfflinePlayers(server, permissions, () -> this);
@@ -138,6 +145,21 @@ public final class ErisGameBridge implements GameBridge {
     @Override
     public PlayerHooks hooks() {
         return hooks;
+    }
+
+    @Override
+    public WorldDirectory worlds() {
+        throw M2Pending.of("GameBridge.worlds");
+    }
+
+    @Override
+    public WorldHooks worldHooks() {
+        return worldHooks;
+    }
+
+    @Override
+    public EntityHooks entityHooks() {
+        return entityHooks;
     }
 
     @Override

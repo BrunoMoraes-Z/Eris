@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.bridge;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+
+/**
+ * An entity in a world. Identity is the {@link #uuid()}, never a game object: the game replaces the
+ * object of a non-player entity when it changes dimension and a player's on respawn, so an
+ * implementation holds the UUID and resolves the live object on each call (the {@code McPlayer}
+ * pattern). Once the entity is gone every read returns its last-known neutral value or {@code
+ * false}, every mutation is a no-op and {@link #nativeHandle()} is {@code null}.
+ *
+ * <p>Thread contract (ADR-009). Methods marked {@link AnyThread} are <em>racy snapshots</em>, the
+ * same guarantee Paper gives for unguarded getters: they never throw, never block, never touch a
+ * structure the game does not itself read from other threads, and may be one tick stale or see a
+ * torn pair of fields. Collection reads (passengers, entities of a world or chunk) are the same
+ * kind of snapshot, served off-thread from a mirror. Methods marked {@link MainThread} must only be
+ * called on the server thread; the platform fails fast with {@code
+ * IllegalStateException("Asynchronous <operation>!")} (the text Paper uses) instead of corrupting
+ * game state.
+ */
+public interface EntityBridge {
+
+    /** The entity's stable identity. */
+    @AnyThread
+    UUID uuid();
+
+    /**
+     * The per-world-session numeric id (Bukkit {@code getEntityId}); not stable across restarts.
+     */
+    @AnyThread
+    int entityId();
+
+    /**
+     * The entity type's registry key, for example {@code minecraft:zombie} or {@code
+     * create:contraption} (ADR-015: modded content is addressed by key, never by an enum).
+     */
+    @AnyThread
+    String typeKey();
+
+    /** Where the entity is now (racy snapshot). */
+    @AnyThread
+    LocationRecord location();
+
+    /** The entity's velocity in blocks per tick (racy snapshot). */
+    @AnyThread
+    Vec3d velocity();
+
+    /** Sets the velocity. */
+    @MainThread
+    void setVelocity(Vec3d velocity);
+
+    /**
+     * The dimension key of the entity's world (racy snapshot; same as {@code
+     * location().worldKey()}).
+     */
+    @AnyThread
+    String worldKey();
+
+    /** The entity's world, or empty when the entity is gone. */
+    @AnyThread
+    Optional<WorldBridge> world();
+
+    /** Whether the entity exists and is not removed or dead (racy snapshot). */
+    @AnyThread
+    boolean isAlive();
+
+    /** The custom name as legacy-formatted text, or empty when none (racy snapshot). */
+    @AnyThread
+    Optional<String> customName();
+
+    /** Sets or clears ({@code null}) the custom name from legacy-formatted text. */
+    @MainThread
+    void setCustomName(String legacyText);
+
+    /**
+     * Removes the entity from the world without death effects or drops. A player is not removed by
+     * this call (the binding kicks players instead).
+     */
+    @MainThread
+    void remove();
+
+    /** The entities riding this one, in seat order (racy snapshot). */
+    @AnyThread
+    List<EntityBridge> passengers();
+
+    /** The entity this one rides, if any (racy snapshot). */
+    @AnyThread
+    Optional<EntityBridge> vehicle();
+
+    /**
+     * Moves the entity now. Performs only the movement: it fires no teleport hook and no NeoForge
+     * teleport event, because the binding already fired the Bukkit event that authorised it and a
+     * second event would reach plugins twice. The platform suppresses its own hooks for the
+     * duration of the call (a flag confined to the main thread).
+     *
+     * @return {@code false} when the move was refused: entity removed or dead, passengers or
+     *     vehicle rules violated (as Paper's {@code CraftEntity#teleport}), or the world is not
+     *     loaded
+     */
+    @MainThread
+    boolean teleport(TeleportRequest request);
+
+    /**
+     * Moves the entity once the destination chunk is available, without blocking the server thread.
+     * Callable from any thread; the work runs on the server thread, the chunk is loaded through the
+     * same asynchronous path as {@link WorldBridge#chunkAsync}, and the future completes on the
+     * server thread with the outcome of {@link #teleport}. It completes {@code false} (never
+     * exceptionally, never hangs) when the entity or the destination world is gone before the move,
+     * or the server is stopping (ADR-009).
+     */
+    @AnyThread
+    CompletableFuture<Boolean> teleportAsync(TeleportRequest request);
+
+    /**
+     * The live game object (the {@code Entity}), opaque on purpose: {@code bridge-api} must not
+     * name Minecraft types. {@code null} when the entity is gone. It can be a different object on
+     * the next call (dimension change), so never cache it. Only {@code versions/*}{@code /platform}
+     * and {@code versions/*}{@code /craftbukkit} may call it (ADR-012, roadmap G3); the facade's
+     * {@code CraftEntity#getHandle()} resolves it on each call.
+     */
+    @MainThread
+    Object nativeHandle();
+}

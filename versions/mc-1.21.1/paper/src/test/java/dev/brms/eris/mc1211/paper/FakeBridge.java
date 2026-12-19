@@ -5,24 +5,41 @@ package dev.brms.eris.mc1211.paper;
 import dev.brms.eris.bridge.CommandBridge;
 import dev.brms.eris.bridge.CommandHandler;
 import dev.brms.eris.bridge.CommandSenderBridge;
+import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.EntityDeath;
+import dev.brms.eris.bridge.EntityHooks;
+import dev.brms.eris.bridge.EntitySpawn;
+import dev.brms.eris.bridge.EntityTeleport;
 import dev.brms.eris.bridge.GameBridge;
+import dev.brms.eris.bridge.GameModeKind;
 import dev.brms.eris.bridge.HookPoint;
+import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.OfflinePlayerDirectory;
 import dev.brms.eris.bridge.PermissionsBridge;
 import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.bridge.PlayerChangedWorld;
 import dev.brms.eris.bridge.PlayerChat;
 import dev.brms.eris.bridge.PlayerHooks;
 import dev.brms.eris.bridge.PlayerJoin;
 import dev.brms.eris.bridge.PlayerQuit;
+import dev.brms.eris.bridge.PlayerRespawn;
 import dev.brms.eris.bridge.ProfileBridge;
 import dev.brms.eris.bridge.ServerInfoBridge;
 import dev.brms.eris.bridge.Subscription;
+import dev.brms.eris.bridge.TeleportRequest;
 import dev.brms.eris.bridge.TickSource;
+import dev.brms.eris.bridge.Vec3d;
+import dev.brms.eris.bridge.WorldBridge;
+import dev.brms.eris.bridge.WorldDirectory;
+import dev.brms.eris.bridge.WorldHooks;
+import dev.brms.eris.bridge.WorldLoad;
+import dev.brms.eris.bridge.WorldUnload;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
@@ -78,6 +95,156 @@ final class FakeBridge implements GameBridge {
         public Object nativeHandle() {
             return null;
         }
+
+        @Override
+        public int entityId() {
+            throw new UnsupportedOperationException("M2 fake: entityId");
+        }
+
+        @Override
+        public String typeKey() {
+            throw new UnsupportedOperationException("M2 fake: typeKey");
+        }
+
+        @Override
+        public LocationRecord location() {
+            throw new UnsupportedOperationException("M2 fake: location");
+        }
+
+        @Override
+        public Vec3d velocity() {
+            throw new UnsupportedOperationException("M2 fake: velocity");
+        }
+
+        @Override
+        public void setVelocity(Vec3d velocity) {
+            throw new UnsupportedOperationException("M2 fake: setVelocity");
+        }
+
+        @Override
+        public String worldKey() {
+            throw new UnsupportedOperationException("M2 fake: worldKey");
+        }
+
+        @Override
+        public Optional<WorldBridge> world() {
+            throw new UnsupportedOperationException("M2 fake: world");
+        }
+
+        @Override
+        public boolean isAlive() {
+            throw new UnsupportedOperationException("M2 fake: isAlive");
+        }
+
+        @Override
+        public Optional<String> customName() {
+            throw new UnsupportedOperationException("M2 fake: customName");
+        }
+
+        @Override
+        public void setCustomName(String legacyText) {
+            throw new UnsupportedOperationException("M2 fake: setCustomName");
+        }
+
+        @Override
+        public void remove() {
+            throw new UnsupportedOperationException("M2 fake: remove");
+        }
+
+        @Override
+        public List<EntityBridge> passengers() {
+            throw new UnsupportedOperationException("M2 fake: passengers");
+        }
+
+        @Override
+        public Optional<EntityBridge> vehicle() {
+            throw new UnsupportedOperationException("M2 fake: vehicle");
+        }
+
+        @Override
+        public boolean teleport(TeleportRequest request) {
+            throw new UnsupportedOperationException("M2 fake: teleport");
+        }
+
+        @Override
+        public CompletableFuture<Boolean> teleportAsync(TeleportRequest request) {
+            throw new UnsupportedOperationException("M2 fake: teleportAsync");
+        }
+
+        @Override
+        public double health() {
+            throw new UnsupportedOperationException("M2 fake: health");
+        }
+
+        @Override
+        public double maxHealth() {
+            throw new UnsupportedOperationException("M2 fake: maxHealth");
+        }
+
+        @Override
+        public void setHealth(double health) {
+            throw new UnsupportedOperationException("M2 fake: setHealth");
+        }
+
+        @Override
+        public GameModeKind gameMode() {
+            throw new UnsupportedOperationException("M2 fake: gameMode");
+        }
+
+        @Override
+        public void setGameMode(GameModeKind mode) {
+            throw new UnsupportedOperationException("M2 fake: setGameMode");
+        }
+
+        @Override
+        public int foodLevel() {
+            throw new UnsupportedOperationException("M2 fake: foodLevel");
+        }
+
+        @Override
+        public void setFoodLevel(int level) {
+            throw new UnsupportedOperationException("M2 fake: setFoodLevel");
+        }
+
+        @Override
+        public float saturation() {
+            throw new UnsupportedOperationException("M2 fake: saturation");
+        }
+
+        @Override
+        public void setSaturation(float saturation) {
+            throw new UnsupportedOperationException("M2 fake: setSaturation");
+        }
+
+        @Override
+        public boolean allowFlight() {
+            throw new UnsupportedOperationException("M2 fake: allowFlight");
+        }
+
+        @Override
+        public void setAllowFlight(boolean allow) {
+            throw new UnsupportedOperationException("M2 fake: setAllowFlight");
+        }
+
+        @Override
+        public boolean isFlying() {
+            throw new UnsupportedOperationException("M2 fake: isFlying");
+        }
+
+        @Override
+        public void setFlying(boolean flying) {
+            throw new UnsupportedOperationException("M2 fake: setFlying");
+        }
+
+        @Override
+        public void kick(String legacyReason) {
+            throw new UnsupportedOperationException("M2 fake: kick");
+        }
+
+        @Override
+        public Optional<LocationRecord> respawnPoint() {
+            throw new UnsupportedOperationException("M2 fake: respawnPoint");
+        }
     }
 
     static final class FakeHook<E> implements HookPoint<E> {
@@ -113,6 +280,13 @@ final class FakeBridge implements GameBridge {
     final FakeHook<PlayerJoin> join = new FakeHook<>();
     final FakeHook<PlayerQuit> quit = new FakeHook<>();
     final FakeHook<PlayerChat> chat = new FakeHook<>();
+    final FakeHook<PlayerChangedWorld> changedWorld = new FakeHook<>();
+    final FakeHook<PlayerRespawn> respawn = new FakeHook<>();
+    final FakeHook<WorldLoad> worldLoad = new FakeHook<>();
+    final FakeHook<WorldUnload> worldUnload = new FakeHook<>();
+    final FakeHook<EntitySpawn> entitySpawn = new FakeHook<>();
+    final FakeHook<EntityDeath> entityDeath = new FakeHook<>();
+    final FakeHook<EntityTeleport> entityTeleport = new FakeHook<>();
 
     void tick(int count) {
         for (int i = 0; i < count; i++) {
@@ -241,6 +415,56 @@ final class FakeBridge implements GameBridge {
             @Override
             public HookPoint<PlayerChat> chat() {
                 return chat;
+            }
+
+            @Override
+            public HookPoint<PlayerChangedWorld> changedWorld() {
+                return changedWorld;
+            }
+
+            @Override
+            public HookPoint<PlayerRespawn> respawn() {
+                return respawn;
+            }
+        };
+    }
+
+    @Override
+    public WorldDirectory worlds() {
+        throw new UnsupportedOperationException("M2 fake: worlds");
+    }
+
+    @Override
+    public WorldHooks worldHooks() {
+        return new WorldHooks() {
+            @Override
+            public HookPoint<WorldLoad> load() {
+                return worldLoad;
+            }
+
+            @Override
+            public HookPoint<WorldUnload> unload() {
+                return worldUnload;
+            }
+        };
+    }
+
+    @Override
+    public EntityHooks entityHooks() {
+        return new EntityHooks() {
+            @Override
+            public HookPoint<EntitySpawn> spawn() {
+                return entitySpawn;
+            }
+
+            @Override
+            public HookPoint<EntityDeath> death() {
+                return entityDeath;
+            }
+
+            @Override
+            public HookPoint<EntityTeleport> teleport() {
+                return entityTeleport;
             }
         };
     }

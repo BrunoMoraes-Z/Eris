@@ -1,0 +1,85 @@
+# ADR-009: Threading model for the bridge and the Paper binding
+
+- Status: accepted (contract in `bridge-api`; items marked [inferred] are verified when the platform track implements them)
+- Date: 2026-12-19
+- Relates to: ADR-008 (hybrid events), ADR-012 (CraftBukkit facade), ARCHITECTURE section 9.2 and 9.3, roadmap M2 and N1
+
+## Context
+
+Bukkit plugins assume the server thread owns the world and that most API calls are legal only there, yet plugins do call the API from async tasks and chat threads, and Paper tolerates some of it. NeoForge mods tick on the server thread too, and some run helper threads (chunk workers, networking). Eris must (1) never let a plugin corrupt mod or vanilla state (priority: mod stability), (2) not break plugins that work on Paper, (3) never block the server thread for chunk work, and (4) cost nothing when no plugin is loaded.
+
+### What Paper does (read at the source)
+
+Evidence tags: **[verified 1.21.1]** read in Paper commit `35d43942e2bcdb0222e75c0f4cf5cb6236ab5f02` (`mcVersion=1.21.1`, patches under `patches/server`); **[verified 1.21.4]** read in the tree of tag `1.21.4` (the chunk system is rewritten there, so 1.21.1 internals differ). The 1.21.4 reads are pinned to tag `1.21.4` (object `70fe69cc213ba06d1575e683ecc452d70fedbb27`), not to the moving `ver/1.21.4` branch; re-resolve the SHA when citing again; **[inferred]** not re-read.
+
+1. `org.spigotmc.AsyncCatcher.catchOp(reason)` throws `IllegalStateException("Asynchronous " + reason + "!")` when the caller is not the server thread, after logging an ERROR with the stack **[verified 1.21.1, `Improve-and-expand-AsyncCatcher.patch`]**. On 1.21.4 the test is `TickThread.isTickThread()` instead **[verified 1.21.4]**.
+2. The guarded operations are a closed list of reasons, not "everything": `teleport` (`ServerGamePacketListenerImpl.internalTeleport`), `Entity add`, `Entity add by UUID`, `Entity remove`, `Entity move`, `Entity start/stop ticking`, `Entity start/stop tracking`, `Update chunk status`, entity chunk save/load/unload/manager tick, `effect add`, `play sound` **[verified 1.21.1]**; plus `chunk load`, `chunk unload`, `world save`, `getNearbyEntities`, `player kick`, `accessing sent chunks` **[verified 1.21.4; the Spigot ones are inherited by 1.21.1, inferred]**.
+3. Plain getters and many setters are **not** guarded: `getChunkAt(x, z)`, `isChunkLoaded`, `getLoadedChunks`, `getEntities` and the entity reads in `CraftEntity`/`CraftWorld` carry no check **[verified 1.21.4, `CraftWorld`, `CraftEntity`]**. They are racy but do not throw; plugins rely on that (async tasks that read a player's location or health).
+4. `PluginManager#callEvent` throws `IllegalStateException(name + " may only be triggered synchronously.")` for a synchronous event fired off the main thread, and the reverse for asynchronous events fired on the main thread **[verified 1.21.4, `PaperEventManager`]**. So every Bukkit event Eris fires inherits the rule, which already guards `PlayerTeleportEvent` and friends.
+5. `CraftEntity#teleport` fires `EntityTeleportEvent` (and `PlayerTeleportEvent` for players), then moves; cross-world moves go through the game's teleport path **[verified 1.21.4]**.
+6. `Entity#teleportAsync(location, cause, flags)` clones the location, asks the chunk system to load the destination area asynchronously (`loadChunksForMoveAsync`), then **on the main thread** adds a `POST_TELEPORT` ticket for the loaded chunks and calls `teleport(...)`, completing the future with its result; failures complete exceptionally after logging **[verified 1.21.1, `More-Teleport-API.patch`; same shape on 1.21.4]**.
+7. `World#getChunkAtAsync(x, z, gen, urgent, cb)` schedules a load with priority `HIGHER` when urgent and calls back with the `Chunk` (or `null`); `getChunksAtAsync` loads a rectangle and calls back once **[verified 1.21.4; 1.21.1 API is the same, the Moonrise internals are 1.21.4-only]**. The callback thread is the server thread **[inferred; confirm against the 1.21.1 `Rewrite-chunk-system.patch`]**.
+
+### What the NeoForge 21.1.268 chunk code allows (read in the decompiled game, local `sourcesAndCompiledWithNeoForge`)
+
+- `ServerChunkCache#getChunkFuture(x, z, status, create)` **blocks the server thread** when called on it (`mainThreadProcessor.managedBlock(future::isDone)`). Called from any other thread it returns without blocking: it posts `getChunkFutureMainThread` to the main-thread executor and chains the holder's future; the future completes on whatever thread finishes the chunk, **not** necessarily the server thread. The non-blocking main-thread variant is private.
+- With `create == true` it adds a `TicketType.UNKNOWN` ticket at the level of the requested status and generates the chunk if absent. There is no "load only if it exists on disk" mode in this call.
+- `ServerPlayer#teleportTo(ServerLevel, ...)` in the same level goes through `connection.teleport`; across levels through `changeDimension`, which fires `EntityTravelToDimensionEvent` (cancellable) and then `PlayerChangedDimensionEvent`. `PlayerList#respawn` fires `PlayerRespawnPositionEvent` (mutable, before the new `ServerPlayer` is built) and then `PlayerRespawnEvent` (post).
+- `LevelEvent.Load` and `Unload` are not cancellable; `EntityJoinLevelEvent` carries `loadedFromDisk` and is cancellable; `EntityTeleportEvent` subclasses (command, spread players, ender pearl, chorus fruit, ender entity) are cancellable.
+
+## Options
+
+1. **Throw like Paper everywhere**: simple, but a bridge method marked main-thread-only would throw for reads Paper tolerates, breaking async plugins.
+2. **Queue everything to the next tick** (the ADR-008 command model): keeps plugins alive, but cannot give return values (teleport's boolean, health) and hides ordering bugs; mutations would apply a tick late and out of order.
+3. **Block the calling thread until the server thread serves the call**: deadlocks when the server thread waits on the caller (Bukkit `callSyncMethod` patterns, shutdown); rejected.
+4. **Paper's rule, made explicit per method (chosen)**: reads that Paper tolerates become `@AnyThread` racy snapshots; operations Paper guards, and every state mutation, are `@MainThread`; violations throw Paper's exact exception; only void, registration-like calls that already have a queue are queued.
+
+## Decision
+
+1. **Annotation semantics** (`bridge-api`, checked by `ThreadContractTest`, which now discovers every interface in the package (from the class directory or from the jar) so a new bridge type cannot skip the check):
+   - `@AnyThread` on a method that reads state: a *racy snapshot*. It never throws, never blocks, may be one tick stale, may see a torn pair of fields (for example x and z from different ticks). The implementation may touch only fields the game itself reads off the server thread, or a mirror the platform keeps (copy-on-write or volatile). Identity facts (UUIDs, keys, names, seed, height limits) are immutable and exact.
+   - `@AnyThread` on a method that starts asynchronous work (`WorldBridge#chunkAsync`, `EntityBridge#teleportAsync`): it hops to the server thread itself and the future completes on the server thread (decision 4).
+   - `@MainThread` on every mutation, on `nativeHandle()` and on the synchronous chunk load. Collection reads that Paper does not guard are `@AnyThread` (mirror, see decision 2). A test fails if a `set*`, `remove` or `kick` method lacks `@MainThread`, and if the unguarded collection reads lose `@AnyThread`.
+2. **Violation policy**. A call that breaks a `@MainThread` contract is a programming error and is handled in two layers:
+   - The **Paper binding** is the first line, with three classes of Bukkit method:
+     1. **Guarded by Paper** (`catchOp(reason)`: teleport, entity add/remove/move, effect add, play sound, chunk load/unload, world save, player kick, accessing sent chunks, `getNearbyEntities`): the binding throws `IllegalStateException("Asynchronous " + reason + "!")` with Paper's reason text, so plugin `try`/`catch` and tests match Paper. `getNearbyEntities` is guarded on 1.21.4 [verified 1.21.4, `CraftWorld`, `CraftEntity`]; on 1.21.1 it is a Spigot/CraftBukkit method that the Paper patch set does not touch, so it is [inferred] to be guarded there as well. Eris throws for it until verified otherwise.
+     2. **Reads Paper does not guard**: never throw. A read with an `@AnyThread` bridge method calls it. A collection read (`World#getEntities`, `getLivingEntities`, `getPlayers`, `getLoadedChunks`, `Chunk#getEntities`, `Entity#getPassengers`) is also `@AnyThread` in the bridge and is served off-thread from a **copy-on-write mirror**: a snapshot list the platform rebuilds on the server thread at the end of each tick, but only while an off-thread caller has asked within the last N ticks (demand-driven, so a server whose plugins never read from async threads pays nothing, and a pack with many entities pays one list copy per tick only for the worlds being read). On the server thread the read goes straight to the game. The first off-thread call of a plugin and method logs one WARN naming the plugin, the method and the call site; it is a racy best-effort snapshot, may be one tick stale and may contain entities already removed. Paper itself races here.
+     3. **Unguarded mutations off-thread** (for example `setHealth`, `setVelocity`, `setGameMode`, `setFlying` from an async task): a **void** setter is queued to the next tick through `MainQueue`, with one WARN per plugin and method; Paper races, Eris applies it once on the server thread. Ordering is only guaranteed relative to other queued calls: a later `@AnyThread` read in the same async task can still return the old value, because the write has not run yet. A setter whose Paper counterpart is guarded (`teleport`, `effect add`, `kick`, entity add/remove) never queues: it throws like Paper. A call that returns a value is never queued; it throws.
+   - The **platform** is the second line: every `@MainThread` mutator of a bridge starts with one `server.isSameThread()` check and throws `IllegalStateException("Asynchronous <operation>!")` if it fails, so a binding bug cannot reach mod state. The check is a thread-identity compare, not a lock.
+   - Events inherit Paper's rule (fact 4) because the binding fires them through `callEvent`.
+3. **No blocking, ever**: the platform never blocks the server thread waiting for another thread (chunk loads, futures) and never blocks a caller thread waiting for the server thread. `Future#get`/`join` do not appear in `platform`; a review rule.
+4. **Asynchronous chunk loading** maps onto public vanilla API only (no Moonrise/C2ME internals, which other mods may replace):
+   - `WorldBridge#chunkAsync(x, z, generate, urgent)` is callable from any thread. If the caller is the server thread, the platform submits the work to a small platform pool so that `getChunkFuture` takes its non-blocking off-thread branch (on the server thread it would block through `managedBlock`). The submitted work calls `ServerChunkCache#getChunkFuture(x, z, ChunkStatus.FULL, true)`, which adds a vanilla ticket and returns a future; the platform completes the bridge future with `thenApplyAsync(..., server)` so every completion stage runs **on the server thread**. [inferred, verify at implementation: `server` as the `Executor` completes on the next server-thread task slot, not in the middle of another task.]
+   - `generate == false`: the vanilla call always generates, so the platform first asks the chunk storage whether the chunk exists on disk (an asynchronous read through `ChunkMap`/`IOWorker`), and completes empty without creating a holder when it does not. [inferred; `mc-internals-investigator` verifies the public read path before the platform track starts.]
+   - `urgent` has no vanilla equivalent in 1.21.1; it is accepted and ignored by the platform unless a priority hook exists (the contract keeps the parameter so Paper's signature maps one to one).
+   - Lifetime: the chunk is loaded while the completion stages run. The vanilla ticket expires on its own after its timeout, exactly like Paper's async load. A plugin that needs the chunk to stay uses `loadChunk`/plugin tickets (deferred, see roadmap M2).
+   - The future never completes exceptionally and never hangs: it completes empty when the world unloads, the server stops, or the chunk status is `UNLOADED`. The platform registers pending futures per world and drains them on `LevelEvent.Unload` and on server stop.
+5. **`teleportAsync`** is `chunkAsync` (urgent for players) on the destination chunk, then on the server thread `teleport(request)`, completing with its boolean. It is the Paper algorithm without `loadChunksForMoveAsync`, which vanilla lacks; the destination's chunk is enough because vanilla's own teleport loads the neighbours as it always did (same behaviour as official NeoForge, no new blocking). Vanilla's `teleportTo` still loads the chunks it needs synchronously; that is vanilla's cost, unchanged.
+6. **Teleport and double events**. `EntityBridge#teleport` only moves; the binding fires `PlayerTeleportEvent`/`EntityTeleportEvent` first and passes the final destination. The `EntityHooks#teleport` hook fires only for game-originated moves (NeoForge `EntityTeleportEvent` subclasses). The platform sets a main-thread flag around `teleport(...)` so that any hook or NeoForge event the vanilla path posts while it runs is not forwarded to plugins a second time. [inferred: `teleportTo` posts no `EntityTeleportEvent` itself, so the flag is defensive; the cross-level path posts `PlayerChangedDimensionEvent`, which is wanted and forwarded.]
+7. **Hooks from foreign threads**. Every hook fires on the server thread (ADR-008). A platform listener that is invoked off the server thread (a mod firing a NeoForge event from a worker) does not fire a cancellable or outcome-bearing hook (it would race the game); it drops it, counts it, and logs one WARN per event class and mod when it can name the mod. For a notification-only hook (`WorldLoad`, `WorldUnload`, `PlayerChangedWorld`, `EntityDeath`) it re-posts the notification to the server thread with `server.execute`. Which events actually arrive off-thread is verified per hook by the platform track.
+8. **Identity across threads**: a bridge object holds a UUID or key and resolves the live game object per call, so a bridge object may be passed between threads freely; only the calls obey the contract. `nativeHandle()` is `@MainThread` on every bridge (`PlayerBridge`, `EntityBridge`, `WorldBridge`, `ChunkBridge`) and returns `null` when the object is gone (convention shared with the CraftBukkit facade, ADR-012: `CraftWorld#getHandle()` is `(ServerLevel) world.nativeHandle()`, `CraftEntity#getHandle()` likewise, resolved on every call, never cached).
+
+## Consequences
+
+- Plugins that read state from async tasks keep working through the `@AnyThread` set; the set is the compatibility surface and is documented per method.
+- Plugins that mutate from async tasks get Paper's exception where Paper throws and a one-WARN queued write where Paper races. A plugin that depended on the race to corrupt data loses that behaviour by design.
+- The platform's thread guard costs one comparison per mutation; the hooks stay a volatile read when idle.
+- Every `@AnyThread` read in the platform must be reviewed against the game class it touches. Open verification: `SynchedEntityData` (health, custom name, flags) and food data may take a lock or race; if a read is not safe, the platform serves it from a mirror updated on the server tick, and the annotation stays.
+- The queue-void-setters rule extends the existing `MainQueue` (M1) to the Paper binding's entity and world setters.
+- Not in this ADR: Folia-style regions (`RegionScheduler`, `EntityScheduler`) stay out; the schedulers run on the main thread (roadmap M0 notes).
+
+## Open decisions (user, not decided here)
+
+World base name (`level-name` or literal `world`), the collision table for dimension names, `World#getEnvironment` for mod dimensions, and the world UID source. They are listed in `docs/PLUGIN-ROADMAP.md` (M2 section) and do not change the thread contract.
+
+## Blocker for closing M2
+
+The read path for "does this chunk exist on disk" used by `chunkAsync(..., generate=false)` (and `World#loadChunk(x, z, false)`) must be verified and implemented before M2 can close: vanilla `getChunkFuture(..., true)` always generates, so without it `generate=false` would create chunks Paper would not.
+
+## Needs verification before the platform track
+
+1. The 1.21.1 chunk callback thread for `getChunkAtAsync` (fact 7).
+2. The public read path for "does this chunk exist on disk" without creating it (**blocks closing M2**).
+3. Which NeoForge events can post off the server thread in 21.1.268 (`EntityJoinLevelEvent` on chunk load, `LevelEvent.Load` for runtime dimensions).
+4. `SynchedEntityData` and `FoodData` thread-safety for the `@AnyThread` reads.
+5. Behaviour of mods that replace the chunk system (C2ME, Moonrise ports) with the `getChunkFuture` approach in a test with such a mod.

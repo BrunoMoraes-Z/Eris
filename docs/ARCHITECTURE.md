@@ -322,7 +322,8 @@ The platform is a server-side mod and must never make a client without Eris refu
 ### 9.2 `bridge-api`
 
 - Identity through `UUID` and stable keys, never through MC objects.
-- Explicit thread contract on every method (`@MainThread`/`@AnyThread`, checked by tests).
+- Explicit thread contract on every method (`@MainThread`/`@AnyThread`, checked by tests that scan the whole package). `@AnyThread` on a read means a racy snapshot as Paper gives; mutations are `@MainThread`; violations throw Paper's `Asynchronous <op>!` ([ADR-009](adr/009-threading-model.md)).
+- Game objects (`PlayerBridge`, `EntityBridge`, `WorldBridge`, `ChunkBridge`) are identified by UUID or key and expose an opaque `nativeHandle()` (`@MainThread`, `null` when gone, never cached; platform and CraftBukkit layer only).
 - Grows only on demand from the Paper binding.
 
 ### 9.3 `plugin-runtime`
@@ -555,5 +556,5 @@ Still open (F1 spike):
 | 005 | Per-version strategy: copy-and-diverge + promotion into shared modules |
 | 007 | Plugin class loading inside FML |
 | 008 | Hybrid event semantics |
-| 009 | Threading model |
+| 009 | Threading model (accepted, [ADR-009](adr/009-threading-model.md)) |
 | 010 | Mixin policy |

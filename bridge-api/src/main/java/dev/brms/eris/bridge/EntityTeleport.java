@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.bridge;
+
+/**
+ * An entity is about to move because of the game (a command, an ender pearl, a chorus fruit), fired
+ * on the main thread before the move. The binding may change the destination or cancel; the
+ * platform honours both.
+ *
+ * <p>Never fired for a move the binding requested through {@link EntityBridge#teleport}: those
+ * already went through the Bukkit event, and firing again would show plugins the same teleport
+ * twice. Confined to the main thread like {@link PlayerChat}.
+ *
+ * <p>NeoForge mapping (verified in 21.1.268): the cancellable {@code EntityTeleportEvent}
+ * subclasses; after the hook returns, a changed {@link #to()} becomes the event's target and {@link
+ * #cancelled()} becomes {@code setCanceled(true)}. Portal travel is deferred (see {@link
+ * TeleportReason}).
+ */
+public final class EntityTeleport {
+
+    private final EntityBridge entity;
+    private final LocationRecord from;
+    private final TeleportReason reason;
+    private LocationRecord to;
+    private boolean cancelled;
+
+    public EntityTeleport(
+            EntityBridge entity, LocationRecord from, LocationRecord to, TeleportReason reason) {
+        this.entity = entity;
+        this.from = from;
+        this.to = java.util.Objects.requireNonNull(to, "to must not be null");
+        this.reason = reason;
+    }
+
+    public EntityBridge entity() {
+        return entity;
+    }
+
+    public LocationRecord from() {
+        return from;
+    }
+
+    public LocationRecord to() {
+        return to;
+    }
+
+    public void to(LocationRecord to) {
+        this.to =
+                java.util.Objects.requireNonNull(
+                        to, "to must not be null; cancel the teleport instead");
+    }
+
+    public TeleportReason reason() {
+        return reason;
+    }
+
+    public boolean cancelled() {
+        return cancelled;
+    }
+
+    public void cancelled(boolean cancelled) {
+        this.cancelled = cancelled;
+    }
+}
