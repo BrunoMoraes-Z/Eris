@@ -30,12 +30,10 @@ class HelloDifferentialTest {
         Result result = DifferentialRun.both(HELLO);
         System.out.println(result.markdown());
 
-        // The harness itself works: the reference really observed every step.
-        assertThat(result.reference().observations())
-                .as("Paper reference observations")
-                .noneMatch(line -> line.startsWith("NOT OBSERVED"));
+        // A step that is missing or refused on either server (even on both) fails here, and so
+        // does any difference between the two.
+        result.requireMatch();
         assertThat(result.reference().exitCode()).as("Paper exit code").isZero();
         assertThat(result.eris().exitCode()).as("Eris exit code").isZero();
-        assertThat(result.differences()).as("Paper vs Eris").isEmpty();
     }
 }

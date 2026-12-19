@@ -20,8 +20,8 @@ import java.util.regex.Matcher;
 /**
  * Runs one {@link FixtureScript} on the pinned Paper reference and on Eris (sequentially: both are
  * small vanilla servers, and sequential runs keep the memory low) and compares what was observed. A
- * step that does not happen within its timeout is recorded as {@code NOT OBSERVED}, so the
- * comparison shows it instead of the run aborting half way.
+ * step that does not happen within its timeout is recorded as {@code MISSING}, so the comparison
+ * shows it instead of the run aborting half way.
  */
 public final class DifferentialRun {
 
@@ -35,6 +35,37 @@ public final class DifferentialRun {
         ERIS
     }
 
+    /** How a step ended. Anything but {@link #OBSERVED} means the scenario itself did not run. */
+    public enum Status {
+        OBSERVED,
+        MISSING,
+        REFUSED
+    }
+
+    /**
+     * One step's outcome, rendered uniformly by {@link #text()}.
+     *
+     * @param description what was seen, or what was expected for a non-observed step
+     */
+    public record Observation(Status status, String description) {
+        public static Observation observed(String description) {
+            return new Observation(Status.OBSERVED, description);
+        }
+
+        public static Observation missing(String description) {
+            return new Observation(Status.MISSING, description);
+        }
+
+        public static Observation refused(String description) {
+            return new Observation(Status.REFUSED, description);
+        }
+
+        /** The line that is compared and reported. */
+        public String text() {
+            return status == Status.OBSERVED ? description : status + ": " + description;
+        }
+    }
+
     /**
      * What one server showed.
      *
@@ -42,7 +73,7 @@ public final class DifferentialRun {
      * @param observations one normalised line per step, in script order
      * @param exitCode the exit code after {@code stop}, or -1 when the script never stopped it
      */
-    public record Observed(Target target, List<String> observations, int exitCode) {
+    public record Observed(Target target, List<Observation> observations, int exitCode) {
         public Observed {
             observations = List.copyOf(observations);
         }
@@ -58,6 +89,34 @@ public final class DifferentialRun {
 
         public boolean matches() {
             return differences.isEmpty();
+        }
+
+        /**
+         * Every step that was missing or refused, on either server (a shared failure is no match).
+         */
+        public List<String> failures() {
+            List<String> failures = new ArrayList<>();
+            for (Observed side : List.of(reference, eris)) {
+                for (Observation observation : side.observations()) {
+                    if (observation.status() != Status.OBSERVED) {
+                        failures.add(side.target() + " " + observation.text());
+                    }
+                }
+            }
+            return failures;
+        }
+
+        /**
+         * Fails when any step did not happen on either server (both sides failing identically would
+         * otherwise compare as equal) or when the two sides differ.
+         */
+        public void requireMatch() {
+            List<String> problems = new ArrayList<>(failures());
+            problems.addAll(differences);
+            if (!problems.isEmpty()) {
+                throw new AssertionError(
+                        "Differential run '" + script.name() + "' failed: " + problems);
+            }
         }
 
         /** A markdown report: both observation lists side by side and the differences. */
@@ -85,8 +144,8 @@ public final class DifferentialRun {
             return text.toString();
         }
 
-        private static String cell(List<String> list, int index) {
-            return (index < list.size() ? list.get(index) : "(none)").replace("|", "\\|");
+        private static String cell(List<Observation> list, int index) {
+            return (index < list.size() ? list.get(index).text() : "(none)").replace("|", "\\|");
         }
     }
 
@@ -99,9 +158,10 @@ public final class DifferentialRun {
         for (int i = 0; i < rows; i++) {
             String expected =
                     i < reference.observations().size()
-                            ? reference.observations().get(i)
+                            ? reference.observations().get(i).text()
                             : "(none)";
-            String actual = i < eris.observations().size() ? eris.observations().get(i) : "(none)";
+            String actual =
+                    i < eris.observations().size() ? eris.observations().get(i).text() : "(none)";
             if (!expected.equals(actual)) {
                 differences.add(
                         "step " + (i + 1) + ": Paper '" + expected + "' vs Eris '" + actual + "'");
@@ -156,14 +216,14 @@ public final class DifferentialRun {
         for (Path jar : script.plugins()) {
             Files.copy(jar, plugins.resolve(jar.getFileName()));
         }
-        List<String> observations = new ArrayList<>();
+        List<Observation> observations = new ArrayList<>();
         int exit = -1;
         try (ServerProcess server = ServerProcess.start(directory, command, "differential")) {
             server.awaitDone(READY_TIMEOUT);
             for (Step step : script.steps()) {
                 if (step instanceof Stop) {
                     exit = server.stop(STOP_TIMEOUT);
-                    observations.add("stop: exit " + exit);
+                    observations.add(Observation.observed("stop: exit " + exit));
                 } else {
                     observations.addAll(execute(step, server, directory, port));
                 }
@@ -186,7 +246,8 @@ public final class DifferentialRun {
         }
     }
 
-    private static List<String> execute(Step step, ServerProcess server, Path directory, int port)
+    private static List<Observation> execute(
+            Step step, ServerProcess server, Path directory, int port)
             throws IOException, InterruptedException {
         return switch (step) {
             case AwaitConsole await -> {
@@ -215,7 +276,7 @@ public final class DifferentialRun {
         };
     }
 
-    private static String consoleMatch(
+    private static Observation consoleMatch(
             ServerProcess server,
             int from,
             java.util.regex.Pattern pattern,
@@ -233,14 +294,15 @@ public final class DifferentialRun {
                             STEP_TIMEOUT);
             Matcher matcher = pattern.matcher(ConsoleLine.message(raw).orElseThrow());
             matcher.find();
-            return prefix + matcher.group();
+            return Observation.observed(prefix + matcher.group());
         } catch (IllegalStateException e) {
-            return "NOT OBSERVED within " + STEP_TIMEOUT.toSeconds() + "s: " + what;
+            return Observation.missing(what + " within " + STEP_TIMEOUT.toSeconds() + "s");
         }
     }
 
-    private static List<String> join(Join join, int port) throws IOException, InterruptedException {
-        List<String> observations = new ArrayList<>();
+    private static List<Observation> join(Join join, int port)
+            throws IOException, InterruptedException {
+        List<Observation> observations = new ArrayList<>();
         IOException last = null;
         // A ping or login that lands between "Done" and the server status being built is closed;
         // the join is retried like ClientJoinTest retries the status.
@@ -249,16 +311,20 @@ public final class DifferentialRun {
                     MinimalClient.connect("127.0.0.1", port, Duration.ofSeconds(20))) {
                 MinimalClient.JoinResult result = client.join("127.0.0.1", port, join.player());
                 observations.add(
-                        "join " + join.player() + ": " + (result.joined() ? "joined" : "refused"));
+                        result.joined()
+                                ? Observation.observed("join " + join.player() + ": joined")
+                                : Observation.refused(
+                                        "join "
+                                                + join.player()
+                                                + ": "
+                                                + result.disconnectReason()));
                 if (result.joined()) {
                     List<String> chat = client.collectChat(join.expectedChat(), STEP_TIMEOUT);
                     for (String expected : join.expectedChat()) {
                         boolean seen = chat.stream().anyMatch(text -> text.contains(expected));
+                        String what = "chat " + join.player() + ": " + expected;
                         observations.add(
-                                "chat "
-                                        + join.player()
-                                        + ": "
-                                        + (seen ? expected : "NOT OBSERVED " + expected));
+                                seen ? Observation.observed(what) : Observation.missing(what));
                     }
                 }
                 return observations;
@@ -270,7 +336,7 @@ public final class DifferentialRun {
         throw last;
     }
 
-    private static String awaitFile(FixtureScript.AwaitFile file, Path directory)
+    private static Observation awaitFile(FixtureScript.AwaitFile file, Path directory)
             throws IOException, InterruptedException {
         Path path = directory.resolve(file.relativePath());
         long deadline = System.nanoTime() + STEP_TIMEOUT.toNanos();
@@ -278,14 +344,17 @@ public final class DifferentialRun {
             if (Files.isRegularFile(path)) {
                 Matcher matcher = file.content().matcher(Files.readString(path));
                 if (matcher.find()) {
-                    return "file " + file.relativePath() + ": " + matcher.group();
+                    return Observation.observed(
+                            "file " + file.relativePath() + ": " + matcher.group());
                 }
             }
             if (System.nanoTime() > deadline) {
-                return "NOT OBSERVED within "
-                        + STEP_TIMEOUT.toSeconds()
-                        + "s: file "
-                        + file.relativePath();
+                return Observation.missing(
+                        "file "
+                                + file.relativePath()
+                                + " within "
+                                + STEP_TIMEOUT.toSeconds()
+                                + "s");
             }
             Thread.sleep(200);
         }

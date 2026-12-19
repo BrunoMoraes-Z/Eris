@@ -130,18 +130,24 @@ public final class PaperReference {
                         .redirectOutput(base.resolve("prepare.log").toFile())
                         .start();
         if (!process.waitFor(15, TimeUnit.MINUTES)) {
-            process.destroyForcibly();
-            throw new IllegalStateException("Preparing Paper timed out; see prepare.log");
+            process.destroyForcibly().waitFor();
+            failedPrepare(base);
+            throw new IllegalStateException("Preparing Paper timed out");
         }
         if (process.exitValue() != 0) {
+            int exit = process.exitValue();
+            String log = Files.readString(base.resolve("prepare.log"));
+            failedPrepare(base);
             throw new IllegalStateException(
-                    "Preparing Paper failed with exit code "
-                            + process.exitValue()
-                            + "; see "
-                            + base.resolve("prepare.log"));
+                    "Preparing Paper failed with exit code " + exit + ":\n" + log);
         }
         preparedBase = base;
         return base;
+    }
+
+    /** Removes a half-prepared base so the next run starts clean instead of reusing it. */
+    private static void failedPrepare(Path base) throws IOException {
+        TestEnvironment.deleteRecursively(base);
     }
 
     /**
