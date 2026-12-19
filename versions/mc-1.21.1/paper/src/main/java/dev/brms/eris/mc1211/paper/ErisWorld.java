@@ -288,7 +288,12 @@ public class ErisWorld extends UnsupportedWorld {
 
     @Override
     public Chunk getChunkAt(int x, int z, boolean generate) {
-        AsyncGuard.catchOp(server, AsyncGuard.CHUNK_LOAD);
+        if (!server.isPrimaryThread()) {
+            // Paper's getChunkAt is not guarded: off the server thread it waits for the server
+            // thread to load the chunk (ServerChunkCache#getChunk joins a main-thread task). Here
+            // the wait is the asynchronous load, so the server thread is never blocked by it.
+            return getChunkAtAsync(x, z, generate, false).join();
+        }
         return bridge.chunk(x, z, generate).map(server.objects()::chunk).orElse(null);
     }
 

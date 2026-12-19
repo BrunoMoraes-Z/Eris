@@ -222,10 +222,16 @@ class WorldEntityTest {
         assertThat(world.getChunkAt(900, 900, false)).isNull();
         assertThat(world.isChunkLoaded(900, 900)).isFalse();
 
-        // Paper: chunk load is guarded.
-        assertThatThrownBy(() -> offThread(() -> world.getChunkAt(1, 1)))
+        // Paper: loadChunk is guarded, getChunkAt is not (it waits for the server thread).
+        assertThatThrownBy(() -> offThread(() -> world.loadChunk(1, 1)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Asynchronous chunk load!");
+        CompletableFuture<Chunk> waiting = CompletableFuture.supplyAsync(() -> world.getChunkAt(1, 1));
+        for (int i = 0; i < 200 && !waiting.isDone(); i++) {
+            Thread.sleep(5);
+            bridge.tick(1);
+        }
+        assertThat(waiting.get().getX()).isEqualTo(1);
 
         // The async variants never block and complete on the next tick.
         CompletableFuture<Chunk> future = world.getChunkAtAsync(7, 7);
