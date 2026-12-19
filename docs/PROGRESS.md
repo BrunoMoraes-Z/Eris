@@ -2,17 +2,17 @@
 
 Where Eris stands against each compatibility target, and what is left to reach it. Every number below comes from a test or a generated report named next to it, never from an estimate. When a value is not measured yet, the table says so.
 
-Last update: 2026-12-19, `main`. "In review" means implemented and tested on a branch that has not been merged yet. Detailed plans: [PLUGIN-ROADMAP](PLUGIN-ROADMAP.md) (Paper, CraftBukkit, NMS) and [ARCHITECTURE §16](ARCHITECTURE.md) (phases).
+Last update: 2026-12-19, `main`. "In review" means implemented and tested on a branch that has not been merged yet; "after M0" columns keep the previous milestone for comparison. Detailed plans: [PLUGIN-ROADMAP](PLUGIN-ROADMAP.md) (Paper, CraftBukkit, NMS) and [ARCHITECTURE §16](ARCHITECTURE.md) (phases).
 
 ## Summary
 
 | Target | Goal | Current stage | Progress |
 |---|---|---|---|
 | [NeoForge mods](#neoforge-mods) | Any NeoForge 1.21.1 mod or modpack runs exactly as on official NeoForge | Stage 1 done; parity verified up to the 468-mod ATM10 pack | `[########--]` |
-| [Paper API](#paper-api) | The whole public Paper 1.21.1 API behaves as on Paper | Milestone M1 of M0–M6 (M1 in review) | `[----------]` 2.0% |
-| [Paper events](#paper-events) | Every Paper event fires when the game does the matching action | 3 of 402 fire (8 in review) | `[----------]` 0.7% |
-| [Target plugins](#target-plugins) | 9 real plugins match Paper in a differential test | 0 of 9 merged (2 in review) | `[----------]` |
-| [Permissions](#permissions) | Plugins and any mod manage each other's permissions, commands included | Bridge and mod API merged; per-command nodes in progress | `[#####-----]` |
+| [Paper API](#paper-api) | The whole public Paper 1.21.1 API behaves as on Paper | M0 and M1 of M0–M6 done (M1 without login/kick events) | `[----------]` 4.3% |
+| [Paper events](#paper-events) | Every Paper event fires when the game does the matching action | 8 of 402 fire | `[----------]` 2.0% |
+| [Target plugins](#target-plugins) | 9 real plugins match Paper in a differential test | 2 of 9 match Paper (Vault, PlaceholderAPI) | `[##--------]` |
+| [Permissions](#permissions) | Plugins and any mod manage each other's permissions, commands included | Bridge, mod API and Bukkit side merged; per-command nodes in progress | `[######----]` |
 | [CraftBukkit](#craftbukkit-layer) | Plugins that cast to `Craft*` classes work | Designed; guard-rails only | `[#---------]` |
 | [NMS](#nms) | Plugins that use `net.minecraft` directly work | Designed; class-loader seams only | `[#---------]` |
 | [Packets](#packets) | ProtocolLib-style packet access without breaking mod networking | Not started | `[----------]` |
@@ -61,15 +61,15 @@ Missing:
 
 **Goal:** the public Paper 1.21.1 API (`org.bukkit`, `io.papermc.paper`, `com.destroystokyo.paper`) behaves as on Paper.
 
-**Current stage:** M0 done, M1 in review, M2–M6 to do. Measured by `./gradlew :versions:mc-1.21.1:paper:paperCoverageReport` (reports in `versions/mc-1.21.1/paper/build/reports/paper-binding/`).
+**Current stage:** M0 and M1 done (M1 still lacks the login, pre-login and kick events), M2–M6 to do. Measured by `./gradlew :versions:mc-1.21.1:paper:paperCoverageReport` (reports in `versions/mc-1.21.1/paper/build/reports/paper-binding/`).
 
-| Measure | `main` | In review (M1) |
+| Measure | After M0 | `main` (after M1) |
 |---|---|---|
 | Abstract methods implemented | 93 / 4696 (2.0%) | 200 / 4696 (4.3%) |
 | API types with any implementation | 6 / 721 | 8 / 721 |
 | API types a plugin can reach through implemented calls | 16 / 721 | 25 / 721 |
 
-By area, abstract methods declared there and implemented (`main` → in review):
+By area, abstract methods declared there and implemented (after M0 → `main`):
 
 | Area | Types | Methods | Implemented |
 |---|---|---|---|
@@ -90,7 +90,7 @@ By area, abstract methods declared there and implemented (`main` → in review):
 
 Milestones (details in PLUGIN-ROADMAP §3):
 - [x] **M0** Full-API coverage metric, `Unsupported*` stubs, guard-rails.
-- [ ] **M1** Service plugins (in review): permissions, offline players, profiles, server info, services, messaging, metadata, Paper schedulers. Missing: `PlayerLoginEvent`, `AsyncPlayerPreLoginEvent`, `PlayerKickEvent` (need new platform hooks).
+- [x] **M1** Service plugins: permissions, offline players, profiles, server info, services, messaging, metadata, Paper schedulers. Missing: `PlayerLoginEvent`, `AsyncPlayerPreLoginEvent`, `PlayerKickEvent` (need new platform hooks).
 - [ ] **M2** Worlds, chunks, entities, locations, teleport.
 - [ ] **M3** Blocks, items, inventories, item meta.
 - [ ] **M4** Block and entity events with cancellation.
@@ -105,7 +105,7 @@ Known gaps already measured: outgoing plugin messages are dropped; region and en
 
 **Current stage:** lifecycle and player join/quit/chat fire; everything that depends on worlds, blocks and entities waits for M2–M4. A fired event is counted only when a test dispatches it (`FiredEventsTest`) and a system or differential test observes it.
 
-| Family | Concrete events | Fired `main` | Fired in review |
+| Family | Concrete events | Fired after M0 | Fired on `main` |
 |---|---|---|---|
 | Entity | 124 | 0 | 0 |
 | Player | 117 | 3 (join, quit, chat) | 3 |
@@ -127,12 +127,12 @@ Known gaps already measured: outgoing plugin messages are dropped; region and en
 
 **Goal:** each plugin behaves exactly as on Paper. A plugin counts as done when a differential test (pinned Paper 1.21.1 build 133 vs Eris, same jars) shows no difference.
 
-**Current stage:** 0 of 9 merged; 2 pass in review.
+**Current stage:** 2 of 9 match Paper.
 
 | Plugin | Needs | Status |
 |---|---|---|
-| Vault 1.7.3 | M1 | In review: 0 differences in 33 steps |
-| PlaceholderAPI 2.11.7 | M1 | In review: 0 differences in 33 steps |
+| Vault 1.7.3 | M1 | Done: 0 differences in 33 steps (`ServicesDifferentialTest`) |
+| PlaceholderAPI 2.11.7 | M1 | Done: 0 differences in 33 steps (`ServicesDifferentialTest`) |
 | EssentialsX + Spawn | M3 | Not started |
 | GriefPrevention | M4 | Not started |
 | ChestShop | M4 | Not started |
@@ -149,7 +149,7 @@ LuckPerms (not in the list, but common) replaces the player's `Permissible` thro
 
 **Goal:** plugins (LuckPerms, Vault-style) and any mod (FTB Ranks, a custom permission mod) manage the permissions of plugins, mods and every command (ADR-014).
 
-**Current stage:** bridge, public mod API and NeoForge route merged; Bukkit side in review; per-command nodes being implemented.
+**Current stage:** bridge, public mod API, NeoForge route and Bukkit side merged; per-command nodes being implemented.
 
 Done:
 - [x] One permission bridge with plugin, mod and default providers; explicit deny wins; ops never locked out by missing answers.
@@ -158,8 +158,9 @@ Done:
 - [x] FTB Ranks as an optional adapter; nothing depends on it.
 - [x] Thread-safe checks from any thread.
 
-In review or in progress:
-- [ ] Bukkit permissions, attachments, `plugin.yml` nodes and Vault-style providers (in review, M1).
+- [x] Bukkit permissions, attachments, `plugin.yml` nodes and Vault-style providers (M1).
+
+In progress:
 - [ ] A `command.<path>` node for every vanilla, mod and plugin command, with grant and deny, conversion on every insertion into the command tree (in progress, ADR-014 A.8).
 
 Missing:

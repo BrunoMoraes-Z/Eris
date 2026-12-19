@@ -13,10 +13,10 @@ java -Xmx8G -jar eris-1.21.1-<version>.jar nogui
 | Target | Status | Progress |
 |---|---|---|
 | NeoForge mods | Parity with official NeoForge verified on the real ATM10 pack (468 mods, soak, real player); heavy multi-player load not yet covered | `[########--]` |
-| Paper API | 93 of 4696 abstract methods (2.0%) on `main`; 200 (4.3%) in review | `[----------]` |
-| Paper events | 3 of 402 events fire on `main` (join, quit, chat); 8 in review | `[----------]` |
-| Target plugins | Vault and PlaceholderAPI match Paper in review; 7 more planned | `[----------]` |
-| Permissions | Plugins and mods manage each other's permissions; per-command nodes in progress | `[#####-----]` |
+| Paper API | 200 of 4696 abstract methods (4.3%); milestones M0 and M1 of M0–M6 done | `[----------]` |
+| Paper events | 8 of 402 events fire (join, quit, chat, plugin enable/disable, server load, service register/unregister) | `[----------]` |
+| Target plugins | 2 of 9 match Paper (Vault, PlaceholderAPI) | `[##--------]` |
+| Permissions | Plugins and mods manage each other's permissions; per-command nodes in progress | `[######----]` |
 | CraftBukkit | 0 of 784 `Craft*` classes; designed, guard-rails in place | `[#---------]` |
 | NMS | No plugin has NMS access yet; designed, class-loader seams in place | `[#---------]` |
 | Packets | Not started | `[----------]` |
