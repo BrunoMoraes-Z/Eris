@@ -24,10 +24,13 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.ServiceLoader;
 import java.util.Set;
+import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -68,7 +71,8 @@ public final class PaperBinding implements AutoCloseable {
     private final ErisPluginManager manager;
     private final Scheduler scheduler;
     private final PluginRuntime runtime;
-    private final List<Subscription> subscriptions = new ArrayList<>();
+    private final List<Subscription> subscriptions =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
     private boolean loadEventFired;
 
     /**
@@ -160,15 +164,48 @@ public final class PaperBinding implements AutoCloseable {
         subscriptions.add(hooks.join().subscribe(this::onJoin));
         subscriptions.add(hooks.quit().subscribe(this::onQuit));
         subscriptions.add(hooks.chat().subscribe(this::onChat));
-        subscriptions.add(hooks.changedWorld().subscribe(this::onChangedWorld));
-        subscriptions.add(hooks.respawn().subscribe(this::onRespawn));
+        // The M2 hooks are subscribed when a plugin first listens for one of their events: until
+        // then the game sees no subscriber and builds no payload (zero cost, ADR-008).
         var worldHooks = server.bridge().worldHooks();
-        subscriptions.add(worldHooks.load().subscribe(this::onWorldLoad));
-        subscriptions.add(worldHooks.unload().subscribe(this::onWorldUnload));
         var entityHooks = server.bridge().entityHooks();
-        subscriptions.add(entityHooks.spawn().subscribe(this::onEntitySpawn));
-        subscriptions.add(entityHooks.death().subscribe(this::onEntityDeath));
-        subscriptions.add(entityHooks.teleport().subscribe(this::onEntityTeleport));
+        lazy(() -> hooks.changedWorld().subscribe(this::onChangedWorld), PlayerChangedWorldEvent.class);
+        lazy(() -> hooks.respawn().subscribe(this::onRespawn), PlayerRespawnEvent.class);
+        lazy(() -> worldHooks.load().subscribe(this::onWorldLoad), WorldLoadEvent.class);
+        lazy(() -> worldHooks.unload().subscribe(this::onWorldUnload), WorldUnloadEvent.class);
+        lazy(
+                () -> entityHooks.spawn().subscribe(this::onEntitySpawn),
+                EntitySpawnEvent.class,
+                CreatureSpawnEvent.class);
+        lazy(
+                () -> entityHooks.death().subscribe(this::onEntityDeath),
+                EntityDeathEvent.class,
+                PlayerDeathEvent.class);
+        lazy(
+                () -> entityHooks.teleport().subscribe(this::onEntityTeleport),
+                EntityTeleportEvent.class,
+                PlayerTeleportEvent.class);
+        manager.onRegistration(this::listenerRegistered);
+    }
+
+    private final Map<Class<?>, Supplier<Subscription>> lazyHooks = new HashMap<>();
+    private final Set<Supplier<Subscription>> subscribedHooks = new HashSet<>();
+
+    private void lazy(Supplier<Subscription> subscribe, Class<?>... events) {
+        for (Class<?> event : events) {
+            lazyHooks.put(event, subscribe);
+        }
+    }
+
+    private void listenerRegistered(Class<?> registration) {
+        Supplier<Subscription> hook = lazyHooks.get(registration);
+        if (hook == null) {
+            return;
+        }
+        synchronized (this) {
+            if (subscribedHooks.add(hook)) {
+                subscriptions.add(hook.get());
+            }
+        }
     }
 
     // --- M2 hooks. Each checks for listeners before it builds anything, so a server whose plugins
