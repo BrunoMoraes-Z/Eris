@@ -201,7 +201,7 @@ These run beside the Paper milestones; they are separate tracks with their own o
 | **N1/N2 follow-up** facade entity classes | after M4 | Under the CraftBukkit facade (any plugin with an NMS grant) entities are the facade's `CraftEntity` classes and lose the `Animals`/`Monster`/`Creature`/`Mob` interfaces of M4 slice 2 (one WARN says so when the grant is read): the facade needs subclasses per category, chosen as `ErisObjects#livingOf` does, so GriefPrevention's livestock rule holds with a grant | `ProtectionDifferentialTest` with a granted GriefPrevention: the livestock step matches Paper |
 | **N2** items, blocks, data | alongside M3 and M4 | `CraftItemStack` (`asNMSCopy`/`asBukkitCopy`/`asCraftMirror`), `CraftMagicNumbers`, `CraftBlockData`/`CraftBlockState`, `CraftChunk`; members driven by a call-site report from WorldEdit, SkinsRestorer, EssentialsX bytecode | WorldEdit loads its fast adapter on 1.21.1 or falls back cleanly; `//set`/`//undo` parity |
 | **N3** packets | after M5 | Netty channel access for NMS-granted plugins, optional `PacketBridge` (ADR-018, to write); NeoForge handler names verified first | ProtocolLib listener on `Server.CHAT`/`PlayerInfo`; custom mod payload negotiation unaffected on ATM10 |
-| **L1** Spigot-mapped plugin remapper (optional, late) | only if a real plugin list needs it | ADR-017; mapping licences checked first (ADR-011 tier D); sunset when targets reach 26.1 | Not scheduled |
+| **L1** Spigot-mapped plugin remapper (optional, late) | only if a real plugin list needs it | ADR-017 (proposed 2026-12-20): per-jar stage, Paper's `reobf.tiny` fetched on the operator's machine; mapping licence answer first (ADR-011 tier D); sunset when targets reach 26.1 | Proposed priority: next to N2 (owner to confirm); WorldEdit fast adapter closes jointly with N2 |
 
 Cross-cutting prerequisite tracked with M2: **ADR-009 threading model** (accepted 2026-12-19, see the M2 section above). Bukkit plugins assume the main thread owns the world; NeoForge mods tick on the server thread too, but async mod threads exist. Every bridge method already carries `@MainThread`/`@AnyThread`; M2 needs a documented "call from async thread" policy (throw as Paper does for blocks, vs. queue as ADR-008 does for commands).
 
@@ -304,7 +304,7 @@ Numbers were reassigned when the ADRs were written (earlier draft: 011 CB, 012 v
 | **014** | Bidirectional permission bridge | Providers, priority, handler wiring | Accepted (requirement), spike in M1 |
 | **015** | Modded content and world naming | Key-based parallel API, `world`/`world_nether`/`world_the_end`, `namespace_path` | Accepted |
 | **016** | Fake player and machine event policy | `ActorPolicy`, safe default `SKIP` | Accepted (requirement), API before M4 |
-| 017 | Plugin remapper | Mappings, cache, sunset | Reserved; L1, optional |
+| **017** | Plugin remapper | Mappings source, per-jar stage, cache, sunset | Proposed; L1, owner questions open |
 | 018 | Packet access and Netty pipeline | `PacketBridge` vs raw channel | Reserved; before N3 |
 | 019 | PDC storage format | tag key, portability | Reserved; before M5 |
 
