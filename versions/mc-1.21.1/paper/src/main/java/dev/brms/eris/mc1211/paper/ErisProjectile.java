@@ -29,21 +29,38 @@ final class ErisProjectile extends UnsupportedProjectile {
         this.bridge = bridge;
     }
 
+    /**
+     * The source a plugin set or the live shooter once resolved, as Paper's {@code
+     * Entity#projectileSource} field: {@code setShooter} stores exactly the object it was given (a
+     * block source, a proxy, anything), so {@code getShooter} answers that same object.
+     */
+    private volatile ProjectileSource source;
+
     @Override
     public ProjectileSource getShooter() {
+        ProjectileSource known = source;
+        if (known != null) {
+            return known;
+        }
         UUID shooter = bridge.shooterUuid().orElse(null);
         if (shooter == null) {
             return null;
         }
         Entity resolved = server.objects().entityByUuid(shooter);
-        return resolved instanceof ProjectileSource source ? source : null;
+        if (resolved instanceof ProjectileSource living) {
+            source = living;
+            return living;
+        }
+        return null;
     }
 
     @Override
-    public void setShooter(ProjectileSource source) {
-        // Paper: a CraftEntity shooter sets the owner, anything else (a block source, null) clears.
-        UUID shooter = source instanceof Entity entity ? entity.getUniqueId() : null;
-        AsyncGuard.run(server, "Projectile#setShooter", () -> bridge.setShooter(shooter));
+    public void setShooter(ProjectileSource shooter) {
+        // Paper (AbstractProjectile#setShooter): an entity of the server sets the owner, anything
+        // else clears it, and the field keeps the object that was given either way.
+        UUID id = shooter instanceof ErisEntity entity ? entity.getUniqueId() : null;
+        source = shooter;
+        AsyncGuard.run(server, "Projectile#setShooter", () -> bridge.setShooter(id));
     }
 
     @Override

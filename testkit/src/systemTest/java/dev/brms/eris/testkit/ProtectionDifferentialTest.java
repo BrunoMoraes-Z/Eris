@@ -77,11 +77,9 @@ class ProtectionDifferentialTest {
                     .build();
 
     /**
-     * Open gaps, found by this very run (docs/PLUGIN-ROADMAP.md, M4 status): GriefPrevention
-     * protects livestock by {@code instanceof Animals} and the entity sub-interfaces do not exist
-     * yet; ChestShop's sign handler now runs (the {@code BlockData} sign interfaces exist) but its
-     * pre-creation checks end in {@code Block#breakNaturally} and {@code Chunk#getTileEntities},
-     * which are not implemented. Five differences remain on this script.
+     * Livestock, tamed pets, a player-shot arrow and an arrow without a shooter (ADR-025), then the
+     * ChestShop shops. A dispenser-fired arrow with a real {@code BlockProjectileSource} is not
+     * covered: it is deferred (ADR-025 decision 6) and the fixture cannot launch one.
      */
     static final FixtureScript CHESTSHOP_AND_LIVESTOCK =
             FixtureScript.named("protection-chestshop")
@@ -100,6 +98,18 @@ class ProtectionDifferentialTest {
                             "non-owner hit livestock inside",
                             "prot: non-owner hit livestock inside.*")
                     .awaitConsole("non-owner hit wolf inside", "prot: non-owner hit wolf inside.*")
+                    .awaitConsole("pet state", "prot: pet state.*")
+                    .awaitConsole(
+                            "non-owner hit tamed wolf inside",
+                            "prot: non-owner hit tamed wolf inside.*")
+                    .awaitConsole("owner hit own wolf inside", "prot: owner hit own wolf inside.*")
+                    .awaitConsole("arrow shooter", "prot: arrow shooter is bot.*")
+                    .awaitConsole(
+                            "player arrow hit livestock inside",
+                            "prot: player arrow hit livestock inside.*")
+                    .awaitConsole(
+                            "unshot arrow hit livestock inside",
+                            "prot: unshot arrow hit livestock inside.*")
                     .awaitConsole("balance start", "prot: balance start.*")
                     .awaitConsole("shop create", "prot: shop create.*")
                     .awaitConsole("shop sign", "prot: shop sign.*")

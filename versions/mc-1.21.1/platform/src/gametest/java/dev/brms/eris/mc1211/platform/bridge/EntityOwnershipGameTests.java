@@ -166,6 +166,25 @@ public final class EntityOwnershipGameTests {
         helper.succeed();
     }
 
+    /**
+     * Paper decides {@code hasPlayedBefore} once at join: a brand-new player is "not played before"
+     * for the whole first session although the game writes the data file while they are online
+     * (GriefPrevention's fresh-spawn PvP protection depends on it, found by the protection
+     * scenario). Once they leave, the file exists and the answer is true.
+     */
+    @GameTest(template = "empty")
+    public static void aNewPlayerHasNotPlayedBeforeUntilTheyLeave(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        ServerPlayer player = mockPlayer(helper);
+        var offline = bridge.offlinePlayers().byUuid(player.getUUID());
+        require(helper, offline.isOnline(), "online");
+        require(helper, !offline.hasPlayedBefore(), "a new player has not played before");
+        helper.getLevel().getServer().getPlayerList().remove(player);
+        require(helper, !offline.isOnline(), "gone");
+        require(helper, offline.hasPlayedBefore(), "after leaving the data file exists");
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void aModdedCreatureReportsItsCategoryAndOwner(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);

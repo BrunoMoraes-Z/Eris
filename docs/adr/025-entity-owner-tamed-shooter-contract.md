@@ -1,6 +1,6 @@
 # ADR-025: Entity owner, tamed state and projectile shooter
 
-- Status: accepted (architect review done; nothing here is implemented yet; `shooterBlock` is deferred, see decision 6)
+- Status: accepted and implemented (the bridge contract awaits architect review; `shooterBlock` is deferred, see decision 6)
 - Date: 2026-12-20
 - Relates to: ADR-009 (threading), ADR-012 (facade), ADR-016 (fake players), ADR-020 (items), ADR-022 (any-thread reads), ADR-024 (why the interfaces are withheld), roadmap M4
 

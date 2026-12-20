@@ -19,6 +19,8 @@ import org.bukkit.block.sign.Side;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.entity.Tameable;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -201,6 +203,77 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
             call(hit);
             say("non-owner hit wolf inside cancelled=" + hit.isCancelled());
             wolf.remove();
+        });
+        // ADR-025: a pet tamed by someone else, the bot's own pet, and arrows (GriefPrevention
+        // reads
+        // Tameable#isTamed and getOwner, Projectile#getShooter).
+        at(() -> {
+            Location where = new Location(bot.getWorld(), BASE_X + 5.5, top + 1, BASE_Z + 5.5);
+            Tameable wolf = (Tameable) bot.getWorld().spawnEntity(where, EntityType.WOLF);
+            java.util.UUID stranger = java.util.UUID.nameUUIDFromBytes("prot-stranger".getBytes());
+            wolf.setOwner(Bukkit.getOfflinePlayer(stranger));
+            say(
+                    "pet state tamed="
+                            + wolf.isTamed()
+                            + " ownerSet="
+                            + (wolf.getOwnerUniqueId() != null)
+                            + " ownerIsStranger="
+                            + stranger.equals(wolf.getOwnerUniqueId())
+                            + " ownerResolves="
+                            + (wolf.getOwner() != null));
+            EntityDamageByEntityEvent hit =
+                    new EntityDamageByEntityEvent(
+                            actor,
+                            (LivingEntity) wolf,
+                            EntityDamageEvent.DamageCause.ENTITY_ATTACK,
+                            2.0);
+            call(hit);
+            say("non-owner hit tamed wolf inside cancelled=" + hit.isCancelled());
+            wolf.setOwner(actor);
+            EntityDamageByEntityEvent own =
+                    new EntityDamageByEntityEvent(
+                            actor,
+                            (LivingEntity) wolf,
+                            EntityDamageEvent.DamageCause.ENTITY_ATTACK,
+                            2.0);
+            call(own);
+            say(
+                    "owner hit own wolf inside cancelled="
+                            + own.isCancelled()
+                            + " ownerIsBot="
+                            + actor.getUniqueId().equals(wolf.getOwnerUniqueId()));
+            ((LivingEntity) wolf).remove();
+        });
+        at(() -> {
+            Location where = new Location(bot.getWorld(), BASE_X + 3.5, top + 1, BASE_Z + 3.5);
+            LivingEntity cow = (LivingEntity) bot.getWorld().spawnEntity(where, EntityType.COW);
+            Projectile arrow =
+                    (Projectile)
+                            bot.getWorld()
+                                    .spawnEntity(where.clone().add(0, 2, 0), EntityType.ARROW);
+            arrow.setShooter(actor);
+            say(
+                    "arrow shooter is bot="
+                            + actor.equals(arrow.getShooter())
+                            + " uuidIsBot="
+                            + actor.getUniqueId().equals(arrow.getOwnerUniqueId()));
+            EntityDamageByEntityEvent shot =
+                    new EntityDamageByEntityEvent(
+                            arrow, cow, EntityDamageEvent.DamageCause.PROJECTILE, 2.0);
+            call(shot);
+            say("player arrow hit livestock inside cancelled=" + shot.isCancelled());
+            arrow.setShooter(null);
+            EntityDamageByEntityEvent loose =
+                    new EntityDamageByEntityEvent(
+                            arrow, cow, EntityDamageEvent.DamageCause.PROJECTILE, 2.0);
+            call(loose);
+            say(
+                    "unshot arrow hit livestock inside cancelled="
+                            + loose.isCancelled()
+                            + " shooterNull="
+                            + (arrow.getShooter() == null));
+            arrow.remove();
+            cow.remove();
         });
         // A private claim of the bot, and /trust.
         at(() -> {

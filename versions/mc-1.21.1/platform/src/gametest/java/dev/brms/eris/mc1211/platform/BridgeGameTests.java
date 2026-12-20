@@ -671,7 +671,10 @@ public final class BridgeGameTests {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         try {
             OfflinePlayerBridge offline = bridge.offlinePlayers().byUuid(player.getUUID());
-            require(helper, offline.isOnline() && offline.hasPlayedBefore(), "online");
+            // Paper decides hasPlayedBefore at join: a brand-new player is "not played before" for
+            // the
+            // whole first session (see EntityOwnershipGameTests).
+            require(helper, offline.isOnline() && !offline.hasPlayedBefore(), "online, new");
             require(
                     helper,
                     offline.name().orElse("").equals(player.getGameProfile().getName()),

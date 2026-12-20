@@ -72,10 +72,9 @@ public final class HelloPlugin extends JavaPlugin implements Listener, CommandEx
                                                         + id
                                                         + " listed="
                                                         + Bukkit.getOnlinePlayers().stream()
-                                                                .anyMatch(
-                                                                        p ->
-                                                                                p.getUniqueId()
-                                                                                        .equals(id))),
+                                                                .anyMatch(p ->
+                                                                        p.getUniqueId()
+                                                                                .equals(id))),
                         2);
     }
 }

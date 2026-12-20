@@ -113,10 +113,41 @@ class OwnerShooterTest {
         assertThat(projectile.getShooter()).isSameAs(shooter);
         assertThat(projectile.getOwnerUniqueId()).isEqualTo(archer.uuid());
 
-        // A shooter that no longer exists reads as null (Paper's unknown shooter), the UUID stays.
-        arrow.shooter = UUID.randomUUID();
-        assertThat(projectile.getShooter()).isNull();
-        assertThat(projectile.getOwnerUniqueId()).isEqualTo(arrow.shooter);
+        // A shooter the game set that does not resolve reads as null (Paper's unknown shooter);
+        // the UUID stays. A fresh projectile, so nothing is cached from the call above.
+        var stray = new FakeWorlds.FakeEntity(bridge, "minecraft:arrow", AT);
+        stray.shooter = UUID.randomUUID();
+        Projectile unknown = (Projectile) world().getEntity(stray.uuid());
+        assertThat(unknown.getShooter()).isNull();
+        assertThat(unknown.getOwnerUniqueId()).isEqualTo(stray.shooter);
+
+        // Paper keeps the very object it was given, and a source that is not a server entity
+        // (a block source, a plugin's own object) clears the owner.
+        org.bukkit.projectiles.ProjectileSource foreign =
+                new org.bukkit.projectiles.ProjectileSource() {
+                    @Override
+                    public <T extends Projectile> T launchProjectile(Class<? extends T> type) {
+                        return null;
+                    }
+
+                    @Override
+                    public <T extends Projectile> T launchProjectile(
+                            Class<? extends T> type, org.bukkit.util.Vector velocity) {
+                        return null;
+                    }
+
+                    @Override
+                    public <T extends Projectile> T launchProjectile(
+                            Class<? extends T> type,
+                            org.bukkit.util.Vector velocity,
+                            java.util.function.Consumer<? super T> function) {
+                        return null;
+                    }
+                };
+        unknown.setShooter(foreign);
+        assertThat(unknown.getShooter()).isSameAs(foreign);
+        assertThat(stray.shooter).isNull();
+        assertThat(unknown.getOwnerUniqueId()).isNull();
 
         // A living mob shooter resolves too; null clears.
         var skeleton = new FakeWorlds.FakeLiving(bridge, "minecraft:skeleton", AT);

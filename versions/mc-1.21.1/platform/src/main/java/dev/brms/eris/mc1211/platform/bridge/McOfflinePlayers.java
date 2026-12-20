@@ -19,6 +19,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -26,6 +28,9 @@ import net.minecraft.server.players.ServerOpListEntry;
 import net.minecraft.server.players.UserBanListEntry;
 import net.minecraft.server.players.UserWhiteListEntry;
 import net.minecraft.world.level.storage.LevelResource;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
 /**
  * Players that may be offline, read through the vanilla server lists with no Mixin: online players,
@@ -45,6 +50,32 @@ final class McOfflinePlayers implements OfflinePlayerDirectory {
         this.server = server;
         this.permissions = permissions;
         this.bridge = bridge;
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, joinListener);
+        NeoForge.EVENT_BUS.addListener(quitListener);
+    }
+
+    /**
+     * The players whose data file did not exist when they joined, for as long as they stay. Paper's
+     * {@code CraftPlayer#hasPlayedBefore} is decided once at join, so a brand-new player answers
+     * {@code false} for the whole first session (GriefPrevention's fresh-spawn PvP protection
+     * depends on it) even though the game writes the data file while they are online.
+     */
+    private final java.util.Set<UUID> firstSession = ConcurrentHashMap.newKeySet();
+
+    private final Consumer<PlayerEvent.PlayerLoggedInEvent> joinListener =
+            event -> {
+                UUID id = event.getEntity().getUUID();
+                if (!Files.isRegularFile(playerData().resolve(id + ".dat"))) {
+                    firstSession.add(id);
+                }
+            };
+    private final Consumer<PlayerEvent.PlayerLoggedOutEvent> quitListener =
+            event -> firstSession.remove(event.getEntity().getUUID());
+
+    /** Removes the listeners. */
+    void close() {
+        NeoForge.EVENT_BUS.unregister(joinListener);
+        NeoForge.EVENT_BUS.unregister(quitListener);
     }
 
     @Override
@@ -269,7 +300,10 @@ final class McOfflinePlayers implements OfflinePlayerDirectory {
 
         @Override
         public boolean hasPlayedBefore() {
-            return isOnline() || Files.isRegularFile(playerData().resolve(uuid + ".dat"));
+            if (isOnline()) {
+                return !firstSession.contains(uuid);
+            }
+            return Files.isRegularFile(playerData().resolve(uuid + ".dat"));
         }
 
         @Override
