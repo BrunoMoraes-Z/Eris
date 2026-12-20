@@ -102,6 +102,9 @@ public final class PluginService {
         MinecraftServer server = event.getServer();
         Path root = server.getServerDirectory();
         Path plugins = root.resolve("plugins");
+        if (server instanceof DedicatedServer) {
+            createPluginsDirectory(plugins);
+        }
         if (!hasJars(plugins)) {
             return;
         }
@@ -228,6 +231,24 @@ public final class PluginService {
         }
         java.util.Collections.sort(names);
         return names;
+    }
+
+    /**
+     * Creates an empty {@code plugins} directory on a dedicated server when it is missing, as Paper
+     * does on its first start, so the owner can see where plugin jars go. Nothing else changes: an
+     * empty directory still means no plugin layer. A failure is ignored (the directory is only a
+     * convenience).
+     */
+    private static void createPluginsDirectory(Path plugins) {
+        if (Files.isDirectory(plugins)) {
+            return;
+        }
+        try {
+            Files.createDirectories(plugins);
+        } catch (IOException | RuntimeException ignored) {
+            // Read-only server directory or a file named "plugins": the server runs without
+            // plugins.
+        }
     }
 
     private static boolean hasJars(Path plugins) {
