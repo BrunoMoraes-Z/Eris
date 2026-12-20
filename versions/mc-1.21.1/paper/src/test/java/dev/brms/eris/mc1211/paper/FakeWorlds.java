@@ -578,6 +578,94 @@ final class FakeWorlds implements WorldDirectory {
         volatile boolean sneaking;
         volatile int ejected;
 
+        // ADR-025: owner, tamed state, shooter and the per-class category.
+        volatile UUID owner;
+        volatile boolean tamed;
+        volatile UUID shooter;
+        volatile dev.brms.eris.bridge.EntityCategory categoryOverride;
+        volatile Boolean tameableOverride;
+
+        @Override
+        public Optional<UUID> ownerUuid() {
+            return tameable() || owner != null ? Optional.ofNullable(owner) : Optional.empty();
+        }
+
+        @Override
+        public boolean tamed() {
+            return tameable() && tamed;
+        }
+
+        @Override
+        public Optional<UUID> shooterUuid() {
+            return category() == dev.brms.eris.bridge.EntityCategory.PROJECTILE
+                    ? Optional.ofNullable(shooter)
+                    : Optional.empty();
+        }
+
+        @Override
+        public void setOwner(UUID owner) {
+            game.requireMain("entity owner");
+            if (tameable()) {
+                this.tamed = owner != null;
+                this.owner = owner;
+            }
+        }
+
+        @Override
+        public void setTamed(boolean tamed) {
+            game.requireMain("entity tamed state");
+            if (tameable()) {
+                this.tamed = tamed;
+                if (!tamed) {
+                    this.owner = null;
+                }
+            }
+        }
+
+        @Override
+        public void setShooter(UUID shooter) {
+            game.requireMain("projectile shooter");
+            if (category() == dev.brms.eris.bridge.EntityCategory.PROJECTILE) {
+                this.shooter = shooter;
+            }
+        }
+
+        @Override
+        public dev.brms.eris.bridge.EntityCategory category() {
+            if (categoryOverride != null) {
+                return categoryOverride;
+            }
+            Class<?> api = ErisEntity.typeOf(type).getEntityClass();
+            if (api == null) {
+                return dev.brms.eris.bridge.EntityCategory.OTHER;
+            }
+            if (org.bukkit.entity.Animals.class.isAssignableFrom(api)) {
+                return dev.brms.eris.bridge.EntityCategory.ANIMAL;
+            }
+            if (org.bukkit.entity.Monster.class.isAssignableFrom(api)) {
+                return dev.brms.eris.bridge.EntityCategory.MONSTER;
+            }
+            if (org.bukkit.entity.Creature.class.isAssignableFrom(api)) {
+                return dev.brms.eris.bridge.EntityCategory.CREATURE;
+            }
+            if (org.bukkit.entity.Mob.class.isAssignableFrom(api)) {
+                return dev.brms.eris.bridge.EntityCategory.MOB;
+            }
+            if (org.bukkit.entity.Projectile.class.isAssignableFrom(api)) {
+                return dev.brms.eris.bridge.EntityCategory.PROJECTILE;
+            }
+            return dev.brms.eris.bridge.EntityCategory.OTHER;
+        }
+
+        @Override
+        public boolean tameable() {
+            if (tameableOverride != null) {
+                return tameableOverride;
+            }
+            Class<?> api = ErisEntity.typeOf(type).getEntityClass();
+            return api != null && org.bukkit.entity.Tameable.class.isAssignableFrom(api);
+        }
+
         @Override
         public int fireTicks() {
             return fireTicks;

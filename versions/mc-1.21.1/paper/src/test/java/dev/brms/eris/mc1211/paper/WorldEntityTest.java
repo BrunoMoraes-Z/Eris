@@ -310,15 +310,13 @@ class WorldEntityTest {
                 .isInstanceOf(org.bukkit.entity.Mob.class)
                 .isNotInstanceOf(org.bukkit.entity.Monster.class)
                 .isNotInstanceOf(org.bukkit.entity.Tameable.class);
-        // Tameable needs bridge reads (tamed flag, owner) and is not offered yet: a wolf and a
-        // horse
-        // are animals, as far as a plugin's livestock rule goes.
+        // A wolf and a horse are tameable animals (ADR-025).
         assertThat(spawned.apply("minecraft:wolf"))
-                .isInstanceOf(org.bukkit.entity.Animals.class)
-                .isNotInstanceOf(org.bukkit.entity.Tameable.class);
+                .isInstanceOf(org.bukkit.entity.Tameable.class)
+                .isInstanceOf(org.bukkit.entity.Animals.class);
         assertThat(spawned.apply("minecraft:horse"))
-                .isInstanceOf(org.bukkit.entity.Animals.class)
-                .isNotInstanceOf(org.bukkit.entity.Tameable.class);
+                .isInstanceOf(org.bukkit.entity.Tameable.class)
+                .isInstanceOf(org.bukkit.entity.Animals.class);
         // A mob reports no target and no leash, without throwing (GriefPrevention asks).
         var cowMob = (org.bukkit.entity.Mob) spawned.apply("minecraft:cow");
         assertThat(cowMob.getTarget()).isNull();
@@ -337,7 +335,7 @@ class WorldEntityTest {
         assertThat(spawned.apply("minecraft:armor_stand"))
                 .isInstanceOf(LivingEntity.class)
                 .isNotInstanceOf(org.bukkit.entity.Mob.class);
-        // A mod's living entity has no API class: a plain living entity, as before.
+        // A mod's living entity the bridge cannot categorise stays a plain living entity.
         Entity modded = spawned.apply("create:blaze_cake_thrower");
         assertThat(modded)
                 .isInstanceOf(LivingEntity.class)
@@ -346,10 +344,10 @@ class WorldEntityTest {
         Entity cow = spawned.apply("minecraft:cow");
         assertThat(cow.getType()).isEqualTo(EntityType.COW);
         assertThat(((LivingEntity) cow).getHealth()).isEqualTo(20);
-        // A projectile needs a shooter read and stays a plain entity for now.
+        // A projectile is a Projectile, not a living entity (ADR-025).
         var arrow = new FakeWorlds.FakeEntity(bridge, "minecraft:arrow", at);
         assertThat(world.getEntity(arrow.uuid()))
-                .isNotInstanceOf(org.bukkit.entity.Projectile.class)
+                .isInstanceOf(org.bukkit.entity.Projectile.class)
                 .isNotInstanceOf(LivingEntity.class);
     }
 

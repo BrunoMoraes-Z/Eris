@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -473,6 +474,27 @@ public final class LoginGameTests {
 
     // --- kick -------------------------------------------------------------------------------
 
+    /**
+     * A player in the list under an {@code eris-} name, which the hello fixture answers for (see
+     * its quit check); the framework's own mock player has another name.
+     */
+    private static ServerPlayer namedPlayer(GameTestHelper helper) {
+        UUID id = UUID.randomUUID();
+        net.minecraft.server.network.CommonListenerCookie cookie =
+                net.minecraft.server.network.CommonListenerCookie.createInitial(
+                        new GameProfile(id, "eris-q-" + id.toString().substring(0, 8)), false);
+        ServerPlayer player =
+                new ServerPlayer(
+                        server(helper),
+                        helper.getLevel(),
+                        cookie.gameProfile(),
+                        cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        server(helper).getPlayerList().placeNewPlayer(connection, player, cookie);
+        return player;
+    }
+
     @SuppressWarnings("removal") // the only mock server player the game offers
     private static ServerPlayer mockPlayer(GameTestHelper helper) {
         return helper.makeMockServerPlayerInLevel();
@@ -497,10 +519,10 @@ public final class LoginGameTests {
      * boundary logged as {@code A handler of hook player.quit failed}. Every log event is captured
      * while the player quits and the tree flush runs.
      */
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", timeoutTicks = 400)
     public static void quittingDoesNotFailTheQuitHook(GameTestHelper helper) {
-        ServerPlayer player = mockPlayer(helper);
-        List<String> failures = new ArrayList<>();
+        ServerPlayer player = namedPlayer(helper);
+        List<String> failures = new CopyOnWriteArrayList<>();
         LoggerContext context = (LoggerContext) LogManager.getContext(false);
         Appender appender =
                 new AbstractAppender(
@@ -509,7 +531,8 @@ public final class LoginGameTests {
                     public void append(LogEvent event) {
                         String message = event.getMessage().getFormattedMessage();
                         if (message.contains("failed; isolated")
-                                || event.getThrown() instanceof StackOverflowError) {
+                                || event.getThrown() instanceof StackOverflowError
+                                || message.contains("quit-check " + player.getUUID())) {
                             failures.add(message);
                         }
                     }
@@ -517,17 +540,57 @@ public final class LoginGameTests {
         appender.start();
         context.getConfiguration().getRootLogger().addAppender(appender, null, null);
         context.updateLoggers();
-        server(helper).getPlayerList().remove(player);
-        // The resend is queued, so give it the ticks it needs to run.
-        helper.runAfterDelay(
-                5,
+        // The appender goes away whatever happens: when the test succeeds, when an assertion
+        // fails, when the quit throws and when the test times out.
+        AtomicBoolean cleaned = new AtomicBoolean();
+        Runnable cleanup =
                 () -> {
-                    context.getConfiguration().getRootLogger().removeAppender("eris-quit-capture");
-                    context.updateLoggers();
-                    appender.stop();
-                    require(helper, failures.isEmpty(), "a hook failed on quit: " + failures);
-                    helper.succeed();
-                });
+                    if (cleaned.compareAndSet(false, true)) {
+                        context.getConfiguration()
+                                .getRootLogger()
+                                .removeAppender("eris-quit-capture");
+                        context.updateLoggers();
+                        appender.stop();
+                    }
+                };
+        try {
+            server(helper).getPlayerList().remove(player);
+            // A late caller: the plugin's own command run as the player who just left reaches the
+            // binding's sender wrapping (Paper hands such a caller the player's own CraftPlayer).
+            // It must not cache a wrapper that nothing would forget again.
+            server(helper)
+                    .getCommands()
+                    .getDispatcher()
+                    .execute("hello:hello", player.createCommandSourceStack());
+        } catch (RuntimeException
+                | Error
+                | com.mojang.brigadier.exceptions.CommandSyntaxException e) {
+            cleanup.run();
+            throw new RuntimeException(e);
+        }
+        helper.runAfterDelay(380, cleanup);
+        // The resend is queued, so it needs a few ticks. The hello fixture's own check (an async
+        // read of the binding's wrapper cache, a moment after the quit) must report the player
+        // gone: a late caller must not have cached a wrapper again.
+        helper.succeedWhen(() -> {
+            List<String> broken =
+                    failures.stream().filter(m -> !m.contains("listed=false")).toList();
+            // A failed assertion is retried until the timeout, which reports it.
+            helper.assertTrue(
+                    broken.isEmpty(), "a hook failed or a wrapper leaked on quit: " + broken);
+            if (failures.isEmpty()) {
+                // The async scheduler hands the check to a pool thread: ticks pass faster than the
+                // thread runs, so give it wall-clock time.
+                try {
+                    Thread.sleep(20);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            helper.assertTrue(
+                    !failures.isEmpty(), "the quit check of the hello fixture is pending");
+            cleanup.run();
+        });
     }
 
     /** A cancelled kick leaves the connection alone and sends nothing. */

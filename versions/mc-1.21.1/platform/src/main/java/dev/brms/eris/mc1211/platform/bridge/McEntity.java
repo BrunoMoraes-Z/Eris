@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.ChunkCoord;
 import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.EntityCategory;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.TeleportRequest;
 import dev.brms.eris.bridge.Vec3d;
@@ -21,6 +22,10 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.animal.horse.AbstractHorse;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
 
@@ -41,6 +46,7 @@ class McEntity implements EntityBridge {
     final MinecraftServer server;
     private final UUID uuid;
     private final String typeKey;
+    private final EntityTraits.Traits traits;
     private volatile WeakReference<Entity> ref;
     private volatile String lastWorldKey;
     private volatile int lastEntityId;
@@ -50,6 +56,7 @@ class McEntity implements EntityBridge {
         this.server = bridge.server();
         this.uuid = entity.getUUID();
         this.typeKey = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString();
+        this.traits = EntityTraits.of(entity.getClass());
         this.ref = new WeakReference<>(entity);
         this.lastWorldKey = entity.level().dimension().location().toString();
         this.lastEntityId = entity.getId();
@@ -412,6 +419,98 @@ class McEntity implements EntityBridge {
         }
         entity.ejectPassengers();
         return true;
+    }
+
+    // --- owner, tamed state, shooter, category (ADR-025) ---------------------------------------
+
+    @Override
+    public final Optional<UUID> ownerUuid() {
+        return live() instanceof OwnableEntity ownable
+                ? Optional.ofNullable(ownable.getOwnerUUID())
+                : Optional.empty();
+    }
+
+    @Override
+    public final boolean tamed() {
+        Entity entity = live();
+        if (entity == null || !traits.tameable()) {
+            return false;
+        }
+        if (entity instanceof TamableAnimal animal) {
+            return animal.isTame();
+        }
+        if (entity instanceof AbstractHorse horse) {
+            return horse.isTamed();
+        }
+        return entity instanceof OwnableEntity ownable && ownable.getOwnerUUID() != null;
+    }
+
+    @Override
+    public final Optional<UUID> shooterUuid() {
+        return live() instanceof Projectile projectile
+                ? Optional.ofNullable(projectile.ownerUUID)
+                : Optional.empty();
+    }
+
+    @Override
+    public final void setOwner(UUID owner) {
+        bridge.requireMainThread("entity owner");
+        Entity entity = live();
+        if (entity instanceof TamableAnimal animal) {
+            // Paper's CraftTameableAnimal#setOwner: tame state first, the target is dropped, then
+            // the owner (a null owner untames and clears).
+            animal.setTame(owner != null, true);
+            if (owner != null) {
+                animal.setTarget(null);
+            }
+            animal.setOwnerUUID(owner);
+        } else if (entity instanceof AbstractHorse horse) {
+            horse.setTamed(owner != null);
+            if (owner != null) {
+                horse.setTarget(null);
+            }
+            horse.setOwnerUUID(owner);
+        }
+    }
+
+    @Override
+    public final void setTamed(boolean tamed) {
+        bridge.requireMainThread("entity tamed state");
+        Entity entity = live();
+        if (entity instanceof TamableAnimal animal) {
+            animal.setTame(tamed, true);
+            if (!tamed) {
+                animal.setOwnerUUID(null);
+            }
+        } else if (entity instanceof AbstractHorse horse) {
+            // CraftAbstractHorse#setTamed only flips the flag; the owner stays.
+            horse.setTamed(tamed);
+        }
+    }
+
+    @Override
+    public final void setShooter(UUID shooter) {
+        bridge.requireMainThread("projectile shooter");
+        if (live() instanceof Projectile projectile) {
+            Entity owner = shooter == null ? null : bridge.findEntity(shooter, lastWorldKey);
+            if (owner != null) {
+                projectile.setOwner(owner);
+            } else {
+                // Projectile#setOwner ignores null, so a clear writes the two fields itself.
+                projectile.ownerUUID = null;
+                projectile.cachedOwner = null;
+            }
+        }
+    }
+
+    @Override
+    public final EntityCategory category() {
+        return traits.category();
+    }
+
+    @Override
+    public final boolean tameable() {
+        return traits.tameable();
     }
 
     @Override

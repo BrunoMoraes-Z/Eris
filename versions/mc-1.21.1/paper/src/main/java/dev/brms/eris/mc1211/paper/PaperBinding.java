@@ -410,7 +410,7 @@ public final class PaperBinding implements AutoCloseable {
         if (!manager.hasListeners(PlayerLoginEvent.class)) {
             return;
         }
-        Player player = server.objects().player(login.player());
+        Player player = server.objects().admit(login.player());
         InetAddress address =
                 login.address() != null ? login.address() : InetAddress.getLoopbackAddress();
         Component initial = component(login.messageJson());
@@ -761,7 +761,7 @@ public final class PaperBinding implements AutoCloseable {
 
     private void onJoin(PlayerJoin join) {
         // Always wrapped: attachments and metadata live on the wrapper from the first moment.
-        Player player = server.objects().player(join.player());
+        Player player = server.objects().admit(join.player());
         if (!manager.hasListeners(PlayerJoinEvent.class)) {
             return;
         }
@@ -775,7 +775,7 @@ public final class PaperBinding implements AutoCloseable {
     private void onQuit(PlayerQuit quit) {
         try {
             if (manager.hasListeners(PlayerQuitEvent.class)) {
-                Player player = server.objects().player(quit.player());
+                Player player = server.objects().admit(quit.player());
                 Component message =
                         Component.translatable(
                                         "multiplayer.player.left", Component.text(player.getName()))

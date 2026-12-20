@@ -27,6 +27,8 @@ import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Monster;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.entity.Tameable;
 
 /**
  * The only place that creates Bukkit objects (roadmap guard-rail G2). Every other class asks here,
@@ -63,16 +65,53 @@ final class ErisObjects {
         this.console = new ErisConsoleSender(server, bridge.console());
     }
 
-    /** The Bukkit wrapper of a bridge player, created on first use and unique per player. */
+    /**
+     * The Bukkit wrapper of a bridge player. One wrapper per online player: cached once the player
+     * is admitted (login or join) and until {@link #forget}. A player who is not online and not
+     * admitted (a late caller after the quit hook: a command tree resend, a permission test) gets a
+     * detached wrapper that is never cached and holds no permission state, so nothing keeps it
+     * alive and nothing has to forget it. Paper's late callers get the player's own {@code
+     * CraftPlayer}, whose permissible was cleared on disconnect; a permission check by UUID answers
+     * the same here, through the bridge.
+     */
     Player player(PlayerBridge player) {
+        Player known = players.get(player.uuid());
+        if (known != null) {
+            return known;
+        }
+        if (!server.isPrimaryThread() || bridge.player(player.uuid()).isEmpty()) {
+            return detached(player);
+        }
+        return admit(player);
+    }
+
+    /**
+     * Wraps and caches a player the binding knows is entering: at login (not yet in the player
+     * list) and at join. Whoever admits a player forgets it again at quit or on a refused login.
+     */
+    Player admit(PlayerBridge player) {
         return players.computeIfAbsent(
                 player.uuid(),
                 id -> {
                     server.playerCache().name(id, player.name());
-                    return facade == null
-                            ? new ErisPlayer(server, player)
-                            : facade.newPlayer(server, player);
+                    return newPlayer(player);
                 });
+    }
+
+    private Player newPlayer(PlayerBridge player) {
+        return facade == null ? new ErisPlayer(server, player) : facade.newPlayer(server, player);
+    }
+
+    /** A wrapper that is not cached and owns no permission state. */
+    private Player detached(PlayerBridge player) {
+        Player wrapper = newPlayer(player);
+        server.permissions().detach(player.uuid());
+        return wrapper;
+    }
+
+    /** Whether a player is currently wrapped (admitted and not yet forgotten). */
+    boolean isWrapped(UUID uuid) {
+        return players.containsKey(uuid);
     }
 
     /** The wrapper of a world, created on first use and unique per dimension key. */
@@ -158,42 +197,124 @@ final class ErisObjects {
         if (entity instanceof LivingEntityBridge living) {
             return facade == null ? livingOf(living) : facade.newLivingEntity(server, living);
         }
+        if (facade == null && shapeOf(entity) == Shape.PROJECTILE) {
+            return new ErisProjectile(server, entity);
+        }
         return facade == null ? new ErisEntity(server, entity) : facade.newEntity(server, entity);
     }
 
-    /**
-     * The API class of the entity's type, or null for an entity the API does not know (a mod's).
-     */
-    private static Class<? extends Entity> apiClass(EntityBridge entity) {
-        EntityType type = ErisEntity.typeOf(entity.typeKey());
-        return type == EntityType.UNKNOWN ? null : type.getEntityClass();
+    /** The interface chain an entity wrapper offers (ADR-025 decision 3). */
+    enum Shape {
+        PLAIN,
+        LIVING,
+        MOB,
+        CREATURE,
+        MONSTER,
+        ANIMALS,
+        TAMEABLE,
+        PROJECTILE
+    }
+
+    private static Shape shapeOf(EntityBridge entity) {
+        return shapeOf(
+                entity.typeKey(),
+                entity.category(),
+                entity.tameable(),
+                entity instanceof LivingEntityBridge);
     }
 
     /**
-     * The living wrapper that implements the sub-interfaces of the entity's API class. {@code
-     * Tameable} and {@code Projectile} are deliberately not offered yet: their members (tamed flag,
-     * owner, shooter) need bridge reads, and a plugin that sees the interface calls them
-     * (GriefPrevention does), so a wolf is an {@code Animals} and an arrow a plain entity until the
-     * bridge carries them.
+     * The shape of an entity type. A vanilla key keeps exactly the interface Paper's {@code
+     * EntityType} gives it (the API class); category and tameable flag decide only for keys the API
+     * does not know (a mod's). A test asserts the two derivations agree for every vanilla type.
      */
-    private ErisLivingEntity livingOf(LivingEntityBridge living) {
-        Class<? extends Entity> type = apiClass(living);
-        if (type == null) {
-            return new ErisLivingEntity(server, living);
+    static Shape shapeOf(
+            String typeKey,
+            dev.brms.eris.bridge.EntityCategory category,
+            boolean tameable,
+            boolean living) {
+        EntityType type = ErisEntity.typeOf(typeKey);
+        if (type != EntityType.UNKNOWN && type.getEntityClass() != null) {
+            return fromApi(type.getEntityClass(), living);
+        }
+        return fromCategory(category, tameable, living);
+    }
+
+    static Shape fromApi(Class<? extends Entity> type, boolean living) {
+        if (Projectile.class.isAssignableFrom(type)) {
+            return Shape.PROJECTILE;
+        }
+        if (Tameable.class.isAssignableFrom(type)) {
+            return Shape.TAMEABLE;
         }
         if (Animals.class.isAssignableFrom(type)) {
-            return new ErisAnimals(server, living);
+            return Shape.ANIMALS;
         }
         if (Monster.class.isAssignableFrom(type)) {
-            return new ErisMonster(server, living);
+            return Shape.MONSTER;
         }
         if (Creature.class.isAssignableFrom(type)) {
-            return new ErisCreature(server, living);
+            return Shape.CREATURE;
         }
         if (Mob.class.isAssignableFrom(type)) {
-            return new ErisMob(server, living);
+            return Shape.MOB;
         }
-        return new ErisLivingEntity(server, living);
+        return living ? Shape.LIVING : Shape.PLAIN;
+    }
+
+    static Shape fromCategory(
+            dev.brms.eris.bridge.EntityCategory category, boolean tameable, boolean living) {
+        // An if chain, not a switch: a switch on the enum would add a synthetic class to this one.
+        if (category == dev.brms.eris.bridge.EntityCategory.ANIMAL) {
+            return tameable ? Shape.TAMEABLE : Shape.ANIMALS;
+        }
+        if (category == dev.brms.eris.bridge.EntityCategory.MONSTER) {
+            return Shape.MONSTER;
+        }
+        if (category == dev.brms.eris.bridge.EntityCategory.CREATURE) {
+            return Shape.CREATURE;
+        }
+        if (category == dev.brms.eris.bridge.EntityCategory.MOB) {
+            return Shape.MOB;
+        }
+        if (category == dev.brms.eris.bridge.EntityCategory.PROJECTILE) {
+            return Shape.PROJECTILE;
+        }
+        return living ? Shape.LIVING : Shape.PLAIN;
+    }
+
+    /**
+     * The living wrapper that implements the interface chain of the entity's shape: the API class
+     * for a vanilla type, the bridge's category and tameable flag for a mod's.
+     */
+    private ErisLivingEntity livingOf(LivingEntityBridge living) {
+        return switch (shapeOf(living)) {
+            case TAMEABLE -> new ErisTameable(server, living);
+            case ANIMALS -> new ErisAnimals(server, living);
+            case MONSTER -> new ErisMonster(server, living);
+            case CREATURE -> new ErisCreature(server, living);
+            case MOB -> new ErisMob(server, living);
+            default -> new ErisLivingEntity(server, living);
+        };
+    }
+
+    /**
+     * The live entity (or online player) with this UUID, or null: on the server thread a search of
+     * the loaded worlds by UUID, off it the same lookup against each world's mirror (racy, may
+     * answer null). No world scan: every world indexes by UUID.
+     */
+    Entity entityByUuid(UUID uuid) {
+        Player online = players.get(uuid);
+        if (online != null) {
+            return online;
+        }
+        for (WorldBridge world : bridge.worlds().list()) {
+            Optional<EntityBridge> found = world.entity(uuid);
+            if (found.isPresent()) {
+                return entity(found.get());
+            }
+        }
+        return null;
     }
 
     // --- blocks (ADR-022) ------------------------------------------------------------------------
