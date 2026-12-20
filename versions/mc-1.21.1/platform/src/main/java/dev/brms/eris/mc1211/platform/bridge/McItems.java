@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.platform.bridge;
+
+import com.mojang.brigadier.StringReader;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import dev.brms.eris.bridge.EnchantmentInfo;
+import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.InventoryBridge;
+import dev.brms.eris.bridge.ItemBridge;
+import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.ItemTypeInfo;
+import dev.brms.eris.bridge.LocationRecord;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import net.minecraft.commands.arguments.item.ItemParser;
+import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
+
+/**
+ * Items and registries behind the bridge (ADR-020). Registry reads work from any thread: the
+ * registries are frozen once the server runs. Stack operations are main-thread only.
+ */
+final class McItems implements ItemBridge {
+
+    private final ErisGameBridge bridge;
+    private final MinecraftServer server;
+    private final ItemCodec codec;
+
+    McItems(ErisGameBridge bridge, ItemCodec codec) {
+        this.bridge = bridge;
+        this.server = bridge.server();
+        this.codec = codec;
+    }
+
+    private static ResourceLocation id(String key) {
+        return ResourceLocation.tryParse(key);
+    }
+
+    @Override
+    public List<String> keys(String registryId) {
+        List<String> keys = new ArrayList<>();
+        switch (registryId) {
+            case ITEMS -> BuiltInRegistries.ITEM.keySet().forEach(k -> keys.add(k.toString()));
+            case BLOCKS -> BuiltInRegistries.BLOCK.keySet().forEach(k -> keys.add(k.toString()));
+            case MENUS -> BuiltInRegistries.MENU.keySet().forEach(k -> keys.add(k.toString()));
+            case ENCHANTMENTS ->
+                    server.registryAccess()
+                            .registryOrThrow(Registries.ENCHANTMENT)
+                            .keySet()
+                            .forEach(k -> keys.add(k.toString()));
+            default -> {}
+        }
+        return keys;
+    }
+
+    @Override
+    public Optional<ItemTypeInfo> item(String key) {
+        ResourceLocation id = id(key);
+        if (id == null) {
+            return Optional.empty();
+        }
+        return BuiltInRegistries.ITEM
+                .getOptional(id)
+                .map(item -> {
+                    ItemStack sample = item.getDefaultInstance();
+                    String block =
+                            item instanceof BlockItem blockItem
+                                    ? BuiltInRegistries.BLOCK
+                                            .getKey(blockItem.getBlock())
+                                            .toString()
+                                    : null;
+                    return new ItemTypeInfo(
+                            key.indexOf(':') < 0 ? "minecraft:" + key : key,
+                            sample.getMaxStackSize(),
+                            sample.getMaxDamage(),
+                            block,
+                            item.getDescriptionId());
+                });
+    }
+
+    @Override
+    public Optional<EnchantmentInfo> enchantment(String key) {
+        ResourceLocation id = id(key);
+        if (id == null) {
+            return Optional.empty();
+        }
+        Registry<Enchantment> registry =
+                server.registryAccess().registryOrThrow(Registries.ENCHANTMENT);
+        return registry.getOptional(id)
+                .map(enchantment ->
+                        new EnchantmentInfo(
+                                id.toString(),
+                                enchantment.getMaxLevel(),
+                                enchantment.getMinLevel(),
+                                enchantment.description().getContents()
+                                                instanceof TranslatableContents translatable
+                                        ? translatable.getKey()
+                                        : "enchantment." + id.getNamespace() + "." + id.getPath()));
+    }
+
+    @Override
+    public Optional<ItemSnapshot> newStack(String itemKey, int count) {
+        bridge.requireMainThread("item stack");
+        ResourceLocation id = id(itemKey);
+        if (id == null) {
+            return Optional.empty();
+        }
+        return BuiltInRegistries.ITEM
+                .getOptional(id)
+                .filter(item -> item != Items.AIR)
+                .map(item -> codec.snapshot(new ItemStack(item, count)));
+    }
+
+    @Override
+    public ItemSnapshot parse(String text) {
+        bridge.requireMainThread("item parse");
+        try {
+            ItemParser.ItemResult result =
+                    new ItemParser(server.registryAccess()).parse(new StringReader(text));
+            DataComponentPatch patch = result.components();
+            ItemStack stack = new ItemStack(result.item(), 1, patch);
+            return codec.snapshot(stack);
+        } catch (CommandSyntaxException e) {
+            throw new IllegalArgumentException(e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public String toSnbt(ItemSnapshot stack) {
+        bridge.requireMainThread("item serialize");
+        ItemStack game = codec.toStack(stack);
+        if (game.isEmpty()) {
+            return "{}";
+        }
+        Tag tag =
+                ItemStack.CODEC
+                        .encodeStart(codec.ops(), game)
+                        .getOrThrow(IllegalStateException::new);
+        return tag.toString();
+    }
+
+    @Override
+    public Optional<ItemSnapshot> fromSnbt(String snbt) {
+        bridge.requireMainThread("item deserialize");
+        try {
+            Tag tag = net.minecraft.nbt.TagParser.parseTag(snbt);
+            return ItemStack.OPTIONAL_CODEC
+                    .parse(codec.ops(), tag)
+                    .result()
+                    .filter(stack -> !stack.isEmpty())
+                    .map(codec::snapshot);
+        } catch (CommandSyntaxException e) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public boolean sameItemAndComponents(ItemSnapshot a, ItemSnapshot b) {
+        bridge.requireMainThread("item compare");
+        return ItemStack.isSameItemSameComponents(codec.toStack(a), codec.toStack(b));
+    }
+
+    @Override
+    public InventoryBridge createContainer(int size) {
+        bridge.requireMainThread("inventory create");
+        String key = McMenus.keyForSize(size);
+        if (key == null || size <= 0) {
+            throw new IllegalArgumentException(
+                    "Size for custom inventory must be a multiple of 9 between 9 and 54 slots (or 5): "
+                            + size);
+        }
+        return McInventory.ofContainer(bridge, new SimpleContainer(size), key);
+    }
+
+    @Override
+    public Optional<InventoryBridge> createContainer(String menuTypeKey) {
+        bridge.requireMainThread("inventory create");
+        int size =
+                switch (menuTypeKey) {
+                    case "minecraft:hopper" -> 5;
+                    case "minecraft:generic_3x3" -> 9;
+                    default -> {
+                        if (menuTypeKey.startsWith("minecraft:generic_9x")) {
+                            try {
+                                yield 9
+                                        * Integer.parseInt(
+                                                menuTypeKey.substring(
+                                                        "minecraft:generic_9x".length()));
+                            } catch (NumberFormatException e) {
+                                yield 0;
+                            }
+                        }
+                        yield 0;
+                    }
+                };
+        if (size <= 0 || size > 54) {
+            return Optional.empty();
+        }
+        return Optional.of(McInventory.ofContainer(bridge, new SimpleContainer(size), menuTypeKey));
+    }
+
+    @Override
+    public Optional<EntityBridge> dropItem(LocationRecord at, ItemSnapshot stack) {
+        bridge.requireMainThread("item drop");
+        ServerLevel level = bridge.levelOf(at.worldKey()).orElse(null);
+        ItemStack game = codec.toStack(stack);
+        if (level == null || game.isEmpty()) {
+            return Optional.empty();
+        }
+        ItemEntity entity = new ItemEntity(level, at.x(), at.y(), at.z(), game);
+        entity.setDefaultPickUpDelay();
+        if (!level.addFreshEntity(entity)) {
+            return Optional.empty();
+        }
+        return Optional.of(bridge.entity(entity));
+    }
+
+    @SuppressWarnings("unused")
+    private static Item unused() {
+        return Items.AIR;
+    }
+}
