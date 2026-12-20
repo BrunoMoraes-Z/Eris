@@ -299,8 +299,20 @@ public final class DispenserAndTargetGameTests {
         return absolute;
     }
 
+    // The ids of the projectiles and item entities that already stood around a dispenser when it
+    // was last triggered. Test bodies are synchronous (no tick runs between the dispense and the
+    // assertions), so whatever appears afterwards was spawned by that dispense; an arrow in flight
+    // from another test, or an item it left behind, was there before and is not the dispenser's.
+    // Main thread only, like every test body.
+    private static java.util.Set<Integer> before = java.util.Set.of();
+
     private static void dispense(GameTestHelper helper, BlockPos pos) {
         var level = helper.getLevel();
+        java.util.Set<Integer> ids = new java.util.HashSet<>();
+        AABB box = new AABB(pos).inflate(REACH);
+        level.getEntitiesOfClass(Projectile.class, box).forEach(e -> ids.add(e.getId()));
+        level.getEntitiesOfClass(ItemEntity.class, box).forEach(e -> ids.add(e.getId()));
+        before = ids;
         level.getBlockState(pos).tick(level, pos, level.random);
     }
 
@@ -309,16 +321,40 @@ public final class DispenserAndTargetGameTests {
     }
 
     // Everything a dispense spawns appears within a block and a half of the dispenser in the same
-    // tick (it is synchronous); a wider box also sees arrows and drops of a neighbouring test
-    // structure that runs in the same batch, which made these assertions flaky.
+    // tick (it is synchronous).
     private static final double REACH = 1.5;
 
     private static List<Projectile> projectiles(GameTestHelper helper, BlockPos pos) {
-        return helper.getLevel().getEntitiesOfClass(Projectile.class, new AABB(pos).inflate(REACH));
+        return helper
+                .getLevel()
+                .getEntitiesOfClass(Projectile.class, new AABB(pos).inflate(REACH))
+                .stream()
+                .filter(entity -> !before.contains(entity.getId()))
+                .toList();
+    }
+
+    private static String describe(List<? extends net.minecraft.world.entity.Entity> found) {
+        StringBuilder text = new StringBuilder();
+        for (var entity : found) {
+            text.append(entity.getType())
+                    .append(" at ")
+                    .append(entity.blockPosition())
+                    .append(" age ")
+                    .append(entity.tickCount)
+                    .append(" motion ")
+                    .append(entity.getDeltaMovement())
+                    .append("; ");
+        }
+        return text.toString();
     }
 
     private static List<ItemEntity> items(GameTestHelper helper, BlockPos pos) {
-        return helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(REACH));
+        return helper
+                .getLevel()
+                .getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(REACH))
+                .stream()
+                .filter(entity -> !before.contains(entity.getId()))
+                .toList();
     }
 
     private static void discardAround(GameTestHelper helper, BlockPos pos) {
@@ -451,7 +487,10 @@ public final class DispenserAndTargetGameTests {
             BlockPos arrows =
                     placeDispenser(helper, Blocks.DISPENSER, new ItemStack(Items.ARROW, 3));
             dispense(helper, arrows);
-            require(helper, projectiles(helper, arrows).isEmpty(), "no arrow was fired");
+            require(
+                    helper,
+                    projectiles(helper, arrows).isEmpty(),
+                    "no arrow was fired: " + describe(projectiles(helper, arrows)));
             require(helper, slot(helper, arrows).getCount() == 3, "the arrows are untouched");
 
             // A dropper goes through the same hook.

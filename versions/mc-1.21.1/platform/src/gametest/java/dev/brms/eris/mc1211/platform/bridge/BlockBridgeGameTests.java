@@ -533,21 +533,30 @@ public final class BlockBridgeGameTests {
         world.setBlockState(chest.getX(), chest.getY(), chest.getZ(), "minecraft:chest", true);
         world.setBlockState(
                 machine.getX(), machine.getY(), machine.getZ(), "erismod:machine", true);
-        var chunk = world.chunk(chest.getX() >> 4, chest.getZ() >> 4, false).orElseThrow();
-        var found = chunk.blockEntities();
+        // The test is placed at a random spot, so the two neighbouring blocks may straddle a chunk
+        // boundary: each one is looked up in its own chunk.
+        var chestChunk = world.chunk(chest.getX() >> 4, chest.getZ() >> 4, false).orElseThrow();
+        var machineChunk =
+                world.chunk(machine.getX() >> 4, machine.getZ() >> 4, false).orElseThrow();
+        var chestFound = chestChunk.blockEntities();
+        var machineFound = machineChunk.blockEntities();
         require(
                 helper,
-                found.contains(
-                                new dev.brms.eris.bridge.BlockCoord(
-                                        chest.getX(), chest.getY(), chest.getZ()))
-                        && found.contains(
-                                new dev.brms.eris.bridge.BlockCoord(
-                                        machine.getX(), machine.getY(), machine.getZ())),
-                "the chest and the machine are listed: " + found);
+                chestFound.contains(
+                        new dev.brms.eris.bridge.BlockCoord(
+                                chest.getX(), chest.getY(), chest.getZ())),
+                "the chest is listed: " + chestFound);
+        require(
+                helper,
+                machineFound.contains(
+                        new dev.brms.eris.bridge.BlockCoord(
+                                machine.getX(), machine.getY(), machine.getZ())),
+                "the machine is listed: " + machineFound);
         world.setBlockState(chest.getX(), chest.getY(), chest.getZ(), "minecraft:air", true);
         require(
                 helper,
-                !chunk.blockEntities()
+                !chestChunk
+                        .blockEntities()
                         .contains(
                                 new dev.brms.eris.bridge.BlockCoord(
                                         chest.getX(), chest.getY(), chest.getZ())),
