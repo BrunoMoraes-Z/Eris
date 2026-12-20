@@ -156,6 +156,33 @@ class Atm10Test {
         assertThat(eris.newCrashReports()).as("eris crash reports").isEmpty();
         assertThat(plugin.newCrashReports()).as("eris + plugin crash reports").isEmpty();
 
+        // ADR-021: the pack ships spark 1.10.124 in mods/, so the bundled copy steps aside, once,
+        // and no second instance exists. (The pack's own copy is what is compared with official.)
+        for (Run run : List.of(eris, plugin)) {
+            assertThat(
+                            run.lines().stream()
+                                    .filter(l ->
+                                            l.equals(
+                                                    "[Eris] INFO spark mod found in mods/ (spark-1.10.124-neoforge.jar,"
+                                                            + " 1.10.124): the bundled spark 1.10.124 is not used.")))
+                    .as("the step-aside line")
+                    .hasSize(1);
+            assertThat(
+                            run.lines().stream()
+                                    .filter(l -> l.contains("bundled spark 1.10.124 enabled")))
+                    .as("no bundled copy")
+                    .isEmpty();
+            assertThat(
+                            run.lines().stream()
+                                    .filter(l ->
+                                            l.matches("\\s*spark 1\\.10\\.124 \\(spark\\)\\s*")))
+                    .as("one spark in the mod list")
+                    .hasSize(1);
+        }
+        assertThat(Atm10Pack.directory(LaunchMode.ERIS).resolve(".eris/runtime/maven/me"))
+                .as("the bundled spark was never extracted")
+                .doesNotExist();
+
         // Parity of the boot, platform lines removed.
         assertThat(boot.platformLinesSeen()).isEqualTo(ParityComparison.PLATFORM_LINES);
         assertThat(boot.newProblems().stream().filter(k -> !allowed(OFFICIAL_VS_ERIS, k)))

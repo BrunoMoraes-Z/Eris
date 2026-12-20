@@ -12,7 +12,9 @@ spark (profiler and performance monitor)
 ----------------------------------------
   File:            eris-spark.jar (spark-1.10.124-neoforge.jar, as published)
   Version:         1.10.124 (NeoForge build for Minecraft 1.21.1)
-  Copyright:       Copyright (c) lucko (Luck) <luck@lucko.me>, spark contributors
+  Copyright:       Copyright (c) lucko (Luck) <luck@lucko.me>
+                   Copyright (c) contributors
+                   (the file header of spark's HEADER.txt at the source commit)
   Licence:         GNU General Public License, version 3 or (at your option)
                    any later version; the spark-api module is MIT licensed.
   Project:         https://spark.lucko.me/  https://github.com/lucko/spark
@@ -26,10 +28,16 @@ source archive of that commit, spark-509aa7ac42023a536bc173bbe3ce75ef600c71c1-so
 as a release asset next to the Eris jar. The same archive is available from
 https://github.com/lucko/spark/archive/509aa7ac42023a536bc173bbe3ce75ef600c71c1.zip
 
-The spark jar itself shades other open-source components under me.lucko.spark.lib.*
-and bundles async-profiler native libraries (Apache-2.0), byte-buddy (Apache-2.0),
-ASM (BSD-3-Clause), protobuf-java (BSD-3-Clause), adventure (MIT) and a bytesocks
-client (MIT). Their notices are part of the corresponding source above.
+The spark jar itself shades other components, relocated under me.lucko.spark.lib.*,
+whose coordinates are those declared in spark-common/build.gradle at the source
+commit: tools.profiler:async-profiler:3.0 (with its native libraries),
+org.ow2.asm:asm:9.7, net.bytebuddy:byte-buddy-agent:1.14.17,
+com.google.protobuf:protobuf-javalite:4.28.2, me.lucko:bytesocks-java-client (with
+Java-WebSocket) and net.kyori adventure components. Each is distributed under its own
+licence (to our knowledge Apache-2.0, BSD-3-Clause or MIT); the licence texts and
+notices of these components are NOT included in this jar, because spark's jar carries
+none and the Eris project has not verified what each upstream requires to travel
+with a binary. See the project's THIRD-PARTY.md for the open item.
 
 The full text of the GNU General Public License, version 3, is at
 https://www.gnu.org/licenses/gpl-3.0.txt

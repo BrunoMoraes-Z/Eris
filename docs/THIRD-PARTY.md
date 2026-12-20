@@ -15,16 +15,21 @@ pinned hash and licence, and the build verifies the hash.
   version `1.10.124` is the number spark's build derives from `git describe --tags`
   (`v1.10` + 124 commits), and `gh api repos/lucko/spark/compare/v1.10...509aa7ac` reports
   `ahead_by: 124` (the next commit is 125).
-- Modrinth publishes the same file as version `1.10.124-neoforge` (sha512 `f86ce34f...4ed`, sha1
-  `9430cc2a...fae6`); the build downloads it, compares SHA-256 and size with `release.json` and
+- Modrinth publishes the same file as version `1.10.124-neoforge` (sha512
+  `f86ce34f2759c69df82578c397ff55b666c84626229a98f598458b960c21b38c95d6bfef4772af7f963c4f4868e5e2d9aef6b99c1d51bab55bf45e0e6e6b5ed4`,
+  sha1 `9430cc2ab64ff89d698be593769fb9f9ee4efae6`, size 3 642 581, checked in full against `api.modrinth.com/v2/version/v5qtqRQi`); the build downloads it, compares SHA-256 and size with `release.json` and
   fails on any difference (`./gradlew :distribution:fetchSpark`).
-- Shaded inside the jar, not separately listed: async-profiler natives (Apache-2.0), byte-buddy
-  (Apache-2.0), ASM (BSD-3-Clause), protobuf-java (BSD-3-Clause), adventure (MIT), bytesocks client
-  (MIT), relocated under `me.lucko.spark.lib.*`. The jar carries no `LICENSE` or `NOTICE` file of
-  its own; whether async-profiler or byte-buddy require a NOTICE to travel with a binary is not
-  verified (open item).
-- The jar `THIRD-PARTY-NOTICES` resource carries the copyright line, the GPLv3 pointer and the
-  source location.
+- Shaded inside the jar (coordinates from `spark-common/build.gradle` at the pinned commit),
+  relocated under `me.lucko.spark.lib.*`: `tools.profiler:async-profiler:3.0` (with the native
+  libraries), `org.ow2.asm:asm:9.7`, `net.bytebuddy:byte-buddy-agent:1.14.17`,
+  `com.google.protobuf:protobuf-javalite:4.28.2`, `me.lucko:bytesocks-java-client` (with
+  Java-WebSocket) and net.kyori adventure components. Their licences (believed Apache-2.0,
+  BSD-3-Clause and MIT) were **not verified** here. The jar carries no `LICENSE` or `NOTICE` file,
+  and spark's source tree is not known to carry the NOTICE texts either. **Open item for the
+  project owner:** decide whether async-profiler, byte-buddy and the others need their notices to
+  travel with the binary, and add them to `THIRD-PARTY-NOTICES` if so.
+- The jar's `THIRD-PARTY-NOTICES` resource carries the copyright lines (from spark's `HEADER.txt`),
+  the GPLv3 pointer, the coordinates of the shaded components and the source location.
 
 ### Corresponding source (GPL-3.0 section 6)
 
