@@ -23,6 +23,10 @@ class FakeArtifactDownloader implements ArtifactDownloader {
         content.put(source, bytes);
     }
 
+    void remove(URI source) {
+        content.remove(source);
+    }
+
     List<URI> requests() {
         return List.copyOf(requests);
     }

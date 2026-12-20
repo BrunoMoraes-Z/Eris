@@ -133,6 +133,7 @@ public final class Bootstrap {
                                 server,
                                 downloader,
                                 pin,
+                                release.serverJar(),
                                 new SparkOffer(server, out).settings(),
                                 out));
     }

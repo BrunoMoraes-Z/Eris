@@ -27,12 +27,18 @@
   },
   "paperMappings": {
     "archive": {
+      "url": "https://repo.papermc.io/repository/maven-public/io/papermc/paper/dev-bundle/1.21.1-R0.1-SNAPSHOT/dev-bundle-1.21.1-R0.1-20250328.161643-128.zip",
+      "size": 24950402,
+      "sha256": "d14c2c1773b15351f39fc78d8c0b4fa2131f04fc82bea90ea57f82fefac0a32e",
+      "path": ".eris/mappings/paper-dev-bundle-1.21.1-128.zip"
+    },
+    "launcher": {
       "url": "https://fill-data.papermc.io/v1/objects/39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9/paper-1.21.1-133.jar",
       "size": 49394394,
       "sha256": "39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9",
       "path": ".eris/mappings/paper-1.21.1-133.jar"
     },
-    "entry": "META-INF/mappings/reobf.tiny",
+    "entry": "data/mojang+yarn-spigot-reobf.tiny",
     "entrySha256": "2c6ab97f550526f9e7c363ec5352500afa558525beda078a5a3f9673cbec9cfd"
   }
 }
