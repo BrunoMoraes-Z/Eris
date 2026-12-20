@@ -324,6 +324,13 @@ public final class PluginService {
                             .findFirst()
                             .orElseThrow(
                                     () -> new IOException("The plugin layer has no PluginBinding"));
+            // How plugin libraries are resolved (ADR-026). Read here, never created: with no plugin
+            // this method is not reached, and a plugin without libraries never opens the directory.
+            binding.libraries(
+                    LibrarySettings.load(
+                            root.resolve("config").resolve("eris").resolve(LibrarySettings.FILE),
+                            root.resolve(".eris").resolve("plugin-libraries"),
+                            LOGGER));
             System.Logger logger = new Slf4jSystemLogger("eris");
             bridge = new ErisGameBridge(server, logger);
             if (nms == null && builtIns.isEmpty()) {

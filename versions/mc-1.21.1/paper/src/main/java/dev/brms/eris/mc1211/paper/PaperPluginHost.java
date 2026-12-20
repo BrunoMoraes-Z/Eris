@@ -103,6 +103,34 @@ final class PaperPluginHost implements PluginHost {
                         : dev.brms.eris.plugin.loader.PluginClassTransformer.IDENTITY);
     }
 
+    /**
+     * Paper's loader class of the plugin ({@code loader:}, {@code paper-plugin-loader:}), run once
+     * at load with the temporary loader over the plugin jar and the plugin layer as parent.
+     */
+    @Override
+    public List<java.nio.file.Path> classpathLibraries(LoadedPlugin plugin) throws Exception {
+        String loaderClass = plugin.descriptor().loader();
+        if (loaderClass.isEmpty()) {
+            return List.of();
+        }
+        PluginMeta meta;
+        if (plugin.descriptor().format() == DescriptorFormat.BUKKIT) {
+            try (ZipFile zip = new ZipFile(plugin.jar().toFile());
+                    InputStream in =
+                            zip.getInputStream(zip.getEntry(DescriptorFormat.BUKKIT.fileName()))) {
+                meta = new PluginDescriptionFile(in);
+            }
+        } else {
+            meta = new ErisPluginMeta(plugin.descriptor());
+        }
+        ClassLoader layer = plugin.classLoader().getParent();
+        return PluginLoaderRunner.run(
+                loaderClass,
+                plugin.jar(),
+                layer,
+                PluginLoaderRunner.context(meta, plugin.dataFolder(), plugin.jar()));
+    }
+
     @Override
     public PluginInstance instantiate(LoadedPlugin plugin) throws Exception {
         PaperPluginClassLoader loader = (PaperPluginClassLoader) plugin.classLoader();

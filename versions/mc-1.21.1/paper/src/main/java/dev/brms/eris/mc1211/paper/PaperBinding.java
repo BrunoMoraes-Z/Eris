@@ -87,6 +87,7 @@ public final class PaperBinding implements AutoCloseable {
     private final List<Subscription> subscriptions =
             new java.util.concurrent.CopyOnWriteArrayList<>();
     private SparkService sparkService;
+    private dev.brms.eris.plugin.loader.LibraryConfig libraryConfig;
     private final System.Logger logger;
     private boolean loadEventFired;
     private volatile boolean hooksReady;
@@ -176,6 +177,14 @@ public final class PaperBinding implements AutoCloseable {
         }
     }
 
+    /**
+     * How plugin libraries are resolved (ADR-026); call before {@link #load}. Without a call the
+     * defaults apply and the cache is {@code .eris/plugin-libraries} next to the plugins directory.
+     */
+    void libraryConfig(dev.brms.eris.plugin.loader.LibraryConfig config) {
+        this.libraryConfig = config;
+    }
+
     /** Publishes the server, subscribes the hooks, then loads and enables every plugin. */
     public void start() throws IOException {
         load();
@@ -197,10 +206,31 @@ public final class PaperBinding implements AutoCloseable {
         if (sparkService != null) {
             sparkService.register();
         }
+        installLibraries();
         runtime.loadAll(pluginsDirectory);
         if (!runtime.plugins().isEmpty()) {
             registerSqliteDriver();
         }
+    }
+
+    /**
+     * The operator's library settings and the resolver port. Only references; the Maven Resolver
+     * classes load when the first plugin that declares libraries asks for them (ADR-026).
+     */
+    private void installLibraries() {
+        dev.brms.eris.plugin.loader.LibraryConfig config = libraryConfig;
+        if (config == null) {
+            Path root = pluginsDirectory.toAbsolutePath().getParent();
+            config =
+                    dev.brms.eris.plugin.loader.LibraryConfig.defaults(
+                            (root == null ? Path.of(".") : root)
+                                    .resolve(".eris")
+                                    .resolve("plugin-libraries"));
+        }
+        dev.brms.eris.mc1211.paper.library.LibrarySupport.install(config, logger);
+        runtime.libraries((plugin, coordinates, repositories) ->
+                new dev.brms.eris.mc1211.paper.library.MavenResolverLibraries()
+                        .resolve(plugin, coordinates, repositories));
     }
 
     /** See {@link LazySqliteDriver}: registered only when a plugin exists. */
@@ -217,6 +247,7 @@ public final class PaperBinding implements AutoCloseable {
     @Override
     public synchronized void close() {
         server.markStopping();
+        dev.brms.eris.mc1211.paper.library.LibrarySupport.uninstall();
         runtime.disableAll();
         if (sparkService != null) {
             sparkService.unregister();

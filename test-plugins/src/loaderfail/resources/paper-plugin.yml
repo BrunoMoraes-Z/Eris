@@ -1,0 +1,6 @@
+name: LoaderFail
+version: 1.0.0
+main: dev.brms.eris.fixture.loaderfail.LoaderFailPlugin
+api-version: '1.21'
+description: Eris fixture whose loader library cannot be resolved.
+loader: dev.brms.eris.fixture.loaderfail.FailLoader

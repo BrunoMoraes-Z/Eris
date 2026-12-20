@@ -74,6 +74,7 @@ dependencies {
     compileOnly project(':plugin-runtime')
     runtimeOnly project(':plugin-runtime')
     testImplementation project(':bridge-api')
+    testImplementation project(':plugin-runtime')
 }
 
 // FTB Ranks API for the optional permission adapter (ADR-014). compileOnly and non-transitive: it is

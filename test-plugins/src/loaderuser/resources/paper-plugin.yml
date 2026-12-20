@@ -1,0 +1,6 @@
+name: LoaderUser
+version: 1.0.0
+main: dev.brms.eris.fixture.loaderuser.LoaderUserPlugin
+api-version: '1.21'
+description: Eris fixture that adds libraries from a paper-plugin.yml loader.
+loader: dev.brms.eris.fixture.loaderuser.FixtureLoader

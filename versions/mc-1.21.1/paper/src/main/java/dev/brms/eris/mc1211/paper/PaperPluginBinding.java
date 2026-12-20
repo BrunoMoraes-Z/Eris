@@ -20,6 +20,7 @@ import java.util.Set;
 public final class PaperPluginBinding implements PluginBinding {
 
     private PaperBinding binding;
+    private dev.brms.eris.plugin.loader.LibraryConfig libraries;
 
     /** Called by {@code ServiceLoader}; does nothing. */
     public PaperPluginBinding() {}
@@ -53,8 +54,14 @@ public final class PaperPluginBinding implements PluginBinding {
             throws IOException {
         PaperBinding created = new PaperBinding(bridge, pluginLayer, pluginsDirectory, logger, nms);
         created.builtIns(List.copyOf(builtIns));
+        created.libraryConfig(libraries);
         created.load();
         binding = created;
+    }
+
+    @Override
+    public void libraries(dev.brms.eris.plugin.loader.LibraryConfig config) {
+        this.libraries = config;
     }
 
     @Override

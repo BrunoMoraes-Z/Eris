@@ -9,7 +9,7 @@ dependencies {
 }
 
 // One jar per fixture, selected by source set so each carries only its own descriptor and classes.
-def fixtures = ['hello', 'failing', 'flaky', 'papermain', 'perms', 'lingering', 'login', 'worlds', 'items', 'blocks', 'essdrive', 'protdrive', 'ghostload', 'ghostdep', 'papersolo']
+def fixtures = ['hello', 'failing', 'flaky', 'papermain', 'perms', 'lingering', 'login', 'worlds', 'items', 'blocks', 'essdrive', 'protdrive', 'ghostload', 'ghostdep', 'papersolo', 'libuser', 'loaderuser', 'loaderfail']
 def fixtureJars = configurations.create('fixtureJars') {
     canBeConsumed = true
     canBeResolved = false
@@ -153,4 +153,108 @@ def nmsFixtureJars = configurations.create('nmsFixtureJars') {
         destinationDirectory = layout.buildDirectory.dir('fixtures')
     }
     artifacts.add('nmsFixtureJars', jarTask)
+}
+
+// ---- ADR-026 fixtures: libraries and the local Maven repository -----------------------------
+// Four tiny libraries, jarred and published into a Maven-layout directory (pom, jar and the sha1
+// the resolver's `fail` checksum policy demands) that the testkit serves on 127.0.0.1. Nothing
+// here needs the network.
+//   fixture-lib 1.0      needs fixture-lib-dep 1.0 (declared in its pom), reports its class loader
+//   fixture-lib-dep 1.0  the transitive dependency
+//   fixture-bad 1.0      published with a wrong sha1: resolving it must fail
+//   bundled              not published: shipped inside the loader fixture, added with JarLibrary
+def libraryJarsDir = layout.buildDirectory.dir('fixture-libs')
+def fixtureLibraries = [
+        fixturelibdep  : [artifact: 'fixture-lib-dep', publish: true],
+        fixturelib     : [artifact: 'fixture-lib', publish: true, dependsOn: ['fixture-lib-dep']],
+        fixturebad     : [artifact: 'fixture-bad', publish: true, badChecksum: true],
+        fixturebundled : [artifact: 'bundled', publish: false],
+]
+// A copy of a class the server already has (org.bukkit.util.NumberConversions), put into fixture-lib to
+// prove the server's class wins. A plain compile task: the architecture rules insist on dev.brms.eris.
+def compileFixtureShadow = tasks.register('compileFixtureShadow', JavaCompile) {
+    source = fileTree('src/fixturelibshadow/java')
+    classpath = files()
+    destinationDirectory = layout.buildDirectory.dir('classes/java/fixturelibshadow')
+    javaCompiler = javaToolchains.compilerFor(java.toolchain)
+}
+def libraryJarFiles = [:]
+fixtureLibraries.each { setName, spec ->
+    def set = sourceSets.create(setName)
+    if (setName == 'fixturelib') {
+        set.compileClasspath += sourceSets.getByName('fixturelibdep').output
+    }
+    def jarTask = tasks.register("${setName}Jar", Jar) {
+        archiveBaseName = spec.artifact
+        archiveVersion = '1.0'
+        from set.output
+        if (setName == 'fixturelib') {
+            from compileFixtureShadow
+            exclude 'previous-compilation-data.bin'
+        }
+        destinationDirectory = libraryJarsDir
+        // A reproducible jar: the published sha1 does not change between builds.
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+    }
+    libraryJarFiles[setName] = jarTask.flatMap { it.archiveFile }
+}
+
+def fixtureRepoDir = layout.buildDirectory.dir('fixture-repo')
+def publishFixtureRepo = tasks.register('fixtureRepo') {
+    description = 'Publishes the fixture libraries into a Maven-layout directory with sha1 files.'
+    fixtureLibraries.each { setName, spec ->
+        if (spec.publish) {
+            dependsOn tasks.named("${setName}Jar")
+        }
+    }
+    outputs.dir(fixtureRepoDir)
+    doLast {
+        def root = fixtureRepoDir.get().asFile
+        root.deleteDir()
+        def sha1 = { File f -> java.security.MessageDigest.getInstance('SHA-1').digest(f.bytes).collect { String.format('%02x', it & 0xff) }.join() }
+        fixtureLibraries.each { setName, spec ->
+            if (!spec.publish) {
+                return
+            }
+            def jarFile = libraryJarFiles[setName].get().asFile
+            def dir = new File(root, "dev/brms/eris/test/${spec.artifact}/1.0")
+            dir.mkdirs()
+            def jar = new File(dir, "${spec.artifact}-1.0.jar")
+            java.nio.file.Files.copy(jarFile.toPath(), jar.toPath())
+            def dependencies = (spec.dependsOn ?: []).collect { dep ->
+                "    <dependency>\n      <groupId>dev.brms.eris.test</groupId>\n      <artifactId>${dep}</artifactId>\n      <version>1.0</version>\n    </dependency>\n"
+            }.join('')
+            def pom = new File(dir, "${spec.artifact}-1.0.pom")
+            pom.text = """<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>dev.brms.eris.test</groupId>
+  <artifactId>${spec.artifact}</artifactId>
+  <version>1.0</version>
+  <dependencies>
+${dependencies}  </dependencies>
+</project>
+"""
+            [jar, pom].each { f ->
+                new File(dir, f.name + '.sha1').text = spec.badChecksum ? '0000000000000000000000000000000000000000' : sha1(f)
+            }
+        }
+    }
+}
+
+// The jar the loader fixture ships and adds with JarLibrary.
+tasks.named('loaderuserJar') {
+    from(tasks.named('fixturebundledJar')) {
+        into 'bundled'
+        rename { 'bundled.jar' }
+    }
+}
+
+configurations.create('fixtureRepoElements') {
+    canBeConsumed = true
+    canBeResolved = false
+}
+artifacts.add('fixtureRepoElements', fixtureRepoDir) {
+    builtBy publishFixtureRepo
 }

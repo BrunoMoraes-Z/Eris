@@ -12,6 +12,16 @@ sourceSets {
     // The gate stubs: classes served to plugins without the NMS grant under a resource prefix, never
     // on the plugin layer class path (ADR-012 amendment).
     gate
+    // The classes that replace a Paper API class under its own name (ADR-026): packed at the root of the
+    // binding jar, which is first on the plugin layer class path.
+    shadow
+}
+
+dependencies {
+    // The shadow classes call the binding and implement the Paper API; they are in the binding jar.
+    shadowCompileOnly sourceSets.main.output
+    shadowCompileOnly libs.paper.api
+    shadowCompileOnly project(':plugin-runtime')
 }
 
 // The spark API (MIT, me.lucko.spark.api.*) is compiled against, never packed: at run time the
@@ -27,12 +37,26 @@ dependencies {
     // Paper puts sqlite-jdbc on the server class path; plugins such as ChestShop rely on it (ADR-007
     // amendment). It only ever loads in the plugin layer, never in the game layer.
     runtimeOnly libs.sqlite.jdbc
+    // Paper ships mysql-connector-j 8.4.0 (and protobuf-java 3.25.1, which the connector needs) on its
+    // class path as well. Unmodified separate jars, never merged into Eris classes: GPL-2.0-only with the
+    // Universal FOSS Exception, owner-confirmed (ADR-026 decision 6, docs/THIRD-PARTY.md). Postgres is
+    // not shipped, as on Paper.
+    runtimeOnly libs.mysql.connector.j
+    runtimeOnly libs.protobuf.java
+    // The resolver chain Paper has in libraries.list but not in paper-api: plugin libraries and the
+    // MavenLibraryResolver of paper-plugin.yml loaders (ADR-026). It runs in the plugin layer only.
+    implementation libs.maven.resolver.connector.basic
+    implementation libs.maven.resolver.transport.http
+    // The transport brings httpclient 4.5.14, httpcore 4.4.16, commons-codec 1.16.0 and jcl-over-slf4j
+    // 1.7.36 (commons-logging excluded), the exact versions of Paper's libraries.list.
 
     generatorImplementation libs.paper.api
 
     // Fixture plugins are built jars, not classpath entries: on the classpath, parent-first loading
     // would load the plugin's main class from the application loader and JavaPlugin would reject it.
     testImplementation project(':bridge-api')
+    // The binding jar carries the shadow classes at its root; the tests run on its class directories.
+    testRuntimeOnly sourceSets.shadow.output
 }
 
 def fixtureJars = configurations.create('fixtureJars') {
@@ -217,6 +241,7 @@ artifacts.add('pluginLayerElements', layerDir) {
 
 tasks.named('jar') {
     from(sourceSets.gate.output) { into 'eris-gate-stubs' }
+    from(sourceSets.shadow.output)
 }
 
 tasks.withType(Test).configureEach {
@@ -226,4 +251,19 @@ tasks.withType(Test).configureEach {
     inputs.dir('src/main/java').withPropertyName('bindingSources')
     dependsOn fixtureJars
     systemProperty 'eris.fixtureJars', fixtureJars.files.collect { it.absolutePath }.join(File.pathSeparator)
+}
+
+// ADR-026 tests: the fixture libraries published as a Maven-layout directory (built by :test-plugins),
+// and the real plugin layer directory, to prove which jar a class of the layer comes from.
+def fixtureRepoDirs = configurations.create('fixtureRepo') {
+    canBeConsumed = false
+    canBeResolved = true
+}
+dependencies {
+    add('fixtureRepo', project(path: ':test-plugins', configuration: 'fixtureRepoElements'))
+}
+tasks.withType(Test).configureEach {
+    dependsOn fixtureRepoDirs, pluginLayerFiles
+    systemProperty 'eris.fixtureRepo', fixtureRepoDirs.singleFile.absolutePath
+    systemProperty 'eris.layerDir', layerDir.get().asFile.absolutePath
 }

@@ -1,0 +1,7 @@
+name: LibUser
+version: 1.0.0
+main: dev.brms.eris.fixture.libuser.LibUserPlugin
+api-version: '1.21'
+description: Eris fixture that declares plugin.yml libraries.
+libraries:
+  - dev.brms.eris.test:fixture-lib:1.0
