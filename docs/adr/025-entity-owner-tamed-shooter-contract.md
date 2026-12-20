@@ -58,7 +58,7 @@ All writes fail fast off the server thread with Paper's `Asynchronous ... !` tex
 
 ### 6. BlockProjectileSource (`shooterBlock`): deferred
 
-*Specified in ADR-027 (Proposed).*
+*Specified in ADR-027 (Accepted).*
 
 The proposal's `shooterBlock()` has no vanilla source (fact 4): it needs the dispenser behaviour to record the block, which means a Mixin on the projectile dispense behaviour (MixinExtras, early exit without plugins, ADR-008 rules), and a NeoForge event covers none of it. It is therefore **removed from this contract** and tracked as a follow-up amendment with that Mixin. Until then `getShooter` of a dispenser-fired projectile is `null` (the same Paper answer when the shooter is unknown) and `getOwnerUniqueId` is `null`. Risk to verify at implementation: whether GriefPrevention's dispenser handling needs the block source rather than tolerating `null`; the protection scenario must include a dispenser-fired arrow before the amendment is dropped.
 

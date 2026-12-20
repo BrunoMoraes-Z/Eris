@@ -349,6 +349,8 @@ Paper events are fired from NeoForge events wherever those exist, with a defined
 
 **Plugin command names.** A plugin command whose bare label is already taken follows the origin of the existing command (ADR-023). A vanilla command (registered by Minecraft itself, known because `CommandsMixin` seals the root labels right before `RegisterCommandsEvent`) yields to the plugin, as on Paper: `/gamemode` reaches EssentialsX, `/minecraft:gamemode` still reaches vanilla, and unregistering the plugin command brings vanilla back untouched (the node is shadowed by an overlay on `ErisRootNode`, never removed). A mod command (anything registered after the seal, NeoForge's own included) keeps its name; Eris logs one INFO line per label and the plugin command stays reachable as `plugin:label`. `config/eris/commands.toml` (`plugin-overrides-vanilla`, default `true`; `plugin-overrides-mod`, default `false`) switches both. With no plugin nothing is shadowed and no node is added. Registration and unregistration touch the live dispatcher and the player list, so calls from any thread other than the server thread are queued to the server thread (`server.execute`); calls on the server thread (the normal case, `onEnable`) run inline.
 
+**Mods and plugins (ADR-027).** A mod's explicit veto through its own NeoForge event is respected (for example `LivingChangeTargetEvent` on a plugin's `setTarget`). Eris never refuses a plugin write merely because the target is modded: through the Paper API plugins can set targets, switch AI off, move and replace blocks, spawn particles and edit mod entities, always through the game's public methods so the mod sees the change.
+
 ### 9.5 Class layers
 
 - **Game layer (FML):** `eris-meta`, `bridge-api`, `plugin-runtime` and `platform`.
