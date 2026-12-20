@@ -139,7 +139,8 @@ final class Preparer {
         }
     }
 
-    private static void verify(PinnedComponent component, Path file) {
+    /** Size, then hash; shared with the on-demand downloads (ADR-017). */
+    static void verify(PinnedComponent component, Path file) {
         try {
             long size = Files.size(file);
             if (size != component.size()) {

@@ -43,7 +43,8 @@ public final class ReleaseManifestJson {
                     component(
                             "neoforge-installer", Json.object(root.get("installer"), "installer")),
                     roots,
-                    bundled(root));
+                    bundled(root),
+                    paperMappings(root));
         } catch (IllegalArgumentException | ArithmeticException e) {
             if (e instanceof JsonException json) {
                 throw json;
@@ -62,7 +63,39 @@ public final class ReleaseManifestJson {
         root.put("installer", component(release.installer()));
         root.put("trackedRoots", release.trackedRoots());
         release.spark().ifPresent(spark -> root.put("spark", bundled(spark)));
+        release.paperMappings().ifPresent(entry -> root.put("paperMappings", entry(entry)));
         return Json.write(root);
+    }
+
+    private static Optional<PinnedEntry> paperMappings(Map<String, Object> root) {
+        if (!root.containsKey("paperMappings")) {
+            return Optional.empty();
+        }
+        Map<String, Object> json = Json.object(root.get("paperMappings"), "paperMappings");
+        Map<String, Object> archive = Json.object(json.get("archive"), "paperMappings.archive");
+        return Optional.of(
+                new PinnedEntry(
+                        new PinnedComponent(
+                                "paper-mappings-source",
+                                URI.create(Json.string(archive, "url")),
+                                Json.number(archive, "size"),
+                                Checksum.sha256(Json.string(archive, "sha256")),
+                                Json.string(archive, "path")),
+                        Json.string(json, "entry"),
+                        Checksum.sha256(Json.string(json, "entrySha256"))));
+    }
+
+    private static Map<String, Object> entry(PinnedEntry entry) {
+        Map<String, Object> archive = new LinkedHashMap<>();
+        archive.put("url", entry.archive().source().toString());
+        archive.put("size", entry.archive().size());
+        archive.put("sha256", entry.archive().checksum().hex());
+        archive.put("path", entry.archive().relativePath());
+        Map<String, Object> json = new LinkedHashMap<>();
+        json.put("archive", archive);
+        json.put("entry", entry.entry());
+        json.put("entrySha256", entry.entryChecksum().hex());
+        return json;
     }
 
     private static PinnedComponent component(String id, Map<String, Object> json) {

@@ -122,6 +122,21 @@ public final class Bootstrap {
         launch(options);
     }
 
+    /**
+     * The provider of the Spigot plugin mappings (ADR-017), empty when this release pins none. It
+     * does nothing until its {@code reobfTiny()} is called.
+     */
+    public Optional<PaperMappingsProvider> mappingsProvider() {
+        return release.paperMappings()
+                .map(pin ->
+                        new PaperMappingsProvider(
+                                server,
+                                downloader,
+                                pin,
+                                new SparkOffer(server, out).settings(),
+                                out));
+    }
+
     private void verify(RuntimeInspector inspector) {
         PrepareState state = inspector.inspect(release, RuntimeInspector.Mode.FULL);
         PreparePlan plan = PreparePlanner.plan(release, state); // Throws on modified files.
