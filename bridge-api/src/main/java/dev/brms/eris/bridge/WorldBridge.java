@@ -263,8 +263,9 @@ public interface WorldBridge {
      *     is not mined by it drops nothing but is still removed
      * @param triggerEffect play the block-break particles and sound (level event 2001)
      * @param dropExperience drop the experience of the block (ores)
-     * @return whether the block dropped its items; {@code false} for air, for a position outside
-     *     the buildable height, and when the tool is not the correct one
+     * @return whether the block was removed and dropped its items, as Paper answers (verified with
+     *     {@code javap} on build 133: removal result and drop flag combined); {@code false} for
+     *     air, a position outside the buildable height, and a tool that is not the correct one
      */
     @MainThread
     boolean breakNaturally(

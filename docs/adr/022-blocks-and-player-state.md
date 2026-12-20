@@ -1,6 +1,6 @@
 # ADR-022: Blocks, block events and player state (M3 block half)
 
-- Status: draft, awaiting `eris-architect` review
+- Status: accepted (implemented in M3 and M4; amended in M4 slice 2: `breakNaturally`, `blockEntities`, tile-entity states)
 - Date: 2026-12-20
 - Relates to: ADR-008 (hybrid events), ADR-009 (threading), ADR-012 (CraftBukkit facade), ADR-015 (modded content), ADR-016 (fake players), ADR-020 (items), roadmap M3 and N2
 
@@ -24,7 +24,8 @@ Facts verified with `javap` on the Paper 1.21.1 build 133 server jar:
 | `BlockBridge` (`GameBridge.blocks()`) | `type(key)` returns `BlockTypeInfo`; `parseState(text)` canonicalises a state with the game's own parser; `hooks()` |
 | `BlockTypeInfo` (record) | Immutable per-key facts: default state string, properties and their values, `air`, `solid`, `occluding`, `hasBlockEntity`, hardness, blast resistance, translation key, item key |
 | `BlockHooks` | `breakBlock` (`BlockBreak`: player, position, state, exp, dropItems, cancellable) and `placeBlock` (`BlockPlace`: placed and replaced state, cancellable) |
-| `WorldBridge` additions | `seaLevel`, `logicalHeight`, `blockState`, `hasBlockEntity`, `setBlockState(x, y, z, state, physics)`, `highestBlockY`, `isChunkGenerated`, `border()` (`WorldBorderBridge`), rain and thunder times, `spawnEntity`, `strikeLightning`, `explode` |
+| `WorldBridge` additions | `seaLevel`, `logicalHeight`, `blockState`, `hasBlockEntity`, `setBlockState(x, y, z, state, physics)`, `highestBlockY`, `isChunkGenerated`, `border()` (`WorldBorderBridge`), rain and thunder times, `spawnEntity`, `strikeLightning`, `explode`, `breakNaturally(x, y, z, tool, triggerEffect, dropExperience)` (`@MainThread`, M4 slice 2) |
+| `ChunkBridge` addition | `blockEntities()`: positions of a loaded chunk's block entities (`@AnyThread`, M4 slice 2) |
 | `LivingEntityBridge`, `EntityBridge` additions | fire, freeze, fall distance, eye height, sneaking, eject; effects (`EffectInfo`), equipment (`EquipmentSlotKind`), drop chances, air, `damage` |
 | `PlayerBridge` additions | title, sound, tab list, walk and fly speed, exp, level, exhaustion, `canSee`, address, locale, `chat`, `updateCommands`, statistics, client time and weather, compass, respawn point, workstation menus |
 
@@ -32,11 +33,11 @@ A block state is a string in the command form (`minecraft:oak_log[axis=y]`), the
 
 ### 2. Threading
 
-`blockState`, `hasBlockEntity` and `highestBlockY` are `@AnyThread` with Paper's semantics (build 133, checked with `javap`; the architect rejected the first draft, which failed fast off the server thread). On the server thread they load the chunk. Off it:
+`blockState`, `hasBlockEntity`, `highestBlockY` and `ChunkBridge#blockEntities` are `@AnyThread` with Paper's semantics (build 133, checked with `javap`; the architect rejected the first draft, which failed fast off the server thread). On the server thread they load the chunk. Off it:
 - a chunk that is loaded and fully published is read racily without blocking, through the holder in `ChunkMap#getVisibleChunkIfPresent` and a polled `getFullChunkFuture` (`ServerChunkCache#getChunkNow` answers null off the server thread, so it is not used); a `RuntimeException` from a torn palette read is retried once;
 - otherwise (an unloaded chunk, or a second tear) the read hops to the server thread through `AsyncReads`: a queue drained at most eight entries per tick, at most 64 callers waiting, and a five second bound after which the caller gets `IllegalStateException("Asynchronous block read timed out")`. Nothing waits without a bound;
 - one WARN per plugin call site (first non-Eris, non-Bukkit stack frame) names the read.
-Writes stay main-thread and fail fast with Paper's `Asynchronous block change!`. `LivingEntityBridge.equipment` stays `@MainThread` on purpose (it encodes data components with registry-aware codecs). `BlockTypeInfo` and `parseState` are `@AnyThread` (frozen registry). Evidence: `anAsyncScanNeitherDeadlocksNorStarvesTheTick` (2000 racy reads plus three unloaded chunks from another thread while the server ticks).
+`blockEntities` differs in one respect: the block entity map is a plain `HashMap` that a resize can tear silently, so off the server thread it always takes the bounded hop and never the racy copy. Writes stay main-thread and fail fast with Paper's `Asynchronous block change!`. `LivingEntityBridge.equipment` stays `@MainThread` on purpose (it encodes data components with registry-aware codecs). `BlockTypeInfo` and `parseState` are `@AnyThread` (frozen registry). Evidence: `anAsyncScanNeitherDeadlocksNorStarvesTheTick` (2000 racy reads plus three unloaded chunks from another thread while the server ticks).
 
 ### 3. Block events
 
@@ -74,9 +75,9 @@ Known differences from Paper (all documented in the classes):
 
 - Block writes off the server thread fail with `Asynchronous block change!`. Reads off the server thread follow Paper (see Threading); a read of an unloaded chunk off the thread is bounded at five seconds where Paper waits as long as the server thread takes.
 - `BlockPlaceEvent` fires after the game placed the block and a cancel restores it (Paper fires before). `BlockMultiPlaceEvent` is a plain `BlockPlaceEvent` at the first position. No `BlockDamageEvent`, `BlockBreakEvent` for non-player breakers, or fake-player events (ADR-016 default).
-- `BlockState` holds block data only (no tile-entity state: `Sign`, `Chest`, `CreatureSpawner` throw a clear error); `BlockData` has no property sub-interfaces (`Directional`, `Waterlogged`, ...).
-- `EntityEquipment` of a mob returns copies, not live mirrors; `Player#setSleepingIgnored` is recorded but the game's sleep percentage ignores it; `hidePlayer` hides through one packet pair and the entity can reappear when it leaves and re-enters view range; `getPlayerTime` of a relative time follows the game time from the moment of the call, not the world's later jumps; `World#spawn(Location, Class)` accepts only `Entity`/`LivingEntity` (the entity sub-interfaces do not exist yet); `LightningStrike` flash counts are fixed.
-- `Block#getBiome`, `getLightLevel`, `getDrops`, `breakNaturally`, ray tracing and `Block` power queries are not implemented (clear error).
+- `Sign` and `Chest` states exist (M4); `CreatureSpawner` and the other tile-entity states throw a clear error. `BlockData` has the sign sub-interfaces only (`Sign`, `WallSign`, `Rotatable`, `Directional`, `Waterlogged`), not the rest.
+- `EntityEquipment` of a mob returns copies, not live mirrors; `Player#setSleepingIgnored` is recorded but the game's sleep percentage ignores it; `hidePlayer` hides through one packet pair and the entity can reappear when it leaves and re-enters view range; `getPlayerTime` of a relative time follows the game time from the moment of the call, not the world's later jumps; `World#spawn(Location, Class)` accepts only `Entity`/`LivingEntity` (the entity sub-interfaces `Animals`, `Monster`, `Creature` and `Mob` exist for entities from the world, not yet for `spawn`); `LightningStrike` flash counts are fixed.
+- `Block#getBiome`, `getDrops`, ray tracing and `Block` power queries are not implemented (clear error). `breakNaturally` is (M4 slice 2) and returns removed-and-dropped as Paper does; `Chunk#getTileEntities` of an unloaded chunk answers empty where Paper loads the chunk.
 
 ## Follow-ups
 

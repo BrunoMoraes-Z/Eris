@@ -289,6 +289,12 @@ public final class PluginService {
         FacadeLoader facade = null;
         NmsAccess nms = null;
         if (!grants.isEmpty()) {
+            LOGGER.warn(
+                    "The CraftBukkit facade is on (config/eris/{}): entities lose the Animals,"
+                            + " Monster, Creature and Mob interfaces, so plugins that branch on"
+                            + " them (GriefPrevention's livestock rule) do not see them until the"
+                            + " facade has its own entity classes",
+                    GRANTS_FILE);
             try {
                 List<Path> facadeJars =
                         LayerFiles.extract(

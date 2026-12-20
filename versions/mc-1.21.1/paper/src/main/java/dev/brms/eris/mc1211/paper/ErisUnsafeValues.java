@@ -24,7 +24,8 @@ final class ErisUnsafeValues extends UnsupportedUnsafeValues {
     @Override
     public byte[] processClass(
             org.bukkit.plugin.PluginDescriptionFile pdf, String path, byte[] clazz) {
-        return LegacyApiRewriter.INSTANCE.transform(path, clazz);
+        return LegacyApiRewriter.forPlugin(pdf.getName(), System.getLogger("eris"))
+                .transform(path, clazz);
     }
 
     private static ErisServer server() {

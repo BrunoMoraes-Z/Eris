@@ -133,10 +133,18 @@ public final class PaperBinding implements AutoCloseable {
             refreshLoginHooks();
             refreshInventoryHooks();
         });
+        if (!LegacyApiRewriter.enabled(pluginsDirectory)) {
+            logger.log(
+                    System.Logger.Level.INFO,
+                    "The legacy API rewrite is off (eris.toml [plugins] legacy-api-rewrite or"
+                            + " -Dpaper.disableOldApiSupport): plugins built before 1.21 may fail"
+                            + " to link");
+        }
         this.scheduler = new Scheduler(bridge.ticks(), ASYNC_THREADS, ASYNC_QUEUE, logger);
         this.runtime =
                 new PluginRuntime(
-                        new PaperPluginHost(server, logger),
+                        new PaperPluginHost(
+                                server, logger, LegacyApiRewriter.enabled(pluginsDirectory)),
                         pluginLayer,
                         bus,
                         scheduler,
@@ -190,6 +198,25 @@ public final class PaperBinding implements AutoCloseable {
             sparkService.register();
         }
         runtime.loadAll(pluginsDirectory);
+        if (!runtime.plugins().isEmpty()) {
+            registerSqliteDriver();
+        }
+    }
+
+    /**
+     * {@code DriverManager} finds drivers through the system class loader's service files, and the
+     * SQLite driver lives in the plugin layer, so a plugin that calls {@code
+     * DriverManager.getConnection("jdbc:sqlite:...")} without {@code Class.forName} (as it works on
+     * Paper, where the driver is on the class path) would get "No suitable driver". Loading the
+     * class registers it; the native library is only extracted when a database is opened. Only done
+     * when a plugin exists.
+     */
+    private void registerSqliteDriver() {
+        try {
+            Class.forName("org.sqlite.JDBC", true, getClass().getClassLoader());
+        } catch (ClassNotFoundException | LinkageError absent) {
+            // No driver in this layer (a test class path): nothing to register.
+        }
     }
 
     /** Enables the loaded plugins of one stage in dependency order. */

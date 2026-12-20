@@ -815,7 +815,9 @@ final class McWorld implements WorldBridge {
                     pos,
                     net.minecraft.world.level.gameevent.GameEvent.Context.of(null, state));
         }
-        return drops;
+        // Paper (build 133, javap of CraftBlock#breakNaturally): true only when the block was
+        // removed and the drop path ran.
+        return removed && drops;
     }
 
     @Override

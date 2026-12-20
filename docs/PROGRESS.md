@@ -148,7 +148,7 @@ Known differences and open items:
 
 **Goal:** each plugin behaves exactly as on Paper. A plugin counts as done when a differential test (pinned Paper 1.21.1 build 133 vs Eris, same jars) shows no difference.
 
-**Current stage:** 2 of 9 match Paper; EssentialsX matches for the M3 command list; GriefPrevention and ChestShop match Paper in the M4 protection scenario (`ProtectionDifferentialTest`, claims, the livestock rule, admin and chest shops with real trades; 0 differences); both stay below "done" until their wider command and event surface is driven.
+**Current stage:** 2 of 9 match Paper; EssentialsX matches for the M3 command list; GriefPrevention and ChestShop match Paper in the M4 protection scenario (`ProtectionDifferentialTest`, claims, the livestock rule, admin and chest shops with real trades; 0 differences) without an NMS grant (with one, facade entities lack the sub-interfaces: roadmap N1/N2 follow-up); both stay below "done" until their wider command and event surface is driven.
 
 | Plugin | Needs | Status |
 |---|---|---|

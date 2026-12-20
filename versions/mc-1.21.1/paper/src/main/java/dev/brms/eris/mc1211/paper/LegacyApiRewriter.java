@@ -36,8 +36,81 @@ import org.objectweb.asm.Opcodes;
  */
 public final class LegacyApiRewriter implements PluginClassTransformer {
 
-    /** The shared instance. */
+    /**
+     * The strict rewriter: a class file ASM cannot read throws. Servers use {@link
+     * #forPlugin(String, System.Logger)}, which keeps the original bytes as Paper does.
+     */
     public static final LegacyApiRewriter INSTANCE = new LegacyApiRewriter();
+
+    /**
+     * Paper's switch for the whole old-API support, a system property ({@code
+     * paper.disableOldApiSupport}, read in {@code CraftMagicNumbers} of build 133).
+     */
+    private static final String PAPER_SWITCH = "paper.disableOldApiSupport";
+
+    /**
+     * Whether the rewrite is on for a server: {@code [plugins] legacy-api-rewrite} in {@code
+     * eris.toml} beside the plugins directory (default true; a missing file or key means on), and
+     * the system property Paper uses ({@code -Dpaper.disableOldApiSupport=true} turns it off).
+     */
+    public static boolean enabled(java.nio.file.Path pluginsDirectory) {
+        if (Boolean.getBoolean(PAPER_SWITCH)) {
+            return false;
+        }
+        java.nio.file.Path root = pluginsDirectory.toAbsolutePath().getParent();
+        if (root == null) {
+            return true;
+        }
+        java.nio.file.Path file = root.resolve("eris.toml");
+        if (!java.nio.file.Files.isRegularFile(file)) {
+            return true;
+        }
+        try {
+            String table = "";
+            for (String raw : java.nio.file.Files.readAllLines(file)) {
+                String line = raw.strip();
+                int hash = line.indexOf('#');
+                if (hash >= 0) {
+                    line = line.substring(0, hash).strip();
+                }
+                if (line.startsWith("[")) {
+                    table = line.replaceAll("^\\[+\\s*|\\s*\\]+$", "");
+                } else if (table.equals("plugins") && line.startsWith("legacy-api-rewrite")) {
+                    int eq = line.indexOf('=');
+                    return eq < 0 || !line.substring(eq + 1).strip().equals("false");
+                }
+            }
+        } catch (java.io.IOException | RuntimeException unreadable) {
+            // An unreadable file is the default: on.
+        }
+        return true;
+    }
+
+    /**
+     * The transformer of one plugin's loader, with Paper's failure policy ({@code
+     * CraftMagicNumbers#processClass}): a class the rewrite cannot process is logged once at
+     * SEVERE, naming the plugin and the class, and defined with its original bytes.
+     */
+    public static PluginClassTransformer forPlugin(String plugin, System.Logger log) {
+        java.util.Set<String> reported = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        return (className, bytes) -> {
+            try {
+                return INSTANCE.transform(className, bytes);
+            } catch (RuntimeException failed) {
+                if (reported.add(className)) {
+                    log.log(
+                            System.Logger.Level.ERROR,
+                            "Failed to rewrite class "
+                                    + className
+                                    + " of plugin "
+                                    + plugin
+                                    + " for the 1.21 API; defining it unchanged",
+                            failed);
+                }
+                return bytes;
+            }
+        };
+    }
 
     private static final String ERIS_VIEW = "dev/brms/eris/mc1211/paper/ErisAbstractInventoryView";
 

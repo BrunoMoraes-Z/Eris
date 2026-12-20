@@ -280,6 +280,23 @@ class WorldEntityTest {
     }
 
     @Test
+    void noEntityTypeIsBothAnimalsAndMonster() {
+        // The factory picks one wrapper per API class by testing Animals before Monster; the two
+        // must be disjoint for that order not to matter.
+        for (EntityType type : EntityType.values()) {
+            Class<?> api = type.getEntityClass();
+            if (api == null) {
+                continue;
+            }
+            assertThat(
+                            org.bukkit.entity.Animals.class.isAssignableFrom(api)
+                                    && org.bukkit.entity.Monster.class.isAssignableFrom(api))
+                    .as(type.name())
+                    .isFalse();
+        }
+    }
+
+    @Test
     void entitiesImplementTheSubInterfacesOfTheirApiClass() {
         var at = new LocationRecord("minecraft:overworld", 6, 70, 6, 0, 0);
         World world = Bukkit.getWorld("world");

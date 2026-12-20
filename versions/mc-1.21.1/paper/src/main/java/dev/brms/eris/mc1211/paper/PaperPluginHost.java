@@ -33,9 +33,12 @@ final class PaperPluginHost implements PluginHost {
     private final ErisServer server;
     private final System.Logger log;
 
-    PaperPluginHost(ErisServer server, System.Logger log) {
+    private final boolean legacyRewrite;
+
+    PaperPluginHost(ErisServer server, System.Logger log, boolean legacyRewrite) {
         this.server = server;
         this.log = log;
+        this.legacyRewrite = legacyRewrite;
     }
 
     @Override
@@ -95,7 +98,9 @@ final class PaperPluginHost implements PluginHost {
                 parent,
                 visible,
                 registry,
-                LegacyApiRewriter.INSTANCE);
+                legacyRewrite
+                        ? LegacyApiRewriter.forPlugin(description.getName(), log)
+                        : dev.brms.eris.plugin.loader.PluginClassTransformer.IDENTITY);
     }
 
     @Override

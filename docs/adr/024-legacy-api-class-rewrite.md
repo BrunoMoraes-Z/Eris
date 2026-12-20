@@ -1,6 +1,6 @@
 # ADR-024: Legacy API class rewrite (classes that became interfaces)
 
-- Status: proposed (design agreed with the architect for M4 slice 2; the written ADR awaits the architect's review, as ADR-022)
+- Status: accepted (architect, M4 slice 2, with the failure policy, the switch and the status changes below)
 - Date: 2026-12-20
 - Relates to: ADR-007 (the `PluginClassTransformer` seam), ADR-011 (tier C, licences), ADR-017 (reserved: the Spigot-mapping remapper, a different and later transformer)
 
@@ -35,7 +35,9 @@ Option 1, in `versions/mc-1.21.1/paper` as `LegacyApiRewriter` (a `PluginClassTr
 - The same transformer backs `UnsafeValues#processClass`, so a plugin that calls it gets the same bytes.
 - Not rewritten: static calls of the old enums, `getstatic` constants (they resolve on an interface), and anything else Paper's reroute rules handle (materials, field renames, `EnumEvil`). Those need their own decision when a target plugin needs them.
 
-**Where, and safety.** The rewrite runs in the plugin's own `PluginClassLoader.findClass`, on the bytes of the plugin's jar only. Mod classes, the plugin layer and the JDK never pass through it. A `RuntimeException` from the rewrite (a class file ASM cannot read) becomes a `ClassFormatError` naming the plugin and the class, so only that class load fails, and a plugin that never touches the class is unaffected. This differs from Paper, which logs and defines the original bytes (and then fails later with the `IncompatibleClassChangeError` the rewrite was meant to prevent); failing at the cause is clearer.
+**Where, and safety.** The rewrite runs in the plugin's own `PluginClassLoader.findClass`, on the bytes of the plugin's jar only. Mod classes, the plugin layer and the JDK never pass through it. A `RuntimeException` from the rewrite (a class file ASM cannot read) is handled as Paper does (`CraftMagicNumbers#processClass`): one SEVERE log line per plugin and class, naming both, and the class is defined with its original bytes (`LegacyApiRewriter#forPlugin`). A class that needs the rewrite then fails later with the `IncompatibleClassChangeError`, but only when that code runs.
+
+**Switch.** Paper turns the whole old-API support off with `-Dpaper.disableOldApiSupport=true` (the constant `DISABLE_OLD_API_SUPPORT` in `CraftMagicNumbers`, build 133). Eris honours the same property and adds `[plugins] legacy-api-rewrite = true|false` in `eris.toml` (default true), read by the Paper binding beside the plugins directory; off installs the identity transformer, so the plain `URLClassLoader` path is used, and one INFO line says so.
 
 **Seam parity.** With a real transformer, `findClass` no longer takes the `URLClassLoader` path for any class, so it must define the same things. It already defined the code source (jar URL, no signers: plugin jars are not signed). It now also defines the package from the jar manifest (`definePackage(name, manifest, jarUrl)`, as `URLClassLoader` does), so `Package#getImplementationVersion` and sealing behave the same. Covered by `LegacyApiRewriterTest` (manifest and code source through a loader that uses the rewriter).
 

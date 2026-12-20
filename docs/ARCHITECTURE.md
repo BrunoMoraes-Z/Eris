@@ -567,3 +567,4 @@ Still open (F1 spike):
 | 008 | Hybrid event semantics |
 | 009 | Threading model (accepted, [ADR-009](adr/009-threading-model.md)) |
 | 010 | Mixin policy |
+| 024 | Legacy API class rewrite for plugins built before 1.21 ([ADR-024](adr/024-legacy-api-class-rewrite.md), accepted) |

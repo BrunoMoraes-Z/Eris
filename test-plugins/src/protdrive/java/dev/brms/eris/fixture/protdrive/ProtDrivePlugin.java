@@ -383,6 +383,25 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
                                                     + itemsNear(plain)),
                             10L);
         });
+        // A plugin that opens SQLite through DriverManager alone, as on Paper where the driver is
+        // on
+        // the server class path.
+        at(() -> {
+            try {
+                java.nio.file.Files.createDirectories(getDataFolder().toPath());
+                try (java.sql.Connection connection =
+                                java.sql.DriverManager.getConnection(
+                                        "jdbc:sqlite:"
+                                                + getDataFolder().toPath().resolve("probe.db"));
+                        java.sql.Statement statement = connection.createStatement();
+                        java.sql.ResultSet rows = statement.executeQuery("select 41 + 1")) {
+                    rows.next();
+                    say("sqlite select=" + rows.getInt(1));
+                }
+            } catch (Exception e) {
+                say("sqlite failed " + e.getClass().getSimpleName() + ": " + e.getMessage());
+            }
+        });
         at(() -> bot.sendMessage("prot: scenario done"));
         say("scheduled until tick " + clock);
     }

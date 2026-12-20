@@ -314,11 +314,67 @@ class LegacyApiRewriterTest {
     }
 
     @Test
-    void aBrokenClassFileThatMentionsAnOwnerFailsInsteadOfPassingThrough() {
+    void aBrokenClassFileFailsStrictlyAndIsDefinedUnchangedForAPlugin() {
         byte[] garbage = "org/bukkit/inventory/InventoryView garbage".getBytes();
+        List<String> logged = new ArrayList<>();
+        System.Logger log =
+                new System.Logger() {
+                    @Override
+                    public String getName() {
+                        return "test";
+                    }
+
+                    @Override
+                    public boolean isLoggable(Level level) {
+                        return true;
+                    }
+
+                    @Override
+                    public void log(
+                            Level level,
+                            java.util.ResourceBundle bundle,
+                            String message,
+                            Throwable thrown) {
+                        logged.add(level + " " + message);
+                    }
+
+                    @Override
+                    public void log(
+                            Level level,
+                            java.util.ResourceBundle bundle,
+                            String format,
+                            Object... params) {
+                        logged.add(level + " " + format);
+                    }
+                };
 
         assertThatThrownBy(() -> LegacyApiRewriter.INSTANCE.transform("legacy.Garbage", garbage))
                 .isInstanceOf(RuntimeException.class);
+        var forPlugin = LegacyApiRewriter.forPlugin("Legacy", log);
+        assertThat(forPlugin.transform("legacy.Garbage", garbage)).isSameAs(garbage);
+        assertThat(forPlugin.transform("legacy.Garbage", garbage)).isSameAs(garbage);
+        // Once per plugin and class, at SEVERE (ERROR), naming both.
+        assertThat(logged).hasSize(1);
+        assertThat(logged.get(0)).startsWith("ERROR").contains("legacy.Garbage").contains("Legacy");
+    }
+
+    @Test
+    void theRewriteSwitchReadsErisTomlAndPapersProperty(@TempDir Path tmp) throws Exception {
+        Path plugins = Files.createDirectories(tmp.resolve("plugins"));
+        assertThat(LegacyApiRewriter.enabled(plugins)).isTrue();
+        Files.writeString(tmp.resolve("eris.toml"), "[spark]\nenabled = false\n");
+        assertThat(LegacyApiRewriter.enabled(plugins)).isTrue();
+        Files.writeString(
+                tmp.resolve("eris.toml"), "[plugins]\nlegacy-api-rewrite = false # off\n");
+        assertThat(LegacyApiRewriter.enabled(plugins)).isFalse();
+        Files.writeString(tmp.resolve("eris.toml"), "[plugins]\nlegacy-api-rewrite = true\n");
+        assertThat(LegacyApiRewriter.enabled(plugins)).isTrue();
+        System.setProperty("paper.disableOldApiSupport", "true");
+        try {
+            assertThat(LegacyApiRewriter.enabled(plugins)).isFalse();
+        } finally {
+            System.clearProperty("paper.disableOldApiSupport");
+        }
     }
 
     @Test
