@@ -78,4 +78,79 @@ class DistributionContentsTest {
                     .contains(hex);
         }
     }
+
+    /** What Paper 1.21.1 build 133 lists in {@code META-INF/libraries.list} for the drivers. */
+    private static final java.util.Map<String, String> PAPER_LIBRARIES_LIST =
+            java.util.Map.of(
+                    "mysql-connector-j-8.4.0.jar",
+                    "d77962877d010777cff997015da90ee689f0f4bb76848340e1488f2b83332af5",
+                    "protobuf-java-3.25.1.jar",
+                    "48a8e58a1a8f82eff141a7a388d38dfe77d7a48d5e57c9066ee37f19147e20df",
+                    "sqlite-jdbc-3.46.0.0.jar",
+                    "e697df15be3f95219d80773c5f1002030e33e932adda186c1c86fd51df6691a9",
+                    "maven-resolver-connector-basic-1.9.18.jar",
+                    "f88d97d0f18571a675e73b45d6a9384b00322c9fae514ad6761d65b729a4e82a",
+                    "maven-resolver-transport-http-1.9.18.jar",
+                    "1fa02272da7a604718f22e2bc9775f14350487548ffc30a2ffaae1c2d1d1a58a",
+                    "httpclient-4.5.14.jar",
+                    "c8bc7e1c51a6d4ce72f40d2ebbabf1c4b68bfe76e732104b04381b493478e9d6",
+                    "httpcore-4.4.16.jar",
+                    "6c9b3dd142a09dc468e23ad39aad6f75a0f2b85125104469f026e52a474e464f",
+                    "commons-codec-1.16.0.jar",
+                    "56595fb20b0b85bc91d0d503dad50bb7f1b9afc0eed5dffa6cbb25929000484d",
+                    "jcl-over-slf4j-1.7.36.jar",
+                    "ab57ca8fd223772c17365d121f59e94ecbf0ae59d08c03a3cb5b81071c019195");
+
+    /**
+     * ADR-026 decision 6: the drivers and the resolver chain are in the plugin layer, byte for byte
+     * the jars Paper ships, and the MySQL jar is unmodified with its licence texts inside.
+     */
+    @Test
+    void thePluginLayerCarriesPapersDriversAndResolverChainUnmodified() throws Exception {
+        java.util.Map<String, byte[]> layer = new java.util.LinkedHashMap<>();
+        try (JarFile jar = new JarFile(TestEnvironment.erisJar().toFile());
+                JarInputStream platform =
+                        new JarInputStream(jar.getInputStream(jar.getEntry("eris-platform.jar")))) {
+            var entry = platform.getNextJarEntry();
+            while (entry != null) {
+                if (entry.getName().startsWith("eris/plugin-layer/") && !entry.isDirectory()) {
+                    layer.put(
+                            entry.getName().substring("eris/plugin-layer/".length()),
+                            platform.readAllBytes());
+                }
+                entry = platform.getNextJarEntry();
+            }
+        }
+        String index = new String(layer.get("layer.sha256"), StandardCharsets.UTF_8);
+        for (var expected : PAPER_LIBRARIES_LIST.entrySet()) {
+            assertThat(index).contains(expected.getValue() + "  " + expected.getKey());
+            byte[] bytes = layer.get(expected.getKey());
+            assertThat(bytes).as(expected.getKey()).isNotNull();
+            assertThat(
+                            java.util.HexFormat.of()
+                                    .formatHex(
+                                            java.security.MessageDigest.getInstance("SHA-256")
+                                                    .digest(bytes)))
+                    .as("SHA-256 of " + expected.getKey())
+                    .isEqualTo(expected.getValue());
+        }
+        // The binding jar is first: its MavenLibraryResolver must win over paper-api's.
+        assertThat(index.lines().findFirst().orElseThrow()).contains("eris-paper-binding-");
+        // Postgres is not shipped, as on Paper.
+        assertThat(layer.keySet()).noneMatch(name -> name.contains("postgresql"));
+        // The MySQL jar still carries the licence texts and its driver service entry.
+        java.util.Set<String> inside = new java.util.HashSet<>();
+        try (JarInputStream mysql =
+                new JarInputStream(
+                        new ByteArrayInputStream(layer.get("mysql-connector-j-8.4.0.jar")))) {
+            var entry = mysql.getNextJarEntry();
+            while (entry != null) {
+                inside.add(entry.getName());
+                entry = mysql.getNextJarEntry();
+            }
+        }
+        assertThat(inside)
+                .contains("LICENSE", "README", "META-INF/services/java.sql.Driver")
+                .contains("com/mysql/cj/jdbc/Driver.class");
+    }
 }

@@ -88,6 +88,7 @@ public final class PaperBinding implements AutoCloseable {
             new java.util.concurrent.CopyOnWriteArrayList<>();
     private SparkService sparkService;
     private dev.brms.eris.plugin.loader.LibraryConfig libraryConfig;
+    private List<java.sql.Driver> drivers = List.of();
     private final System.Logger logger;
     private boolean loadEventFired;
     private volatile boolean hooksReady;
@@ -207,10 +208,9 @@ public final class PaperBinding implements AutoCloseable {
             sparkService.register();
         }
         installLibraries();
+        // Before any plugin loads: an onLoad may already open a connection (ADR-026 decision 7).
+        registerDrivers();
         runtime.loadAll(pluginsDirectory);
-        if (!runtime.plugins().isEmpty()) {
-            registerSqliteDriver();
-        }
     }
 
     /**
@@ -233,9 +233,9 @@ public final class PaperBinding implements AutoCloseable {
                         .resolve(plugin, coordinates, repositories));
     }
 
-    /** See {@link LazySqliteDriver}: registered only when a plugin exists. */
-    private void registerSqliteDriver() {
-        LazySqliteDriver.register(getClass().getClassLoader());
+    /** See {@link LazyDriver}: this runs only when the platform found a plugin jar. */
+    private void registerDrivers() {
+        drivers = LazyDriver.registerAll(getClass().getClassLoader());
     }
 
     /** Enables the loaded plugins of one stage in dependency order. */
@@ -248,6 +248,8 @@ public final class PaperBinding implements AutoCloseable {
     public synchronized void close() {
         server.markStopping();
         dev.brms.eris.mc1211.paper.library.LibrarySupport.uninstall();
+        LazyDriver.deregister(drivers);
+        drivers = List.of();
         runtime.disableAll();
         if (sparkService != null) {
             sparkService.unregister();

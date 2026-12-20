@@ -8,40 +8,78 @@ import java.sql.DriverManager;
 import java.sql.DriverPropertyInfo;
 import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Properties;
 import java.util.logging.Logger;
 
 /**
- * Registers SQLite with {@code DriverManager} without loading it. {@code DriverManager} finds
- * drivers through the system class loader's service files, and the SQLite driver lives in the
- * plugin layer, so a plugin that calls {@code DriverManager.getConnection("jdbc:sqlite:...")}
- * without {@code Class.forName} (it works on Paper, where the driver is on the class path) would
- * get "No suitable driver". Loading the real class eagerly would initialise slf4j in the layer,
- * which has no binding and prints a notice on every boot with a plugin, so this shim answers for
- * {@code jdbc:sqlite:} URLs and loads the real driver (and its native library) only on the first
- * connection.
+ * Registers a JDBC driver of the plugin layer with {@code DriverManager} without loading it. {@code
+ * DriverManager} finds drivers through the system class loader's service files, and the drivers
+ * Paper puts on its class path (SQLite, MySQL) live in the plugin layer here, so a plugin that
+ * calls {@code DriverManager.getConnection("jdbc:mysql:...")} without {@code Class.forName} (it
+ * works on Paper) would get "No suitable driver". Loading the real class eagerly would initialise
+ * slf4j in the layer, which has no binding and prints a notice on every boot with a plugin, and
+ * would start the MySQL driver's abandoned-connection cleanup thread. So this shim answers for the
+ * driver's URL prefixes and loads the real driver (and, for SQLite, its native library) only on the
+ * first connection. ADR-007 amendment (SQLite), ADR-026 decision 7 (MySQL).
+ *
+ * <p>{@code DriverManager} hands a driver to a caller only when the caller's class loader resolves
+ * the driver's class name to the same class: the shim is a class of the plugin layer, so plugins
+ * see it and the game layer and mods never do.
  */
-final class LazySqliteDriver implements Driver {
+final class LazyDriver implements Driver {
 
-    private static final String PREFIX = "jdbc:sqlite:";
-    private static final String DRIVER = "org.sqlite.JDBC";
+    /** One driver of the layer: its class, the URL prefixes it accepts and its version. */
+    record Spec(String driverClass, List<String> prefixes, int major, int minor) {}
+
+    static final Spec SQLITE = new Spec("org.sqlite.JDBC", List.of("jdbc:sqlite:"), 3, 46);
+
+    /**
+     * The URL schemes of {@code ConnectionUrl.Type} that Connector/J 8.4.0 accepts as JDBC ({@code
+     * jdbc:mysql:} also covers the load-balance, replication and failover forms; {@code mysqlx:} is
+     * the X DevAPI, which is not a JDBC URL).
+     */
+    static final Spec MYSQL =
+            new Spec("com.mysql.cj.jdbc.Driver", List.of("jdbc:mysql:", "jdbc:mysql+srv:"), 8, 4);
 
     private final ClassLoader layer;
+    private final Spec spec;
     private volatile Driver real;
 
-    private LazySqliteDriver(ClassLoader layer) {
+    private LazyDriver(ClassLoader layer, Spec spec) {
         this.layer = layer;
+        this.spec = spec;
     }
 
-    /** Registers the shim when the layer holds the SQLite driver. */
-    static void register(ClassLoader layer) {
-        if (layer.getResource("org/sqlite/JDBC.class") == null) {
-            return;
+    /**
+     * Registers a shim for every driver the layer holds, and returns them so they can be removed.
+     */
+    static List<Driver> registerAll(ClassLoader layer) {
+        List<Driver> registered = new ArrayList<>();
+        for (Spec spec : List.of(SQLITE, MYSQL)) {
+            if (layer.getResource(spec.driverClass().replace('.', '/') + ".class") == null) {
+                continue;
+            }
+            try {
+                LazyDriver shim = new LazyDriver(layer, spec);
+                DriverManager.registerDriver(shim);
+                registered.add(shim);
+            } catch (SQLException e) {
+                // Registration only fails for a null driver.
+            }
         }
-        try {
-            DriverManager.registerDriver(new LazySqliteDriver(layer));
-        } catch (SQLException e) {
-            // Registration only fails for a null driver.
+        return registered;
+    }
+
+    /** Removes the shims (binding close), so a restarted server does not keep the old layer. */
+    static void deregister(List<Driver> shims) {
+        for (Driver shim : shims) {
+            try {
+                DriverManager.deregisterDriver(shim);
+            } catch (SQLException e) {
+                // Nothing left to do.
+            }
         }
     }
 
@@ -51,11 +89,11 @@ final class LazySqliteDriver implements Driver {
             try {
                 driver =
                         (Driver)
-                                Class.forName(DRIVER, true, layer)
+                                Class.forName(spec.driverClass(), true, layer)
                                         .getDeclaredConstructor()
                                         .newInstance();
             } catch (ReflectiveOperationException | LinkageError e) {
-                throw new SQLException("The SQLite driver cannot be loaded", e);
+                throw new SQLException("The driver " + spec.driverClass() + " cannot be loaded", e);
             }
             real = driver;
         }
@@ -69,7 +107,15 @@ final class LazySqliteDriver implements Driver {
 
     @Override
     public boolean acceptsURL(String url) {
-        return url != null && url.startsWith(PREFIX);
+        if (url == null) {
+            return false;
+        }
+        for (String prefix : spec.prefixes()) {
+            if (url.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -79,12 +125,12 @@ final class LazySqliteDriver implements Driver {
 
     @Override
     public int getMajorVersion() {
-        return 3;
+        return spec.major();
     }
 
     @Override
     public int getMinorVersion() {
-        return 46;
+        return spec.minor();
     }
 
     @Override

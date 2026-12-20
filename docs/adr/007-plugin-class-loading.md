@@ -56,7 +56,29 @@ Decided with the architect after the first M4 slice; each point comes from runni
 
 ## Amendment (2026-12-20, milestone M4 slice 2): the SQLite driver and the legacy class rewrite
 
-1. **sqlite-jdbc is in the plugin layer.** Paper puts `org.xerial:sqlite-jdbc` (3.46.0.0 in build 133, `libraries/org/xerial/sqlite-jdbc`) on the server class path, and plugins rely on it without bundling a driver: ChestShop opens its `users.db` and `items.db` through a relocated ORMLite and `Class.forName("org.sqlite.JDBC")`, and on Eris, which had no driver, `NameManager.load` failed with `Driver class was not found for SQLite database` (swallowed by `printStackTrace`) and every shop creation ended in `UNKNOWN_PLAYER`. The driver (Apache-2.0, checked in the jar's pom; the SQLite engine inside is public domain) is added as a `runtimeOnly` dependency of the Paper binding, so it travels in the layer (about 13 MB with the native libraries of every platform) and never in the game layer. It registers with `DriverManager` from the layer loader and plugin loaders see it through their parent. Paper also ships `mysql-connector-j` 8.4.0; it is **not** added: it is GPL-2.0 with a FOSS licence exception whose compatibility with GPL-3.0-only Eris needs the owner's call (ADR-011 "needs a lawyer"), and no target plugin needs it by default.
+1. **sqlite-jdbc is in the plugin layer.** Paper puts `org.xerial:sqlite-jdbc` (3.46.0.0 in build 133, `libraries/org/xerial/sqlite-jdbc`) on the server class path, and plugins rely on it without bundling a driver: ChestShop opens its `users.db` and `items.db` through a relocated ORMLite and `Class.forName("org.sqlite.JDBC")`, and on Eris, which had no driver, `NameManager.load` failed with `Driver class was not found for SQLite database` (swallowed by `printStackTrace`) and every shop creation ended in `UNKNOWN_PLAYER`. The driver (Apache-2.0, checked in the jar's pom; the SQLite engine inside is public domain) is added as a `runtimeOnly` dependency of the Paper binding, so it travels in the layer (about 13 MB with the native libraries of every platform) and never in the game layer. It registers with `DriverManager` from the layer loader and plugin loaders see it through their parent. Paper also ships `mysql-connector-j` 8.4.0 (and protobuf-java 3.25.1); they are added alongside sqlite-jdbc by ADR-026 (decision 6) after the owner confirmed the licence route on 2026-12-20. This replaces the earlier decision not to add them.
 2. **The legacy API class rewrite** (ADR-024) runs in the plugin's own class loader through the `PluginClassTransformer` seam; ASM is the layer's (paper-api's own dependency, 9.7.1), not the game layer's.
 
 sqlite-jdbc extracts its native library to `java.io.tmpdir` when a plugin first opens a database (property `org.sqlite.tmpdir` overrides the directory); with no plugin, or a plugin that never opens SQLite, the driver is never loaded and nothing is written. The extracted file is named per run and is the driver's own concern, as on Paper.
+
+## Amendment (2026-12-20, ADR-026): plugin libraries are a third loader tier
+
+Paper plugins can bring libraries (`libraries:` in `plugin.yml`, a `loader:` class in `paper-plugin.yml` or `paper-plugin-loader:` in `plugin.yml`). They get a loader of their own, between the layer and the plugin, so the two tiers above are now three:
+
+```
+JDK platform loader
+  ^
+PluginLayerLoader (Paper API, Adventure, drivers: mysql, sqlite)   [parent gate unchanged]
+  ^
+LibraryClassLoader(P)     a URLClassLoader over P's resolved jars; parent = PluginLayerLoader
+  ^ (consulted by, not parent of)
+PluginClassLoader(P)      parent = PluginLayerLoader; holds LibraryClassLoader(P)
+```
+
+- Lookup in `PluginClassLoader`: the layer (parent), the plugin's own jar, then `LibraryClassLoader(P)`, then the plugin's declared dependencies (their own jar, then their libraries) and last the global group. This is Paper's order for both of its loaders (`PluginClassLoader#loadClass0` and `PaperPluginClassLoader#loadClass`, build 133: parent and own jar, libraries, then the group). `getResource` and `getResources` ask the library jars after the plugin's own.
+- A library never sees the plugin's classes (its parent is the layer) and the layer wins over a library that carries the same class name, so a library cannot replace the Paper API or Adventure. The thread context class loader stays the layer loader.
+- One library loader per plugin that declares libraries or a loader class; none otherwise, so a plugin without libraries has the two loaders it had before. It is closed with the plugin's loader.
+- Nothing about the game layer changes: the Maven Resolver chain, the `MavenLibraryResolver` replacement and the drivers are layer jars (`runtimeOnly` of the Paper binding), never mods, and plugin downloads go to `<server>/.eris/plugin-libraries/`, outside every lock root.
+- Drivers: `jdbc:mysql:` and `jdbc:sqlite:` are served by `LazyDriver` shims that the binding registers with `DriverManager` before the first plugin loads; the real drivers load on the first connection. The game layer and mods never see the shims (`DriverManager` filters drivers by the caller's class loader). A driver that arrives as a plugin library lives in that plugin's `LibraryClassLoader` and is registered by the plugin, as on Paper.
+- The class `io.papermc.paper.plugin.loader.library.impl.MavenLibraryResolver` is the Eris replacement packed at the root of the binding jar, which is first on the layer class path (`LayerFiles.extract` keeps the index order; `LayerShadowTest` proves it against the real layer). Details and the licence of the derived class: ADR-026 decision 3 and `docs/THIRD-PARTY.md`.
+

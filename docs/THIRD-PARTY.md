@@ -54,5 +54,68 @@ spark build newer than 1.10.124 exists for Minecraft 1.21.1.
 
 - GriefPrevention 16.18.5 and ChestShop 3.12.2 are downloaded by the test harness into `local/cache/service-plugins`, verified by SHA-256, used as black boxes and never redistributed (ADR-011 tier C).
 - ASM 9.7.1 (`org.ow2.asm:asm`, BSD-3-Clause per the artifact's pom) is in the plugin layer as a dependency of paper-api and is used by the legacy API rewriter (ADR-024). It is a binary dependency of the layer jars, which carry their own hashes in `layer.sha256`.
-- sqlite-jdbc 3.46.0.0 (`org.xerial:sqlite-jdbc`, Apache-2.0 per the jar's pom; the embedded SQLite engine is in the public domain, https://www.sqlite.org/copyright.html) is in the plugin layer for plugins that open a SQLite database, as on Paper (ADR-007 amendment). The mysql connector Paper also ships is deliberately not included (GPL-2.0 with a FOSS exception, compatibility not decided).
+- sqlite-jdbc 3.46.0.0 (`org.xerial:sqlite-jdbc`, Apache-2.0 per the jar's pom; the embedded SQLite engine is in the public domain, https://www.sqlite.org/copyright.html) is in the plugin layer for plugins that open a SQLite database, as on Paper (ADR-007 amendment).
   The jar is shipped unmodified (a data file of the plugin layer, hash in `layer.sha256`) with its own `META-INF/maven/org.xerial/sqlite-jdbc/LICENSE` (Apache-2.0) and `LICENSE.zentus` retained. `LICENSE.zentus` is the BSD notice of the driver code it descends from: "Copyright (c) 2006, David Crawshaw. All rights reserved.", redistribution permitted with the copyright notice, the conditions and the disclaimer reproduced, which the retained file does.
+
+## Added with ADR-026 (plugin libraries and JDBC drivers)
+
+The jars below are layer jars (data files of the plugin layer, hashes in `layer.sha256`), shipped unmodified, each with the `LICENSE` and `NOTICE` files it carries. Their versions and SHA-256 are the ones of Paper 1.21.1 build 133's `META-INF/libraries.list` (read in `local/systemtest/paper-base/paper.jar`), and the build puts the same bytes in the layer.
+
+| Component | File in the layer | Version | Origin | SHA-256 | Licence |
+|---|---|---|---|---|---|
+| mysql-connector-j | `mysql-connector-j-8.4.0.jar` (unmodified) | 8.4.0 | `com.mysql:mysql-connector-j:8.4.0`, Maven Central | `d77962877d010777cff997015da90ee689f0f4bb76848340e1488f2b83332af5` | GPL-2.0-only with additional permissions (see below) |
+| protobuf-java | `protobuf-java-3.25.1.jar` (unmodified) | 3.25.1 | `com.google.protobuf:protobuf-java:3.25.1`, Maven Central | `48a8e58a1a8f82eff141a7a388d38dfe77d7a48d5e57c9066ee37f19147e20df` | BSD-3-Clause (see below) |
+| maven-resolver-connector-basic | `maven-resolver-connector-basic-1.9.18.jar` | 1.9.18 | Maven Central | `f88d97d0f18571a675e73b45d6a9384b00322c9fae514ad6761d65b729a4e82a` | Apache-2.0 |
+| maven-resolver-transport-http | `maven-resolver-transport-http-1.9.18.jar` | 1.9.18 | Maven Central | `1fa02272da7a604718f22e2bc9775f14350487548ffc30a2ffaae1c2d1d1a58a` | Apache-2.0 |
+| httpclient | `httpclient-4.5.14.jar` | 4.5.14 | Maven Central | `c8bc7e1c51a6d4ce72f40d2ebbabf1c4b68bfe76e732104b04381b493478e9d6` | Apache-2.0 |
+| httpcore | `httpcore-4.4.16.jar` | 4.4.16 | Maven Central | `6c9b3dd142a09dc468e23ad39aad6f75a0f2b85125104469f026e52a474e464f` | Apache-2.0 |
+| commons-codec | `commons-codec-1.16.0.jar` | 1.16.0 | Maven Central | `56595fb20b0b85bc91d0d503dad50bb7f1b9afc0eed5dffa6cbb25929000484d` | Apache-2.0 |
+| jcl-over-slf4j | `jcl-over-slf4j-1.7.36.jar` | 1.7.36 | Maven Central | `ab57ca8fd223772c17365d121f59e94ecbf0ae59d08c03a3cb5b81071c019195` | MIT (SLF4J; the jar carries no licence file) |
+| `MavenLibraryResolver` replacement | `io/papermc/paper/plugin/loader/library/impl/MavenLibraryResolver.class` in `eris-paper-binding-*.jar` | Paper 1.21.1 build 133 | PaperMC/Paper `paper-api` `io/papermc/paper/plugin/loader/library/impl/MavenLibraryResolver.java` @ `3cb8529` (ver/1.21.1) | built from `versions/mc-1.21.1/paper/src/shadow/java` | GPL-3.0 (ADR-011 tier B; modified for Eris; provenance header in the file) |
+
+The other jars of the resolver chain (maven-resolver-api, -spi, -util, -impl, -named-locks, maven-resolver-provider and the Maven model jars) were already in the layer as dependencies of paper-api.
+
+### mysql-connector-j 8.4.0
+
+- Shipped exactly as Paper ships it: the unmodified jar, a separate file of the plugin layer (never relocated, shaded, repackaged or patched), no Eris class references `com.mysql.*`, and `LICENSE` and `README` stay inside the jar.
+- Licence (read in the jar's `LICENSE`): GPL-2.0 with the additional permission "to link the program and your derivative works with the separately licensed software that they have either included with the program or referenced in the documentation", and the Universal FOSS Exception, version 1.0 (clause iii: distributing the Software together with Other FOSS under different licences for the respective portions, when only Interfaces are shared). Eris (GPL-3.0-only, complete corresponding source public) is "Other FOSS". This is a reading of the text, not legal advice; the owner confirmed the distribution on 2026-12-20 (ADR-026, user decision 1; `docs/RELEASE-CHECKLIST.md`).
+- Corresponding source: the upstream source of version 8.4.0 (https://github.com/mysql/mysql-connector-j, tag `8.4.0`, and https://dev.mysql.com/downloads/connector/j/). A release attaches this pointer, as for spark.
+
+### protobuf-java 3.25.1
+
+BSD-3-Clause (the `protobuf-parent` 3.25.1 pom; the jar carries no licence file). The notice it requires, from https://github.com/protocolbuffers/protobuf/blob/v25.1/LICENSE (read 2026-12-20), reproduced for binary redistribution:
+
+```
+Copyright 2008 Google Inc.  All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+    * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+    * Neither the name of Google Inc. nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### MavenLibraryResolver replacement
+
+The paper-api class hard-codes `new LocalRepository("libraries")`, the directory NeoForge's installer owns on an Eris server and that the lock walks, and cannot honour the operator's mirror, timeouts or offline switch (ADR-026 decision 3, option Y). The Eris class has the same public surface (`addDependency`, `addRepository`, `register`) and was rebuilt from the published class of paper-api 1.21.1-R0.1-SNAPSHOT (bytecode, not source). It is packed in the binding jar's `shadow` source set, outside `dev.brms.eris`, which the architecture check excludes like the `gate` source set. It must be re-derived when the target Paper version changes (`docs/PORTING.md`).
+
