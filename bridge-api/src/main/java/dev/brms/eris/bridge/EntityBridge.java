@@ -128,7 +128,7 @@ public interface EntityBridge {
     @AnyThread
     int freezeTicks();
 
-    /** Sets the freeze ticks, clamped to {@code [0, maxFreezeTicks()]}. */
+    /** Sets the freeze ticks as given (Paper does not clamp; the binding rejects negatives). */
     @MainThread
     void setFreezeTicks(int ticks);
 

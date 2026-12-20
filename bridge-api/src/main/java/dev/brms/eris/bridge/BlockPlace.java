@@ -17,6 +17,11 @@ public final class BlockPlace {
     private final int z;
     private final String placed;
     private final String replaced;
+    private final int againstX;
+    private final int againstY;
+    private final int againstZ;
+    private final ItemSnapshot item;
+    private final boolean offHand;
     private boolean cancelled;
 
     public BlockPlace(
@@ -26,7 +31,12 @@ public final class BlockPlace {
             int y,
             int z,
             String placed,
-            String replaced) {
+            String replaced,
+            int againstX,
+            int againstY,
+            int againstZ,
+            ItemSnapshot item,
+            boolean offHand) {
         this.player = player;
         this.worldKey = worldKey;
         this.x = x;
@@ -34,6 +44,11 @@ public final class BlockPlace {
         this.z = z;
         this.placed = placed;
         this.replaced = replaced;
+        this.againstX = againstX;
+        this.againstY = againstY;
+        this.againstZ = againstZ;
+        this.item = item;
+        this.offHand = offHand;
     }
 
     public PlayerBridge player() {
@@ -64,6 +79,29 @@ public final class BlockPlace {
     /** The state that was there before. */
     public String replaced() {
         return replaced;
+    }
+
+    /** The block the new one was placed against (X), found among the six neighbours. */
+    public int againstX() {
+        return againstX;
+    }
+
+    public int againstY() {
+        return againstY;
+    }
+
+    public int againstZ() {
+        return againstZ;
+    }
+
+    /** The stack the player placed from, with the count it had before the placement. */
+    public ItemSnapshot item() {
+        return item;
+    }
+
+    /** Whether the off hand held the stack. */
+    public boolean offHand() {
+        return offHand;
     }
 
     public boolean cancelled() {
