@@ -2,8 +2,10 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import java.lang.reflect.Proxy;
 import me.lucko.spark.api.Spark;
 import me.lucko.spark.api.SparkProvider;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.ServicesManager;
 
@@ -22,6 +24,39 @@ final class SparkService {
     private final System.Logger log;
     private Spark registered;
 
+    /**
+     * The owner the services manager needs: {@code unregisterAll(plugin)} of any other plugin
+     * compares against every registration's plugin, so it can never be null. spark is not a plugin
+     * here (as on Paper), so this is a minimal stand-in that only answers its name and state.
+     */
+    private static final Plugin OWNER =
+            (Plugin)
+                    Proxy.newProxyInstance(
+                            Plugin.class.getClassLoader(),
+                            new Class<?>[] {Plugin.class},
+                            (proxy, method, args) ->
+                                    switch (method.getName()) {
+                                        case "getName" -> "spark";
+                                        case "isEnabled" -> Boolean.TRUE;
+                                        case "equals" -> proxy == args[0];
+                                        case "hashCode" -> System.identityHashCode(proxy);
+                                        case "toString" -> "spark (built in)";
+                                        default -> defaultValue(method.getReturnType());
+                                    });
+
+    private static Object defaultValue(Class<?> type) {
+        if (type == boolean.class) {
+            return Boolean.FALSE;
+        } else if (type == int.class) {
+            return 0;
+        } else if (type == long.class) {
+            return 0L;
+        } else if (type == double.class) {
+            return 0D;
+        }
+        return null;
+    }
+
     SparkService(ServicesManager services, System.Logger log) {
         this.services = services;
         this.log = log;
@@ -31,8 +66,7 @@ final class SparkService {
     void register() {
         try {
             Spark spark = SparkProvider.get();
-            // No plugin owns the service: spark is not a plugin here (as on Paper).
-            services.register(Spark.class, spark, null, ServicePriority.Normal);
+            services.register(Spark.class, spark, OWNER, ServicePriority.Normal);
             registered = spark;
         } catch (IllegalStateException | LinkageError e) {
             log.log(System.Logger.Level.WARNING, "The spark API is not available to plugins: " + e);
