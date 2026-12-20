@@ -74,8 +74,14 @@ final class ErisBlockHooks
         this.placeHook = new SimpleHookPoint<>("block.place", logger);
         this.breakActive = new ActivatingHookPoint<>(breakHook, this::sync);
         this.placeActive = new ActivatingHookPoint<>(placeHook, this::sync);
-        // ADR-027: the dispenser Mixins record projectile sources while a bridge (so plugins) is
-        // open; the event is posted only while a plugin listens to it.
+    }
+
+    /**
+     * Installs the dispenser handler (ADR-027): the Mixins record projectile sources while a
+     * bridge, so a plugin runtime, is open, and post the event only while a plugin listens. Called
+     * last in the bridge constructor, so a bridge that fails to build leaves nothing installed.
+     */
+    void install() {
         dev.brms.eris.mc1211.platform.DispenserMixinSupport.handler(this);
     }
 
@@ -150,10 +156,13 @@ final class ErisBlockHooks
     @Override
     public dev.brms.eris.mc1211.platform.DispenserMixinSupport.Verdict fire(
             BlockSource source, ItemStack stack) {
-        if (!dispenseHook.hasSubscribers() || !source.level().getServer().isSameThread()) {
+        if (!dispenseHook.hasSubscribers()) {
             return null;
         }
         try {
+            if (!source.level().getServer().isSameThread()) {
+                return null;
+            }
             Direction facing = source.state().getValue(DispenserBlock.FACING);
             BlockPos at = source.pos();
             Vec3d facingVector = new Vec3d(facing.getStepX(), facing.getStepY(), facing.getStepZ());
