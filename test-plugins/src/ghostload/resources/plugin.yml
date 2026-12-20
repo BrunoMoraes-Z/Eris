@@ -1,0 +1,7 @@
+name: GhostLoad
+version: 1.0.0
+main: dev.brms.eris.fixture.ghostload.GhostLoadPlugin
+api-version: '1.21'
+commands:
+  ghostload:
+    description: Must never stay registered; the plugin fails in onLoad.

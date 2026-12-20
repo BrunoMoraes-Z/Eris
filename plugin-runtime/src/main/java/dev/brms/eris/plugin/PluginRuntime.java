@@ -344,6 +344,12 @@ public final class PluginRuntime {
     private void fail(LoadedPlugin plugin, String reason) {
         plugin.fail(reason);
         logger.log(System.Logger.Level.ERROR, "Plugin " + plugin.name() + " failed: " + reason);
+        // A plugin that failed after loading must not leave its commands live (they are registered
+        // at load, as Bukkit does).
+        PluginInstance instance = plugin.instance();
+        if (instance != null) {
+            plugin.boundary().lifecycle("discard", instance::discard);
+        }
         closeLoader(plugin);
     }
 }

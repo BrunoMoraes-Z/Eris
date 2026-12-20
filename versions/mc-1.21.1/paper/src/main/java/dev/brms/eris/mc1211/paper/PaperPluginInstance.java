@@ -59,6 +59,15 @@ final class PaperPluginInstance implements PluginInstance {
     }
 
     @Override
+    public void discard() {
+        try {
+            unregisterCommands();
+        } finally {
+            server.releasePlugin(plugin);
+        }
+    }
+
+    @Override
     public void disable() {
         try {
             if (plugin.isEnabled()) {
