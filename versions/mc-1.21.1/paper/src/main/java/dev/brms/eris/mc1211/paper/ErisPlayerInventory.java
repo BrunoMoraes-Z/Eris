@@ -44,7 +44,7 @@ public class ErisPlayerInventory extends UnsupportedPlayerInventory {
     public ItemStack[] getStorageContents() {
         ItemStack[] result = new ItemStack[STORAGE];
         for (int i = 0; i < STORAGE; i++) {
-            result[i] = server.items().mirror(bridge, i);
+            result[i] = getItem(i);
         }
         return result;
     }
@@ -65,7 +65,7 @@ public class ErisPlayerInventory extends UnsupportedPlayerInventory {
     public ItemStack[] getArmorContents() {
         ItemStack[] result = new ItemStack[4];
         for (int i = 0; i < 4; i++) {
-            result[i] = server.items().mirror(bridge, BOOTS + i);
+            result[i] = getItem(BOOTS + i);
         }
         return result;
     }
@@ -77,7 +77,7 @@ public class ErisPlayerInventory extends UnsupportedPlayerInventory {
 
     @Override
     public ItemStack[] getExtraContents() {
-        return new ItemStack[] {server.items().mirror(bridge, OFF_HAND)};
+        return new ItemStack[] {getItem(OFF_HAND)};
     }
 
     @Override
@@ -94,22 +94,22 @@ public class ErisPlayerInventory extends UnsupportedPlayerInventory {
 
     @Override
     public ItemStack getHelmet() {
-        return server.items().mirror(bridge, BOOTS + 3);
+        return getItem(BOOTS + 3);
     }
 
     @Override
     public ItemStack getChestplate() {
-        return server.items().mirror(bridge, BOOTS + 2);
+        return getItem(BOOTS + 2);
     }
 
     @Override
     public ItemStack getLeggings() {
-        return server.items().mirror(bridge, BOOTS + 1);
+        return getItem(BOOTS + 1);
     }
 
     @Override
     public ItemStack getBoots() {
-        return server.items().mirror(bridge, BOOTS);
+        return getItem(BOOTS);
     }
 
     @Override
@@ -177,7 +177,7 @@ public class ErisPlayerInventory extends UnsupportedPlayerInventory {
     @Override
     public ItemStack getItem(EquipmentSlot slot) {
         Preconditions.checkArgument(slot != null, "slot must not be null");
-        return server.items().mirror(bridge, slotOf(slot));
+        return getItem(slotOf(slot));
     }
 
     @Override

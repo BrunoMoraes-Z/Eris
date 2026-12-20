@@ -354,7 +354,7 @@ class ItemsTest {
         assertThat(inventory.getItem(4).getType()).isEqualTo(Material.STONE);
         assertThat(inventory.getItemInHand().getAmount()).isEqualTo(2);
         assertThat(inventory.getArmorContents()[3].getType()).isEqualTo(Material.DIAMOND);
-        assertThat(inventory.getBoots().getType()).isEqualTo(Material.AIR);
+        assertThat(inventory.getBoots()).isNull();
         assertThat(inventory.getHeldItemSlot()).isEqualTo(4);
         assertThat(inventory.getHolder()).isSameAs(player);
     }

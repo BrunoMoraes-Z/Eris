@@ -61,6 +61,7 @@ def stubTypes = [
         UnsupportedItem                : ['org.bukkit.entity.Item', 'ErisItemEntity', ';extends=dev.brms.eris.mc1211.paper.ErisEntity;minus=org.bukkit.entity.Entity;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.EntityBridge'],
         UnsupportedBlock               : ['org.bukkit.block.Block', ''],
         UnsupportedItemType            : ['org.bukkit.inventory.ItemType', 'ErisItemType'],
+        UnsupportedMenuType            : ['org.bukkit.inventory.MenuType', 'ErisMenuType'],
         UnsupportedBlockType           : ['org.bukkit.block.BlockType', 'ErisBlockType'],
         UnsupportedBlockState          : ['org.bukkit.block.BlockState', ''],
         UnsupportedBlockData           : ['org.bukkit.block.data.BlockData', ''],

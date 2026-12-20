@@ -102,7 +102,7 @@ public class ErisInventory extends UnsupportedInventory {
     public ItemStack[] getContents() {
         ItemStack[] result = new ItemStack[getSize()];
         for (int i = 0; i < result.length; i++) {
-            result[i] = items().mirror(bridge, i);
+            result[i] = getItem(i);
         }
         return result;
     }
@@ -220,7 +220,8 @@ public class ErisInventory extends UnsupportedInventory {
         if (item != null) {
             ItemSnapshot wanted = items().snapshotOf(item);
             for (int i = 0; i < getSize(); i++) {
-                if (bridge.get(i).equals(wanted)) {
+                if (items().similar(bridge.get(i), wanted)
+                        && bridge.get(i).count() == wanted.count()) {
                     slots.put(i, items().mirror(bridge, i));
                 }
             }
@@ -255,7 +256,8 @@ public class ErisInventory extends UnsupportedInventory {
             if (snapshot.isEmpty()) {
                 continue;
             }
-            if (withAmount ? snapshot.equals(wanted) : snapshot.similarTo(wanted)) {
+            if (items().similar(snapshot, wanted)
+                    && (!withAmount || snapshot.count() == wanted.count())) {
                 return i;
             }
         }
@@ -275,7 +277,9 @@ public class ErisInventory extends UnsupportedInventory {
     private int firstPartial(ItemSnapshot wanted, int maxStack) {
         for (int i : storageSlots()) {
             ItemSnapshot snapshot = bridge.get(i);
-            if (!snapshot.isEmpty() && snapshot.similarTo(wanted) && snapshot.count() < maxStack) {
+            if (!snapshot.isEmpty()
+                    && items().similar(snapshot, wanted)
+                    && snapshot.count() < maxStack) {
                 return i;
             }
         }
@@ -315,9 +319,9 @@ public class ErisInventory extends UnsupportedInventory {
                 continue;
             }
             int itemMax = maxStackOf(remaining);
-            int slotMax = Math.min(bridge.maxStackSize(), itemMax);
+            int slotMax = bridge.maxStackSize();
             while (true) {
-                int partial = firstPartial(remaining, slotMax);
+                int partial = firstPartial(remaining, itemMax);
                 if (partial == -1) {
                     int free = firstEmpty();
                     if (free == -1) {
@@ -335,12 +339,12 @@ public class ErisInventory extends UnsupportedInventory {
                 } else {
                     ItemSnapshot present = bridge.get(partial);
                     int total = present.count() + remaining.count();
-                    if (total <= slotMax) {
+                    if (total <= itemMax) {
                         bridge.set(partial, present.withCount(total));
                         break;
                     }
-                    bridge.set(partial, present.withCount(slotMax));
-                    remaining = remaining.withCount(total - slotMax);
+                    bridge.set(partial, present.withCount(itemMax));
+                    remaining = remaining.withCount(total - itemMax);
                 }
             }
         }
@@ -369,7 +373,7 @@ public class ErisInventory extends UnsupportedInventory {
             int toDelete = wanted.count();
             for (int slot = 0; slot < limit && toDelete > 0; slot++) {
                 ItemSnapshot present = bridge.get(slot);
-                if (present.isEmpty() || !present.similarTo(wanted)) {
+                if (present.isEmpty() || !items().similar(present, wanted)) {
                     continue;
                 }
                 if (present.count() <= toDelete) {
@@ -406,7 +410,7 @@ public class ErisInventory extends UnsupportedInventory {
         }
         ItemSnapshot wanted = items().snapshotOf(item);
         for (int i = 0; i < getSize(); i++) {
-            if (bridge.get(i).equals(wanted)) {
+            if (items().similar(bridge.get(i), wanted) && bridge.get(i).count() == wanted.count()) {
                 clear(i);
             }
         }

@@ -106,6 +106,36 @@ final class FakeItems implements ItemBridge {
         if (BLOCKS.equals(registryId)) {
             return List.of("minecraft:stone", "minecraft:structure_void");
         }
+        if (MENUS.equals(registryId)) {
+            List<String> menus = new ArrayList<>();
+            for (int rows = 1; rows <= 6; rows++) {
+                menus.add("minecraft:generic_9x" + rows);
+            }
+            for (String name :
+                    List.of(
+                            "generic_3x3",
+                            "crafter_3x3",
+                            "anvil",
+                            "beacon",
+                            "blast_furnace",
+                            "brewing_stand",
+                            "crafting",
+                            "enchantment",
+                            "furnace",
+                            "grindstone",
+                            "hopper",
+                            "lectern",
+                            "loom",
+                            "merchant",
+                            "shulker_box",
+                            "smithing",
+                            "smoker",
+                            "cartography_table",
+                            "stonecutter")) {
+                menus.add("minecraft:" + name);
+            }
+            return menus;
+        }
         if (ENCHANTMENTS.equals(registryId)) {
             return enchantments.stream().map(name -> "minecraft:" + name).toList();
         }

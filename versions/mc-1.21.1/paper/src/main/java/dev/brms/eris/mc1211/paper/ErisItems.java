@@ -112,6 +112,24 @@ public final class ErisItems {
         return base;
     }
 
+    /**
+     * Whether two snapshots are the same item ignoring the count. The text form of a component can
+     * differ for equal data (JSON key order of a text component), so when the strings differ but
+     * the item is the same the game decides.
+     */
+    boolean similar(ItemSnapshot a, ItemSnapshot b) {
+        if (a.isEmpty() || b.isEmpty()) {
+            return a.isEmpty() && b.isEmpty();
+        }
+        if (a.similarTo(b)) {
+            return true;
+        }
+        if (!a.typeKey().equals(b.typeKey()) || !server.isPrimaryThread()) {
+            return false;
+        }
+        return bridge().sameItemAndComponents(a, b);
+    }
+
     /** The empty stack, never null. */
     ErisItemStack empty() {
         return stack(ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));

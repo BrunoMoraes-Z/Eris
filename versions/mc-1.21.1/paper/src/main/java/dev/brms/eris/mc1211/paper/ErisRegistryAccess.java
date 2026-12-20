@@ -45,6 +45,10 @@ public final class ErisRegistryAccess extends UnsupportedRegistryAccess {
         if (key == RegistryKey.BLOCK) {
             return blocks();
         }
+        if (key == RegistryKey.MENU) {
+            ErisServer server = server();
+            return new ErisRegistry(server, ItemBridge.MENUS, menu -> new ErisMenuType(menu));
+        }
         return ErisRegistry.empty();
     }
 

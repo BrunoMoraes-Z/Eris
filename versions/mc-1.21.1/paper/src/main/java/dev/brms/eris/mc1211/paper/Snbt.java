@@ -184,12 +184,13 @@ final class Snbt {
         if (value instanceof Map<?, ?> map) {
             out.append('{');
             boolean first = true;
-            for (Map.Entry<String, Object> e : ((Map<String, Object>) map).entrySet()) {
+            for (Map.Entry<String, Object> e :
+                    new java.util.TreeMap<>((Map<String, Object>) map).entrySet()) {
                 if (!first) {
                     out.append(',');
                 }
                 first = false;
-                quote(e.getKey(), out);
+                key(e.getKey(), out);
                 out.append(':');
                 write(e.getValue(), out);
             }
@@ -222,15 +223,39 @@ final class Snbt {
         }
     }
 
+    private static final java.util.regex.Pattern SIMPLE =
+            java.util.regex.Pattern.compile("[A-Za-z0-9._+-]+");
+
+    /** The game's {@code StringTag.quoteAndEscape}: the first quote seen decides the other kind. */
     private static void quote(String s, StringBuilder out) {
-        out.append('"');
+        char quote = 0;
+        StringBuilder body = new StringBuilder();
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
-            if (c == '"' || c == '\\') {
-                out.append('\\');
+            if (c == '\\') {
+                body.append('\\');
+            } else if (c == '"' || c == '\'') {
+                if (quote == 0) {
+                    quote = c == '"' ? '\'' : '"';
+                }
+                if (quote == c) {
+                    body.append('\\');
+                }
             }
-            out.append(c);
+            body.append(c);
         }
-        out.append('"');
+        if (quote == 0) {
+            quote = '"';
+        }
+        out.append(quote).append(body).append(quote);
+    }
+
+    /** A compound key is bare when the game would print it bare. */
+    private static void key(String key, StringBuilder out) {
+        if (SIMPLE.matcher(key).matches()) {
+            out.append(key);
+        } else {
+            quote(key, out);
+        }
     }
 }

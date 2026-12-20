@@ -227,7 +227,8 @@ public class ErisItemStack extends ItemStack {
         }
         ItemSnapshot mine = snapshot();
         ItemSnapshot theirs = items().snapshotOf(other);
-        return mine.isEmpty() && theirs.isEmpty() || mine.equals(theirs);
+        return mine.count() == theirs.count() && items().similar(mine, theirs)
+                || mine.isEmpty() && theirs.isEmpty();
     }
 
     @Override
@@ -240,13 +241,14 @@ public class ErisItemStack extends ItemStack {
         }
         ItemSnapshot mine = snapshot();
         ItemSnapshot theirs = items().snapshotOf(stack);
-        return mine.isEmpty() && theirs.isEmpty() || mine.similarTo(theirs);
+        return items().similar(mine, theirs);
     }
 
     @Override
     public int hashCode() {
         ItemSnapshot now = snapshot();
-        return now.isEmpty() ? 0 : now.hashCode();
+        // Equal stacks may differ in the text of a component, so hash type and count only.
+        return now.isEmpty() ? 0 : 31 * now.typeKey().hashCode() + now.count();
     }
 
     @Override
