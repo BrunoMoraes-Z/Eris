@@ -176,6 +176,20 @@ public final class ErisRootNode extends RootCommandNode<CommandSourceStack> impl
                 permission);
     }
 
+    /**
+     * Every node below the root: the registered children and the overlay nodes. The census and the
+     * permission node list walk this, so a command shadowed by a plugin keeps its subtree in them.
+     */
+    public Collection<CommandNode<CommandSourceStack>> allChildren() {
+        Map<String, CommandNode<CommandSourceStack>> view = overlay;
+        if (view.isEmpty()) {
+            return super.getChildren();
+        }
+        List<CommandNode<CommandSourceStack>> all = new ArrayList<>(super.getChildren());
+        all.addAll(view.values());
+        return all;
+    }
+
     @Override
     public CommandNode<CommandSourceStack> getChild(String name) {
         Map<String, CommandNode<CommandSourceStack>> view = overlay;
@@ -202,7 +216,8 @@ public final class ErisRootNode extends RootCommandNode<CommandSourceStack> impl
                 merged.add(entry.getValue());
             }
         }
-        Collections.sort(merged); // the stock order: literals before arguments, then by name
+        // Stock Brigadier 1.3.10 keeps insertion order (LinkedHashMap), so a shadowed node keeps
+        // its place and the extra labels follow.
         return merged;
     }
 

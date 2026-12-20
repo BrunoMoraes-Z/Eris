@@ -260,7 +260,7 @@ public final class OriginRegistry {
         if (node instanceof ErisNode eris && !(node instanceof RootCommandNode)) {
             names.add(eris.permissionNode());
         }
-        for (CommandNode<CommandSourceStack> child : node.getChildren()) {
+        for (CommandNode<CommandSourceStack> child : childrenOf(node)) {
             collectNames(child, seen, names);
         }
     }
@@ -281,9 +281,15 @@ public final class OriginRegistry {
                 foreign.merge(node.getClass().getName(), 1, Integer::sum);
             }
         }
-        for (CommandNode<CommandSourceStack> child : node.getChildren()) {
+        for (CommandNode<CommandSourceStack> child : childrenOf(node)) {
             walk(child, seen, foreign, counts);
         }
+    }
+
+    /** The children for a walk of the whole tree: below the root this includes the overlay. */
+    private static java.util.Collection<CommandNode<CommandSourceStack>> childrenOf(
+            CommandNode<CommandSourceStack> node) {
+        return node instanceof ErisRootNode root ? root.allChildren() : node.getChildren();
     }
 
     // ---- conversion ------------------------------------------------------------------------

@@ -47,13 +47,18 @@ class EssentialsDifferentialTest {
                     .plugin(TestEnvironment.essentialsPlugin())
                     .awaitConsole("essentials enabled", ".*Using superperms-based permissions.*")
                     // Seeded, not `op ErisBot`: for a name that never joined, vanilla's `op` stores
-                    // a random UUID while Paper stores the offline one the login uses, which would
-                    // leave the bot without permission on Eris for a reason that is not under test.
+                    // a
+                    // UUID that differs from the offline one the login uses (observed: Eris
+                    // ops.json
+                    // held 8ee3fdb4-..., Paper's a87a44e5-...), which leaves the bot without
+                    // permission on Eris for a reason that is not under test.
                     .file(
                             "ops.json",
                             "[{\"uuid\":\"a87a44e5-d170-3038-b424-538cfcc89e98\","
                                     + "\"name\":\"ErisBot\",\"level\":4,"
                                     + "\"bypassesPlayerLimit\":false}]")
+                    // Paper ignores this file; on Eris it makes the policy parser run for real.
+                    .file("config/eris/commands.toml", "plugin-overrides-vanilla = true\n")
                     .joinThenCommands(
                             "ErisBot",
                             ClientCommand.of(

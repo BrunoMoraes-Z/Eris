@@ -51,7 +51,7 @@ public record CommandPolicy(boolean pluginOverridesVanilla, boolean pluginOverri
         Config config;
         try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             config = new TomlParser().parse(reader);
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException | LinkageError e) {
             logger.warn("Eris could not read {}; using the default command policy", file, e);
             return defaults();
         }

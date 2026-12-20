@@ -30,6 +30,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -76,6 +77,7 @@ final class BrigadierCommands implements CommandBridge {
     private final MinecraftServer server;
     private final Function<CommandSourceStack, CommandSenderBridge> senders;
     private final Consumer<RegisterCommandsEvent> listener = this::onRegisterCommands;
+    private final Consumer<OnDatapackSyncEvent> reloadListener = this::onReloaded;
     private final Map<String, Registration> live = new ConcurrentHashMap<>();
     // Labels this class added to each dispatcher. Guarded by `lock`: after /reload the event that
     // announces the new dispatcher fires on a worker thread (ReloadableServerResources builds
@@ -110,6 +112,7 @@ final class BrigadierCommands implements CommandBridge {
         // LOWEST: Brigadier merges a node onto an existing one of the same name and keeps the
         // existing `requires`, so Eris must see every mod's literal first and then leave it alone.
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, listener);
+        NeoForge.EVENT_BUS.addListener(reloadListener);
     }
 
     @Override
@@ -129,7 +132,7 @@ final class BrigadierCommands implements CommandBridge {
         }
         onServerThread(() -> {
             for (String label : labels) {
-                install(label, server.getCommands().getDispatcher());
+                install(label, server.getCommands().getDispatcher(), false);
             }
             resend();
         });
@@ -143,6 +146,7 @@ final class BrigadierCommands implements CommandBridge {
 
     void close() {
         NeoForge.EVENT_BUS.unregister(listener);
+        NeoForge.EVENT_BUS.unregister(reloadListener);
         live.clear();
         onServerThread(this::refreshAndResend);
     }
@@ -216,14 +220,42 @@ final class BrigadierCommands implements CommandBridge {
         }
     }
 
-    /** A new dispatcher (after {@code /reload}): every live command goes in again. */
+    /**
+     * A new dispatcher (after {@code /reload}): every live command that does not shadow another
+     * goes in again. Overlays wait for {@link #applyOverlays}: the functions of the data packs
+     * compile their commands while the reload runs, after this event, and a function must bind to
+     * the vanilla node as it does at boot (plugins enable after the functions are compiled).
+     */
     private void onRegisterCommands(RegisterCommandsEvent event) {
         for (String label : List.copyOf(live.keySet())) {
-            install(label, event.getDispatcher());
+            install(label, event.getDispatcher(), true);
         }
     }
 
-    private void install(String label, CommandDispatcher<CommandSourceStack> dispatcher) {
+    private void onReloaded(OnDatapackSyncEvent event) {
+        if (event.getPlayer() == null) {
+            applyOverlays(server.getCommands().getDispatcher());
+        }
+    }
+
+    /** The end of a reload: the labels that shadow a command are shown now, on the main thread. */
+    void applyOverlays(CommandDispatcher<CommandSourceStack> dispatcher) {
+        boolean changed = false;
+        synchronized (lock) {
+            Installed state = installed.computeIfAbsent(dispatcher, key -> new Installed());
+            int before = state.overlaid.size();
+            for (String label : List.copyOf(live.keySet())) {
+                install(label, dispatcher, false);
+            }
+            changed = state.overlaid.size() != before;
+        }
+        if (changed) {
+            resend();
+        }
+    }
+
+    private void install(
+            String label, CommandDispatcher<CommandSourceStack> dispatcher, boolean deferOverlay) {
         synchronized (lock) {
             Installed state = installed.computeIfAbsent(dispatcher, key -> new Installed());
             if (state.labels.contains(label)) {
@@ -239,9 +271,14 @@ final class BrigadierCommands implements CommandBridge {
                 state.labels.add(label);
                 return;
             }
-            if (dispatcher.getRoot() instanceof ErisRootNode eris && overlay(label, eris, state)) {
-                publish(dispatcher, state);
-                return;
+            if (dispatcher.getRoot() instanceof ErisRootNode eris) {
+                if (deferOverlay && wouldOverlay(label, eris)) {
+                    return; // shown by applyOverlays
+                }
+                if (overlay(label, eris, state)) {
+                    publish(dispatcher, state);
+                    return;
+                }
             }
             reportCollision(label, dispatcher);
         }
@@ -252,15 +289,22 @@ final class BrigadierCommands implements CommandBridge {
      * the plugin node in its place (the original stays registered and reachable as {@code
      * minecraft:label}, or {@code mod:label}, like Paper's fallback).
      */
-    private boolean overlay(String label, ErisRootNode root, Installed state) {
-        ErisRootNode.Owner owner = root.ownerOf(label);
-        boolean vanilla = owner == ErisRootNode.Owner.VANILLA;
+    private boolean wouldOverlay(String label, ErisRootNode root) {
         Registration registration = live.get(label);
-        if (registration == null
-                || registration.namespace() == null
-                || !(vanilla ? policy.pluginOverridesVanilla() : policy.pluginOverridesMod())) {
+        if (registration == null || registration.namespace() == null) {
             return false;
         }
+        return root.ownerOf(label) == ErisRootNode.Owner.VANILLA
+                ? policy.pluginOverridesVanilla()
+                : policy.pluginOverridesMod();
+    }
+
+    private boolean overlay(String label, ErisRootNode root, Installed state) {
+        if (!wouldOverlay(label, root)) {
+            return false;
+        }
+        boolean vanilla = root.ownerOf(label) == ErisRootNode.Owner.VANILLA;
+        Registration registration = live.get(label);
         CommandNode<CommandSourceStack> shadowed = root.rawChild(label);
         CommandNode<CommandSourceStack> node =
                 root.pluginNode(literal(label).build(), registration.namespace());
@@ -289,13 +333,24 @@ final class BrigadierCommands implements CommandBridge {
         boolean vanilla =
                 dispatcher.getRoot() instanceof ErisRootNode eris
                         && eris.ownerOf(label) == ErisRootNode.Owner.VANILLA;
+        String owner = vanilla ? "vanilla" : "mod";
+        if (label.contains(":")) {
+            // A namespaced label has no further way in: the other command owns exactly this name.
+            LOGGER.info(
+                    "Plugin command /{} collides with a {} command of the same name: the {} command"
+                            + " keeps it",
+                    label,
+                    owner,
+                    owner);
+            return;
+        }
         LOGGER.info(
                 "Plugin command /{} collides with a {} command of the same name: the {} command"
                         + " keeps /{}, the plugin command is available as /{}"
                         + " (config/eris/{} decides who wins)",
                 label,
-                vanilla ? "vanilla" : "mod",
-                vanilla ? "vanilla" : "mod",
+                owner,
+                owner,
                 label,
                 plugin == null ? "<plugin>:" + label : plugin + ":" + label,
                 CommandPolicy.FILE);

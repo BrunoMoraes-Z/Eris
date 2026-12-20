@@ -286,6 +286,17 @@ public final class ErisGameBridge implements GameBridge {
         return console;
     }
 
+    /**
+     * Shows the plugin commands that shadow a vanilla or mod command in {@code dispatcher}. Done by
+     * the bridge itself at the end of every reload; public for the in-game tests, which cannot
+     * rebuild the live {@code Commands}.
+     */
+    public void applyCommandOverlays(
+            com.mojang.brigadier.CommandDispatcher<net.minecraft.commands.CommandSourceStack>
+                    dispatcher) {
+        commands.applyOverlays(dispatcher);
+    }
+
     @Override
     public CommandBridge commands() {
         return commands;

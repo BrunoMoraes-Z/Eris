@@ -325,6 +325,21 @@ public final class SameNameCommandGameTests {
                     suggestions(dispatcher, op, "minecraft:gam").contains("minecraft:gamemode"),
                     "no completion for /minecraft:gam");
 
+            require(
+                    helper,
+                    suggestions(dispatcher, op, "minecraft:gamemode cr").contains("creative"),
+                    "no completion behind minecraft:gamemode: "
+                            + suggestions(dispatcher, op, "minecraft:gamemode cr"));
+
+            // The permission node list still holds the shadowed vanilla subtree and the plugin's.
+            Set<String> nodes = root.origins().permissionNodes();
+            require(
+                    helper,
+                    nodes.contains("command.gamemode.gamemode")
+                            && nodes.contains("command.essentialsa:gamemode")
+                            && nodes.contains("command.gamemode"),
+                    "permission nodes lost the shadowed subtree or the plugin node");
+
             // The tree sent to the client: the plugin's literal with a free-text argument in place
             // of vanilla's subcommands, plus the minecraft: way in.
             RootCommandNode<SharedSuggestionProvider> tree = clientTree(dispatcher, op);
@@ -344,6 +359,13 @@ public final class SameNameCommandGameTests {
                     helper,
                     tree.getChild("essentialsa:gamemode") != null,
                     "client tree has no essentialsa:gamemode");
+            // The alias leads, through its redirect, to vanilla's subcommands.
+            CommandNode<SharedSuggestionProvider> alias = tree.getChild("minecraft:gamemode");
+            require(
+                    helper,
+                    alias.getRedirect() != null && alias.getRedirect().getChild("gamemode") != null,
+                    "the client's minecraft:gamemode does not reach vanilla's argument: "
+                            + alias.getRedirect());
         } finally {
             registration.close();
             bridge.close();
@@ -591,11 +613,12 @@ public final class SameNameCommandGameTests {
     // ---- reload -----------------------------------------------------------------------------
 
     /**
-     * {@code /reload} builds a new dispatcher: it is sealed again, the event fires, and the live
-     * plugin commands take the vanilla names in it.
+     * {@code /reload} builds a new dispatcher: it is sealed again and the event fires, but the
+     * plugin command only shadows vanilla's when the reload is over, so a function compiled during
+     * the reload binds to the vanilla node, as the functions of a booting server do.
      */
     @GameTest(template = "empty")
-    public static void theOverrideSurvivesAReload(GameTestHelper helper)
+    public static void theOverrideSurvivesAReloadButWaitsForItsEnd(GameTestHelper helper)
             throws CommandSyntaxException {
         MinecraftServer server = server(helper);
         ErisCommandDispatcher fresh = new ErisCommandDispatcher();
@@ -607,7 +630,6 @@ public final class SameNameCommandGameTests {
         ErisGameBridge bridge = bridge(helper);
         Subscription registration = registerRecording(bridge, "gamemode", "essentialsg", seen);
         try {
-            // The mod's listener (default priority) runs before the bridge's (LOWEST).
             NeoForge.EVENT_BUS.post(
                     new RegisterCommandsEvent(
                             fresh,
@@ -615,6 +637,22 @@ public final class SameNameCommandGameTests {
                             CommandBuildContext.simple(
                                     server.registryAccess(),
                                     server.getWorldData().enabledFeatures())));
+            require(helper, fresh.getRoot().overlay().isEmpty(), "shadowed during the event");
+            // What a function compiled now binds to.
+            ParseResults<CommandSourceStack> compiled =
+                    fresh.parse("gamemode survival", console(helper, replies));
+            require(
+                    helper,
+                    compiled.getContext().getNodes().get(0).getNode()
+                            == fresh.getRoot().rawChild("gamemode"),
+                    "a function would bind to the plugin node");
+            require(
+                    helper,
+                    fresh.getRoot().getChild("essentialsg:gamemode") != null,
+                    "the namespaced way in is missing in the new dispatcher");
+
+            bridge.applyCommandOverlays(fresh);
+
             fresh.execute("gamemode creative", console(helper, replies));
             require(
                     helper,
@@ -627,6 +665,12 @@ public final class SameNameCommandGameTests {
                                     .canRead()
                             == false,
                     "minecraft:gamemode is missing in the new dispatcher");
+            // The compiled function keeps running vanilla: its nodes are the raw ones.
+            require(
+                    helper,
+                    compiled.getContext().getNodes().get(0).getNode()
+                            == fresh.getRoot().rawChild("gamemode"),
+                    "the raw node changed");
         } finally {
             registration.close();
             bridge.close();
