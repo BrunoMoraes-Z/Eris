@@ -4,6 +4,7 @@ package dev.brms.eris.bootstrap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.brms.eris.bootstrap.core.PinnedComponent;
 import dev.brms.eris.bootstrap.core.PinnedEntry;
 import dev.brms.eris.bootstrap.core.ReleaseManifest;
 import dev.brms.eris.bootstrap.core.ReleaseManifestJson;
@@ -45,17 +46,29 @@ class ReleaseFileTest {
         assertThat(pin.archive().id()).isEqualTo("paper-mappings-source");
         assertThat(pin.archive().source().toString())
                 .isEqualTo(
+                        "https://repo.papermc.io/repository/maven-public/io/papermc/paper/"
+                                + "dev-bundle/1.21.1-R0.1-SNAPSHOT/"
+                                + "dev-bundle-1.21.1-R0.1-20250328.161643-128.zip");
+        assertThat(pin.archive().size()).isEqualTo(24_950_402L);
+        assertThat(pin.archive().checksum().toString())
+                .isEqualTo(
+                        "SHA-256:d14c2c1773b15351f39fc78d8c0b4fa2131f04fc82bea90ea57f82fefac0a32e");
+        assertThat(pin.archive().relativePath())
+                .isEqualTo(".eris/mappings/paper-dev-bundle-1.21.1-128.zip");
+        assertThat(pin.entry()).isEqualTo("data/mojang+yarn-spigot-reobf.tiny");
+        assertThat(pin.entryChecksum().hex())
+                .isEqualTo("2c6ab97f550526f9e7c363ec5352500afa558525beda078a5a3f9673cbec9cfd");
+        PinnedComponent launcher = pin.launcher().orElseThrow();
+        assertThat(launcher.source().toString())
+                .isEqualTo(
                         "https://fill-data.papermc.io/v1/objects/"
                                 + "39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9/"
                                 + "paper-1.21.1-133.jar");
-        assertThat(pin.archive().size()).isEqualTo(49_394_394L);
-        assertThat(pin.archive().checksum().toString())
-                .isEqualTo(
-                        "SHA-256:39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9");
-        assertThat(pin.archive().relativePath()).isEqualTo(".eris/mappings/paper-1.21.1-133.jar");
-        assertThat(pin.entry()).isEqualTo("META-INF/mappings/reobf.tiny");
-        assertThat(pin.entryChecksum().hex())
-                .isEqualTo("2c6ab97f550526f9e7c363ec5352500afa558525beda078a5a3f9673cbec9cfd");
+        assertThat(launcher.size()).isEqualTo(49_394_394L);
+        assertThat(launcher.checksum().hex())
+                .isEqualTo("39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9");
+        assertThat(launcher.relativePath()).isEqualTo(".eris/mappings/paper-1.21.1-133.jar");
+        assertThat(release.components()).doesNotContain(launcher);
         assertThat(release.components()).doesNotContain(pin.archive());
         assertThat(release.fingerprint()).doesNotContain("paper");
     }

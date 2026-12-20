@@ -423,3 +423,155 @@ Reviewed at commit 46a6f46 against ARCHITECTURE 6.2 and 9.5, Amendment C and the
 5. Leave `invokedynamic` to C3 and add the three fixture cases to the C3 scope (ruling 5). Nothing to code now.
 
 **Still to verify:** that a cache hit with no local mapping file starts cleanly (test of ruling 1); Paper's handling of method-handle constants (C3); whether the real `reobf.tiny` contains duplicate keys at all.
+
+## Amendment E (2026-12-20): the pinned mappings source is Paper's dev-bundle, not the Paperclip launcher
+
+Status of the ADR stays Accepted. This amendment replaces the source named in owner decision 5 and in option B. It is a bootstrap-port change (`release.json` values and `PaperMappingsProvider`), approved by the architect. `ReleaseManifest` and `PinnedEntry` keep their shape.
+
+### Context: the bug [verified 2026-12-20]
+
+- Owner decision 5 pinned `paperMappings.archive` to `paper-1.21.1-133.jar` (49,394,394 bytes, sha256 `39bd8c00...`, `fill-data.papermc.io`). That file is the **Paperclip launcher**. Its `META-INF/MANIFEST.MF` is `Main-Class: io.papermc.paperclip.Main`; it has no `META-INF/mappings/reobf.tiny`. It carries `META-INF/versions/1.21.1/server-1.21.1.jar.patch` (19,143,460 bytes), `META-INF/patches.list`, `META-INF/download-context` (`e3bc5569...` hash, the Mojang `server.jar` URL, file name `mojang_1.21.1.jar`), `versions.list`, `libraries.list` and about 65 MB of embedded libraries.
+- `reobf.tiny` (5,717,953 bytes, sha256 `2c6ab97f...`) exists only in the **patched** jar `versions/1.21.1/paper-1.21.1.jar` (sha256 `020b6831...`, 25,757,283 bytes), which Paperclip builds at first run by downloading the Mojang jar and applying the bundled patch. Amendment-less ADR-017 therefore only worked with `remap-spigot-paper-jar` pointing at a patched jar; the automatic download logged "it has no entry META-INF/mappings/reobf.tiny" and the stage stayed off. Found by the C4 differential.
+
+### Options and what was verified
+
+| # | Option | Result |
+|---|---|---|
+| a | Run Paperclip patch-only in a short-lived child process | **Works** (measured): `java -Dpaperclip.patchonly=true -jar paper.jar` in an empty directory with the Mojang jar pre-seeded as `cache/mojang_1.21.1.jar` took 2.1 s, wrote 142 MB (cache copy 51 MB, patched jar 25 MB, libraries about 65 MB) and produced `versions/1.21.1/paper-1.21.1.jar` with sha256 `020b6831...`, equal to the third hash column of `patches.list`. The property is read in `Paperclip.setupClasspath` (`Boolean.getBoolean("paperclip.patchonly")`, then `System.exit(0)` right after `extractAndApplyPatches`; `javap -c` of build 133). `DownloadContext#download` skips the download when `cache/<fileName>` exists and matches the context's sha256. Costs: a 49 MB download, a second child-process use (widens ADR-002), 142 MB of scratch space, and a dependence on Paperclip's behaviour. |
+| b | Apply the patch in-process | Rejected. Needs a bsdiff reader (Paperclip embeds `io.sigpipe:jbsdiff`, BSD-2-Clause, plus commons-compress, Apache-2.0) and a re-implementation of `patches.list`/`versions.list`/bundler-jar handling. New dependency in `bootstrap` and new code for the same result as (a) at a higher cost. |
+| c | A source that holds `reobf.tiny` directly | **Exists.** `io.papermc.paper:dev-bundle:1.21.1-R0.1-SNAPSHOT` on PaperMC's Maven, timestamped build `1.21.1-R0.1-20250328.161643-128` (the same minute as Paper build 133, 16:16:41Z on the Fill API). The zip holds `data/mojang+yarn-spigot-reobf.tiny` whose sha256 is **`2c6ab97f550526f9e7c363ec5352500afa558525beda078a5a3f9673cbec9cfd`, identical to the pinned entry hash** (header `tiny 2 0 mojang+yarn spigot`, 5,717,953 bytes, the same size as the Paper jar's entry). |
+
+Other URLs checked: `io/papermc/paper/paper-server/...` answers 404 on `repo.papermc.io` (no patched server jar is published there); `paper-mojangapi` only lists 1.20.6; the Fill build record has a single download, `server:default`, the launcher.
+
+Facts for (c), all [verified]:
+
+- URL: `https://repo.papermc.io/repository/maven-public/io/papermc/paper/dev-bundle/1.21.1-R0.1-SNAPSHOT/dev-bundle-1.21.1-R0.1-20250328.161643-128.zip`; answers 200 with no redirect; `Content-Length` 24,950,402.
+- sha256 of the zip (computed here) `d14c2c1773b15351f39fc78d8c0b4fa2131f04fc82bea90ea57f82fefac0a32e`; its sha512 starts `0acb2dbe...` and equals the value Maven serves in the `.zip.sha512` sidecar.
+- Contents: `config.json`, `data/mojang+yarn-spigot-reobf.tiny`, `data/paperclip-mojang+yarn.jar` (19.5 MB), `data/transform.at`, and Paper's source patches (2,872 entries). We extract exactly one entry and keep nothing else.
+
+### Decision
+
+**(c) is the automatic source.** It is half the download, needs no child process, executes no Paper code and does not touch the Mojang jar, so ADR-002's single child-process exception stays as it is for the automatic path. The entry hash is unchanged, so the result is provably the same file Paper's patched jar carries. (a) is kept only for the local-jar option (below), where the operator names a launcher. (b) is rejected.
+
+Risk accepted: the timestamped snapshot is not content-addressed like `fill-data`. If PaperMC prunes old snapshots the download answers 404 and the stage degrades exactly as today (one ERROR line, plugins stay unremapped, `remap-spigot-paper-jar` still works). It is 9 months old at the time of writing and its sha256 is pinned, so a replaced file is refused. Mitigation is an explicit bump or the local jar; no second pinned source, to avoid a premature fallback chain.
+
+### Exact spec
+
+**`ReleaseManifest` / `PinnedEntry`: no change in shape.** Only `versions/mc-1.21.1/release.json` values change:
+
+```json
+"paperMappings": {
+  "archive": {
+    "url": "https://repo.papermc.io/repository/maven-public/io/papermc/paper/dev-bundle/1.21.1-R0.1-SNAPSHOT/dev-bundle-1.21.1-R0.1-20250328.161643-128.zip",
+    "size": 24950402,
+    "sha256": "d14c2c1773b15351f39fc78d8c0b4fa2131f04fc82bea90ea57f82fefac0a32e",
+    "path": ".eris/mappings/paper-dev-bundle-1.21.1-128.zip"
+  },
+  "entry": "data/mojang+yarn-spigot-reobf.tiny",
+  "entrySha256": "2c6ab97f550526f9e7c363ec5352500afa558525beda078a5a3f9673cbec9cfd"
+}
+```
+
+`paperMappings` stays outside `components()` and `fingerprint()`; `prepare` output and the fingerprint do not change. The 49 MB launcher pin (`39bd8c00...`) is dropped from the manifest. The `PinnedEntry` Javadoc and any test fixture that calls the archive "the Paper jar" say "archive" instead.
+
+**Provider steps (`PaperMappingsProvider#obtain`).** Unchanged: step 1 and the memoisation. New order:
+
+1. `.eris/mappings/reobf.tiny` exists and its sha256 equals `entryChecksum`: return it (no log, no network).
+2. `[plugins] remap-spigot-paper-jar`, when set, resolved against the server root. `fromLocalJar` classifies the file by its entries, then extracts, always gated by the sha256 of the result:
+   - has `META-INF/mappings/reobf.tiny`: a patched Paper server jar; extract that entry;
+   - else has `data/mojang+yarn-spigot-reobf.tiny`: a dev-bundle zip; extract that entry;
+   - else has `META-INF/patches.list` and its manifest `Main-Class` is `io.papermc.paperclip.Main`: a Paperclip launcher. Run **patch-only** (below), then extract `META-INF/mappings/reobf.tiny` from the produced `versions/<v>/paper-<v>.jar`, using the third column of `patches.list`'s output path;
+   - else: one line "has none of the known Paper layouts (patched server jar, dev-bundle, Paperclip launcher)" and fall through to step 3.
+   Any failure, including a wrong hash, falls through to step 3 with the existing line.
+3. The pinned download of `archive` (https only, size and sha256 through the existing `ArtifactDownloader` and `Preparer.verify`, temp file then atomic move), then extract `entry` through `extract`, check `entryChecksum`, move to `.eris/mappings/reobf.tiny`. The archive is deleted in `finally`, success or not.
+
+**Patch-only run (local launcher only; this widens ADR-002's child-process exception by one use, same pattern as `ProcessInstallerRunner`):**
+
+- Work directory `.eris/mappings/work-<random>/` (inside the server tree, deleted in `finally`, recursive, not following links, never outside that directory). Its absolute path must not contain `!` (Paperclip exits otherwise): check first and report.
+- Seed `cache/<fileName>` with a copy of the already verified Mojang jar at `serverJar.relativePath()` (the pinned sha1 `59353fb4...` file; it is the same bytes as Paperclip's `cache/mojang_1.21.1.jar`, sha256 `e3bc5569...`). `<fileName>` is the third tab-separated column of the launcher's `META-INF/download-context`. Seeding is an optimisation: Paperclip verifies the hash itself and, if the file is missing or wrong, downloads the Mojang jar from the URL in its own context (hash-checked by Paperclip). The log line says which one will happen. When `serverJar` is absent, do not seed.
+- Command: `<java.home>/bin/java -Dpaperclip.patchonly=true -jar <launcher>` with the work directory as cwd, stdout and stderr redirected to `work/paperclip.log`, timeout 180 s (kill on expiry), non-zero exit is a failure, tail of the log in the error line. Exit 0 is Paperclip's own `System.exit(0)`, which is why it must be a child.
+- Trust: the launcher is a jar the operator named in `eris.toml` and would otherwise run as their server; same trust as the installer, and a local launcher is run without any hash check of its own. The result is still accepted only by the entry hash.
+- Measured on this machine: 2.1 s, 142 MB peak; budget **under 30 s and 200 MB** on the first run, to be measured by the implementation.
+
+**Verification summary.**
+
+| What | How | Pinned |
+|---|---|---|
+| Automatic download (dev-bundle) | size and sha256 before extraction | `d14c2c17...` |
+| Extracted `reobf.tiny` (every route) | sha256 of the temp file before the move; also on every later start | `2c6ab97f...` |
+| Local patched jar, dev-bundle, or launcher | entry hash only (any build carrying that exact file is accepted) | none |
+| Mojang jar seeded into Paperclip | pinned sha1 in the manifest at `prepare`; Paperclip checks its own sha256 | not added |
+| Patched server jar `020b6831...` | not verified by Eris (it is an intermediate; the entry hash is the gate); recorded here as the expected output of a launcher run | not pinned |
+| The old launcher hash `39bd8c00...` | no longer in the manifest | dropped |
+
+**Disk and time.**
+
+- Automatic: download 24.9 MB, then 5.7 MB kept; peak about 31 MB under `.eris/mappings/`, final 5.7 MB (before: 49.4 MB download). Time is the download plus under a second for the extract.
+- Local launcher: peak about 142 MB, final 5.7 MB, about 2 s of CPU.
+
+**Cleanup (every route, in `finally`).** Delete the downloaded archive, its `.eris-tmp`, the `reobf.tiny.eris-tmp` and, for a launcher, the whole `work-*` directory. After a successful run `.eris/mappings/` holds only `reobf.tiny`. A run killed by SIGKILL leaves a stale `work-*` directory or archive: the next start deletes any `work-*` directory and any `paper-dev-bundle-*.zip`/`.eris-tmp` it finds there before it begins (bounded: only direct children of `.eris/mappings/` with those prefixes).
+
+**WARN text.** Same structure, new source. The download line becomes: `[Eris] WARN: Spigot-mapped plugins need the Paper mappings, which Eris reads from PaperMC (https://repo.papermc.io/.../dev-bundle-1.21.1-R0.1-20250328.161643-128.zip, sha256 d14c2c17...). reobf.tiny contains Mojang mappings that Mojang's licence does not allow to redistribute "complete and unmodified". The file stays on this machine in .eris/mappings/: do not copy it into a distribution or an image. To turn the remapper off, set [plugins] remap-spigot = false in eris.toml.` The local-jar line keeps "the local Paper jar <path>". The missing-entry message for a configured jar becomes the "none of the known Paper layouts" line above. `docs/THIRD-PARTY.md` is updated to the same facts in this commit.
+
+**Tests (`PaperMappingsProviderTest`, `ReleaseJsonTest`, `BootstrapTest`; no network, fake downloader as today).**
+
+1. Download route: a fake dev-bundle zip with `data/mojang+yarn-spigot-reobf.tiny` yields `.eris/mappings/reobf.tiny`, the archive is gone, the WARN names the dev-bundle URL and sha256.
+2. Wrong archive hash: refused, no extraction. Right archive, entry with another hash: refused, `.eris/mappings/` empty afterwards.
+3. Archive without the entry (the original bug: a launcher-shaped zip): one error line, nothing left on disk.
+4. Local patched jar (`META-INF/mappings/reobf.tiny`) and local dev-bundle zip both accepted; a local jar with a wrong hash or none of the layouts falls back to the download with the existing lines.
+5. Local launcher: a tiny fake launcher jar whose `Main-Class` is a test class that, under `-Dpaperclip.patchonly=true`, writes `versions/x/paper-x.jar` containing the entry; assert the work directory is deleted, the cache seed was copied, a non-zero exit and a timeout are reported and also clean up. Skipped when no `java` is available.
+6. Stale `work-*` and archive leftovers are removed at the next start; unrelated files in `.eris/mappings/` are left alone.
+7. Cache hit (step 1): no network, no log. No call to `reobfTiny()`: no file, no download (unchanged test).
+8. `ReleaseJsonTest`: the new `release.json` parses; `fingerprint()` and `components()` are unchanged by the `paperMappings` values.
+9. System test on a real server (`stability-perf-engineer`, with the C4 differential): empty `.eris/mappings/`, remap enabled, one Spigot-mapped granted plugin, no local jar: `reobf.tiny` appears with sha256 `2c6ab97f...` and nothing else remains.
+
+### Instructions for `server-loader-engineer`
+
+1. Edit `versions/mc-1.21.1/release.json` `paperMappings` exactly as above. Do not touch `ReleaseManifest`, `PinnedEntry`, `ReleaseManifestJson` shape; adjust only test fixtures and Javadoc wording.
+2. In `bootstrap/.../PaperMappingsProvider.java`: add the layout classifier and the three local routes, the patch-only runner (reuse the process pattern of `ProcessInstallerRunner`, keep it package-private behind a small interface so tests can fake it), the work-directory and leftover cleanup, and the new WARN and error lines. Give the provider the `serverJar` path (from the manifest) through its constructor; `Bootstrap#mappingsProvider` passes it.
+3. Do not add a dependency; do not read Paperclip classes; do not use reflection. The only Paperclip contract used is the documented system property, the `META-INF/patches.list` and `download-context` entry names, and the `cache/` directory.
+4. Update `docs/THIRD-PARTY.md` (done in this commit, re-check after the change), `docs/PROGRESS.md` and the README note if they name the launcher jar.
+5. Tests 1 to 8 in the same change; the system test (9) is `stability-perf-engineer`'s. Submit to `eris-reviewer` before commit.
+
+### Still to verify
+
+1. PaperMC's snapshot retention policy for `dev-bundle` on `repo.papermc.io` (not documented where we looked); until known, treat the pin as best-effort and keep the local jar option documented.
+2. That the first measured launcher run on a clean machine without the seeded Mojang jar behaves as described (Paperclip downloads and hash-checks it itself); only the seeded path was run here.
+3. For the next Minecraft line, whether the dev-bundle still carries `data/mojang+yarn-spigot-reobf.tiny` (26.1 targets Mojang-mapped plugins and may drop it; ROADMAP 5.2).
+
+### Amendment E, revision 1 (2026-12-20): automatic fallback to the pinned Paperclip launcher
+
+Coordinator ruling, accepted by the architect: the owner's decision is that the server downloads Paper's jar, so a pruned dev-bundle snapshot must not silently disable the feature. This revision replaces the sentences "Risk accepted ... no second pinned source" and the mitigation in "Decision", and amends the provider steps and instructions above.
+
+**1. Manifest shape (bootstrap-port change, approved).** `PinnedEntry` gains a fourth component, `Optional<PinnedComponent> launcher`: the Paperclip launcher used when the primary archive cannot be obtained. The existing three-argument constructor delegates to `Optional.empty()` (same pattern as `spark` and `paperMappings`). Reason: the fallback yields the same entry with the same hash, only the container differs, and the in-launcher entry name is a fixed Paper layout (`META-INF/mappings/reobf.tiny` in the patched jar), so a second `PinnedEntry` would duplicate `entryChecksum` for nothing. `ReleaseManifestJson` reads an optional `"launcher"` object with the same fields as `archive`. Like `paperMappings`, it stays out of `components()` and `fingerprint()` and `prepare` never downloads it. `release.json` adds:
+
+```json
+"launcher": {
+  "url": "https://fill-data.papermc.io/v1/objects/39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9/paper-1.21.1-133.jar",
+  "size": 49394394,
+  "sha256": "39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9",
+  "path": ".eris/mappings/paper-1.21.1-133.jar"
+}
+```
+
+inside `paperMappings` (next to `archive`, `entry`, `entrySha256`). The `fill-data` object is content-addressed, so it is the durable source; the dev-bundle is primary only because it is smaller and needs no child process.
+
+**Provider step 3 becomes:** try the dev-bundle download and extraction. On any failure of that step (HTTP error including 404, network error, size or sha256 mismatch, missing entry, entry hash mismatch), log the INFO line below and, when `launcher` is present, download it (https only, size and sha256 through `Preparer.verify`), then run the patch-only route exactly as for a local launcher (work directory, Mojang jar seeded from `serverJar.relativePath()`, child process, extract `META-INF/mappings/reobf.tiny` from the produced jar, verify `entryChecksum`). Cleanup in `finally` deletes the dev-bundle remnants, the launcher jar and the work directory. If the launcher is absent or also fails: one ERROR line, return `Optional.empty()`, never throw; the stage stays off for this run and the result is remembered as today. Fallback is not attempted when step 2 (a local jar) succeeded.
+
+**2. Log lines (exact).**
+- INFO on fallback: `[Eris] INFO: the Paper mappings could not be obtained from <devBundleUrl> (<reason>); falling back to the Paper 1.21.1 build 133 launcher (about 49 MB, run once in a child process).`
+- WARN naming the source actually used. Dev-bundle (unchanged from above): `... which Eris reads from PaperMC (<devBundleUrl>, sha256 d14c2c17...). ...`. Launcher: `[Eris] WARN: Spigot-mapped plugins need the Paper mappings, which Eris reads from PaperMC (the Paperclip launcher <launcherUrl>, sha256 39bd8c00..., patched locally by running it once). reobf.tiny contains Mojang mappings that Mojang's licence does not allow to redistribute "complete and unmodified". The file stays on this machine in .eris/mappings/: do not copy it into a distribution or an image. To turn the remapper off, set [plugins] remap-spigot = false in eris.toml.` Each WARN is printed only after the corresponding download has been verified, so exactly one WARN is printed per run: a fallback run prints the INFO line, then the launcher WARN.
+- ERROR when both fail: `[Eris] ERROR: the Spigot plugin mappings are unavailable: <dev-bundle reason>; fallback: <launcher reason>. Set [plugins] remap-spigot-paper-jar to a local Paper jar, or [plugins] remap-spigot = false.`
+
+**3. Added tests.**
+- Dev-bundle download answers 404 (fake downloader throws): the INFO line appears, the launcher is downloaded and verified, the fake patch-only runner runs, `reobf.tiny` has the pinned hash, the WARN names the launcher, and nothing remains in `.eris/mappings/`.
+- Dev-bundle hash mismatch and dev-bundle without the entry also fall back.
+- Both fail (404 then a launcher hash mismatch, and 404 then a non-zero patch-only exit): exactly one ERROR line, `reobfTiny()` returns empty, no exception, no leftovers, and the result is memoised (no second attempt).
+- Dev-bundle succeeds: the launcher is never requested.
+- `launcher` absent in the manifest and dev-bundle failing: one ERROR, no exception. `ReleaseJsonTest` parses with and without `launcher`; `fingerprint()` and `components()` are unchanged by it.
+
+**4. Cost, fallback path only.** About 49.4 MB download (after the failed dev-bundle attempt) plus about 142 MB peak under `.eris/mappings/` and about 2 s of child-process time (measured); 5.7 MB remain. The normal path stays at about 25 MB download and 31 MB peak.
+
+**Engineer instructions, delta.** `server-loader-engineer`: add the `launcher` component to `PinnedEntry` and `ReleaseManifestJson` (optional field, absent allowed), add the `launcher` object to `release.json`, implement the fallback in `fromDownload` exactly as above, reusing the local-launcher patch-only route, and add the tests of item 3. Tests and the system test also cover the fallback: `stability-perf-engineer` runs the system test once with the dev-bundle URL blocked to prove the fallback end to end. Item 1 of the instructions above ("Do not touch `PinnedEntry`") is superseded by this revision.
+
+The "Still to verify" item 1 above (snapshot retention) is now a performance concern only, not a functional one; item 2 (a launcher run without a seeded Mojang jar) becomes relevant to the fallback path and must be measured by the engineer.

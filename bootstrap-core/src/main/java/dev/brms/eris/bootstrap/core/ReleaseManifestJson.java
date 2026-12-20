@@ -73,26 +73,44 @@ public final class ReleaseManifestJson {
         }
         Map<String, Object> json = Json.object(root.get("paperMappings"), "paperMappings");
         Map<String, Object> archive = Json.object(json.get("archive"), "paperMappings.archive");
+        Optional<PinnedComponent> launcher = Optional.empty();
+        if (json.containsKey("launcher")) {
+            launcher =
+                    Optional.of(
+                            sha256Component(
+                                    "paper-mappings-launcher",
+                                    Json.object(json.get("launcher"), "paperMappings.launcher")));
+        }
         return Optional.of(
                 new PinnedEntry(
-                        new PinnedComponent(
-                                "paper-mappings-source",
-                                URI.create(Json.string(archive, "url")),
-                                Json.number(archive, "size"),
-                                Checksum.sha256(Json.string(archive, "sha256")),
-                                Json.string(archive, "path")),
+                        sha256Component("paper-mappings-source", archive),
                         Json.string(json, "entry"),
-                        Checksum.sha256(Json.string(json, "entrySha256"))));
+                        Checksum.sha256(Json.string(json, "entrySha256")),
+                        launcher));
+    }
+
+    private static PinnedComponent sha256Component(String id, Map<String, Object> json) {
+        return new PinnedComponent(
+                id,
+                URI.create(Json.string(json, "url")),
+                Json.number(json, "size"),
+                Checksum.sha256(Json.string(json, "sha256")),
+                Json.string(json, "path"));
+    }
+
+    private static Map<String, Object> sha256Json(PinnedComponent component) {
+        Map<String, Object> json = new LinkedHashMap<>();
+        json.put("url", component.source().toString());
+        json.put("size", component.size());
+        json.put("sha256", component.checksum().hex());
+        json.put("path", component.relativePath());
+        return json;
     }
 
     private static Map<String, Object> entry(PinnedEntry entry) {
-        Map<String, Object> archive = new LinkedHashMap<>();
-        archive.put("url", entry.archive().source().toString());
-        archive.put("size", entry.archive().size());
-        archive.put("sha256", entry.archive().checksum().hex());
-        archive.put("path", entry.archive().relativePath());
         Map<String, Object> json = new LinkedHashMap<>();
-        json.put("archive", archive);
+        json.put("archive", sha256Json(entry.archive()));
+        entry.launcher().ifPresent(launcher -> json.put("launcher", sha256Json(launcher)));
         json.put("entry", entry.entry());
         json.put("entrySha256", entry.entryChecksum().hex());
         return json;

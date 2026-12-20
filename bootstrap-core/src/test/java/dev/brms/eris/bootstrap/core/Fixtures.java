@@ -83,6 +83,31 @@ final class Fixtures {
                                 Checksum.sha256("d".repeat(64)))));
     }
 
+    static ReleaseManifest releaseWithPaperMappingsAndLauncher() {
+        ReleaseManifest base = releaseWithPaperMappings();
+        PinnedEntry entry = base.paperMappings().orElseThrow();
+        return new ReleaseManifest(
+                base.minecraft(),
+                base.neoForge(),
+                base.javaMajor(),
+                base.serverJar(),
+                base.installer(),
+                base.trackedRoots(),
+                Optional.empty(),
+                Optional.of(
+                        new PinnedEntry(
+                                entry.archive(),
+                                entry.entry(),
+                                entry.entryChecksum(),
+                                Optional.of(
+                                        new PinnedComponent(
+                                                "paper-mappings-launcher",
+                                                URI.create("https://example.invalid/launcher.jar"),
+                                                9876,
+                                                Checksum.sha256(SHA256_C),
+                                                ".eris/mappings/launcher.jar")))));
+    }
+
     static Lock lockFor(ReleaseManifest release) {
         return new Lock(
                 release.fingerprint(),

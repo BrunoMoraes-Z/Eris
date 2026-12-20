@@ -52,6 +52,24 @@ class ReleaseJsonTest {
     }
 
     @Test
+    void theOptionalLauncherRoundTripsAndStaysOutOfThePlan() {
+        ReleaseManifest plain = Fixtures.release();
+        ReleaseManifest without = Fixtures.releaseWithPaperMappings();
+        ReleaseManifest with = Fixtures.releaseWithPaperMappingsAndLauncher();
+
+        assertThat(without.paperMappings().orElseThrow().launcher()).isEmpty();
+        assertThat(ReleaseManifestJson.write(without)).doesNotContain("launcher");
+        assertThat(ReleaseManifestJson.parse(ReleaseManifestJson.write(with))).isEqualTo(with);
+        assertThat(with.paperMappings().orElseThrow().launcher().orElseThrow().id())
+                .isEqualTo("paper-mappings-launcher");
+        assertThat(ReleaseManifestJson.write(with)).contains("\"launcher\"");
+        assertThat(with.fingerprint()).isEqualTo(plain.fingerprint());
+        assertThat(with.components()).isEqualTo(plain.components());
+        assertThat(PreparePlanner.plan(with, PrepareState.fresh()).steps())
+                .isEqualTo(PreparePlanner.plan(plain, PrepareState.fresh()).steps());
+    }
+
+    @Test
     void aPinnedEntryMustStayInsideItsArchive() {
         PinnedComponent archive =
                 Fixtures.releaseWithPaperMappings().paperMappings().orElseThrow().archive();
