@@ -14,7 +14,7 @@ java -Xmx8G -jar eris-1.21.1-<version>.jar nogui
 |---|---|---|
 | NeoForge mods | Parity with official NeoForge verified on the real ATM10 pack (468 mods, soak, real player); heavy multi-player load not yet covered | `[########--]` |
 | Paper API | 475 of 4696 abstract methods (10.1%); M0, M1 and M2 done, M3 items and inventories in review (blocks not started) | `[#---------]` |
-| Paper events | 27 of 402 events fire (async pre-login, login, join, quit, kick, chat, plugin enable/disable, server load, service register/unregister; world load/unload, entity spawn/death/teleport, player teleport/changed world/respawn; inventory open/close/click, item drop/pickup, held item) | `[#---------]` |
+| Paper events | 29 of 402 events fire (async pre-login, login, join, quit, kick, chat, plugin enable/disable, server load, service register/unregister; world load/unload, entity spawn/death/teleport, player teleport/changed world/respawn; inventory open/close/click/drag/creative, item drop/pickup, held item) | `[#---------]` |
 | Target plugins | 2 of 9 match Paper (Vault, PlaceholderAPI); EssentialsX enables and a player joins with 0 differences, commands wait for blocks | `[##--------]` |
 | Permissions | Plugins and mods manage each other's permissions, any permission mod can plug in; every command node (mod and plugin) checked through the bridge | `[########--]` |
 | CraftBukkit | 12 of 784 `Craft*` classes present, 11 functional (`CraftServer`, `CraftWorld`, `CraftChunk`, `CraftEntity`, `CraftLivingEntity`, `CraftPlayer`, `CraftItem`, `CraftItemStack`, `CraftInventory`, `CraftInventoryPlayer`, `CraftMagicNumbers`) | `[#---------]` |
