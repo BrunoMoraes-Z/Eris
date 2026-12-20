@@ -131,6 +131,14 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
     @MainThread
     void sendTitle(String legacyTitle, String legacySubtitle, int fadeIn, int stay, int fadeOut);
 
+    /**
+     * Shows this player one block as {@code state} (the string form of {@link BlockTypeInfo})
+     * without changing the world: a client-side fake block, as Bukkit's {@code
+     * Player#sendBlockChange}. Ignored when the player is not in {@code worldKey}.
+     */
+    @MainThread
+    void sendBlockChange(String worldKey, int x, int y, int z, String state);
+
     /** Hides the current title ({@code reset} false) or hides it and resets its timings. */
     @MainThread
     void clearTitle(boolean reset);

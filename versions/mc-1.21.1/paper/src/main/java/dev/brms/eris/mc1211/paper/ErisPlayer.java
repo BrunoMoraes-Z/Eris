@@ -593,6 +593,24 @@ public class ErisPlayer extends UnsupportedPlayer {
     }
 
     @Override
+    public void sendBlockChange(Location loc, org.bukkit.block.data.BlockData block) {
+        if (loc == null || block == null || loc.getWorld() == null) {
+            return;
+        }
+        String worldKey = ((ErisWorld) loc.getWorld()).bridge().key();
+        AsyncGuard.run(
+                server,
+                "Player#sendBlockChange",
+                () ->
+                        bridge.sendBlockChange(
+                                worldKey,
+                                loc.getBlockX(),
+                                loc.getBlockY(),
+                                loc.getBlockZ(),
+                                ErisBlockData.asErisData(block).state()));
+    }
+
+    @Override
     @SuppressWarnings("deprecation")
     public void sendTitle(String title, String subtitle) {
         sendTitle(title, subtitle, 10, 70, 20);
