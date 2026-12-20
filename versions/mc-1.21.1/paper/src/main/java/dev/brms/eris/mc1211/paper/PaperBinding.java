@@ -203,20 +203,9 @@ public final class PaperBinding implements AutoCloseable {
         }
     }
 
-    /**
-     * {@code DriverManager} finds drivers through the system class loader's service files, and the
-     * SQLite driver lives in the plugin layer, so a plugin that calls {@code
-     * DriverManager.getConnection("jdbc:sqlite:...")} without {@code Class.forName} (as it works on
-     * Paper, where the driver is on the class path) would get "No suitable driver". Loading the
-     * class registers it; the native library is only extracted when a database is opened. Only done
-     * when a plugin exists.
-     */
+    /** See {@link LazySqliteDriver}: registered only when a plugin exists. */
     private void registerSqliteDriver() {
-        try {
-            Class.forName("org.sqlite.JDBC", true, getClass().getClassLoader());
-        } catch (ClassNotFoundException | LinkageError absent) {
-            // No driver in this layer (a test class path): nothing to register.
-        }
+        LazySqliteDriver.register(getClass().getClassLoader());
     }
 
     /** Enables the loaded plugins of one stage in dependency order. */
