@@ -117,9 +117,58 @@ final class NmsBlocksProbe {
             } finally {
                 CraftBlock.at(level, pos).setBlockData(CraftBlockData.fromData(before), false);
             }
-            return map && key && ctor && populated;
+            return map && key && ctor && populated && dummyAndOrder(level, pos);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * The {@code DummyGeneratorAccess} answers that need registries, and the first-write order of
+     * {@code updateList} with the last written state winning, on a live level.
+     */
+    private static boolean dummyAndOrder(
+            net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos) {
+        net.minecraft.world.level.WorldGenLevel dummy =
+                org.bukkit.craftbukkit.util.DummyGeneratorAccess.INSTANCE;
+        boolean dummyOk =
+                dummy.getBlockState(pos).isAir()
+                        && dummy.getFluidState(pos).isEmpty()
+                        && dummy.getBlockTicks().count() == 0
+                        && dummy.getFluidTicks().count() == 0
+                        && !dummy.setBlock(
+                                pos,
+                                net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(),
+                                3,
+                                0);
+
+        net.minecraft.core.BlockPos a = pos.above(2);
+        net.minecraft.core.BlockPos b = pos.above(3);
+        net.minecraft.world.level.block.state.BlockState beforeA = level.getBlockState(a);
+        net.minecraft.world.level.block.state.BlockState beforeB = level.getBlockState(b);
+        net.minecraft.world.level.block.state.BlockState stone =
+                net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+        net.minecraft.world.level.block.state.BlockState dirt =
+                net.minecraft.world.level.block.Blocks.DIRT.defaultBlockState();
+        org.bukkit.craftbukkit.util.BlockStateListPopulator populator =
+                new org.bukkit.craftbukkit.util.BlockStateListPopulator(level);
+        try {
+            populator.setBlock(b, stone, 3);
+            populator.setBlock(a, stone, 3);
+            populator.setBlock(a, dirt, 3);
+            boolean order =
+                    populator.getBlocks().stream().toList().equals(java.util.List.of(b, a))
+                            && populator.getBlockState(a) == dirt
+                            && level.getBlockState(a) == beforeA
+                            && level.getBlockState(b) == beforeB;
+            populator.updateList();
+            return dummyOk
+                    && order
+                    && level.getBlockState(a) == dirt
+                    && level.getBlockState(b) == stone;
+        } finally {
+            CraftBlock.at(level, a).setBlockData(CraftBlockData.fromData(beforeA), false);
+            CraftBlock.at(level, b).setBlockData(CraftBlockData.fromData(beforeB), false);
         }
     }
 }

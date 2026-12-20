@@ -22,6 +22,7 @@ import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.border.WorldBorder;
@@ -35,20 +36,24 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.storage.LevelData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.ticks.BlackholeTickAccess;
 import net.minecraft.world.ticks.LevelTickAccess;
 import net.minecraft.world.ticks.TickPriority;
 
 /**
  * A level that answers nothing, the base of {@link BlockStateListPopulator} and of the populators
- * plugins derive from it (Paper 1.21.1 build 133: {@code public class DummyGeneratorAccess
- * implements WorldGenLevel} with a protected constructor and a static {@code INSTANCE}; the member
- * list is that of {@code javap}). Written from the game's public {@code WorldGenLevel} contract:
- * the queries throw {@link UnsupportedOperationException}, the fire-and-forget effects (sounds,
- * particles, level events, game events, tick scheduling) do nothing, a client side is never
- * claimed.
+ * plugins derive from it. Its behaviour follows the bytecode of Paper 1.21.1 build 133 ({@code
+ * javap -c}), method by method: a public class with a protected constructor and a static {@code
+ * INSTANCE}; the block and fluid at any position are air and empty; the tick access is the game's
+ * black hole; {@code setBlock} (four arguments) and {@code destroyBlock} answer false; {@code
+ * levelEvent}, {@code gameEvent} and every {@code scheduleTick} do nothing; the client side is
+ * never claimed; every other member (including sounds, particles, entity queries and {@code
+ * players}) throws {@link UnsupportedOperationException}. The code is written for Eris from that
+ * observed behaviour, not copied.
  */
 public class DummyGeneratorAccess implements WorldGenLevel {
 
@@ -77,7 +82,7 @@ public class DummyGeneratorAccess implements WorldGenLevel {
 
     @Override
     public LevelTickAccess<Block> getBlockTicks() {
-        throw unsupported();
+        return BlackholeTickAccess.emptyLevelList();
     }
 
     @Override
@@ -85,7 +90,7 @@ public class DummyGeneratorAccess implements WorldGenLevel {
 
     @Override
     public LevelTickAccess<Fluid> getFluidTicks() {
-        throw unsupported();
+        return BlackholeTickAccess.emptyLevelList();
     }
 
     @Override
@@ -120,7 +125,9 @@ public class DummyGeneratorAccess implements WorldGenLevel {
             SoundEvent sound,
             SoundSource source,
             float volume,
-            float pitch) {}
+            float pitch) {
+        throw unsupported();
+    }
 
     @Override
     public void addParticle(
@@ -130,7 +137,9 @@ public class DummyGeneratorAccess implements WorldGenLevel {
             double z,
             double xSpeed,
             double ySpeed,
-            double zSpeed) {}
+            double zSpeed) {
+        throw unsupported();
+    }
 
     @Override
     public void levelEvent(Player player, int type, BlockPos pos, int data) {}
@@ -140,18 +149,18 @@ public class DummyGeneratorAccess implements WorldGenLevel {
 
     @Override
     public List<Entity> getEntities(Entity except, AABB box, Predicate<? super Entity> filter) {
-        return List.of();
+        throw unsupported();
     }
 
     @Override
     public <T extends Entity> List<T> getEntities(
             EntityTypeTest<Entity, T> test, AABB box, Predicate<? super T> filter) {
-        return List.of();
+        throw unsupported();
     }
 
     @Override
     public List<? extends Player> players() {
-        return List.of();
+        throw unsupported();
     }
 
     @Override
@@ -222,12 +231,12 @@ public class DummyGeneratorAccess implements WorldGenLevel {
 
     @Override
     public BlockState getBlockState(BlockPos pos) {
-        throw unsupported();
+        return Blocks.AIR.defaultBlockState();
     }
 
     @Override
     public FluidState getFluidState(BlockPos pos) {
-        throw unsupported();
+        return Fluids.EMPTY.defaultFluidState();
     }
 
     public ChunkAccess getChunkIfLoadedImmediately(int x, int z) {
@@ -259,7 +268,7 @@ public class DummyGeneratorAccess implements WorldGenLevel {
 
     @Override
     public boolean setBlock(BlockPos pos, BlockState state, int flags, int recursion) {
-        throw unsupported();
+        return false;
     }
 
     @Override
@@ -269,7 +278,7 @@ public class DummyGeneratorAccess implements WorldGenLevel {
 
     @Override
     public boolean destroyBlock(BlockPos pos, boolean drop, Entity entity, int recursion) {
-        throw unsupported();
+        return false;
     }
 
     @Override

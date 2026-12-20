@@ -59,6 +59,11 @@ public class BlockStateListPopulator extends DummyGeneratorAccess {
         return state != null ? state : world.getBlockState(pos);
     }
 
+    /** The snapshot of the wrapped level at a position; a seam so tests need no running game. */
+    CraftBlockState snapshot(BlockPos pos, int flags) {
+        return CraftBlockStates.getBlockState(world, pos, flags);
+    }
+
     @Override
     public FluidState getFluidState(BlockPos pos) {
         BlockState state = dataMap.get(pos);
@@ -76,7 +81,7 @@ public class BlockStateListPopulator extends DummyGeneratorAccess {
         pos = pos.immutable();
         // The snapshot of the level as it is now, taken once per position.
         if (!list.containsKey(pos)) {
-            list.put(pos, CraftBlockStates.getBlockState(world, pos, flags));
+            list.put(pos, snapshot(pos, flags));
         } else {
             list.get(pos).setFlag(flags);
         }

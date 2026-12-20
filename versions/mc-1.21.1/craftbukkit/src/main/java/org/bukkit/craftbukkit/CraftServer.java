@@ -68,10 +68,26 @@ public final class CraftServer extends ErisServer {
     }
 
     /**
-     * The live {@code worlds} map. Reads see the server's loaded worlds (a snapshot kept for other
-     * threads, which cannot ask the game), then the entries put by plugins, which win on the same
-     * key as in Paper's {@code HashMap}. Puts and removes touch only the plugin entries: a world is
-     * loaded or unloaded through the game, never through this map.
+     * The live {@code worlds} map. Reads see the server's loaded worlds, then the entries put by
+     * plugins, which win on the same key as in Paper's {@code HashMap}.
+     *
+     * <p>Decisions:
+     *
+     * <ul>
+     *   <li>Lookups ({@code get}, {@code containsKey}) check the plugin entries (a concurrent map)
+     *       and then the snapshot of the loaded worlds, without copying a map per call. On the main
+     *       thread the snapshot is rebuilt first: the world count is tiny (the three dimensions
+     *       plus a few), and the game offers no cheaper "did the list change" signal. Iteration,
+     *       {@code size} and {@code values} merge both on demand.
+     *   <li>{@code put} and {@code remove} touch only the plugin entries. {@code remove} of a real
+     *       loaded world answers that world, as Paper's {@code HashMap} would, but does not hide
+     *       it: a world is loaded or unloaded through the game, and hiding a live world from
+     *       plugins that read only this map while the rest of the server still resolves it would be
+     *       inconsistent and unsafe.
+     *   <li>Other threads read the last snapshot the main thread took; they cannot ask the game.
+     *       Before the first main-thread read the snapshot is empty (worlds do not exist yet when
+     *       the server object is built), so such a read sees only the plugin entries.
+     * </ul>
      */
     static final class LiveWorldMap extends AbstractMap<String, World> {
 
@@ -87,15 +103,20 @@ public final class CraftServer extends ErisServer {
             this.loaded = loaded;
         }
 
-        private Map<String, World> merged() {
+        private Map<String, World> loadedWorlds() {
             if (primaryThread.getAsBoolean()) {
                 Map<String, World> live = new LinkedHashMap<>();
                 for (World world : loaded.get()) {
                     live.put(world.getName().toLowerCase(Locale.ROOT), world);
                 }
                 snapshot = live;
+                return live;
             }
-            Map<String, World> all = new LinkedHashMap<>(snapshot);
+            return snapshot;
+        }
+
+        private Map<String, World> merged() {
+            Map<String, World> all = new LinkedHashMap<>(loadedWorlds());
             all.putAll(added);
             return all;
         }
@@ -107,17 +128,21 @@ public final class CraftServer extends ErisServer {
 
         @Override
         public World get(Object key) {
-            return key instanceof String name ? merged().get(name) : null;
+            if (!(key instanceof String name)) {
+                return null;
+            }
+            World own = added.get(name);
+            return own != null ? own : loadedWorlds().get(name);
         }
 
         @Override
         public boolean containsKey(Object key) {
-            return key instanceof String name && merged().containsKey(name);
+            return get(key) != null;
         }
 
         @Override
         public World put(String key, World world) {
-            World previous = merged().get(key);
+            World previous = get(key);
             added.put(key, world);
             return previous;
         }
@@ -127,7 +152,7 @@ public final class CraftServer extends ErisServer {
             if (!(key instanceof String name)) {
                 return null;
             }
-            World previous = merged().get(name);
+            World previous = get(name);
             added.remove(name);
             return previous;
         }
