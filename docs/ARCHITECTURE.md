@@ -277,7 +277,8 @@ FMLCommonSetup                → one-line log with the Eris version; metrics
 ServerAboutToStart            → if plugins/ holds a jar: extract the plugin layer, ServiceLoader finds the
                                 binding, GameBridge created; discover → load → enable (graph order)
                                 (NeoForge registries are already frozen: see 9.1)
-                                if plugins/ is absent or has no jar: nothing happens, nothing is logged
+                                if plugins/ is absent it is created empty (dedicated server, as Paper);
+                                if it has no jar: nothing else happens, nothing is logged
 first tick                    → plugin scheduler runs on ServerTickEvent.Pre (registered on first use)
 ServerStopping                → disable in reverse order; scheduler drained with a timeout
 ```
