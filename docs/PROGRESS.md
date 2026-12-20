@@ -37,6 +37,8 @@ Legend: one `#` is about 10%. For the Paper API and events the bar is the measur
 | Eris Mixins installed / verified applied | 11 / 11 (the entity-tracker Mixin `ChunkMapTrackedEntityMixin` for hidden players, server, commands, stop, the login and kick Mixins, and the three inventory Mixins `AbstractContainerMenuMixin`, `ServerGamePacketListenerImplHeldSlotMixin` and `ServerGamePacketListenerImplCreativeMixin`); the 7 earlier ones show no conflict in the 468-mod pack, the three inventory Mixins are not yet run on ATM10 | `MixinAudit` GameTests, `Atm10Test`, `LoginPackConflictTest` |
 | Boot time vs official, ATM10, 5 rounds | +0.8 s (budget +2 s) | `Atm10PerfTest` |
 | Idle MSPT vs official, ATM10 | +0.006 ms, within noise | `Atm10PerfTest` |
+| ATM10 boot gate noise guard | boot judged with `max(2 s, t * SE_diff)`, not judged when noise > 4 s; shared-machine run 2026-12-20: noise +/-16.5 s, not judged, idle MSPT +0.034 ms (allowed 0.166 ms); a quiet-machine boot number is still wanted | `Atm10PerfTest`, `PerfBudgetTest` |
+| ATM10 parity flakes | none left: patreon line masked, Twilight Forest game-rule race and `java.net.http` timeouts tolerated exactly (2026-12-20, `Atm10Test` and `Atm10PluginsTest` green) | `LogNormalizerTest`, `FtbRanksNodesTest` |
 | Allocation on idle Eris paths | 0 B/op | `benchmarks` (every build and nightly) |
 | Real players tested | 1 (manual, ATM10 client, 20 TPS) | manual test 2026-12-19 |
 | Operating systems in CI | Windows, Linux | `ci.yml`, `nightly.yml` |
@@ -49,7 +51,6 @@ Done:
 - [x] A vanilla client joins a mods-only server; a real ATM10 client joined and played.
 
 Missing:
-- [ ] The ATM10 boot gate (fixed +2 s) is under-powered on a loaded machine: on 2026-12-20 two 5-round runs gave +3.4 s (fail, a game was running, spread +/-12 s per mode) and -7.0 s (pass, spread +/-9 s). Neither shows a regression (quiet-machine baseline +0.8 s, spread +/-2 s); the gate needs a noise guard such as the Student-t rule used for MSPT.
 - [ ] Several players at once and heavy load (chunk generation, many entities, automation).
 - [ ] Long runs (hours) on a modpack.
 - [ ] Other modpacks besides ATM10 and the 23-mod set.
