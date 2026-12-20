@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.bridge;
+
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * A container: a player's inventory, an ender chest, a block's container or a plugin-made one
+ * (ADR-020). Slot access only; Bukkit's higher-level operations ({@code addItem}, {@code
+ * removeItem}, {@code contains}) are built over it in the binding with Paper's algorithms, so
+ * stacking rules live in one place.
+ *
+ * <p>Identity: two {@code InventoryBridge} objects are {@code equals} exactly when they wrap the
+ * same container, so the binding can key wrappers by it. Slot layout of a player inventory is
+ * Bukkit's and the game's, which agree: 0 to 8 hotbar, 9 to 35 main, 36 to 39 boots, leggings,
+ * chestplate, helmet, 40 off hand.
+ *
+ * <p>Threads: the container belongs to the main thread. Reads are {@link MainThread} too, because a
+ * container is mutated by the tick; the binding serves other threads the way Paper does (it throws
+ * for inventories in async code, see {@code AsyncGuard}).
+ */
+public interface InventoryBridge {
+
+    /** Number of slots. */
+    @MainThread
+    int size();
+
+    /**
+     * The stack in a slot; an empty snapshot for an empty slot, never {@code null}. The snapshot is
+     * a copy: changing the container later does not change it.
+     */
+    @MainThread
+    ItemSnapshot get(int slot);
+
+    /**
+     * Replaces the stack in a slot (an empty snapshot clears it) and marks the container changed so
+     * the game syncs it to viewers. The write uses the lossless rule of {@link ItemSnapshot}.
+     */
+    @MainThread
+    void set(int slot, ItemSnapshot stack);
+
+    /** The largest stack the container accepts in a slot, 64 by default. */
+    @MainThread
+    int maxStackSize();
+
+    /** The menu type key, such as {@code minecraft:generic_9x3}, or empty when it has none. */
+    @MainThread
+    Optional<String> menuTypeKey();
+
+    /**
+     * The entity that owns the container: a player for a player inventory or ender chest, a
+     * villager or minecart for theirs; empty for a block container or a plugin-made one.
+     */
+    @MainThread
+    Optional<EntityBridge> holderEntity();
+
+    /** The block that owns the container, or empty. */
+    @MainThread
+    Optional<LocationRecord> holderBlock();
+
+    /** Players that currently have this container open, in open order. */
+    @MainThread
+    List<PlayerBridge> viewers();
+
+    /** Empties every slot. */
+    @MainThread
+    void clear();
+
+    /**
+     * The live game container, opaque. {@code null} when it no longer exists. Only the platform and
+     * the CraftBukkit layer may call it (ADR-012, G3).
+     */
+    @MainThread
+    Object nativeHandle();
+}

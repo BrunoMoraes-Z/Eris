@@ -12,8 +12,13 @@ import dev.brms.eris.bridge.EntityTeleport;
 import dev.brms.eris.bridge.GameBridge;
 import dev.brms.eris.bridge.GameModeKind;
 import dev.brms.eris.bridge.HookPoint;
+import dev.brms.eris.bridge.InventoryBridge;
+import dev.brms.eris.bridge.InventoryHooks;
+import dev.brms.eris.bridge.ItemBridge;
+import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.OfflinePlayerDirectory;
+import dev.brms.eris.bridge.OpenView;
 import dev.brms.eris.bridge.PermissionsBridge;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.PlayerChangedWorld;
@@ -179,6 +184,59 @@ final class FakeBridge implements GameBridge {
         public Optional<LocationRecord> respawnPoint() {
             game.requireMain("player respawn point");
             return Optional.ofNullable(bed);
+        }
+
+        @Override
+        public InventoryBridge inventory() {
+            throw new UnsupportedOperationException("M3 fake implementation pending: inventory");
+        }
+
+        @Override
+        public InventoryBridge enderChest() {
+            throw new UnsupportedOperationException("M3 fake implementation pending: enderChest");
+        }
+
+        @Override
+        public int heldSlot() {
+            throw new UnsupportedOperationException("M3 fake implementation pending: heldSlot");
+        }
+
+        @Override
+        public void setHeldSlot(int slot) {
+            throw new UnsupportedOperationException("M3 fake implementation pending: setHeldSlot");
+        }
+
+        @Override
+        public ItemSnapshot cursorItem() {
+            throw new UnsupportedOperationException("M3 fake implementation pending: cursorItem");
+        }
+
+        @Override
+        public void setCursorItem(ItemSnapshot stack) {
+            throw new UnsupportedOperationException(
+                    "M3 fake implementation pending: setCursorItem");
+        }
+
+        @Override
+        public OpenView openView() {
+            throw new UnsupportedOperationException("M3 fake implementation pending: openView");
+        }
+
+        @Override
+        public boolean open(InventoryBridge container, String legacyTitle) {
+            throw new UnsupportedOperationException("M3 fake implementation pending: open");
+        }
+
+        @Override
+        public void closeInventory() {
+            throw new UnsupportedOperationException(
+                    "M3 fake implementation pending: closeInventory");
+        }
+
+        @Override
+        public void updateInventory() {
+            throw new UnsupportedOperationException(
+                    "M3 fake implementation pending: updateInventory");
         }
     }
 
@@ -439,5 +497,15 @@ final class FakeBridge implements GameBridge {
                 return entityTeleport;
             }
         };
+    }
+
+    @Override
+    public ItemBridge items() {
+        throw new UnsupportedOperationException("M3 fake pending: items");
+    }
+
+    @Override
+    public InventoryHooks inventoryHooks() {
+        throw new UnsupportedOperationException("M3 fake pending: inventoryHooks");
     }
 }

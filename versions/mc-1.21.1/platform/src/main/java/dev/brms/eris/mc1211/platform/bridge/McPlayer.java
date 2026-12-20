@@ -3,7 +3,10 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.GameModeKind;
+import dev.brms.eris.bridge.InventoryBridge;
+import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.OpenView;
 import dev.brms.eris.bridge.PlayerBridge;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
@@ -204,5 +207,58 @@ final class McPlayer extends McLivingEntity implements PlayerBridge {
     private ServerPlayer current() {
         Entity entity = live();
         return entity instanceof ServerPlayer player ? player : null;
+    }
+
+    @Override
+    public InventoryBridge inventory() {
+        throw new UnsupportedOperationException("M3 platform implementation pending: inventory");
+    }
+
+    @Override
+    public InventoryBridge enderChest() {
+        throw new UnsupportedOperationException("M3 platform implementation pending: enderChest");
+    }
+
+    @Override
+    public int heldSlot() {
+        throw new UnsupportedOperationException("M3 platform implementation pending: heldSlot");
+    }
+
+    @Override
+    public void setHeldSlot(int slot) {
+        throw new UnsupportedOperationException("M3 platform implementation pending: setHeldSlot");
+    }
+
+    @Override
+    public ItemSnapshot cursorItem() {
+        throw new UnsupportedOperationException("M3 platform implementation pending: cursorItem");
+    }
+
+    @Override
+    public void setCursorItem(ItemSnapshot stack) {
+        throw new UnsupportedOperationException(
+                "M3 platform implementation pending: setCursorItem");
+    }
+
+    @Override
+    public OpenView openView() {
+        throw new UnsupportedOperationException("M3 platform implementation pending: openView");
+    }
+
+    @Override
+    public boolean open(InventoryBridge container, String legacyTitle) {
+        throw new UnsupportedOperationException("M3 platform implementation pending: open");
+    }
+
+    @Override
+    public void closeInventory() {
+        throw new UnsupportedOperationException(
+                "M3 platform implementation pending: closeInventory");
+    }
+
+    @Override
+    public void updateInventory() {
+        throw new UnsupportedOperationException(
+                "M3 platform implementation pending: updateInventory");
     }
 }

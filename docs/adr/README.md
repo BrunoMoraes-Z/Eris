@@ -25,6 +25,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | 017 | Plugin bytecode remapper (Spigot-mapped plugins), optional and late | Reserved, not written |
 | 018 | Packet access and Netty pipeline policy | Reserved, not written |
 | 019 | PDC and Bukkit data storage format in world data | Reserved, not written |
+| [020](020-items-and-inventories.md) | Items, inventories and the Material strategy (M3) | Draft, awaiting architect review |
 
 ## Template
 

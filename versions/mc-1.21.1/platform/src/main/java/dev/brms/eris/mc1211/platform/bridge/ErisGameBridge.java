@@ -7,6 +7,8 @@ import dev.brms.eris.bridge.CommandSenderBridge;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityHooks;
 import dev.brms.eris.bridge.GameBridge;
+import dev.brms.eris.bridge.InventoryHooks;
+import dev.brms.eris.bridge.ItemBridge;
 import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.OfflinePlayerDirectory;
 import dev.brms.eris.bridge.PermissionsBridge;
@@ -325,5 +327,16 @@ public final class ErisGameBridge implements GameBridge {
     @Override
     public ServerInfoBridge serverInfo() {
         return serverInfo;
+    }
+
+    @Override
+    public ItemBridge items() {
+        throw new UnsupportedOperationException("M3 platform implementation pending: items");
+    }
+
+    @Override
+    public InventoryHooks inventoryHooks() {
+        throw new UnsupportedOperationException(
+                "M3 platform implementation pending: inventoryHooks");
     }
 }
