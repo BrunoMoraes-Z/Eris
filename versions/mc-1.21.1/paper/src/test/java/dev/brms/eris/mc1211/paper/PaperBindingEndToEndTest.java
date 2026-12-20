@@ -245,6 +245,40 @@ class PaperBindingEndToEndTest {
     }
 
     @Test
+    @Order(9)
+    void theHelpMapAcceptsTopicsAndFactoriesAsWorldEditNeedsAtLoad() {
+        org.bukkit.help.HelpMap map = Bukkit.getServer().getHelpMap();
+        map.registerHelpTopicFactory(
+                org.bukkit.command.defaults.BukkitCommand.class, command -> null);
+        org.bukkit.help.HelpTopic topic =
+                new org.bukkit.help.GenericCommandHelpTopic(
+                        new org.bukkit.command.defaults.BukkitCommand("probe") {
+                            @Override
+                            public boolean execute(
+                                    org.bukkit.command.CommandSender sender,
+                                    String label,
+                                    String[] args) {
+                                return true;
+                            }
+                        });
+        map.addTopic(topic);
+
+        assertThat(map.getHelpTopic("/probe")).isSameAs(topic);
+        assertThat(map.getHelpTopics()).contains(topic);
+        assertThat(map.getIgnoredPlugins()).isEmpty();
+    }
+
+    @Test
+    @Order(9)
+    void thePluginManagerHoldsTheServersCommandMapInASpigotNamedField() throws Exception {
+        Object manager = Bukkit.getPluginManager();
+        java.lang.reflect.Field field = manager.getClass().getDeclaredField("commandMap");
+        field.setAccessible(true);
+
+        assertThat(field.get(manager)).isSameAs(Bukkit.getServer().getCommandMap());
+    }
+
+    @Test
     @Order(10)
     void disablingRunsOnDisableAndRemovesCommands() {
         binding.close();

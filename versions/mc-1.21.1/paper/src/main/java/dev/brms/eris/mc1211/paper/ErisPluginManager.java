@@ -62,6 +62,13 @@ final class ErisPluginManager extends UnsupportedPluginManager {
                     return findRegistrationClass(type.asSubclass(Event.class));
                 }
             };
+    // Spigot's SimplePluginManager keeps its command map in a private field of this name and a
+    // number of plugins read it by reflection on servers where PaperLib reports "not Paper"
+    // (WorldEdit's CommandRegistration, ACF-style libraries). The field is the same map the
+    // server hands out through Server#getCommandMap; nothing in Eris reads it.
+    @SuppressWarnings({"unused", "FieldCanBeLocal"})
+    private final org.bukkit.command.SimpleCommandMap commandMap;
+
     private volatile PluginRuntime runtime;
     private volatile java.util.function.Consumer<Class<?>> registrationListener = type -> {};
 
@@ -69,6 +76,7 @@ final class ErisPluginManager extends UnsupportedPluginManager {
         this.server = server;
         this.bus = bus;
         this.logger = server.getLogger();
+        this.commandMap = server.simpleCommandMap();
     }
 
     void attach(PluginRuntime runtime) {
