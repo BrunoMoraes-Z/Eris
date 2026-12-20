@@ -16,4 +16,19 @@ public interface CommandHandler {
      */
     @MainThread
     boolean execute(CommandSenderBridge sender, String label, String[] args);
+
+    /**
+     * Whether {@code sender} may see and use the command, without any message: the platform asks it
+     * while it builds the command tree it sends to a player and while it parses a line, and a
+     * {@code false} hides the command, as Paper's Brigadier node does with {@code
+     * Command#testPermissionSilent}. Must be cheap and free of side effects. If the handler throws,
+     * the command stays visible (the platform catches everything but a {@code
+     * VirtualMachineError}).
+     *
+     * @return {@code true} by default
+     */
+    @MainThread
+    default boolean testPermissionSilent(CommandSenderBridge sender) {
+        return true;
+    }
 }

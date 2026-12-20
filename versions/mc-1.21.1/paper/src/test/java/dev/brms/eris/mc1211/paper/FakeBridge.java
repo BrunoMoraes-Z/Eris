@@ -654,8 +654,8 @@ final class FakeBridge implements GameBridge {
     @Override
     public CommandBridge commands() {
         return (name, aliases, handler) -> {
-            commands.put(name, handler);
-            aliases.forEach(alias -> commands.put(alias, handler));
+            commands.putIfAbsent(name, handler);
+            aliases.forEach(alias -> commands.putIfAbsent(alias, handler));
             return () -> {
                 commands.remove(name, handler);
                 aliases.forEach(alias -> commands.remove(alias, handler));

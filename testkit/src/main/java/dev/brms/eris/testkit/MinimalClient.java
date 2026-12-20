@@ -38,6 +38,8 @@ public final class MinimalClient implements AutoCloseable {
     private static final int PLAY_KEEP_ALIVE_CLIENTBOUND = 0x26;
     private static final int PLAY_KEEP_ALIVE_SERVERBOUND = 0x18;
     private static final int PLAY_SYSTEM_CHAT = 0x6C;
+    // Serverbound chat_command (unsigned), protocol 767 (minecraft-data pc/1.21.1/protocol.json).
+    private static final int PLAY_CHAT_COMMAND = 0x04;
 
     /** Disconnect (play), protocol 767. */
     private static final int PLAY_DISCONNECT = 0x1D;
@@ -223,6 +225,17 @@ public final class MinimalClient implements AutoCloseable {
             // The window is over; the caller judges what was received.
         }
         return chat;
+    }
+
+    /**
+     * After {@link #join}: sends {@code command} (without the slash) the way a client sends a line
+     * typed in the chat box, so it goes through the server's command dispatcher and not through
+     * {@code Server#dispatchCommand}. Only commands without signed arguments can be sent this way.
+     */
+    public void sendChatCommand(String command) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        writeString(new DataOutputStream(bytes), command);
+        send(PLAY_CHAT_COMMAND, bytes.toByteArray());
     }
 
     /**

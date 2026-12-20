@@ -2,6 +2,8 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import dev.brms.eris.bridge.CommandHandler;
+import dev.brms.eris.bridge.CommandSenderBridge;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.plugin.LoadedPlugin;
 import dev.brms.eris.plugin.PluginInstance;
@@ -113,17 +115,38 @@ final class PaperPluginInstance implements PluginInstance {
                             .register(
                                     command.getName(),
                                     aliases,
-                                    (sender, label, args) -> {
-                                        loaded.boundary()
-                                                .guarded(
-                                                        "command /" + label,
-                                                        () ->
-                                                                command.execute(
-                                                                        server.objects()
-                                                                                .sender(sender),
-                                                                        label,
-                                                                        args));
-                                        return true;
+                                    new CommandHandler() {
+                                        @Override
+                                        public boolean execute(
+                                                CommandSenderBridge sender,
+                                                String label,
+                                                String[] args) {
+                                            loaded.boundary()
+                                                    .guarded(
+                                                            "command /" + label,
+                                                            () ->
+                                                                    command.execute(
+                                                                            server.objects()
+                                                                                    .sender(sender),
+                                                                            label,
+                                                                            args));
+                                            return true;
+                                        }
+
+                                        @Override
+                                        public boolean testPermissionSilent(
+                                                CommandSenderBridge sender) {
+                                            // Like Paper's BukkitCommandNode requirement; a
+                                            // failing plugin leaves the command visible.
+                                            try {
+                                                return command.testPermissionSilent(
+                                                        server.objects().sender(sender));
+                                            } catch (VirtualMachineError e) {
+                                                throw e;
+                                            } catch (Throwable e) {
+                                                return true;
+                                            }
+                                        }
                                     }));
         }
     }

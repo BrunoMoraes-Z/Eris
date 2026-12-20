@@ -246,7 +246,7 @@ public final class WorldBridgeGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 1200)
+    @GameTest(template = "empty", timeoutTicks = 20000)
     public static void chunkLoadsSyncAndAsyncWithoutBlocking(GameTestHelper helper) {
         WorldBridge world = overworld(helper);
         ServerLevel level = helper.getLevel();
@@ -266,6 +266,8 @@ public final class WorldBridgeGameTests {
         CompletableFuture<Optional<ChunkBridge>> missing =
                 world.chunkAsync(-410, -410, false, false);
         helper.succeedWhen(() -> {
+            awaitWallClock(async);
+            awaitWallClock(missing);
             require(helper, async.isDone() && missing.isDone(), "futures complete");
             require(helper, async.join().isPresent(), "async chunk is present");
             require(helper, completedOn.get() == caller, "completed on the server thread");
@@ -278,7 +280,7 @@ public final class WorldBridgeGameTests {
      * generate=false end to end (the M2 blocker): a chunk generated, saved and unloaded again is
      * found on disk and loaded, and a never-generated one is not.
      */
-    @GameTest(template = "empty", timeoutTicks = 1200)
+    @GameTest(template = "empty", timeoutTicks = 20000)
     public static void generateFalseFindsChunksOnDisk(GameTestHelper helper) {
         WorldBridge world = overworld(helper);
         ServerLevel level = helper.getLevel();
@@ -289,6 +291,7 @@ public final class WorldBridgeGameTests {
         AtomicReference<CompletableFuture<Optional<ChunkBridge>>> second = new AtomicReference<>();
         helper.succeedWhen(() -> {
             if (phase.get() == 0) {
+                awaitWallClock(generated);
                 require(helper, generated.isDone(), "generating");
                 require(helper, generated.join().isPresent(), "generated");
                 level.getChunkSource().save(true);
@@ -307,6 +310,7 @@ public final class WorldBridgeGameTests {
                 second.set(world.chunkAsync(x, z, false, false));
                 phase.set(2);
             }
+            awaitWallClock(second.get());
             require(helper, second.get().isDone(), "second load pending");
             require(
                     helper,
@@ -370,7 +374,20 @@ public final class WorldBridgeGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 1200)
+    /**
+     * Gives a future that a worker thread completes real time instead of game ticks. A GameTest
+     * server ticks as fast as it can, so a tick budget (1200 ticks used to be 60 s of game time)
+     * ran out in about a second of wall time on a cold or busy machine while the destination chunk
+     * was still being generated. Each poll that finds the future pending parks for a millisecond,
+     * so the 20000-tick budget is a wall-clock budget of tens of seconds.
+     */
+    private static void awaitWallClock(CompletableFuture<?> future) {
+        if (!future.isDone()) {
+            java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L);
+        }
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 20000)
     public static void entityTeleportsAcrossDimensionsAsync(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         Optional<WorldBridge> nether = bridge.worlds().byKey(NETHER);
@@ -383,6 +400,7 @@ public final class WorldBridgeGameTests {
                 entity.teleportAsync(TeleportRequest.of(inNether, TeleportReason.PLUGIN));
         require(helper, !done.isDone(), "teleportAsync waits for the destination chunk");
         helper.succeedWhen(() -> {
+            awaitWallClock(done);
             require(helper, done.isDone(), "teleportAsync pending");
             require(helper, done.join(), "teleportAsync moved the pig");
             // The game built a new object in the nether; the wrapper follows the UUID.
@@ -595,7 +613,7 @@ public final class WorldBridgeGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 1200)
+    @GameTest(template = "empty", timeoutTicks = 20000)
     public static void playerChangedWorldHookFiresAfterTheMove(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         Optional<WorldBridge> nether = bridge.worlds().byKey(NETHER);
@@ -610,6 +628,7 @@ public final class WorldBridgeGameTests {
                                 new LocationRecord(NETHER, 8.5, 70, 8.5, 0, 0),
                                 TeleportReason.PLUGIN));
         helper.succeedWhen(() -> {
+            awaitWallClock(moved);
             require(helper, moved.isDone(), "teleport pending");
             try {
                 require(helper, moved.join(), "the player moved");
