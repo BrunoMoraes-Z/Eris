@@ -562,7 +562,8 @@ class McEntity implements EntityBridge {
         bridge.requireMainThread("leash");
         // Paper's PaperLeashable#setLeashHolder (ADR-027 fact 9). Only public game methods run, so
         // a mod that watches the leash sees the change; no canBeLeashed, type or distance check.
-        if (!(live() instanceof Leashable leashable)) {
+        // The handle even when removed: Paper writes to whatever the wrapper holds.
+        if (!(handle() instanceof Leashable leashable)) {
             return false;
         }
         if (holder == null) {

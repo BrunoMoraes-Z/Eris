@@ -89,9 +89,16 @@ public final class DispenserMixinSupport {
             return stack;
         }
         ItemStack edited = verdict.item();
+        // Paper's item-entity family (DefaultDispenseItemBehavior#spawnItem) decides by exact
+        // class, the helper and projectile families by identity (ADR-027 section 6).
+        boolean plainDrop = behavior.getClass() == DefaultDispenseItemBehavior.class;
         if (edited != null && edited.getItem() != stack.getItem()) {
             DispenseItemBehavior other = DispenserBlock.DISPENSER_REGISTRY.get(edited.getItem());
-            if (other != DispenseItemBehavior.NOOP && other != behavior) {
+            boolean own =
+                    plainDrop
+                            ? other.getClass() == DefaultDispenseItemBehavior.class
+                            : other == behavior;
+            if (other != DispenseItemBehavior.NOOP && !own) {
                 DispenseScope.enter(null, null);
                 try {
                     other.dispense(source, edited);
@@ -100,7 +107,18 @@ public final class DispenserMixinSupport {
                 }
                 return stack;
             }
-            // The new item has no behaviour of its own: the original one runs, edits ignored.
+        }
+        if (edited != null && plainDrop) {
+            // Paper's spawnItem: the original loses one and the entity carries the event's item.
+            stack.shrink(1);
+            Direction facing = source.state().getValue(DispenserBlock.FACING);
+            DefaultDispenseItemBehavior.spawnItem(
+                    source.level(), edited, 6, facing, DispenserBlock.getDispensePosition(source));
+            playCancelled(behavior, source);
+            return stack;
+        }
+        if (edited != null && !(behavior instanceof ProjectileDispenseBehavior)) {
+            // The helper family ignores edits of the same item type.
             edited = null;
         }
         boolean projectile = behavior instanceof ProjectileDispenseBehavior;

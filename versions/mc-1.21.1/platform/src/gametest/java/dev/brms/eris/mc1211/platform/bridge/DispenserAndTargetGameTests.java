@@ -248,8 +248,16 @@ public final class DispenserAndTargetGameTests {
                 thrown[0] instanceof IllegalStateException e0
                         && e0.getMessage().equals("Asynchronous leash!"),
                 "leash: " + thrown[0]);
-        require(helper, thrown[1] instanceof IllegalStateException, "target: " + thrown[1]);
-        require(helper, thrown[2] instanceof IllegalStateException, "AI: " + thrown[2]);
+        require(
+                helper,
+                thrown[1] instanceof IllegalStateException e1
+                        && e1.getMessage().equals("Asynchronous mob target!"),
+                "target: " + thrown[1]);
+        require(
+                helper,
+                thrown[2] instanceof IllegalStateException e2
+                        && e2.getMessage().equals("Asynchronous mob AI!"),
+                "AI: " + thrown[2]);
         require(helper, !zombie.isNoAi(), "the game was not touched");
         helper.succeed();
     }
@@ -526,6 +534,197 @@ public final class DispenserAndTargetGameTests {
                             && arrow.getPickupItemStackOrigin().getRarity()
                                     == net.minecraft.world.item.Rarity.EPIC,
                     "the arrow was built from the edited item");
+        } finally {
+            subscription.close();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aRemovedMobStillTakesATargetAndALeashAsPaperDoes(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        var cow = helper.spawn(EntityType.COW, 4, 2, 4);
+        var zombie = helper.spawn(EntityType.ZOMBIE, 2, 2, 2);
+        var holder = helper.spawn(EntityType.PIG, 6, 2, 2);
+        EntityBridge zombieView = bridge.entity(zombie);
+        EntityBridge cowView = bridge.entity(cow);
+        zombie.discard();
+        cow.discard();
+        ((LivingEntityBridge) zombieView).setTarget(bridge.living(holder));
+        require(helper, zombie.getTarget() == holder, "a removed mob takes the target");
+        require(helper, cowView.setLeashHolder(bridge.entity(holder)), "a removed cow is leashed");
+        require(helper, cow.getLeashHolder() == holder, "the game agrees");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aSwappedPlainDropConsumesOneAndDropsTheEventItem(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        Subscription subscription =
+                bridge.blocks()
+                        .hooks()
+                        .dispense()
+                        .subscribe((BlockDispense event) ->
+                                event.setItem(ItemSnapshot.of("minecraft:stone", 1)));
+        try {
+            BlockPos pos = placeDispenser(helper, Blocks.DISPENSER, new ItemStack(Items.DIRT, 3));
+            discardAround(helper, pos);
+            dispense(helper, pos);
+            require(helper, slot(helper, pos).getCount() == 2, "one original consumed");
+            List<ItemEntity> dropped = items(helper, pos);
+            require(
+                    helper,
+                    dropped.size() == 1 && dropped.get(0).getItem().is(Items.STONE),
+                    "the event item dropped: " + dropped);
+        } finally {
+            subscription.close();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aDropperRedispatchesALaterItem(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        Subscription subscription =
+                bridge.blocks()
+                        .hooks()
+                        .dispense()
+                        .subscribe((BlockDispense event) ->
+                                event.setItem(ItemSnapshot.of("minecraft:arrow", 1)));
+        try {
+            BlockPos pos = placeDispenser(helper, Blocks.DROPPER, new ItemStack(Items.DIRT, 3));
+            discardAround(helper, pos);
+            dispense(helper, pos);
+            require(helper, projectiles(helper, pos).size() == 1, "the dropper shot an arrow");
+            require(helper, slot(helper, pos).getCount() == 3, "the original is the result");
+            require(helper, items(helper, pos).isEmpty(), "nothing dropped");
+        } finally {
+            subscription.close();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aNestedDispenseFiresOneEventPerDispense(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        DispenserBlock.DISPENSER_REGISTRY.put(
+                Items.STICK,
+                new DefaultDispenseItemBehavior() {
+                    @Override
+                    protected ItemStack execute(BlockSource source, ItemStack stack) {
+                        DispenserBlock.DISPENSER_REGISTRY
+                                .get(Items.ARROW)
+                                .dispense(source, new ItemStack(Items.ARROW));
+                        stack.shrink(1);
+                        return stack;
+                    }
+                });
+        AtomicInteger events = new AtomicInteger();
+        Subscription subscription =
+                bridge.blocks().hooks().dispense().subscribe(e -> events.incrementAndGet());
+        try {
+            BlockPos pos = placeDispenser(helper, Blocks.DISPENSER, new ItemStack(Items.STICK, 3));
+            dispense(helper, pos);
+            require(helper, events.get() == 1, "one event for a nested dispense: " + events.get());
+            require(helper, projectiles(helper, pos).size() == 1, "the nested arrow flew");
+            dispense(helper, pos);
+            require(helper, events.get() == 2, "the scope was left: " + events.get());
+        } finally {
+            subscription.close();
+            DispenserBlock.DISPENSER_REGISTRY.remove(Items.STICK);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aListenerThatDoesNotEditKeepsAProjectilesData(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        AtomicInteger events = new AtomicInteger();
+        Subscription subscription =
+                bridge.blocks().hooks().dispense().subscribe(e -> events.incrementAndGet());
+        try {
+            ItemStack tipped =
+                    net.minecraft.world.item.alchemy.PotionContents.createItemStack(
+                            Items.TIPPED_ARROW, net.minecraft.world.item.alchemy.Potions.POISON);
+            tipped.setCount(3);
+            BlockPos pos = placeDispenser(helper, Blocks.DISPENSER, tipped);
+            dispense(helper, pos);
+            require(helper, events.get() == 1, "one event");
+            List<Projectile> fired = projectiles(helper, pos);
+            require(
+                    helper,
+                    fired.size() == 1
+                            && fired.get(0) instanceof AbstractArrow arrow
+                            && net.minecraft.world.item.ItemStack.isSameItemSameComponents(
+                                    arrow.getPickupItemStackOrigin(), tipped.copyWithCount(1)),
+                    "the arrow keeps its potion data");
+        } finally {
+            subscription.close();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aVelocityWriteIsIgnoredOnANonProjectile(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        Subscription subscription =
+                bridge.blocks()
+                        .hooks()
+                        .dispense()
+                        .subscribe((BlockDispense event) -> event.setVelocity(new Vec3d(0, 5, 0)));
+        try {
+            BlockPos pos = placeDispenser(helper, Blocks.DISPENSER, new ItemStack(Items.DIRT, 3));
+            discardAround(helper, pos);
+            dispense(helper, pos);
+            List<ItemEntity> dropped = items(helper, pos);
+            require(helper, dropped.size() == 1, "one drop");
+            require(
+                    helper,
+                    dropped.get(0).getDeltaMovement().y < 1,
+                    "the write was ignored: " + dropped.get(0).getDeltaMovement());
+            require(helper, slot(helper, pos).getCount() == 2, "one consumed");
+        } finally {
+            subscription.close();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aThrowingListenerFailsOpen(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        Subscription subscription =
+                bridge.blocks()
+                        .hooks()
+                        .dispense()
+                        .subscribe((BlockDispense event) -> {
+                            throw new IllegalStateException("expected by the test");
+                        });
+        try {
+            BlockPos pos = placeDispenser(helper, Blocks.DISPENSER, new ItemStack(Items.ARROW, 3));
+            dispense(helper, pos);
+            require(helper, projectiles(helper, pos).size() == 1, "the arrow still flew");
+            require(helper, slot(helper, pos).getCount() == 2, "and was consumed");
+        } finally {
+            subscription.close();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aSourceWithNoWorldFailsOpen(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        Subscription subscription = bridge.blocks().hooks().dispense().subscribe(e -> {});
+        try {
+            BlockPos pos = placeDispenser(helper, Blocks.DISPENSER, new ItemStack(Items.ARROW, 3));
+            BlockSource broken =
+                    new BlockSource(
+                            null,
+                            pos,
+                            helper.getLevel().getBlockState(pos),
+                            (DispenserBlockEntity) helper.getLevel().getBlockEntity(pos));
+            var handler = bridge.mcBlocks().hooksImpl();
+            require(helper, handler.fire(broken, new ItemStack(Items.ARROW)) == null, "fire");
+            handler.projectileSource(broken, EntityType.ARROW.create(helper.getLevel()));
         } finally {
             subscription.close();
         }

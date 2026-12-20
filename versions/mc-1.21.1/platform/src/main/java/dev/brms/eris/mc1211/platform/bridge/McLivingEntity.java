@@ -222,7 +222,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final void setTarget(LivingEntityBridge target) {
         bridge.requireMainThread("mob target");
-        LivingEntity handle = null;
+        LivingEntity newTarget = null;
         if (target != null) {
             if (!(target instanceof McEntity wrapper)) {
                 throw new IllegalArgumentException("Not a platform entity: " + target);
@@ -231,13 +231,14 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
                 // Collected, or not a living entity: nothing a Mob could hold.
                 return;
             }
-            handle = living;
+            newTarget = living;
         }
-        if (living() instanceof Mob mob && mob.getTarget() != handle) {
+        // The handle even when the mob was removed, as CraftMob#setTarget writes to its handle.
+        if (handle() instanceof Mob mob && mob.getTarget() != newTarget) {
             // The public game method: a mod may veto or redirect it with LivingChangeTargetEvent
             // and the result is whatever getTarget answers afterwards (ADR-027 section 0). No
             // liveness, removal or world check, as CraftMob#setTarget.
-            mob.setTarget(handle);
+            mob.setTarget(newTarget);
         }
     }
 
@@ -249,7 +250,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final void setAi(boolean ai) {
         bridge.requireMainThread("mob AI");
-        if (living() instanceof Mob mob) {
+        if (handle() instanceof Mob mob) {
             mob.setNoAi(!ai);
         }
     }

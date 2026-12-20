@@ -102,6 +102,8 @@ public final class ErisGameBridge implements GameBridge {
         this.chunkLoads = new ChunkLoads(this);
         this.worlds = new McWorlds(this, worldHooks);
         NeoForge.EVENT_BUS.addListener(stoppingListener);
+        // Last: a constructor that throws must leave no Mixin handler behind.
+        blocks.hooksImpl().install();
     }
 
     /** Removes every NeoForge listener this bridge registered. */
