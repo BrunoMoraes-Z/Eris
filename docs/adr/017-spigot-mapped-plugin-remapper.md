@@ -1,9 +1,9 @@
 # ADR-017: Spigot-mapped plugin remapper (track L1)
 
-- Status: proposed (owner questions in the last section; no code until the licence question is answered)
+- Status: accepted (owner answered the five questions on 2026-12-20; see "Owner decisions")
 - Date: 2026-12-20
 - Relates to: ADR-011 (tier D: mapping files stay out of the repo and the jar until this ADR records their licence), ADR-012 and ADR-013 (CraftBukkit facade and the per-plugin NMS grant), ADR-007 and ADR-024 (`PluginClassTransformer` seam, `LegacyApiRewriter`), ADR-002 (the bootstrap already downloads a pinned artifact)
-- Amends, once accepted: `docs/ARCHITECTURE.md` line 56 ("no bytecode remapping of plugins"). ARCHITECTURE.md stays unchanged while this ADR is proposed.
+- Amends: `docs/ARCHITECTURE.md` section 3 ("no bytecode remapping of plugins"), updated together with this acceptance.
 
 Evidence tags: **[verified]** read at the cited source or artifact on 2026-12-20; **[inferred]** not read, verify before relying on it; **[not verifiable from here]** the source could not be fetched. Paper's behaviour below is described in our own words from `javap` output of the pinned jar; no Paper code was copied (ADR-011 tier C).
 
@@ -63,7 +63,7 @@ Recommended: **option B**, with option C kept as a documented fallback that is n
 - Exact parity with the Paper name set, so a plugin that Paper remaps correctly is remapped the same way. Option C risks silent name drift on every update.
 - Unattended and hash-pinned; no dependency on the Cloudflare-fronted Spigot host.
 - It is a recommendation, not a licence ruling. Option B is safe for the Eris repository and release jar, and the posture for the operator's disk is "same as running Paper". The owner decides (questions 1 and 2).
-- The download is lazy and opt-in: it happens only when an NMS-granted plugin is detected as Spigot-mapped and the operator has set `[plugins] remap-spigot = true` (default false in the first release; a log line names the plugin and the missing switch otherwise). With no plugins, or with only Mojang-mapped plugins, nothing runs and nothing is downloaded.
+- The download is lazy: it happens only when a Spigot-mapped plugin that needs remapping is found (see "Owner decisions" for the default and the grant rule). With no plugins, or with only Mojang-mapped plugins, nothing runs and nothing is downloaded.
 
 ### Design
 
@@ -115,10 +115,25 @@ L1's own acceptance (decoupled from N2):
 4. Whether the `v1_21_R1` package in the facade must be the real package or an alias.
 5. That `.paper-remapped` output of Paper for WorldEdit 7.3.9 is available to diff (needs a run of Paper build 133 with the jar in `plugins/`).
 
-## Owner questions
+## Owner decisions (2026-12-20, supersede the opt-in wording above)
 
-1. May Eris download Paper's published jar on the operator's machine at first start and extract `reobf.tiny` (option B), and is that acceptable even though Mojang's text forbids redistributing the mappings "complete and unmodified"? Eris would not redistribute it; the operator's server fetches it. A lawyer's view is welcome (ADR-011 item 2).
-2. Opt-in or on by default for granted plugins that are detected as Spigot-mapped (this ADR proposes opt-in in the first release)?
-3. Is a one-time 50 MB download at first start acceptable, or should the operator be able to point at a local Paper jar instead (a config path, no network)?
-4. Priority: confirm "next to N2" (recommended) or "after M5, before N3".
-5. Do you want the Paper build 133 URL and hash in `ReleaseManifest` (bootstrap-port change, architect review) or in a default config value?
+1. **Option B accepted.** The server downloads the pinned Paper build 133 jar and extracts only `META-INF/mappings/reobf.tiny` into `.eris/mappings/`. Eris redistributes nothing. When the download starts, one WARN line says: where the file comes from (PaperMC, pinned build and hash), that it contains Mojang mappings whose licence forbids redistributing them "complete and unmodified", that the file stays on this machine and must not be copied into a distribution, and how to turn the stage off. `docs/THIRD-PARTY.md` carries the same text.
+2. **On by default.** `[plugins] remap-spigot = true` is the default; `false` turns the stage off (then a Spigot-mapped plugin fails as before, with the ADR-013 message). **Grant rule, decided:** the stage runs for a plugin that is detected as Spigot-mapped **and** has an NMS grant. A Spigot-mapped plugin without a grant is not remapped and nothing is downloaded for it, because remapped bytes still could not load `net.minecraft` or the facade: ADR-013 grants are explicit and are the security gate, and a remap would only spend 50 MB and a licence-sensitive file on a plugin that fails anyway. Instead one INFO line names the plugin and says to add it to `config/eris/nms-plugins.txt`. This keeps "no opt-in for remapping" and "explicit grants" both true.
+3. **Both sources, download first.** Default: automatic download. Alternative: `[plugins] remap-spigot-paper-jar = "<path>"` points at a local Paper jar; Eris extracts `reobf.tiny` from it. **Verification: by the sha256 of the extracted `reobf.tiny`**, not of the jar (pinned in the manifest, below). Reason: the jar hash would force exactly build 133, while any Paper build that carries the identical mapping file is acceptable and a different file is exactly what must be refused. A jar without the entry, or with another hash, is rejected with one line and the automatic download is used instead. The download is about 50 MB (the jar is 49,394,394 bytes), not 500 MB.
+4. **Priority:** alongside N2 (roadmap L1 row updated).
+5. **`ReleaseManifest` change (bootstrap-port change, architect-approved here):**
+   - New record `PinnedEntry` in `bootstrap-core`: `PinnedComponent archive`, `String entry`, `Checksum entryChecksum` (`entry` is a zip entry name, validated like `RelativePaths`).
+   - `ReleaseManifest` gains a final component `Optional<PinnedEntry> paperMappings`, with the existing constructors delegating to `Optional.empty()` (same pattern as `spark`). Its Javadoc states: like `spark`, it is **not** part of `components()` or `fingerprint()` (it is never downloaded by `prepare`, and changing it must not invalidate an installed runtime).
+   - For this release: `archive` id `paper-mappings-source`, source `https://fill-data.papermc.io/v1/objects/39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9/paper-1.21.1-133.jar`, sha256 `39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9`, size 49394394, relative path `.eris/mappings/paper-1.21.1-133.jar`; `entry` = `META-INF/mappings/reobf.tiny`; `entryChecksum` = sha256 `2c6ab97f550526f9e7c363ec5352500afa558525beda078a5a3f9673cbec9cfd` (computed from the pinned jar on 2026-12-20).
+   - **Reuse:** the download goes through the bootstrap's existing hashed-download code (the one that fetches `serverJar` and `installer`: https-only, sha256 and size check, temp file then atomic move, retry). It is exposed as a port call `Downloader#fetch(PinnedComponent)` that the paper binding can reach through a bridge-api `MappingsProvider` interface (one method: `Optional<Path> reobfTiny()`, `@AnyThread`, blocking, called once on first need). The bootstrap implements it; the paper binding and `plugin-runtime` never open a socket themselves. After the download the entry is extracted, its sha256 is checked against `entryChecksum`, the jar is deleted, and only `reobf.tiny` stays. `bridge-api` and the port both go through architect review at implementation time, with this ADR as the contract.
+   - With no Spigot-mapped granted plugin, `reobfTiny()` is never called: no download, no file.
+
+### Implementation tracks
+
+| Track | Owner | Scope | Acceptance |
+|---|---|---|---|
+| L1-a manifest and download | `server-loader-engineer` | `PinnedEntry`, `ReleaseManifest#paperMappings`, `MappingsProvider` implementation (download, extract, verify entry hash, local-jar option, WARN line), `ReleaseFileTest`/`BootstrapTest` updates, THIRD-PARTY.md text | prepare unchanged and byte-identical with the field present; fingerprint unchanged; hash mismatch and missing-entry refusal tested; no network call without a call to `reobfTiny()` |
+| L1-b remap engine | `paper-plugin-engineer` | tiny reader, per-jar `ClassRemapper` stage in `plugin-runtime`, hierarchy port in `versions/mc-1.21.1/paper`, detection table, reflection pass, cache, switch and grant rule | L1 acceptance items 1-4 of "Scope and acceptance"; ArchUnit green (no Minecraft in `plugin-runtime`) |
+| L1-c tests | `stability-perf-engineer` | synthetic-jar detection tests per table row, cache hit/invalidations, zero-cost with no plugins (no file read, no log line), boot-time budget measurement, Paper `.paper-remapped` class-name differential, WorldEdit remapped-jar define test, joint WorldEdit acceptance with N2 | acceptance items 1-5 plus the joint item; numbers recorded in this ADR |
+
+The tracks depend only on the contracts above: L1-a and L1-b can run in parallel (L1-b uses a stub `MappingsProvider` that reads a local file); L1-c starts with the detection tests.
