@@ -35,6 +35,8 @@ final class PaperPluginHost implements PluginHost {
 
     private final boolean legacyRewrite;
 
+    private final boolean reflectionRemap;
+
     /** The Spigot remap stage (ADR-017); null when it does not apply. */
     private dev.brms.eris.plugin.remap.SpigotRemapStage remap;
 
@@ -49,10 +51,12 @@ final class PaperPluginHost implements PluginHost {
         }
     }
 
-    PaperPluginHost(ErisServer server, System.Logger log, boolean legacyRewrite) {
+    PaperPluginHost(
+            ErisServer server, System.Logger log, boolean legacyRewrite, boolean reflectionRemap) {
         this.server = server;
         this.log = log;
         this.legacyRewrite = legacyRewrite;
+        this.reflectionRemap = reflectionRemap;
     }
 
     @Override
@@ -115,9 +119,8 @@ final class PaperPluginHost implements PluginHost {
                 parent,
                 visible,
                 registry,
-                legacyRewrite
-                        ? LegacyApiRewriter.forPlugin(description.getName(), log)
-                        : dev.brms.eris.plugin.loader.PluginClassTransformer.IDENTITY);
+                PluginTransformers.forPlugin(
+                        description.getName(), legacyRewrite, reflectionRemap, log));
     }
 
     /**

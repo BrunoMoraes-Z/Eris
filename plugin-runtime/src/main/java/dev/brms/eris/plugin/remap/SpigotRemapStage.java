@@ -59,7 +59,7 @@ import java.util.zip.ZipOutputStream;
 public final class SpigotRemapStage {
 
     /** Part of every cache file name: bump it when the remapper's output changes. */
-    public static final String REMAPPER_VERSION = "1";
+    public static final String REMAPPER_VERSION = "2";
 
     // A golden test in the Paper binding (SpigotRemapGoldenTest) fails when the engine's output
     // for a fixed jar changes while this constant stays the same.
@@ -82,9 +82,13 @@ public final class SpigotRemapStage {
     private final Path cacheDirectory;
     private final System.Logger log;
 
+    private final boolean publishIndex;
+
     private Optional<Path> tinyFile; // null until asked
     private String tinySha;
+    private TinyMappings tiny; // null until parsed; dropped by release()
     private SpigotMappings parsed;
+    private boolean indexTried;
 
     /**
      * @param enabled {@code [plugins] remap-spigot}
@@ -104,6 +108,29 @@ public final class SpigotRemapStage {
             ClassSetRemapper remapper,
             Path cacheDirectory,
             System.Logger log) {
+        this(enabled, false, grants, provider, game, remapper, cacheDirectory, log);
+    }
+
+    /**
+     * As the shorter constructor, with the run-time reflection index (ADR-017 Amendment C).
+     *
+     * @param publishIndex {@code [plugins] reflection-remap}: when true, the first time the stage
+     *     obtains the mapping file it also parses it, builds the {@link ReflectionIndex} and
+     *     publishes it in {@link ReflectionIndexHolder}, on a cache hit as well as on a miss (the
+     *     proxy needs the member tables in every run, not only in the run that remapped). The index
+     *     is built only here, so it is never built, and nothing is downloaded, for a server with no
+     *     granted Spigot-mapped plugin
+     */
+    public SpigotRemapStage(
+            boolean enabled,
+            boolean publishIndex,
+            NmsGrants grants,
+            MappingsProvider provider,
+            ClassHierarchy game,
+            ClassSetRemapper remapper,
+            Path cacheDirectory,
+            System.Logger log) {
+        this.publishIndex = publishIndex;
         this.enabled = enabled;
         this.grants = Objects.requireNonNull(grants, "grants");
         this.provider = Objects.requireNonNull(provider, "provider");
@@ -173,9 +200,13 @@ public final class SpigotRemapStage {
         }
     }
 
-    /** Drops the parsed mappings; call after the last plugin has been prepared. */
+    /**
+     * Drops the parsed mappings; call after the last plugin has been prepared. The published {@link
+     * ReflectionIndex} stays: the run-time proxy needs it for as long as the server runs.
+     */
     public void release() {
         parsed = null;
+        tiny = null;
         game.release();
     }
 
@@ -197,6 +228,7 @@ public final class SpigotRemapStage {
                             + " earlier log lines): it is loaded unremapped");
             return jar;
         }
+        publishIndex(pluginName);
         String jarSha = sha256(jar);
         // Two raw names can sanitise to the same string; the hash of the raw name keeps their
         // entries (and the stale-entry cleanup) apart.
@@ -211,9 +243,7 @@ public final class SpigotRemapStage {
         log.log(System.Logger.Level.INFO, "Remapping Spigot-mapped plugin " + pluginName + "...");
         try {
             if (parsed == null) {
-                try (InputStream in = Files.newInputStream(tinyFile.get())) {
-                    parsed = SpigotMappings.of(TinyMappings.read(in));
-                }
+                parsed = SpigotMappings.of(tiny());
             }
             Files.createDirectories(cacheDirectory);
             Path temp = Files.createTempFile(cacheDirectory, safe + "-", ".tmp");
@@ -240,6 +270,38 @@ public final class SpigotRemapStage {
             throw new IOException("Could not remap plugin " + pluginName + ": " + e, e);
         }
         return target;
+    }
+
+    /** The parsed file, read at most once per stage. */
+    private TinyMappings tiny() throws IOException {
+        if (tiny == null) {
+            try (InputStream in = Files.newInputStream(tinyFile.get())) {
+                tiny = TinyMappings.read(in);
+            }
+        }
+        return tiny;
+    }
+
+    /**
+     * Builds and publishes the reflection index the first time the file is available. A failure
+     * leaves member mapping off, with one warning; the remap itself reports a bad file again.
+     */
+    private void publishIndex(String pluginName) {
+        if (!publishIndex || indexTried) {
+            return;
+        }
+        indexTried = true;
+        try {
+            ReflectionIndexHolder.publish(ReflectionIndex.of(tiny()));
+        } catch (IOException | RuntimeException e) {
+            log.log(
+                    System.Logger.Level.WARNING,
+                    "Reflection remapping of member names is off: could not read the mapping file"
+                            + " for plugin "
+                            + pluginName
+                            + ": "
+                            + e);
+        }
     }
 
     private int write(ZipFile zip, Path out, SpigotMappings mappings) throws IOException {

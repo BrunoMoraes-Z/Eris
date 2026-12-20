@@ -274,7 +274,7 @@ Missing:
 - [ ] `eris.toml` `[nms]` as the home of the allow-list (waits for the config loader).
 - [ ] Paper-only members on Minecraft classes that target plugins call.
 - [ ] Mixin audit on ATM10 with the facade active (no Mixin was added by N1; run `MixinAuditTest` with a grant before merging).
-- [ ] **L1** Optional remapper for Spigot-mapped or obfuscated plugins (deprioritised, following Paper).
+- [ ] **L1** Optional remapper for Spigot-mapped or obfuscated plugins (ADR-017). Done: the per-jar stage, and (Amendment C, C1 and C2) the run-time reflection proxy for `Class.forName`, `ClassLoader.loadClass`, `getField`, `getDeclaredField`, `getMethod` and `getDeclaredMethod`: names built at run time and receivers known only at run time follow Paper. Switch `[plugins] reflection-remap` (default true) and `-Dpaper.disablePluginRemapping`. Not yet: the `Lookup` family, `ConstantBootstraps`, `defineClass` bytes and method references to the reflective methods (C3), the differential against Paper (C4). Unsupported, as on Paper: names read back from reflection, `getClass().getName()` parsing, JDK-internal reflection.
 
 ---
 

@@ -20,7 +20,7 @@ java -Xmx8G -jar eris-1.21.1-<version>.jar nogui
 | Plugin libraries | `libraries:` of `plugin.yml`, `loader:` of `paper-plugin.yml` (Maven Resolver, `JarLibrary`) and the MySQL and SQLite drivers Paper ships behave as on Paper in the differential tests; downloads go to `.eris/plugin-libraries/` (settings in `config/eris/libraries.toml`), Postgres is not shipped, as on Paper | `[########--]` |
 | Permissions | Plugins and mods manage each other's permissions, any permission mod can plug in; every command node (mod and plugin) checked through the bridge | `[########--]` |
 | CraftBukkit | 15 of 784 `Craft*` classes present, 14 functional (`CraftBlock`, `CraftBlockState`, `CraftBlockData`, `CraftServer`, `CraftWorld`, `CraftChunk`, `CraftEntity`, `CraftLivingEntity`, `CraftPlayer`, `CraftItem`, `CraftItemStack`, `CraftInventory`, `CraftInventoryPlayer`, `CraftMagicNumbers`) | `[#---------]` |
-| NMS | Per-plugin NMS access granted by the admin (`config/eris/nms-plugins.txt`); no remapping yet | `[##--------]` |
+| NMS | Per-plugin NMS access granted by the admin (`config/eris/nms-plugins.txt`); Spigot-mapped plugins are remapped at load and reflective lookups are mapped at run time (L1, in progress) | `[##--------]` |
 | Packets | Not started | `[----------]` |
 | Minecraft 26.1 | Not started | `[----------]` |
 

@@ -21,14 +21,15 @@ import org.objectweb.asm.FieldVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.commons.ClassRemapper;
 import org.objectweb.asm.commons.Remapper;
-import org.objectweb.asm.tree.ClassNode;
 
 /**
  * The ASM engine of the Spigot remap stage (ADR-017): renames class, field and method references of
  * every class of a jar from Spigot to Mojang names, resolving inherited members through {@link
- * JarMapping}, and rewrites reflective lookups with constant arguments ({@link ReflectionStrings}).
- * ASM is the plugin layer's copy (ADR-024); this class is why the engine is split between {@code
- * plugin-runtime} (no ASM) and this module.
+ * JarMapping}. Strings are left alone: names that plugins pass to reflection are mapped at run time
+ * by the call-site redirects ({@link ReflectionRedirects}, {@link SpigotReflection}), which covers
+ * names built at run time too, and mapping a constant here as well would map it twice (ADR-017
+ * Amendment C). ASM is the plugin layer's copy (ADR-024); this class is why the engine is split
+ * between {@code plugin-runtime} (no ASM) and this module.
  *
  * <p>No frame computation: names change but stack shapes do not, and {@code getCommonSuperClass}
  * would load classes. Stateless and thread-safe.
@@ -61,22 +62,13 @@ public final class SpigotRemapper implements ClassSetRemapper {
                         return jar.mapMethod(owner, name, descriptor);
                     }
                 };
-        ReflectionStrings reflection = new ReflectionStrings(jar);
         Map<String, byte[]> out = new LinkedHashMap<>(classes.size() * 2);
         for (Map.Entry<String, byte[]> entry : classes.entrySet()) {
             byte[] bytes = entry.getValue();
             ClassReader reader = new ClassReader(bytes);
             String oldName = reader.getClassName();
             ClassWriter writer = new ClassWriter(0);
-            ClassVisitor sink = new ClassRemapper(writer, remapper);
-            if (ReflectionStrings.mayReflect(bytes)) {
-                ClassNode node = new ClassNode();
-                reader.accept(node, 0);
-                reflection.rewrite(node);
-                node.accept(sink);
-            } else {
-                reader.accept(sink, 0);
-            }
+            reader.accept(new ClassRemapper(writer, remapper), 0);
             String newName = jar.mapClass(oldName);
             out.put(path(entry.getKey(), oldName, newName), writer.toByteArray());
         }

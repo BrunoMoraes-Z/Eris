@@ -80,6 +80,7 @@ public final class PaperBinding implements AutoCloseable {
     private static final int ASYNC_QUEUE = 4096;
 
     private final Path pluginsDirectory;
+    private final boolean reflectionRemap;
     private final ErisServer server;
     private final ErisPluginManager manager;
     private final Scheduler scheduler;
@@ -145,9 +146,21 @@ public final class PaperBinding implements AutoCloseable {
                             + " -Dpaper.disableOldApiSupport): plugins built before 1.21 may fail"
                             + " to link");
         }
+        this.reflectionRemap = ReflectionRedirects.enabled(pluginsDirectory);
+        if (!reflectionRemap) {
+            logger.log(
+                    System.Logger.Level.INFO,
+                    "Reflection remapping is off (eris.toml [plugins] reflection-remap or"
+                            + " -Dpaper.disablePluginRemapping): reflective lookups of Spigot names"
+                            + " are not mapped");
+        }
         this.scheduler = new Scheduler(bridge.ticks(), ASYNC_THREADS, ASYNC_QUEUE, logger);
         this.host =
-                new PaperPluginHost(server, logger, LegacyApiRewriter.enabled(pluginsDirectory));
+                new PaperPluginHost(
+                        server,
+                        logger,
+                        LegacyApiRewriter.enabled(pluginsDirectory),
+                        reflectionRemap);
         this.runtime =
                 new PluginRuntime(
                         host, pluginLayer, bus, scheduler, bridge.ticks()::isMainThread, logger);
@@ -194,6 +207,7 @@ public final class PaperBinding implements AutoCloseable {
         host.remapStage(
                 new dev.brms.eris.plugin.remap.SpigotRemapStage(
                         true,
+                        reflectionRemap,
                         nms.grants(),
                         provider,
                         new GameClassHierarchy(
