@@ -30,15 +30,22 @@ public class CraftBlock extends ErisBlock {
         this.position = new BlockPos(x, y, z);
     }
 
+    /** Paper's public constructor: the block at a position of a level. */
+    public CraftBlock(LevelAccessor level, BlockPos pos) {
+        this((ErisServer) Bukkit.getServer(), worldOf(level), pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    private static CraftWorld worldOf(LevelAccessor level) {
+        ServerLevel server = ((net.minecraft.world.level.ServerLevelAccessor) level).getLevel();
+        return (CraftWorld)
+                Bukkit.getWorld(
+                        org.bukkit.NamespacedKey.fromString(
+                                server.dimension().location().toString()));
+    }
+
     /** The block at a position of a level. */
     public static CraftBlock at(LevelAccessor level, BlockPos pos) {
-        ServerLevel server = ((net.minecraft.world.level.ServerLevelAccessor) level).getLevel();
-        CraftWorld world =
-                (CraftWorld)
-                        Bukkit.getWorld(
-                                org.bukkit.NamespacedKey.fromString(
-                                        server.dimension().location().toString()));
-        return (CraftBlock) world.getBlockAt(pos.getX(), pos.getY(), pos.getZ());
+        return (CraftBlock) worldOf(level).getBlockAt(pos.getX(), pos.getY(), pos.getZ());
     }
 
     /** The level the block is in. */
@@ -49,6 +56,16 @@ public class CraftBlock extends ErisBlock {
     /** The position of the block. */
     public BlockPos getPosition() {
         return position;
+    }
+
+    /** The world wrapper of the block (Paper: {@code getCraftWorld}). */
+    public CraftWorld getCraftWorld() {
+        return (CraftWorld) getWorld();
+    }
+
+    /** The live fluid state at the position. */
+    public net.minecraft.world.level.material.FluidState getNMSFluid() {
+        return getNMS().getFluidState();
     }
 
     /** The live game state at the position. */

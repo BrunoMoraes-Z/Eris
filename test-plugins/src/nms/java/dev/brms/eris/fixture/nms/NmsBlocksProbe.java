@@ -51,7 +51,124 @@ final class NmsBlocksProbe {
                 org.bukkit.craftbukkit.util.CraftMagicNumbers.getMaterial(
                                 net.minecraft.world.level.block.Blocks.STONE)
                         == Material.STONE;
-        return craft + "/" + live + "/" + at + "/" + toGame + "/" + fromGame + "/" + state + "/"
-                + numbers;
+        return craft
+                + "/"
+                + live
+                + "/"
+                + at
+                + "/"
+                + toGame
+                + "/"
+                + fromGame
+                + "/"
+                + state
+                + "/"
+                + numbers
+                + "/"
+                + facadeExtras(player, level, pos);
+    }
+
+    /**
+     * The N2 round 2 members: the {@code worlds} map WorldEdit reads reflectively, {@code
+     * CraftNamespacedKey}, the public {@code CraftBlock} constructor and a {@code
+     * BlockStateListPopulator} that records a write, leaves the level alone until {@code
+     * updateList}, then applies it.
+     */
+    private static boolean facadeExtras(
+            Player player,
+            net.minecraft.server.level.ServerLevel level,
+            net.minecraft.core.BlockPos pos) {
+        try {
+            java.lang.reflect.Field field =
+                    org.bukkit.craftbukkit.CraftServer.class.getDeclaredField("worlds");
+            field.setAccessible(true);
+            java.util.Map<?, ?> worlds = (java.util.Map<?, ?>) field.get(player.getServer());
+            boolean map =
+                    worlds.containsValue(player.getWorld())
+                            && worlds.containsKey(
+                                    player.getWorld().getName().toLowerCase(java.util.Locale.ROOT));
+
+            boolean key =
+                    org.bukkit.craftbukkit.util.CraftNamespacedKey.toMinecraft(
+                                            org.bukkit.NamespacedKey.minecraft("stone"))
+                                    .toString()
+                                    .equals("minecraft:stone")
+                            && org.bukkit.craftbukkit.util.CraftNamespacedKey.fromString("a:b")
+                                    .toString()
+                                    .equals("a:b");
+
+            boolean ctor = new CraftBlock(level, pos).getNMS() == level.getBlockState(pos);
+
+            net.minecraft.world.level.block.state.BlockState before = level.getBlockState(pos);
+            net.minecraft.world.level.block.state.BlockState stone =
+                    net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+            org.bukkit.craftbukkit.util.BlockStateListPopulator populator =
+                    new org.bukkit.craftbukkit.util.BlockStateListPopulator(level);
+            boolean populated = false;
+            try {
+                populator.setBlock(pos, stone, 3);
+                boolean recorded =
+                        populator.getBlockState(pos) == stone
+                                && level.getBlockState(pos) == before
+                                && populator.getList().size() == 1
+                                && populator.getBlocks().contains(pos);
+                populator.updateList();
+                populated = recorded && level.getBlockState(pos) == stone;
+            } finally {
+                CraftBlock.at(level, pos).setBlockData(CraftBlockData.fromData(before), false);
+            }
+            return map && key && ctor && populated && dummyAndOrder(level, pos);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * The {@code DummyGeneratorAccess} answers that need registries, and the first-write order of
+     * {@code updateList} with the last written state winning, on a live level.
+     */
+    private static boolean dummyAndOrder(
+            net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos) {
+        net.minecraft.world.level.WorldGenLevel dummy =
+                org.bukkit.craftbukkit.util.DummyGeneratorAccess.INSTANCE;
+        boolean dummyOk =
+                dummy.getBlockState(pos).isAir()
+                        && dummy.getFluidState(pos).isEmpty()
+                        && dummy.getBlockTicks().count() == 0
+                        && dummy.getFluidTicks().count() == 0
+                        && !dummy.setBlock(
+                                pos,
+                                net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(),
+                                3,
+                                0);
+
+        net.minecraft.core.BlockPos a = pos.above(2);
+        net.minecraft.core.BlockPos b = pos.above(3);
+        net.minecraft.world.level.block.state.BlockState beforeA = level.getBlockState(a);
+        net.minecraft.world.level.block.state.BlockState beforeB = level.getBlockState(b);
+        net.minecraft.world.level.block.state.BlockState stone =
+                net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+        net.minecraft.world.level.block.state.BlockState dirt =
+                net.minecraft.world.level.block.Blocks.DIRT.defaultBlockState();
+        org.bukkit.craftbukkit.util.BlockStateListPopulator populator =
+                new org.bukkit.craftbukkit.util.BlockStateListPopulator(level);
+        try {
+            populator.setBlock(b, stone, 3);
+            populator.setBlock(a, stone, 3);
+            populator.setBlock(a, dirt, 3);
+            boolean order =
+                    populator.getBlocks().stream().toList().equals(java.util.List.of(b, a))
+                            && populator.getBlockState(a) == dirt
+                            && level.getBlockState(a) == beforeA
+                            && level.getBlockState(b) == beforeB;
+            populator.updateList();
+            return dummyOk
+                    && order
+                    && level.getBlockState(a) == dirt
+                    && level.getBlockState(b) == stone;
+        } finally {
+            CraftBlock.at(level, a).setBlockData(CraftBlockData.fromData(beforeA), false);
+            CraftBlock.at(level, b).setBlockData(CraftBlockData.fromData(beforeB), false);
+        }
     }
 }
