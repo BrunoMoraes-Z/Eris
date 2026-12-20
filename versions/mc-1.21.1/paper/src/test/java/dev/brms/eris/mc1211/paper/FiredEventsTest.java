@@ -112,6 +112,28 @@ class FiredEventsTest {
             bridge.changedWorld.fire(new PlayerChangedWorld(player, "minecraft:the_nether"));
             bridge.respawn.fire(new PlayerRespawn(player, at, RespawnCause.DEATH, false, false));
 
+            // M3: the item and inventory hooks.
+            player.game = bridge;
+            var gui = bridge.items.createContainer(9);
+            var none =
+                    dev.brms.eris.bridge.ItemSnapshot.of(
+                            dev.brms.eris.bridge.ItemSnapshot.EMPTY_KEY, 0);
+            var dropped =
+                    new FakeItems.FakeItemEntity(
+                            bridge, dev.brms.eris.bridge.ItemSnapshot.of("minecraft:diamond", 1));
+            bridge.inventoryHooks.open.fire(
+                    new dev.brms.eris.bridge.InventoryOpen(player, gui, "T"));
+            bridge.inventoryHooks.close.fire(
+                    new dev.brms.eris.bridge.InventoryClose(player, Optional.of(gui)));
+            bridge.inventoryHooks.click.fire(
+                    new dev.brms.eris.bridge.InventoryClick(
+                            player, gui, 0, dev.brms.eris.bridge.ClickKind.LEFT, -1, none, none));
+            bridge.inventoryHooks.drop.fire(
+                    new dev.brms.eris.bridge.ItemDrop(player, dropped, dropped.stack));
+            bridge.inventoryHooks.pickup.fire(
+                    new dev.brms.eris.bridge.ItemPickup(player, dropped, dropped.stack));
+            bridge.inventoryHooks.held.fire(new dev.brms.eris.bridge.HeldSlotChange(player, 0, 1));
+
             bridge.quit.fire(new PlayerQuit(player));
             bridge.tick(1);
             Bukkit.getServicesManager().register(String.class, "x", plugin, ServicePriority.Normal);

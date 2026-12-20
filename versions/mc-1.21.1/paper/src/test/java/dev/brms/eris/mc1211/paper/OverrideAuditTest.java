@@ -31,7 +31,11 @@ class OverrideAuditTest {
             for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
                 String source = Files.readString(file);
                 String simple = file.getFileName().toString().replace(".java", "");
-                Class<?> type = Class.forName("dev.brms.eris.mc1211.paper." + simple);
+                Class<?> type =
+                        Class.forName(
+                                "dev.brms.eris.mc1211.paper." + simple,
+                                false,
+                                OverrideAuditTest.class.getClassLoader());
                 audit(type, source.lines().toList(), missing);
             }
         }

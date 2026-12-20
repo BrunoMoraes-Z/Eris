@@ -88,6 +88,9 @@ public class ErisServer extends UnsupportedServer {
         this.permissions = new ErisPermissions(this, bridge.permissions(), mainQueue);
         this.objects = new ErisObjects(this, bridge, facade);
         this.commandMap = new SimpleCommandMap(this, new HashMap<>());
+        // ItemMeta is stored in YAML under the alias "ItemMeta" (ADR-020).
+        org.bukkit.configuration.serialization.ConfigurationSerialization.registerClass(
+                ErisItemMeta.class);
     }
 
     void install(ErisPluginManager pluginManager, ErisScheduler scheduler) {

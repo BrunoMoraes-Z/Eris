@@ -242,10 +242,10 @@ public class ErisInventory extends UnsupportedInventory {
 
     @Override
     public int first(ItemStack item) {
-        return first(item, true);
+        return firstSlot(item, true);
     }
 
-    private int first(ItemStack item, boolean withAmount) {
+    private int firstSlot(ItemStack item, boolean withAmount) {
         if (item == null) {
             return -1;
         }
@@ -349,15 +349,15 @@ public class ErisInventory extends UnsupportedInventory {
 
     @Override
     public HashMap<Integer, ItemStack> removeItem(ItemStack... items) {
-        return remove(items, true);
+        return takeItems(items, true);
     }
 
     @Override
     public HashMap<Integer, ItemStack> removeItemAnySlot(ItemStack... items) {
-        return remove(items, false);
+        return takeItems(items, false);
     }
 
-    private HashMap<Integer, ItemStack> remove(ItemStack[] items, boolean storageOnly) {
+    private HashMap<Integer, ItemStack> takeItems(ItemStack[] items, boolean storageOnly) {
         Preconditions.checkArgument(items != null, "items cannot be null");
         HashMap<Integer, ItemStack> leftover = new HashMap<>();
         int limit = storageOnly ? storageSize() : getSize();

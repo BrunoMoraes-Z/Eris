@@ -124,6 +124,25 @@ class ItemsTest {
     // --- materials and stacks --------------------------------------------------------------------
 
     @Test
+    void everyPublicItemStackMemberIsOverriddenSoNoneReachesTheNullDelegate() {
+        List<String> missing = new ArrayList<>();
+        for (java.lang.reflect.Method method : ItemStack.class.getDeclaredMethods()) {
+            int modifiers = method.getModifiers();
+            if (!java.lang.reflect.Modifier.isPublic(modifiers)
+                    || java.lang.reflect.Modifier.isStatic(modifiers)
+                    || method.isSynthetic()) {
+                continue;
+            }
+            try {
+                ErisItemStack.class.getDeclaredMethod(method.getName(), method.getParameterTypes());
+            } catch (NoSuchMethodException e) {
+                missing.add(method.toString());
+            }
+        }
+        assertThat(missing).isEmpty();
+    }
+
+    @Test
     void aVanillaStackReportsMaterialAmountAndMaxStack() {
         ItemStack stack = new ItemStack(Material.DIAMOND_SWORD, 1);
 
