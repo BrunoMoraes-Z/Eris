@@ -76,4 +76,52 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
     /** The player's bed or respawn anchor position, if one is set and the world is loaded. */
     @MainThread
     Optional<LocationRecord> respawnPoint();
+
+    /**
+     * The player's own inventory: 41 slots in Bukkit's layout (hotbar 0-8, main 9-35, boots,
+     * leggings, chestplate, helmet 36-39, off hand 40), the same object on every call.
+     */
+    @MainThread
+    InventoryBridge inventory();
+
+    /** The player's ender chest, 27 slots. */
+    @MainThread
+    InventoryBridge enderChest();
+
+    /** The selected hotbar slot, 0 to 8. */
+    @MainThread
+    int heldSlot();
+
+    /** Selects a hotbar slot, 0 to 8, and tells the client. Fires no {@link HeldSlotChange}. */
+    @MainThread
+    void setHeldSlot(int slot);
+
+    /** The stack on the player's cursor while a container is open; empty otherwise. */
+    @MainThread
+    ItemSnapshot cursorItem();
+
+    /** Sets the cursor stack and resends it to the client. */
+    @MainThread
+    void setCursorItem(ItemSnapshot stack);
+
+    /** What the player has open. */
+    @MainThread
+    OpenView openView();
+
+    /**
+     * Opens a container for the player, closing the one that is open first. Fires the close hook
+     * for the old one and the open hook for the new one.
+     *
+     * @return {@code false} when the player is dead, removed, or the open was refused
+     */
+    @MainThread
+    boolean open(InventoryBridge container, String legacyTitle);
+
+    /** Closes the open container, if any, as the game does when the player presses escape. */
+    @MainThread
+    void closeInventory();
+
+    /** Resends the whole open container and the player inventory to the client. */
+    @MainThread
+    void updateInventory();
 }

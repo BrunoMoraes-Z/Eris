@@ -10,7 +10,6 @@ import com.tngtech.archunit.core.domain.JavaCall;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.properties.HasName;
 import com.tngtech.archunit.core.domain.properties.HasOwner;
-import com.tngtech.archunit.core.domain.properties.HasParameterTypes;
 import com.tngtech.archunit.lang.ArchRule;
 import java.util.List;
 
@@ -131,19 +130,18 @@ public final class ErisRules {
         return noClasses()
                 .should()
                 .callMethodWhere(
-                        JavaCall.Predicates.target(HasName.Predicates.name("nativeHandle"))
+                        JavaCall.Predicates.target(
+                                        HasName.Predicates.name("nativeHandle")
+                                                .or(HasName.Predicates.name("snapshotOfHandle"))
+                                                .or(HasName.Predicates.name("applyToHandle")))
                                 .and(
                                         JavaCall.Predicates.target(
                                                 HasOwner.Predicates.With.owner(
                                                         JavaClass.Predicates.resideInAPackage(
-                                                                "dev.brms.eris.bridge.."))))
-                                .and(
-                                        JavaCall.Predicates.target(
-                                                HasParameterTypes.Predicates.rawParameterTypes(
-                                                        new Class<?>[0]))))
+                                                                "dev.brms.eris.bridge..")))))
                 .as(
                         "Only versions/*/platform and versions/*/craftbukkit may call"
-                                + " bridge nativeHandle()")
+                                + " bridge nativeHandle(), snapshotOfHandle() or applyToHandle()")
                 .allowEmptyShould(true);
     }
 

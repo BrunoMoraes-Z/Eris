@@ -44,6 +44,7 @@ neoForge {
             type = 'gameTestServer'
             gameDirectory = layout.projectDirectory.dir('run/gametest')
             systemProperty 'neoforge.enabledGameTestNamespaces', 'eris'
+            systemProperty 'eris.test.mixinProbe', 'true'
             systemProperty 'eris.debug', 'true'
             systemProperty 'mixin.debug.verify', 'true'
         }

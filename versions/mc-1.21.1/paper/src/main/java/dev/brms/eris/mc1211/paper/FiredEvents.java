@@ -59,7 +59,16 @@ public final class FiredEvents {
                     EntityTeleportEvent.class,
                     PlayerTeleportEvent.class,
                     PlayerChangedWorldEvent.class,
-                    PlayerRespawnEvent.class);
+                    PlayerRespawnEvent.class,
+                    // M3: items and inventories
+                    org.bukkit.event.inventory.InventoryOpenEvent.class,
+                    org.bukkit.event.inventory.InventoryCloseEvent.class,
+                    org.bukkit.event.inventory.InventoryClickEvent.class,
+                    org.bukkit.event.inventory.InventoryDragEvent.class,
+                    org.bukkit.event.inventory.InventoryCreativeEvent.class,
+                    org.bukkit.event.player.PlayerDropItemEvent.class,
+                    org.bukkit.event.entity.EntityPickupItemEvent.class,
+                    org.bukkit.event.player.PlayerItemHeldEvent.class);
 
     private FiredEvents() {}
 

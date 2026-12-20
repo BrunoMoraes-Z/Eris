@@ -84,6 +84,21 @@ public final class TestEnvironment {
         return required("eris.test.fixture.worlds");
     }
 
+    /** The pinned EssentialsX jar (black box, ADR-011 tier C). */
+    public static Path essentialsPlugin() {
+        return required("eris.test.service.essentials");
+    }
+
+    /** The pinned EssentialsXSpawn jar. */
+    public static Path essentialsSpawnPlugin() {
+        return required("eris.test.service.essentialsspawn");
+    }
+
+    /** The {@code items} fixture plugin (M3: materials, stacks, inventories). */
+    public static Path itemsPlugin() {
+        return required("eris.test.fixture.items");
+    }
+
     /** The {@code services} fixture plugin (Vault economy provider and a PAPI expansion). */
     public static Path servicesFixturePlugin() {
         return required("eris.test.fixture.services");

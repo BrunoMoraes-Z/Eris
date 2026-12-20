@@ -7,6 +7,8 @@ import dev.brms.eris.bridge.CommandSenderBridge;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityHooks;
 import dev.brms.eris.bridge.GameBridge;
+import dev.brms.eris.bridge.InventoryHooks;
+import dev.brms.eris.bridge.ItemBridge;
 import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.OfflinePlayerDirectory;
 import dev.brms.eris.bridge.PermissionsBridge;
@@ -57,6 +59,9 @@ public final class ErisGameBridge implements GameBridge {
     private final ErisHooks hooks;
     private final ErisWorldHooks worldHooks;
     private final ErisEntityHooks entityHooks;
+    private final ErisInventoryHooks inventoryHooks;
+    private final ItemCodec itemCodec;
+    private final McItems items;
     private final McPermissions permissions;
     private final McOfflinePlayers offlinePlayers;
     private final McProfiles profiles;
@@ -79,6 +84,9 @@ public final class ErisGameBridge implements GameBridge {
         this.hooks = new ErisHooks(this, logger);
         this.worldHooks = new ErisWorldHooks(logger);
         this.entityHooks = new ErisEntityHooks(this, logger);
+        this.itemCodec = new ItemCodec(server);
+        this.items = new McItems(this, itemCodec);
+        this.inventoryHooks = new ErisInventoryHooks(this, logger);
         this.permissions = PermissionService.of(server, logger);
         permissions.setAsyncOps(true);
         this.offlinePlayers = new McOfflinePlayers(server, permissions, () -> this);
@@ -96,6 +104,7 @@ public final class ErisGameBridge implements GameBridge {
         ticks.close();
         serverInfo.close();
         entityHooks.close();
+        inventoryHooks.unregister();
         stopping = true;
         chunkLoads.drainAll();
         worlds.close();
@@ -325,5 +334,24 @@ public final class ErisGameBridge implements GameBridge {
     @Override
     public ServerInfoBridge serverInfo() {
         return serverInfo;
+    }
+
+    @Override
+    public ItemBridge items() {
+        return items;
+    }
+
+    @Override
+    public InventoryHooks inventoryHooks() {
+        return inventoryHooks;
+    }
+
+    ErisInventoryHooks inventoryHooksImpl() {
+        return inventoryHooks;
+    }
+
+    /** The item and component converter; main thread. */
+    ItemCodec itemCodec() {
+        return itemCodec;
     }
 }

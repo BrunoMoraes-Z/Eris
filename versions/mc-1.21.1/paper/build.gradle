@@ -9,6 +9,9 @@ description = 'Paper API 1.21.1 on top of bridge-api and plugin-runtime. Never i
 // UnsupportedOperationException. Hand-written classes override what Eris implements.
 sourceSets {
     generator
+    // The gate stubs: classes served to plugins without the NMS grant under a resource prefix, never
+    // on the plugin layer class path (ADR-012 amendment).
+    gate
 }
 
 dependencies {
@@ -58,15 +61,19 @@ def stubTypes = [
         UnsupportedEntity              : ['org.bukkit.entity.Entity', 'ErisEntity'],
         UnsupportedLivingEntity        : ['org.bukkit.entity.LivingEntity', 'ErisLivingEntity', ';extends=dev.brms.eris.mc1211.paper.ErisEntity;minus=org.bukkit.entity.Entity;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.EntityBridge'],
         // M3
+        UnsupportedItem                : ['org.bukkit.entity.Item', 'ErisItemEntity', ';extends=dev.brms.eris.mc1211.paper.ErisEntity;minus=org.bukkit.entity.Entity;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.EntityBridge'],
         UnsupportedBlock               : ['org.bukkit.block.Block', ''],
+        UnsupportedItemType            : ['org.bukkit.inventory.ItemType', 'ErisItemType'],
+        UnsupportedMenuType            : ['org.bukkit.inventory.MenuType', 'ErisMenuType'],
+        UnsupportedBlockType           : ['org.bukkit.block.BlockType', 'ErisBlockType'],
         UnsupportedBlockState          : ['org.bukkit.block.BlockState', ''],
         UnsupportedBlockData           : ['org.bukkit.block.data.BlockData', ''],
-        UnsupportedInventory           : ['org.bukkit.inventory.Inventory', ''],
-        UnsupportedPlayerInventory     : ['org.bukkit.inventory.PlayerInventory', ''],
-        UnsupportedItemFactory         : ['org.bukkit.inventory.ItemFactory', ''],
-        UnsupportedItemMeta            : ['org.bukkit.inventory.meta.ItemMeta', ''],
-        UnsupportedRegistry            : ['org.bukkit.Registry', ''],
-        UnsupportedRegistryAccess      : ['io.papermc.paper.registry.RegistryAccess', ''],
+        UnsupportedInventory           : ['org.bukkit.inventory.Inventory', 'ErisInventory'],
+        UnsupportedPlayerInventory     : ['org.bukkit.inventory.PlayerInventory', 'ErisPlayerInventory', ';extends=dev.brms.eris.mc1211.paper.ErisInventory;minus=org.bukkit.inventory.Inventory;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.InventoryBridge,org.bukkit.inventory.InventoryHolder'],
+        UnsupportedItemFactory         : ['org.bukkit.inventory.ItemFactory', 'ErisItemFactory'],
+        UnsupportedItemMeta            : ['org.bukkit.inventory.meta.ItemMeta', 'ErisItemMeta'],
+        UnsupportedRegistry            : ['org.bukkit.Registry', 'ErisRegistry'],
+        UnsupportedRegistryAccess      : ['io.papermc.paper.registry.RegistryAccess', 'ErisRegistryAccess'],
         // M5
         UnsupportedScoreboard          : ['org.bukkit.scoreboard.Scoreboard', ''],
         UnsupportedTeam                : ['org.bukkit.scoreboard.Team', ''],
@@ -178,6 +185,10 @@ configurations.create('pluginLayerElements') {
 }
 artifacts.add('pluginLayerElements', layerDir) {
     builtBy pluginLayerFiles
+}
+
+tasks.named('jar') {
+    from(sourceSets.gate.output) { into 'eris-gate-stubs' }
 }
 
 tasks.withType(Test).configureEach {

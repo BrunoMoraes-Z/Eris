@@ -63,6 +63,8 @@ public class ErisServer extends UnsupportedServer {
     private final PlayerCache playerCache = new PlayerCache();
     private final ErisPermissions permissions;
     private final ErisObjects objects;
+    private final ErisItems items = new ErisItems(this);
+    private final ErisItemFactory itemFactory = new ErisItemFactory(this);
     private final SimpleCommandMap commandMap;
     private volatile ErisPluginManager pluginManager;
     private volatile ErisScheduler scheduler;
@@ -86,6 +88,9 @@ public class ErisServer extends UnsupportedServer {
         this.permissions = new ErisPermissions(this, bridge.permissions(), mainQueue);
         this.objects = new ErisObjects(this, bridge, facade);
         this.commandMap = new SimpleCommandMap(this, new HashMap<>());
+        // ItemMeta is stored in YAML under the alias "ItemMeta" (ADR-020).
+        org.bukkit.configuration.serialization.ConfigurationSerialization.registerClass(
+                ErisItemMeta.class);
     }
 
     void install(ErisPluginManager pluginManager, ErisScheduler scheduler) {
@@ -96,6 +101,90 @@ public class ErisServer extends UnsupportedServer {
 
     GameBridge bridge() {
         return bridge;
+    }
+
+    /** Items, stacks and enchantments (ADR-020). */
+    public ErisItems items() {
+        return items;
+    }
+
+    @Override
+    public org.bukkit.inventory.ItemFactory getItemFactory() {
+        return itemFactory;
+    }
+
+    @Override
+    public org.bukkit.inventory.Inventory createInventory(
+            org.bukkit.inventory.InventoryHolder holder, int size) {
+        return objects.createInventory(holder, size, "Chest");
+    }
+
+    @Override
+    public org.bukkit.inventory.Inventory createInventory(
+            org.bukkit.inventory.InventoryHolder holder, int size, String title) {
+        return objects.createInventory(holder, size, title == null ? "Chest" : title);
+    }
+
+    @Override
+    public org.bukkit.inventory.Inventory createInventory(
+            org.bukkit.inventory.InventoryHolder holder,
+            int size,
+            net.kyori.adventure.text.Component title) {
+        return objects.createInventory(
+                holder, size, title == null ? "Chest" : ErisText.legacy(title));
+    }
+
+    @Override
+    public org.bukkit.inventory.Inventory createInventory(
+            org.bukkit.inventory.InventoryHolder holder,
+            org.bukkit.event.inventory.InventoryType type) {
+        return objects.createInventory(holder, type, null);
+    }
+
+    @Override
+    public org.bukkit.inventory.Inventory createInventory(
+            org.bukkit.inventory.InventoryHolder holder,
+            org.bukkit.event.inventory.InventoryType type,
+            String title) {
+        return objects.createInventory(holder, type, title);
+    }
+
+    private volatile boolean stopping;
+
+    /** Called when the binding closes: Bukkit's {@code isStopping} turns true. */
+    void markStopping() {
+        stopping = true;
+    }
+
+    @Override
+    public boolean isStopping() {
+        return stopping;
+    }
+
+    @Override
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public org.bukkit.Tag getTag(String registry, NamespacedKey tag, Class clazz) {
+        if (clazz != org.bukkit.Material.class) {
+            return null;
+        }
+        String registryId =
+                org.bukkit.Tag.REGISTRY_ITEMS.equals(registry)
+                        ? dev.brms.eris.bridge.ItemBridge.ITEMS
+                        : org.bukkit.Tag.REGISTRY_BLOCKS.equals(registry)
+                                ? dev.brms.eris.bridge.ItemBridge.BLOCKS
+                                : null;
+        if (registryId == null) {
+            return null;
+        }
+        return bridge.items()
+                .tagValues(registryId, tag.asString())
+                .<org.bukkit.Tag>map(values -> new ErisMaterialTag(tag, values))
+                .orElse(null);
+    }
+
+    /** The enchantment of a key, or null. */
+    org.bukkit.enchantments.Enchantment enchantment(String key) {
+        return items.enchantment(key);
     }
 
     /** The factory of every Bukkit object (G2). */

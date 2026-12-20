@@ -12,8 +12,15 @@ import dev.brms.eris.bridge.EntityTeleport;
 import dev.brms.eris.bridge.GameBridge;
 import dev.brms.eris.bridge.GameModeKind;
 import dev.brms.eris.bridge.HookPoint;
+import dev.brms.eris.bridge.InventoryBridge;
+import dev.brms.eris.bridge.InventoryClose;
+import dev.brms.eris.bridge.InventoryHooks;
+import dev.brms.eris.bridge.InventoryOpen;
+import dev.brms.eris.bridge.ItemBridge;
+import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.OfflinePlayerDirectory;
+import dev.brms.eris.bridge.OpenView;
 import dev.brms.eris.bridge.PermissionsBridge;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.PlayerChangedWorld;
@@ -44,6 +51,9 @@ import java.util.function.Consumer;
 
 /** A game bridge with no game behind it: records messages, runs ticks and fires hooks on demand. */
 final class FakeBridge implements GameBridge {
+
+    final FakeItems items = new FakeItems(this);
+    final FakeItems.FakeInventoryHooks inventoryHooks = new FakeItems.FakeInventoryHooks();
 
     /** A sender that records what it is sent. */
     static class FakeSender implements CommandSenderBridge {
@@ -180,6 +190,90 @@ final class FakeBridge implements GameBridge {
             game.requireMain("player respawn point");
             return Optional.ofNullable(bed);
         }
+
+        private FakeItems.FakeInventory inventory;
+        private FakeItems.FakeInventory ender;
+        volatile int held;
+        volatile ItemSnapshot cursor = ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0);
+        volatile OpenView view = new OpenView(Optional.empty(), "Crafting", null);
+        volatile String lastTitle;
+        volatile boolean refuseOpen;
+
+        @Override
+        public synchronized InventoryBridge inventory() {
+            if (inventory == null) {
+                inventory = new FakeItems.FakeInventory(game, 41, null);
+                inventory.holder = this;
+            }
+            return inventory;
+        }
+
+        @Override
+        public synchronized InventoryBridge enderChest() {
+            if (ender == null) {
+                ender = new FakeItems.FakeInventory(game, 27, "minecraft:generic_9x3");
+                ender.holder = this;
+            }
+            return ender;
+        }
+
+        @Override
+        public int heldSlot() {
+            return held;
+        }
+
+        @Override
+        public void setHeldSlot(int slot) {
+            game.requireMain("player held slot");
+            held = slot;
+        }
+
+        @Override
+        public ItemSnapshot cursorItem() {
+            return cursor;
+        }
+
+        @Override
+        public void setCursorItem(ItemSnapshot stack) {
+            cursor = stack;
+        }
+
+        @Override
+        public OpenView openView() {
+            return view;
+        }
+
+        @Override
+        public boolean open(InventoryBridge container, String legacyTitle) {
+            game.requireMain("player open inventory");
+            if (refuseOpen) {
+                return false;
+            }
+            lastTitle = legacyTitle;
+            view =
+                    new OpenView(
+                            Optional.of(container),
+                            legacyTitle,
+                            container.menuTypeKey().orElse(null));
+            ((FakeItems.FakeInventory) container).viewers.add(this);
+            InventoryOpen payload = new InventoryOpen(this, container, legacyTitle);
+            game.inventoryHooks.open.fire(payload);
+            if (payload.cancelled()) {
+                closeInventory();
+            }
+            return true;
+        }
+
+        @Override
+        public void closeInventory() {
+            OpenView old = view;
+            view = new OpenView(Optional.empty(), "Crafting", null);
+            old.top().ifPresent(top -> ((FakeItems.FakeInventory) top).viewers.remove(this));
+            game.inventoryHooks.close.fire(new InventoryClose(this, old.top()));
+        }
+
+        @Override
+        public void updateInventory() {}
     }
 
     static final class FakeHook<E> implements HookPoint<E> {
@@ -439,5 +533,15 @@ final class FakeBridge implements GameBridge {
                 return entityTeleport;
             }
         };
+    }
+
+    @Override
+    public ItemBridge items() {
+        return items;
+    }
+
+    @Override
+    public InventoryHooks inventoryHooks() {
+        return inventoryHooks;
     }
 }

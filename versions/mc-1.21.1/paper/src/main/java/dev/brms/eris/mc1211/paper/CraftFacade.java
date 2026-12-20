@@ -61,4 +61,37 @@ public interface CraftFacade {
 
     /** Creates the wrapper of a living entity that is not a player. */
     LivingEntity newLivingEntity(ErisServer server, LivingEntityBridge entity);
+
+    /** A detached item stack (ADR-020); the facade's {@code CraftItemStack} overrides it. */
+    default ErisItemStack newItemStack(
+            ErisServer server, dev.brms.eris.bridge.ItemSnapshot snapshot) {
+        return new ErisItemStack(server, snapshot) {};
+    }
+
+    /** A live view of one inventory slot (Paper's {@code asCraftMirror}). */
+    default ErisItemStack newItemStackMirror(
+            ErisServer server, dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
+        return new ErisItemStack(server, inventory, slot) {};
+    }
+
+    /** A dropped item entity (ADR-020); the facade's {@code CraftItem} overrides it. */
+    default Entity newItemEntity(ErisServer server, EntityBridge entity) {
+        return new ErisItemEntity(server, entity);
+    }
+
+    /** A container wrapper (ADR-020); the facade's {@code CraftInventory} overrides it. */
+    default ErisInventory newInventory(
+            ErisServer server,
+            dev.brms.eris.bridge.InventoryBridge inventory,
+            org.bukkit.inventory.InventoryHolder holder) {
+        return new ErisInventory(server, inventory, holder) {};
+    }
+
+    /** A player inventory wrapper; the facade's {@code CraftInventoryPlayer} overrides it. */
+    default ErisPlayerInventory newPlayerInventory(
+            ErisServer server,
+            dev.brms.eris.bridge.InventoryBridge inventory,
+            org.bukkit.inventory.InventoryHolder holder) {
+        return new ErisPlayerInventory(server, inventory, holder) {};
+    }
 }

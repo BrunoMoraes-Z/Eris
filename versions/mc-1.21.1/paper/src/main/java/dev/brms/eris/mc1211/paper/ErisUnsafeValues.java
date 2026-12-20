@@ -6,8 +6,11 @@ import dev.brms.eris.mc1211.paper.generated.UnsupportedUnsafeValues;
 import java.util.function.BooleanSupplier;
 import org.bukkit.plugin.java.JavaPlugin;
 
-/** {@code UnsafeValues}: only what {@code JavaPlugin} needs while it is constructed. */
-@SuppressWarnings({"rawtypes", "unchecked"})
+/**
+ * {@code UnsafeValues}: what {@code JavaPlugin} needs while it is constructed, and the item parts
+ * ({@code createEmptyStack}, serialisation, translation keys) that Bukkit's stack delegates here.
+ */
+@SuppressWarnings({"cast", "deprecation", "rawtypes", "removal", "unchecked"})
 final class ErisUnsafeValues extends UnsupportedUnsafeValues {
 
     @Override
@@ -15,5 +18,103 @@ final class ErisUnsafeValues extends UnsupportedUnsafeValues {
             createPluginLifecycleEventManager(
                     JavaPlugin plugin, BooleanSupplier registrationCheck) {
         return new ErisLifecycleEventManager();
+    }
+
+    private static ErisServer server() {
+        return (ErisServer) org.bukkit.Bukkit.getServer();
+    }
+
+    /** The data version of Minecraft 1.21.1. */
+    @Override
+    public int getDataVersion() {
+        return 3955;
+    }
+
+    @Override
+    public org.bukkit.inventory.ItemStack createEmptyStack() {
+        return server().items().empty();
+    }
+
+    /**
+     * Best effort for the legacy (pre-1.13) materials: {@code LEGACY_STONE} becomes {@code STONE}
+     * when a modern constant of that name exists, otherwise air. The legacy data value is ignored
+     * (no colour or wood-type mapping): a known difference, since the full tables are not part of
+     * Eris (ADR-011).
+     */
+    @SuppressWarnings("deprecation")
+    private static org.bukkit.Material modernOf(org.bukkit.Material legacy) {
+        if (!legacy.isLegacy()) {
+            return legacy;
+        }
+        org.bukkit.Material modern =
+                org.bukkit.Material.getMaterial(legacy.name().substring("LEGACY_".length()));
+        return modern == null ? org.bukkit.Material.AIR : modern;
+    }
+
+    @Override
+    public org.bukkit.Material fromLegacy(org.bukkit.Material material) {
+        return modernOf(material);
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public org.bukkit.Material fromLegacy(org.bukkit.material.MaterialData data) {
+        return modernOf(data.getItemType());
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public org.bukkit.Material fromLegacy(
+            org.bukkit.material.MaterialData data, boolean itemPriority) {
+        return modernOf(data.getItemType());
+    }
+
+    @Override
+    public org.bukkit.Material toLegacy(org.bukkit.Material material) {
+        return material;
+    }
+
+    @Override
+    public org.bukkit.Material getMaterial(String material, int version) {
+        return org.bukkit.Material.getMaterial(material);
+    }
+
+    @Override
+    public String getTranslationKey(org.bukkit.inventory.ItemStack stack) {
+        return stack.getTranslationKey();
+    }
+
+    @Override
+    public String getItemTranslationKey(org.bukkit.Material material) {
+        return server().items()
+                .info(server().items().keyOf(material))
+                .map(dev.brms.eris.bridge.ItemTypeInfo::translationKey)
+                .orElse(null);
+    }
+
+    @Override
+    public byte[] serializeItem(org.bukkit.inventory.ItemStack stack) {
+        ErisServer server = server();
+        return server.bridge()
+                .items()
+                .toSnbt(server.items().snapshotOf(stack))
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    @Override
+    public org.bukkit.inventory.ItemStack deserializeItem(byte[] data) {
+        ErisServer server = server();
+        String snbt = new String(data, java.nio.charset.StandardCharsets.UTF_8);
+        return server.bridge()
+                .items()
+                .fromSnbt(snbt)
+                .map(server.items()::stack)
+                .orElseThrow(() -> new IllegalArgumentException("Not a serialised item"));
+    }
+
+    @Override
+    public org.bukkit.damage.DamageSource.Builder createDamageSourceBuilder(
+            org.bukkit.damage.DamageType type) {
+        return new ErisDamageSourceBuilder(type);
     }
 }

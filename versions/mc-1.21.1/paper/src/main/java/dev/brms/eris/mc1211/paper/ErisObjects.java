@@ -142,12 +142,134 @@ final class ErisObjects {
     }
 
     private Entity create(EntityBridge entity) {
+        if ("minecraft:item".equals(entity.typeKey())) {
+            return facade == null
+                    ? new ErisItemEntity(server, entity)
+                    : facade.newItemEntity(server, entity);
+        }
         if (entity instanceof LivingEntityBridge living) {
             return facade == null
                     ? new ErisLivingEntity(server, living)
                     : facade.newLivingEntity(server, living);
         }
         return facade == null ? new ErisEntity(server, entity) : facade.newEntity(server, entity);
+    }
+
+    // --- items and inventories (ADR-020) ---------------------------------------------------------
+
+    private final java.util.Map<dev.brms.eris.bridge.InventoryBridge, ErisInventory> pinned =
+            new ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentMap<
+                    dev.brms.eris.bridge.InventoryBridge, ErisInventory>
+            known = new com.google.common.collect.MapMaker().weakValues().makeMap();
+
+    /** A detached stack over a snapshot. */
+    ErisItemStack itemStack(dev.brms.eris.bridge.ItemSnapshot snapshot) {
+        return facade == null
+                ? new ErisItemStack(server, snapshot) {}
+                : facade.newItemStack(server, snapshot);
+    }
+
+    /** A stack that is a live view of one slot. */
+    ErisItemStack mirror(dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
+        return facade == null
+                ? new ErisItemStack(server, inventory, slot) {}
+                : facade.newItemStackMirror(server, inventory, slot);
+    }
+
+    /** The wrapper of a container, with the holder and title a plugin gave it when it made it. */
+    ErisInventory inventory(dev.brms.eris.bridge.InventoryBridge bridgeInventory) {
+        ErisInventory pinnedOne = pinned.get(bridgeInventory);
+        if (pinnedOne != null) {
+            return pinnedOne;
+        }
+        ErisInventory existing = known.get(bridgeInventory);
+        if (existing != null) {
+            return existing;
+        }
+        org.bukkit.inventory.InventoryHolder holder =
+                bridgeInventory
+                        .holderEntity()
+                        .map(e -> e instanceof PlayerBridge p ? player(p) : entity(e))
+                        .filter(org.bukkit.inventory.InventoryHolder.class::isInstance)
+                        .map(org.bukkit.inventory.InventoryHolder.class::cast)
+                        .orElse(null);
+        ErisInventory created = newInventory(bridgeInventory, holder);
+        ErisInventory raced = known.putIfAbsent(bridgeInventory, created);
+        return raced != null ? raced : created;
+    }
+
+    /** The Bukkit view of what a player has open. */
+    ErisInventoryView view(
+            org.bukkit.entity.HumanEntity player, dev.brms.eris.bridge.OpenView open) {
+        ErisInventory bottom = (ErisInventory) ((Player) player).getInventory();
+        if (open.top().isEmpty()) {
+            return new ErisInventoryView(server, player, bottom, bottom, true, open.legacyTitle());
+        }
+        ErisInventory top = inventory(open.top().get());
+        return new ErisInventoryView(server, player, top, bottom, false, open.legacyTitle());
+    }
+
+    private ErisInventory newInventory(
+            dev.brms.eris.bridge.InventoryBridge made,
+            org.bukkit.inventory.InventoryHolder holder) {
+        return facade == null
+                ? new ErisInventory(server, made, holder) {}
+                : facade.newInventory(server, made, holder);
+    }
+
+    /** A player's inventory wrapper. */
+    ErisPlayerInventory playerInventory(
+            dev.brms.eris.bridge.InventoryBridge made,
+            org.bukkit.inventory.InventoryHolder holder) {
+        return facade == null
+                ? new ErisPlayerInventory(server, made, holder) {}
+                : facade.newPlayerInventory(server, made, holder);
+    }
+
+    /** Keeps a plugin-made inventory (and so its holder) reachable while a player has it open. */
+    void pin(ErisInventory inventory) {
+        pinned.values().removeIf(old -> old.bridge().viewers().isEmpty());
+        pinned.put(inventory.bridge(), inventory);
+    }
+
+    void unpin(dev.brms.eris.bridge.InventoryBridge bridgeInventory) {
+        pinned.remove(bridgeInventory);
+    }
+
+    /** {@code Bukkit.createInventory}: a container of a size nine multiple. */
+    ErisInventory createInventory(
+            org.bukkit.inventory.InventoryHolder holder, int size, String title) {
+        dev.brms.eris.bridge.InventoryBridge made = bridge.items().createContainer(size);
+        ErisInventory inventory = newInventory(made, holder);
+        inventory.title(title);
+        known.put(made, inventory);
+        return inventory;
+    }
+
+    /** {@code Bukkit.createInventory} by type; only the types the bridge can build. */
+    @SuppressWarnings("deprecation")
+    ErisInventory createInventory(
+            org.bukkit.inventory.InventoryHolder holder,
+            org.bukkit.event.inventory.InventoryType type,
+            String title) {
+        String menu =
+                switch (type) {
+                    case CHEST -> "minecraft:generic_9x3";
+                    case HOPPER -> "minecraft:hopper";
+                    case DISPENSER, DROPPER -> "minecraft:generic_3x3";
+                    default -> null;
+                };
+        dev.brms.eris.bridge.InventoryBridge made =
+                menu == null ? null : bridge.items().createContainer(menu).orElse(null);
+        if (made == null) {
+            throw Unsupported.method(
+                    "Server#createInventory(InventoryHolder, InventoryType." + type + ")");
+        }
+        ErisInventory inventory = newInventory(made, holder);
+        inventory.title(title == null ? type.getDefaultTitle() : title);
+        known.put(made, inventory);
+        return inventory;
     }
 
     /** A Bukkit location for a bridge location; the world is null while it is not loaded. */

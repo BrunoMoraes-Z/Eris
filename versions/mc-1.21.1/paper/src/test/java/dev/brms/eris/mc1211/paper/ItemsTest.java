@@ -1,0 +1,568 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.paper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import dev.brms.eris.bridge.InventoryClick;
+import dev.brms.eris.bridge.ItemSnapshot;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Registry;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.plugin.Plugin;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * M3 binding behaviour against a fake bridge: materials, stacks, metas, registries, inventories and
+ * the item events (ADR-020). The lossless rule is checked with a modded item that carries a
+ * component the binding cannot read.
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@SuppressWarnings("deprecation")
+class ItemsTest {
+
+    private final FakeBridge bridge = new FakeBridge();
+    private PaperBinding binding;
+    private Plugin plugin;
+    private final List<Event> seen = new ArrayList<>();
+    private final Listener listener = new Listener() {};
+    private boolean cancelClicks;
+    private boolean cancelOpen;
+    private boolean cancelDrags;
+
+    @BeforeAll
+    void start(@TempDir Path tmp) throws IOException {
+        Path plugins = tmp.resolve("plugins");
+        Files.createDirectories(plugins);
+        Files.copy(
+                PaperBindingEndToEndTest.fixtureJar("hello"),
+                plugins.resolve("hello.jar"),
+                StandardCopyOption.REPLACE_EXISTING);
+        binding =
+                new PaperBinding(
+                        bridge,
+                        getClass().getClassLoader(),
+                        plugins,
+                        System.getLogger("eris-test"));
+        binding.start();
+        plugin = Bukkit.getPluginManager().getPlugin("Hello");
+        for (Class<? extends Event> type :
+                List.of(
+                        InventoryClickEvent.class,
+                        InventoryOpenEvent.class,
+                        org.bukkit.event.inventory.InventoryCloseEvent.class,
+                        org.bukkit.event.inventory.InventoryDragEvent.class,
+                        org.bukkit.event.inventory.InventoryCreativeEvent.class,
+                        org.bukkit.event.player.PlayerDropItemEvent.class,
+                        org.bukkit.event.player.PlayerItemHeldEvent.class,
+                        org.bukkit.event.entity.EntityPickupItemEvent.class)) {
+            Bukkit.getPluginManager()
+                    .registerEvent(
+                            type,
+                            listener,
+                            EventPriority.NORMAL,
+                            (l, event) -> {
+                                seen.add(event);
+                                if (event instanceof org.bukkit.event.Cancellable cancellable) {
+                                    if (cancelDrags
+                                            && (event
+                                                            instanceof
+                                                            org.bukkit.event.inventory
+                                                                    .InventoryDragEvent
+                                                    || event
+                                                            instanceof
+                                                            org.bukkit.event.inventory
+                                                                    .InventoryCreativeEvent)) {
+                                        cancellable.setCancelled(true);
+                                    }
+                                    if (event instanceof InventoryClickEvent && cancelClicks
+                                            || event instanceof InventoryOpenEvent && cancelOpen) {
+                                        cancellable.setCancelled(true);
+                                    }
+                                }
+                            },
+                            plugin);
+        }
+    }
+
+    @AfterAll
+    void stop() {
+        binding.close();
+    }
+
+    private <T> T last(Class<T> type) {
+        for (int i = seen.size() - 1; i >= 0; i--) {
+            if (type.isInstance(seen.get(i))) {
+                return type.cast(seen.get(i));
+            }
+        }
+        return null;
+    }
+
+    private final Map<String, FakeBridge.FakePlayer> fakes = new HashMap<>();
+
+    private FakeBridge.FakePlayer fake(String name) {
+        return fakes.computeIfAbsent(name, bridge::connect);
+    }
+
+    private Player player(String name) {
+        return Bukkit.getPlayer(fake(name).uuid());
+    }
+
+    // --- materials and stacks --------------------------------------------------------------------
+
+    @Test
+    void everyPublicItemStackMemberIsOverriddenSoNoneReachesTheNullDelegate() {
+        List<String> missing = new ArrayList<>();
+        for (java.lang.reflect.Method method : ItemStack.class.getDeclaredMethods()) {
+            int modifiers = method.getModifiers();
+            if (!java.lang.reflect.Modifier.isPublic(modifiers)
+                    || java.lang.reflect.Modifier.isStatic(modifiers)
+                    || method.isSynthetic()) {
+                continue;
+            }
+            try {
+                ErisItemStack.class.getDeclaredMethod(method.getName(), method.getParameterTypes());
+            } catch (NoSuchMethodException e) {
+                missing.add(method.toString());
+            }
+        }
+        assertThat(missing).isEmpty();
+    }
+
+    @Test
+    void aVanillaStackReportsMaterialAmountAndMaxStack() {
+        ItemStack stack = new ItemStack(Material.DIAMOND_SWORD, 1);
+
+        assertThat(stack.getType()).isEqualTo(Material.DIAMOND_SWORD);
+        assertThat(stack.getAmount()).isEqualTo(1);
+        assertThat(stack.getMaxStackSize()).isEqualTo(1);
+        assertThat(new ItemStack(Material.STICK, 5).getMaxStackSize()).isEqualTo(64);
+        assertThat(new ItemStack(Material.AIR).isEmpty()).isTrue();
+        assertThat(ItemStack.empty().getType()).isEqualTo(Material.AIR);
+        assertThat(Material.STONE.isBlock()).isTrue();
+        assertThat(Material.DIAMOND.isBlock()).isFalse();
+    }
+
+    @Test
+    void stacksCompareByTypeAndComponentsNotByAmount() {
+        ItemStack a = new ItemStack(Material.DIAMOND, 3);
+        ItemStack b = new ItemStack(Material.DIAMOND, 7);
+        assertThat(a.isSimilar(b)).isTrue();
+        assertThat(a.equals(b)).isFalse();
+        assertThat(a.equals(new ItemStack(Material.DIAMOND, 3))).isTrue();
+        assertThat(a.hashCode()).isEqualTo(new ItemStack(Material.DIAMOND, 3).hashCode());
+        assertThat(a.isSimilar(new ItemStack(Material.STICK, 3))).isFalse();
+    }
+
+    @Test
+    void metaSettersEditOnlyTheirOwnComponent() {
+        ItemStack stack = new ItemStack(Material.DIAMOND_SWORD);
+        ItemMeta meta = stack.getItemMeta();
+        meta.setDisplayName("\u00a7aHello");
+        meta.setLore(List.of("one", "two"));
+        meta.addEnchant(Enchantment.SHARPNESS, 3, true);
+        meta.setCustomModelData(7);
+        meta.setUnbreakable(true);
+        ((org.bukkit.inventory.meta.Damageable) meta).setDamage(12);
+        assertThat(stack.setItemMeta(meta)).isTrue();
+
+        ItemMeta read = stack.getItemMeta();
+        assertThat(read.getDisplayName()).isEqualTo("\u00a7aHello");
+        assertThat(read.getLore()).containsExactly("one", "two");
+        assertThat(read.getEnchantLevel(Enchantment.SHARPNESS)).isEqualTo(3);
+        assertThat(stack.getEnchantments()).containsEntry(Enchantment.SHARPNESS, 3);
+        assertThat(read.getCustomModelData()).isEqualTo(7);
+        assertThat(read.isUnbreakable()).isTrue();
+        assertThat(stack.getDurability()).isEqualTo((short) 12);
+        assertThat(read.hasLore()).isTrue();
+
+        read.setLore(null);
+        read.removeEnchant(Enchantment.SHARPNESS);
+        stack.setItemMeta(read);
+        assertThat(stack.getItemMeta().hasLore()).isFalse();
+        assertThat(stack.getItemMeta().hasEnchants()).isFalse();
+        assertThat(stack.getItemMeta().getDisplayName()).isEqualTo("\u00a7aHello");
+    }
+
+    @Test
+    void anUntouchedStackKeepsComponentsTheBindingCannotRead() {
+        dev.brms.eris.bridge.OpaqueOrigin origin =
+                new dev.brms.eris.bridge.OpaqueOrigin("native-origin");
+        ItemSnapshot mod =
+                new ItemSnapshot(
+                        FakeItems.MODDED,
+                        4,
+                        Map.of("mod:energy", "{stored:1500L,max:5000L}", "minecraft:damage", "3"),
+                        Set.of(),
+                        origin);
+        ItemStack stack = ((ErisServer) Bukkit.getServer()).items().stack(mod);
+
+        // Edit one component through the meta, then read the snapshot back.
+        stack.editMeta(meta -> meta.setCustomModelData(9));
+        ItemSnapshot after = ((ErisItemStack) stack).snapshot();
+
+        assertThat(after.typeKey()).isEqualTo(FakeItems.MODDED);
+        assertThat(after.count()).isEqualTo(4);
+        assertThat(after.set())
+                .containsEntry("mod:energy", "{stored:1500L,max:5000L}")
+                .containsEntry("minecraft:damage", "3")
+                .containsKey("minecraft:custom_model_data");
+        assertThat(after.origin()).isSameAs(origin);
+        assertThat(((ErisItemStack) stack.clone()).snapshot().origin()).isSameAs(origin);
+        assertThat(after.toString()).doesNotContain("native-origin");
+    }
+
+    @Test
+    void aModdedItemIsNeverAirAndNeverEqualToAnotherModdedItem() {
+        ItemStack widget =
+                Registry.ITEM.get(NamespacedKey.fromString(FakeItems.MODDED)).createItemStack(2);
+
+        assertThat(widget.getType()).isEqualTo(ErisItems.PLACEHOLDER);
+        assertThat(widget.getType().isAir()).isFalse();
+        assertThat(widget.isEmpty()).isFalse();
+        assertThat(widget.getAmount()).isEqualTo(2);
+        assertThat(widget.getMaxStackSize()).isEqualTo(16);
+        assertThat(ErisItems.keyOf(widget).toString()).isEqualTo(FakeItems.MODDED);
+        // The placeholder material built by a plugin is the vanilla item, not the modded one.
+        ItemStack vanilla = new ItemStack(ErisItems.PLACEHOLDER, 2);
+        assertThat(ErisItems.keyOf(vanilla).toString()).isEqualTo("minecraft:structure_void");
+        assertThat(widget.isSimilar(vanilla)).isFalse();
+        assertThat(widget.equals(vanilla)).isFalse();
+    }
+
+    @Test
+    void serialisationKeepsTheKeyOfAModdedItem() {
+        ItemStack widget =
+                Registry.ITEM.get(NamespacedKey.fromString(FakeItems.MODDED)).createItemStack(3);
+        widget.editMeta(meta -> meta.setDisplayName("Hi"));
+
+        Map<String, Object> map = widget.serialize();
+        ItemStack back = ItemStack.deserialize(map);
+
+        assertThat(ErisItems.keyOf(back).toString()).isEqualTo(FakeItems.MODDED);
+        assertThat(back.getAmount()).isEqualTo(3);
+        assertThat(back.getItemMeta().getDisplayName()).isEqualTo("Hi");
+        byte[] bytes = widget.serializeAsBytes();
+        assertThat(ErisItems.keyOf(ItemStack.deserializeBytes(bytes)).toString())
+                .isEqualTo(FakeItems.MODDED);
+    }
+
+    @Test
+    void theItemFactoryParsesAnyRegisteredKey() {
+        ItemStack stack = Bukkit.getItemFactory().createItemStack("mod:widget");
+        assertThat(ErisItems.keyOf(stack).toString()).isEqualTo("mod:widget");
+        assertThat(Bukkit.getItemFactory().createItemStack("diamond").getType())
+                .isEqualTo(Material.DIAMOND);
+        assertThatThrownBy(() -> Bukkit.getItemFactory().createItemStack("mod:nothing"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(Bukkit.getItemFactory().getItemMeta(Material.AIR)).isNull();
+        assertThat(Bukkit.getItemFactory().getItemMeta(Material.STICK)).isNotNull();
+    }
+
+    @Test
+    void registriesListModdedEntriesByKey() {
+        assertThat(Registry.ITEM.get(NamespacedKey.minecraft("diamond"))).isNotNull();
+        assertThat(Registry.ITEM.get(NamespacedKey.fromString("mod:widget"))).isNotNull();
+        assertThat(Registry.ITEM.get(NamespacedKey.fromString("mod:nothing"))).isNull();
+        assertThat(Registry.BLOCK.get(NamespacedKey.minecraft("stone"))).isNotNull();
+        assertThat(Registry.ENCHANTMENT.get(NamespacedKey.minecraft("sharpness")))
+                .isSameAs(Enchantment.SHARPNESS);
+        assertThat(Enchantment.SHARPNESS.getMaxLevel()).isEqualTo(5);
+        assertThat(Registry.MATERIAL.get(NamespacedKey.minecraft("stone")))
+                .isEqualTo(Material.STONE);
+    }
+
+    // --- inventories
+    // ------------------------------------------------------------------------------
+
+    @Test
+    void playerInventoryAddsStacksAndMergesLikePaper() {
+        Player player = player("bob");
+        PlayerInventory inventory = player.getInventory();
+
+        assertThat(inventory.getSize()).isEqualTo(41);
+        assertThat(inventory.getContents()).hasSize(41);
+        assertThat(inventory.getStorageContents()).hasSize(36);
+        assertThat(inventory.getItem(0)).isNull();
+
+        Map<Integer, ItemStack> left = inventory.addItem(new ItemStack(Material.DIAMOND, 40));
+        assertThat(left).isEmpty();
+        left = inventory.addItem(new ItemStack(Material.DIAMOND, 40));
+        assertThat(left).isEmpty();
+        assertThat(inventory.getItem(0).getAmount()).isEqualTo(64);
+        assertThat(inventory.getItem(1).getAmount()).isEqualTo(16);
+        assertThat(inventory.contains(Material.DIAMOND, 80)).isTrue();
+        assertThat(inventory.first(Material.DIAMOND)).isEqualTo(0);
+        assertThat(inventory.firstEmpty()).isEqualTo(2);
+
+        Map<Integer, ItemStack> missing =
+                inventory.removeItem(new ItemStack(Material.DIAMOND, 100));
+        assertThat(missing).hasSize(1);
+        assertThat(missing.get(0).getAmount()).isEqualTo(20);
+        assertThat(inventory.isEmpty()).isTrue();
+    }
+
+    @Test
+    void anAddThatDoesNotFitReturnsTheLeftoverByArgumentIndex() {
+        Player player = player("carol");
+        PlayerInventory inventory = player.getInventory();
+        for (int i = 0; i < 36; i++) {
+            inventory.setItem(i, new ItemStack(Material.STICK, 64));
+        }
+        Map<Integer, ItemStack> left =
+                inventory.addItem(
+                        new ItemStack(Material.DIAMOND, 5), new ItemStack(Material.STICK, 3));
+        assertThat(left).containsOnlyKeys(0, 1);
+        assertThat(left.get(0).getAmount()).isEqualTo(5);
+        assertThat(left.get(1).getAmount()).isEqualTo(3);
+    }
+
+    @Test
+    void aSnapshotHashesTypeAndCountOnly() {
+        ItemSnapshot a =
+                ItemSnapshot.of("minecraft:stick", 2).withComponent("minecraft:damage", "1");
+        ItemSnapshot b =
+                ItemSnapshot.of("minecraft:stick", 2).withComponent("minecraft:damage", "2");
+        assertThat(a.hashCode()).isEqualTo(b.hashCode());
+        assertThat(a).isNotEqualTo(b);
+    }
+
+    @Test
+    void aModdedItemIsClampedToItsOwnMaximumWhenPlacedInAnEmptySlot() {
+        PlayerInventory inventory = player("kate").getInventory();
+        inventory.clear();
+        ItemStack widgets =
+                Registry.ITEM.get(NamespacedKey.fromString(FakeItems.MODDED)).createItemStack(40);
+        Map<Integer, ItemStack> left = inventory.addItem(widgets);
+        assertThat(left).isEmpty();
+        assertThat(inventory.getItem(0).getAmount()).isEqualTo(16);
+        assertThat(inventory.getItem(1).getAmount()).isEqualTo(16);
+        assertThat(inventory.getItem(2).getAmount()).isEqualTo(8);
+        // A vanilla item keeps Paper's behaviour: one oversize stack (checked against build 133).
+        inventory.addItem(new ItemStack(Material.ENDER_PEARL, 20));
+        assertThat(inventory.getItem(3).getAmount()).isEqualTo(20);
+    }
+
+    @Test
+    void aDragAndACreativeWriteFireTheirEventsAndCanBeCancelled() {
+        Player player = player("lena");
+        Inventory gui = Bukkit.createInventory(null, 27, "Drag");
+        player.openInventory(gui);
+        seen.clear();
+        var none = ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0);
+        var drag =
+                new dev.brms.eris.bridge.InventoryDrag(
+                        fake("lena"),
+                        ((ErisInventory) gui).bridge(),
+                        List.of(1, 2),
+                        List.of(none, none),
+                        ItemSnapshot.of("minecraft:diamond", 10),
+                        0);
+        cancelDrags = true;
+        try {
+            bridge.inventoryHooks.drag.fire(drag);
+        } finally {
+            cancelDrags = false;
+        }
+        var event = last(org.bukkit.event.inventory.InventoryDragEvent.class);
+        assertThat(event).isNotNull();
+        assertThat(event.getNewItems()).containsOnlyKeys(1, 2);
+        assertThat(event.getNewItems().get(1).getAmount()).isEqualTo(5);
+        assertThat(event.getCursor()).isNull(); // all ten were placed
+        assertThat(event.getOldCursor().getAmount()).isEqualTo(10);
+        assertThat(drag.cancelled()).isTrue();
+
+        var creative =
+                new dev.brms.eris.bridge.InventoryCreative(
+                        fake("lena"), 36, ItemSnapshot.of("minecraft:diamond", 64));
+        cancelDrags = true;
+        try {
+            bridge.inventoryHooks.creative.fire(creative);
+        } finally {
+            cancelDrags = false;
+        }
+        assertThat(last(org.bukkit.event.inventory.InventoryCreativeEvent.class)).isNotNull();
+        assertThat(creative.cancelled()).isTrue();
+        player.closeInventory();
+    }
+
+    @Test
+    void aSlotReadIsALiveMirror() {
+        Player player = player("dave");
+        PlayerInventory inventory = player.getInventory();
+        inventory.setItem(3, new ItemStack(Material.STICK, 10));
+
+        ItemStack mirror = inventory.getItem(3);
+        mirror.setAmount(4);
+
+        assertThat(inventory.getItem(3).getAmount()).isEqualTo(4);
+        mirror.setAmount(0);
+        assertThat(inventory.getItem(3)).isNull();
+    }
+
+    @Test
+    void armorOffHandAndHeldSlotUseBukkitIndexes() {
+        Player player = player("erin");
+        PlayerInventory inventory = player.getInventory();
+        inventory.setHelmet(new ItemStack(Material.DIAMOND));
+        inventory.setItemInOffHand(new ItemStack(Material.STICK));
+        inventory.setHeldItemSlot(4);
+        inventory.setItemInMainHand(new ItemStack(Material.STONE, 2));
+
+        assertThat(inventory.getItem(39).getType()).isEqualTo(Material.DIAMOND);
+        assertThat(inventory.getItem(40).getType()).isEqualTo(Material.STICK);
+        assertThat(inventory.getItem(4).getType()).isEqualTo(Material.STONE);
+        assertThat(inventory.getItemInHand().getAmount()).isEqualTo(2);
+        assertThat(inventory.getArmorContents()[3].getType()).isEqualTo(Material.DIAMOND);
+        assertThat(inventory.getBoots()).isNull();
+        assertThat(inventory.getHeldItemSlot()).isEqualTo(4);
+        assertThat(inventory.getHolder()).isSameAs(player);
+    }
+
+    @Test
+    void customInventoriesKeepTheirHolderAndOpenWithEvents() {
+        Player player = player("frank");
+        org.bukkit.inventory.InventoryHolder holder = () -> null;
+        Inventory gui = Bukkit.createInventory(holder, 27, "Shop");
+        gui.setItem(0, new ItemStack(Material.DIAMOND, 2));
+        seen.clear();
+
+        var view = player.openInventory(gui);
+
+        assertThat(view).isNotNull();
+        assertThat(view.getTopInventory()).isEqualTo(gui);
+        assertThat(view.getTopInventory().getHolder()).isSameAs(holder);
+        assertThat(view.getTitle()).isEqualTo("Shop");
+        assertThat(last(InventoryOpenEvent.class)).isNotNull();
+        assertThat(gui.getViewers()).containsExactly(player);
+        assertThat(player.getOpenInventory().getTopInventory().getHolder()).isSameAs(holder);
+
+        player.closeInventory();
+        assertThat(last(org.bukkit.event.inventory.InventoryCloseEvent.class)).isNotNull();
+        assertThat(gui.getViewers()).isEmpty();
+    }
+
+    @Test
+    void aCancelledOpenReturnsNull() {
+        Player player = player("gina");
+        Inventory gui = Bukkit.createInventory(null, 9, "Locked");
+        cancelOpen = true;
+        try {
+            assertThat(player.openInventory(gui)).isNull();
+        } finally {
+            cancelOpen = false;
+        }
+    }
+
+    @Test
+    void createInventoryRejectsABadSize() {
+        assertThatThrownBy(() -> Bukkit.createInventory(null, 10))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void aClickFiresACancellableEvent() {
+        Player player = player("hank");
+        Inventory gui = Bukkit.createInventory(null, 27, "Click");
+        gui.setItem(2, new ItemStack(Material.DIAMOND));
+        player.openInventory(gui);
+        seen.clear();
+
+        InventoryClick click =
+                new InventoryClick(
+                        fake("hank"),
+                        ((ErisInventory) gui).bridge(),
+                        2,
+                        dev.brms.eris.bridge.ClickKind.LEFT,
+                        -1,
+                        ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0),
+                        ItemSnapshot.of("minecraft:diamond", 1));
+        cancelClicks = true;
+        try {
+            bridge.inventoryHooks.click.fire(click);
+        } finally {
+            cancelClicks = false;
+        }
+
+        InventoryClickEvent event = last(InventoryClickEvent.class);
+        assertThat(event).isNotNull();
+        assertThat(event.getRawSlot()).isEqualTo(2);
+        assertThat(event.getCurrentItem().getType()).isEqualTo(Material.DIAMOND);
+        assertThat(event.getAction())
+                .isEqualTo(org.bukkit.event.inventory.InventoryAction.PICKUP_ALL);
+        assertThat(click.cancelled()).isTrue();
+        player.closeInventory();
+    }
+
+    @Test
+    void theHeldAndDropHooksFireTheirEvents() {
+        Player player = player("ivy");
+        seen.clear();
+        var change = new dev.brms.eris.bridge.HeldSlotChange(fake("ivy"), 0, 5);
+        bridge.inventoryHooks.held.fire(change);
+        var held = last(org.bukkit.event.player.PlayerItemHeldEvent.class);
+        assertThat(held.getPreviousSlot()).isEqualTo(0);
+        assertThat(held.getNewSlot()).isEqualTo(5);
+        assertThat(change.cancelled()).isFalse();
+
+        FakeItems.FakeItemEntity entity =
+                new FakeItems.FakeItemEntity(bridge, ItemSnapshot.of("minecraft:diamond", 3));
+        var drop = new dev.brms.eris.bridge.ItemDrop(fake("ivy"), entity, entity.stack);
+        bridge.inventoryHooks.drop.fire(drop);
+        var event = last(org.bukkit.event.player.PlayerDropItemEvent.class);
+        assertThat(event.getItemDrop().getItemStack().getAmount()).isEqualTo(3);
+        assertThat(event.getPlayer()).isSameAs(player);
+    }
+
+    @Test
+    void inventoryAccessOffTheServerThreadFailsLikePaper() throws Exception {
+        Player player = player("jack");
+        PlayerInventory inventory = player.getInventory();
+        Throwable[] failure = new Throwable[1];
+        Thread thread =
+                new Thread(() -> {
+                    try {
+                        inventory.getItem(0);
+                    } catch (Throwable t) {
+                        failure[0] = t;
+                    }
+                });
+        thread.start();
+        thread.join();
+        assertThat(failure[0])
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageStartingWith("Asynchronous");
+    }
+
+    @SuppressWarnings("unused")
+    private static Map<String, String> unused() {
+        return new HashMap<>();
+    }
+}

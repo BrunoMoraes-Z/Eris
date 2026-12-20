@@ -476,4 +476,86 @@ public class ErisPlayer extends UnsupportedPlayer {
     public String toString() {
         return "ErisPlayer{" + bridge.name() + "}";
     }
+
+    // --- inventories (ADR-020) ------------------------------------------------------------------
+
+    private volatile ErisPlayerInventory inventory;
+
+    @Override
+    public org.bukkit.inventory.PlayerInventory getInventory() {
+        ErisPlayerInventory view = inventory;
+        if (view == null) {
+            view = inventory = server.objects().playerInventory(bridge.inventory(), this);
+        }
+        return view;
+    }
+
+    @Override
+    public org.bukkit.inventory.Inventory getEnderChest() {
+        return server.objects().inventory(bridge.enderChest());
+    }
+
+    @Override
+    public org.bukkit.inventory.ItemStack getItemInHand() {
+        return getInventory().getItemInMainHand();
+    }
+
+    @Override
+    public void setItemInHand(org.bukkit.inventory.ItemStack item) {
+        getInventory().setItemInMainHand(item);
+    }
+
+    @Override
+    public org.bukkit.inventory.ItemStack getItemOnCursor() {
+        return server.items().stack(bridge.cursorItem());
+    }
+
+    @Override
+    public void setItemOnCursor(org.bukkit.inventory.ItemStack item) {
+        bridge.setCursorItem(server.items().snapshotOf(item));
+    }
+
+    @Override
+    public org.bukkit.inventory.InventoryView getOpenInventory() {
+        dev.brms.eris.bridge.OpenView view = bridge.openView();
+        return server.objects().view(this, view);
+    }
+
+    @Override
+    public org.bukkit.inventory.InventoryView openInventory(
+            org.bukkit.inventory.Inventory inventory) {
+        if (!(inventory instanceof ErisInventory erisInventory)) {
+            throw new IllegalArgumentException("Only Eris inventories can be opened: " + inventory);
+        }
+        String title = erisInventory.title() == null ? "Chest" : erisInventory.title();
+        server.objects().pin(erisInventory);
+        boolean opened = bridge.open(erisInventory.bridge(), title);
+        // A plugin that cancelled InventoryOpenEvent closed the screen again: Paper returns null.
+        dev.brms.eris.bridge.OpenView view = bridge.openView();
+        if (!opened || view.top().isEmpty()) {
+            server.objects().unpin(erisInventory.bridge());
+            return null;
+        }
+        return server.objects().view(this, view);
+    }
+
+    @Override
+    public void openInventory(org.bukkit.inventory.InventoryView view) {
+        openInventory(view.getTopInventory());
+    }
+
+    @Override
+    public void closeInventory() {
+        bridge.closeInventory();
+    }
+
+    @Override
+    public void closeInventory(org.bukkit.event.inventory.InventoryCloseEvent.Reason reason) {
+        bridge.closeInventory();
+    }
+
+    @Override
+    public void updateInventory() {
+        bridge.updateInventory();
+    }
 }

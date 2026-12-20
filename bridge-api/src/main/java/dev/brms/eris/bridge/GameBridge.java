@@ -72,4 +72,12 @@ public interface GameBridge {
     /** Server facts. */
     @AnyThread
     ServerInfoBridge serverInfo();
+
+    /** Item and registry access (ADR-020). */
+    @AnyThread
+    ItemBridge items();
+
+    /** Item and inventory hooks (ADR-020). */
+    @AnyThread
+    InventoryHooks inventoryHooks();
 }

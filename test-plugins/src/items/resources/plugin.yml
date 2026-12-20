@@ -1,0 +1,5 @@
+name: Items
+version: 1.0.0
+main: dev.brms.eris.fixture.items.ItemsPlugin
+api-version: '1.21'
+description: Eris fixture (M3) that reports materials, stacks, metas, registries and inventories.

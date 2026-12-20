@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import com.google.common.base.Preconditions;
 import dev.brms.eris.bridge.ChunkBridge;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.LivingEntityBridge;
@@ -21,6 +22,7 @@ import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.metadata.MetadataValue;
 import org.bukkit.plugin.Plugin;
 
@@ -385,5 +387,42 @@ public class ErisWorld extends UnsupportedWorld {
     @Override
     public String toString() {
         return "CraftWorld{name=" + bridge.name() + "}";
+    }
+
+    // --- dropped items (ADR-020) ----------------------------------------------------------------
+
+    private org.bukkit.entity.Item drop(Location at, ItemStack item) {
+        if (item == null || item.getType().isAir()) {
+            throw new IllegalArgumentException("Cannot drop an empty item stack");
+        }
+        dev.brms.eris.bridge.LocationRecord where =
+                new dev.brms.eris.bridge.LocationRecord(
+                        bridge.key(), at.getX(), at.getY(), at.getZ(), 0f, 0f);
+        return server.bridge()
+                .items()
+                .dropItem(where, server.items().snapshotOf(item))
+                .map(entity -> (org.bukkit.entity.Item) server.objects().entity(entity))
+                .orElseThrow(() -> new IllegalStateException("The item could not be dropped"));
+    }
+
+    @Override
+    public org.bukkit.entity.Item dropItem(Location location, ItemStack item) {
+        Preconditions.checkArgument(location != null, "Location cannot be null");
+        return drop(location, item);
+    }
+
+    @Override
+    public org.bukkit.entity.Item dropItemNaturally(Location location, ItemStack item) {
+        Preconditions.checkArgument(location != null, "Location cannot be null");
+        java.util.concurrent.ThreadLocalRandom random =
+                java.util.concurrent.ThreadLocalRandom.current();
+        // As CraftWorld: each axis is shifted by a random 0.25 to 0.75 (the same quirk).
+        Location at =
+                location.clone()
+                        .add(
+                                random.nextDouble() * 0.5 + 0.25,
+                                random.nextDouble() * 0.5 + 0.25,
+                                random.nextDouble() * 0.5 + 0.25);
+        return drop(at, item);
     }
 }

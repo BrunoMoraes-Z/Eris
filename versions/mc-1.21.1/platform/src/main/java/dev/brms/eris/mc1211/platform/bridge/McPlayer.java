@@ -3,7 +3,10 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.GameModeKind;
+import dev.brms.eris.bridge.InventoryBridge;
+import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.OpenView;
 import dev.brms.eris.bridge.PlayerBridge;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
@@ -204,5 +207,156 @@ final class McPlayer extends McLivingEntity implements PlayerBridge {
     private ServerPlayer current() {
         Entity entity = live();
         return entity instanceof ServerPlayer player ? player : null;
+    }
+
+    /** The live player on the server thread, or null once gone; package-private for inventories. */
+    ServerPlayer livePlayer() {
+        return current();
+    }
+
+    private McInventory inventory;
+    private McInventory enderChest;
+    private String openTitle = "Container";
+    private net.minecraft.world.inventory.AbstractContainerMenu titledMenu;
+    private String pendingTitle;
+
+    /** The title this wrapper opened {@code menu} with, or a neutral one for a game-opened menu. */
+    String openTitleFor(net.minecraft.world.inventory.AbstractContainerMenu menu) {
+        return pendingTitle != null ? pendingTitle : menu == titledMenu ? openTitle : "Container";
+    }
+
+    @Override
+    public InventoryBridge inventory() {
+        McInventory view = inventory;
+        if (view == null) {
+            view = inventory = McInventory.ofPlayer(bridge, this);
+        }
+        return view;
+    }
+
+    @Override
+    public InventoryBridge enderChest() {
+        McInventory view = enderChest;
+        if (view == null) {
+            view = enderChest = McInventory.ofEnderChest(bridge, this);
+        }
+        return view;
+    }
+
+    @Override
+    public int heldSlot() {
+        bridge.requireMainThread("player held slot");
+        ServerPlayer player = current();
+        return player == null ? 0 : player.getInventory().selected;
+    }
+
+    @Override
+    public void setHeldSlot(int slot) {
+        bridge.requireMainThread("player held slot");
+        if (slot < 0 || slot > 8) {
+            throw new IllegalArgumentException("Slot must be between 0 and 8: " + slot);
+        }
+        ServerPlayer player = current();
+        if (player != null) {
+            player.getInventory().selected = slot;
+            player.connection.send(
+                    new net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket(slot));
+        }
+    }
+
+    @Override
+    public ItemSnapshot cursorItem() {
+        bridge.requireMainThread("player cursor item");
+        ServerPlayer player = current();
+        return bridge.itemCodec()
+                .snapshot(
+                        player == null
+                                ? net.minecraft.world.item.ItemStack.EMPTY
+                                : player.containerMenu.getCarried());
+    }
+
+    @Override
+    public void setCursorItem(ItemSnapshot stack) {
+        bridge.requireMainThread("player cursor item");
+        ServerPlayer player = current();
+        if (player != null) {
+            player.containerMenu.setCarried(bridge.itemCodec().toStack(stack));
+            player.containerMenu.sendAllDataToRemote();
+        }
+    }
+
+    @Override
+    public OpenView openView() {
+        bridge.requireMainThread("player open view");
+        ServerPlayer player = current();
+        if (player == null || player.containerMenu == player.inventoryMenu) {
+            return new OpenView(Optional.empty(), "Crafting", null);
+        }
+        net.minecraft.world.inventory.AbstractContainerMenu menu = player.containerMenu;
+        String type = null;
+        try {
+            var key = net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(menu.getType());
+            type = key == null ? null : key.toString();
+        } catch (UnsupportedOperationException unnamed) {
+            // A menu without a registered type (some mod menus): no type key.
+        }
+        net.minecraft.world.Container top = null;
+        for (var slot : menu.slots) {
+            if (!(slot.container instanceof net.minecraft.world.entity.player.Inventory)) {
+                top = slot.container;
+                break;
+            }
+        }
+        return new OpenView(
+                top == null ? Optional.empty() : Optional.of(McInventory.wrap(bridge, top, type)),
+                openTitle,
+                type);
+    }
+
+    @Override
+    public boolean open(InventoryBridge container, String legacyTitle) {
+        bridge.requireMainThread("player open inventory");
+        ServerPlayer player = current();
+        if (player == null || !player.isAlive() || !(container instanceof McInventory inventory)) {
+            return false;
+        }
+        net.minecraft.world.Container game = inventory.container();
+        if (game == null) {
+            return false;
+        }
+        var provider =
+                McMenus.provider(
+                        game, inventory.menuTypeKey().orElse(null), Texts.legacy(legacyTitle));
+        if (provider == null) {
+            return false;
+        }
+        openTitle = legacyTitle;
+        boolean opened;
+        pendingTitle = legacyTitle;
+        try {
+            opened = player.openMenu(provider).isPresent();
+        } finally {
+            pendingTitle = null;
+        }
+        titledMenu = opened ? player.containerMenu : null;
+        return opened;
+    }
+
+    @Override
+    public void closeInventory() {
+        bridge.requireMainThread("player close inventory");
+        ServerPlayer player = current();
+        if (player != null) {
+            player.closeContainer();
+        }
+    }
+
+    @Override
+    public void updateInventory() {
+        bridge.requireMainThread("player update inventory");
+        ServerPlayer player = current();
+        if (player != null) {
+            player.containerMenu.sendAllDataToRemote();
+        }
     }
 }
