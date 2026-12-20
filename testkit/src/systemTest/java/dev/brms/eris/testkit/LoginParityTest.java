@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
  */
 class LoginParityTest {
 
-    private static final int PORT = 25577;
+    private static final int PORT = TestEnvironment.PORT;
 
     private record Run(List<LogEntry> entries, String status) {}
 

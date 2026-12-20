@@ -17,7 +17,7 @@ import java.util.Map;
 import net.minecraft.commands.CommandSourceStack;
 import org.junit.jupiter.api.Test;
 
-/** Origin tracking and the overlay of the root node (ADR-014, Amendment B). */
+/** Origin tracking and the overlay of the root node (ADR-014, Amendment C). */
 class SameNameOverlayTest {
 
     private static final Command<CommandSourceStack> RUN = context -> 1;

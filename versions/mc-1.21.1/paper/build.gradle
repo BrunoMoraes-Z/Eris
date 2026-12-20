@@ -14,7 +14,11 @@ sourceSets {
     gate
 }
 
+// The spark API (MIT, me.lucko.spark.api.*) is compiled against, never packed: at run time the
+// plugin layer gets the one in the game layer, where the spark mod lives (ADR-021, ADR-007
+// amendment). The classes come from :third-party:spark, cut out of the pinned jar.
 dependencies {
+    compileOnly project(path: ':third-party:spark', configuration: 'sparkApi')
     api project(':bridge-api')
     api project(':plugin-runtime')
     api libs.paper.api
@@ -62,12 +66,14 @@ def stubTypes = [
         UnsupportedLivingEntity        : ['org.bukkit.entity.LivingEntity', 'ErisLivingEntity', ';extends=dev.brms.eris.mc1211.paper.ErisEntity;minus=org.bukkit.entity.Entity;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.EntityBridge'],
         // M3
         UnsupportedItem                : ['org.bukkit.entity.Item', 'ErisItemEntity', ';extends=dev.brms.eris.mc1211.paper.ErisEntity;minus=org.bukkit.entity.Entity;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.EntityBridge'],
-        UnsupportedBlock               : ['org.bukkit.block.Block', ''],
+        UnsupportedBlock               : ['org.bukkit.block.Block', 'ErisBlock'],
         UnsupportedItemType            : ['org.bukkit.inventory.ItemType', 'ErisItemType'],
         UnsupportedMenuType            : ['org.bukkit.inventory.MenuType', 'ErisMenuType'],
         UnsupportedBlockType           : ['org.bukkit.block.BlockType', 'ErisBlockType'],
-        UnsupportedBlockState          : ['org.bukkit.block.BlockState', ''],
-        UnsupportedBlockData           : ['org.bukkit.block.data.BlockData', ''],
+        UnsupportedBlockState          : ['org.bukkit.block.BlockState', 'ErisBlockState'],
+        UnsupportedWorldBorder         : ['org.bukkit.WorldBorder', 'ErisWorldBorder'],
+        UnsupportedEntityEquipment     : ['org.bukkit.inventory.EntityEquipment', 'ErisEntityEquipment'],
+        UnsupportedBlockData           : ['org.bukkit.block.data.BlockData', 'ErisBlockData'],
         UnsupportedInventory           : ['org.bukkit.inventory.Inventory', 'ErisInventory'],
         UnsupportedPlayerInventory     : ['org.bukkit.inventory.PlayerInventory', 'ErisPlayerInventory', ';extends=dev.brms.eris.mc1211.paper.ErisInventory;minus=org.bukkit.inventory.Inventory;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.InventoryBridge,org.bukkit.inventory.InventoryHolder'],
         UnsupportedItemFactory         : ['org.bukkit.inventory.ItemFactory', 'ErisItemFactory'],

@@ -5,6 +5,7 @@ package dev.brms.eris.bootstrap.core;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 /** Shared test data. */
 final class Fixtures {
@@ -37,6 +38,27 @@ final class Fixtures {
                         Checksum.sha1(installerSha1),
                         ".eris/installer/installer.jar"),
                 List.of("libraries"));
+    }
+
+    static ReleaseManifest releaseWithSpark() {
+        ReleaseManifest base = release();
+        return new ReleaseManifest(
+                base.minecraft(),
+                base.neoForge(),
+                base.javaMajor(),
+                base.serverJar(),
+                base.installer(),
+                base.trackedRoots(),
+                Optional.of(
+                        new BundledMod(
+                                "spark",
+                                "1.10.124",
+                                "me.lucko",
+                                "spark",
+                                URI.create("https://example.invalid/spark.jar"),
+                                1234,
+                                Checksum.sha256(SHA256_C),
+                                "509aa7ac42023a536bc173bbe3ce75ef600c71c1")));
     }
 
     static Lock lockFor(ReleaseManifest release) {

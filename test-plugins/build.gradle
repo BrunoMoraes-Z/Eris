@@ -9,7 +9,7 @@ dependencies {
 }
 
 // One jar per fixture, selected by source set so each carries only its own descriptor and classes.
-def fixtures = ['hello', 'failing', 'flaky', 'papermain', 'perms', 'lingering', 'login', 'worlds', 'items']
+def fixtures = ['hello', 'failing', 'flaky', 'papermain', 'perms', 'lingering', 'login', 'worlds', 'items', 'blocks', 'essdrive']
 def fixtureJars = configurations.create('fixtureJars') {
     canBeConsumed = true
     canBeResolved = false
@@ -98,6 +98,31 @@ def serviceFixtureJars = configurations.create('serviceFixtureJars') {
     canBeResolved = false
 }
 artifacts.add('serviceFixtureJars', servicesJar)
+
+// ---- spark fixture (ADR-021) ------------------------------------------------------------------
+// Compiled against the spark API cut out of the pinned spark jar from :third-party:spark. A plain compile
+// task, like the services fixture: the spark API is a compile-only jar that source sets must not see.
+def sparkApi = configurations.create('sparkApiClasspath') {
+    canBeConsumed = false
+    canBeResolved = true
+}
+dependencies {
+    sparkApiClasspath project(path: ':third-party:spark', configuration: 'sparkApi')
+}
+def compileSparkUser = tasks.register('compileSparkUser', JavaCompile) {
+    description = 'Compiles the sparkuser fixture against the spark API.'
+    source = fileTree('src/sparkuser/java')
+    classpath = configurations.compileClasspath + sparkApi
+    destinationDirectory = layout.buildDirectory.dir('classes/java/sparkuser')
+    javaCompiler = javaToolchains.compilerFor(java.toolchain)
+}
+tasks.register('sparkuserJar', Jar) {
+    archiveBaseName = 'eris-fixture-sparkuser'
+    from compileSparkUser
+    from('src/sparkuser/resources')
+    exclude 'previous-compilation-data.bin'
+    destinationDirectory = layout.buildDirectory.dir('fixtures')
+}
 
 // ---- N1 fixture: CraftPlayer / ServerPlayer (ADR-012, ADR-013) -------------------------------
 // Compiled against the facade and Minecraft, which PAPER_FIXTURE forbids for source sets, so like

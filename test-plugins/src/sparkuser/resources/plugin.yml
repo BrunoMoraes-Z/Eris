@@ -1,0 +1,6 @@
+name: SparkUser
+version: 1.0.0
+main: dev.brms.eris.fixture.sparkuser.SparkUserPlugin
+api-version: '1.21'
+description: Eris fixture that depends on spark and reads its API (ADR-021).
+depend: [spark]

@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
  */
 class NmsFacadeTest {
 
-    private static final int PORT = 25577;
+    private static final int PORT = TestEnvironment.PORT;
 
     @Test
     void grantedPluginReadsServerPlayerAndUngrantedGetsAClearError() throws Exception {

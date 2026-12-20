@@ -326,6 +326,80 @@ class McEntity implements EntityBridge {
     }
 
     @Override
+    public final int fireTicks() {
+        Entity entity = live();
+        return entity == null ? 0 : entity.getRemainingFireTicks();
+    }
+
+    @Override
+    public final void setFireTicks(int ticks) {
+        bridge.requireMainThread("entity fire ticks");
+        Entity entity = live();
+        if (entity != null) {
+            entity.setRemainingFireTicks(ticks);
+        }
+    }
+
+    @Override
+    public final int freezeTicks() {
+        Entity entity = live();
+        return entity == null ? 0 : entity.getTicksFrozen();
+    }
+
+    @Override
+    public final void setFreezeTicks(int ticks) {
+        bridge.requireMainThread("entity freeze ticks");
+        Entity entity = live();
+        if (entity != null) {
+            entity.setTicksFrozen(ticks);
+        }
+    }
+
+    @Override
+    public final int maxFreezeTicks() {
+        Entity entity = live();
+        return entity == null ? 140 : entity.getTicksRequiredToFreeze();
+    }
+
+    @Override
+    public final float fallDistance() {
+        Entity entity = live();
+        return entity == null ? 0 : entity.fallDistance;
+    }
+
+    @Override
+    public final void setFallDistance(float distance) {
+        bridge.requireMainThread("entity fall distance");
+        Entity entity = live();
+        if (entity != null) {
+            entity.fallDistance = distance;
+        }
+    }
+
+    @Override
+    public final double eyeHeight() {
+        Entity entity = live();
+        return entity == null ? 0 : entity.getEyeHeight();
+    }
+
+    @Override
+    public final boolean isSneaking() {
+        Entity entity = live();
+        return entity != null && entity.isShiftKeyDown();
+    }
+
+    @Override
+    public final boolean ejectPassengers() {
+        bridge.requireMainThread("entity eject");
+        Entity entity = live();
+        if (entity == null || !entity.isVehicle()) {
+            return false;
+        }
+        entity.ejectPassengers();
+        return true;
+    }
+
+    @Override
     public Object nativeHandle() {
         return live();
     }

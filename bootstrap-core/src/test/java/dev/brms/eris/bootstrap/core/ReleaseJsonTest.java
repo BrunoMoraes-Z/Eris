@@ -21,6 +21,21 @@ class ReleaseJsonTest {
     }
 
     @Test
+    void bundledSparkRoundTripsAndStaysOutOfTheFingerprint() {
+        ReleaseManifest plain = Fixtures.release();
+        ReleaseManifest withSpark = Fixtures.releaseWithSpark();
+
+        assertThat(ReleaseManifestJson.parse(ReleaseManifestJson.write(withSpark)))
+                .isEqualTo(withSpark);
+        assertThat(withSpark.spark().orElseThrow().coordinate())
+                .isEqualTo("me.lucko:spark:1.10.124");
+        assertThat(withSpark.spark().orElseThrow().relativePath())
+                .isEqualTo("me/lucko/spark/1.10.124/spark-1.10.124.jar");
+        assertThat(withSpark.fingerprint()).isEqualTo(plain.fingerprint());
+        assertThat(withSpark.components()).isEqualTo(plain.components());
+    }
+
+    @Test
     void releaseWithBadHashIsRejectedWithAJsonException() {
         String text = ReleaseManifestJson.write(Fixtures.release()).replace("a".repeat(40), "zz");
 

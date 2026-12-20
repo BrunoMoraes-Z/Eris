@@ -142,6 +142,9 @@ final class ErisObjects {
     }
 
     private Entity create(EntityBridge entity) {
+        if ("minecraft:lightning_bolt".equals(entity.typeKey())) {
+            return new ErisLightning(server, entity, false);
+        }
         if ("minecraft:item".equals(entity.typeKey())) {
             return facade == null
                     ? new ErisItemEntity(server, entity)
@@ -153,6 +156,22 @@ final class ErisObjects {
                     : facade.newLivingEntity(server, living);
         }
         return facade == null ? new ErisEntity(server, entity) : facade.newEntity(server, entity);
+    }
+
+    // --- blocks (ADR-022) ------------------------------------------------------------------------
+
+    /** Block data over a canonical state string; {@code explicit} is null for data of the world. */
+    ErisBlockData blockData(String state, java.util.Set<String> explicit) {
+        return facade == null
+                ? new ErisBlockData(server, state, explicit)
+                : facade.newBlockData(server, state, explicit);
+    }
+
+    /** A block state snapshot. */
+    ErisBlockState blockState(ErisBlock block, ErisBlockData data, boolean placed) {
+        return facade == null
+                ? new ErisBlockState(block, data, placed)
+                : facade.newBlockState(block, data, placed);
     }
 
     // --- items and inventories (ADR-020) ---------------------------------------------------------

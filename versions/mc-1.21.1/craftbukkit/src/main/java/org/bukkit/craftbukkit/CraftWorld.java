@@ -25,6 +25,11 @@ public class CraftWorld extends ErisWorld {
         super(server, bridge);
     }
 
+    @Override
+    protected org.bukkit.block.Block newBlock(int x, int y, int z) {
+        return new org.bukkit.craftbukkit.block.CraftBlock(erisServer(), this, x, y, z);
+    }
+
     /**
      * The live {@code ServerLevel}.
      *

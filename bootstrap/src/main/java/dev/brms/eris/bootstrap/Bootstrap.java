@@ -30,6 +30,7 @@ public final class Bootstrap {
     private final InstallerRunner installer;
     private final Iterable<ServerLauncher> launchers;
     private final Optional<EmbeddedPlatform> platform;
+    private final Optional<EmbeddedPlatform.Content> sparkJar;
     private final ErisVersion version;
     private final int runningJava;
     private final Clock clock;
@@ -46,12 +47,42 @@ public final class Bootstrap {
             int runningJavaMajor,
             Clock clock,
             PrintStream out) {
+        this(
+                release,
+                serverDirectory,
+                downloader,
+                installer,
+                launchers,
+                platform,
+                Optional.empty(),
+                version,
+                runningJavaMajor,
+                clock,
+                out);
+    }
+
+    /**
+     * @param sparkJar the bytes of the embedded spark jar (ADR-021); empty when this build has none
+     */
+    public Bootstrap(
+            ReleaseManifest release,
+            Path serverDirectory,
+            ArtifactDownloader downloader,
+            InstallerRunner installer,
+            Iterable<ServerLauncher> launchers,
+            Optional<EmbeddedPlatform> platform,
+            Optional<EmbeddedPlatform.Content> sparkJar,
+            ErisVersion version,
+            int runningJavaMajor,
+            Clock clock,
+            PrintStream out) {
         this.release = release;
         this.server = new ServerDirectory(serverDirectory);
         this.downloader = downloader;
         this.installer = installer;
         this.launchers = launchers;
         this.platform = platform;
+        this.sparkJar = sparkJar;
         this.version = version;
         this.runningJava = runningJavaMajor;
         this.clock = clock;
@@ -116,14 +147,14 @@ public final class Bootstrap {
 
     private void launch(Options options) {
         ServerLauncher launcher = findLauncher();
-        Optional<LaunchRequest.PlatformEntry> entry = platformEntry(options);
+        List<LaunchRequest.PlatformEntry> entries = platformEntries(options);
         LaunchRequest request =
                 new LaunchRequest(
                         server.root(),
                         release.minecraft(),
                         release.neoForge(),
                         options.serverArguments(),
-                        entry);
+                        entries);
         try {
             launcher.launch(request);
         } catch (ErisException e) {
@@ -137,16 +168,29 @@ public final class Bootstrap {
      * --eris-no-platform: nothing is extracted and the request has no platform (parity with the
      * official start). A jar built without a platform behaves the same and says so once.
      */
-    private Optional<LaunchRequest.PlatformEntry> platformEntry(Options options) {
+    private List<LaunchRequest.PlatformEntry> platformEntries(Options options) {
         if (options.noPlatform()) {
-            return Optional.empty();
+            return List.of();
         }
         if (platform.isEmpty()) {
             out.println(
                     "[Eris] This build has no embedded platform; starting official NeoForge only.");
-            return Optional.empty();
+            return List.of();
         }
-        return Optional.of(new PlatformExtractor(server).ensureExtracted(platform.get()));
+        List<LaunchRequest.PlatformEntry> entries = new java.util.ArrayList<>();
+        entries.add(new PlatformExtractor(server).ensureExtracted(platform.get()));
+        // The bundled spark is part of the platform: --eris-no-platform drops it too (parity with
+        // the official start), and [spark] enabled = false drops only it (ADR-021).
+        if (release.spark().isPresent() && sparkJar.isPresent()) {
+            SparkOffer offer = new SparkOffer(server, out);
+            offer.offer(
+                            release.spark().get(),
+                            sparkJar.get(),
+                            offer.settings(),
+                            new DirectoryModsFolder(server.root().resolve("mods")))
+                    .ifPresent(entries::add);
+        }
+        return entries;
     }
 
     private ServerLauncher findLauncher() {

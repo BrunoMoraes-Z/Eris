@@ -55,6 +55,7 @@ class BootstrapTest {
     private final ByteArrayOutputStream console = new ByteArrayOutputStream();
     private ReleaseManifest release;
     private Optional<EmbeddedPlatform> platform = Optional.of(PLATFORM);
+    private Optional<EmbeddedPlatform.Content> sparkJar = Optional.empty();
 
     @BeforeEach
     void setUp() {
@@ -98,10 +99,10 @@ class BootstrapTest {
         assertThat(launcher.requests).hasSize(1);
         LaunchRequest request = launcher.requests.get(0);
         assertThat(request.serverArguments()).containsExactly("nogui");
-        assertThat(request.platform()).isPresent();
-        assertThat(request.platform().get().coordinate())
+        assertThat(request.platforms()).hasSize(1);
+        assertThat(request.platforms().get(0).coordinate())
                 .isEqualTo("dev.brms.eris:eris-platform:1.2.3");
-        assertThat(request.platform().get().mavenRoot())
+        assertThat(request.platforms().get(0).mavenRoot())
                 .isEqualTo(serverDir.toAbsolutePath().normalize().resolve(".eris/runtime/maven"));
         assertThat(platformFile()).hasBinaryContent(PLATFORM_JAR);
         assertThat(request.minecraftVersion()).isEqualTo("1.21.1");
@@ -113,7 +114,7 @@ class BootstrapTest {
     void noPlatformExtractsNothingAndSaysNothing() {
         run("--eris-no-banner", "--eris-no-platform", "nogui");
 
-        assertThat(launcher.requests.get(0).platform()).isEmpty();
+        assertThat(launcher.requests.get(0).platforms()).isEmpty();
         assertThat(serverDir.resolve(".eris/runtime")).doesNotExist();
         assertThat(console.toString(StandardCharsets.UTF_8)).doesNotContain("platform");
     }
@@ -123,7 +124,7 @@ class BootstrapTest {
         platform = Optional.empty();
         run("--eris-no-banner", "nogui");
 
-        assertThat(launcher.requests.get(0).platform()).isEmpty();
+        assertThat(launcher.requests.get(0).platforms()).isEmpty();
         assertThat(erisLines())
                 .contains(
                         "[Eris] This build has no embedded platform; starting official NeoForge only.");
@@ -213,7 +214,7 @@ class BootstrapTest {
 
         assertThat(launcher.requests.get(0).serverArguments())
                 .containsExactly("--port", "25570", "nogui");
-        assertThat(launcher.requests.get(0).platform()).isEmpty();
+        assertThat(launcher.requests.get(0).platforms()).isEmpty();
     }
 
     @Test
@@ -477,6 +478,170 @@ class BootstrapTest {
                 .isInstanceOf(ErisException.UsageError.class);
     }
 
+    // --- bundled spark (ADR-021) ---
+
+    private static final byte[] SPARK_JAR = "spark jar".getBytes(StandardCharsets.UTF_8);
+
+    private void withSpark() {
+        ReleaseManifest base = release;
+        release =
+                new ReleaseManifest(
+                        base.minecraft(),
+                        base.neoForge(),
+                        base.javaMajor(),
+                        base.serverJar(),
+                        base.installer(),
+                        base.trackedRoots(),
+                        Optional.of(
+                                new dev.brms.eris.bootstrap.core.BundledMod(
+                                        "spark",
+                                        "1.10.124",
+                                        "me.lucko",
+                                        "spark",
+                                        URI.create("https://spark.invalid/spark.jar"),
+                                        SPARK_JAR.length,
+                                        platformOf(SPARK_JAR).sha256(),
+                                        "509aa7ac42023a536bc173bbe3ce75ef600c71c1")));
+        sparkJar = Optional.of(() -> new java.io.ByteArrayInputStream(SPARK_JAR));
+    }
+
+    private Path sparkFile() {
+        return serverDir.resolve(".eris/runtime/maven/me/lucko/spark/1.10.124/spark-1.10.124.jar");
+    }
+
+    @Test
+    void sparkIsOfferedAsASecondEntryAndItsConfigIsSeededOnce() throws IOException {
+        withSpark();
+        run("--eris-no-banner", "nogui");
+
+        LaunchRequest request = launcher.requests.get(0);
+        assertThat(request.platforms())
+                .extracting(LaunchRequest.PlatformEntry::coordinate)
+                .containsExactly("dev.brms.eris:eris-platform:1.2.3", "me.lucko:spark:1.10.124");
+        assertThat(sparkFile()).hasBinaryContent(SPARK_JAR);
+        assertThat(serverDir.resolve("config/spark/config.json"))
+                .content()
+                .contains("\"backgroundProfiler\": false");
+        assertThat(sparkLines()).containsExactly("[Eris] INFO bundled spark 1.10.124 enabled");
+    }
+
+    @Test
+    void aCorruptedExtractedSparkJarIsRewrittenFromTheEmbeddedOne() throws IOException {
+        withSpark();
+        run("--eris-no-banner", "nogui");
+        Files.writeString(sparkFile(), "tampered");
+
+        run("--eris-no-banner", "nogui");
+
+        assertThat(sparkFile()).hasBinaryContent(SPARK_JAR);
+    }
+
+    @Test
+    void anEmbeddedSparkJarThatDoesNotMatchItsPinIsAChecksumError() {
+        withSpark();
+        sparkJar =
+                Optional.of(() ->
+                        new java.io.ByteArrayInputStream("other".getBytes(StandardCharsets.UTF_8)));
+
+        assertThatThrownBy(() -> run("--eris-no-banner", "nogui"))
+                .isInstanceOf(ErisException.ChecksumMismatch.class)
+                .hasMessageContaining("bundled spark");
+    }
+
+    @Test
+    void anExistingSparkConfigIsNeverTouched() throws IOException {
+        withSpark();
+        Files.createDirectories(serverDir.resolve("config/spark"));
+        Files.writeString(
+                serverDir.resolve("config/spark/config.json"), "{\"backgroundProfiler\": true}");
+
+        run("--eris-no-banner", "nogui");
+
+        assertThat(serverDir.resolve("config/spark/config.json"))
+                .content()
+                .isEqualTo("{\"backgroundProfiler\": true}");
+    }
+
+    @Test
+    void aSparkModInModsStepsAsideAndLeavesNoTrace() throws IOException {
+        withSpark();
+        Files.createDirectories(serverDir.resolve("mods"));
+        TestJars.zip(
+                serverDir.resolve("mods/renamed.jar"),
+                "META-INF/neoforge.mods.toml",
+                "[[mods]]\nmodId=\"spark\"\nversion=\"1.9.0\"\n");
+
+        run("--eris-no-banner", "nogui");
+
+        assertThat(launcher.requests.get(0).platforms()).hasSize(1);
+        assertThat(sparkFile()).doesNotExist();
+        assertThat(serverDir.resolve("config")).doesNotExist();
+        assertThat(sparkLines())
+                .containsExactly(
+                        "[Eris] INFO spark mod found in mods/ (renamed.jar, 1.9.0): the bundled"
+                                + " spark 1.10.124 is not used.");
+    }
+
+    @Test
+    void aDisabledSparkJarDoesNotCountAsTheMod() throws IOException {
+        withSpark();
+        Files.createDirectories(serverDir.resolve("mods"));
+        TestJars.zip(
+                serverDir.resolve("mods/spark.jar.disabled"),
+                "META-INF/neoforge.mods.toml",
+                "[[mods]]\nmodId=\"spark\"\n");
+
+        run("--eris-no-banner", "nogui");
+
+        assertThat(launcher.requests.get(0).platforms()).hasSize(2);
+    }
+
+    @Test
+    void anUnreadableJarInModsWarnsAndOffersNoBundledCopy() throws IOException {
+        withSpark();
+        Files.createDirectories(serverDir.resolve("mods"));
+        Files.writeString(serverDir.resolve("mods/broken.jar"), "not a zip");
+
+        run("--eris-no-banner", "nogui");
+
+        assertThat(launcher.requests.get(0).platforms()).hasSize(1);
+        assertThat(sparkLines())
+                .singleElement()
+                .asString()
+                .startsWith("[Eris] WARN")
+                .contains("broken.jar");
+    }
+
+    @Test
+    void theSwitchAndNoPlatformBothDropSpark() throws IOException {
+        withSpark();
+        Files.writeString(serverDir.resolve("eris.toml"), "[spark]\nenabled = false\n");
+        run("--eris-no-banner", "nogui");
+        assertThat(launcher.requests.get(0).platforms()).hasSize(1);
+        assertThat(sparkFile()).doesNotExist();
+        assertThat(sparkLines()).isEmpty();
+
+        Files.delete(serverDir.resolve("eris.toml"));
+        run("--eris-no-banner", "--eris-no-platform", "nogui");
+        assertThat(launcher.requests.get(1).platforms()).isEmpty();
+        assertThat(sparkLines()).isEmpty();
+    }
+
+    @Test
+    void aMalformedSwitchIsAUsageError() throws IOException {
+        withSpark();
+        Files.writeString(serverDir.resolve("eris.toml"), "[spark]\nenabled = maybe\n");
+
+        assertThatThrownBy(() -> run("--eris-no-banner", "nogui"))
+                .isInstanceOf(ErisException.UsageError.class);
+    }
+
+    private List<String> sparkLines() {
+        return erisLines().stream()
+                .filter(l -> l.contains("spark") || l.contains("mods/"))
+                .toList();
+    }
+
     // --- helpers ---
 
     private Path platformFile() {
@@ -514,6 +679,7 @@ class BootstrapTest {
                 runner,
                 launchers,
                 platform,
+                sparkJar,
                 new ErisVersion("9.9.9"),
                 21,
                 clock(),

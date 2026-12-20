@@ -48,7 +48,12 @@ class CallSiteReportTest {
                     Map.entry("org.bukkit.scheduler.BukkitScheduler", "ErisScheduler"),
                     Map.entry("org.bukkit.Registry", "ErisRegistry"),
                     Map.entry("org.bukkit.inventory.ItemType", "ErisItemType"),
-                    Map.entry("org.bukkit.block.BlockType", "ErisBlockType"));
+                    Map.entry("org.bukkit.block.BlockType", "ErisBlockType"),
+                    Map.entry("org.bukkit.block.Block", "ErisBlock"),
+                    Map.entry("org.bukkit.block.BlockState", "ErisBlockState"),
+                    Map.entry("org.bukkit.block.data.BlockData", "ErisBlockData"),
+                    Map.entry("org.bukkit.WorldBorder", "ErisWorldBorder"),
+                    Map.entry("org.bukkit.inventory.EntityEquipment", "ErisEntityEquipment"));
 
     @Test
     void reportsTheUnsupportedMethodsAPluginCalls() throws IOException {

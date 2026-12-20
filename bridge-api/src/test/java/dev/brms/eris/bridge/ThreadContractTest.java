@@ -75,6 +75,65 @@ class ThreadContractTest {
     }
 
     @Test
+    void blockTypesAreInTheScanAndTheirContractsAreDeclared() throws Exception {
+        assertThat(TYPES).contains(BlockBridge.class, BlockHooks.class, WorldBorderBridge.class);
+        // Paper reads blocks from any thread (build 133): the three reads are any-thread.
+        for (String name : List.of("blockState", "hasBlockEntity")) {
+            assertThat(
+                            WorldBridge.class
+                                    .getMethod(name, int.class, int.class, int.class)
+                                    .isAnnotationPresent(AnyThread.class))
+                    .as("WorldBridge." + name)
+                    .isTrue();
+        }
+        assertThat(
+                        WorldBridge.class
+                                .getMethod("highestBlockY", int.class, int.class, String.class)
+                                .isAnnotationPresent(AnyThread.class))
+                .isTrue();
+        // Writes stay on the server thread.
+        assertThat(
+                        WorldBridge.class
+                                .getMethod(
+                                        "setBlockState",
+                                        int.class,
+                                        int.class,
+                                        int.class,
+                                        String.class,
+                                        boolean.class)
+                                .isAnnotationPresent(MainThread.class))
+                .isTrue();
+        for (Method method : WorldBorderBridge.class.getDeclaredMethods()) {
+            if (method.getName().startsWith("set")) {
+                assertThat(method.isAnnotationPresent(MainThread.class))
+                        .as("WorldBorderBridge." + method.getName())
+                        .isTrue();
+            }
+        }
+        // The registry facts are frozen once the server runs.
+        assertThat(
+                        BlockBridge.class
+                                .getMethod("type", String.class)
+                                .isAnnotationPresent(AnyThread.class))
+                .isTrue();
+        assertThat(
+                        BlockBridge.class
+                                .getMethod("parseState", String.class)
+                                .isAnnotationPresent(AnyThread.class))
+                .isTrue();
+        assertThat(BlockHooks.class.getMethod("breakBlock").isAnnotationPresent(AnyThread.class))
+                .isTrue();
+        assertThat(BlockHooks.class.getMethod("placeBlock").isAnnotationPresent(AnyThread.class))
+                .isTrue();
+        // Equipment encodes components: main thread on purpose.
+        assertThat(
+                        LivingEntityBridge.class
+                                .getMethod("equipment", EquipmentSlotKind.class)
+                                .isAnnotationPresent(MainThread.class))
+                .isTrue();
+    }
+
+    @Test
     void gameObjectHandlesAreMainThread() throws Exception {
         for (Class<?> type :
                 List.of(

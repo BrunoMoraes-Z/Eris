@@ -48,7 +48,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.server.command.CommandHelper;
 
 /**
- * Same-name command policy on the live server (ADR-014, Amendment B): a plugin command wins against
+ * Same-name command policy on the live server (ADR-014, Amendment C): a plugin command wins against
  * a vanilla one and loses against a mod's, both switchable, the namespaced ways in stay, and
  * unregistering brings the shadowed command back. Every test is one synchronous body on the server
  * thread, so the tests of a batch cannot interleave on the shared dispatcher.
@@ -400,7 +400,7 @@ public final class SameNameCommandGameTests {
     }
 
     /**
-     * Permission identities (Amendment B): the plugin command is checked through the bridge with
+     * Permission identities (Amendment C): the plugin command is checked through the bridge with
      * its own node and the vanilla command, reached as {@code /minecraft:gamemode}, keeps its.
      */
     @GameTest(template = "empty")

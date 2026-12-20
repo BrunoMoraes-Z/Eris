@@ -68,6 +68,36 @@ class FacadeShapeTest {
     }
 
     @Test
+    void theBlockClassesArePublicWithPaperNamesAndChains() throws Exception {
+        Class<?> block = load("org.bukkit.craftbukkit.block.CraftBlock");
+        Class<?> state = load("org.bukkit.craftbukkit.block.CraftBlockState");
+        Class<?> data = load("org.bukkit.craftbukkit.block.data.CraftBlockData");
+        for (Class<?> type : new Class<?>[] {block, state, data}) {
+            assertThat(Modifier.isPublic(type.getModifiers())).as(type.getName()).isTrue();
+        }
+        assertThat(org.bukkit.block.Block.class).isAssignableFrom(block);
+        assertThat(org.bukkit.block.BlockState.class).isAssignableFrom(state);
+        assertThat(org.bukkit.block.data.BlockData.class).isAssignableFrom(data);
+        assertThat(load("dev.brms.eris.mc1211.paper.ErisBlock")).isAssignableFrom(block);
+        assertThat(load("dev.brms.eris.mc1211.paper.ErisBlockState")).isAssignableFrom(state);
+        assertThat(load("dev.brms.eris.mc1211.paper.ErisBlockData")).isAssignableFrom(data);
+        for (String member : new String[] {"getNMS", "getPosition", "getHandle"}) {
+            assertThat(
+                            java.util.Arrays.stream(block.getMethods())
+                                    .anyMatch(m -> m.getName().equals(member)))
+                    .as(member)
+                    .isTrue();
+        }
+        for (String member : new String[] {"getState", "fromData", "createData", "newData"}) {
+            assertThat(
+                            java.util.Arrays.stream(data.getMethods())
+                                    .anyMatch(m -> m.getName().equals(member)))
+                    .as(member)
+                    .isTrue();
+        }
+    }
+
+    @Test
     void nonPlayerEntitiesAndWorldsGetCraftClassesToo() throws Exception {
         // CraftEntity -> CraftLivingEntity: a zombie is a CraftLivingEntity, never a Player.
         assertThat(load("org.bukkit.craftbukkit.entity.CraftEntity"))

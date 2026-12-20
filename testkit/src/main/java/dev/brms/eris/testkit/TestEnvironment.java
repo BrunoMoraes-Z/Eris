@@ -28,6 +28,12 @@ public final class TestEnvironment {
             Set.of("world", "logs", "crash-reports", "test-logs");
     private static Path preparedBase;
 
+    /**
+     * The server port of this test JVM: {@code eris.test.port} if set, otherwise a free loopback
+     * port chosen once per JVM, so test runs in parallel worktrees never fight over one fixed port.
+     */
+    public static final int PORT = defaultPort();
+
     private TestEnvironment() {}
 
     /** The distribution jar under test ({@code eris.test.jar}). */
@@ -57,6 +63,16 @@ public final class TestEnvironment {
      */
     public static Path loginPlugin() {
         return required("eris.test.fixture.login");
+    }
+
+    /** The {@code sparkuser} fixture plugin: {@code depend: [spark]} and reads the spark API. */
+    public static Path sparkUserPlugin() {
+        return required("eris.test.fixture.sparkuser");
+    }
+
+    /** The pinned upstream spark jar (the one the distribution embeds), {@code eris.test.spark}. */
+    public static Path sparkJar() {
+        return required("eris.test.spark");
     }
 
     /** The NMS fixture the admin grants NMS access to ({@code eris.test.fixture.nmsGranted}). */
@@ -99,6 +115,16 @@ public final class TestEnvironment {
         return required("eris.test.fixture.items");
     }
 
+    /** The {@code blocks} fixture plugin (M3 blocks half: blocks, block data, world, Player). */
+    public static Path blocksPlugin() {
+        return required("eris.test.fixture.blocks");
+    }
+
+    /** The {@code essdrive} fixture plugin: runs EssentialsX commands as the test player. */
+    public static Path essdrivePlugin() {
+        return required("eris.test.fixture.essdrive");
+    }
+
     /** The {@code services} fixture plugin (Vault economy provider and a PAPI expansion). */
     public static Path servicesFixturePlugin() {
         return required("eris.test.fixture.services");
@@ -138,6 +164,19 @@ public final class TestEnvironment {
     public static List<String> baseJvmArgs() {
         String heap = System.getProperty("eris.test.heap", "3G");
         return new ArrayList<>(List.of("-Xms" + heap, "-Xmx" + heap));
+    }
+
+    /** {@code eris.test.port} if set, otherwise {@link #freePort()}. */
+    private static int defaultPort() {
+        String configured = System.getProperty("eris.test.port");
+        if (configured != null && !configured.isBlank()) {
+            return Integer.parseInt(configured.trim());
+        }
+        try {
+            return freePort();
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException("No free port for the test servers", e);
+        }
     }
 
     /**
@@ -210,12 +249,26 @@ public final class TestEnvironment {
      */
     public static Path newServer(String name, Map<String, String> properties)
             throws IOException, InterruptedException {
+        return newServer(name, properties, false);
+    }
+
+    /**
+     * As {@link #newServer(String, Map)}; {@code spark} chooses the profile. The strict profile
+     * (default, {@code false}) writes {@code eris.toml} with {@code [spark] enabled = false}, so
+     * Eris starts like official NeoForge and every comparison stays exact; {@code true} leaves the
+     * product default, the bundled spark on (ADR-021).
+     */
+    public static Path newServer(String name, Map<String, String> properties, boolean spark)
+            throws IOException, InterruptedException {
         Path base = preparedBase();
         Path directory = workRoot().resolve("servers").resolve(name);
         deleteRecursively(directory);
         copy(base, directory);
         writeServerProperties(directory, properties);
         Files.writeString(directory.resolve("eula.txt"), "eula=true\n");
+        if (!spark) {
+            Files.writeString(directory.resolve("eris.toml"), "[spark]\nenabled = false\n");
+        }
         return directory;
     }
 
@@ -224,7 +277,7 @@ public final class TestEnvironment {
             throws IOException {
         Map<String, String> all = new LinkedHashMap<>();
         all.put("online-mode", "false");
-        all.put("server-port", "25577");
+        all.put("server-port", Integer.toString(PORT));
         all.put("level-seed", "eris-test");
         all.put("view-distance", "6");
         all.put("simulation-distance", "4");

@@ -3,12 +3,14 @@
 package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.GameBridge;
+import dev.brms.eris.plugin.BuiltIn;
 import dev.brms.eris.plugin.LoadedPlugin;
 import dev.brms.eris.plugin.NmsAccess;
 import dev.brms.eris.plugin.PluginBinding;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The {@link PluginBinding} service the platform discovers through {@code ServiceLoader} on the
@@ -37,7 +39,20 @@ public final class PaperPluginBinding implements PluginBinding {
             System.Logger logger,
             NmsAccess nms)
             throws IOException {
+        start(bridge, pluginLayer, pluginsDirectory, logger, nms, Set.of());
+    }
+
+    @Override
+    public void start(
+            GameBridge bridge,
+            ClassLoader pluginLayer,
+            Path pluginsDirectory,
+            System.Logger logger,
+            NmsAccess nms,
+            Set<BuiltIn> builtIns)
+            throws IOException {
         PaperBinding created = new PaperBinding(bridge, pluginLayer, pluginsDirectory, logger, nms);
+        created.builtIns(List.copyOf(builtIns));
         created.start();
         binding = created;
     }

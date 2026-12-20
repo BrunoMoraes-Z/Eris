@@ -27,6 +27,58 @@ class EssentialsDifferentialTest {
                     .stop()
                     .build();
 
+    /**
+     * The M3 acceptance run: EssentialsX commands (sethome, home, tppos, back, setspawn, spawn,
+     * heal, feed, fly, gamemode, time, weather, kit, msg, tp) run as the bot by the {@code
+     * essdrive} fixture; each step's line reports what the command did to the player and the world.
+     */
+    static final FixtureScript ESSENTIALS_COMMANDS =
+            FixtureScript.named("essentials-commands")
+                    .plugin(TestEnvironment.essentialsPlugin())
+                    .plugin(TestEnvironment.essentialsSpawnPlugin())
+                    .plugin(TestEnvironment.essdrivePlugin())
+                    .awaitConsole("essentials enabled", ".*Using superperms-based permissions.*")
+                    .awaitConsole("spawn enabled", ".*EssentialsSpawn.*Starting Metrics.*")
+                    .awaitConsole("drive enabled", "drive: enabled")
+                    .joinAndStay(
+                            "ErisBot",
+                            java.time.Duration.ofMinutes(3),
+                            "drive: welcome",
+                            "drive: scenario done")
+                    .awaitConsole("ready op", "drive: ready op=.*")
+                    .awaitConsole("sethome", "drive: sethome ran=.*")
+                    .awaitConsole("tppos", "drive: tppos ran=.*")
+                    .awaitConsole("home", "drive: home ran=.*")
+                    .awaitConsole("tppos far", "drive: tppos far ran=.*")
+                    .awaitConsole("back", "drive: back ran=.*")
+                    .awaitConsole("tppos to spawn site", "drive: tppos to spawn site ran=.*")
+                    .awaitConsole("setspawn", "drive: setspawn ran=.*")
+                    .awaitConsole("tppos away", "drive: tppos away ran=.*")
+                    .awaitConsole("spawn", "drive: spawn ran=.*")
+                    .awaitConsole("heal", "drive: heal ran=.*")
+                    .awaitConsole("feed", "drive: feed ran=.*")
+                    .awaitConsole("fly", "drive: fly ran=.*")
+                    .awaitConsole("fly off", "drive: fly off ran=.*")
+                    .awaitConsole("gamemode creative", "drive: gamemode creative ran=.*")
+                    .awaitConsole("gamemode survival", "drive: gamemode survival ran=.*")
+                    .awaitConsole("time", "drive: time ran=.*")
+                    .awaitConsole("weather storm", "drive: weather storm ran=.*")
+                    .awaitConsole("weather sun", "drive: weather sun ran=.*")
+                    .awaitConsole("kit", "drive: kit ran=.*")
+                    .awaitConsole("msg", "drive: msg ran=.*")
+                    .awaitConsole("tp coordinates", "drive: tp coordinates ran=.*")
+                    .awaitConsole("home again", "drive: home again ran=.*")
+                    .stop()
+                    .build();
+
+    @Test
+    void essentialsCommandsDoTheSameOnPaperAndOnEris() throws Exception {
+        Result result = DifferentialRun.both(ESSENTIALS_COMMANDS);
+        System.out.println(result.markdown());
+
+        result.requireMatch();
+    }
+
     @Test
     void essentialsBehavesTheSameOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(ESSENTIALS);
@@ -36,7 +88,7 @@ class EssentialsDifferentialTest {
     }
 
     /**
-     * Same-name command policy (ADR-014, Amendment B): a line typed by a client, which goes through
+     * Same-name command policy (ADR-014, Amendment C): a line typed by a client, which goes through
      * the server's own command dispatcher and not through {@code Server#dispatchCommand}, reaches
      * EssentialsX for {@code /gamemode} on both servers, and the vanilla command stays reachable as
      * {@code /minecraft:gamemode}. The expected texts are EssentialsX's own, so a server where

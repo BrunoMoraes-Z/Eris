@@ -245,6 +245,23 @@ final class NeoForgePermissions {
                 : null;
     }
 
+    /**
+     * The bridge name of a plain boolean node that a mod registered (MOD-owned in the registry and
+     * not one of ours), or {@code null}. Those are the nodes {@code eris:bridge} answers through
+     * the chain since the spark amendment.
+     */
+    String modNodeOf(PermissionNode<?> node) {
+        if (!PermissionTypes.BOOLEAN.equals(node.getType()) || node.getDynamics().length != 0) {
+            return null;
+        }
+        String name = node.getNodeName();
+        if (neoToPlugin.containsKey(name)) {
+            return null;
+        }
+        PermissionNodeSpec spec = permissions.node(name).orElse(null);
+        return spec != null && spec.owner() == ProviderKind.MOD ? name : null;
+    }
+
     // ---- providers -------------------------------------------------------------------------
 
     /** The MOD provider over the active permission handler. */
@@ -351,19 +368,9 @@ final class NeoForgePermissions {
                             ? PermissionAPI.getPermission(player, permissionNode)
                             : PermissionAPI.getOfflinePermission(subject, permissionNode);
         }
-        if (value == null) {
-            return Tri.UNDEFINED;
-        }
-        if (pluginToNeo.containsKey(node.toLowerCase(Locale.ROOT))) {
-            // A PermissionAPI handler cannot say "no opinion": it returns the node's default
-            // resolver value. For a node Eris registered, that value is not an answer (ADR-014,
-            // Amendment A.1.1); only a different value is an explicit grant or denial.
-            Boolean fallback = permissionNode.getDefaultResolver().resolve(player, subject);
-            if (value.equals(fallback)) {
-                return Tri.UNDEFINED;
-            }
-        }
-        return Tri.of(value);
+        // See NodeAnswers.explicit: silence of a handler (the default value) is no opinion.
+        return NodeAnswers.explicit(
+                value, permissionNode.getDefaultResolver().resolve(player, subject));
     }
 
     private Tri defaultAnswer(UUID subject, String node) {

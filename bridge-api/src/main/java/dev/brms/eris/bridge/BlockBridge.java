@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.bridge;
+
+import java.util.Optional;
+
+/**
+ * Block registry facts and block-state text handling (ADR-022). Both are {@link AnyThread}: the
+ * block registry is frozen once the server runs and the platform serves it from an immutable
+ * snapshot, the guarantee Paper gives for {@code Registry.get}.
+ */
+public interface BlockBridge {
+
+    /** Facts about a block by key, or empty when no block has this key. */
+    @AnyThread
+    Optional<BlockTypeInfo> type(String key);
+
+    /**
+     * Parses and canonicalises a block state with the game's own parser ({@code BlockStateParser}),
+     * so mod properties are understood: {@code oak_log[axis=x]} (the namespace defaults to {@code
+     * minecraft}) becomes {@code minecraft:oak_log[axis=x]}; a bare key gives the default state.
+     * Empty when the key or a property is invalid. Block tags and NBT are not accepted.
+     */
+    @AnyThread
+    Optional<String> parseState(String text);
+
+    /** Block break and place hooks. */
+    @AnyThread
+    BlockHooks hooks();
+}

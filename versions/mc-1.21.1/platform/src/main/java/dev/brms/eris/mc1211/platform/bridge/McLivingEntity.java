@@ -2,9 +2,19 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.bridge.EffectInfo;
+import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.EquipmentSlotKind;
+import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LivingEntityBridge;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 
 /** A living entity: the entity members plus health, with the same thread contract. */
 class McLivingEntity extends McEntity implements LivingEntityBridge {
@@ -44,5 +54,147 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
             // die posts LivingDeathEvent, so mods and the death hook see it.
             living.die(living.damageSources().generic());
         }
+    }
+
+    @Override
+    public final java.util.List<EffectInfo> effects() {
+        LivingEntity living = living();
+        if (living == null) {
+            return java.util.List.of();
+        }
+        java.util.List<EffectInfo> result = new java.util.ArrayList<>();
+        for (MobEffectInstance effect : living.getActiveEffects()) {
+            result.add(
+                    new EffectInfo(
+                            effect.getEffect().unwrapKey().orElseThrow().location().toString(),
+                            effect.isInfiniteDuration() ? -1 : effect.getDuration(),
+                            effect.getAmplifier(),
+                            effect.isAmbient(),
+                            effect.isVisible(),
+                            effect.showIcon()));
+        }
+        return result;
+    }
+
+    private static java.util.Optional<net.minecraft.core.Holder.Reference<MobEffect>> effect(
+            String key) {
+        ResourceLocation id = ResourceLocation.tryParse(key);
+        return id == null ? java.util.Optional.empty() : BuiltInRegistries.MOB_EFFECT.getHolder(id);
+    }
+
+    @Override
+    public final boolean addEffect(EffectInfo info) {
+        bridge.requireMainThread("entity effect");
+        LivingEntity living = living();
+        var holder = effect(info.key());
+        if (living == null || holder.isEmpty()) {
+            return false;
+        }
+        MobEffectInstance instance =
+                new MobEffectInstance(
+                        holder.get(),
+                        info.durationTicks() < 0
+                                ? MobEffectInstance.INFINITE_DURATION
+                                : info.durationTicks(),
+                        info.amplifier(),
+                        info.ambient(),
+                        info.particles(),
+                        info.icon());
+        // Bukkit's force flag: an existing effect of the type is replaced, not merged.
+        living.removeEffect(holder.get());
+        return living.addEffect(instance);
+    }
+
+    @Override
+    public final boolean removeEffect(String key) {
+        bridge.requireMainThread("entity effect");
+        LivingEntity living = living();
+        var holder = effect(key);
+        return living != null && holder.isPresent() && living.removeEffect(holder.get());
+    }
+
+    private static EquipmentSlot slot(EquipmentSlotKind kind) {
+        return switch (kind) {
+            case MAIN_HAND -> EquipmentSlot.MAINHAND;
+            case OFF_HAND -> EquipmentSlot.OFFHAND;
+            case FEET -> EquipmentSlot.FEET;
+            case LEGS -> EquipmentSlot.LEGS;
+            case CHEST -> EquipmentSlot.CHEST;
+            case HEAD -> EquipmentSlot.HEAD;
+        };
+    }
+
+    @Override
+    public final ItemSnapshot equipment(EquipmentSlotKind slot) {
+        bridge.requireMainThread("entity equipment");
+        LivingEntity living = living();
+        return bridge.itemCodec()
+                .snapshot(
+                        living == null
+                                ? net.minecraft.world.item.ItemStack.EMPTY
+                                : living.getItemBySlot(slot(slot)));
+    }
+
+    @Override
+    public final void setEquipment(EquipmentSlotKind slot, ItemSnapshot stack) {
+        bridge.requireMainThread("entity equipment");
+        LivingEntity living = living();
+        if (living != null) {
+            living.setItemSlot(slot(slot), bridge.itemCodec().toStack(stack));
+        }
+    }
+
+    @Override
+    public final float dropChance(EquipmentSlotKind slot) {
+        LivingEntity living = living();
+        return living instanceof Mob mob ? mob.getEquipmentDropChance(slot(slot)) : 1.0f;
+    }
+
+    @Override
+    public final void setDropChance(EquipmentSlotKind slot, float chance) {
+        bridge.requireMainThread("entity equipment");
+        if (living() instanceof Mob mob) {
+            mob.setDropChance(slot(slot), chance);
+        }
+    }
+
+    @Override
+    public final int remainingAir() {
+        LivingEntity living = living();
+        return living == null ? 0 : living.getAirSupply();
+    }
+
+    @Override
+    public final void setRemainingAir(int ticks) {
+        bridge.requireMainThread("entity air");
+        LivingEntity living = living();
+        if (living != null) {
+            living.setAirSupply(ticks);
+        }
+    }
+
+    @Override
+    public final int maximumAir() {
+        LivingEntity living = living();
+        return living == null ? 300 : living.getMaxAirSupply();
+    }
+
+    @Override
+    public final void damage(double amount, EntityBridge source) {
+        bridge.requireMainThread("entity damage");
+        LivingEntity living = living();
+        if (living == null) {
+            return;
+        }
+        net.minecraft.world.damagesource.DamageSource reason = living.damageSources().generic();
+        if (source != null && source.nativeHandle() instanceof Entity attacker) {
+            reason =
+                    attacker instanceof net.minecraft.world.entity.player.Player player
+                            ? living.damageSources().playerAttack(player)
+                            : attacker instanceof LivingEntity mob
+                                    ? living.damageSources().mobAttack(mob)
+                                    : reason;
+        }
+        living.hurt(reason, (float) amount);
     }
 }

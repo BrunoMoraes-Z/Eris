@@ -13,7 +13,7 @@ import org.slf4j.Logger;
 
 /**
  * Who wins when a plugin command has the name of a command that is already registered (ADR-014,
- * Amendment B). Read from {@code config/eris/commands.toml} when the plugins start; the file is
+ * Amendment C). Read from {@code config/eris/commands.toml} when the plugins start; the file is
  * never created, so a server without plugins touches nothing and an absent file means the defaults,
  * which are Paper's for vanilla and Eris's stability rule for mods:
  *

@@ -5,6 +5,8 @@ package dev.brms.eris.testkit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.brms.eris.testkit.Boots.Boot;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +47,52 @@ class ParityTest {
         assertThat(eris.bootTime().minus(official.bootTime()))
                 .as("boot time difference (single run, see perfTest for statistics)")
                 .isLessThan(Duration.ofSeconds(5));
+    }
+
+    /**
+     * ADR-021, profile (b): Eris with the bundled spark against official NeoForge with the same
+     * pinned spark jar in {@code mods/} (and the config the bootstrap seeds, so both run spark with
+     * the background profiler off). Only the spark discovery line, whose locator differs, and the
+     * platform's three lines may differ; the strict profile (a) is {@link
+     * #erisLogsMatchOfficialNeoForge}, where {@code eris.toml} switches spark off.
+     */
+    @Test
+    void bundledSparkMatchesOfficialNeoForgeWithTheSameJarInMods() throws Exception {
+        Path officialDir = TestEnvironment.newServer("parity-spark-official", Map.of());
+        Files.createDirectories(officialDir.resolve("mods"));
+        Files.copy(
+                TestEnvironment.sparkJar(),
+                officialDir.resolve("mods/spark-1.10.124-neoforge.jar"));
+        Files.createDirectories(officialDir.resolve("config/spark"));
+        Files.writeString(
+                officialDir.resolve("config/spark/config.json"),
+                "{\n  \"_header\": \"spark configuration file - https://spark.lucko.me/docs/Configuration\",\n"
+                        + "  \"backgroundProfiler\": false\n}\n");
+        TestEnvironment.warmUp(officialDir, LaunchMode.OFFICIAL, Boots.READY_TIMEOUT);
+        Path erisDir = Boots.preparedSpark("parity-spark-eris");
+
+        Boot official = Boots.boot(officialDir, LaunchMode.OFFICIAL, "official");
+        Boot eris = Boots.boot(erisDir, LaunchMode.ERIS, "eris");
+
+        assertThat(official.exitCode()).isZero();
+        assertThat(eris.exitCode()).isZero();
+        ParityComparison comparison =
+                ParityComparison.compare(
+                        official.entries(),
+                        eris.entries(),
+                        true,
+                        LogNormalizer.Profile.STRICT,
+                        true);
+        assertThat(comparison.newProblems()).as("new WARN/ERROR").isEmpty();
+        assertThat(comparison.platformLinesSeen()).isEqualTo(ParityComparison.PLATFORM_LINES);
+        assertThat(comparison.sparkLinesSeen())
+                .as("one spark discovery line per boot")
+                .isEqualTo(2);
+        assertThat(comparison.extra()).as("extra lines").isEmpty();
+        assertThat(comparison.missing()).as("missing lines").isEmpty();
+        assertThat(eris.lines())
+                .as("the bootstrap said so")
+                .contains("[Eris] INFO bundled spark 1.10.124 enabled");
     }
 
     /**

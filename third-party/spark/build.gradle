@@ -1,0 +1,72 @@
+// The pinned spark jar (ADR-021) and the spark API cut out of it. A leaf project: it depends on
+// nothing, and :distribution (the jar to embed), :versions:*:paper (compile-only API),
+// :test-plugins and :testkit consume it through the two outgoing configurations below.
+plugins {
+    id 'base'
+}
+
+description = 'Fetches the hash-pinned spark jar and exposes it and its API classes.'
+
+def releaseJson = new groovy.json.JsonSlurper().parse(rootProject.file('versions/mc-1.21.1/release.json'))
+def sparkPin = releaseJson.spark
+def cacheFile = rootProject.layout.projectDirectory.file("local/cache/spark/spark-${sparkPin.version}-neoforge.jar").asFile
+
+// local/cache/spark is cached by CI (ci.yml, nightly.yml); a cached file is trusted only after its
+// SHA-256 is recomputed.
+def fetchSpark = tasks.register('fetchSpark') {
+    group = 'build'
+    description = 'Downloads the pinned spark jar and verifies its SHA-256 and size.'
+    inputs.file(rootProject.file('versions/mc-1.21.1/release.json'))
+    outputs.file(cacheFile)
+    doLast {
+        def sha256 = { File f ->
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            f.withInputStream { s -> byte[] buffer = new byte[65536]; int n; while ((n = s.read(buffer)) > 0) { digest.update(buffer, 0, n) } }
+            digest.digest().collect { String.format('%02x', it & 0xff) }.join()
+        }
+        if (cacheFile.isFile() && sha256(cacheFile) == sparkPin.sha256) {
+            return
+        }
+        cacheFile.parentFile.mkdirs()
+        def temp = new File(cacheFile.parentFile, cacheFile.name + '.part')
+        def connection = new URL(sparkPin.url).openConnection()
+        connection.setRequestProperty('User-Agent', 'eris-build (distribution packaging)')
+        connection.connectTimeout = 30000
+        connection.readTimeout = 120000
+        connection.inputStream.withStream { input -> temp.withOutputStream { out -> out << input } }
+        def actual = sha256(temp)
+        if (actual != sparkPin.sha256 || temp.length() != sparkPin.size) {
+            def size = temp.length()
+            temp.delete()
+            throw new GradleException("spark jar from ${sparkPin.url} does not match the pin in release.json: expected ${sparkPin.sha256} (${sparkPin.size} bytes), got ${actual} (${size} bytes)")
+        }
+        java.nio.file.Files.move(temp.toPath(), cacheFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
+}
+
+// me.lucko:spark-api exists only as 0.1-SNAPSHOT on Paper's repository (a moving snapshot, last
+// updated 2025-09), which cannot be tied to 1.10.124, so the API classes are cut out of the pinned jar.
+def sparkApiJar = tasks.register('sparkApiJar', Jar) {
+    description = 'The spark API classes (MIT) of the pinned jar, for compilation only.'
+    dependsOn fetchSpark
+    from({ zipTree(cacheFile) }) {
+        include 'me/lucko/spark/api/**'
+    }
+    archiveBaseName = 'spark-api'
+    destinationDirectory = layout.buildDirectory.dir('spark-api')
+}
+
+configurations {
+    sparkJar {
+        canBeConsumed = true
+        canBeResolved = false
+    }
+    sparkApi {
+        canBeConsumed = true
+        canBeResolved = false
+    }
+}
+artifacts {
+    sparkJar(cacheFile) { builtBy fetchSpark }
+    sparkApi(sparkApiJar)
+}
