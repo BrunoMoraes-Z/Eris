@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.bridge.BlockBridge;
 import dev.brms.eris.bridge.CommandBridge;
 import dev.brms.eris.bridge.CommandSenderBridge;
 import dev.brms.eris.bridge.EntityBridge;
@@ -62,6 +63,8 @@ public final class ErisGameBridge implements GameBridge {
     private final ErisInventoryHooks inventoryHooks;
     private final ItemCodec itemCodec;
     private final McItems items;
+    private final McBlocks blocks;
+    private final ClientStates clientStates = new ClientStates();
     private final McPermissions permissions;
     private final McOfflinePlayers offlinePlayers;
     private final McProfiles profiles;
@@ -87,6 +90,7 @@ public final class ErisGameBridge implements GameBridge {
         this.itemCodec = new ItemCodec(server);
         this.items = new McItems(this, itemCodec);
         this.inventoryHooks = new ErisInventoryHooks(this, logger);
+        this.blocks = new McBlocks(this, logger);
         this.permissions = PermissionService.of(server, logger);
         permissions.setAsyncOps(true);
         this.offlinePlayers = new McOfflinePlayers(server, permissions, () -> this);
@@ -105,6 +109,8 @@ public final class ErisGameBridge implements GameBridge {
         serverInfo.close();
         entityHooks.close();
         inventoryHooks.unregister();
+        blocks.hooksImpl().close();
+        clientStates.close();
         stopping = true;
         chunkLoads.drainAll();
         worlds.close();
@@ -235,6 +241,7 @@ public final class ErisGameBridge implements GameBridge {
     }
 
     void forget(ServerPlayer player) {
+        clientStates.forget(player.getUUID());
         players.remove(player.getUUID());
     }
 
@@ -344,6 +351,19 @@ public final class ErisGameBridge implements GameBridge {
     @Override
     public InventoryHooks inventoryHooks() {
         return inventoryHooks;
+    }
+
+    @Override
+    public BlockBridge blocks() {
+        return blocks;
+    }
+
+    ClientStates clientStates() {
+        return clientStates;
+    }
+
+    McBlocks mcBlocks() {
+        return blocks;
     }
 
     ErisInventoryHooks inventoryHooksImpl() {

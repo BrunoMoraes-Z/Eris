@@ -107,6 +107,146 @@ final class FakeWorlds implements WorldDirectory {
         final List<FakeEntity> entities = new CopyOnWriteArrayList<>();
         final Map<ChunkCoord, FakeChunk> chunks = new HashMap<>();
 
+        // Blocks (ADR-022): a sparse map of states over an all-air world with a stone floor at Y
+        // 62.
+        final Map<String, String> blocks = new java.util.concurrent.ConcurrentHashMap<>();
+        final java.util.Set<String> blockEntities =
+                java.util.concurrent.ConcurrentHashMap.newKeySet();
+        final List<String> blockWrites = new CopyOnWriteArrayList<>();
+        final List<String> explosions = new CopyOnWriteArrayList<>();
+        volatile int rainTime;
+        volatile int thunderTime;
+        final FakeBorder border = new FakeBorder();
+
+        static String at(int x, int y, int z) {
+            return x + "," + y + "," + z;
+        }
+
+        @Override
+        public int seaLevel() {
+            return 63;
+        }
+
+        @Override
+        public int logicalHeight() {
+            return 384;
+        }
+
+        @Override
+        public String blockState(int x, int y, int z) {
+            game.requireMain("block read");
+            String state = blocks.get(at(x, y, z));
+            if (state != null) {
+                return state;
+            }
+            return y <= 62 && y >= -64 ? "minecraft:stone" : "minecraft:air";
+        }
+
+        @Override
+        public boolean hasBlockEntity(int x, int y, int z) {
+            game.requireMain("block read");
+            return blockEntities.contains(at(x, y, z));
+        }
+
+        @Override
+        public boolean setBlockState(int x, int y, int z, String state, boolean physics) {
+            game.requireMain("block change");
+            if (y < -64 || y >= 320) {
+                return false;
+            }
+            var parsed = game.blocks.parseState(state);
+            if (parsed.isEmpty()) {
+                return false;
+            }
+            String old = blockState(x, y, z);
+            String key = at(x, y, z);
+            var info = game.blocks.type(parsed.get().replaceAll("\\[.*", "")).orElseThrow();
+            if (blockEntities.contains(key)
+                    && !old.replaceAll("\\[.*", "").equals(parsed.get().replaceAll("\\[.*", ""))) {
+                blockEntities.remove(key);
+            }
+            if (info.hasBlockEntity()) {
+                blockEntities.add(key);
+            }
+            blocks.put(key, parsed.get());
+            blockWrites.add(key + "=" + parsed.get() + (physics ? "+physics" : ""));
+            return true;
+        }
+
+        @Override
+        public int highestBlockY(int x, int z, String heightMap) {
+            game.requireMain("block read");
+            for (int y = 319; y >= -64; y--) {
+                String state = blockState(x, y, z);
+                if (!state.startsWith("minecraft:air")) {
+                    return y;
+                }
+            }
+            return -65;
+        }
+
+        @Override
+        public boolean isChunkGenerated(int chunkX, int chunkZ) {
+            return chunks.containsKey(new ChunkCoord(chunkX, chunkZ));
+        }
+
+        @Override
+        public dev.brms.eris.bridge.WorldBorderBridge border() {
+            return border;
+        }
+
+        @Override
+        public void setRainTime(int ticks) {
+            rainTime = ticks;
+        }
+
+        @Override
+        public void setThunderTime(int ticks) {
+            thunderTime = ticks;
+        }
+
+        @Override
+        public int rainTime() {
+            return rainTime;
+        }
+
+        @Override
+        public int thunderTime() {
+            return thunderTime;
+        }
+
+        @Override
+        public Optional<EntityBridge> spawnEntity(LocationRecord at, String entityTypeKey) {
+            game.requireMain("entity spawn");
+            if (!entityTypeKey.startsWith("minecraft:")
+                    || entityTypeKey.equals("minecraft:player")) {
+                return Optional.empty();
+            }
+            FakeLiving spawned = new FakeLiving(game, entityTypeKey, at);
+            entities.add(spawned);
+            return Optional.of(spawned);
+        }
+
+        @Override
+        public Optional<EntityBridge> strikeLightning(LocationRecord at, boolean effectOnly) {
+            game.requireMain("lightning strike");
+            FakeEntity bolt = new FakeEntity(game, "minecraft:lightning_bolt", at);
+            entities.add(bolt);
+            return Optional.of(bolt);
+        }
+
+        @Override
+        public boolean explode(
+                LocationRecord at,
+                float power,
+                boolean fire,
+                boolean breakBlocks,
+                EntityBridge source) {
+            game.requireMain("explosion");
+            explosions.add(power + "," + fire + "," + breakBlocks + "," + (source != null));
+            return true;
+        }
+
         FakeWorld(FakeBridge game, String key, String name, WorldEnvironment environment) {
             this.game = game;
             this.key = key;
@@ -347,6 +487,72 @@ final class FakeWorlds implements WorldDirectory {
         /** Every teleport the binding asked for, in order. */
         final List<TeleportRequest> teleports = new CopyOnWriteArrayList<>();
 
+        // Body state of ADR-022.
+        volatile int fireTicks;
+        volatile int freezeTicks;
+        volatile float fallDistance;
+        volatile boolean sneaking;
+        volatile int ejected;
+
+        @Override
+        public int fireTicks() {
+            return fireTicks;
+        }
+
+        @Override
+        public void setFireTicks(int ticks) {
+            game.requireMain("entity fire ticks");
+            fireTicks = ticks;
+        }
+
+        @Override
+        public int freezeTicks() {
+            return freezeTicks;
+        }
+
+        @Override
+        public void setFreezeTicks(int ticks) {
+            game.requireMain("entity freeze ticks");
+            freezeTicks = Math.max(0, Math.min(ticks, 140));
+        }
+
+        @Override
+        public int maxFreezeTicks() {
+            return 140;
+        }
+
+        @Override
+        public float fallDistance() {
+            return fallDistance;
+        }
+
+        @Override
+        public void setFallDistance(float distance) {
+            game.requireMain("entity fall distance");
+            fallDistance = distance;
+        }
+
+        @Override
+        public double eyeHeight() {
+            return type.equals("minecraft:player") ? 1.62 : 0.5;
+        }
+
+        @Override
+        public boolean isSneaking() {
+            return sneaking;
+        }
+
+        @Override
+        public boolean ejectPassengers() {
+            game.requireMain("entity eject");
+            boolean any = !passengers.isEmpty();
+            passengers.clear();
+            if (any) {
+                ejected++;
+            }
+            return any;
+        }
+
         private static int nextId = 100;
 
         FakeEntity(String type, UUID uuid, LocationRecord location) {
@@ -470,6 +676,87 @@ final class FakeWorlds implements WorldDirectory {
     static class FakeLiving extends FakeEntity implements LivingEntityBridge {
         volatile double health = 20;
         volatile double maxHealth = 20;
+        final List<dev.brms.eris.bridge.EffectInfo> effects = new CopyOnWriteArrayList<>();
+        final Map<dev.brms.eris.bridge.EquipmentSlotKind, dev.brms.eris.bridge.ItemSnapshot>
+                equipment = new java.util.concurrent.ConcurrentHashMap<>();
+        final Map<dev.brms.eris.bridge.EquipmentSlotKind, Float> dropChances =
+                new java.util.concurrent.ConcurrentHashMap<>();
+        volatile int air = 300;
+        final List<String> damage = new CopyOnWriteArrayList<>();
+
+        @Override
+        public List<dev.brms.eris.bridge.EffectInfo> effects() {
+            return List.copyOf(effects);
+        }
+
+        @Override
+        public boolean addEffect(dev.brms.eris.bridge.EffectInfo effect) {
+            game.requireMain("entity effect");
+            if (!effect.key().startsWith("minecraft:")) {
+                return false;
+            }
+            effects.removeIf(e -> e.key().equals(effect.key()));
+            effects.add(effect);
+            return true;
+        }
+
+        @Override
+        public boolean removeEffect(String key) {
+            game.requireMain("entity effect");
+            return effects.removeIf(e -> e.key().equals(key));
+        }
+
+        @Override
+        public dev.brms.eris.bridge.ItemSnapshot equipment(
+                dev.brms.eris.bridge.EquipmentSlotKind slot) {
+            game.requireMain("entity equipment");
+            return equipment.getOrDefault(
+                    slot,
+                    dev.brms.eris.bridge.ItemSnapshot.of(
+                            dev.brms.eris.bridge.ItemSnapshot.EMPTY_KEY, 0));
+        }
+
+        @Override
+        public void setEquipment(
+                dev.brms.eris.bridge.EquipmentSlotKind slot,
+                dev.brms.eris.bridge.ItemSnapshot stack) {
+            game.requireMain("entity equipment");
+            equipment.put(slot, stack);
+        }
+
+        @Override
+        public float dropChance(dev.brms.eris.bridge.EquipmentSlotKind slot) {
+            return dropChances.getOrDefault(slot, 0.085f);
+        }
+
+        @Override
+        public void setDropChance(dev.brms.eris.bridge.EquipmentSlotKind slot, float chance) {
+            game.requireMain("entity equipment");
+            dropChances.put(slot, chance);
+        }
+
+        @Override
+        public int remainingAir() {
+            return air;
+        }
+
+        @Override
+        public void setRemainingAir(int ticks) {
+            game.requireMain("entity air");
+            air = ticks;
+        }
+
+        @Override
+        public int maximumAir() {
+            return 300;
+        }
+
+        @Override
+        public void damage(double amount, EntityBridge source) {
+            game.requireMain("entity damage");
+            damage.add(amount + "|" + (source == null ? "none" : source.typeKey()));
+            health = Math.max(0, health - amount);
+        }
 
         FakeLiving(FakeBridge game, String type, LocationRecord location) {
             super(game, type, location);
@@ -493,6 +780,90 @@ final class FakeWorlds implements WorldDirectory {
         public void setHealth(double health) {
             game.requireMain("entity health");
             this.health = health;
+        }
+    }
+
+    /** A world border with plain fields. */
+    static final class FakeBorder implements dev.brms.eris.bridge.WorldBorderBridge {
+        volatile double size = 59999968;
+        volatile double centerX;
+        volatile double centerZ;
+        volatile double damageBuffer = 5;
+        volatile double damageAmount = 0.2;
+        volatile int warningDistance = 5;
+        volatile int warningTime = 15;
+        volatile long lastLerpSeconds;
+
+        @Override
+        public double size() {
+            return size;
+        }
+
+        @Override
+        public void setSize(double size) {
+            this.size = size;
+        }
+
+        @Override
+        public void setSize(double size, long seconds) {
+            this.size = size;
+            this.lastLerpSeconds = seconds;
+        }
+
+        @Override
+        public double centerX() {
+            return centerX;
+        }
+
+        @Override
+        public double centerZ() {
+            return centerZ;
+        }
+
+        @Override
+        public void setCenter(double x, double z) {
+            centerX = x;
+            centerZ = z;
+        }
+
+        @Override
+        public double damageBuffer() {
+            return damageBuffer;
+        }
+
+        @Override
+        public void setDamageBuffer(double blocks) {
+            damageBuffer = blocks;
+        }
+
+        @Override
+        public double damageAmount() {
+            return damageAmount;
+        }
+
+        @Override
+        public void setDamageAmount(double perSecond) {
+            damageAmount = perSecond;
+        }
+
+        @Override
+        public int warningDistance() {
+            return warningDistance;
+        }
+
+        @Override
+        public void setWarningDistance(int blocks) {
+            warningDistance = blocks;
+        }
+
+        @Override
+        public int warningTime() {
+            return warningTime;
+        }
+
+        @Override
+        public void setWarningTime(int seconds) {
+            warningTime = seconds;
         }
     }
 }

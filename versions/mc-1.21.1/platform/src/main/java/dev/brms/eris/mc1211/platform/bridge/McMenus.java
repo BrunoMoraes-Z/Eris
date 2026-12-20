@@ -68,4 +68,50 @@ final class McMenus {
             }
         };
     }
+
+    /** A provider for a menu that needs no block: the access is {@code NULL}, so it stays valid. */
+    static MenuProvider workstation(String key, Component title) {
+        var access = net.minecraft.world.inventory.ContainerLevelAccess.NULL;
+        return switch (key) {
+            case "minecraft:crafting" ->
+                    new SimpleMenuProvider(
+                            (id, inv, player) ->
+                                    new net.minecraft.world.inventory.CraftingMenu(id, inv, access),
+                            title);
+            case "minecraft:anvil" ->
+                    new SimpleMenuProvider(
+                            (id, inv, player) ->
+                                    new net.minecraft.world.inventory.AnvilMenu(id, inv, access),
+                            title);
+            case "minecraft:grindstone" ->
+                    new SimpleMenuProvider(
+                            (id, inv, player) ->
+                                    new net.minecraft.world.inventory.GrindstoneMenu(
+                                            id, inv, access),
+                            title);
+            case "minecraft:loom" ->
+                    new SimpleMenuProvider(
+                            (id, inv, player) ->
+                                    new net.minecraft.world.inventory.LoomMenu(id, inv, access),
+                            title);
+            case "minecraft:cartography_table" ->
+                    new SimpleMenuProvider(
+                            (id, inv, player) ->
+                                    new net.minecraft.world.inventory.CartographyTableMenu(
+                                            id, inv, access),
+                            title);
+            case "minecraft:smithing" ->
+                    new SimpleMenuProvider(
+                            (id, inv, player) ->
+                                    new net.minecraft.world.inventory.SmithingMenu(id, inv, access),
+                            title);
+            case "minecraft:stonecutter" ->
+                    new SimpleMenuProvider(
+                            (id, inv, player) ->
+                                    new net.minecraft.world.inventory.StonecutterMenu(
+                                            id, inv, access),
+                            title);
+            default -> null;
+        };
+    }
 }
