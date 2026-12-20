@@ -84,6 +84,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.worlds");
     }
 
+    /** The {@code items} fixture plugin (M3: materials, stacks, inventories). */
+    public static Path itemsPlugin() {
+        return required("eris.test.fixture.items");
+    }
+
     /** The {@code services} fixture plugin (Vault economy provider and a PAPI expansion). */
     public static Path servicesFixturePlugin() {
         return required("eris.test.fixture.services");
