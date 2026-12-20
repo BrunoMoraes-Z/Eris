@@ -42,7 +42,7 @@ def fetchServicePlugins = tasks.register('fetchServicePlugins') {
     outputs.dir(serviceCache)
     doLast {
         serviceCache.asFile.mkdirs()
-        ['vault', 'papi'].each { key ->
+        ['vault', 'papi', 'essentials', 'essentialsspawn'].each { key ->
             def target = serviceJar(key)
             def expected = servicePins.getProperty("${key}.sha256")
             def sha256 = { File f ->
@@ -71,6 +71,8 @@ def fetchServicePlugins = tasks.register('fetchServicePlugins') {
 
 ext.vaultJar = serviceJar('vault')
 ext.papiJar = serviceJar('papi')
+ext.essentialsJar = serviceJar('essentials')
+ext.essentialsSpawnJar = serviceJar('essentialsspawn')
 ext.fetchServicePlugins = fetchServicePlugins
 
 // The services fixture compiles against the real Vault and PlaceholderAPI APIs. It is a plain
