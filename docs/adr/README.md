@@ -35,6 +35,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [027](027-mob-target-leash-and-dispenser-source.md) | Mob target, leash and the dispenser block source and `BlockDispenseEvent` (settles ADR-025 decisions 5 and 6) | Accepted |
 | [028](028-mod-veto-and-plugin-event-precedence.md) | Mod veto and plugin event precedence: cancelled events reach plugins, sticky mod veto, one LOW bridge listener, re-entrancy guard | Accepted |
 | [029](029-material-enum-extension-and-tag-isolation.md) | Material enum extension (stage 2, mandatory) and tag isolation; amends ADR-015 decision 2 and ADR-020 decision 3 | Proposed |
+| [030](030-player-movement-events.md) | Player movement events (`PlayerMoveEvent`) and plugin authority over player movement, teleport and dimension change; reverses ADR-028 sections 3-4 for this domain | Accepted |
 
 ## Template
 

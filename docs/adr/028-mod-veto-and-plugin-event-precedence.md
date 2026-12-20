@@ -123,6 +123,10 @@ A plugin that calls an API write from inside its own listener (the example: `set
 
 Today the platform skips fake players (`FakePlayer`) for player-initiated Paper events; ADR-016 (pending) will define the policy API. **Left open.** This ADR changes nothing there: a vetoed event from a fake player is also skipped. The relation to record: when ADR-016 allows fake players to fire events, the veto rules above apply unchanged.
 
+### Exception: the movement domain (ADR-030)
+
+For player movement, teleport and dimension change the owner reversed sections 3 and 4: **plugin veto wins, see ADR-030**. The decision is taken at the move site after every NeoForge event has run, so no mod (not even at `LOWEST`) can undo it. The mod veto stays sticky in both directions (a mod-cancelled event never reaches the plugin decision and a plugin cannot force it), so this is not the Arclight both-ways copy. Non-player entities keep the rules above.
+
 ## Bridged events and the change each needs
 
 "Receive cancelled" = register with `receiveCanceled=true`, gate on `wantsCancelled()`, build payload with `vetoed`. All at `LOW` unless noted.
