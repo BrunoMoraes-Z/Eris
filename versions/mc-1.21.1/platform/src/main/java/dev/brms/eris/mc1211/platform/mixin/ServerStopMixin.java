@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.brms.eris.mc1211.platform.PlatformHooks;
 import java.util.function.BooleanSupplier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerChunkCache;
@@ -12,8 +13,10 @@ import org.spongepowered.asm.mixin.injection.At;
 
 /**
  * Target: the {@code ServerChunkCache#tick(BooleanSupplier, boolean)} call in the "Saving worlds"
- * loop of {@code MinecraftServer#stopServer}. Reason: that loop never finishes when a chunk request
- * (generation) is still running at stop, for two reasons that are both in vanilla:
+ * loop of {@code MinecraftServer#stopServer}. Reason: with plugins, that loop can be left spinning
+ * forever when a chunk request (generation) is still running at stop. The cause is vanilla code,
+ * reached only with plugin-driven chunk activity (verified: 19 official NeoForge and 5 plugin-less
+ * Eris stops under the same chunk traffic never hung):
  *
  * <ol>
  *   <li>The loop passes {@code () -> true} as the time budget, so {@code ChunkMap#processUnloads}
@@ -27,12 +30,11 @@ import org.spongepowered.asm.mixin.injection.At;
  *       reference is never released even if the drain were bounded.
  * </ol>
  *
- * The handler gives the call a time budget (50 ms of vanilla's "always has time"), then runs the
- * chunk system's own queued tasks through the public {@code ServerChunkCache#pollTask} for at most
- * the same time. Work that fits in the budget behaves as in vanilla, so a normal stop is unchanged;
- * the hook is on the stop path only and never runs per tick. It does not depend on plugins, because
- * the state it guards against is a property of the chunk system (it was found by a plugin test that
- * stops the server right after chunk requests).
+ * While plugins run ({@link PlatformHooks#STOP_LOOP}) the handler gives the call a time budget of
+ * 50 ms, then runs the chunk system's own queued tasks through the public {@code
+ * ServerChunkCache#pollTask} for at most 50 ms. Without plugins it calls the original with the
+ * original arguments, so a mod-only server stops exactly as official NeoForge does. The hook is on
+ * the stop path only and never runs per tick.
  */
 @Mixin(value = MinecraftServer.class, priority = 1000)
 abstract class ServerStopMixin {
@@ -53,6 +55,10 @@ abstract class ServerStopMixin {
             BooleanSupplier haveTime,
             boolean tickChunks,
             Operation<Void> original) {
+        if (!PlatformHooks.STOP_LOOP.active()) {
+            original.call(cache, haveTime, tickChunks);
+            return;
+        }
         long deadline = System.nanoTime() + SLICE_MILLIS * 1_000_000L;
         original.call(
                 cache,

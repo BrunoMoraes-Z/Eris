@@ -58,6 +58,23 @@ public final class ErisGameTests {
         helper.succeed();
     }
 
+    /**
+     * The stop-loop hook is on exactly while plugins run, so a server without plugins keeps the
+     * stop path of official NeoForge. (A GameTest cannot drive stopServer; the behaviour is covered
+     * by the worlds differential system test.)
+     */
+    @GameTest(template = "empty")
+    public static void stopLoopHookFollowsPlugins(GameTestHelper helper) {
+        if (PlatformHooks.STOP_LOOP.active() != PluginService.active()) {
+            helper.fail(
+                    "STOP_LOOP is "
+                            + PlatformHooks.STOP_LOOP.active()
+                            + " but plugins active is "
+                            + PluginService.active());
+        }
+        helper.succeed();
+    }
+
     /** With no plugins the brand stays NeoForge's (ARCHITECTURE 8.2) and the Mixin is a no-op. */
     @GameTest(template = "empty")
     public static void brandStaysNeoForge(GameTestHelper helper) {
