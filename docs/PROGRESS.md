@@ -49,6 +49,7 @@ Done:
 - [x] A vanilla client joins a mods-only server; a real ATM10 client joined and played.
 
 Missing:
+- [ ] The ATM10 boot gate (fixed +2 s) is under-powered on a loaded machine: on 2026-12-20 two 5-round runs gave +3.4 s (fail, a game was running, spread +/-12 s per mode) and -7.0 s (pass, spread +/-9 s). Neither shows a regression (quiet-machine baseline +0.8 s, spread +/-2 s); the gate needs a noise guard such as the Student-t rule used for MSPT.
 - [ ] Several players at once and heavy load (chunk generation, many entities, automation).
 - [ ] Long runs (hours) on a modpack.
 - [ ] Other modpacks besides ATM10 and the 23-mod set.
