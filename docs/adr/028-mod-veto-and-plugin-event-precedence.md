@@ -168,6 +168,14 @@ Today the platform skips fake players (`FakePlayer`) for player-initiated Paper 
 - GameTest per row marked "receive cancelled": a mod cancels at `NORMAL`, a plugin with `ignoreCancelled=false` sees `isCancelled()==true`, `setCancelled(false)` changes nothing in the game, a later plugin still sees true; a mod at `LOWEST` un-cancels a plugin cancel; no allocation when no plugin has `ignoreCancelled=false` (benchmark guard).
 - The re-entry guard with `setTarget` inside an `EntityTargetEvent` listener (needs the target hook, row 20).
 
+## Implementation notes (platform, 21.1.268, verified in the sources jar)
+
+- **`ItemEntityPickupEvent.Pre`** is not cancellable: it carries a `TriState canPickup` (`DEFAULT`, `TRUE`, `FALSE`). Chosen reading: the mod's veto is `canPickup() == FALSE`. `TRUE` (a mod forcing the pickup) and `DEFAULT` are not vetoes, so a plugin cancel still applies to them (`setCanPickup(FALSE)`), and a `LOWEST` mod can still undo it. For a veto the platform writes nothing (the `FALSE` stands).
+- **`RightClickBlock` / `LeftClickBlock`**: `setCanceled(true)` forces `useBlock` and `useItem` to `FALSE`, and the game honours `useBlock`/`useItem` independently. Chosen reading: the veto is the cancel flag only. A mod that denied only the block or only the item (`useBlock = FALSE`) leaves the other half alive, and the platform only ever writes `FALSE` (never `TRUE`), so a plugin cannot re-enable a half the mod denied. **Not implemented yet:** `PlayerInteract` carries no `vetoed` flag (it was not in the 17 payloads of track A), so these three listeners (row 9) keep `receiveCanceled=false` and skip a cancelled event as before. Needs a `PlayerInteract(..., boolean vetoed)` overload in `bridge-api` (and the Paper binding mapping it to a cancelled `PlayerInteractEvent`) before row 9 can be switched.
+- **Fire fan-out**: `SimpleHookPoint.fire` hands a vetoed payload to every handler of the hook, including one subscribed without `wantsCancelled`; the contract says such a handler never receives one. With the Paper binding (one handler per hook, filtering inside `EventBus`) this does not show, but it contradicts the `HookPoint` Javadoc and needs a per-handler filter in `bridge-api`.
+- **`BlockDropsEvent`** is registered with `receiveCanceled=true` only to clear the pending plugin outcome when a mod cancelled the drops; no plugin payload is built for it.
+- `BridgeReentry` is applied to block break, block place and damage; the target key waits for the target hook.
+
 ## Reference projects
 
 - **Adopted from Youer:** mod cancel visible to plugins, sticky.

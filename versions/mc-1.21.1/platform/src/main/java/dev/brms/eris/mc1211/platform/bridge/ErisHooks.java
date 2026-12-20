@@ -106,7 +106,7 @@ final class ErisHooks implements PlayerHooks {
         this.kick = new SimpleHookPoint<>("player.kick", logger);
         NeoForge.EVENT_BUS.addListener(joinListener);
         NeoForge.EVENT_BUS.addListener(quitListener);
-        NeoForge.EVENT_BUS.addListener(CHAT_PRIORITY, false, ServerChatEvent.class, chatListener);
+        NeoForge.EVENT_BUS.addListener(CHAT_PRIORITY, true, ServerChatEvent.class, chatListener);
         NeoForge.EVENT_BUS.addListener(changedListener);
         NeoForge.EVENT_BUS.addListener(
                 EventPriority.LOW,
@@ -258,12 +258,18 @@ final class ErisHooks implements PlayerHooks {
     }
 
     private void onChat(ServerChatEvent event) {
-        if (!chat.hasSubscribers()) {
+        // ADR-028: a mod-cancelled message reaches plugins only while one asked for it.
+        boolean mod = event.isCanceled();
+        if (mod ? !chat.wantsCancelled() : !chat.hasSubscribers()) {
             return;
         }
         String raw = event.getRawText();
-        PlayerChat message = new PlayerChat(bridge.wrap(event.getPlayer()), raw);
+        PlayerChat message = new PlayerChat(bridge.wrap(event.getPlayer()), raw, mod);
         chat.fire(message);
+        if (mod) {
+            // Sticky veto: a rewrite or an un-cancel by a plugin is not applied.
+            return;
+        }
         if (message.cancelled()) {
             event.setCanceled(true);
         } else if (!raw.equals(message.message())) {

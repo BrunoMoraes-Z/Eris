@@ -37,7 +37,9 @@ import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
  *
  * <ul>
  *   <li>spawn: {@code EntityJoinLevelEvent} at {@code LOW} (after mods at NORMAL), not for players;
- *       cancelling in the hook cancels the event;
+ *       cancelling in the hook cancels the event. Registered with {@code receiveCanceled=true}
+ *       (ADR-028): a mod-cancelled event reaches plugins that asked for it, as a {@code vetoed}
+ *       payload whose outcome is never applied;
  *   <li>death: {@code LivingDeathEvent} at {@code LOWEST} with {@code receiveCanceled=false}, so a
  *       death a mod cancelled is never reported;
  *   <li>teleport: the {@code EntityTeleportEvent} subclasses (command, spread players, ender pearl,
@@ -73,11 +75,11 @@ final class ErisEntityHooks implements EntityHooks {
         this.death = new SimpleHookPoint<>("entity.death", logger);
         this.teleport = new SimpleHookPoint<>("entity.teleport", logger);
         NeoForge.EVENT_BUS.addListener(
-                EventPriority.LOW, false, EntityJoinLevelEvent.class, joinListener);
+                EventPriority.LOW, true, EntityJoinLevelEvent.class, joinListener);
         NeoForge.EVENT_BUS.addListener(
                 EventPriority.LOWEST, false, LivingDeathEvent.class, deathListener);
         NeoForge.EVENT_BUS.addListener(
-                EventPriority.LOW, false, EntityTeleportEvent.class, teleportListener);
+                EventPriority.LOW, true, EntityTeleportEvent.class, teleportListener);
     }
 
     void close() {
@@ -121,8 +123,12 @@ final class ErisEntityHooks implements EntityHooks {
     }
 
     private void onJoin(EntityJoinLevelEvent event) {
-        if (!spawn.hasSubscribers()
-                || !(event.getLevel() instanceof ServerLevel)
+        // ADR-028: a mod-cancelled spawn reaches plugins only while one asked for it.
+        boolean mod = event.isCanceled();
+        if (mod ? !spawn.wantsCancelled() : !spawn.hasSubscribers()) {
+            return;
+        }
+        if (!(event.getLevel() instanceof ServerLevel)
                 || event.getEntity() instanceof ServerPlayer) {
             return;
         }
@@ -131,9 +137,9 @@ final class ErisEntityHooks implements EntityHooks {
             return;
         }
         EntitySpawn payload =
-                new EntitySpawn(bridge.entity(event.getEntity()), event.loadedFromDisk());
+                new EntitySpawn(bridge.entity(event.getEntity()), event.loadedFromDisk(), mod);
         spawn.fire(payload);
-        if (payload.cancelled()) {
+        if (!mod && payload.cancelled()) {
             event.setCanceled(true);
         }
     }
@@ -157,7 +163,12 @@ final class ErisEntityHooks implements EntityHooks {
     }
 
     private void onTeleport(EntityTeleportEvent event) {
-        if (!teleport.hasSubscribers() || suppressed > 0) {
+        // ADR-028: a mod-cancelled teleport reaches plugins only while one asked for it.
+        boolean mod = event.isCanceled();
+        if (mod ? !teleport.wantsCancelled() : !teleport.hasSubscribers()) {
+            return;
+        }
+        if (suppressed > 0) {
             return;
         }
         Entity entity = event.getEntity();
@@ -192,8 +203,12 @@ final class ErisEntityHooks implements EntityHooks {
             return;
         }
         EntityTeleport payload =
-                new EntityTeleport(bridge.entity(entity), from, to, reasonOf(event));
+                new EntityTeleport(bridge.entity(entity), from, to, reasonOf(event), mod);
         teleport.fire(payload);
+        if (mod) {
+            // Sticky veto: nothing the plugins wrote is applied.
+            return;
+        }
         if (payload.cancelled()) {
             event.setCanceled(true);
             return;

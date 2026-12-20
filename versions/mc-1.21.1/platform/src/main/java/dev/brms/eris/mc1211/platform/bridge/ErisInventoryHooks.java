@@ -115,7 +115,8 @@ final class ErisInventoryHooks
                         close.hasSubscribers(),
                         PlayerContainerEvent.Close.class,
                         closeListener);
-        tossOn = toggle(tossOn, drop.hasSubscribers(), ItemTossEvent.class, tossListener);
+        // ADR-028: ItemTossEvent is cancellable, so a mod's cancel reaches cancel-aware plugins.
+        tossOn = toggle(tossOn, drop.hasSubscribers(), ItemTossEvent.class, tossListener, true);
         pickupOn =
                 toggle(
                         pickupOn,
@@ -132,8 +133,17 @@ final class ErisInventoryHooks
 
     private <T extends net.neoforged.bus.api.Event> boolean toggle(
             boolean installed, boolean wanted, Class<T> type, Consumer<T> listener) {
+        return toggle(installed, wanted, type, listener, false);
+    }
+
+    private <T extends net.neoforged.bus.api.Event> boolean toggle(
+            boolean installed,
+            boolean wanted,
+            Class<T> type,
+            Consumer<T> listener,
+            boolean receiveCanceled) {
         if (wanted && !installed) {
-            NeoForge.EVENT_BUS.addListener(EventPriority.LOW, false, type, listener);
+            NeoForge.EVENT_BUS.addListener(EventPriority.LOW, receiveCanceled, type, listener);
         } else if (!wanted && installed) {
             NeoForge.EVENT_BUS.unregister(listener);
         }
@@ -290,9 +300,11 @@ final class ErisInventoryHooks
     }
 
     private void onTossImpl(ItemTossEvent event) {
-        if (!drop.hasSubscribers()
-                || !(event.getPlayer() instanceof ServerPlayer player)
-                || !onServerThread(event)) {
+        boolean mod = event.isCanceled();
+        if (mod ? !drop.wantsCancelled() : !drop.hasSubscribers()) {
+            return;
+        }
+        if (!(event.getPlayer() instanceof ServerPlayer player) || !onServerThread(event)) {
             return;
         }
         ItemEntity item = event.getEntity();
@@ -300,9 +312,10 @@ final class ErisInventoryHooks
                 new ItemDrop(
                         bridge.wrap(player),
                         bridge.entity(item),
-                        bridge.itemCodec().snapshot(item.getItem()));
+                        bridge.itemCodec().snapshot(item.getItem()),
+                        mod);
         drop.fire(payload);
-        if (payload.cancelled()) {
+        if (!mod && payload.cancelled()) {
             event.setCanceled(true);
         }
     }
@@ -316,9 +329,14 @@ final class ErisInventoryHooks
     }
 
     private void onPickupImpl(ItemEntityPickupEvent.Pre event) {
-        if (!pickup.hasSubscribers()
-                || !(event.getPlayer() instanceof ServerPlayer player)
-                || !onServerThread(event)) {
+        // ADR-028: Pre is a Result-style event (not cancellable). A mod's veto is its
+        // setCanPickup(FALSE); TRUE (force) and DEFAULT are not vetoes, so a plugin cancel still
+        // applies to them (a LOWEST mod may undo it).
+        boolean mod = event.canPickup() == TriState.FALSE;
+        if (mod ? !pickup.wantsCancelled() : !pickup.hasSubscribers()) {
+            return;
+        }
+        if (!(event.getPlayer() instanceof ServerPlayer player) || !onServerThread(event)) {
             return;
         }
         ItemEntity item = event.getItemEntity();
@@ -326,9 +344,10 @@ final class ErisInventoryHooks
                 new ItemPickup(
                         bridge.wrap(player),
                         bridge.entity(item),
-                        bridge.itemCodec().snapshot(item.getItem()));
+                        bridge.itemCodec().snapshot(item.getItem()),
+                        mod);
         pickup.fire(payload);
-        if (payload.cancelled()) {
+        if (!mod && payload.cancelled()) {
             event.setCanPickup(TriState.FALSE);
         }
     }

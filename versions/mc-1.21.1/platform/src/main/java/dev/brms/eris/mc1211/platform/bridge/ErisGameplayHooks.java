@@ -56,6 +56,12 @@ import net.neoforged.neoforge.event.level.PistonEvent;
  * changes; {@code LivingIncomingDamageEvent} cancel makes {@code LivingEntity#hurt} return false;
  * {@code ExplosionEvent.Detonate} is not cancellable, so a cancel clears the block list the way
  * CraftBukkit's cancelled {@code EntityExplodeEvent} leaves the blocks alone.
+ *
+ * <p>ADR-028: entity interaction, damage and piston listeners are registered with {@code
+ * receiveCanceled=true}; a mod-cancelled event reaches only plugins that asked for it (payload
+ * {@code vetoed}), and nothing a plugin writes to it is applied. The block/item interaction
+ * listeners keep {@code receiveCanceled=false} until {@code PlayerInteract} carries a {@code
+ * vetoed} flag (see the ADR's "to verify" section).
  */
 final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Handler {
 
@@ -115,8 +121,18 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
 
     private <T extends net.neoforged.bus.api.Event> void toggle(
             boolean want, boolean on, Class<T> type, Consumer<T> listener) {
+        toggle(want, on, type, listener, false);
+    }
+
+    // receiveCanceled=true only for the hooks that relay a mod's veto to plugins (ADR-028).
+    private <T extends net.neoforged.bus.api.Event> void toggle(
+            boolean want,
+            boolean on,
+            Class<T> type,
+            Consumer<T> listener,
+            boolean receiveCanceled) {
         if (want && !on) {
-            NeoForge.EVENT_BUS.addListener(EventPriority.LOW, false, type, listener);
+            NeoForge.EVENT_BUS.addListener(EventPriority.LOW, receiveCanceled, type, listener);
         } else if (!want && on) {
             NeoForge.EVENT_BUS.unregister(listener);
         }
@@ -148,21 +164,23 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                 wantEntity,
                 interactEntityOn,
                 PlayerInteractEvent.EntityInteract.class,
-                entityListener);
+                entityListener,
+                true);
         toggle(
                 wantEntity,
                 interactEntityOn,
                 PlayerInteractEvent.EntityInteractSpecific.class,
-                entityAtListener);
+                entityAtListener,
+                true);
         interactEntityOn = wantEntity;
         boolean wantDamage = damage.hasSubscribers();
-        toggle(wantDamage, damageOn, LivingIncomingDamageEvent.class, damageListener);
+        toggle(wantDamage, damageOn, LivingIncomingDamageEvent.class, damageListener, true);
         damageOn = wantDamage;
         boolean wantExplosion = explosion.hasSubscribers();
         toggle(wantExplosion, explosionOn, ExplosionEvent.Detonate.class, explosionListener);
         explosionOn = wantExplosion;
         boolean wantPiston = piston.hasSubscribers();
-        toggle(wantPiston, pistonOn, PistonEvent.Pre.class, pistonListener);
+        toggle(wantPiston, pistonOn, PistonEvent.Pre.class, pistonListener, true);
         pistonOn = wantPiston;
         boolean wantSign = sign.hasSubscribers();
         if (wantSign != signOn) {
@@ -375,12 +393,17 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
 
     // --- Entity interaction -----------------------------------------------------------------
 
+    /**
+     * Fires the entity-interaction hook. Returns true when the event must be cancelled because a
+     * plugin cancelled it; a mod-cancelled event (ADR-028) only reaches plugins that asked for it
+     * and never changes the outcome.
+     */
     private boolean fireEntityInteract(
-            PlayerInteractEvent event, Entity target, Vec3d at, boolean canceled) {
-        if (!interactEntity.hasSubscribers()
-                || canceled
-                || !realPlayer(event.getEntity())
-                || event.getLevel().isClientSide()) {
+            PlayerInteractEvent event, Entity target, Vec3d at, boolean mod) {
+        if (mod ? !interactEntity.wantsCancelled() : !interactEntity.hasSubscribers()) {
+            return false;
+        }
+        if (!realPlayer(event.getEntity()) || event.getLevel().isClientSide()) {
             return false;
         }
         ServerPlayer player = (ServerPlayer) event.getEntity();
@@ -393,9 +416,10 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                         bridge.entity(target),
                         event.getHand() == InteractionHand.OFF_HAND,
                         Optional.ofNullable(at),
-                        item(player, event.getHand()));
+                        item(player, event.getHand()),
+                        mod);
         interactEntity.fire(payload);
-        return payload.cancelled();
+        return !mod && payload.cancelled();
     }
 
     private void onEntityInteract(PlayerInteractEvent.EntityInteract event) {
@@ -426,13 +450,20 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
     // --- Damage -----------------------------------------------------------------------------
 
     private void onDamage(LivingIncomingDamageEvent event) {
+        boolean entered = false;
         try {
+            // ADR-028: a mod-cancelled hit reaches plugins only while one asked for it.
+            boolean mod = event.isCanceled();
+            if (mod ? !damage.wantsCancelled() : !damage.hasSubscribers()) {
+                return;
+            }
             LivingEntity victim = event.getEntity();
-            if (!damage.hasSubscribers()
-                    || event.isCanceled()
-                    || victim.level().isClientSide()
+            if (victim.level().isClientSide()
                     || !(victim.level() instanceof ServerLevel level)
                     || !level.getServer().isSameThread()) {
+                return;
+            }
+            if (!(entered = BridgeReentry.enter(BridgeReentry.Kind.ENTITY_DAMAGE, victim, 0L))) {
                 return;
             }
             DamageSource source = event.getSource();
@@ -447,8 +478,13 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                                     .orElse("minecraft:generic"),
                             Optional.ofNullable(direct).map(bridge::entity),
                             Optional.ofNullable(causing).map(bridge::entity),
-                            event.getAmount());
+                            event.getAmount(),
+                            mod);
             damage.fire(payload);
+            if (mod) {
+                // Sticky veto: neither the amount nor an un-cancel is applied.
+                return;
+            }
             if (payload.cancelled()) {
                 event.setCanceled(true);
             } else if (payload.amount() != event.getAmount()) {
@@ -456,6 +492,10 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
             }
         } catch (Throwable t) {
             failed("onDamage", t);
+        } finally {
+            if (entered) {
+                BridgeReentry.exit();
+            }
         }
     }
 
@@ -510,9 +550,12 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
 
     private void onPiston(PistonEvent.Pre event) {
         try {
-            if (!piston.hasSubscribers()
-                    || event.isCanceled()
-                    || !(event.getLevel() instanceof ServerLevel level)
+            // ADR-028: a mod-cancelled move reaches plugins only while one asked for it.
+            boolean mod = event.isCanceled();
+            if (mod ? !piston.wantsCancelled() : !piston.hasSubscribers()) {
+                return;
+            }
+            if (!(event.getLevel() instanceof ServerLevel level)
                     || !level.getServer().isSameThread()) {
                 return;
             }
@@ -538,9 +581,10 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                             new BlockCoord(pos.getX(), pos.getY(), pos.getZ()),
                             side(event.getDirection()),
                             extending,
-                            moved);
+                            moved,
+                            mod);
             piston.fire(payload);
-            if (payload.cancelled()) {
+            if (!mod && payload.cancelled()) {
                 event.setCanceled(true);
             }
         } catch (Throwable t) {
