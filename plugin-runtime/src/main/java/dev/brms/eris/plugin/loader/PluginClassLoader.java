@@ -233,8 +233,11 @@ public class PluginClassLoader extends URLClassLoader {
                 }
             }
         }
+        String resource = name.replace('.', '/') + ".class";
         for (PluginClassLoader other : globalGroup.get()) {
-            if (other != this) {
+            // Only classes that are in the other plugin's jar: a class it got from a grant or the
+            // gate stub (defined by its loader too) must never leak to a plugin without the grant.
+            if (other != this && other.findResource(resource) != null) {
                 Class<?> found = other.findOwnClass(name);
                 if (found != null) {
                     return found;
