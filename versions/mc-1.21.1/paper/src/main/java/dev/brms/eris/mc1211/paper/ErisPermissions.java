@@ -314,7 +314,84 @@ final class ErisPermissions {
 
     /** Registers (or refreshes) a plugin-owned node; a node a mod already owns keeps its owner. */
     void registerNode(Permission permission) {
-        main.execute(() -> registerNodeNow(permission));
+        main.execute(() -> {
+            registerNodeNow(permission);
+            scheduleDefaultsRefresh();
+        });
+    }
+
+    private final java.util.concurrent.atomic.AtomicBoolean defaultsPending =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
+    /** One refresh for any number of registrations in the same pass of the queue. */
+    private void scheduleDefaultsRefresh() {
+        if (defaultsPending.compareAndSet(false, true)) {
+            main.execute(this::refreshDefaults);
+        }
+    }
+
+    /**
+     * Bukkit gives a player every permission that is a default for them <em>and every child of one
+     * with a true value</em> (PermissibleBase#recalculatePermissions expands the children of the
+     * default permissions): a plugin that declares {@code shop.*} as default true with children
+     * {@code shop.buy} and {@code shop.sell} grants those to every player without declaring them
+     * default itself. The bridge's DEFAULT provider answers from one default per node, so the node
+     * keeps the union of its own default and the ones it inherits (non-operators and operators
+     * tracked separately, then mapped back to one {@link PermissionDefault}). Verified against
+     * Paper with ChestShop, whose {@code ChestShop.shop.buy} has no default of its own.
+     */
+    private void refreshDefaults() {
+        defaultsPending.set(false);
+        org.bukkit.plugin.PluginManager manager = server.getPluginManager();
+        Map<String, Integer> granted = new java.util.HashMap<>();
+        for (Object root : manager.getDefaultPermissions(false)) {
+            spreadDefault((Permission) root, 1, granted, new java.util.HashSet<>());
+        }
+        for (Object root : manager.getDefaultPermissions(true)) {
+            spreadDefault((Permission) root, 2, granted, new java.util.HashSet<>());
+        }
+        for (Permission permission : manager.getPermissions()) {
+            String name = permission.getName().toLowerCase(Locale.ROOT);
+            Optional<PermissionNodeSpec> spec = bridge.node(name);
+            if (spec.isEmpty() || spec.get().owner() != ProviderKind.PLUGIN) {
+                continue;
+            }
+            dev.brms.eris.bridge.PermissionDefault effective =
+                    switch (granted.getOrDefault(name, 0)) {
+                        case 3 -> dev.brms.eris.bridge.PermissionDefault.TRUE;
+                        case 2 -> dev.brms.eris.bridge.PermissionDefault.OP;
+                        case 1 -> dev.brms.eris.bridge.PermissionDefault.NOT_OP;
+                        default -> dev.brms.eris.bridge.PermissionDefault.FALSE;
+                    };
+            if (effective != spec.get().defaultValue()) {
+                bridge.registerNode(
+                        new PermissionNodeSpec(
+                                name, spec.get().description(), effective, ProviderKind.PLUGIN));
+            }
+        }
+    }
+
+    private void spreadDefault(
+            Permission permission,
+            int bits,
+            Map<String, Integer> granted,
+            java.util.Set<String> visited) {
+        String name = permission.getName().toLowerCase(Locale.ROOT);
+        granted.merge(name, bits, (a, b) -> a | b);
+        if (!visited.add(name)) {
+            return;
+        }
+        for (Map.Entry<String, Boolean> child : permission.getChildren().entrySet()) {
+            if (!child.getValue()) {
+                continue;
+            }
+            Permission known = server.getPluginManager().getPermission(child.getKey());
+            if (known != null) {
+                spreadDefault(known, bits, granted, visited);
+            } else {
+                granted.merge(child.getKey().toLowerCase(Locale.ROOT), bits, (a, b) -> a | b);
+            }
+        }
     }
 
     private void registerNodeNow(Permission permission) {

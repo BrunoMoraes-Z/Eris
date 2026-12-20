@@ -120,8 +120,10 @@ class M1ServiceEndToEndTest {
                 .isEqualTo(dev.brms.eris.bridge.PermissionDefault.TRUE);
         assertThat(nodes.node("perms.admin").get().defaultValue())
                 .isEqualTo(dev.brms.eris.bridge.PermissionDefault.OP);
+        // Declared false, but a child of the operator default perms.admin: operators have it, as
+        // in Bukkit (children of the default permissions are expanded).
         assertThat(nodes.node("perms.secret").get().defaultValue())
-                .isEqualTo(dev.brms.eris.bridge.PermissionDefault.FALSE);
+                .isEqualTo(dev.brms.eris.bridge.PermissionDefault.OP);
         assertThat(nodes.node("perms.denied").get().defaultValue())
                 .isEqualTo(dev.brms.eris.bridge.PermissionDefault.NOT_OP);
         assertThat(nodes.node("perms.use").get().description()).isEqualTo("Use the fixture");
@@ -237,6 +239,49 @@ class M1ServiceEndToEndTest {
         }
         assertThat(pat.hasPermission(loose)).isFalse();
         assertThat(pat.isPermissionSet("loose.mod")).isFalse();
+    }
+
+    @Test
+    @Order(16)
+    void theChildrenOfADefaultPermissionAreDefaultsForThePlayerLikeInBukkit() {
+        // ChestShop: shop.* is default true; shop.buy has no default of its own (OP) and is a
+        // child.
+        var manager = Bukkit.getPluginManager();
+        manager.addPermission(new Permission("kids.buy", PermissionDefault.OP));
+        manager.addPermission(new Permission("kids.deep", PermissionDefault.FALSE));
+        manager.addPermission(
+                new Permission(
+                        "kids.mid",
+                        "",
+                        PermissionDefault.FALSE,
+                        java.util.Map.of("kids.deep", true)));
+        manager.addPermission(
+                new Permission(
+                        "kids.all",
+                        "",
+                        PermissionDefault.TRUE,
+                        java.util.Map.of("kids.buy", true, "kids.mid", true, "kids.off", false)));
+        manager.addPermission(new Permission("kids.off", PermissionDefault.OP));
+        manager.addPermission(
+                new Permission(
+                        "kids.ops",
+                        "",
+                        PermissionDefault.OP,
+                        java.util.Map.of("kids.opchild", true)));
+        manager.addPermission(new Permission("kids.opchild", PermissionDefault.FALSE));
+        Player pat = Bukkit.getPlayer("Pat");
+
+        assertThat(pat.hasPermission("kids.all")).isTrue();
+        assertThat(pat.hasPermission("kids.buy")).isTrue();
+        assertThat(pat.hasPermission("kids.mid")).isTrue();
+        assertThat(pat.hasPermission("kids.deep")).isTrue();
+        // A child of an operator default stays for operators; a false child is not granted.
+        assertThat(pat.hasPermission("kids.opchild")).isFalse();
+        assertThat(pat.hasPermission("kids.off")).isFalse();
+        assertThat(bridge.permissions.node("kids.buy").get().defaultValue())
+                .isEqualTo(dev.brms.eris.bridge.PermissionDefault.TRUE);
+        assertThat(bridge.permissions.node("kids.opchild").get().defaultValue())
+                .isEqualTo(dev.brms.eris.bridge.PermissionDefault.OP);
     }
 
     @Test

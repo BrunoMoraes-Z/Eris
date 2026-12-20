@@ -50,6 +50,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class ProtDrivePlugin extends JavaPlugin implements Listener {
 
     private static final String BOT = "ErisBot";
+    private static final String OWNER = "ErisOwner";
     private static final long GAP = 20L;
     private static final int BASE_X = 300;
     private static final int BASE_Z = 300;
@@ -73,8 +74,15 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
     private void say(String text) {
         String extra = pending.isEmpty() ? "" : " heard=" + pending;
         pending = new ArrayList<>();
+        if (!probed.isEmpty()) {
+            extra += " saw=" + probed;
+            probed = new ArrayList<>();
+        }
         getServer().getConsoleSender().sendMessage("prot: " + text + extra);
     }
+
+    /** What the probes of ChestShop's events saw since the last line. */
+    private List<String> probed = new ArrayList<>();
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
@@ -233,46 +241,30 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
             }
             say("shop sign=" + signText(sign));
         });
+        at(() -> bot.getInventory().setItemInMainHand(null));
+        // Buy from the admin shop and sell back to it: the bot stands at the sign, the trade goes
+        // through Vault to the EssentialsX economy, and the stack and the balance are read.
         at(() -> {
             Block sign = block(BASE_X + 100, top + 1, BASE_Z);
-            PlayerInteractEvent buy =
-                    new PlayerInteractEvent(
-                            actor,
-                            Action.RIGHT_CLICK_BLOCK,
-                            null,
-                            sign,
-                            BlockFace.SOUTH,
-                            EquipmentSlot.HAND);
-            call(buy);
-            say(
-                    "shop right click cancelled="
-                            + buy.isCancelled()
-                            + " cobble="
-                            + count(Material.COBBLESTONE)
-                            + " balance="
-                            + balance());
+            bot.teleport(new Location(bot.getWorld(), BASE_X + 100.5, top + 1, BASE_Z + 2.5));
+            click(sign, Action.RIGHT_CLICK_BLOCK, "shop right click");
         });
         at(() -> {
             Block sign = block(BASE_X + 100, top + 1, BASE_Z);
-            PlayerInteractEvent sell =
-                    new PlayerInteractEvent(
-                            actor,
-                            Action.LEFT_CLICK_BLOCK,
-                            null,
-                            sign,
-                            BlockFace.SOUTH,
-                            EquipmentSlot.HAND);
-            call(sell);
-            say(
-                    "shop left click cancelled="
-                            + sell.isCancelled()
-                            + " cobble="
-                            + count(Material.COBBLESTONE)
-                            + " balance="
-                            + balance());
+            click(sign, Action.LEFT_CLICK_BLOCK, "shop left click");
         });
-        // A normal shop on a chest: creation only (the owner cannot trade with their own shop).
         at(() -> {
+            Block sign = block(BASE_X + 100, top + 1, BASE_Z);
+            click(sign, Action.RIGHT_CLICK_BLOCK, "shop right click again");
+        });
+        // A player's shop on a chest: stock in the chest, a sign naming another owner, then buy
+        // from it and sell back, and read the chest, the bot's stack and both balances.
+        at(() -> {
+            // The shop names another owner: ChestShop gives that to its admin node, op by default.
+            grant(
+                    "ChestShop.admin",
+                    "ChestShop.othername.create.*",
+                    "ChestShop.othername.destroy.*");
             Block chest = block(BASE_X + 110, top + 1, BASE_Z);
             chest.setBlockData(Bukkit.createBlockData("minecraft:chest[facing=north]"), false);
             ((Chest) chest.getState()).getInventory().addItem(new ItemStack(Material.DIRT, 32));
@@ -282,9 +274,9 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
             List<Component> lines =
                     new ArrayList<>(
                             List.of(
-                                    Component.empty(),
+                                    Component.text(OWNER),
                                     Component.text("8"),
-                                    Component.text("B 2"),
+                                    Component.text("B 2:S 1"),
                                     Component.text("DIRT")));
             SignChangeEvent change = new SignChangeEvent(sign, actor, lines, Side.FRONT);
             call(change);
@@ -297,19 +289,54 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
                 state.update(true);
             }
             say("chest shop sign=" + signText(sign));
-            say("chest contents=" + ((Chest) chest.getState()).getInventory().getContents().length);
+            // Whoever can access the shop does not trade with it (ChestShop shows its info), so
+            // the name permissions given for the creation go before the trades.
+            revoke();
+            say("chest dirt=" + chestDirt());
+        });
+        at(() -> {
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "eco give " + OWNER + " 50");
+            say("owner balance start=" + balanceOf(Bukkit.getOfflinePlayer(OWNER)));
+            bot.teleport(new Location(bot.getWorld(), BASE_X + 110.5, top + 1, BASE_Z + 3.5));
+            click(
+                    block(BASE_X + 110, top + 1, BASE_Z + 1),
+                    Action.RIGHT_CLICK_BLOCK,
+                    "chest right click");
+            say("chest dirt after right click=" + chestDirt());
+            say("owner balance after right click=" + balanceOf(Bukkit.getOfflinePlayer(OWNER)));
+        });
+        at(() -> {
+            click(
+                    block(BASE_X + 110, top + 1, BASE_Z + 1),
+                    Action.LEFT_CLICK_BLOCK,
+                    "chest left click");
+            say("chest dirt after left click=" + chestDirt());
+            say("owner balance after left click=" + balanceOf(Bukkit.getOfflinePlayer(OWNER)));
+        });
+        at(() -> {
+            click(
+                    block(BASE_X + 110, top + 1, BASE_Z + 1),
+                    Action.RIGHT_CLICK_BLOCK,
+                    "chest right click again");
+            say("chest dirt after right click again=" + chestDirt());
         });
         at(() -> bot.sendMessage("prot: scenario done"));
         say("scheduled until tick " + clock);
     }
 
     /**
-     * Reports the outcome ChestShop gives a shop creation, read through reflection from the event
-     * it fires (its classes are not on this plugin's class path): the reason a sign is refused is
+     * Reports what ChestShop decides, read through reflection from the events it fires (its classes
+     * are not on this plugin's class path): the reason a sign is refused or a trade is not made is
      * part of what the differential compares.
      */
-    @SuppressWarnings("unchecked")
     private void probeChestShop() {
+        probe("PreShopCreationEvent", "pre-creation", "getOutcome");
+        probe("PreTransactionEvent", "pre-transaction", "getTransactionOutcome");
+        probe("TransactionEvent", "transaction", "getTransactionType", "getExactPrice");
+    }
+
+    @SuppressWarnings("unchecked")
+    private void probe(String eventName, String label, String... getters) {
         org.bukkit.plugin.Plugin chestShop = Bukkit.getPluginManager().getPlugin("ChestShop");
         if (chestShop == null) {
             return;
@@ -320,28 +347,31 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
                             chestShop
                                     .getClass()
                                     .getClassLoader()
-                                    .loadClass("com.Acrobot.ChestShop.Events.PreShopCreationEvent");
+                                    .loadClass("com.Acrobot.ChestShop.Events." + eventName);
             Bukkit.getPluginManager()
                     .registerEvent(
                             type,
                             this,
                             org.bukkit.event.EventPriority.MONITOR,
                             (listener, event) -> {
-                                try {
-                                    say(
-                                            "pre-creation outcome "
-                                                    + (++creations)
-                                                    + "="
-                                                    + event.getClass()
-                                                            .getMethod("getOutcome")
-                                                            .invoke(event));
-                                } catch (ReflectiveOperationException e) {
-                                    say("pre-creation outcome unreadable " + e);
+                                StringBuilder text = new StringBuilder();
+                                for (String getter : getters) {
+                                    try {
+                                        Object value =
+                                                event.getClass().getMethod(getter).invoke(event);
+                                        text.append(' ')
+                                                .append(getter.substring(3))
+                                                .append('=')
+                                                .append(value);
+                                    } catch (ReflectiveOperationException e) {
+                                        text.append(' ').append(getter).append(" unreadable");
+                                    }
                                 }
+                                probed.add(label + ":" + text.toString().trim());
                             },
                             this);
         } catch (ClassNotFoundException e) {
-            say("no ChestShop events");
+            say("no ChestShop event " + eventName);
         }
     }
 
@@ -429,8 +459,6 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
 
     private List<String> pending = new ArrayList<>();
 
-    private int creations;
-
     private String signText(Block block) {
         Sign sign = (Sign) block.getState();
         List<String> lines = new ArrayList<>();
@@ -438,6 +466,35 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
             lines.add(LegacyComponentSerializer.legacySection().serialize(line));
         }
         return lines.toString();
+    }
+
+    /** One click on a shop sign, then what the bot holds and has. */
+    private void click(Block sign, Action action, String label) {
+        PlayerInteractEvent event =
+                new PlayerInteractEvent(
+                        actor, action, null, sign, BlockFace.SOUTH, EquipmentSlot.HAND);
+        call(event);
+        say(
+                label
+                        + " cancelled="
+                        + event.isCancelled()
+                        + " cobble="
+                        + count(Material.COBBLESTONE)
+                        + " dirt="
+                        + count(Material.DIRT)
+                        + " balance="
+                        + balance());
+    }
+
+    private int chestDirt() {
+        int total = 0;
+        Chest chest = (Chest) block(BASE_X + 110, top + 1, BASE_Z).getState();
+        for (ItemStack stack : chest.getInventory().getContents()) {
+            if (stack != null && stack.getType() == Material.DIRT) {
+                total += stack.getAmount();
+            }
+        }
+        return total;
     }
 
     private int count(Material material) {
@@ -452,6 +509,10 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
 
     /** Vault's balance of the bot, read through the registered economy without compiling Vault. */
     private String balance() {
+        return balanceOf(bot);
+    }
+
+    private String balanceOf(OfflinePlayer player) {
         try {
             Class<?> economy = Class.forName("net.milkbowl.vault.economy.Economy");
             var registration = Bukkit.getServicesManager().getRegistration(economy);
@@ -459,7 +520,6 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
                 return "no-economy";
             }
             Object provider = registration.getProvider();
-            OfflinePlayer player = bot;
             double value =
                     (double)
                             economy.getMethod("getBalance", OfflinePlayer.class)
