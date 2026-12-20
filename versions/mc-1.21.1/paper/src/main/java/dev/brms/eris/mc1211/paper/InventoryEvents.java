@@ -21,6 +21,7 @@ import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.inventory.ItemStack;
 
 /**
  * The Bukkit events behind the item and inventory hooks (ADR-020). Each handler checks for a
@@ -71,7 +72,7 @@ final class InventoryEvents {
     }
 
     void onClick(InventoryClick click) {
-        if (!manager.hasListeners(InventoryClickEvent.class) || click.click() == ClickKind.DRAG) {
+        if (!manager.hasListeners(InventoryClickEvent.class)) {
             return;
         }
         Player player = server.objects().player(click.player());
@@ -159,6 +160,73 @@ final class InventoryEvents {
                     hasCursor ? InventoryAction.DROP_ONE_CURSOR : InventoryAction.NOTHING;
             default -> InventoryAction.UNKNOWN;
         };
+    }
+
+    void onDrag(dev.brms.eris.bridge.InventoryDrag drag) {
+        if (!manager.hasListeners(org.bukkit.event.inventory.InventoryDragEvent.class)) {
+            return;
+        }
+        Player player = server.objects().player(drag.player());
+        ErisInventory bottom = (ErisInventory) player.getInventory();
+        boolean own = drag.top().equals(drag.player().inventory());
+        ErisInventory top = own ? bottom : server.objects().inventory(drag.top());
+        ErisInventoryView view =
+                new ErisInventoryView(server, player, top, bottom, own, "Container");
+        ItemSnapshot cursor = drag.cursor();
+        int size = drag.rawSlots().size();
+        int itemMax =
+                server.items().info(cursor.typeKey()).map(info -> info.maxStackSize()).orElse(64);
+        int place =
+                switch (drag.mode()) {
+                    case 0 -> Math.max(1, cursor.count() / size);
+                    case 1 -> 1;
+                    default -> itemMax;
+                };
+        java.util.Map<Integer, ItemStack> placed = new java.util.LinkedHashMap<>();
+        int left = cursor.count();
+        for (int i = 0; i < size; i++) {
+            ItemSnapshot now = drag.current().get(i);
+            if (!now.isEmpty() && !server.items().similar(now, cursor)) {
+                continue;
+            }
+            int total = Math.min(itemMax, (now.isEmpty() ? 0 : now.count()) + place);
+            int added = total - (now.isEmpty() ? 0 : now.count());
+            if (added <= 0 || (drag.mode() != 2 && added > left)) {
+                continue;
+            }
+            if (drag.mode() != 2) {
+                left -= added;
+            }
+            placed.put(drag.rawSlots().get(i), server.items().stack(cursor.withCount(total)));
+        }
+        ItemStack newCursor =
+                left > 0 || drag.mode() == 2
+                        ? server.items()
+                                .stack(cursor.withCount(drag.mode() == 2 ? cursor.count() : left))
+                        : null;
+        var event =
+                new org.bukkit.event.inventory.InventoryDragEvent(
+                        view, newCursor, server.items().stack(cursor), drag.mode() == 1, placed);
+        manager.callEvent(event);
+        drag.cancelled(event.isCancelled());
+    }
+
+    void onCreative(dev.brms.eris.bridge.InventoryCreative creative) {
+        if (!manager.hasListeners(org.bukkit.event.inventory.InventoryCreativeEvent.class)) {
+            return;
+        }
+        Player player = server.objects().player(creative.player());
+        ErisInventory bottom = (ErisInventory) player.getInventory();
+        ErisInventoryView view =
+                new ErisInventoryView(server, player, bottom, bottom, true, "Crafting");
+        int raw = creative.slot();
+        InventoryType.SlotType type =
+                raw < 0 ? InventoryType.SlotType.OUTSIDE : InventoryType.SlotType.QUICKBAR;
+        var event =
+                new org.bukkit.event.inventory.InventoryCreativeEvent(
+                        view, type, raw, server.items().stack(creative.item()));
+        manager.callEvent(event);
+        creative.cancelled(event.isCancelled());
     }
 
     void onDrop(ItemDrop drop) {

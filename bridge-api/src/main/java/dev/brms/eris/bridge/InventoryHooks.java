@@ -31,4 +31,15 @@ public interface InventoryHooks {
     /** Hotbar selection changes; the platform entry is a Mixin. */
     @AnyThread
     HookPoint<HeldSlotChange> heldChange();
+
+    /**
+     * A drag across several slots, fired when it ends. A drag over one slot is a plain click and
+     * arrives through {@link #click()}. The platform entry is the same Mixin as the click.
+     */
+    @AnyThread
+    HookPoint<InventoryDrag> drag();
+
+    /** Creative-mode slot writes; the platform entry is a Mixin. */
+    @AnyThread
+    HookPoint<InventoryCreative> creative();
 }

@@ -99,7 +99,25 @@ final class ItemCodec {
                 stack.getCount(),
                 set,
                 removed,
-                stack.copy());
+                new dev.brms.eris.bridge.OpaqueOrigin(stack.copy()));
+    }
+
+    /**
+     * The stack to write onto a live stack: a snapshot without an origin starts from the live
+     * stack, so a component with no codec that the snapshot never described is not erased
+     * (ADR-020).
+     */
+    ItemStack toStackOnto(ItemSnapshot snapshot, ItemStack live) {
+        if (snapshot.origin() == null && !live.isEmpty()) {
+            snapshot =
+                    new ItemSnapshot(
+                            snapshot.typeKey(),
+                            snapshot.count(),
+                            snapshot.set(),
+                            snapshot.removed(),
+                            new dev.brms.eris.bridge.OpaqueOrigin(live.copy()));
+        }
+        return toStack(snapshot);
     }
 
     ItemStack toStack(ItemSnapshot snapshot) {
@@ -113,7 +131,8 @@ final class ItemCodec {
         }
         DataComponentPatch.Builder patch = DataComponentPatch.builder();
         Set<String> handled = new HashSet<>();
-        if (snapshot.origin() instanceof ItemStack origin
+        if (snapshot.origin() != null
+                && snapshot.origin().nativeHandle() instanceof ItemStack origin
                 && !origin.isEmpty()
                 && origin.getItem() == item) {
             // Start from what the stack had: keep a component the snapshot still describes

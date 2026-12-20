@@ -54,6 +54,7 @@ class ItemsTest {
     private final Listener listener = new Listener() {};
     private boolean cancelClicks;
     private boolean cancelOpen;
+    private boolean cancelDrags;
 
     @BeforeAll
     void start(@TempDir Path tmp) throws IOException {
@@ -76,6 +77,8 @@ class ItemsTest {
                         InventoryClickEvent.class,
                         InventoryOpenEvent.class,
                         org.bukkit.event.inventory.InventoryCloseEvent.class,
+                        org.bukkit.event.inventory.InventoryDragEvent.class,
+                        org.bukkit.event.inventory.InventoryCreativeEvent.class,
                         org.bukkit.event.player.PlayerDropItemEvent.class,
                         org.bukkit.event.player.PlayerItemHeldEvent.class,
                         org.bukkit.event.entity.EntityPickupItemEvent.class)) {
@@ -87,6 +90,17 @@ class ItemsTest {
                             (l, event) -> {
                                 seen.add(event);
                                 if (event instanceof org.bukkit.event.Cancellable cancellable) {
+                                    if (cancelDrags
+                                            && (event
+                                                            instanceof
+                                                            org.bukkit.event.inventory
+                                                                    .InventoryDragEvent
+                                                    || event
+                                                            instanceof
+                                                            org.bukkit.event.inventory
+                                                                    .InventoryCreativeEvent)) {
+                                        cancellable.setCancelled(true);
+                                    }
                                     if (event instanceof InventoryClickEvent && cancelClicks
                                             || event instanceof InventoryOpenEvent && cancelOpen) {
                                         cancellable.setCancelled(true);
@@ -199,13 +213,15 @@ class ItemsTest {
 
     @Test
     void anUntouchedStackKeepsComponentsTheBindingCannotRead() {
+        dev.brms.eris.bridge.OpaqueOrigin origin =
+                new dev.brms.eris.bridge.OpaqueOrigin("native-origin");
         ItemSnapshot mod =
                 new ItemSnapshot(
                         FakeItems.MODDED,
                         4,
                         Map.of("mod:energy", "{stored:1500L,max:5000L}", "minecraft:damage", "3"),
                         Set.of(),
-                        "native-origin");
+                        origin);
         ItemStack stack = ((ErisServer) Bukkit.getServer()).items().stack(mod);
 
         // Edit one component through the meta, then read the snapshot back.
@@ -218,7 +234,9 @@ class ItemsTest {
                 .containsEntry("mod:energy", "{stored:1500L,max:5000L}")
                 .containsEntry("minecraft:damage", "3")
                 .containsKey("minecraft:custom_model_data");
-        assertThat(after.origin()).isEqualTo("native-origin");
+        assertThat(after.origin()).isSameAs(origin);
+        assertThat(((ErisItemStack) stack.clone()).snapshot().origin()).isSameAs(origin);
+        assertThat(after.toString()).doesNotContain("native-origin");
     }
 
     @Test
@@ -324,6 +342,75 @@ class ItemsTest {
         assertThat(left).containsOnlyKeys(0, 1);
         assertThat(left.get(0).getAmount()).isEqualTo(5);
         assertThat(left.get(1).getAmount()).isEqualTo(3);
+    }
+
+    @Test
+    void aSnapshotHashesTypeAndCountOnly() {
+        ItemSnapshot a =
+                ItemSnapshot.of("minecraft:stick", 2).withComponent("minecraft:damage", "1");
+        ItemSnapshot b =
+                ItemSnapshot.of("minecraft:stick", 2).withComponent("minecraft:damage", "2");
+        assertThat(a.hashCode()).isEqualTo(b.hashCode());
+        assertThat(a).isNotEqualTo(b);
+    }
+
+    @Test
+    void aModdedItemIsClampedToItsOwnMaximumWhenPlacedInAnEmptySlot() {
+        PlayerInventory inventory = player("kate").getInventory();
+        inventory.clear();
+        ItemStack widgets =
+                Registry.ITEM.get(NamespacedKey.fromString(FakeItems.MODDED)).createItemStack(40);
+        Map<Integer, ItemStack> left = inventory.addItem(widgets);
+        assertThat(left).isEmpty();
+        assertThat(inventory.getItem(0).getAmount()).isEqualTo(16);
+        assertThat(inventory.getItem(1).getAmount()).isEqualTo(16);
+        assertThat(inventory.getItem(2).getAmount()).isEqualTo(8);
+        // A vanilla item keeps Paper's behaviour: one oversize stack (checked against build 133).
+        inventory.addItem(new ItemStack(Material.ENDER_PEARL, 20));
+        assertThat(inventory.getItem(3).getAmount()).isEqualTo(20);
+    }
+
+    @Test
+    void aDragAndACreativeWriteFireTheirEventsAndCanBeCancelled() {
+        Player player = player("lena");
+        Inventory gui = Bukkit.createInventory(null, 27, "Drag");
+        player.openInventory(gui);
+        seen.clear();
+        var none = ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0);
+        var drag =
+                new dev.brms.eris.bridge.InventoryDrag(
+                        fake("lena"),
+                        ((ErisInventory) gui).bridge(),
+                        List.of(1, 2),
+                        List.of(none, none),
+                        ItemSnapshot.of("minecraft:diamond", 10),
+                        0);
+        cancelDrags = true;
+        try {
+            bridge.inventoryHooks.drag.fire(drag);
+        } finally {
+            cancelDrags = false;
+        }
+        var event = last(org.bukkit.event.inventory.InventoryDragEvent.class);
+        assertThat(event).isNotNull();
+        assertThat(event.getNewItems()).containsOnlyKeys(1, 2);
+        assertThat(event.getNewItems().get(1).getAmount()).isEqualTo(5);
+        assertThat(event.getCursor()).isNull(); // all ten were placed
+        assertThat(event.getOldCursor().getAmount()).isEqualTo(10);
+        assertThat(drag.cancelled()).isTrue();
+
+        var creative =
+                new dev.brms.eris.bridge.InventoryCreative(
+                        fake("lena"), 36, ItemSnapshot.of("minecraft:diamond", 64));
+        cancelDrags = true;
+        try {
+            bridge.inventoryHooks.creative.fire(creative);
+        } finally {
+            cancelDrags = false;
+        }
+        assertThat(last(org.bukkit.event.inventory.InventoryCreativeEvent.class)).isNotNull();
+        assertThat(creative.cancelled()).isTrue();
+        player.closeInventory();
     }
 
     @Test

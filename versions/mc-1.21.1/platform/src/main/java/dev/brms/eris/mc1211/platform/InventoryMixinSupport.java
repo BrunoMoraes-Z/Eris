@@ -2,15 +2,19 @@
 
 package dev.brms.eris.mc1211.platform;
 
+import java.util.List;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 
 /**
- * Entry of the inventory Mixins into the bridge (ADR-020). The field is null while no bridge is
- * open, so a server without plugins pays one volatile read per click or hotbar change; with a
- * bridge the handler asks its own hook point first and returns {@code false} at once when no plugin
- * listens.
+ * Entry of the inventory Mixins into the bridge (ADR-020). The field is null unless a plugin
+ * listens to one of the Mixin-backed events, so a server without such plugins pays one volatile
+ * read per click, hotbar change or creative write and the Mixin returns. A handler never throws: on
+ * a failure it logs one line and answers "not cancelled" (fail open), so a mod's stack that Eris
+ * cannot read never blocks the game.
  */
 public final class InventoryMixinSupport {
 
@@ -26,13 +30,23 @@ public final class InventoryMixinSupport {
 
         /** Returns true when a plugin cancelled the hotbar selection. */
         boolean held(ServerPlayer player, int next);
+
+        /**
+         * A drag ended over {@code slots}; returns true when a plugin cancelled it. A drag over one
+         * slot is reported as a click on that slot.
+         */
+        boolean drag(
+                ServerPlayer player, AbstractContainerMenu menu, List<Slot> slots, int dragType);
+
+        /** Returns true when a plugin cancelled the creative-mode slot write. */
+        boolean creative(ServerPlayer player, int slot, ItemStack stack);
     }
 
     private static volatile Handler handler;
 
     private InventoryMixinSupport() {}
 
-    /** The current handler, or null when plugins are not running. */
+    /** The current handler, or null when no plugin listens to a Mixin-backed event. */
     public static Handler handler() {
         return handler;
     }

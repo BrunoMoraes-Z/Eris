@@ -376,6 +376,10 @@ final class FakeItems implements ItemBridge {
         final FakeBridge.FakeHook<InventoryOpen> open = new FakeBridge.FakeHook<>();
         final FakeBridge.FakeHook<InventoryClose> close = new FakeBridge.FakeHook<>();
         final FakeBridge.FakeHook<InventoryClick> click = new FakeBridge.FakeHook<>();
+        final FakeBridge.FakeHook<dev.brms.eris.bridge.InventoryDrag> drag =
+                new FakeBridge.FakeHook<>();
+        final FakeBridge.FakeHook<dev.brms.eris.bridge.InventoryCreative> creative =
+                new FakeBridge.FakeHook<>();
         final FakeBridge.FakeHook<ItemDrop> drop = new FakeBridge.FakeHook<>();
         final FakeBridge.FakeHook<ItemPickup> pickup = new FakeBridge.FakeHook<>();
         final FakeBridge.FakeHook<HeldSlotChange> held = new FakeBridge.FakeHook<>();
@@ -393,6 +397,16 @@ final class FakeItems implements ItemBridge {
         @Override
         public HookPoint<InventoryClick> click() {
             return click;
+        }
+
+        @Override
+        public HookPoint<dev.brms.eris.bridge.InventoryDrag> drag() {
+            return drag;
+        }
+
+        @Override
+        public HookPoint<dev.brms.eris.bridge.InventoryCreative> creative() {
+            return creative;
         }
 
         @Override

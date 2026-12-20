@@ -24,17 +24,28 @@ import java.util.Set;
  * changes a stack therefore gets the original back bit for bit, including components the binding
  * cannot read. A snapshot built by a plugin (a new stack) has a {@code null} origin.
  *
- * <p>Equality ignores {@code origin}: it is the identity of the data, not of the game object.
+ * <p>Immutable and safe to share between threads ({@code AnyThread}): every field is immutable and
+ * {@link OpaqueOrigin} is never mutated. Equality and {@link #hashCode} ignore {@code origin} (the
+ * identity of the data, not of the game object); the hash covers type and count only, so it stays
+ * consistent with {@code equals} and with the game's own comparison, which can find two snapshots
+ * equal whose component text differs. A clone keeps {@code origin}.
+ *
+ * <p>Writing back a snapshot whose {@code origin} is {@code null} onto a live game stack starts
+ * from that live stack: components with no codec are never erased by it.
  *
  * @param typeKey the item's registry key, for example {@code minecraft:stone} or {@code
  *     create:andesite_alloy}; the empty stack is {@link #EMPTY_KEY}
  * @param count the stack size, 0 or more (0 only for the empty stack)
  * @param set component key to SNBT value, for components that differ from the item's defaults
  * @param removed keys of default components the stack removed
- * @param origin opaque platform copy or {@code null}
+ * @param origin opaque platform copy or {@code null}, never printed
  */
 public record ItemSnapshot(
-        String typeKey, int count, Map<String, String> set, Set<String> removed, Object origin) {
+        String typeKey,
+        int count,
+        Map<String, String> set,
+        Set<String> removed,
+        OpaqueOrigin origin) {
 
     /** The key of the empty stack, {@code minecraft:air}. */
     public static final String EMPTY_KEY = "minecraft:air";
@@ -107,7 +118,7 @@ public record ItemSnapshot(
 
     @Override
     public int hashCode() {
-        return Objects.hash(typeKey, count, set, removed);
+        return Objects.hash(typeKey, count);
     }
 
     @Override

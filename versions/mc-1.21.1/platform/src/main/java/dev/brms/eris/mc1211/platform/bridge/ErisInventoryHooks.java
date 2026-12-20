@@ -7,12 +7,16 @@ import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.InventoryClick;
 import dev.brms.eris.bridge.InventoryClose;
+import dev.brms.eris.bridge.InventoryCreative;
+import dev.brms.eris.bridge.InventoryDrag;
 import dev.brms.eris.bridge.InventoryHooks;
 import dev.brms.eris.bridge.InventoryOpen;
 import dev.brms.eris.bridge.ItemDrop;
 import dev.brms.eris.bridge.ItemPickup;
 import dev.brms.eris.bridge.SimpleHookPoint;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -39,72 +43,171 @@ final class ErisInventoryHooks
 
     private final ErisGameBridge bridge;
     private final MinecraftServer server;
+    private final System.Logger logger;
     private final SimpleHookPoint<InventoryOpen> open;
     private final SimpleHookPoint<InventoryClose> close;
     private final SimpleHookPoint<InventoryClick> click;
+    private final SimpleHookPoint<InventoryDrag> drag;
+    private final SimpleHookPoint<InventoryCreative> creative;
     private final SimpleHookPoint<ItemDrop> drop;
     private final SimpleHookPoint<ItemPickup> pickup;
     private final SimpleHookPoint<HeldSlotChange> held;
+    private final ActivatingHookPoint<InventoryOpen> openHook;
+    private final ActivatingHookPoint<InventoryClose> closeHook;
+    private final ActivatingHookPoint<InventoryClick> clickHook;
+    private final ActivatingHookPoint<InventoryDrag> dragHook;
+    private final ActivatingHookPoint<InventoryCreative> creativeHook;
+    private final ActivatingHookPoint<ItemDrop> dropHook;
+    private final ActivatingHookPoint<ItemPickup> pickupHook;
+    private final ActivatingHookPoint<HeldSlotChange> heldHook;
     private final Consumer<PlayerContainerEvent.Open> openListener = this::onOpen;
     private final Consumer<PlayerContainerEvent.Close> closeListener = this::onClose;
     private final Consumer<ItemTossEvent> tossListener = this::onToss;
     private final Consumer<ItemEntityPickupEvent.Pre> pickupListener = this::onPickup;
+    private final java.util.Set<String> failures = ConcurrentHashMap.newKeySet();
+    // Guarded by this: which NeoForge listeners are installed.
+    private boolean openOn;
+    private boolean closeOn;
+    private boolean tossOn;
+    private boolean pickupOn;
+    private boolean closed;
 
     ErisInventoryHooks(ErisGameBridge bridge, System.Logger logger) {
         this.bridge = bridge;
         this.server = bridge.server();
+        this.logger = logger;
         this.open = new SimpleHookPoint<>("inventory.open", logger);
         this.close = new SimpleHookPoint<>("inventory.close", logger);
         this.click = new SimpleHookPoint<>("inventory.click", logger);
+        this.drag = new SimpleHookPoint<>("inventory.drag", logger);
+        this.creative = new SimpleHookPoint<>("inventory.creative", logger);
         this.drop = new SimpleHookPoint<>("item.drop", logger);
         this.pickup = new SimpleHookPoint<>("item.pickup", logger);
         this.held = new SimpleHookPoint<>("inventory.held", logger);
-        dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(this);
-        NeoForge.EVENT_BUS.addListener(
-                EventPriority.LOW, false, PlayerContainerEvent.Open.class, openListener);
-        NeoForge.EVENT_BUS.addListener(
-                EventPriority.LOW, false, PlayerContainerEvent.Close.class, closeListener);
-        NeoForge.EVENT_BUS.addListener(EventPriority.LOW, false, ItemTossEvent.class, tossListener);
-        NeoForge.EVENT_BUS.addListener(
-                EventPriority.LOW, false, ItemEntityPickupEvent.Pre.class, pickupListener);
+        this.openHook = new ActivatingHookPoint<>(open, this::sync);
+        this.closeHook = new ActivatingHookPoint<>(close, this::sync);
+        this.clickHook = new ActivatingHookPoint<>(click, this::sync);
+        this.dragHook = new ActivatingHookPoint<>(drag, this::sync);
+        this.creativeHook = new ActivatingHookPoint<>(creative, this::sync);
+        this.dropHook = new ActivatingHookPoint<>(drop, this::sync);
+        this.pickupHook = new ActivatingHookPoint<>(pickup, this::sync);
+        this.heldHook = new ActivatingHookPoint<>(held, this::sync);
     }
 
-    void unregister() {
+    /**
+     * Installs the NeoForge listener of every hook that has a subscriber and removes the others,
+     * and the Mixin handler while one of the Mixin-backed hooks has one. With no plugin listening
+     * nothing of Eris is on the event bus or in the Mixins' way.
+     */
+    private synchronized void sync() {
+        if (closed) {
+            return;
+        }
+        openOn =
+                toggle(
+                        openOn,
+                        open.hasSubscribers(),
+                        PlayerContainerEvent.Open.class,
+                        openListener);
+        closeOn =
+                toggle(
+                        closeOn,
+                        close.hasSubscribers(),
+                        PlayerContainerEvent.Close.class,
+                        closeListener);
+        tossOn = toggle(tossOn, drop.hasSubscribers(), ItemTossEvent.class, tossListener);
+        pickupOn =
+                toggle(
+                        pickupOn,
+                        pickup.hasSubscribers(),
+                        ItemEntityPickupEvent.Pre.class,
+                        pickupListener);
+        boolean mixins =
+                click.hasSubscribers()
+                        || drag.hasSubscribers()
+                        || creative.hasSubscribers()
+                        || held.hasSubscribers();
+        dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(mixins ? this : null);
+    }
+
+    private <T extends net.neoforged.bus.api.Event> boolean toggle(
+            boolean installed, boolean wanted, Class<T> type, Consumer<T> listener) {
+        if (wanted && !installed) {
+            NeoForge.EVENT_BUS.addListener(EventPriority.LOW, false, type, listener);
+        } else if (!wanted && installed) {
+            NeoForge.EVENT_BUS.unregister(listener);
+        }
+        return wanted;
+    }
+
+    synchronized void unregister() {
+        closed = true;
         dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(null);
-        NeoForge.EVENT_BUS.unregister(openListener);
-        NeoForge.EVENT_BUS.unregister(closeListener);
-        NeoForge.EVENT_BUS.unregister(tossListener);
-        NeoForge.EVENT_BUS.unregister(pickupListener);
+        if (openOn) {
+            NeoForge.EVENT_BUS.unregister(openListener);
+        }
+        if (closeOn) {
+            NeoForge.EVENT_BUS.unregister(closeListener);
+        }
+        if (tossOn) {
+            NeoForge.EVENT_BUS.unregister(tossListener);
+        }
+        if (pickupOn) {
+            NeoForge.EVENT_BUS.unregister(pickupListener);
+        }
+        openOn = closeOn = tossOn = pickupOn = false;
+    }
+
+    /** Logs the first failure of each kind and lets the game go on (fail open). */
+    private void failed(String what, Throwable t) {
+        if (failures.add(what)) {
+            logger.log(
+                    System.Logger.Level.WARNING,
+                    "Eris inventory hook '"
+                            + what
+                            + "' failed and was skipped (the game goes on): "
+                            + t);
+        }
     }
 
     @Override
     public HookPoint<InventoryOpen> open() {
-        return open;
+        return openHook;
     }
 
     @Override
     public HookPoint<InventoryClose> close() {
-        return close;
+        return closeHook;
     }
 
     @Override
     public HookPoint<InventoryClick> click() {
-        return click;
+        return clickHook;
+    }
+
+    @Override
+    public HookPoint<InventoryDrag> drag() {
+        return dragHook;
+    }
+
+    @Override
+    public HookPoint<InventoryCreative> creative() {
+        return creativeHook;
     }
 
     @Override
     public HookPoint<ItemDrop> drop() {
-        return drop;
+        return dropHook;
     }
 
     @Override
     public HookPoint<ItemPickup> pickup() {
-        return pickup;
+        return pickupHook;
     }
 
     @Override
     public HookPoint<HeldSlotChange> heldChange() {
-        return held;
+        return heldHook;
     }
 
     /** The container above the player inventory in a menu, or null for the player's own screen. */
@@ -135,6 +238,14 @@ final class ErisInventoryHooks
     }
 
     private void onOpen(PlayerContainerEvent.Open event) {
+        try {
+            onOpenImpl(event);
+        } catch (Throwable t) {
+            failed("onOpen", t);
+        }
+    }
+
+    private void onOpenImpl(PlayerContainerEvent.Open event) {
         if (!open.hasSubscribers()
                 || !(event.getEntity() instanceof ServerPlayer player)
                 || !onServerThread(event)) {
@@ -153,6 +264,14 @@ final class ErisInventoryHooks
     }
 
     private void onClose(PlayerContainerEvent.Close event) {
+        try {
+            onCloseImpl(event);
+        } catch (Throwable t) {
+            failed("onClose", t);
+        }
+    }
+
+    private void onCloseImpl(PlayerContainerEvent.Close event) {
         if (!close.hasSubscribers()
                 || !(event.getEntity() instanceof ServerPlayer player)
                 || !onServerThread(event)) {
@@ -163,6 +282,14 @@ final class ErisInventoryHooks
     }
 
     private void onToss(ItemTossEvent event) {
+        try {
+            onTossImpl(event);
+        } catch (Throwable t) {
+            failed("onToss", t);
+        }
+    }
+
+    private void onTossImpl(ItemTossEvent event) {
         if (!drop.hasSubscribers()
                 || !(event.getPlayer() instanceof ServerPlayer player)
                 || !onServerThread(event)) {
@@ -181,6 +308,14 @@ final class ErisInventoryHooks
     }
 
     private void onPickup(ItemEntityPickupEvent.Pre event) {
+        try {
+            onPickupImpl(event);
+        } catch (Throwable t) {
+            failed("onPickup", t);
+        }
+    }
+
+    private void onPickupImpl(ItemEntityPickupEvent.Pre event) {
         if (!pickup.hasSubscribers()
                 || !(event.getPlayer() instanceof ServerPlayer player)
                 || !onServerThread(event)) {
@@ -201,6 +336,20 @@ final class ErisInventoryHooks
     /** Called by the click Mixin; returns true when a plugin cancelled the click. */
     @Override
     public boolean click(
+            ServerPlayer player,
+            AbstractContainerMenu menu,
+            int slot,
+            int button,
+            net.minecraft.world.inventory.ClickType type) {
+        try {
+            return clickImpl(player, menu, slot, button, type);
+        } catch (Throwable t) {
+            failed("click", t);
+            return false;
+        }
+    }
+
+    private boolean clickImpl(
             ServerPlayer player,
             AbstractContainerMenu menu,
             int slot,
@@ -262,12 +411,87 @@ final class ErisInventoryHooks
     /** Called by the held-slot Mixin; returns true when a plugin cancelled the change. */
     @Override
     public boolean held(ServerPlayer player, int next) {
-        if (!held.hasSubscribers()) {
+        try {
+            if (!held.hasSubscribers()) {
+                return false;
+            }
+            HeldSlotChange payload =
+                    new HeldSlotChange(bridge.wrap(player), player.getInventory().selected, next);
+            held.fire(payload);
+            return payload.cancelled();
+        } catch (Throwable t) {
+            failed("held", t);
             return false;
         }
-        HeldSlotChange payload =
-                new HeldSlotChange(bridge.wrap(player), player.getInventory().selected, next);
-        held.fire(payload);
-        return payload.cancelled();
+    }
+
+    @Override
+    public boolean drag(
+            ServerPlayer player,
+            AbstractContainerMenu menu,
+            List<net.minecraft.world.inventory.Slot> slots,
+            int dragType) {
+        try {
+            if (!server.isSameThread()) {
+                return false;
+            }
+            if (slots.size() == 1) {
+                // The game turns a one-slot drag into a plain pick-up or place click on that slot
+                // without going through `clicked` again, so report it as the click it is.
+                if (!click.hasSubscribers()) {
+                    return false;
+                }
+                return clickImpl(
+                        player,
+                        menu,
+                        slots.get(0).index,
+                        dragType,
+                        net.minecraft.world.inventory.ClickType.PICKUP);
+            }
+            if (!drag.hasSubscribers()) {
+                return false;
+            }
+            InventoryBridge top = top(player, menu);
+            if (top == null) {
+                top = bridge.wrap(player).inventory();
+            }
+            List<Integer> raw = new java.util.ArrayList<>();
+            List<dev.brms.eris.bridge.ItemSnapshot> current = new java.util.ArrayList<>();
+            for (net.minecraft.world.inventory.Slot slot : slots) {
+                raw.add(slot.index);
+                current.add(bridge.itemCodec().snapshot(slot.getItem()));
+            }
+            InventoryDrag payload =
+                    new InventoryDrag(
+                            bridge.wrap(player),
+                            top,
+                            raw,
+                            current,
+                            bridge.itemCodec().snapshot(menu.getCarried()),
+                            dragType);
+            drag.fire(payload);
+            return payload.cancelled();
+        } catch (Throwable t) {
+            failed("drag", t);
+            return false;
+        }
+    }
+
+    @Override
+    public boolean creative(
+            ServerPlayer player, int slot, net.minecraft.world.item.ItemStack stack) {
+        try {
+            if (!creative.hasSubscribers() || !server.isSameThread()) {
+                return false;
+            }
+            InventoryCreative payload =
+                    new InventoryCreative(
+                            bridge.wrap(player), slot, bridge.itemCodec().snapshot(stack));
+            creative.fire(payload);
+            return payload.cancelled();
+        } catch (Throwable t) {
+            failed("creative", t);
+            return false;
+        }
     }
 }

@@ -3,23 +3,44 @@
 package dev.brms.eris.mc1211.platform.mixin;
 
 import dev.brms.eris.mc1211.platform.InventoryMixinSupport;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.Slot;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Target: the head of {@code AbstractContainerMenu#clicked}. Reason: NeoForge has no event for a
- * click in a container, and Bukkit's {@code InventoryClickEvent} must be able to veto it before the
- * game moves any item. With no handler (no plugins) or no plugin listening the injection returns at
- * once. A cancelled click is dropped and the container is resent to the player.
+ * click in a container, and Bukkit's {@code InventoryClickEvent} and {@code InventoryDragEvent}
+ * must be able to veto it before the game moves any item. With no handler (no plugin listening) the
+ * injection returns at once. A cancelled click is dropped and the container is resent to the
+ * player; a drag is reported once, when it ends.
+ *
+ * <p>Order against other mods that inject at the head of the same method: the mixin priority is 1,
+ * the lowest in use, so Mixin applies this one first; at one injection point the callbacks run in
+ * application order and a cancelled callback returns before the next one, so a click Eris cancels
+ * never reaches another mod's handler (checked by {@code InventoryMixinOrderGameTests}).
  */
-@Mixin(value = AbstractContainerMenu.class, priority = 1000)
+@Mixin(value = AbstractContainerMenu.class, priority = 1)
 abstract class AbstractContainerMenuMixin {
+
+    @Shadow private int quickcraftType;
+
+    @Shadow private int quickcraftStatus;
+
+    @Shadow @Final private Set<Slot> quickcraftSlots;
+
+    @Shadow
+    protected abstract void resetQuickCraft();
 
     @Inject(method = "clicked", at = @At("HEAD"), cancellable = true, require = 1)
     private void eris$click(int slot, int button, ClickType type, Player player, CallbackInfo ci) {
@@ -28,9 +49,31 @@ abstract class AbstractContainerMenuMixin {
             return;
         }
         AbstractContainerMenu self = (AbstractContainerMenu) (Object) this;
-        if (handler.click(serverPlayer, self, slot, button, type)) {
+        boolean cancelled;
+        if (type == ClickType.QUICK_CRAFT) {
+            // Only the end of a drag (header 2) is reported, with the slots it touched.
+            if (AbstractContainerMenu.getQuickcraftHeader(button) != 2
+                    || quickcraftStatus != 1
+                    || quickcraftSlots.isEmpty()) {
+                return;
+            }
+            cancelled =
+                    handler.drag(
+                            serverPlayer, self, new ArrayList<>(quickcraftSlots), quickcraftType);
+            if (cancelled) {
+                resetQuickCraft();
+            }
+        } else {
+            cancelled = handler.click(serverPlayer, self, slot, button, type);
+        }
+        if (cancelled) {
             ci.cancel();
             self.sendAllDataToRemote();
         }
+    }
+
+    @SuppressWarnings("unused")
+    private static List<Slot> unused() {
+        return List.of();
     }
 }

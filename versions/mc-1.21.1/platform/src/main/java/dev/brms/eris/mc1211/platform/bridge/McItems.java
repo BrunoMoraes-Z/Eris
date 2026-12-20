@@ -337,7 +337,7 @@ final class McItems implements ItemBridge {
     public boolean applyToHandle(Object nativeStack, ItemSnapshot stack) {
         bridge.requireMainThread("item native write");
         ItemStack target = (ItemStack) nativeStack;
-        ItemStack desired = codec.toStack(stack);
+        ItemStack desired = codec.toStackOnto(stack, target);
         if (desired.isEmpty() || target.isEmpty() || target.getItem() != desired.getItem()) {
             return false;
         }

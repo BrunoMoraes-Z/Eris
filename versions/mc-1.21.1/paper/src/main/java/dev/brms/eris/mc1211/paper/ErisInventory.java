@@ -32,6 +32,10 @@ import org.bukkit.inventory.ItemStack;
 @SuppressWarnings({"cast", "deprecation", "rawtypes", "removal", "unchecked"})
 public class ErisInventory extends UnsupportedInventory {
 
+    /** Clamp empty-slot placement of modded items to their own maximum (default on). */
+    private static final boolean CLAMP_MODDED =
+            Boolean.parseBoolean(System.getProperty("eris.items.clampModdedStacks", "true"));
+
     private final ErisServer server;
     private final InventoryBridge bridge;
     private final InventoryHolder holder;
@@ -319,7 +323,13 @@ public class ErisInventory extends UnsupportedInventory {
                 continue;
             }
             int itemMax = maxStackOf(remaining);
-            int slotMax = bridge.maxStackSize();
+            // Paper puts a stack up to the container maximum into an empty slot. For a modded item
+            // (not the minecraft namespace) the placement is clamped to the item's own maximum so
+            // a mod's stack-size rule holds (ADR-020; switch eris.items.clampModdedStacks).
+            int slotMax =
+                    CLAMP_MODDED && !remaining.typeKey().startsWith("minecraft:")
+                            ? Math.min(bridge.maxStackSize(), itemMax)
+                            : bridge.maxStackSize();
             while (true) {
                 int partial = firstPartial(remaining, itemMax);
                 if (partial == -1) {

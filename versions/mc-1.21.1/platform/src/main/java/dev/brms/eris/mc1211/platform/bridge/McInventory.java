@@ -32,6 +32,11 @@ final class McInventory implements InventoryBridge {
         CUSTOM
     }
 
+    /**
+     * {@code -Deris.debug.items=true}: warn when an origin-less snapshot replaces a modded item.
+     */
+    private static final boolean DEBUG_ORIGINLESS = Boolean.getBoolean("eris.debug.items");
+
     private final ErisGameBridge bridge;
     private final Kind kind;
     private final UUID owner;
@@ -124,6 +129,22 @@ final class McInventory implements InventoryBridge {
     public void set(int slot, ItemSnapshot stack) {
         bridge.requireMainThread("inventory set");
         Container container = require();
+        if (DEBUG_ORIGINLESS && stack.origin() == null && !stack.isEmpty()) {
+            net.minecraft.world.item.ItemStack old = container.getItem(slot);
+            if (!old.isEmpty()
+                    && !net.minecraft.core.registries.BuiltInRegistries.ITEM
+                            .getKey(old.getItem())
+                            .getNamespace()
+                            .equals("minecraft")) {
+                bridge.logFailure(
+                        "inventory set (debug): a snapshot without origin replaces the modded item "
+                                + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(
+                                        old.getItem())
+                                + " in slot "
+                                + slot,
+                        new Throwable("origin is null"));
+            }
+        }
         container.setItem(slot, bridge.itemCodec().toStack(stack));
         container.setChanged();
     }

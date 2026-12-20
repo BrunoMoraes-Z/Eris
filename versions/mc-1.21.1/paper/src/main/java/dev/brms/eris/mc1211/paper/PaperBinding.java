@@ -48,6 +48,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Cancellable;
+import org.bukkit.event.Event;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntitySpawnEvent;
@@ -124,7 +125,10 @@ public final class PaperBinding implements AutoCloseable {
         // ServerLoadEvent fires before any task a plugin scheduled while enabling (Paper fires it
         // before the first tick as well, but earlier: right after the worlds are loaded).
         subscriptions.add(bridge.ticks().subscribe(this::onTick));
-        manager.onDisable(this::refreshLoginHooks);
+        manager.onDisable(() -> {
+            refreshLoginHooks();
+            refreshInventoryHooks();
+        });
         this.scheduler = new Scheduler(bridge.ticks(), ASYNC_THREADS, ASYNC_QUEUE, logger);
         this.runtime =
                 new PluginRuntime(
@@ -179,6 +183,8 @@ public final class PaperBinding implements AutoCloseable {
         kickSubscription = null;
         subscriptions.forEach(Subscription::close);
         subscriptions.clear();
+        inventorySubscriptions.values().forEach(Subscription::close);
+        inventorySubscriptions.clear();
         scheduler.close();
     }
 
@@ -216,29 +222,11 @@ public final class PaperBinding implements AutoCloseable {
                 () -> entityHooks.teleport().subscribe(this::onEntityTeleport),
                 EntityTeleportEvent.class,
                 PlayerTeleportEvent.class);
-        var inventoryHooks = server.bridge().inventoryHooks();
-        var inventoryEvents = new InventoryEvents(server, manager);
-        lazy(
-                () -> inventoryHooks.open().subscribe(inventoryEvents::onOpen),
-                org.bukkit.event.inventory.InventoryOpenEvent.class);
-        lazy(
-                () -> inventoryHooks.close().subscribe(inventoryEvents::onClose),
-                org.bukkit.event.inventory.InventoryCloseEvent.class);
-        lazy(
-                () -> inventoryHooks.click().subscribe(inventoryEvents::onClick),
-                org.bukkit.event.inventory.InventoryClickEvent.class);
-        lazy(
-                () -> inventoryHooks.drop().subscribe(inventoryEvents::onDrop),
-                org.bukkit.event.player.PlayerDropItemEvent.class);
-        lazy(
-                () -> inventoryHooks.pickup().subscribe(inventoryEvents::onPickup),
-                org.bukkit.event.entity.EntityPickupItemEvent.class);
-        lazy(
-                () -> inventoryHooks.heldChange().subscribe(inventoryEvents::onHeld),
-                org.bukkit.event.player.PlayerItemHeldEvent.class);
+        inventoryEvents = new InventoryEvents(server, manager);
         manager.onRegistration(this::listenerRegistered);
         hooksReady = true;
         refreshLoginHooks();
+        refreshInventoryHooks();
     }
 
     /**
@@ -403,7 +391,72 @@ public final class PaperBinding implements AutoCloseable {
         }
     }
 
+    private InventoryEvents inventoryEvents;
+    private final java.util.Map<Class<?>, Subscription> inventorySubscriptions =
+            new java.util.HashMap<>();
+
+    /**
+     * Subscribes each item and inventory hook only while a plugin listens to the matching Bukkit
+     * event, and drops the subscription with the last listener (also on plugin disable), so the
+     * platform's listener or Mixin handler is installed only while it has a reason to be.
+     */
+    private synchronized void refreshInventoryHooks() {
+        if (!hooksReady || inventoryEvents == null) {
+            return;
+        }
+        var hooks = server.bridge().inventoryHooks();
+        follow(
+                org.bukkit.event.inventory.InventoryOpenEvent.class,
+                () -> hooks.open().subscribe(inventoryEvents::onOpen));
+        follow(
+                org.bukkit.event.inventory.InventoryCloseEvent.class,
+                () -> hooks.close().subscribe(inventoryEvents::onClose));
+        follow(
+                org.bukkit.event.inventory.InventoryClickEvent.class,
+                () -> hooks.click().subscribe(inventoryEvents::onClick));
+        follow(
+                org.bukkit.event.inventory.InventoryDragEvent.class,
+                () -> hooks.drag().subscribe(inventoryEvents::onDrag));
+        follow(
+                org.bukkit.event.inventory.InventoryCreativeEvent.class,
+                () -> hooks.creative().subscribe(inventoryEvents::onCreative));
+        follow(
+                org.bukkit.event.player.PlayerDropItemEvent.class,
+                () -> hooks.drop().subscribe(inventoryEvents::onDrop));
+        follow(
+                org.bukkit.event.entity.EntityPickupItemEvent.class,
+                () -> hooks.pickup().subscribe(inventoryEvents::onPickup));
+        follow(
+                org.bukkit.event.player.PlayerItemHeldEvent.class,
+                () -> hooks.heldChange().subscribe(inventoryEvents::onHeld));
+    }
+
+    private void follow(Class<?> event, Supplier<Subscription> open) {
+        Subscription now = inventorySubscriptions.get(event);
+        Subscription next = follow(now, manager.hasListeners(event.asSubclass(Event.class)), open);
+        if (next == null) {
+            inventorySubscriptions.remove(event);
+        } else {
+            inventorySubscriptions.put(event, next);
+        }
+    }
+
+    private static final java.util.Set<Class<?>> INVENTORY_EVENTS =
+            java.util.Set.of(
+                    org.bukkit.event.inventory.InventoryOpenEvent.class,
+                    org.bukkit.event.inventory.InventoryCloseEvent.class,
+                    org.bukkit.event.inventory.InventoryClickEvent.class,
+                    org.bukkit.event.inventory.InventoryDragEvent.class,
+                    org.bukkit.event.inventory.InventoryCreativeEvent.class,
+                    org.bukkit.event.player.PlayerDropItemEvent.class,
+                    org.bukkit.event.entity.EntityPickupItemEvent.class,
+                    org.bukkit.event.player.PlayerItemHeldEvent.class);
+
     private void listenerRegistered(Class<?> registration) {
+        if (INVENTORY_EVENTS.contains(registration)) {
+            refreshInventoryHooks();
+            return;
+        }
         if (registration == AsyncPlayerPreLoginEvent.class
                 || registration == PlayerLoginEvent.class
                 || registration == PlayerKickEvent.class) {

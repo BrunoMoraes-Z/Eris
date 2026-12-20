@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * and is re-queued to the server thread, so the injection acts only on the server thread and only
  * for a valid slot. A cancelled change resends the old selection.
  */
-@Mixin(value = ServerGamePacketListenerImpl.class, priority = 1000)
+@Mixin(value = ServerGamePacketListenerImpl.class, priority = 1)
 abstract class ServerGamePacketListenerImplHeldSlotMixin {
 
     @Shadow public ServerPlayer player;

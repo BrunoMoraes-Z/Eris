@@ -128,6 +128,16 @@ class FiredEventsTest {
             bridge.inventoryHooks.click.fire(
                     new dev.brms.eris.bridge.InventoryClick(
                             player, gui, 0, dev.brms.eris.bridge.ClickKind.LEFT, -1, none, none));
+            bridge.inventoryHooks.drag.fire(
+                    new dev.brms.eris.bridge.InventoryDrag(
+                            player,
+                            gui,
+                            java.util.List.of(0, 1),
+                            java.util.List.of(none, none),
+                            dropped.stack,
+                            0));
+            bridge.inventoryHooks.creative.fire(
+                    new dev.brms.eris.bridge.InventoryCreative(player, 36, dropped.stack));
             bridge.inventoryHooks.drop.fire(
                     new dev.brms.eris.bridge.ItemDrop(player, dropped, dropped.stack));
             bridge.inventoryHooks.pickup.fire(
