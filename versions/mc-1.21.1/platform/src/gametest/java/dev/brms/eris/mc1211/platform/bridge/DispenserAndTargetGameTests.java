@@ -375,6 +375,27 @@ public final class DispenserAndTargetGameTests {
                         "the source is recorded only while a handler is installed");
                 discardAround(helper, pos);
 
+                // A fire charge is another projectile behaviour, a water bucket the optional
+                // behaviour that changes the block in front of the dispenser.
+                BlockPos fire =
+                        placeDispenser(
+                                helper, Blocks.DISPENSER, new ItemStack(Items.FIRE_CHARGE, 3));
+                dispense(helper, fire);
+                require(helper, projectiles(helper, fire).size() == 1, "a fireball flies");
+                require(helper, slot(helper, fire).getCount() == 2, "one charge consumed");
+                discardAround(helper, fire);
+                BlockPos water =
+                        placeDispenser(helper, Blocks.DISPENSER, new ItemStack(Items.WATER_BUCKET));
+                BlockPos front = water.east();
+                helper.getLevel().setBlockAndUpdate(front, Blocks.AIR.defaultBlockState());
+                dispense(helper, water);
+                require(
+                        helper,
+                        helper.getLevel().getBlockState(front).is(Blocks.WATER),
+                        "the bucket poured (handler " + handler + ")");
+                require(helper, slot(helper, water).is(Items.BUCKET), "an empty bucket is left");
+                helper.getLevel().setBlockAndUpdate(front, Blocks.AIR.defaultBlockState());
+
                 int before = counting.executed.get();
                 BlockPos plain =
                         placeDispenser(helper, Blocks.DISPENSER, new ItemStack(Items.STICK, 3));
