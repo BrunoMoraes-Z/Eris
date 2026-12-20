@@ -39,12 +39,15 @@ final class PaperPluginInstance implements PluginInstance {
 
     @Override
     public void load() {
+        // Bukkit registers the commands of plugin.yml when the plugin is loaded, before onLoad: the
+        // platform registers the permission nodes of commands before the worlds exist, and enables
+        // the plugin once they do (PluginBinding#enable).
+        registerCommands();
         plugin.onLoad();
     }
 
     @Override
     public void enable() {
-        registerCommands();
         plugin.setEnabled(true);
         // JavaPluginLoader fires the event after onEnable returned; a listener failure must not
         // undo an enabled plugin.

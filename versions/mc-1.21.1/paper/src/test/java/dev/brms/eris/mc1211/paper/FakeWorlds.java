@@ -141,6 +141,12 @@ final class FakeWorlds implements WorldDirectory {
             return y <= 62 && y >= -64 ? "minecraft:stone" : "minecraft:air";
         }
 
+        @Override
+        public int light(int x, int y, int z, int kind) {
+            game.requireMain("block light");
+            return kind == 1 ? 15 : 0;
+        }
+
         /** Sign texts by position, and container block inventories by position. */
         final Map<String, dev.brms.eris.bridge.SignText> signs =
                 new java.util.concurrent.ConcurrentHashMap<>();

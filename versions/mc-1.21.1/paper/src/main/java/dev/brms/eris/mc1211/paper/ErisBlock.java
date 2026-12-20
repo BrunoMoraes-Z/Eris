@@ -143,6 +143,21 @@ public class ErisBlock extends UnsupportedBlock {
     }
 
     @Override
+    public byte getLightLevel() {
+        return (byte) bridge().light(x, y, z, 2);
+    }
+
+    @Override
+    public byte getLightFromSky() {
+        return (byte) bridge().light(x, y, z, 1);
+    }
+
+    @Override
+    public byte getLightFromBlocks() {
+        return (byte) bridge().light(x, y, z, 0);
+    }
+
+    @Override
     public BlockState getState() {
         return server.objects().blockState(this, server.blocks().data(stateString()), true);
     }

@@ -175,6 +175,15 @@ public interface WorldBridge {
     // --- Blocks (ADR-022) -------------------------------------------------------------------
 
     /**
+     * A light value at a position, 0 to 15: {@code kind} 0 is the block light, 1 the sky light
+     * (both {@code LevelReader#getBrightness}), 2 the brightest of the two with the sky dimmed by
+     * the time of day ({@code getMaxLocalRawBrightness}, what {@code Block#getLightLevel} reads).
+     * Main thread only; 0 for an unloaded chunk.
+     */
+    @MainThread
+    int light(int x, int y, int z, int kind);
+
+    /**
      * The text of the sign at the position, or empty when the block has no sign block entity. Main
      * thread only (M4: ChestShop and GriefPrevention read signs).
      */

@@ -72,6 +72,15 @@ public interface PluginBinding extends AutoCloseable {
         }
     }
 
+    /**
+     * Enables the plugins {@link #start} loaded. The platform calls {@code start} when the server
+     * is about to start, before any world exists, and this once the worlds are loaded, as Paper
+     * enables its {@code POSTWORLD} plugins (the default): {@code Bukkit.getWorlds()} is complete
+     * in {@code onEnable}, which plugins such as GriefPrevention read to decide where they work. A
+     * binding that enables inside {@code start} keeps the default and does nothing here.
+     */
+    default void enable() {}
+
     /** Every plugin the runtime knows about, in load order, including failed ones. */
     List<LoadedPlugin> plugins();
 

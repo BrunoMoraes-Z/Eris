@@ -135,6 +135,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.essdrive");
     }
 
+    /** The {@code protdrive} fixture plugin: drives GriefPrevention and ChestShop as the bot. */
+    public static Path protdrivePlugin() {
+        return required("eris.test.fixture.protdrive");
+    }
+
     /** The {@code services} fixture plugin (Vault economy provider and a PAPI expansion). */
     public static Path servicesFixturePlugin() {
         return required("eris.test.fixture.services");

@@ -170,6 +170,15 @@ public final class PaperBinding implements AutoCloseable {
 
     /** Publishes the server, subscribes the hooks, then loads and enables every plugin. */
     public void start() throws IOException {
+        load();
+        enable();
+    }
+
+    /**
+     * Publishes the server, subscribes the hooks and loads every plugin ({@code onLoad}); {@link
+     * #enable} follows once the worlds exist.
+     */
+    public void load() throws IOException {
         if (Bukkit.getServer() != null) {
             throw new IllegalStateException("Bukkit.getServer() is already set in this JVM");
         }
@@ -180,6 +189,10 @@ public final class PaperBinding implements AutoCloseable {
             sparkService.register();
         }
         runtime.loadAll(pluginsDirectory);
+    }
+
+    /** Enables every loaded plugin in dependency order. */
+    public void enable() {
         runtime.enableAll();
     }
 

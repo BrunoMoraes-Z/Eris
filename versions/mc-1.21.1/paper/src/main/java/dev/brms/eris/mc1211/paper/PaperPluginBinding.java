@@ -53,8 +53,16 @@ public final class PaperPluginBinding implements PluginBinding {
             throws IOException {
         PaperBinding created = new PaperBinding(bridge, pluginLayer, pluginsDirectory, logger, nms);
         created.builtIns(List.copyOf(builtIns));
-        created.start();
+        created.load();
         binding = created;
+    }
+
+    @Override
+    public void enable() {
+        PaperBinding current = binding;
+        if (current != null) {
+            current.enable();
+        }
     }
 
     @Override

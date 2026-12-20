@@ -38,6 +38,7 @@ public final class ErisPlatform {
         NeoForge.EVENT_BUS.addListener(PermissionService::onAboutToStart);
         NeoForge.EVENT_BUS.addListener(PermissionService::onStopped);
         NeoForge.EVENT_BUS.addListener(PluginService::onAboutToStart);
+        NeoForge.EVENT_BUS.addListener(PluginService::onStarting);
         NeoForge.EVENT_BUS.addListener(PluginService::onStopping);
         // LOWEST: after every other listener of the stop (worlds are saved and closed by then).
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, PluginService::onStopped);

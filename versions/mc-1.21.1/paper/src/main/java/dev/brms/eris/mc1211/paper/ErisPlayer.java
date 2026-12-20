@@ -593,6 +593,11 @@ public class ErisPlayer extends UnsupportedPlayer {
     }
 
     @Override
+    public boolean performCommand(String command) {
+        return server.dispatchCommand(this, command);
+    }
+
+    @Override
     public void sendBlockChange(Location loc, org.bukkit.block.data.BlockData block) {
         if (loc == null || block == null || loc.getWorld() == null) {
             return;

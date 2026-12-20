@@ -528,6 +528,21 @@ final class McWorld implements WorldBridge {
                                 && current.getBlockEntity(pos) != null);
     }
 
+    @Override
+    public int light(int x, int y, int z, int kind) {
+        bridge.requireMainThread("block light");
+        ServerLevel current = level;
+        BlockPos pos = new BlockPos(x, y, z);
+        if (current == null || loadedChunk(current, pos) == null) {
+            return 0;
+        }
+        return switch (kind) {
+            case 0 -> current.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, pos);
+            case 1 -> current.getBrightness(net.minecraft.world.level.LightLayer.SKY, pos);
+            default -> current.getMaxLocalRawBrightness(pos);
+        };
+    }
+
     private LevelChunk loadedChunk(ServerLevel current, BlockPos pos) {
         return current.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
     }
