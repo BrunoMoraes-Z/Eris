@@ -266,7 +266,14 @@ public final class PluginRuntime {
         try {
             PluginClassLoader loader = host.createClassLoader(plugin, pluginLayer, loaders::get);
             plugin.classLoader(loader);
-            loader.globalGroup(loaders::values);
+            // Paper: a plugin.yml (legacy) plugin joins the SpigotPluginClassLoaderGroup, which
+            // falls back to every loaded plugin's classes; a paper-plugin.yml plugin gets a loader
+            // group of its declared dependencies only (ConfiguredPluginClassLoader), so it keeps
+            // the strict rule of ADR-007.
+            if (plugin.descriptor().format()
+                    == dev.brms.eris.plugin.descriptor.DescriptorFormat.BUKKIT) {
+                loader.globalGroup(loaders::values);
+            }
             loaders.put(plugin.name(), loader);
             plugin.instance(host.instantiate(plugin));
         } catch (Throwable t) {

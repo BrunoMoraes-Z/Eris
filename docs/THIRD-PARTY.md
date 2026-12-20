@@ -52,5 +52,4 @@ spark build newer than 1.10.124 exists for Minecraft 1.21.1.
 
 ## Added with milestone M4
 
-- Apache Log4j core 2.17.1 (Apache-2.0): runtime dependency of the Paper binding, in the plugin layer only (never in the game layer), so plugins that extend `org.apache.logging.log4j.core` classes (ChestShop) load. See ADR-007 amendment.
 - GriefPrevention 16.18.5 and ChestShop 3.12.2 are downloaded by the test harness into `local/cache/service-plugins`, verified by SHA-256, used as black boxes and never redistributed (ADR-011 tier C).

@@ -1,0 +1,4 @@
+name: PaperSolo
+version: 1.0.0
+main: dev.brms.eris.fixture.papersolo.PaperSoloPlugin
+api-version: '1.21'

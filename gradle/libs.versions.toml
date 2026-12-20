@@ -10,7 +10,6 @@ spotless = "8.12.0"
 moddevgradle = "2.0.151"
 google-java-format = "2.0.0"
 jmh = "1.37"
-log4j = "2.17.1"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -20,7 +19,6 @@ assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 archunit = { module = "com.tngtech.archunit:archunit", version.ref = "archunit" }
 snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
 paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper-api" }
-log4j-core = { module = "org.apache.logging.log4j:log4j-core", version.ref = "log4j" }
 slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }
 jmh-core = { module = "org.openjdk.jmh:jmh-core", version.ref = "jmh" }
 jmh-generator-annprocess = { module = "org.openjdk.jmh:jmh-generator-annprocess", version.ref = "jmh" }

@@ -22,9 +22,6 @@ dependencies {
     api project(':bridge-api')
     api project(':plugin-runtime')
     api libs.paper.api
-    // Paper ships log4j-core; plugins such as ChestShop extend its Filter classes. The layer already
-    // carries log4j-api 2.17.1 (via paper-api), so core is pinned to the same version (Apache-2.0).
-    runtimeOnly libs.log4j.core
 
     generatorImplementation libs.paper.api
 
@@ -167,7 +164,11 @@ tasks.named('check') {
 // files; it never sees paper-api on its own class path.
 def layerDir = layout.buildDirectory.dir('plugin-layer')
 def layerLibraries = configurations.runtimeClasspath.incoming.artifactView {
-    componentFilter { id -> !(id instanceof ProjectComponentIdentifier) }
+    // log4j is the server's own (ADR-007 amendment): served by the game layer, never packed here.
+    componentFilter { id ->
+        !(id instanceof ProjectComponentIdentifier) &&
+                !(id instanceof ModuleComponentIdentifier && id.group == 'org.apache.logging.log4j')
+    }
 }.files
 
 def pluginLayerFiles = tasks.register('pluginLayerFiles') {
