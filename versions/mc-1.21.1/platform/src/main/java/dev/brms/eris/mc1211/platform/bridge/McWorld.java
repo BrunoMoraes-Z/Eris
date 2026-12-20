@@ -475,8 +475,16 @@ final class McWorld implements WorldBridge {
         net.minecraft.world.level.block.state.BlockState next = parsed.get();
         net.minecraft.world.level.block.state.BlockState old = current.getBlockState(pos);
         // The guard of Paper's CraftBlock.setTypeAndData (build 133): a block entity of another
-        // block never lingers under the new block.
-        if (old.hasBlockEntity() && next.getBlock() != old.getBlock()) {
+        // block never lingers under the new block. Only for vanilla blocks: a mod's block runs its
+        // own cleanup (onRemove: network detach, multiblock notify) with its block entity still in
+        // place, and the game removes the entity right after (ADR-022, mod stability first).
+        if (old.hasBlockEntity()
+                && next.getBlock() != old.getBlock()
+                && "minecraft"
+                        .equals(
+                                net.minecraft.core.registries.BuiltInRegistries.BLOCK
+                                        .getKey(old.getBlock())
+                                        .getNamespace())) {
             current.removeBlockEntity(pos);
         }
         if (physics) {

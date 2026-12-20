@@ -604,10 +604,14 @@ final class McPlayer extends McLivingEntity implements PlayerBridge {
             viewer.connection.send(
                     net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket
                             .createPlayerInitializing(java.util.List.of(target)));
-            // Pair the entity again for everyone: removing and adding it makes the tracker send it.
-            var map = viewer.serverLevel().getChunkSource();
-            map.removeEntity(target);
-            map.addEntity(target);
+            // Pair the entity again for this viewer only (ChunkMap#removeEntity would drop a player
+            // target from every tracked entity and fire the chunk watch events of mods).
+            var tracked =
+                    viewer.serverLevel().getChunkSource().chunkMap.entityMap.get(target.getId());
+            if (tracked != null) {
+                tracked.removePlayer(viewer);
+                tracked.updatePlayer(viewer);
+            }
         } else {
             viewer.connection.send(
                     new net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket(

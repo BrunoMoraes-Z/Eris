@@ -11,7 +11,7 @@ Last update: 2026-12-20, the M3 blocks branch on top of `main`. "In review" mean
 | [NeoForge mods](#neoforge-mods) | Any NeoForge 1.21.1 mod or modpack runs exactly as on official NeoForge | Stage 1 done; parity verified up to the 468-mod ATM10 pack | `[########--]` |
 | [Paper API](#paper-api) | The whole public Paper 1.21.1 API behaves as on Paper | M0, M1, M2 done; M3 done on the blocks branch: items, inventories, blocks, block data, world functions, Player basics | `[##--------]` 15.4% |
 | [Paper events](#paper-events) | Every Paper event fires when the game does the matching action | 31 of 402 fire (M3: inventory open/close/click/drag/creative, item drop/pickup, held slot; blocks half: block break and block place, cancellable) | `[#---------]` 7.7% |
-| [Target plugins](#target-plugins) | 9 real plugins match Paper in a differential test | 3 of 9 match Paper (Vault, PlaceholderAPI, EssentialsX for the M3 command list: 22 scripted commands with 0 differences; `/tpa`, `/nick`, `/balance`, `/pay` not yet driven) | `[###-------]` |
+| [Target plugins](#target-plugins) | 9 real plugins match Paper in a differential test | 2 of 9 match Paper (Vault, PlaceholderAPI); EssentialsX matches for the M3 command list (22 scripted commands, 0 differences; `/tpa`, `/nick`, `/balance`, `/pay` and the userdata comparison not yet) | `[##--------]` |
 | [Permissions](#permissions) | Plugins and any mod manage each other's permissions, commands included | Bridge, mod API, Bukkit side and per-command nodes done; ATM10 census taken | `[########--]` |
 | [CraftBukkit](#craftbukkit-layer) | Plugins that cast to `Craft*` classes work | N1 done for servers, players, worlds, chunks and entities; N2 started: `CraftItemStack`, `CraftInventory`, `CraftInventoryPlayer`, `CraftItem`, `CraftMagicNumbers`, and on the blocks branch `CraftBlock`, `CraftBlockState`, `CraftBlockData` | `[#---------]` |
 | [NMS](#nms) | Plugins that use `net.minecraft` directly work | N1 done: per-plugin grant, `getHandle()` returns `ServerPlayer`; Guava/Gson spike done | `[##--------]` |
@@ -147,13 +147,13 @@ Known differences and open items:
 
 **Goal:** each plugin behaves exactly as on Paper. A plugin counts as done when a differential test (pinned Paper 1.21.1 build 133 vs Eris, same jars) shows no difference.
 
-**Current stage:** 3 of 9 match Paper.
+**Current stage:** 2 of 9 match Paper; EssentialsX matches for the M3 command list.
 
 | Plugin | Needs | Status |
 |---|---|---|
 | Vault 1.7.3 | M1 | Done: 0 differences in 33 steps (`ServicesDifferentialTest`) |
 | PlaceholderAPI 2.11.7 | M1 | Done: 0 differences in 33 steps (`ServicesDifferentialTest`) |
-| EssentialsX + Spawn | M3 | Done for the M3 list: enables with 0 differences (4 steps) and the bot runs `/sethome`, `/home`, `/tppos`, `/tp x y z`, `/back`, `/setspawn`, `/spawn`, `/heal`, `/feed`, `/fly`, `/gamemode`, `/time`, `/weather`, `/kit`, `/msg` with 0 differences against Paper build 133 (`EssentialsDifferentialTest`, 29 steps, no grant needed). The call-site report shows 2 unsupported calls left on implemented types (`Entity#setLastDamageCause`, `World#generateTree`). Not driven yet: `/tpa`, `/nick`, `/balance`, `/pay`, `/invsee`, signs |
+| EssentialsX + Spawn | M3 | Done for the M3 list: enables with 0 differences (4 steps) and the bot runs `/sethome`, `/home`, `/tppos`, `/tp x y z`, `/back`, `/setspawn`, `/spawn`, `/heal`, `/feed`, `/fly`, `/gamemode`, `/time`, `/weather`, `/kit`, `/msg` with 0 differences against Paper build 133 (`EssentialsDifferentialTest`, 29 steps, no grant needed). The call-site report shows 13 unsupported calls left on implemented types (95 before this branch; list in PLUGIN-ROADMAP). `/gamemode`, `/ban`, `/clear`, `/enchant`, `/xp` typed by a player still run the vanilla command (a plugin command with a taken name is not registered). Not driven yet: `/tpa`, `/nick`, `/balance`, `/pay`, `/invsee`, signs |
 | GriefPrevention | M4 | Not started |
 | ChestShop | M4 | Not started |
 | WorldEdit | M4 (generic path), N2 (fast adapter) | Not started |

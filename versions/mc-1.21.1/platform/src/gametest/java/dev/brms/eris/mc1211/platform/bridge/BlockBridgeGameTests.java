@@ -13,6 +13,7 @@ import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.PluginService;
+import dev.brms.eris.mc1211.platform.TestModBlocks;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -210,6 +211,85 @@ public final class BlockBridgeGameTests {
         require(helper, helper.getLevel().getBlockEntity(pos) != null, "a fresh chest gets one");
         world.setBlockState(pos.getX(), pos.getY(), pos.getZ(), "minecraft:air", false);
         require(helper, helper.getLevel().getBlockEntity(pos) == null, "air owns none");
+        helper.succeed();
+    }
+
+    /**
+     * A mod's machine keeps its cleanup: a plugin write that replaces it must let {@code onRemove}
+     * run with the block entity still in place (ADR-022: the vanilla-only block-entity guard), and
+     * no block entity may outlive the block.
+     */
+    @GameTest(template = "empty")
+    public static void aModdedBlockEntityKeepsItsCleanupWhenAPluginReplacesIt(
+            GameTestHelper helper) {
+        WorldBridge world = overworld(helper);
+        var info = bridge(helper).blocks().type("erismod:machine").orElse(null);
+        require(helper, info != null && info.hasBlockEntity(), "the mod's block is a block");
+        require(
+                helper,
+                bridge(helper).blocks().parseState("erismod:machine").isPresent(),
+                "its state parses");
+        BlockPos pos = spot(helper, 6, 1, 0);
+
+        TestModBlocks.cleanup = "none";
+        require(
+                helper,
+                world.setBlockState(pos.getX(), pos.getY(), pos.getZ(), "erismod:machine", true),
+                "placing the machine");
+        require(helper, helper.getLevel().getBlockEntity(pos) != null, "it owns a block entity");
+        world.setBlockState(pos.getX(), pos.getY(), pos.getZ(), "minecraft:stone", true);
+        require(
+                helper,
+                TestModBlocks.cleanup.equals("ran:true"),
+                "the cleanup ran with its block entity present: " + TestModBlocks.cleanup);
+        require(
+                helper,
+                helper.getLevel().getBlockEntity(pos) == null,
+                "and the block entity is gone with the block");
+
+        // Without physics, and replaced by air, the same.
+        world.setBlockState(pos.getX(), pos.getY(), pos.getZ(), "erismod:machine", false);
+        TestModBlocks.cleanup = "none";
+        world.setBlockState(pos.getX(), pos.getY(), pos.getZ(), "minecraft:air", false);
+        require(
+                helper,
+                TestModBlocks.cleanup.equals("ran:true")
+                        && helper.getLevel().getBlockEntity(pos) == null,
+                "air without physics: " + TestModBlocks.cleanup);
+
+        // A cancelled plugin break leaves the machine and its block entity untouched; an allowed
+        // one
+        // runs the cleanup.
+        ErisGameBridge bridge = bridge(helper);
+        ServerPlayer player = mockPlayer(helper);
+        world.setBlockState(pos.getX(), pos.getY(), pos.getZ(), "erismod:machine", true);
+        boolean[] cancel = {true};
+        Subscription subscription =
+                bridge.blocks()
+                        .hooks()
+                        .breakBlock()
+                        .subscribe((BlockBreak event) -> event.cancelled(cancel[0]));
+        try {
+            TestModBlocks.cleanup = "none";
+            player.gameMode.destroyBlock(pos);
+            require(
+                    helper,
+                    helper.getLevel().getBlockState(pos).is(TestModBlocks.MACHINE)
+                            && helper.getLevel().getBlockEntity(pos) != null
+                            && TestModBlocks.cleanup.equals("none"),
+                    "a cancelled break leaves the machine alone");
+            cancel[0] = false;
+            player.gameMode.destroyBlock(pos);
+            require(
+                    helper,
+                    helper.getLevel().getBlockState(pos).isAir()
+                            && helper.getLevel().getBlockEntity(pos) == null
+                            && TestModBlocks.cleanup.equals("ran:true"),
+                    "an allowed break runs the cleanup: " + TestModBlocks.cleanup);
+        } finally {
+            subscription.close();
+            removePlayer(helper, player);
+        }
         helper.succeed();
     }
 
@@ -426,6 +506,23 @@ public final class BlockBridgeGameTests {
                     "speeds " + player.walkSpeed() + " " + player.flySpeed());
             player.setWalkSpeed(0.2f);
             player.setFlySpeed(0.1f);
+            // Hide and show another player: no exception, the state follows, nothing else moves.
+            ServerPlayer other = mockPlayer(helper);
+            try {
+                PlayerBridge watched = bridge.wrap(other);
+                require(helper, player.canSee(watched), "visible at first");
+                player.setCanSee(watched, false);
+                require(helper, !player.canSee(watched), "hidden");
+                player.setCanSee(watched, true);
+                require(helper, player.canSee(watched), "visible again");
+                require(
+                        helper,
+                        game.serverLevel().players().contains(other)
+                                && other.serverLevel() == game.serverLevel(),
+                        "showing a player leaves both in the world");
+            } finally {
+                removePlayer(helper, other);
+            }
             player.setLevel(7);
             player.setExp(0.25f);
             player.setTotalExperience(77);

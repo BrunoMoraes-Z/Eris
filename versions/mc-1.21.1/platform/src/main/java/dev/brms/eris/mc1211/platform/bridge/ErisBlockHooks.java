@@ -50,8 +50,8 @@ final class ErisBlockHooks implements BlockHooks {
     // Main thread only: the outcome of the break being processed, for BlockDropsEvent.
     private PendingDrops pending;
 
-    private record PendingDrops(
-            String worldKey, long pos, int exp, boolean expChanged, boolean dropItems) {}
+    /** The outcome of a plugin break, valid for the position and the tick of that break only. */
+    private record PendingDrops(String worldKey, long pos, long tick, int exp, boolean dropItems) {}
 
     ErisBlockHooks(ErisGameBridge bridge, System.Logger logger) {
         this.bridge = bridge;
@@ -139,14 +139,18 @@ final class ErisBlockHooks implements BlockHooks {
             }
             ServerPlayer player = (ServerPlayer) event.getPlayer();
             var pos = event.getPos();
+            // The game's own amount for this tool (an ore drops none under silk touch) and none in
+            // creative mode, where no drops happen at all.
             int exp =
-                    event.getState()
-                            .getExpDrop(
-                                    level,
-                                    pos,
-                                    level.getBlockEntity(pos),
-                                    player,
-                                    player.getMainHandItem());
+                    player.isCreative()
+                            ? 0
+                            : event.getState()
+                                    .getExpDrop(
+                                            level,
+                                            pos,
+                                            level.getBlockEntity(pos),
+                                            player,
+                                            player.getMainHandItem());
             BlockBreak payload =
                     new BlockBreak(
                             bridge.wrap(player),
@@ -160,16 +164,16 @@ final class ErisBlockHooks implements BlockHooks {
             if (payload.cancelled()) {
                 event.setCanceled(true);
                 pending = null;
-            } else if (payload.exp() != exp || !payload.dropItems()) {
+            } else {
+                // Always set: the plugin saw this amount, so exactly it drops (NeoForge would roll
+                // an ore's amount again).
                 pending =
                         new PendingDrops(
                                 worldKey(level),
                                 pos.asLong(),
+                                level.getServer().getTickCount(),
                                 payload.exp(),
-                                payload.exp() != exp,
                                 payload.dropItems());
-            } else {
-                pending = null;
             }
         } catch (Throwable t) {
             failed("onBreak", t);
@@ -182,6 +186,13 @@ final class ErisBlockHooks implements BlockHooks {
             return;
         }
         try {
+            // A creative break fires no drops event and a mod may cancel the break after this
+            // hook: the outcome then stays set, so it applies only to the same position in the
+            // same tick and never to a later machine or explosion break.
+            if (outcome.tick() != event.getLevel().getServer().getTickCount()) {
+                pending = null;
+                return;
+            }
             if (outcome.pos() != event.getPos().asLong()
                     || !outcome.worldKey().equals(worldKey(event.getLevel()))) {
                 return;
@@ -190,9 +201,7 @@ final class ErisBlockHooks implements BlockHooks {
             if (!outcome.dropItems()) {
                 event.setCanceled(true);
             }
-            if (outcome.expChanged()) {
-                event.setDroppedExperience(outcome.exp());
-            }
+            event.setDroppedExperience(outcome.exp());
         } catch (Throwable t) {
             failed("onDrops", t);
         }
