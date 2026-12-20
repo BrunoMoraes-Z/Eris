@@ -18,10 +18,18 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.Registry;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
+import org.bukkit.entity.Animals;
+import org.bukkit.entity.Creature;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.EntityType;
+import org.bukkit.entity.Mob;
+import org.bukkit.entity.Monster;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.entity.Tameable;
 
 /**
  * The only place that creates Bukkit objects (roadmap guard-rail G2). Every other class asks here,
@@ -151,11 +159,47 @@ final class ErisObjects {
                     : facade.newItemEntity(server, entity);
         }
         if (entity instanceof LivingEntityBridge living) {
-            return facade == null
-                    ? new ErisLivingEntity(server, living)
-                    : facade.newLivingEntity(server, living);
+            return facade == null ? livingOf(living) : facade.newLivingEntity(server, living);
+        }
+        if (facade == null
+                && apiClass(entity) != null
+                && Projectile.class.isAssignableFrom(apiClass(entity))) {
+            return new ErisProjectile(server, entity);
         }
         return facade == null ? new ErisEntity(server, entity) : facade.newEntity(server, entity);
+    }
+
+    /**
+     * The API class of the entity's type, or null for an entity the API does not know (a mod's).
+     */
+    private static Class<? extends Entity> apiClass(EntityBridge entity) {
+        org.bukkit.NamespacedKey key = org.bukkit.NamespacedKey.fromString(entity.typeKey());
+        EntityType type = key == null ? null : Registry.ENTITY_TYPE.get(key);
+        return type == null || type == EntityType.UNKNOWN ? null : type.getEntityClass();
+    }
+
+    /** The living wrapper that implements the sub-interfaces of the entity's API class. */
+    private ErisLivingEntity livingOf(LivingEntityBridge living) {
+        Class<? extends Entity> type = apiClass(living);
+        if (type == null) {
+            return new ErisLivingEntity(server, living);
+        }
+        if (Tameable.class.isAssignableFrom(type)) {
+            return new ErisTameable(server, living);
+        }
+        if (Animals.class.isAssignableFrom(type)) {
+            return new ErisAnimals(server, living);
+        }
+        if (Monster.class.isAssignableFrom(type)) {
+            return new ErisMonster(server, living);
+        }
+        if (Creature.class.isAssignableFrom(type)) {
+            return new ErisCreature(server, living);
+        }
+        if (Mob.class.isAssignableFrom(type)) {
+            return new ErisMob(server, living);
+        }
+        return new ErisLivingEntity(server, living);
     }
 
     // --- blocks (ADR-022) ------------------------------------------------------------------------

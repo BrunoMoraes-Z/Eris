@@ -280,6 +280,54 @@ class WorldEntityTest {
     }
 
     @Test
+    void entitiesImplementTheSubInterfacesOfTheirApiClass() {
+        var at = new LocationRecord("minecraft:overworld", 6, 70, 6, 0, 0);
+        World world = Bukkit.getWorld("world");
+        java.util.function.Function<String, Entity> spawned =
+                key -> world.getEntity(new FakeWorlds.FakeLiving(bridge, key, at).uuid());
+
+        // GriefPrevention protects livestock by instanceof Animals.
+        assertThat(spawned.apply("minecraft:cow"))
+                .isInstanceOf(org.bukkit.entity.Animals.class)
+                .isInstanceOf(org.bukkit.entity.Creature.class)
+                .isInstanceOf(org.bukkit.entity.Mob.class)
+                .isNotInstanceOf(org.bukkit.entity.Monster.class)
+                .isNotInstanceOf(org.bukkit.entity.Tameable.class);
+        assertThat(spawned.apply("minecraft:wolf"))
+                .isInstanceOf(org.bukkit.entity.Tameable.class)
+                .isInstanceOf(org.bukkit.entity.Animals.class);
+        assertThat(spawned.apply("minecraft:horse")).isInstanceOf(org.bukkit.entity.Tameable.class);
+        assertThat(spawned.apply("minecraft:zombie"))
+                .isInstanceOf(org.bukkit.entity.Monster.class)
+                .isInstanceOf(org.bukkit.entity.Creature.class)
+                .isNotInstanceOf(org.bukkit.entity.Animals.class);
+        assertThat(spawned.apply("minecraft:villager"))
+                .isInstanceOf(org.bukkit.entity.Creature.class)
+                .isNotInstanceOf(org.bukkit.entity.Animals.class)
+                .isNotInstanceOf(org.bukkit.entity.Monster.class);
+        assertThat(spawned.apply("minecraft:slime"))
+                .isInstanceOf(org.bukkit.entity.Mob.class)
+                .isNotInstanceOf(org.bukkit.entity.Creature.class);
+        assertThat(spawned.apply("minecraft:armor_stand"))
+                .isInstanceOf(LivingEntity.class)
+                .isNotInstanceOf(org.bukkit.entity.Mob.class);
+        // A mod's living entity has no API class: a plain living entity, as before.
+        Entity modded = spawned.apply("create:blaze_cake_thrower");
+        assertThat(modded)
+                .isInstanceOf(LivingEntity.class)
+                .isNotInstanceOf(org.bukkit.entity.Mob.class);
+        // Entities keep their health and type through the sub-class.
+        Entity cow = spawned.apply("minecraft:cow");
+        assertThat(cow.getType()).isEqualTo(EntityType.COW);
+        assertThat(((LivingEntity) cow).getHealth()).isEqualTo(20);
+        // A projectile is not living.
+        var arrow = new FakeWorlds.FakeEntity(bridge, "minecraft:arrow", at);
+        assertThat(world.getEntity(arrow.uuid()))
+                .isInstanceOf(org.bukkit.entity.Projectile.class)
+                .isNotInstanceOf(LivingEntity.class);
+    }
+
+    @Test
     void entityWrappersAreUniquePerEntityAndKnowTheirType() {
         var at = new LocationRecord("minecraft:overworld", 5, 70, 5, 0, 0);
         var zombie = new FakeWorlds.FakeLiving(bridge, "minecraft:zombie", at);
