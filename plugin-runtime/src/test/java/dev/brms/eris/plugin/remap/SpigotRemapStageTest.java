@@ -1,0 +1,322 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.plugin.remap;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import dev.brms.eris.plugin.loader.NmsGrants;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.jar.JarFile;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * The decisions of the stage with stand-ins: a counting provider (a file on disk), a fake bytecode
+ * engine that appends a marker, and a recording logger. The real engine is covered in the Paper
+ * binding's tests.
+ */
+class SpigotRemapStageTest {
+
+    @TempDir Path dir;
+
+    private final AtomicInteger providerCalls = new AtomicInteger();
+    private final AtomicInteger engineCalls = new AtomicInteger();
+    private final List<String> lines = new ArrayList<>();
+    private Path tiny;
+
+    private final ClassSetRemapper engine =
+            (mappings, game, classes) -> {
+                engineCalls.incrementAndGet();
+                Map<String, byte[]> out = new LinkedHashMap<>();
+                classes.forEach((name, bytes) ->
+                        out.put(
+                                name,
+                                (new String(bytes, StandardCharsets.ISO_8859_1) + "|remapped")
+                                        .getBytes(StandardCharsets.ISO_8859_1)));
+                return out;
+            };
+
+    private final System.Logger logger =
+            new System.Logger() {
+                @Override
+                public String getName() {
+                    return "test";
+                }
+
+                @Override
+                public boolean isLoggable(Level level) {
+                    return true;
+                }
+
+                @Override
+                public void log(
+                        Level level,
+                        java.util.ResourceBundle bundle,
+                        String message,
+                        Throwable thrown) {
+                    lines.add(level + " " + message);
+                }
+
+                @Override
+                public void log(
+                        Level level, java.util.ResourceBundle bundle, String format, Object... p) {
+                    lines.add(level + " " + format);
+                }
+            };
+
+    @BeforeEach
+    void tinyFile() throws IOException {
+        tiny = dir.resolve("reobf.tiny");
+        try (var in = TinyMappingsTest.fixture()) {
+            Files.write(tiny, in.readAllBytes());
+        }
+    }
+
+    private SpigotRemapStage stage(boolean enabled, String... granted) {
+        return stage(enabled, () -> Optional.of(tiny), granted);
+    }
+
+    private SpigotRemapStage stage(boolean enabled, MappingsProvider source, String... granted) {
+        MappingsProvider counting =
+                () -> {
+                    providerCalls.incrementAndGet();
+                    return source.reobfTiny();
+                };
+        return new SpigotRemapStage(
+                enabled,
+                NmsGrants.parse(List.of(granted)),
+                counting,
+                ClassHierarchy.NONE,
+                engine,
+                dir.resolve(".eris").resolve("remapped"),
+                logger);
+    }
+
+    private Path jar(String name, String namespace, boolean paperPlugin, String classBody)
+            throws IOException {
+        Path file = dir.resolve(name + ".jar");
+        try (OutputStream out = Files.newOutputStream(file);
+                ZipOutputStream zip = new ZipOutputStream(out)) {
+            String manifest =
+                    "Manifest-Version: 1.0\n"
+                            + (namespace == null
+                                    ? ""
+                                    : MappingNamespace.MANIFEST_KEY + ": " + namespace + "\n")
+                            + "\n";
+            entry(zip, JarFile.MANIFEST_NAME, manifest.getBytes(StandardCharsets.UTF_8));
+            entry(zip, paperPlugin ? "paper-plugin.yml" : "plugin.yml", "name: x\n".getBytes());
+            entry(zip, "a/Main.class", classBody.getBytes(StandardCharsets.ISO_8859_1));
+            entry(zip, "META-INF/SIGNER.SF", "sig".getBytes());
+            entry(zip, "data.txt", "hello".getBytes());
+        }
+        return file;
+    }
+
+    private static void entry(ZipOutputStream zip, String name, byte[] bytes) throws IOException {
+        zip.putNextEntry(new ZipEntry(name));
+        zip.write(bytes);
+        zip.closeEntry();
+    }
+
+    private static String read(Path jar, String entry) throws IOException {
+        try (ZipFile zip = new ZipFile(jar.toFile())) {
+            ZipEntry e = zip.getEntry(entry);
+            return e == null
+                    ? null
+                    : new String(zip.getInputStream(e).readAllBytes(), StandardCharsets.ISO_8859_1);
+        }
+    }
+
+    private static final String NMS_CLASS = "xx net/minecraft/world/level/World xx";
+
+    // ---- the switch and the zero-cost rules ------------------------------------------------
+
+    @Test
+    void switchOffReturnsTheJarAndOpensNothing() throws IOException {
+        Path missing = dir.resolve("does-not-exist.jar");
+        assertThat(stage(false, "WorldEdit").prepare("WorldEdit", missing)).isEqualTo(missing);
+        assertThat(providerCalls).hasValue(0);
+        assertThat(lines).isEmpty();
+    }
+
+    @Test
+    void mojangMappedPluginIsNeverRemappedNorAsked() throws IOException {
+        Path jar = jar("m", "mojang+yarn", false, NMS_CLASS);
+        assertThat(stage(true, "M").prepare("M", jar)).isEqualTo(jar);
+        assertThat(providerCalls).hasValue(0);
+        assertThat(lines).isEmpty();
+    }
+
+    @Test
+    void paperPluginWithoutNamespaceIsLeftAlone() throws IOException {
+        Path jar = jar("p", null, true, NMS_CLASS);
+        assertThat(stage(true, "P").prepare("P", jar)).isEqualTo(jar);
+        assertThat(providerCalls).hasValue(0);
+    }
+
+    @Test
+    void pluginWithNoReferenceToTheGameIsLeftAloneEvenWhenGranted() throws IOException {
+        Path jar = jar("v", null, false, "just a plugin using org/bukkit/entity/Player");
+        assertThat(stage(true, "V").prepare("V", jar)).isEqualTo(jar);
+        assertThat(providerCalls).hasValue(0);
+        assertThat(lines).isEmpty();
+    }
+
+    @Test
+    void ungrantedSpigotPluginGetsOneInfoLineAndNoDownload() throws IOException {
+        Path jar = jar("w", "spigot", false, NMS_CLASS);
+        assertThat(stage(true).prepare("W", jar)).isEqualTo(jar);
+        assertThat(providerCalls).hasValue(0);
+        assertThat(lines).hasSize(1);
+        assertThat(lines.get(0)).startsWith("INFO").contains("W").contains("nms-plugins.txt");
+    }
+
+    @Test
+    void grantIsPerPluginAndCaseInsensitive() throws IOException {
+        Path jar = jar("w", "spigot", false, NMS_CLASS);
+        Path out = stage(true, "worldedit").prepare("WorldEdit", jar);
+        assertThat(out).isNotEqualTo(jar);
+        assertThat(providerCalls).hasValue(1);
+    }
+
+    // ---- remapping, the cache and its invalidation -----------------------------------------
+
+    @Test
+    void grantedSpigotPluginIsRemappedIntoTheCache() throws IOException {
+        Path jar = jar("w", "spigot", false, NMS_CLASS);
+        Path out = stage(true, "WorldEdit").prepare("WorldEdit", jar);
+        assertThat(out.getParent()).isEqualTo(dir.resolve(".eris").resolve("remapped"));
+        assertThat(out.getFileName().toString())
+                .matches(
+                        "WorldEdit-[0-9a-f]{64}-[0-9a-f]{64}-"
+                                + SpigotRemapStage.REMAPPER_VERSION
+                                + "\\.jar");
+        assertThat(read(out, "a/Main.class")).isEqualTo(NMS_CLASS + "|remapped");
+        assertThat(read(out, "data.txt")).isEqualTo("hello");
+        assertThat(read(out, "plugin.yml")).isEqualTo("name: x\n");
+        assertThat(read(out, "META-INF/SIGNER.SF")).isNull();
+        assertThat(read(out, JarFile.MANIFEST_NAME))
+                .contains(MappingNamespace.MANIFEST_KEY + ": mojang+yarn");
+        assertThat(read(jar, "a/Main.class")).isEqualTo(NMS_CLASS); // the original is untouched
+        assertThat(lines).hasSize(2).allMatch(l -> l.startsWith("INFO"));
+    }
+
+    @Test
+    void jarWithNoNamespaceKeyAndAPluginYmlIsRemappedToo() throws IOException {
+        Path jar = jar("w", null, false, NMS_CLASS);
+        assertThat(stage(true, "W").prepare("W", jar)).isNotEqualTo(jar);
+        assertThat(engineCalls).hasValue(1);
+    }
+
+    @Test
+    void secondRunHitsTheCacheAndParsesNothing() throws IOException {
+        Path jar = jar("w", "spigot", false, NMS_CLASS);
+        Path first = stage(true, "W").prepare("W", jar);
+        lines.clear();
+        // A new stage, as after a restart; the engine must not run.
+        Path second = stage(true, "W").prepare("W", jar);
+        assertThat(second).isEqualTo(first);
+        assertThat(engineCalls).hasValue(1);
+        assertThat(lines).isEmpty();
+    }
+
+    @Test
+    void changedJarMissesAndRemovesTheStaleEntry() throws IOException {
+        Path jar = jar("w", "spigot", false, NMS_CLASS);
+        Path first = stage(true, "W").prepare("W", jar);
+        Path changed = jar("w", "spigot", false, NMS_CLASS + " changed");
+        Path second = stage(true, "W").prepare("W", changed);
+        assertThat(second).isNotEqualTo(first);
+        assertThat(engineCalls).hasValue(2);
+        assertThat(first).doesNotExist();
+        assertThat(second).exists();
+    }
+
+    @Test
+    void changedMappingsMiss() throws IOException {
+        Path jar = jar("w", "spigot", false, NMS_CLASS);
+        Path first = stage(true, "W").prepare("W", jar);
+        Files.writeString(tiny, Files.readString(tiny) + "c\tx/Y\tx/Z\n");
+        Path second = stage(true, "W").prepare("W", jar);
+        assertThat(second).isNotEqualTo(first);
+        assertThat(engineCalls).hasValue(2);
+    }
+
+    @Test
+    void corruptCacheEntryIsRegenerated() throws IOException {
+        Path jar = jar("w", "spigot", false, NMS_CLASS);
+        Path first = stage(true, "W").prepare("W", jar);
+        Files.writeString(first, "not a zip");
+        Path second = stage(true, "W").prepare("W", jar);
+        assertThat(second).isEqualTo(first);
+        assertThat(read(second, "a/Main.class")).endsWith("|remapped");
+        assertThat(engineCalls).hasValue(2);
+    }
+
+    @Test
+    void providerIsAskedOncePerStageNotPerPlugin() throws IOException {
+        SpigotRemapStage stage = stage(true, "A", "B");
+        stage.prepare("A", jar("a", "spigot", false, NMS_CLASS));
+        stage.prepare("B", jar("b", "spigot", false, NMS_CLASS + "b"));
+        assertThat(providerCalls).hasValue(1);
+    }
+
+    // ---- failures --------------------------------------------------------------------------
+
+    @Test
+    void missingMappingsFailThePluginWithOneClearMessage() throws IOException {
+        Path jar = jar("w", "spigot", false, NMS_CLASS);
+        assertThatThrownBy(() -> stage(true, Optional::empty, "W").prepare("W", jar))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("W")
+                .hasMessageContaining("mapping file");
+    }
+
+    @Test
+    void unknownNamespaceFailsThePlugin() throws IOException {
+        Path jar = jar("w", "official", false, NMS_CLASS);
+        assertThatThrownBy(() -> stage(true, "W").prepare("W", jar))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("official");
+    }
+
+    @Test
+    void engineFailureFailsThePluginAndLeavesNoHalfWrittenEntry() throws IOException {
+        Path jar = jar("w", "spigot", false, NMS_CLASS);
+        SpigotRemapStage broken =
+                new SpigotRemapStage(
+                        true,
+                        NmsGrants.parse(List.of("W")),
+                        () -> Optional.of(tiny),
+                        ClassHierarchy.NONE,
+                        (m, g, c) -> {
+                            throw new IllegalStateException("bad class");
+                        },
+                        dir.resolve(".eris").resolve("remapped"),
+                        logger);
+        assertThatThrownBy(() -> broken.prepare("W", jar))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("bad class");
+        try (var files = Files.list(dir.resolve(".eris").resolve("remapped"))) {
+            assertThat(files).isEmpty();
+        } catch (UncheckedIOException e) {
+            throw e.getCause();
+        }
+    }
+}
