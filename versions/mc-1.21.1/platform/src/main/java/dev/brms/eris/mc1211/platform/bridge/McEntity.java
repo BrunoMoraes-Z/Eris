@@ -9,6 +9,7 @@ import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.TeleportRequest;
 import dev.brms.eris.bridge.Vec3d;
 import dev.brms.eris.bridge.WorldBridge;
+import dev.brms.eris.mc1211.platform.DispenserSources;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,6 +23,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.animal.horse.AbstractHorse;
@@ -492,6 +494,7 @@ class McEntity implements EntityBridge {
     public final void setShooter(UUID shooter) {
         bridge.requireMainThread("projectile shooter");
         if (live() instanceof Projectile projectile) {
+            DispenserSources.remove(projectile);
             Entity owner = shooter == null ? null : bridge.findEntity(shooter, lastWorldKey);
             if (owner != null) {
                 projectile.setOwner(owner);
@@ -528,27 +531,68 @@ class McEntity implements EntityBridge {
         return uuid.hashCode();
     }
 
-    // ADR-027 track 2: real implementation (Leashable, projectile block source).
-    @Override
-    public final boolean leashed() {
-        return false;
+    /**
+     * The game object even if it was removed or died: the target and the leash holder of Paper are
+     * stored whatever their state (ADR-027 fact 13), so the writes need the last handle. Null only
+     * once the object was collected.
+     */
+    final Entity handle() {
+        Entity entity = live();
+        return entity != null ? entity : lastSeen();
     }
 
-    // ADR-027 track 2
+    @Override
+    public final boolean leashed() {
+        return live() instanceof Leashable leashable && leashable.isLeashed();
+    }
+
     @Override
     public final Optional<EntityBridge> leashHolder() {
+        if (live() instanceof Leashable leashable) {
+            Entity holder = leashable.getLeashHolder();
+            if (holder != null) {
+                return Optional.of(bridge.entity(holder));
+            }
+        }
         return Optional.empty();
     }
 
-    // ADR-027 track 2
     @Override
     public final boolean setLeashHolder(EntityBridge holder) {
-        return false;
+        bridge.requireMainThread("leash");
+        // Paper's PaperLeashable#setLeashHolder (ADR-027 fact 9). Only public game methods run, so
+        // a mod that watches the leash sees the change; no canBeLeashed, type or distance check.
+        if (!(live() instanceof Leashable leashable)) {
+            return false;
+        }
+        if (holder == null) {
+            if (!leashable.isLeashed()) {
+                return false;
+            }
+            leashable.dropLeash(true, false);
+            return true;
+        }
+        if (!(holder instanceof McEntity wrapper)) {
+            throw new IllegalArgumentException("Not a platform entity: " + holder);
+        }
+        Entity target = wrapper.handle();
+        if (target == null || !target.isAlive()) {
+            return false;
+        }
+        if (leashable.isLeashed()) {
+            leashable.dropLeash(true, false);
+        }
+        leashable.setLeashedTo(target, true);
+        return true;
     }
 
-    // ADR-027 track 2
     @Override
     public final Optional<dev.brms.eris.bridge.BlockRef> shooterBlock() {
+        // A projectile whose owner was set afterwards has an entity shooter, as Paper's setOwner
+        // clears the block source.
+        if (live() instanceof Projectile projectile && projectile.ownerUUID == null) {
+            return Optional.ofNullable(DispenserSources.get(projectile));
+        }
         return Optional.empty();
     }
 }
