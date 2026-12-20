@@ -1,0 +1,17 @@
+tiny	2	0	mojang+yarn	spigot
+c	net/minecraft/world/level/Level	net/minecraft/world/level/World
+	f	I	seaLevel	b
+	f	Ljava/lang/String;	name	b
+	m	(I)Lnet/minecraft/world/level/block/Block;	getBlock	a
+	m	(Lnet/minecraft/world/level/block/Block;)V	setBlock	a
+	m	()V	same	same
+c	net/minecraft/server/level/ServerLevel	net/minecraft/server/level/WorldServer
+	m	()V	tickServer	n
+c	net/minecraft/world/level/block/Block	net/minecraft/world/level/block/Block
+c	net/minecraft/world/entity/Entity	net/minecraft/world/entity/Entity
+	m	()Lnet/minecraft/server/level/ServerLevel;	level	e
+c	org/bukkit/craftbukkit/CraftWorld	org/bukkit/craftbukkit/v1_21_R1/CraftWorld
+	m	()Lnet/minecraft/server/level/ServerLevel;	getHandle	getHandle
+	f	Lnet/minecraft/server/level/ServerLevel;	world	world
+c	org/bukkit/craftbukkit/util/CraftMagicNumbers	org/bukkit/craftbukkit/v1_21_R1/util/CraftMagicNumbers
+	m	(Lnet/minecraft/world/level/block/Block;)I	getId	getId

@@ -11,6 +11,7 @@ import dev.brms.eris.bridge.GameBridge;
 import dev.brms.eris.bridge.InventoryHooks;
 import dev.brms.eris.bridge.ItemBridge;
 import dev.brms.eris.bridge.LivingEntityBridge;
+import dev.brms.eris.bridge.MappingsProvider;
 import dev.brms.eris.bridge.OfflinePlayerDirectory;
 import dev.brms.eris.bridge.PermissionsBridge;
 import dev.brms.eris.bridge.PlayerBridge;
@@ -73,6 +74,7 @@ public final class ErisGameBridge implements GameBridge {
     private final McServerInfo serverInfo;
     private final McWorlds worlds;
     private final ChunkLoads chunkLoads;
+    private final MappingsProvider mappings;
     private final Consumer<ServerStoppingEvent> stoppingListener = this::onStopping;
     private final Consumer<ServerTickEvent.Post> mirrorListener = this::onTickEnd;
     private final Object mirrorLock = new Object();
@@ -83,6 +85,7 @@ public final class ErisGameBridge implements GameBridge {
     public ErisGameBridge(MinecraftServer server, System.Logger logger) {
         this.server = server;
         this.logger = logger;
+        this.mappings = new BootstrapMappings(logger);
         this.console = new McConsole(server);
         this.ticks = new ServerTicks(server);
         this.commands = new BrigadierCommands(server, this::sender);
@@ -377,6 +380,11 @@ public final class ErisGameBridge implements GameBridge {
     @Override
     public BlockBridge blocks() {
         return blocks;
+    }
+
+    @Override
+    public MappingsProvider mappings() {
+        return mappings;
     }
 
     Visibility visibility() {

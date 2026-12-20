@@ -24,5 +24,15 @@
     "size": 3642581,
     "sha256": "647e8a81afbe414dba1df4ba15fd06c5d32d4cb544e68828405e8e074c2e16db",
     "sourceCommit": "509aa7ac42023a536bc173bbe3ce75ef600c71c1"
+  },
+  "paperMappings": {
+    "archive": {
+      "url": "https://fill-data.papermc.io/v1/objects/39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9/paper-1.21.1-133.jar",
+      "size": 49394394,
+      "sha256": "39bd8c00b9e18de91dcabd3cc3dcfa5328685a53b7187a2f63280c22e2d287b9",
+      "path": ".eris/mappings/paper-1.21.1-133.jar"
+    },
+    "entry": "META-INF/mappings/reobf.tiny",
+    "entrySha256": "2c6ab97f550526f9e7c363ec5352500afa558525beda078a5a3f9673cbec9cfd"
   }
 }

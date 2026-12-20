@@ -60,6 +60,16 @@ public class CraftBlockData extends ErisBlockData {
         return (CraftBlockData) server.blocks().dataOf(BlockStateParser.serialize(state));
     }
 
+    /** Block data of a block type and an optional state text (the signature of build 133). */
+    public static CraftBlockData newData(org.bukkit.block.BlockType type, String data) {
+        ErisServer server = (ErisServer) Bukkit.getServer();
+        BlockData made =
+                type == null
+                        ? server.createBlockData(data)
+                        : (data == null ? type.createBlockData() : type.createBlockData(data));
+        return (CraftBlockData) made;
+    }
+
     /** Block data of a material and an optional state text. */
     public static CraftBlockData newData(Material material, String data) {
         ErisServer server = (ErisServer) Bukkit.getServer();

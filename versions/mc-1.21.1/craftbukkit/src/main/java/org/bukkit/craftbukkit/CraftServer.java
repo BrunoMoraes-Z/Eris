@@ -5,9 +5,16 @@ package org.bukkit.craftbukkit;
 import dev.brms.eris.bridge.GameBridge;
 import dev.brms.eris.mc1211.paper.CraftFacade;
 import dev.brms.eris.mc1211.paper.ErisServer;
+import java.util.AbstractMap;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.dedicated.DedicatedPlayerList;
 import net.minecraft.server.dedicated.DedicatedServer;
+import org.bukkit.World;
 
 /**
  * The {@code Server} of a server with the CraftBukkit facade (ADR-012). Plugins cast {@code
@@ -23,6 +30,16 @@ import net.minecraft.server.dedicated.DedicatedServer;
 public final class CraftServer extends ErisServer {
 
     private final MinecraftServer console;
+
+    /**
+     * Paper's {@code private final Map<String, World> worlds}, keyed by the lower-cased world name.
+     * WorldEdit's and FastAsyncWorldEdit's adapters reach it with {@code
+     * getDeclaredField("worlds")} and {@code setAccessible}: they read it and, to regenerate a
+     * region, put a temporary world in and take it out again. Here it is a live view of the
+     * server's worlds plus the entries a plugin put in itself.
+     */
+    private final Map<String, World> worlds =
+            new LiveWorldMap(this::isPrimaryThread, this::getWorlds);
 
     /**
      * @param console the live server (a {@code DedicatedServer} on a dedicated server)
@@ -48,5 +65,101 @@ public final class CraftServer extends ErisServer {
      */
     public DedicatedServer getServer() {
         return (DedicatedServer) console;
+    }
+
+    /**
+     * The live {@code worlds} map. Reads see the server's loaded worlds, then the entries put by
+     * plugins, which win on the same key as in Paper's {@code HashMap}.
+     *
+     * <p>Decisions:
+     *
+     * <ul>
+     *   <li>Lookups ({@code get}, {@code containsKey}) check the plugin entries (a concurrent map)
+     *       and then the snapshot of the loaded worlds, without copying a map per call. On the main
+     *       thread the snapshot is rebuilt first: the world count is tiny (the three dimensions
+     *       plus a few), and the game offers no cheaper "did the list change" signal. Iteration,
+     *       {@code size} and {@code values} merge both on demand.
+     *   <li>{@code put} and {@code remove} touch only the plugin entries. {@code remove} of a real
+     *       loaded world answers that world, as Paper's {@code HashMap} would, but does not hide
+     *       it: a world is loaded or unloaded through the game, and hiding a live world from
+     *       plugins that read only this map while the rest of the server still resolves it would be
+     *       inconsistent and unsafe.
+     *   <li>Other threads read the last snapshot the main thread took; they cannot ask the game.
+     *       Before the first main-thread read the snapshot is empty (worlds do not exist yet when
+     *       the server object is built), so such a read sees only the plugin entries.
+     * </ul>
+     */
+    static final class LiveWorldMap extends AbstractMap<String, World> {
+
+        private final java.util.function.BooleanSupplier primaryThread;
+        private final java.util.function.Supplier<? extends java.util.List<World>> loaded;
+        private final Map<String, World> added = new ConcurrentHashMap<>();
+        private volatile Map<String, World> snapshot = Map.of();
+
+        LiveWorldMap(
+                java.util.function.BooleanSupplier primaryThread,
+                java.util.function.Supplier<? extends java.util.List<World>> loaded) {
+            this.primaryThread = primaryThread;
+            this.loaded = loaded;
+        }
+
+        private Map<String, World> loadedWorlds() {
+            if (primaryThread.getAsBoolean()) {
+                Map<String, World> live = new LinkedHashMap<>();
+                for (World world : loaded.get()) {
+                    live.put(world.getName().toLowerCase(Locale.ROOT), world);
+                }
+                snapshot = live;
+                return live;
+            }
+            return snapshot;
+        }
+
+        private Map<String, World> merged() {
+            Map<String, World> all = new LinkedHashMap<>(loadedWorlds());
+            all.putAll(added);
+            return all;
+        }
+
+        @Override
+        public Set<Entry<String, World>> entrySet() {
+            return java.util.Collections.unmodifiableSet(merged().entrySet());
+        }
+
+        @Override
+        public World get(Object key) {
+            if (!(key instanceof String name)) {
+                return null;
+            }
+            World own = added.get(name);
+            return own != null ? own : loadedWorlds().get(name);
+        }
+
+        @Override
+        public boolean containsKey(Object key) {
+            return get(key) != null;
+        }
+
+        @Override
+        public World put(String key, World world) {
+            World previous = get(key);
+            added.put(key, world);
+            return previous;
+        }
+
+        @Override
+        public World remove(Object key) {
+            if (!(key instanceof String name)) {
+                return null;
+            }
+            World previous = get(name);
+            added.remove(name);
+            return previous;
+        }
+
+        @Override
+        public int size() {
+            return merged().size();
+        }
     }
 }

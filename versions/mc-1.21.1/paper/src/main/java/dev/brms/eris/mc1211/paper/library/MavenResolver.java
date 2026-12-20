@@ -151,9 +151,23 @@ public final class MavenResolver {
         }
     }
 
+    /**
+     * A String-only copy: the bootstrap publishes a non-String value (a supplier) in the system
+     * properties, which the resolver would reject.
+     */
+    static java.util.Map<String, String> stringProperties(java.util.Properties source) {
+        java.util.Map<String, String> copy = new java.util.HashMap<>();
+        for (java.util.Map.Entry<Object, Object> e : source.entrySet()) {
+            if (e.getKey() instanceof String k && e.getValue() instanceof String v) {
+                copy.put(k, v);
+            }
+        }
+        return copy;
+    }
+
     private DefaultRepositorySystemSession session(String source) {
         DefaultRepositorySystemSession session = MavenRepositorySystemUtils.newSession();
-        session.setSystemProperties(System.getProperties());
+        session.setSystemProperties(stringProperties(System.getProperties()));
         session.setChecksumPolicy("fail");
         session.setLocalRepositoryManager(
                 new CheckedLocalRepositoryManager(
