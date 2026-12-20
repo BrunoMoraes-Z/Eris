@@ -43,6 +43,7 @@ final class McInventory implements InventoryBridge {
     private final Supplier<Container> source;
     private final Container fixed;
     private final String menuTypeKey;
+    private LocationRecord blockAt;
 
     private McInventory(
             ErisGameBridge bridge,
@@ -83,6 +84,14 @@ final class McInventory implements InventoryBridge {
                 },
                 null,
                 "minecraft:generic_9x3");
+    }
+
+    /** A container block's inventory; {@code at} is its holder position. */
+    static McInventory ofBlock(ErisGameBridge bridge, Container container, LocationRecord at) {
+        McInventory made =
+                new McInventory(bridge, Kind.CUSTOM, null, () -> container, container, null);
+        made.blockAt = at;
+        return made;
     }
 
     static McInventory ofContainer(ErisGameBridge bridge, Container container, String menuKey) {
@@ -171,7 +180,7 @@ final class McInventory implements InventoryBridge {
 
     @Override
     public Optional<LocationRecord> holderBlock() {
-        return Optional.empty();
+        return Optional.ofNullable(blockAt);
     }
 
     @Override

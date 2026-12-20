@@ -141,6 +141,43 @@ final class FakeWorlds implements WorldDirectory {
             return y <= 62 && y >= -64 ? "minecraft:stone" : "minecraft:air";
         }
 
+        /** Sign texts by position, and container block inventories by position. */
+        final Map<String, dev.brms.eris.bridge.SignText> signs =
+                new java.util.concurrent.ConcurrentHashMap<>();
+
+        final Map<String, dev.brms.eris.bridge.InventoryBridge> containers =
+                new java.util.concurrent.ConcurrentHashMap<>();
+
+        @Override
+        public Optional<dev.brms.eris.bridge.SignText> sign(int x, int y, int z) {
+            game.requireMain("sign read");
+            return Optional.ofNullable(signs.get(at(x, y, z)));
+        }
+
+        @Override
+        public boolean setSign(int x, int y, int z, boolean front, List<String> linesJson) {
+            game.requireMain("sign change");
+            dev.brms.eris.bridge.SignText old = signs.get(at(x, y, z));
+            if (old == null || old.waxed()) {
+                return false;
+            }
+            signs.put(
+                    at(x, y, z),
+                    front
+                            ? new dev.brms.eris.bridge.SignText(
+                                    linesJson, old.backJson(), old.waxed())
+                            : new dev.brms.eris.bridge.SignText(
+                                    old.frontJson(), linesJson, old.waxed()));
+            return true;
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.InventoryBridge> blockInventory(
+                int x, int y, int z, boolean combined) {
+            game.requireMain("block inventory");
+            return Optional.ofNullable(containers.get(at(x, y, z)));
+        }
+
         @Override
         public boolean hasBlockEntity(int x, int y, int z) {
             return blockEntities.contains(at(x, y, z));

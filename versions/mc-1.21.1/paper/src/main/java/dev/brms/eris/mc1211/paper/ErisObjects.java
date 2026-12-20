@@ -169,6 +169,13 @@ final class ErisObjects {
 
     /** A block state snapshot. */
     ErisBlockState blockState(ErisBlock block, ErisBlockData data, boolean placed) {
+        String name = data.getMaterial().name();
+        if (name.endsWith("_SIGN") || name.endsWith("_HANGING_SIGN")) {
+            return new ErisSign(block, data, placed);
+        }
+        if (name.equals("CHEST") || name.equals("TRAPPED_CHEST")) {
+            return new ErisChest(block, data, placed);
+        }
         return facade == null
                 ? new ErisBlockState(block, data, placed)
                 : facade.newBlockState(block, data, placed);
@@ -213,6 +220,19 @@ final class ErisObjects {
                         .filter(org.bukkit.inventory.InventoryHolder.class::isInstance)
                         .map(org.bukkit.inventory.InventoryHolder.class::cast)
                         .orElse(null);
+        ErisInventory created = newInventory(bridgeInventory, holder);
+        ErisInventory raced = known.putIfAbsent(bridgeInventory, created);
+        return raced != null ? raced : created;
+    }
+
+    /** The wrapper of a container block's inventory, held by the block state that asked. */
+    ErisInventory inventory(
+            dev.brms.eris.bridge.InventoryBridge bridgeInventory,
+            org.bukkit.inventory.InventoryHolder holder) {
+        ErisInventory existing = known.get(bridgeInventory);
+        if (existing != null) {
+            return existing;
+        }
         ErisInventory created = newInventory(bridgeInventory, holder);
         ErisInventory raced = known.putIfAbsent(bridgeInventory, created);
         return raced != null ? raced : created;

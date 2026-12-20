@@ -74,6 +74,11 @@ def stubTypes = [
         UnsupportedMenuType            : ['org.bukkit.inventory.MenuType', 'ErisMenuType'],
         UnsupportedBlockType           : ['org.bukkit.block.BlockType', 'ErisBlockType'],
         UnsupportedBlockState          : ['org.bukkit.block.BlockState', 'ErisBlockState'],
+        // M4: tile-entity states. Each extends the hand-written state and stubs only what its
+        // interface adds to BlockState.
+        UnsupportedSign                : ['org.bukkit.block.Sign', 'ErisSign', ';extends=dev.brms.eris.mc1211.paper.ErisBlockState;minus=org.bukkit.block.BlockState;ctor=dev.brms.eris.mc1211.paper.ErisBlock,dev.brms.eris.mc1211.paper.ErisBlockData,boolean'],
+        UnsupportedSignSide            : ['org.bukkit.block.sign.SignSide', ''],
+        UnsupportedChest               : ['org.bukkit.block.Chest', 'ErisChest', ';extends=dev.brms.eris.mc1211.paper.ErisBlockState;minus=org.bukkit.block.BlockState;ctor=dev.brms.eris.mc1211.paper.ErisBlock,dev.brms.eris.mc1211.paper.ErisBlockData,boolean'],
         UnsupportedWorldBorder         : ['org.bukkit.WorldBorder', 'ErisWorldBorder'],
         UnsupportedEntityEquipment     : ['org.bukkit.inventory.EntityEquipment', 'ErisEntityEquipment'],
         UnsupportedBlockData           : ['org.bukkit.block.data.BlockData', 'ErisBlockData'],

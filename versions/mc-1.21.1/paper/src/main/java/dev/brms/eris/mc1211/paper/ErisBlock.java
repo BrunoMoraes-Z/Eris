@@ -50,7 +50,7 @@ public class ErisBlock extends UnsupportedBlock {
         return world;
     }
 
-    private WorldBridge bridge() {
+    WorldBridge bridge() {
         return world.bridge();
     }
 
