@@ -40,6 +40,13 @@ import net.minecraft.server.network.ServerLoginPacketListenerImpl;
 import net.minecraft.server.players.PlayerList;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.Appender;
+import org.apache.logging.log4j.core.Filter;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.LoggerContext;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.Property;
 
 /**
  * In-game tests of the login, pre-login and kick hooks (Mixins on {@code
@@ -480,6 +487,47 @@ public final class LoginGameTests {
             packets.add(packet);
         }
         return packets;
+    }
+
+    /**
+     * Quitting must not fail a hook handler. The quit handler of the Paper binding drops the
+     * player's wrapper and the permission state, which asks for a command tree resend; the resend
+     * used to run inline, send the tree to the player who was still in the list, evaluate {@code
+     * canUse}, recreate the wrapper, ask again, and so on until a StackOverflowError that the hook
+     * boundary logged as {@code A handler of hook player.quit failed}. Every log event is captured
+     * while the player quits and the tree flush runs.
+     */
+    @GameTest(template = "empty")
+    public static void quittingDoesNotFailTheQuitHook(GameTestHelper helper) {
+        ServerPlayer player = mockPlayer(helper);
+        List<String> failures = new ArrayList<>();
+        LoggerContext context = (LoggerContext) LogManager.getContext(false);
+        Appender appender =
+                new AbstractAppender(
+                        "eris-quit-capture", (Filter) null, null, true, Property.EMPTY_ARRAY) {
+                    @Override
+                    public void append(LogEvent event) {
+                        String message = event.getMessage().getFormattedMessage();
+                        if (message.contains("failed; isolated")
+                                || event.getThrown() instanceof StackOverflowError) {
+                            failures.add(message);
+                        }
+                    }
+                };
+        appender.start();
+        context.getConfiguration().getRootLogger().addAppender(appender, null, null);
+        context.updateLoggers();
+        server(helper).getPlayerList().remove(player);
+        // The resend is queued, so give it the ticks it needs to run.
+        helper.runAfterDelay(
+                5,
+                () -> {
+                    context.getConfiguration().getRootLogger().removeAppender("eris-quit-capture");
+                    context.updateLoggers();
+                    appender.stop();
+                    require(helper, failures.isEmpty(), "a hook failed on quit: " + failures);
+                    helper.succeed();
+                });
     }
 
     /** A cancelled kick leaves the connection alone and sends nothing. */
