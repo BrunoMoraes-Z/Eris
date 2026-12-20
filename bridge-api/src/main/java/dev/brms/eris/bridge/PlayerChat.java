@@ -17,7 +17,7 @@ package dev.brms.eris.bridge;
  * {@code setMessage(...)}. Leaving an unchanged message alone keeps the decoration other mods
  * applied.
  */
-public final class PlayerChat {
+public final class PlayerChat implements Vetoable {
 
     private final PlayerBridge player;
     private String message;
@@ -58,6 +58,7 @@ public final class PlayerChat {
      * nothing. Set at construction, so it is safe to read from the main thread only like the rest
      * of the payload.
      */
+    @Override
     public boolean vetoed() {
         return vetoed;
     }

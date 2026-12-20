@@ -138,4 +138,40 @@ class SimpleHookPointTest {
         assertThat(sink).isZero();
         assertThat(after - before).isLessThan(1024);
     }
+
+    @Test
+    void aVetoedPayloadReachesOnlyTheCancelAwareHandlers() {
+        SimpleHookPoint<BlockBreak> breaks = new SimpleHookPoint<>("breaks", System.getLogger("t"));
+        List<String> seen = new ArrayList<>();
+        boolean[] aware = {true};
+        breaks.subscribe(e -> seen.add("plain"));
+        breaks.subscribe(e -> seen.add("aware"), () -> aware[0]);
+        breaks.subscribe(e -> seen.add("never"), () -> false);
+
+        breaks.fire(new BlockBreak(null, "w", 0, 0, 0, "stone", 0, true));
+        assertThat(seen).containsExactly("aware");
+
+        seen.clear();
+        aware[0] = false;
+        breaks.fire(new BlockBreak(null, "w", 0, 0, 0, "stone", 0, true));
+        assertThat(seen).isEmpty();
+
+        // A payload no mod cancelled still reaches every handler.
+        breaks.fire(new BlockBreak(null, "w", 0, 0, 0, "stone", 0));
+        assertThat(seen).containsExactly("plain", "aware", "never");
+    }
+
+    @Test
+    void aThrowingSupplierSkipsTheHandlerForVetoedPayloads() {
+        SimpleHookPoint<BlockBreak> breaks = new SimpleHookPoint<>("breaks", System.getLogger("t"));
+        List<String> seen = new ArrayList<>();
+        breaks.subscribe(
+                e -> seen.add("bad"),
+                () -> {
+                    throw new IllegalStateException("boom");
+                });
+        breaks.subscribe(e -> seen.add("ok"), () -> true);
+        breaks.fire(new BlockBreak(null, "w", 0, 0, 0, "stone", 0, true));
+        assertThat(seen).containsExactly("ok");
+    }
 }

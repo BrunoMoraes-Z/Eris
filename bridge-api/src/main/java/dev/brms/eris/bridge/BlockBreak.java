@@ -8,7 +8,7 @@ package dev.brms.eris.bridge;
  * block to the client as the game does for a cancelled break. Instances are confined to the main
  * thread.
  */
-public final class BlockBreak {
+public final class BlockBreak implements Vetoable {
 
     private final PlayerBridge player;
     private final String worldKey;
@@ -82,6 +82,7 @@ public final class BlockBreak {
      * nothing. Set at construction, so it is safe to read from the main thread only like the rest
      * of the payload.
      */
+    @Override
     public boolean vetoed() {
         return vetoed;
     }

@@ -7,7 +7,7 @@ package dev.brms.eris.bridge;
  * set-creative-slot packet), fired on the main thread before the game applies it. Cancelling makes
  * the platform ignore the packet and resend the slot.
  */
-public final class InventoryCreative {
+public final class InventoryCreative implements Vetoable {
 
     private final PlayerBridge player;
     private final int slot;
@@ -50,6 +50,7 @@ public final class InventoryCreative {
      * nothing. Set at construction, so it is safe to read from the main thread only like the rest
      * of the payload.
      */
+    @Override
     public boolean vetoed() {
         return vetoed;
     }

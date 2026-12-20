@@ -14,7 +14,7 @@ import java.util.Optional;
  *
  * <p>Main-thread confined: a handler must not retain the instance.
  */
-public final class SignEdit {
+public final class SignEdit implements Vetoable {
 
     private final PlayerBridge player;
     private final String worldKey;
@@ -98,6 +98,7 @@ public final class SignEdit {
      * nothing. Set at construction, so it is safe to read from the main thread only like the rest
      * of the payload.
      */
+    @Override
     public boolean vetoed() {
         return vetoed;
     }

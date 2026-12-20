@@ -10,7 +10,7 @@ import java.util.List;
  * way the piston does. Cancelling stops the move and leaves every block, mod blocks included, where
  * it is. A piston with an unresolvable structure (it cannot move) reports an empty list.
  */
-public final class PistonMove {
+public final class PistonMove implements Vetoable {
 
     private final String worldKey;
     private final BlockCoord position;
@@ -78,6 +78,7 @@ public final class PistonMove {
      * nothing. Set at construction, so it is safe to read from the main thread only like the rest
      * of the payload.
      */
+    @Override
     public boolean vetoed() {
         return vetoed;
     }

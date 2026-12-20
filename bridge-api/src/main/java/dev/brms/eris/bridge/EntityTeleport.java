@@ -16,7 +16,7 @@ package dev.brms.eris.bridge;
  * #cancelled()} becomes {@code setCanceled(true)}. Portal travel is deferred (see {@link
  * TeleportReason}).
  */
-public final class EntityTeleport {
+public final class EntityTeleport implements Vetoable {
 
     private final EntityBridge entity;
     private final LocationRecord from;
@@ -77,6 +77,7 @@ public final class EntityTeleport {
      * nothing. Set at construction, so it is safe to read from the main thread only like the rest
      * of the payload.
      */
+    @Override
     public boolean vetoed() {
         return vetoed;
     }
