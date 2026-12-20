@@ -59,8 +59,12 @@ final class PluginLoaderRunner {
                                     .getDeclaredConstructor()
                                     .newInstance();
             loader.classloader(builder);
+            // Registered while the loader is still open: Paper closes its temporary loader first,
+            // but that loader defines classes from a jar file the provider factory keeps open, so
+            // a closed one still works there; a closed URLClassLoader would not, and a plugin's own
+            // ClassPathLibrary may load another class of the plugin in register().
+            return builder.paths();
         }
-        return builder.paths();
     }
 
     /** Paper's {@code PaperClasspathBuilder} and {@code PaperLibraryStore} in one. */
