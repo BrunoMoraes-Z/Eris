@@ -34,7 +34,8 @@ import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
  * has no subscriber. The click and held-slot hooks are fired by Mixins through {@link #fireClick}
  * and {@link #fireHeld}, which also check {@code hasSubscribers()} first.
  */
-final class ErisInventoryHooks implements InventoryHooks {
+final class ErisInventoryHooks
+        implements InventoryHooks, dev.brms.eris.mc1211.platform.InventoryMixinSupport.Handler {
 
     private final ErisGameBridge bridge;
     private final MinecraftServer server;
@@ -58,6 +59,7 @@ final class ErisInventoryHooks implements InventoryHooks {
         this.drop = new SimpleHookPoint<>("item.drop", logger);
         this.pickup = new SimpleHookPoint<>("item.pickup", logger);
         this.held = new SimpleHookPoint<>("inventory.held", logger);
+        dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(this);
         NeoForge.EVENT_BUS.addListener(
                 EventPriority.LOW, false, PlayerContainerEvent.Open.class, openListener);
         NeoForge.EVENT_BUS.addListener(
@@ -68,6 +70,7 @@ final class ErisInventoryHooks implements InventoryHooks {
     }
 
     void unregister() {
+        dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(null);
         NeoForge.EVENT_BUS.unregister(openListener);
         NeoForge.EVENT_BUS.unregister(closeListener);
         NeoForge.EVENT_BUS.unregister(tossListener);
@@ -196,13 +199,14 @@ final class ErisInventoryHooks implements InventoryHooks {
     }
 
     /** Called by the click Mixin; returns true when a plugin cancelled the click. */
-    boolean fireClick(
+    @Override
+    public boolean click(
             ServerPlayer player,
             AbstractContainerMenu menu,
             int slot,
             int button,
             net.minecraft.world.inventory.ClickType type) {
-        if (!click.hasSubscribers()) {
+        if (!click.hasSubscribers() || !server.isSameThread()) {
             return false;
         }
         InventoryBridge top = top(player, menu);
@@ -256,7 +260,8 @@ final class ErisInventoryHooks implements InventoryHooks {
     }
 
     /** Called by the held-slot Mixin; returns true when a plugin cancelled the change. */
-    boolean fireHeld(ServerPlayer player, int next) {
+    @Override
+    public boolean held(ServerPlayer player, int next) {
         if (!held.hasSubscribers()) {
             return false;
         }
