@@ -4,11 +4,8 @@ package dev.brms.eris.mc1211.paper;
 
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
-import org.bukkit.damage.DamageEffect;
-import org.bukkit.damage.DamageScaling;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
-import org.bukkit.damage.DeathMessageType;
 import org.bukkit.entity.Entity;
 
 /**
@@ -21,9 +18,16 @@ final class ErisDamageSource implements DamageSource {
     private final DamageType type;
     private final Entity causing;
 
+    @SuppressWarnings("deprecation") // Registry.DAMAGE_TYPE: the constants use it too
     ErisDamageSource(String damageTypeKey, Entity causing) {
         NamespacedKey key = NamespacedKey.fromString(damageTypeKey);
-        this.type = new Type(key != null ? key : NamespacedKey.minecraft("generic"));
+        // The registry's own instance, so a plugin compares with == as on Paper.
+        DamageType registered = key == null ? null : org.bukkit.Registry.DAMAGE_TYPE.get(key);
+        this.type =
+                registered != null
+                        ? registered
+                        : new ErisDamageType(
+                                key != null ? key : NamespacedKey.minecraft("generic"));
         this.causing = causing;
     }
 
@@ -59,46 +63,11 @@ final class ErisDamageSource implements DamageSource {
 
     @Override
     public float getFoodExhaustion() {
-        return type.getExhaustion();
+        return 0.0f;
     }
 
     @Override
     public boolean scalesWithDifficulty() {
         return false;
-    }
-
-    /** A damage type known by key only. */
-    private record Type(NamespacedKey key) implements DamageType {
-
-        @Override
-        public NamespacedKey getKey() {
-            return key;
-        }
-
-        @Override
-        @SuppressWarnings("removal") // abstract in the API until Paper drops it
-        public String getTranslationKey() {
-            return "death.attack." + key.getKey();
-        }
-
-        @Override
-        public DamageScaling getDamageScaling() {
-            return DamageScaling.WHEN_CAUSED_BY_LIVING_NON_PLAYER;
-        }
-
-        @Override
-        public DamageEffect getDamageEffect() {
-            throw Unsupported.method("DamageType#getDamageEffect()");
-        }
-
-        @Override
-        public DeathMessageType getDeathMessageType() {
-            return DeathMessageType.DEFAULT;
-        }
-
-        @Override
-        public float getExhaustion() {
-            return 0.0f;
-        }
     }
 }

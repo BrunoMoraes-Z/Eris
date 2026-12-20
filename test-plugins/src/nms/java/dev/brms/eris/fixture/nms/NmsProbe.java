@@ -164,7 +164,46 @@ final class NmsProbe {
                         && org.bukkit.craftbukkit.util.CraftMagicNumbers.getBlock(
                                         org.bukkit.Material.STONE)
                                 == net.minecraft.world.level.block.Blocks.STONE;
-        return type + "/" + name + "/" + same + "/" + mirrored + "/" + inventory + "/" + numbers;
+        return type
+                + "/"
+                + name
+                + "/"
+                + same
+                + "/"
+                + mirrored
+                + "/"
+                + inventory
+                + "/"
+                + numbers
+                + "/"
+                + lossless();
+    }
+
+    /**
+     * A game stack with typed custom data and a component that has no codec goes through a mirror
+     * and an {@code editMeta} of the display name: everything else on the stack is unchanged.
+     */
+    private static boolean lossless() {
+        net.minecraft.world.item.ItemStack stack =
+                new net.minecraft.world.item.ItemStack(
+                        net.minecraft.world.item.Items.DIAMOND_SWORD);
+        net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
+        tag.putByte("b", (byte) 1);
+        tag.putLong("l", 7L);
+        stack.set(
+                net.minecraft.core.component.DataComponents.CUSTOM_DATA,
+                net.minecraft.world.item.component.CustomData.of(tag));
+        stack.set(
+                net.minecraft.core.component.DataComponents.CREATIVE_SLOT_LOCK,
+                net.minecraft.util.Unit.INSTANCE);
+        net.minecraft.world.item.ItemStack before = stack.copy();
+        org.bukkit.craftbukkit.inventory.CraftItemStack mirror =
+                org.bukkit.craftbukkit.inventory.CraftItemStack.asCraftMirror(stack);
+        mirror.editMeta(
+                meta -> meta.displayName(net.kyori.adventure.text.Component.text("Renamed")));
+        boolean renamed = stack.getHoverName().getString().equals("Renamed");
+        stack.remove(net.minecraft.core.component.DataComponents.CUSTOM_NAME);
+        return renamed && net.minecraft.world.item.ItemStack.matches(before, stack);
     }
 
     private static String perm(Player player) throws ReflectiveOperationException {
