@@ -64,9 +64,62 @@ final class McItems implements ItemBridge {
                             .registryOrThrow(Registries.ENCHANTMENT)
                             .keySet()
                             .forEach(k -> keys.add(k.toString()));
-            default -> {}
+            default -> {
+                // Any other registry by id: built-in registries, then the data-driven ones of the
+                // running server (damage types, banner patterns, trim materials, ...).
+                ResourceLocation id = id(registryId);
+                if (id != null) {
+                    BuiltInRegistries.REGISTRY
+                            .getOptional(id)
+                            .ifPresentOrElse(
+                                    registry ->
+                                            registry.keySet().forEach(k -> keys.add(k.toString())),
+                                    () ->
+                                            server.registryAccess()
+                                                    .registries()
+                                                    .filter(e -> e.key().location().equals(id))
+                                                    .findFirst()
+                                                    .ifPresent(e ->
+                                                            e.value()
+                                                                    .keySet()
+                                                                    .forEach(k ->
+                                                                            keys.add(
+                                                                                    k
+                                                                                            .toString()))));
+                }
+            }
         }
         return keys;
+    }
+
+    @Override
+    public Optional<List<String>> tagValues(String registryId, String tagKey) {
+        ResourceLocation tag = id(tagKey);
+        if (tag == null) {
+            return Optional.empty();
+        }
+        List<String> keys = new ArrayList<>();
+        if (ITEMS.equals(registryId)) {
+            return BuiltInRegistries.ITEM
+                    .getTag(net.minecraft.tags.TagKey.create(Registries.ITEM, tag))
+                    .map(set -> {
+                        set.forEach(holder ->
+                                holder.unwrapKey()
+                                        .ifPresent(k -> keys.add(k.location().toString())));
+                        return keys;
+                    });
+        }
+        if (BLOCKS.equals(registryId)) {
+            return BuiltInRegistries.BLOCK
+                    .getTag(net.minecraft.tags.TagKey.create(Registries.BLOCK, tag))
+                    .map(set -> {
+                        set.forEach(holder ->
+                                holder.unwrapKey()
+                                        .ifPresent(k -> keys.add(k.location().toString())));
+                        return keys;
+                    });
+        }
+        return Optional.empty();
     }
 
     @Override

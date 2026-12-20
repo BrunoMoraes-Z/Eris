@@ -35,9 +35,38 @@ final class ErisUnsafeValues extends UnsupportedUnsafeValues {
         return server().items().empty();
     }
 
+    /**
+     * Best effort for the legacy (pre-1.13) materials: {@code LEGACY_STONE} becomes {@code STONE}
+     * when a modern constant of that name exists, otherwise air. The legacy data value is ignored
+     * (no colour or wood-type mapping): a known difference, since the full tables are not part of
+     * Eris (ADR-011).
+     */
+    @SuppressWarnings("deprecation")
+    private static org.bukkit.Material modernOf(org.bukkit.Material legacy) {
+        if (!legacy.isLegacy()) {
+            return legacy;
+        }
+        org.bukkit.Material modern =
+                org.bukkit.Material.getMaterial(legacy.name().substring("LEGACY_".length()));
+        return modern == null ? org.bukkit.Material.AIR : modern;
+    }
+
     @Override
     public org.bukkit.Material fromLegacy(org.bukkit.Material material) {
-        return material;
+        return modernOf(material);
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public org.bukkit.Material fromLegacy(org.bukkit.material.MaterialData data) {
+        return modernOf(data.getItemType());
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public org.bukkit.Material fromLegacy(
+            org.bukkit.material.MaterialData data, boolean itemPriority) {
+        return modernOf(data.getItemType());
     }
 
     @Override
@@ -81,5 +110,11 @@ final class ErisUnsafeValues extends UnsupportedUnsafeValues {
                 .fromSnbt(snbt)
                 .map(server.items()::stack)
                 .orElseThrow(() -> new IllegalArgumentException("Not a serialised item"));
+    }
+
+    @Override
+    public org.bukkit.damage.DamageSource.Builder createDamageSourceBuilder(
+            org.bukkit.damage.DamageType type) {
+        return new ErisDamageSourceBuilder(type);
     }
 }

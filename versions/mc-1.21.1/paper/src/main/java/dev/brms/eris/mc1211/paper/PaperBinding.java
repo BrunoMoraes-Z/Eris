@@ -164,6 +164,7 @@ public final class PaperBinding implements AutoCloseable {
     /** Disables every plugin, drops the hooks and stops the schedulers. */
     @Override
     public synchronized void close() {
+        server.markStopping();
         runtime.disableAll();
         hooksReady = false;
         for (Subscription s :

@@ -1,6 +1,6 @@
 # ADR-020: Items, inventories and the Material strategy (M3)
 
-- Status: draft, awaiting `eris-architect` review (checkpoint 1 of M3)
+- Status: draft, awaiting `eris-architect` review; implemented on the M3 branch (see "Implementation notes")
 - Date: 2026-12-19
 - Relates to: ADR-009 (threading), ADR-011 (code reuse), ADR-012 (CraftBukkit facade), ADR-015 (modded content), roadmap M3 and N2, guard-rails G2 and G6
 
@@ -78,3 +78,16 @@ The binding registers `io.papermc.paper.registry.RegistryAccess` through `META-I
 2. `InventoryBridge.get` returns an empty snapshot rather than `null`. Confirm.
 3. Is SNBT the right wire form, or should `ItemSnapshot` carry a byte array of NBT? SNBT is readable in tests and logs; the cost is a parse on write-back.
 4. `PlayerBridge` grows by ten methods; splitting a `PlayerInventoryBridge` out is possible but the player is already the owner of all of them.
+
+## Implementation notes (added with the implementation, 2026-12-19)
+
+What the Paper reference run (build 133, `ItemsDifferentialTest`, 37 observations, no differences) and the code taught, beyond the decisions above:
+
+1. **Contract additions since the checkpoint.** `ItemSnapshot#withoutOrigin`; `ItemBridge#entityItem`, `setEntityItem`, `pickupDelay`, `setPickupDelay` (dropped item entities, needed by `PlayerDropItemEvent` and `World#dropItem`); `ItemBridge#nativeHandle(ItemSnapshot)`, `snapshotOfHandle(Object)` and `applyToHandle(Object, ItemSnapshot)` for `CraftItemStack` (the first is covered by the `nativeHandle` architecture rule, so only the platform and the facade call it). One access transformer line widens `ItemEntity#pickupDelay` (vanilla exposes only `hasPickUpDelay`, Bukkit reads the ticks).
+2. **Text components in item NBT are JSON strings in 1.21.1.** The platform GameTest `aStackRoundTripsLosslessly` checks that a name written by the game is the JSON text and is read by the binding; the binding writes the same form.
+3. **Canonical SNBT.** Equality of two stacks starts from the strings, so the binding's SNBT writer prints exactly what the game prints (sorted keys, bare keys when simple, the quote chosen as `StringTag.quoteAndEscape`). Where equal data still differs textually (key order inside a text component's JSON), `ErisItems#similar` asks the game through `ItemBridge#sameItemAndComponents`; `hashCode` therefore hashes type and count only.
+4. **Paper semantics learnt from the reference, all in `ErisInventory`/`ErisPlayerInventory`:** `addItem` fills an empty slot up to the container maximum (99 for a player), not the item maximum, and merges into partial stacks up to the item maximum; array getters and `getItem` give `null` for an empty slot, while `getItemInMainHand` and `getItemInOffHand` give an air stack; `getContents` of a player inventory has 41 entries.
+5. **`Registry` needs more than items.** `InventoryType`'s constants read every vanilla `MenuType`, and `ItemType`, `BlockType` and `MenuType` constants cast to the `Typed` variants. The binding therefore registers a `RegistryAccess` service, a menu registry and typed types; the other registries are empty (they answer `null`).
+6. **Dropped items** are `ErisItemEntity` (binding) or `CraftItem` (facade, a `CraftEntity` with `getHandle()`); both implement the stack and the pickup delay only.
+7. **Facade (N2).** `CraftItemStack` (`asNMSCopy`, `asBukkitCopy`, `asCraftCopy`, `asCraftMirror`), `CraftInventory`, `CraftInventoryPlayer` and the static part of `CraftMagicNumbers` exist; `NmsGameTests` checks them through the NMS fixture plugin.
+8. **Known differences from Paper:** modded items report the placeholder material and a `Material` stack size of that placeholder; `ItemMeta` is one class for every stack (no `PotionMeta`, `SkullMeta`, `BookMeta`, ...), the persistent data container, attribute modifiers and most item flags throw a clear `UnsupportedOperationException`; `InventoryClickEvent` is not fired for drags and its action is derived from the click kind, not the game's computation; a cancelled `InventoryOpenEvent` closes the screen after the open packet; with no container open the view's top inventory is the player's own inventory; `Player#dropItem`, `getEquipment`, merchants and workbenches are not implemented; `World#dropItem` returns an entity without `Item` owner and thrower.

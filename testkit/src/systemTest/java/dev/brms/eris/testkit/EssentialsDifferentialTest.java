@@ -17,11 +17,27 @@ class EssentialsDifferentialTest {
             FixtureScript.named("essentials")
                     .plugin(TestEnvironment.essentialsPlugin())
                     .plugin(TestEnvironment.essentialsSpawnPlugin())
-                    .awaitConsole("essentials enabled", ".*Enabled Essentials.*")
-                    .awaitConsole("spawn enabled", ".*Enabled EssentialsSpawn.*")
+                    // EssentialsX probes NMS by class name (it needs
+                    // org.bukkit.craftbukkit.CraftServer),
+                    // so it is on the admin allow-list of ADR-013 (the grant is Eris-only; Paper
+                    // ignores the file).
+                    .file("config/eris/nms-plugins.txt", "Essentials\nEssentialsSpawn\n")
+                    .awaitConsole("essentials enabled", ".*Using superperms-based permissions.*")
+                    .awaitConsole("spawn enabled", ".*EssentialsSpawn.*Starting Metrics.*")
                     .join("ErisBot")
                     .stop()
                     .build();
+
+    /** Eris alone: the quick loop while the plugin does not enable yet. */
+    @Test
+    void essentialsEnablesOnEris() throws Exception {
+        DifferentialRun.Observed observed =
+                DifferentialRun.run(ESSENTIALS, DifferentialRun.Target.ERIS);
+        observed.observations().forEach(o -> System.out.println(o));
+        org.assertj.core.api.Assertions.assertThat(observed.observations())
+                .allMatch(
+                        o -> o.status() == DifferentialRun.Status.OBSERVED, "every step observed");
+    }
 
     @Test
     void essentialsBehavesTheSameOnPaperAndOnEris() throws Exception {

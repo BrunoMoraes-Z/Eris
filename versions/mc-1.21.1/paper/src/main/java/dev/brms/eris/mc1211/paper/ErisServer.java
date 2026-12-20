@@ -149,6 +149,39 @@ public class ErisServer extends UnsupportedServer {
         return objects.createInventory(holder, type, title);
     }
 
+    private volatile boolean stopping;
+
+    /** Called when the binding closes: Bukkit's {@code isStopping} turns true. */
+    void markStopping() {
+        stopping = true;
+    }
+
+    @Override
+    public boolean isStopping() {
+        return stopping;
+    }
+
+    @Override
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public org.bukkit.Tag getTag(String registry, NamespacedKey tag, Class clazz) {
+        if (clazz != org.bukkit.Material.class) {
+            return null;
+        }
+        String registryId =
+                org.bukkit.Tag.REGISTRY_ITEMS.equals(registry)
+                        ? dev.brms.eris.bridge.ItemBridge.ITEMS
+                        : org.bukkit.Tag.REGISTRY_BLOCKS.equals(registry)
+                                ? dev.brms.eris.bridge.ItemBridge.BLOCKS
+                                : null;
+        if (registryId == null) {
+            return null;
+        }
+        return bridge.items()
+                .tagValues(registryId, tag.asString())
+                .<org.bukkit.Tag>map(values -> new ErisMaterialTag(tag, values))
+                .orElse(null);
+    }
+
     /** The enchantment of a key, or null. */
     org.bukkit.enchantments.Enchantment enchantment(String key) {
         return items.enchantment(key);
