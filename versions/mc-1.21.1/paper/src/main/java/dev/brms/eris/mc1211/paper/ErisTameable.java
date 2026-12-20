@@ -14,8 +14,8 @@ import org.bukkit.entity.AnimalTamer;
  * tame state (ADR-025). Behaviour follows Paper 1.21.1 build 133 (checked with {@code javap}):
  * {@code getOwner} is the online player when there is one, otherwise the offline player of the
  * owner UUID, and {@code null} only when there is no owner; {@code setOwner(tamer)} tames and sets
- * the owner, {@code setOwner(null)} untames and clears it. A mob reports no target and no leash (an
- * event-bearing contract of its own).
+ * the owner, {@code setOwner(null)} untames and clears it. Target and leash come from the bridge
+ * (ADR-027).
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "cast"})
 final class ErisTameable extends UnsupportedTameable {
@@ -60,20 +60,30 @@ final class ErisTameable extends UnsupportedTameable {
         AsyncGuard.run(server, "Tameable#setOwner", () -> bridge.setOwner(owner));
     }
 
-    // The bridge carries no AI state yet: a mob has no target and is not leashed.
+    // Target and leash read the bridge (ADR-027); Paper's shapes live in ErisLivingEntity.
 
     @Override
     public org.bukkit.entity.LivingEntity getTarget() {
-        return null;
+        return targetImpl();
+    }
+
+    @Override
+    public void setTarget(org.bukkit.entity.LivingEntity target) {
+        setTargetImpl(target);
     }
 
     @Override
     public boolean isLeashed() {
-        return false;
+        return leashedImpl();
     }
 
     @Override
     public org.bukkit.entity.Entity getLeashHolder() {
-        throw new IllegalStateException("Entity not leashed");
+        return leashHolderImpl();
+    }
+
+    @Override
+    public boolean setLeashHolder(org.bukkit.entity.Entity holder) {
+        return setLeashHolderImpl(holder);
     }
 }

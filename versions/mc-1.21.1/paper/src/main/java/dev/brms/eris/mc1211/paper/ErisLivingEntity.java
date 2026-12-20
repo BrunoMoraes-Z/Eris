@@ -26,6 +26,88 @@ public class ErisLivingEntity extends UnsupportedLivingEntity {
         this.living = bridge;
     }
 
+    // --- AI, target and leash (ADR-027) -------------------------------------------------------
+
+    /** Paper's {@code CraftLivingEntity#setAI}: {@code Mob#setNoAi(!ai)}, a no-op for a non-mob. */
+    @Override
+    public void setAI(boolean ai) {
+        AsyncGuard.run(erisServer(), "LivingEntity#setAI", () -> living.setAi(ai));
+    }
+
+    /** {@code Mob && !isNoAi()}, so {@code false} for every other living entity. */
+    @Override
+    public boolean hasAI() {
+        return living.hasAi();
+    }
+
+    /**
+     * The target of a mob: the wrapper of {@code Mob#getTarget()}, or null (no guard, as Paper).
+     */
+    protected final org.bukkit.entity.LivingEntity targetImpl() {
+        AsyncGuard.racy(erisServer(), "Mob#getTarget");
+        return living.target()
+                .map(t -> (org.bukkit.entity.LivingEntity) erisServer().objects().entity(t))
+                .orElse(null);
+    }
+
+    /**
+     * Paper's {@code CraftMob#setTarget}: {@code null} clears; an argument that is not a living
+     * wrapper of this server is silently ignored; no liveness, removal or world check.
+     */
+    protected final void setTargetImpl(org.bukkit.entity.LivingEntity target) {
+        if (target == null) {
+            AsyncGuard.run(erisServer(), "Mob#setTarget", () -> living.setTarget(null));
+        } else if (target instanceof ErisLivingEntity other) {
+            LivingEntityBridge handle = other.living;
+            AsyncGuard.run(erisServer(), "Mob#setTarget", () -> living.setTarget(handle));
+        }
+    }
+
+    /** Paper's {@code PaperLeashable#isLeashed}; the bridge answers false when not leashable. */
+    protected final boolean leashedImpl() {
+        return living.leashed();
+    }
+
+    /** {@code checkState(isLeashed(), "Entity not leashed")}, then the holder's wrapper. */
+    protected final org.bukkit.entity.Entity leashHolderImpl() {
+        if (!living.leashed()) {
+            throw new IllegalStateException("Entity not leashed");
+        }
+        return living.leashHolder()
+                .map(h -> erisServer().objects().entity(h))
+                .orElseThrow(() -> new IllegalStateException("Entity not leashed"));
+    }
+
+    /**
+     * Paper's {@code PaperLeashable#setLeashHolder}. It answers a value, so it is never queued: off
+     * the server thread it throws.
+     */
+    protected final boolean setLeashHolderImpl(org.bukkit.entity.Entity holder) {
+        AsyncGuard.catchOp(erisServer(), "leash");
+        if (holder == null) {
+            return living.setLeashHolder(null);
+        }
+        if (!(holder instanceof ErisEntity entity)) {
+            throw new IllegalArgumentException("Not an entity of this server: " + holder);
+        }
+        return living.setLeashHolder(entity.entityBridge());
+    }
+
+    @Override
+    public boolean isLeashed() {
+        return leashedImpl();
+    }
+
+    @Override
+    public org.bukkit.entity.Entity getLeashHolder() {
+        return leashHolderImpl();
+    }
+
+    @Override
+    public boolean setLeashHolder(org.bukkit.entity.Entity holder) {
+        return setLeashHolderImpl(holder);
+    }
+
     @Override
     public double getHealth() {
         return living.health();

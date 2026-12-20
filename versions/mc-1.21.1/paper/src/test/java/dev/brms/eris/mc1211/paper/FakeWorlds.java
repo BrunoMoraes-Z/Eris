@@ -595,28 +595,66 @@ final class FakeWorlds implements WorldDirectory {
             return tameable() && tamed;
         }
 
-        // ADR-027 track 1
+        // ADR-027: leash state, mirroring Leashable (a Mob or a boat) over the fake game.
+        volatile FakeEntity leashedTo;
+        volatile Boolean leashableOverride;
+        volatile dev.brms.eris.bridge.BlockRef dispenser;
+
+        /** Every dropLeash/setLeashedTo the binding caused, in order. */
+        final List<String> leashCalls = new CopyOnWriteArrayList<>();
+
+        boolean mob() {
+            var c = category();
+            return c == dev.brms.eris.bridge.EntityCategory.MOB
+                    || c == dev.brms.eris.bridge.EntityCategory.CREATURE
+                    || c == dev.brms.eris.bridge.EntityCategory.ANIMAL
+                    || c == dev.brms.eris.bridge.EntityCategory.MONSTER;
+        }
+
+        boolean leashable() {
+            return leashableOverride != null ? leashableOverride : mob();
+        }
+
         @Override
         public boolean leashed() {
-            return false;
+            return leashable() && leashedTo != null;
         }
 
-        // ADR-027 track 1
         @Override
         public Optional<EntityBridge> leashHolder() {
-            return Optional.empty();
+            return leashed() ? Optional.of(leashedTo) : Optional.empty();
         }
 
-        // ADR-027 track 1
         @Override
         public boolean setLeashHolder(EntityBridge holder) {
-            return false;
+            game.requireMain("entity leash");
+            if (!leashable()) {
+                return false;
+            }
+            if (holder == null) {
+                if (!leashed()) {
+                    return false;
+                }
+                leashCalls.add("drop");
+                leashedTo = null;
+                return true;
+            }
+            if (!holder.isAlive()) {
+                return false;
+            }
+            if (leashed()) {
+                leashCalls.add("drop");
+            }
+            leashCalls.add("leash:" + holder.uuid());
+            leashedTo = (FakeEntity) holder;
+            return true;
         }
 
-        // ADR-027 track 1
         @Override
         public Optional<dev.brms.eris.bridge.BlockRef> shooterBlock() {
-            return Optional.empty();
+            return category() == dev.brms.eris.bridge.EntityCategory.PROJECTILE && shooter == null
+                    ? Optional.ofNullable(dispenser)
+                    : Optional.empty();
         }
 
         @Override
@@ -651,6 +689,7 @@ final class FakeWorlds implements WorldDirectory {
             game.requireMain("projectile shooter");
             if (category() == dev.brms.eris.bridge.EntityCategory.PROJECTILE) {
                 this.shooter = shooter;
+                this.dispenser = null;
             }
         }
 
@@ -880,25 +919,44 @@ final class FakeWorlds implements WorldDirectory {
 
     /** A living entity of the fake game. */
     static class FakeLiving extends FakeEntity implements LivingEntityBridge {
-        // ADR-027 track 1
+        // ADR-027: Mob#getTarget/setTarget and isNoAi over the fake game. A veto simulates a mod's
+        // LivingChangeTargetEvent cancelling the write.
+        volatile LivingEntityBridge target;
+        volatile boolean noAi;
+        volatile boolean vetoTargets;
+
+        /** Every target write that reached the game, in order. */
+        final List<LivingEntityBridge> targetWrites = new CopyOnWriteArrayList<>();
+
         @Override
         public Optional<LivingEntityBridge> target() {
-            return Optional.empty();
+            return mob() ? Optional.ofNullable(target) : Optional.empty();
         }
 
-        // ADR-027 track 1
         @Override
-        public void setTarget(LivingEntityBridge target) {}
+        public void setTarget(LivingEntityBridge target) {
+            game.requireMain("mob target");
+            if (!mob() || this.target == target) {
+                return;
+            }
+            targetWrites.add(target);
+            if (!vetoTargets) {
+                this.target = target;
+            }
+        }
 
-        // ADR-027 track 1
         @Override
         public boolean hasAi() {
-            return false;
+            return mob() && !noAi;
         }
 
-        // ADR-027 track 1
         @Override
-        public void setAi(boolean ai) {}
+        public void setAi(boolean ai) {
+            game.requireMain("mob ai");
+            if (mob()) {
+                noAi = !ai;
+            }
+        }
 
         volatile double health = 20;
         volatile double maxHealth = 20;

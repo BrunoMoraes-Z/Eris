@@ -20,20 +20,30 @@ final class ErisCreature extends UnsupportedCreature {
         super(server, bridge);
     }
 
-    // The bridge carries no AI state yet: a mob has no target and is not leashed.
+    // Target and leash read the bridge (ADR-027); Paper's shapes live in ErisLivingEntity.
 
     @Override
     public org.bukkit.entity.LivingEntity getTarget() {
-        return null;
+        return targetImpl();
+    }
+
+    @Override
+    public void setTarget(org.bukkit.entity.LivingEntity target) {
+        setTargetImpl(target);
     }
 
     @Override
     public boolean isLeashed() {
-        return false;
+        return leashedImpl();
     }
 
     @Override
     public org.bukkit.entity.Entity getLeashHolder() {
-        throw new IllegalStateException("Entity not leashed");
+        return leashHolderImpl();
+    }
+
+    @Override
+    public boolean setLeashHolder(org.bukkit.entity.Entity holder) {
+        return setLeashHolderImpl(holder);
     }
 }
