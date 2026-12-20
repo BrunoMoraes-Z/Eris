@@ -222,12 +222,41 @@ public final class ServerProcess implements AutoCloseable {
             }
         }
         if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+            Path dump = dumpThreads();
             process.destroyForcibly().waitFor();
             throw new IllegalStateException(
-                    "The server did not stop within " + timeout + ". Log: " + logFile);
+                    "The server did not stop within "
+                            + timeout
+                            + ". Log: "
+                            + logFile
+                            + (dump == null ? "" : ". Thread dump: " + dump));
         }
         reader.join(5000);
         return process.exitValue();
+    }
+
+    /**
+     * Writes a thread dump of the still-running server next to its log, so a hang can be diagnosed
+     * after the process is killed. Best effort: returns null when {@code jstack} is unavailable.
+     */
+    private Path dumpThreads() {
+        try {
+            String exe =
+                    System.getProperty("os.name").startsWith("Windows") ? "jstack.exe" : "jstack";
+            Path jstack = Path.of(System.getProperty("java.home"), "bin", exe);
+            Path out = logFile.resolveSibling(logFile.getFileName() + ".threads.txt");
+            Process dump =
+                    new ProcessBuilder(jstack.toString(), Long.toString(process.pid()))
+                            .redirectErrorStream(true)
+                            .redirectOutput(out.toFile())
+                            .start();
+            if (!dump.waitFor(30, TimeUnit.SECONDS)) {
+                dump.destroyForcibly();
+            }
+            return out;
+        } catch (IOException | InterruptedException | RuntimeException e) {
+            return null;
+        }
     }
 
     /** The parsed log of this run. */
