@@ -68,7 +68,10 @@ public final class FiredEvents {
                     org.bukkit.event.inventory.InventoryCreativeEvent.class,
                     org.bukkit.event.player.PlayerDropItemEvent.class,
                     org.bukkit.event.entity.EntityPickupItemEvent.class,
-                    org.bukkit.event.player.PlayerItemHeldEvent.class);
+                    org.bukkit.event.player.PlayerItemHeldEvent.class,
+                    // M3 blocks half
+                    org.bukkit.event.block.BlockBreakEvent.class,
+                    org.bukkit.event.block.BlockPlaceEvent.class);
 
     private FiredEvents() {}
 

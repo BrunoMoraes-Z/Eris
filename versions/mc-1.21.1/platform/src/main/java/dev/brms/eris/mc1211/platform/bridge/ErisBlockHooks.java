@@ -209,6 +209,21 @@ final class ErisBlockHooks implements BlockHooks {
             }
             ServerPlayer player = (ServerPlayer) event.getEntity();
             var pos = event.getPos();
+            // NeoForge reports the state placed against, not where: find it among the neighbours.
+            net.minecraft.core.BlockPos against = pos.below();
+            for (net.minecraft.core.Direction side : net.minecraft.core.Direction.values()) {
+                if (level.getBlockState(pos.relative(side)) == event.getPlacedAgainst()) {
+                    against = pos.relative(side);
+                    break;
+                }
+            }
+            net.minecraft.world.item.ItemStack held = player.getMainHandItem();
+            boolean offHand =
+                    !(held.getItem() instanceof net.minecraft.world.item.BlockItem block
+                            && block.getBlock() == event.getPlacedBlock().getBlock());
+            if (offHand) {
+                held = player.getOffhandItem();
+            }
             BlockPlace payload =
                     new BlockPlace(
                             bridge.wrap(player),
@@ -217,7 +232,12 @@ final class ErisBlockHooks implements BlockHooks {
                             pos.getY(),
                             pos.getZ(),
                             McBlocks.format(event.getPlacedBlock()),
-                            McBlocks.format(event.getBlockSnapshot().getState()));
+                            McBlocks.format(event.getBlockSnapshot().getState()),
+                            against.getX(),
+                            against.getY(),
+                            against.getZ(),
+                            bridge.itemCodec().snapshot(held),
+                            offHand);
             placeHook.fire(payload);
             if (payload.cancelled()) {
                 event.setCanceled(true);

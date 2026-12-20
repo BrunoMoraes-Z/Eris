@@ -185,6 +185,262 @@ public class ErisWorld extends UnsupportedWorld {
         AsyncGuard.run(server, "World#setThundering", () -> bridge.setThundering(thundering));
     }
 
+    // --- Blocks (ADR-022) -------------------------------------------------------------------
+
+    private final org.bukkit.metadata.MetadataStoreBase<org.bukkit.block.Block> blockMetadata =
+            new org.bukkit.metadata.MetadataStoreBase<>() {
+                @Override
+                protected String disambiguate(org.bukkit.block.Block block, String metadataKey) {
+                    return block.getX()
+                            + ":"
+                            + block.getY()
+                            + ":"
+                            + block.getZ()
+                            + ":"
+                            + metadataKey;
+                }
+            };
+
+    final org.bukkit.metadata.MetadataStoreBase<org.bukkit.block.Block> blockMetadata() {
+        return blockMetadata;
+    }
+
+    /** Creates the block wrapper; the CraftBukkit facade overrides it (ADR-012). */
+    protected org.bukkit.block.Block newBlock(int x, int y, int z) {
+        return new ErisBlock(server, this, x, y, z);
+    }
+
+    @Override
+    public org.bukkit.block.Block getBlockAt(int x, int y, int z) {
+        return newBlock(x, y, z);
+    }
+
+    @Override
+    public org.bukkit.block.Block getBlockAt(Location location) {
+        return getBlockAt(location.getBlockX(), location.getBlockY(), location.getBlockZ());
+    }
+
+    @Override
+    public int getSeaLevel() {
+        return bridge.seaLevel();
+    }
+
+    @Override
+    public int getLogicalHeight() {
+        return bridge.logicalHeight();
+    }
+
+    @Override
+    public int getHighestBlockYAt(int x, int z) {
+        return getHighestBlockYAt(x, z, org.bukkit.HeightMap.MOTION_BLOCKING);
+    }
+
+    @Override
+    public int getHighestBlockYAt(Location location) {
+        return getHighestBlockYAt(location.getBlockX(), location.getBlockZ());
+    }
+
+    @Override
+    public int getHighestBlockYAt(int x, int z, org.bukkit.HeightMap heightMap) {
+        if (heightMap == null) {
+            throw new IllegalArgumentException("heightMap");
+        }
+        return bridge.highestBlockY(x, z, heightMap.name());
+    }
+
+    @Override
+    public int getHighestBlockYAt(Location location, org.bukkit.HeightMap heightMap) {
+        return getHighestBlockYAt(location.getBlockX(), location.getBlockZ(), heightMap);
+    }
+
+    @Override
+    public org.bukkit.block.Block getHighestBlockAt(int x, int z) {
+        return getBlockAt(x, getHighestBlockYAt(x, z), z);
+    }
+
+    @Override
+    public org.bukkit.block.Block getHighestBlockAt(Location location) {
+        return getHighestBlockAt(location.getBlockX(), location.getBlockZ());
+    }
+
+    @Override
+    public org.bukkit.block.Block getHighestBlockAt(int x, int z, org.bukkit.HeightMap heightMap) {
+        return getBlockAt(x, getHighestBlockYAt(x, z, heightMap), z);
+    }
+
+    @Override
+    public org.bukkit.block.Block getHighestBlockAt(Location location, org.bukkit.HeightMap map) {
+        return getHighestBlockAt(location.getBlockX(), location.getBlockZ(), map);
+    }
+
+    @Override
+    public boolean isChunkGenerated(int x, int z) {
+        AsyncGuard.catchOp(server, "chunk generated check");
+        return bridge.isChunkGenerated(x, z);
+    }
+
+    private volatile ErisWorldBorder border;
+
+    @Override
+    public org.bukkit.WorldBorder getWorldBorder() {
+        ErisWorldBorder existing = border;
+        if (existing == null) {
+            existing = border = new ErisWorldBorder(server, this, bridge.border());
+        }
+        return existing;
+    }
+
+    @Override
+    public int getWeatherDuration() {
+        return bridge.rainTime();
+    }
+
+    @Override
+    public void setWeatherDuration(int duration) {
+        AsyncGuard.run(server, "World#setWeatherDuration", () -> bridge.setRainTime(duration));
+    }
+
+    @Override
+    public int getThunderDuration() {
+        return bridge.thunderTime();
+    }
+
+    @Override
+    public void setThunderDuration(int duration) {
+        AsyncGuard.run(server, "World#setThunderDuration", () -> bridge.setThunderTime(duration));
+    }
+
+    // --- Spawning, lightning, explosions ------------------------------------------------------
+
+    @Override
+    public Entity spawnEntity(Location location, org.bukkit.entity.EntityType type) {
+        return spawnEntity(
+                location, type, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM);
+    }
+
+    @Override
+    public Entity spawnEntity(
+            Location location,
+            org.bukkit.entity.EntityType type,
+            org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason reason) {
+        if (location == null || type == null) {
+            throw new IllegalArgumentException("location and type are required");
+        }
+        if (type == org.bukkit.entity.EntityType.UNKNOWN
+                || type == org.bukkit.entity.EntityType.PLAYER) {
+            throw new IllegalArgumentException("Cannot spawn an entity for " + type);
+        }
+        AsyncGuard.catchOp(server, "entity add");
+        return bridge.spawnEntity(server.objects().record(location), type.getKey().asString())
+                .map(server.objects()::entity)
+                .orElse(null);
+    }
+
+    @Override
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public Entity spawn(Location location, Class clazz) {
+        if (location == null || clazz == null) {
+            throw new IllegalArgumentException("location and class are required");
+        }
+        org.bukkit.entity.EntityType type = null;
+        for (org.bukkit.entity.EntityType candidate : org.bukkit.entity.EntityType.values()) {
+            if (candidate.getEntityClass() == clazz) {
+                type = candidate;
+            }
+        }
+        if (type == null) {
+            throw new IllegalArgumentException("Cannot spawn an entity for " + clazz.getName());
+        }
+        // The spawned object is an Eris entity: only the generic types are implemented.
+        boolean living = LivingEntity.class.isAssignableFrom(clazz);
+        if (!clazz.isAssignableFrom(living ? ErisLivingEntity.class : ErisEntity.class)) {
+            throw Unsupported.method("World#spawn(Location, " + clazz.getSimpleName() + ".class)");
+        }
+        return spawnEntity(location, type);
+    }
+
+    private org.bukkit.entity.LightningStrike lightning(Location location, boolean effect) {
+        if (location == null) {
+            throw new IllegalArgumentException("location");
+        }
+        AsyncGuard.catchOp(server, "lightning strike");
+        return bridge.strikeLightning(server.objects().record(location), effect)
+                .map(bolt ->
+                        effect
+                                ? new ErisLightning(server, bolt, true)
+                                : (org.bukkit.entity.LightningStrike) server.objects().entity(bolt))
+                .orElse(null);
+    }
+
+    @Override
+    public org.bukkit.entity.LightningStrike strikeLightning(Location location) {
+        return lightning(location, false);
+    }
+
+    @Override
+    public org.bukkit.entity.LightningStrike strikeLightningEffect(Location location) {
+        return lightning(location, true);
+    }
+
+    @Override
+    public boolean createExplosion(double x, double y, double z, float power) {
+        return createExplosion(x, y, z, power, false, true);
+    }
+
+    @Override
+    public boolean createExplosion(double x, double y, double z, float power, boolean setFire) {
+        return createExplosion(x, y, z, power, setFire, true);
+    }
+
+    @Override
+    public boolean createExplosion(
+            double x, double y, double z, float power, boolean setFire, boolean breakBlocks) {
+        return createExplosion(x, y, z, power, setFire, breakBlocks, null);
+    }
+
+    @Override
+    public boolean createExplosion(
+            double x,
+            double y,
+            double z,
+            float power,
+            boolean setFire,
+            boolean breakBlocks,
+            Entity source) {
+        AsyncGuard.catchOp(server, "explosion");
+        dev.brms.eris.bridge.EntityBridge sourceBridge =
+                source instanceof ErisEntity eris ? eris.entityBridge() : null;
+        return bridge.explode(
+                new LocationRecord(bridge.key(), x, y, z, 0, 0),
+                power,
+                setFire,
+                breakBlocks,
+                sourceBridge);
+    }
+
+    @Override
+    public boolean createExplosion(Location loc, float power) {
+        return createExplosion(loc.getX(), loc.getY(), loc.getZ(), power);
+    }
+
+    @Override
+    public boolean createExplosion(Location loc, float power, boolean setFire) {
+        return createExplosion(loc.getX(), loc.getY(), loc.getZ(), power, setFire);
+    }
+
+    @Override
+    public boolean createExplosion(
+            Location loc, float power, boolean setFire, boolean breakBlocks) {
+        return createExplosion(loc.getX(), loc.getY(), loc.getZ(), power, setFire, breakBlocks);
+    }
+
+    @Override
+    public boolean createExplosion(
+            Location loc, float power, boolean setFire, boolean breakBlocks, Entity source) {
+        return createExplosion(
+                loc.getX(), loc.getY(), loc.getZ(), power, setFire, breakBlocks, source);
+    }
+
     // --- Game rules -------------------------------------------------------------------------
 
     @Override

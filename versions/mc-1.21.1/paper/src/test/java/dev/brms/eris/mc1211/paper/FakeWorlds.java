@@ -513,7 +513,7 @@ final class FakeWorlds implements WorldDirectory {
         @Override
         public void setFreezeTicks(int ticks) {
             game.requireMain("entity freeze ticks");
-            freezeTicks = Math.max(0, Math.min(ticks, 140));
+            freezeTicks = ticks;
         }
 
         @Override

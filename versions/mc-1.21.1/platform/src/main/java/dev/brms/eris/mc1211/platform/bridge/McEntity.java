@@ -351,7 +351,7 @@ class McEntity implements EntityBridge {
         bridge.requireMainThread("entity freeze ticks");
         Entity entity = live();
         if (entity != null) {
-            entity.setTicksFrozen(Math.max(0, Math.min(ticks, entity.getTicksRequiredToFreeze())));
+            entity.setTicksFrozen(ticks);
         }
     }
 

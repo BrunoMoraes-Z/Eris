@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.paper;
+
+import dev.brms.eris.bridge.BlockTypeInfo;
+import dev.brms.eris.bridge.WorldBridge;
+import dev.brms.eris.mc1211.paper.generated.UnsupportedBlock;
+import java.util.List;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.BlockState;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.metadata.MetadataValue;
+import org.bukkit.plugin.Plugin;
+
+/**
+ * A block position of a world (ADR-022): every read goes through the bridge on the server thread
+ * and loads the chunk like Paper's {@code getBlockAt}; writes use the game's own set-block with the
+ * block-entity guard of {@code CraftBlock.setTypeAndData}. Lightweight and compared by world and
+ * position, as {@code CraftBlock}.
+ *
+ * <p>Public and non-final only so the CraftBukkit facade can extend it.
+ */
+@SuppressWarnings({"unchecked", "this-escape", "removal", "deprecation"})
+public class ErisBlock extends UnsupportedBlock {
+
+    private final ErisServer server;
+    private final ErisWorld world;
+    private final int x;
+    private final int y;
+    private final int z;
+
+    protected ErisBlock(ErisServer server, ErisWorld world, int x, int y, int z) {
+        this.server = server;
+        this.world = world;
+        this.x = x;
+        this.y = y;
+        this.z = z;
+    }
+
+    private WorldBridge bridge() {
+        return world.bridge();
+    }
+
+    /** The state string now at this position. */
+    public final String stateString() {
+        return bridge().blockState(x, y, z);
+    }
+
+    private BlockTypeInfo info() {
+        return server.blocks().info(Blocks.keyOf(stateString())).orElseThrow();
+    }
+
+    @Override
+    public World getWorld() {
+        return world;
+    }
+
+    @Override
+    public int getX() {
+        return x;
+    }
+
+    @Override
+    public int getY() {
+        return y;
+    }
+
+    @Override
+    public int getZ() {
+        return z;
+    }
+
+    @Override
+    public Location getLocation() {
+        return new Location(world, x, y, z);
+    }
+
+    @Override
+    public Location getLocation(Location loc) {
+        if (loc != null) {
+            loc.setWorld(world);
+            loc.setX(x);
+            loc.setY(y);
+            loc.setZ(z);
+            loc.setYaw(0);
+            loc.setPitch(0);
+        }
+        return loc;
+    }
+
+    @Override
+    public org.bukkit.Chunk getChunk() {
+        return world.getChunkAt(x >> 4, z >> 4);
+    }
+
+    @Override
+    public Material getType() {
+        return Blocks.materialOfState(stateString());
+    }
+
+    @Override
+    public BlockData getBlockData() {
+        return server.blocks().data(stateString());
+    }
+
+    @Override
+    public void setType(Material type) {
+        setType(type, true);
+    }
+
+    @Override
+    public void setType(Material type, boolean applyPhysics) {
+        if (type == null) {
+            throw new IllegalArgumentException("Material cannot be null");
+        }
+        setBlockData(type.createBlockData(), applyPhysics);
+    }
+
+    @Override
+    public void setBlockData(BlockData data) {
+        setBlockData(data, true);
+    }
+
+    @Override
+    public void setBlockData(BlockData data, boolean applyPhysics) {
+        if (data == null) {
+            throw new IllegalArgumentException("BlockData cannot be null");
+        }
+        bridge().setBlockState(x, y, z, ErisBlockData.asErisData(data).state(), applyPhysics);
+    }
+
+    @Override
+    public BlockState getState() {
+        return new ErisBlockState(this, server.blocks().data(stateString()), true);
+    }
+
+    @Override
+    public BlockState getState(boolean useSnapshot) {
+        return getState();
+    }
+
+    @Override
+    public org.bukkit.block.Block getRelative(int dx, int dy, int dz) {
+        return world.getBlockAt(x + dx, y + dy, z + dz);
+    }
+
+    @Override
+    public org.bukkit.block.Block getRelative(BlockFace face) {
+        return getRelative(face, 1);
+    }
+
+    @Override
+    public org.bukkit.block.Block getRelative(BlockFace face, int distance) {
+        return getRelative(
+                face.getModX() * distance, face.getModY() * distance, face.getModZ() * distance);
+    }
+
+    @Override
+    public BlockFace getFace(org.bukkit.block.Block block) {
+        for (BlockFace face : BlockFace.values()) {
+            if (block.getX() == x + face.getModX()
+                    && block.getY() == y + face.getModY()
+                    && block.getZ() == z + face.getModZ()
+                    && block.getWorld().equals(world)) {
+                return face;
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public boolean isEmpty() {
+        return info().air();
+    }
+
+    @Override
+    public boolean isSolid() {
+        return info().solid();
+    }
+
+    @Override
+    public boolean isLiquid() {
+        String key = Blocks.keyOf(stateString());
+        return key.equals("minecraft:water") || key.equals("minecraft:lava");
+    }
+
+    @Override
+    public boolean isPassable() {
+        return !info().solid();
+    }
+
+    @Override
+    public String getTranslationKey() {
+        return info().translationKey();
+    }
+
+    @Override
+    public byte getData() {
+        return 0;
+    }
+
+    @Override
+    public List<MetadataValue> getMetadata(String key) {
+        return world.blockMetadata().getMetadata(this, key);
+    }
+
+    @Override
+    public void setMetadata(String key, MetadataValue value) {
+        world.blockMetadata().setMetadata(this, key, value);
+    }
+
+    @Override
+    public boolean hasMetadata(String key) {
+        return world.blockMetadata().hasMetadata(this, key);
+    }
+
+    @Override
+    public void removeMetadata(String key, Plugin plugin) {
+        world.blockMetadata().removeMetadata(this, key, plugin);
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof ErisBlock block
+                && block.x == x
+                && block.y == y
+                && block.z == z
+                && block.world.equals(world);
+    }
+
+    @Override
+    public int hashCode() {
+        return (y << 24) ^ x ^ z ^ world.hashCode();
+    }
+
+    @Override
+    public String toString() {
+        return "CraftBlock{pos=BlockPos{x="
+                + x
+                + ", y="
+                + y
+                + ", z="
+                + z
+                + "},type="
+                + getType()
+                + ",data="
+                + stateString()
+                + ",fluid=}";
+    }
+}

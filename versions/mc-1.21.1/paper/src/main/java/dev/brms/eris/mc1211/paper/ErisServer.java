@@ -64,6 +64,7 @@ public class ErisServer extends UnsupportedServer {
     private final ErisPermissions permissions;
     private final ErisObjects objects;
     private final ErisItems items = new ErisItems(this);
+    private final Blocks blocks = new Blocks(this);
     private final ErisItemFactory itemFactory = new ErisItemFactory(this);
     private final SimpleCommandMap commandMap;
     private volatile ErisPluginManager pluginManager;
@@ -101,6 +102,30 @@ public class ErisServer extends UnsupportedServer {
 
     GameBridge bridge() {
         return bridge;
+    }
+
+    /** Block facts and block data (ADR-022). */
+    public Blocks blocks() {
+        return blocks;
+    }
+
+    @Override
+    public org.bukkit.block.data.BlockData createBlockData(org.bukkit.Material material) {
+        return material.createBlockData();
+    }
+
+    @Override
+    public org.bukkit.block.data.BlockData createBlockData(String data) {
+        return blocks.parse(data);
+    }
+
+    @Override
+    public org.bukkit.block.data.BlockData createBlockData(
+            org.bukkit.Material material, String data) {
+        if (material == null) {
+            return createBlockData(data);
+        }
+        return material.createBlockData(data);
     }
 
     /** Items, stacks and enchantments (ADR-020). */

@@ -142,6 +142,9 @@ final class ErisObjects {
     }
 
     private Entity create(EntityBridge entity) {
+        if ("minecraft:lightning_bolt".equals(entity.typeKey())) {
+            return new ErisLightning(server, entity, false);
+        }
         if ("minecraft:item".equals(entity.typeKey())) {
             return facade == null
                     ? new ErisItemEntity(server, entity)

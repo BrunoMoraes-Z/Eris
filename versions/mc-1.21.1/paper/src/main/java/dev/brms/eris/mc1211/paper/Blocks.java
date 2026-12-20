@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.paper;
+
+import dev.brms.eris.bridge.BlockTypeInfo;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import org.bukkit.Material;
+import org.bukkit.block.data.BlockData;
+
+/**
+ * Block facts and block data for the binding (ADR-022): the bridge's registry facts cached by key,
+ * the state-string helpers, and the one place that maps a block key to a {@link Material} (modded
+ * blocks answer the placeholder of ADR-020, their key stays on the data).
+ */
+public final class Blocks {
+
+    private final ErisServer server;
+    private final ConcurrentHashMap<String, Optional<BlockTypeInfo>> infos =
+            new ConcurrentHashMap<>();
+
+    Blocks(ErisServer server) {
+        this.server = server;
+    }
+
+    /** Facts about a block by key. */
+    Optional<BlockTypeInfo> info(String key) {
+        return infos.computeIfAbsent(key, k -> server.bridge().blocks().type(k));
+    }
+
+    /** The block key of a state string: the text before the property list. */
+    public static String keyOf(String state) {
+        int open = state.indexOf('[');
+        return open < 0 ? state : state.substring(0, open);
+    }
+
+    /** The material of a block key; the placeholder for a modded block. */
+    static Material materialOf(String blockKey) {
+        Material vanilla = MaterialMapping.materialOf(blockKey);
+        return vanilla != null ? vanilla : ErisItems.PLACEHOLDER;
+    }
+
+    /** The material of a state string. */
+    static Material materialOfState(String state) {
+        return materialOf(keyOf(state));
+    }
+
+    /** The block data of a canonical state string. */
+    ErisBlockData data(String state) {
+        return new ErisBlockData(server, state, null);
+    }
+
+    /** The default block data of a block key, or null when no block has this key. */
+    ErisBlockData defaultData(String blockKey) {
+        return info(blockKey).map(i -> data(i.defaultState())).orElse(null);
+    }
+
+    /**
+     * Parses a state text the way {@code Bukkit.createBlockData(String)} does.
+     *
+     * @throws IllegalArgumentException when the text is not a valid state
+     */
+    BlockData parse(String text) {
+        String canonical =
+                server.bridge()
+                        .blocks()
+                        .parseState(text)
+                        .orElseThrow(() ->
+                                new IllegalArgumentException("Could not parse data: " + text));
+        return new ErisBlockData(server, canonical, explicitProperties(text));
+    }
+
+    /** The property names written in a state text, in order. */
+    static java.util.Set<String> explicitProperties(String text) {
+        java.util.Set<String> names = new java.util.LinkedHashSet<>();
+        int open = text.indexOf('[');
+        if (open >= 0 && text.endsWith("]")) {
+            for (String pair : text.substring(open + 1, text.length() - 1).split(",")) {
+                int eq = pair.indexOf('=');
+                if (eq > 0) {
+                    names.add(pair.substring(0, eq).trim());
+                }
+            }
+        }
+        return names;
+    }
+}
