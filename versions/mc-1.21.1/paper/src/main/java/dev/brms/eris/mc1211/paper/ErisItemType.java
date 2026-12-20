@@ -15,7 +15,8 @@ import org.bukkit.inventory.ItemStack;
  * plugin to reach a modded item: {@code Registry.ITEM.get(key).createItemStack(n)}.
  */
 @SuppressWarnings({"cast", "deprecation", "rawtypes", "removal", "unchecked"})
-final class ErisItemType extends UnsupportedItemType {
+final class ErisItemType extends UnsupportedItemType
+        implements org.bukkit.inventory.ItemType.Typed {
 
     private final ErisServer server;
     private final String key;
@@ -55,6 +56,28 @@ final class ErisItemType extends UnsupportedItemType {
                         .orElseThrow(() ->
                                 new IllegalStateException("Item " + key + " is not registered"));
         return server.items().stack(snapshot);
+    }
+
+    @Override
+    public org.bukkit.inventory.ItemType.Typed typed() {
+        return this;
+    }
+
+    @Override
+    public Class getItemMetaClass() {
+        return org.bukkit.inventory.meta.ItemMeta.class;
+    }
+
+    @Override
+    public ItemStack createItemStack(java.util.function.Consumer consumer) {
+        return createItemStack(1, consumer);
+    }
+
+    @Override
+    public ItemStack createItemStack(int amount, java.util.function.Consumer consumer) {
+        ItemStack stack = createItemStack(amount);
+        stack.editMeta(consumer);
+        return stack;
     }
 
     @Override
