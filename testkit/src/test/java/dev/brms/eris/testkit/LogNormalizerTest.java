@@ -188,6 +188,22 @@ class LogNormalizerTest {
         assertThat(modpackKey(only("[01:00:00] [t/ERROR] [x/]: A real failure"))).isNotEmpty();
     }
 
+    @Test
+    void astralSorceryPatreonLineIsMaskedOnlyInTheModpackProfileAndOnlyExactly() {
+        String line =
+                "[01:00:00] [Astral Sorcery Patreon Data Loader/INFO] [Astral Sorcery/]: Finished loading patreon effects.";
+        assertThat(modpackKey(only(line))).isEmpty();
+        assertThat(LogNormalizer.key(only(line))).isNotEmpty();
+        // Another thread, logger, level or text is still compared.
+        assertThat(modpackKey(only(line.replace("Astral Sorcery Patreon Data Loader", "main"))))
+                .isNotEmpty();
+        assertThat(modpackKey(only(line.replace("[Astral Sorcery/]", "[Other Mod/]"))))
+                .isNotEmpty();
+        assertThat(modpackKey(only(line.replace("/INFO]", "/WARN]")))).isNotEmpty();
+        assertThat(modpackKey(only(line.replace("Finished loading", "Skipped loading"))))
+                .isNotEmpty();
+    }
+
     private static String modpackKey(LogEntry entry) {
         return LogNormalizer.key(entry, LogNormalizer.Profile.MODPACK);
     }

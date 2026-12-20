@@ -66,6 +66,25 @@ public final class LogNormalizer {
                             + "|NoRouteToHostException)|Connect timed out");
 
     /**
+     * Astral Sorcery's success line after its patreon download. The mod starts a daemon thread
+     * named {@code Astral Sorcery Patreon Data Loader} that does a plain HTTP GET of
+     * {@code https://hellfiredev.net/rewards.json} with no timeout
+     * ({@code PatreonDataManager.loadData}, read with javap on AstralSorcery-2.0.3.59). It logs
+     * {@code Finished loading patreon effects.} only when the download succeeds; on an IOException
+     * it logs the ERROR {@code Failed to download patreon data file.} (already masked as a network
+     * failure) and returns without the INFO line, and if the server stops first the daemon thread
+     * dies silently. The line therefore depends on the machine's connectivity, not on the server:
+     * in the saved ATM10 logs of 2026-12-19/20 it is missing in 1 of 13 official NeoForge boots
+     * (official 2026-12-19-2: ERROR "Failed to download patreon data file." with a
+     * ConnectException) and in 2 of 12 Eris boots, each time next to that ERROR. Only this one
+     * INFO line of this one thread and logger is masked.
+     */
+    private static final String PATREON_LOADER_THREAD = "Astral Sorcery Patreon Data Loader";
+
+    private static final String PATREON_LOADER_LOGGER = "Astral Sorcery/";
+    private static final String PATREON_LOADER_DONE = "Finished loading patreon effects.";
+
+    /**
      * Messages that carry a hash-set rendering: the elements are the same, their order is not.
      * Group 1 is the text before the list, group 2 the comma-separated elements.
      */
@@ -211,7 +230,8 @@ public final class LogNormalizer {
                         && (IDENTITY_KEYED_DUMP.matcher(entry.message()).find()
                                 || (NETWORK_FAILURE.matcher(entry.text()).find()
                                         && !erisOwned(entry))
-                                || REPEATED_ANNOUNCEMENT.matcher(entry.message()).find()))) {
+                                || REPEATED_ANNOUNCEMENT.matcher(entry.message()).find()
+                                || isPatreonLoaderDone(entry)))) {
             return "";
         }
         String message = entry.message().strip();
@@ -245,6 +265,14 @@ public final class LogNormalizer {
                                     .collect(Collectors.joining("\n")));
         }
         return key.toString();
+    }
+
+    private static boolean isPatreonLoaderDone(LogEntry entry) {
+        return entry.level().equals("INFO")
+                && entry.thread().equals(PATREON_LOADER_THREAD)
+                && entry.logger().equals(PATREON_LOADER_LOGGER)
+                && entry.message().strip().equals(PATREON_LOADER_DONE)
+                && entry.continuation().isEmpty();
     }
 
     /** Eris's own events (its loggers, its packages) are never masked as network noise. */
