@@ -16,6 +16,7 @@
     "ServerGamePacketListenerImplCreativeMixin",
     "ServerGamePacketListenerImplHeldSlotMixin",
     "ServerGamePacketListenerImplMixin",
+    "ServerGamePacketListenerImplSignMixin",
     "ServerLoginPacketListenerImplMixin",
     "ServerStopMixin"
   ],

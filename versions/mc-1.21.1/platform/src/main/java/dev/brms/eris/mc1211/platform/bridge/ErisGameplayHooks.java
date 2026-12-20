@@ -1,0 +1,550 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.platform.bridge;
+
+import dev.brms.eris.bridge.BlockPos;
+import dev.brms.eris.bridge.EntityDamage;
+import dev.brms.eris.bridge.EntityInteract;
+import dev.brms.eris.bridge.ExplosionBlocks;
+import dev.brms.eris.bridge.GameplayHooks;
+import dev.brms.eris.bridge.HookPoint;
+import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.PistonMove;
+import dev.brms.eris.bridge.PlayerInteract;
+import dev.brms.eris.bridge.SignEdit;
+import dev.brms.eris.bridge.SimpleHookPoint;
+import dev.brms.eris.bridge.Vec3d;
+import dev.brms.eris.mc1211.platform.GameplayMixinSupport;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.piston.PistonStructureResolver;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.common.util.TriState;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
+import net.neoforged.neoforge.event.level.PistonEvent;
+
+/**
+ * The gameplay hooks of milestone M4. Each family is a NeoForge event listener at {@code LOW}
+ * priority (after mods) installed only while a plugin listens ({@link ActivatingHookPoint}); every
+ * listener returns at once with no subscriber, when a mod already cancelled, off the server thread
+ * or, for player-initiated events, when the actor is not a real player (fake players and machines
+ * are skipped until ADR-016's policy API, the safe default). World-driven events (damage,
+ * explosion, piston) fire for every source, so mod explosions and mod pistons are covered.
+ *
+ * <p>Cancel semantics are NeoForge's own, which restore state themselves (verified in 21.1.268):
+ * {@code RightClickBlock}/{@code LeftClickBlock} cancel makes {@code ServerPlayerGameMode} return
+ * before touching the block and the packet handler resends the clicked and the adjacent block;
+ * {@code PistonEvent.Pre} cancel stops {@code PistonBaseBlock#moveBlocks} before any block state
+ * changes; {@code LivingIncomingDamageEvent} cancel makes {@code LivingEntity#hurt} return false;
+ * {@code ExplosionEvent.Detonate} is not cancellable, so a cancel clears the block list the way
+ * CraftBukkit's cancelled {@code EntityExplodeEvent} leaves the blocks alone.
+ */
+final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Handler {
+
+    private final ErisGameBridge bridge;
+    private final System.Logger logger;
+    private final SimpleHookPoint<PlayerInteract> interact;
+    private final SimpleHookPoint<EntityInteract> interactEntity;
+    private final SimpleHookPoint<EntityDamage> damage;
+    private final SimpleHookPoint<ExplosionBlocks> explosion;
+    private final SimpleHookPoint<PistonMove> piston;
+    private final SimpleHookPoint<SignEdit> sign;
+    private final ActivatingHookPoint<PlayerInteract> interactActive;
+    private final ActivatingHookPoint<EntityInteract> interactEntityActive;
+    private final ActivatingHookPoint<EntityDamage> damageActive;
+    private final ActivatingHookPoint<ExplosionBlocks> explosionActive;
+    private final ActivatingHookPoint<PistonMove> pistonActive;
+    private final ActivatingHookPoint<SignEdit> signActive;
+    private final Consumer<PlayerInteractEvent.RightClickBlock> rightBlockListener =
+            this::onRightClickBlock;
+    private final Consumer<PlayerInteractEvent.LeftClickBlock> leftBlockListener =
+            this::onLeftClickBlock;
+    private final Consumer<PlayerInteractEvent.RightClickItem> rightItemListener =
+            this::onRightClickItem;
+    private final Consumer<PlayerInteractEvent.EntityInteract> entityListener =
+            this::onEntityInteract;
+    private final Consumer<PlayerInteractEvent.EntityInteractSpecific> entityAtListener =
+            this::onEntityInteractSpecific;
+    private final Consumer<LivingIncomingDamageEvent> damageListener = this::onDamage;
+    private final Consumer<ExplosionEvent.Detonate> explosionListener = this::onDetonate;
+    private final Consumer<PistonEvent.Pre> pistonListener = this::onPiston;
+    private final Set<String> failures = ConcurrentHashMap.newKeySet();
+    // Guarded by this.
+    private boolean interactOn;
+    private boolean interactEntityOn;
+    private boolean damageOn;
+    private boolean explosionOn;
+    private boolean pistonOn;
+    private boolean signOn;
+    private boolean closed;
+
+    ErisGameplayHooks(ErisGameBridge bridge, System.Logger logger) {
+        this.bridge = bridge;
+        this.logger = logger;
+        this.interact = new SimpleHookPoint<>("gameplay.interact", logger);
+        this.interactEntity = new SimpleHookPoint<>("gameplay.interactEntity", logger);
+        this.damage = new SimpleHookPoint<>("gameplay.damage", logger);
+        this.explosion = new SimpleHookPoint<>("gameplay.explosion", logger);
+        this.piston = new SimpleHookPoint<>("gameplay.piston", logger);
+        this.sign = new SimpleHookPoint<>("gameplay.sign", logger);
+        this.interactActive = new ActivatingHookPoint<>(interact, this::sync);
+        this.interactEntityActive = new ActivatingHookPoint<>(interactEntity, this::sync);
+        this.damageActive = new ActivatingHookPoint<>(damage, this::sync);
+        this.explosionActive = new ActivatingHookPoint<>(explosion, this::sync);
+        this.pistonActive = new ActivatingHookPoint<>(piston, this::sync);
+        this.signActive = new ActivatingHookPoint<>(sign, this::sync);
+    }
+
+    private <T extends net.neoforged.bus.api.Event> void toggle(
+            boolean want, boolean on, Class<T> type, Consumer<T> listener) {
+        if (want && !on) {
+            NeoForge.EVENT_BUS.addListener(EventPriority.LOW, false, type, listener);
+        } else if (!want && on) {
+            NeoForge.EVENT_BUS.unregister(listener);
+        }
+    }
+
+    private synchronized void sync() {
+        if (closed) {
+            return;
+        }
+        boolean wantInteract = interact.hasSubscribers();
+        toggle(wantInteract, interactOn, PlayerInteractEvent.RightClickBlock.class, rightBlockListener);
+        toggle(wantInteract, interactOn, PlayerInteractEvent.LeftClickBlock.class, leftBlockListener);
+        toggle(wantInteract, interactOn, PlayerInteractEvent.RightClickItem.class, rightItemListener);
+        interactOn = wantInteract;
+        boolean wantEntity = interactEntity.hasSubscribers();
+        toggle(wantEntity, interactEntityOn, PlayerInteractEvent.EntityInteract.class, entityListener);
+        toggle(
+                wantEntity,
+                interactEntityOn,
+                PlayerInteractEvent.EntityInteractSpecific.class,
+                entityAtListener);
+        interactEntityOn = wantEntity;
+        boolean wantDamage = damage.hasSubscribers();
+        toggle(wantDamage, damageOn, LivingIncomingDamageEvent.class, damageListener);
+        damageOn = wantDamage;
+        boolean wantExplosion = explosion.hasSubscribers();
+        toggle(wantExplosion, explosionOn, ExplosionEvent.Detonate.class, explosionListener);
+        explosionOn = wantExplosion;
+        boolean wantPiston = piston.hasSubscribers();
+        toggle(wantPiston, pistonOn, PistonEvent.Pre.class, pistonListener);
+        pistonOn = wantPiston;
+        boolean wantSign = sign.hasSubscribers();
+        if (wantSign != signOn) {
+            GameplayMixinSupport.handler(wantSign ? this : null);
+            signOn = wantSign;
+        }
+    }
+
+    synchronized void close() {
+        closed = true;
+        if (interactOn) {
+            NeoForge.EVENT_BUS.unregister(rightBlockListener);
+            NeoForge.EVENT_BUS.unregister(leftBlockListener);
+            NeoForge.EVENT_BUS.unregister(rightItemListener);
+        }
+        if (interactEntityOn) {
+            NeoForge.EVENT_BUS.unregister(entityListener);
+            NeoForge.EVENT_BUS.unregister(entityAtListener);
+        }
+        if (damageOn) {
+            NeoForge.EVENT_BUS.unregister(damageListener);
+        }
+        if (explosionOn) {
+            NeoForge.EVENT_BUS.unregister(explosionListener);
+        }
+        if (pistonOn) {
+            NeoForge.EVENT_BUS.unregister(pistonListener);
+        }
+        if (signOn) {
+            GameplayMixinSupport.handler(null);
+        }
+        interactOn = interactEntityOn = damageOn = explosionOn = pistonOn = signOn = false;
+    }
+
+    private void failed(String what, Throwable t) {
+        if (failures.add(what)) {
+            logger.log(
+                    System.Logger.Level.WARNING,
+                    "Eris gameplay hook '" + what + "' failed and was skipped (the game goes on): " + t);
+        }
+    }
+
+    @Override
+    public HookPoint<PlayerInteract> interact() {
+        return interactActive;
+    }
+
+    @Override
+    public HookPoint<EntityInteract> interactEntity() {
+        return interactEntityActive;
+    }
+
+    @Override
+    public HookPoint<EntityDamage> damage() {
+        return damageActive;
+    }
+
+    @Override
+    public HookPoint<ExplosionBlocks> explosion() {
+        return explosionActive;
+    }
+
+    @Override
+    public HookPoint<PistonMove> piston() {
+        return pistonActive;
+    }
+
+    @Override
+    public HookPoint<SignEdit> signEdit() {
+        return signActive;
+    }
+
+    private static boolean realPlayer(Object actor) {
+        return actor instanceof ServerPlayer && !(actor instanceof FakePlayer);
+    }
+
+    private static String worldKey(Level level) {
+        return level.dimension().location().toString();
+    }
+
+    private static String face(Direction direction) {
+        return direction == null ? "self" : direction.getName();
+    }
+
+    private ItemSnapshot item(ServerPlayer player, InteractionHand hand) {
+        return bridge.itemCodec().snapshot(player.getItemInHand(hand));
+    }
+
+    // --- Interact ---------------------------------------------------------------------------
+
+    private void fireInteract(
+            ServerPlayer player,
+            PlayerInteract.Kind kind,
+            net.minecraft.core.BlockPos pos,
+            Direction face,
+            InteractionHand hand,
+            java.util.function.BiConsumer<Boolean, Boolean> apply) {
+        ServerLevel level = player.serverLevel();
+        PlayerInteract payload =
+                new PlayerInteract(
+                        bridge.wrap(player),
+                        kind,
+                        worldKey(level),
+                        pos == null ? 0 : pos.getX(),
+                        pos == null ? 0 : pos.getY(),
+                        pos == null ? 0 : pos.getZ(),
+                        face(face),
+                        hand == InteractionHand.OFF_HAND,
+                        item(player, hand));
+        interact.fire(payload);
+        apply.accept(payload.useBlock(), payload.useItem());
+    }
+
+    private boolean interactable(PlayerInteractEvent event, boolean cancelled) {
+        return interact.hasSubscribers()
+                && !cancelled
+                && realPlayer(event.getEntity())
+                && !event.getLevel().isClientSide()
+                && ((ServerPlayer) event.getEntity()).server.isSameThread();
+    }
+
+    private void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        try {
+            if (!interactable(event, event.isCanceled())) {
+                return;
+            }
+            fireInteract(
+                    (ServerPlayer) event.getEntity(),
+                    PlayerInteract.Kind.RIGHT_CLICK_BLOCK,
+                    event.getPos(),
+                    event.getFace(),
+                    event.getHand(),
+                    (useBlock, useItem) -> {
+                        if (!useBlock && !useItem) {
+                            event.setCanceled(true);
+                        } else {
+                            if (!useBlock) {
+                                event.setUseBlock(TriState.FALSE);
+                            }
+                            if (!useItem) {
+                                event.setUseItem(TriState.FALSE);
+                            }
+                        }
+                    });
+        } catch (Throwable t) {
+            failed("onRightClickBlock", t);
+        }
+    }
+
+    private void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
+        try {
+            if (event.getAction() != PlayerInteractEvent.LeftClickBlock.Action.START
+                    || !interactable(event, event.isCanceled())) {
+                return;
+            }
+            fireInteract(
+                    (ServerPlayer) event.getEntity(),
+                    PlayerInteract.Kind.LEFT_CLICK_BLOCK,
+                    event.getPos(),
+                    event.getFace(),
+                    InteractionHand.MAIN_HAND,
+                    (useBlock, useItem) -> {
+                        if (!useBlock && !useItem) {
+                            event.setCanceled(true);
+                        } else {
+                            if (!useBlock) {
+                                event.setUseBlock(TriState.FALSE);
+                            }
+                            if (!useItem) {
+                                event.setUseItem(TriState.FALSE);
+                            }
+                        }
+                    });
+        } catch (Throwable t) {
+            failed("onLeftClickBlock", t);
+        }
+    }
+
+    private void onRightClickItem(PlayerInteractEvent.RightClickItem event) {
+        try {
+            if (!interactable(event, event.isCanceled())) {
+                return;
+            }
+            fireInteract(
+                    (ServerPlayer) event.getEntity(),
+                    PlayerInteract.Kind.RIGHT_CLICK_AIR,
+                    null,
+                    null,
+                    event.getHand(),
+                    (useBlock, useItem) -> {
+                        // Only the item acts in the air; cancelling Bukkit's event (both outcomes
+                        // denied) or denying the item stops it.
+                        if (!useItem) {
+                            event.setCanceled(true);
+                        }
+                    });
+        } catch (Throwable t) {
+            failed("onRightClickItem", t);
+        }
+    }
+
+    // --- Entity interaction -----------------------------------------------------------------
+
+    private boolean fireEntityInteract(
+            PlayerInteractEvent event, Entity target, Vec3d at, boolean canceled) {
+        if (!interactEntity.hasSubscribers()
+                || canceled
+                || !realPlayer(event.getEntity())
+                || event.getLevel().isClientSide()) {
+            return false;
+        }
+        ServerPlayer player = (ServerPlayer) event.getEntity();
+        if (!player.server.isSameThread()) {
+            return false;
+        }
+        EntityInteract payload =
+                new EntityInteract(
+                        bridge.wrap(player),
+                        bridge.entity(target),
+                        event.getHand() == InteractionHand.OFF_HAND,
+                        at,
+                        item(player, event.getHand()));
+        interactEntity.fire(payload);
+        return payload.cancelled();
+    }
+
+    private void onEntityInteract(PlayerInteractEvent.EntityInteract event) {
+        try {
+            if (fireEntityInteract(event, event.getTarget(), null, event.isCanceled())) {
+                event.setCanceled(true);
+            }
+        } catch (Throwable t) {
+            failed("onEntityInteract", t);
+        }
+    }
+
+    private void onEntityInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
+        try {
+            var local = event.getLocalPos();
+            if (fireEntityInteract(
+                    event,
+                    event.getTarget(),
+                    new Vec3d(local.x, local.y, local.z),
+                    event.isCanceled())) {
+                event.setCanceled(true);
+            }
+        } catch (Throwable t) {
+            failed("onEntityInteractSpecific", t);
+        }
+    }
+
+    // --- Damage -----------------------------------------------------------------------------
+
+    private void onDamage(LivingIncomingDamageEvent event) {
+        try {
+            LivingEntity victim = event.getEntity();
+            if (!damage.hasSubscribers()
+                    || event.isCanceled()
+                    || victim.level().isClientSide()
+                    || !(victim.level() instanceof ServerLevel level)
+                    || !level.getServer().isSameThread()) {
+                return;
+            }
+            DamageSource source = event.getSource();
+            Entity direct = source.getDirectEntity();
+            Entity causing = source.getEntity();
+            EntityDamage payload =
+                    new EntityDamage(
+                            bridge.living(victim),
+                            source.typeHolder().unwrapKey().map(k -> k.location().toString()).orElse(
+                                    "minecraft:generic"),
+                            Optional.ofNullable(direct).map(bridge::entity),
+                            Optional.ofNullable(causing).map(bridge::entity),
+                            event.getAmount());
+            damage.fire(payload);
+            if (payload.cancelled()) {
+                event.setCanceled(true);
+            } else if (payload.amount() != event.getAmount()) {
+                event.setAmount((float) payload.amount());
+            }
+        } catch (Throwable t) {
+            failed("onDamage", t);
+        }
+    }
+
+    // --- Explosion --------------------------------------------------------------------------
+
+    private void onDetonate(ExplosionEvent.Detonate event) {
+        try {
+            if (!explosion.hasSubscribers()
+                    || !(event.getLevel() instanceof ServerLevel level)
+                    || !level.getServer().isSameThread()) {
+                return;
+            }
+            var explosionObject = event.getExplosion();
+            List<net.minecraft.core.BlockPos> toBlow = explosionObject.getToBlow();
+            List<BlockPos> blocks = new ArrayList<>(toBlow.size());
+            for (net.minecraft.core.BlockPos pos : toBlow) {
+                blocks.add(new BlockPos(pos.getX(), pos.getY(), pos.getZ()));
+            }
+            var center = explosionObject.center();
+            Entity source = explosionObject.getDirectSourceEntity();
+            ExplosionBlocks payload =
+                    new ExplosionBlocks(
+                            worldKey(level),
+                            center.x,
+                            center.y,
+                            center.z,
+                            Optional.ofNullable(source).map(bridge::entity),
+                            blocks,
+                            explosionObject.getBlockInteraction()
+                                            == net.minecraft.world.level.Explosion.BlockInteraction.DESTROY
+                                    ? 1.0F / Math.max(0.0001F, explosionObject.radius())
+                                    : 1.0F);
+            explosion.fire(payload);
+            if (payload.cancelled()) {
+                toBlow.clear();
+                return;
+            }
+            if (payload.blocks().size() != toBlow.size()) {
+                Set<Long> kept = new HashSet<>();
+                for (BlockPos pos : payload.blocks()) {
+                    kept.add(net.minecraft.core.BlockPos.asLong(pos.x(), pos.y(), pos.z()));
+                }
+                toBlow.removeIf(pos -> !kept.contains(pos.asLong()));
+            }
+        } catch (Throwable t) {
+            failed("onDetonate", t);
+        }
+    }
+
+    // --- Piston -----------------------------------------------------------------------------
+
+    private void onPiston(PistonEvent.Pre event) {
+        try {
+            if (!piston.hasSubscribers()
+                    || event.isCanceled()
+                    || !(event.getLevel() instanceof ServerLevel level)
+                    || !level.getServer().isSameThread()) {
+                return;
+            }
+            boolean extending = event.getPistonMoveType().isExtend;
+            net.minecraft.core.BlockPos pos = event.getPos();
+            List<BlockPos> moved = new ArrayList<>();
+            // The same resolver the piston uses; it only reads. A retracting piston moves blocks
+            // only when it is the vanilla sticky piston (a mod's sticky piston reports none).
+            PistonStructureResolver resolver =
+                    new PistonStructureResolver(level, pos, event.getDirection(), extending);
+            if (extending || level.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.STICKY_PISTON)) {
+                if (resolver.resolve()) {
+                    for (net.minecraft.core.BlockPos moving : resolver.getToPush()) {
+                        moved.add(new BlockPos(moving.getX(), moving.getY(), moving.getZ()));
+                    }
+                }
+            }
+            PistonMove payload =
+                    new PistonMove(
+                            worldKey(level),
+                            pos.getX(),
+                            pos.getY(),
+                            pos.getZ(),
+                            event.getDirection().getName(),
+                            extending,
+                            moved);
+            piston.fire(payload);
+            if (payload.cancelled()) {
+                event.setCanceled(true);
+            }
+        } catch (Throwable t) {
+            failed("onPiston", t);
+        }
+    }
+
+    // --- Sign (Mixin) -----------------------------------------------------------------------
+
+    @Override
+    public List<String> sign(
+            ServerPlayer player, net.minecraft.core.BlockPos pos, boolean front, List<String> lines) {
+        try {
+            if (!sign.hasSubscribers() || !realPlayer(player)) {
+                return null;
+            }
+            SignEdit payload =
+                    new SignEdit(
+                            bridge.wrap(player),
+                            worldKey(player.serverLevel()),
+                            pos.getX(),
+                            pos.getY(),
+                            pos.getZ(),
+                            front,
+                            lines);
+            sign.fire(payload);
+            if (payload.cancelled()) {
+                return List.of();
+            }
+            return payload.linesJson();
+        } catch (Throwable t) {
+            failed("sign", t);
+            return null;
+        }
+    }
+}

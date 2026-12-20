@@ -113,6 +113,7 @@ public final class ErisGameBridge implements GameBridge {
         entityHooks.close();
         inventoryHooks.unregister();
         blocks.hooksImpl().close();
+        blocks.gameplayImpl().close();
         clientStates.close();
         visibility.close();
         asyncReads.close();

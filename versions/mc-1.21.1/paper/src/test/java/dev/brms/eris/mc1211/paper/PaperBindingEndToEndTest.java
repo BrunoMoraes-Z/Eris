@@ -160,8 +160,10 @@ class PaperBindingEndToEndTest {
 
     @Test
     @Order(3)
-    void pluginsOnlySeeDeclaredDependencies() {
-        assertThat(bridge.console.messages).contains("flaky: sees Hello=false");
+    void pluginsSeeAnyLoadedPluginLikePapersGlobalClassGroup() {
+        // Paper's legacy loader falls back to the classes of every loaded plugin (ADR-007
+        // amendment); Vault finds an optional economy plugin that way.
+        assertThat(bridge.console.messages).contains("flaky: sees Hello=true");
         assertThat(bridge.console.messages).contains("papermain: onEnable sees Hello=true");
     }
 

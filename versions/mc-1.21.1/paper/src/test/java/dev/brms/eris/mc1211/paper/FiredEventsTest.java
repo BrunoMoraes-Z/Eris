@@ -163,6 +163,68 @@ class FiredEventsTest {
                             dropped.stack,
                             false));
 
+            // M4: the gameplay hooks.
+            var world = "minecraft:overworld";
+            bridge.blocks.interactHook.fire(
+                    new dev.brms.eris.bridge.PlayerInteract(
+                            player,
+                            dev.brms.eris.bridge.PlayerInteract.Kind.RIGHT_CLICK_BLOCK,
+                            world,
+                            0,
+                            62,
+                            0,
+                            "up",
+                            false,
+                            dropped.stack));
+            bridge.blocks.interactEntityHook.fire(
+                    new dev.brms.eris.bridge.EntityInteract(
+                            player, zombie, false, null, dropped.stack));
+            bridge.blocks.interactEntityHook.fire(
+                    new dev.brms.eris.bridge.EntityInteract(
+                            player,
+                            zombie,
+                            false,
+                            new dev.brms.eris.bridge.Vec3d(0, 1, 0),
+                            dropped.stack));
+            bridge.blocks.damageHook.fire(
+                    new dev.brms.eris.bridge.EntityDamage(
+                            zombie, "minecraft:fall", Optional.empty(), Optional.empty(), 3.0));
+            bridge.blocks.damageHook.fire(
+                    new dev.brms.eris.bridge.EntityDamage(
+                            zombie,
+                            "minecraft:player_attack",
+                            Optional.of(player),
+                            Optional.of(player),
+                            3.0));
+            bridge.blocks.explosionHook.fire(
+                    new dev.brms.eris.bridge.ExplosionBlocks(
+                            world,
+                            0,
+                            63,
+                            0,
+                            Optional.of(zombie),
+                            new java.util.ArrayList<>(
+                                    java.util.List.of(new dev.brms.eris.bridge.BlockPos(0, 62, 0))),
+                            1.0F));
+            bridge.blocks.explosionHook.fire(
+                    new dev.brms.eris.bridge.ExplosionBlocks(
+                            world,
+                            0,
+                            63,
+                            0,
+                            Optional.empty(),
+                            new java.util.ArrayList<>(
+                                    java.util.List.of(new dev.brms.eris.bridge.BlockPos(0, 62, 0))),
+                            1.0F));
+            for (boolean extending : new boolean[] {true, false}) {
+                bridge.blocks.pistonHook.fire(
+                        new dev.brms.eris.bridge.PistonMove(
+                                world, 0, 62, 0, "up", extending, java.util.List.of()));
+            }
+            bridge.blocks.signHook.fire(
+                    new dev.brms.eris.bridge.SignEdit(
+                            player, world, 0, 62, 0, true, java.util.List.of("a", "b", "c", "d")));
+
             bridge.quit.fire(new PlayerQuit(player));
             bridge.tick(1);
             Bukkit.getServicesManager().register(String.class, "x", plugin, ServicePriority.Normal);
