@@ -12,16 +12,24 @@ public final class InventoryCreative {
     private final PlayerBridge player;
     private final int slot;
     private final ItemSnapshot item;
+    private final boolean vetoed;
     private boolean cancelled;
 
     /**
      * @param slot the menu slot of the player's own screen the client wrote to
      * @param item the stack the client wants there
      */
-    public InventoryCreative(PlayerBridge player, int slot, ItemSnapshot item) {
+    public InventoryCreative(PlayerBridge player, int slot, ItemSnapshot item, boolean vetoed) {
         this.player = player;
         this.slot = slot;
         this.item = item;
+        this.vetoed = vetoed;
+        this.cancelled = vetoed;
+    }
+
+    /** Creates the payload for an event no mod cancelled ({@code vetoed = false}). */
+    public InventoryCreative(PlayerBridge player, int slot, ItemSnapshot item) {
+        this(player, slot, item, false);
     }
 
     public PlayerBridge player() {
@@ -34,6 +42,16 @@ public final class InventoryCreative {
 
     public ItemSnapshot item() {
         return item;
+    }
+
+    /**
+     * Whether a mod cancelled the NeoForge event before the bridge ran (ADR-028). When true the
+     * game action stays cancelled whatever a plugin writes to this payload: the platform applies
+     * nothing. Set at construction, so it is safe to read from the main thread only like the rest
+     * of the payload.
+     */
+    public boolean vetoed() {
+        return vetoed;
     }
 
     public boolean cancelled() {

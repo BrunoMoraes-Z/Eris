@@ -25,13 +25,26 @@ public final class BlockDispense {
     private final BlockCoord pos;
     private ItemSnapshot item;
     private Vec3d velocity;
+    private final boolean vetoed;
     private boolean cancelled;
 
-    public BlockDispense(String worldKey, BlockCoord pos, ItemSnapshot item, Vec3d velocity) {
+    /**
+     * Creates the payload for an event a mod cancelled when {@code vetoed} is true (ADR-028). A
+     * vetoed payload starts cancelled; the platform discards whatever the plugins do to it.
+     */
+    public BlockDispense(
+            String worldKey, BlockCoord pos, ItemSnapshot item, Vec3d velocity, boolean vetoed) {
         this.worldKey = worldKey;
         this.pos = pos;
         this.item = item;
         this.velocity = velocity;
+        this.vetoed = vetoed;
+        this.cancelled = vetoed;
+    }
+
+    /** Creates the payload for an event no mod cancelled ({@code vetoed = false}). */
+    public BlockDispense(String worldKey, BlockCoord pos, ItemSnapshot item, Vec3d velocity) {
+        this(worldKey, pos, item, velocity, false);
     }
 
     /** The dimension key of the dispenser's world. */
@@ -62,6 +75,16 @@ public final class BlockDispense {
     /** Replaces the velocity (projectile behaviours only, see the class comment). */
     public void setVelocity(Vec3d velocity) {
         this.velocity = velocity;
+    }
+
+    /**
+     * Whether a mod cancelled the NeoForge event before the bridge ran (ADR-028). When true the
+     * game action stays cancelled whatever a plugin writes to this payload: the platform applies
+     * nothing. Set at construction, so it is safe to read from the main thread only like the rest
+     * of the payload.
+     */
+    public boolean vetoed() {
+        return vetoed;
     }
 
     public boolean cancelled() {
