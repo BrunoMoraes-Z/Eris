@@ -23,7 +23,7 @@ What sets Eris apart within that lineage:
 3. **NeoForge pinned per release.** Every Eris version is built and tested against one exact NeoForge version. Nothing is resolved to "latest" at runtime.
 4. **One folder per game version** (`versions/mc-1.21.1`, later `versions/mc-26.1`), so ports are fast.
 
-Non-negotiable priority: **mod stability → performance → plugin compatibility**. An Eris server without plugins must be indistinguishable from official NeoForge in game behaviour, in tick cost, and in log severity: no changed behaviour and no new WARN/ERROR. Eris's own informational lines (INFO only, listed in section 10) are allowed. Eris's injections (Mixins, access transformers, event listeners) stay installed with or without plugins, so there is one code path and consistent results; with no plugins and no permission provider they must not change behaviour and must exit early.
+Non-negotiable priority: **mod stability → performance → plugin compatibility**. An Eris server without plugins must be indistinguishable from official NeoForge in game behaviour, in tick cost, and in log severity: no changed behaviour and no new WARN/ERROR. Eris's own informational lines (INFO only, listed in section 10) are allowed. The bundled spark profiler (ADR-021) is the one exception: with `[spark] enabled = false` Eris matches official NeoForge exactly; with it on, the baseline is official NeoForge with the same pinned spark jar in `mods/`. Eris's injections (Mixins, access transformers, event listeners) stay installed with or without plugins, so there is one code path and consistent results; with no plugins and no permission provider they must not change behaviour and must exit early.
 
 ### Target
 
