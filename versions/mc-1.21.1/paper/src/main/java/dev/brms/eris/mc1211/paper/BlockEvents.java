@@ -39,7 +39,7 @@ final class BlockEvents {
     }
 
     void onBreak(BlockBreak hook) {
-        if (!manager.hasListeners(BlockBreakEvent.class)) {
+        if (!manager.wants(BlockBreakEvent.class, hook.vetoed())) {
             return;
         }
         Block block = block(hook.worldKey(), hook.x(), hook.y(), hook.z());
@@ -50,14 +50,17 @@ final class BlockEvents {
         BlockBreakEvent event = new BlockBreakEvent(block, player);
         event.setExpToDrop(hook.exp());
         event.setDropItems(hook.dropItems());
-        manager.callEvent(event);
+        manager.dispatch(event, hook.vetoed());
+        if (hook.vetoed()) {
+            return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
+        }
         hook.cancelled(event.isCancelled());
         hook.exp(event.getExpToDrop());
         hook.dropItems(event.isDropItems());
     }
 
     void onPlace(BlockPlace hook) {
-        if (!manager.hasListeners(BlockPlaceEvent.class)) {
+        if (!manager.wants(BlockPlaceEvent.class, hook.vetoed())) {
             return;
         }
         Block block = block(hook.worldKey(), hook.x(), hook.y(), hook.z());
@@ -78,7 +81,10 @@ final class BlockEvents {
                         player,
                         true,
                         hook.offHand() ? EquipmentSlot.OFF_HAND : EquipmentSlot.HAND);
-        manager.callEvent(event);
+        manager.dispatch(event, hook.vetoed());
+        if (hook.vetoed()) {
+            return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
+        }
         hook.cancelled(event.isCancelled() || !event.canBuild());
     }
 
@@ -87,7 +93,7 @@ final class BlockEvents {
      * velocity and same-type edits for projectile behaviours only.
      */
     void onDispense(BlockDispense hook) {
-        if (!manager.hasListeners(BlockDispenseEvent.class)) {
+        if (!manager.wants(BlockDispenseEvent.class, hook.vetoed())) {
             return;
         }
         Block block = block(hook.worldKey(), hook.pos().x(), hook.pos().y(), hook.pos().z());
@@ -100,7 +106,10 @@ final class BlockEvents {
                         block,
                         server.items().stack(hook.item()),
                         new org.bukkit.util.Vector(v.x(), v.y(), v.z()));
-        manager.callEvent(event);
+        manager.dispatch(event, hook.vetoed());
+        if (hook.vetoed()) {
+            return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
+        }
         hook.setCancelled(event.isCancelled());
         hook.setItem(server.items().snapshotOf(event.getItem()));
         org.bukkit.util.Vector nv = event.getVelocity();

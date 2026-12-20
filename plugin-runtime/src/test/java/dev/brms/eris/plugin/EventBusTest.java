@@ -166,4 +166,73 @@ class EventBusTest {
         assertThat(after - before).isLessThan(1_024);
         assertThat(counter[0]).isEqualTo(1_100_000L);
     }
+
+    @Test
+    void cancelAwareFlagFollowsRegistrationsAndUnregisterAll() {
+        assertThat(bus.hasCancelAwareListeners(Cancellable.class)).isFalse();
+        bus.register(Cancellable.class, "a", 0, true, boundary, e -> {});
+        assertThat(bus.hasCancelAwareListeners(Cancellable.class)).isFalse();
+        bus.register(Cancellable.class, "b", 0, false, boundary, e -> {});
+        assertThat(bus.hasCancelAwareListeners(Cancellable.class)).isTrue();
+
+        bus.unregisterAll("b");
+        assertThat(bus.hasCancelAwareListeners(Cancellable.class)).isFalse();
+        assertThat(bus.hasListeners(Cancellable.class)).isTrue();
+    }
+
+    @Test
+    void postVetoedRecancelsAfterEachHandlerAndSkipsIgnoreCancelled() {
+        List<String> seen = new ArrayList<>();
+        bus.register(
+                Cancellable.class,
+                "o",
+                0,
+                false,
+                boundary,
+                e -> {
+                    seen.add("a:" + ((Cancellable) e).cancelled);
+                    ((Cancellable) e).cancelled = false;
+                });
+        bus.register(Cancellable.class, "o", 1, true, boundary, e -> seen.add("skipped"));
+        bus.register(
+                Cancellable.class,
+                "o",
+                2,
+                false,
+                boundary,
+                e -> seen.add("b:" + ((Cancellable) e).cancelled));
+        Cancellable event = new Cancellable();
+        event.cancelled = true;
+
+        bus.postVetoed(Cancellable.class, event, e -> ((Cancellable) e).cancelled = true);
+
+        assertThat(seen).containsExactly("a:true", "b:true");
+        assertThat(event.cancelled).isTrue();
+    }
+
+    @Test
+    void postVetoedDoesNotHideAPluginException() {
+        List<Throwable> failures = new ArrayList<>();
+        FailureBoundary own = FailureBoundary.withDefaults("P", System.getLogger("test"), b -> {});
+        List<String> seen = new ArrayList<>();
+        bus.register(
+                Cancellable.class,
+                "o",
+                0,
+                false,
+                own,
+                e -> {
+                    ((Cancellable) e).cancelled = false;
+                    throw new IllegalStateException("boom");
+                });
+        bus.register(Cancellable.class, "o", 1, false, own, e -> seen.add("next"));
+        Cancellable event = new Cancellable();
+        event.cancelled = true;
+
+        bus.postVetoed(Cancellable.class, event, e -> ((Cancellable) e).cancelled = true);
+
+        assertThat(seen).containsExactly("next");
+        assertThat(event.cancelled).isTrue();
+        assertThat(failures).isEmpty();
+    }
 }

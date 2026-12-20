@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
+import org.bukkit.event.Cancellable;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -179,6 +180,15 @@ final class ErisPluginManager extends UnsupportedPluginManager {
 
     @Override
     public void callEvent(Event event) {
+        dispatch(event, false);
+    }
+
+    /**
+     * Dispatches {@code event}; when {@code vetoed} (a mod cancelled the game event, ADR-028) the
+     * event is marked cancelled first and the bus re-asserts the cancel after every handler, so a
+     * plugin cannot lift the veto. The event must be {@link Cancellable} in that case.
+     */
+    void dispatch(Event event, boolean vetoed) {
         if (event.isAsynchronous()) {
             if (server.isPrimaryThread()) {
                 throw new IllegalStateException(
@@ -190,7 +200,25 @@ final class ErisPluginManager extends UnsupportedPluginManager {
                     event.getEventName()
                             + " cannot be triggered asynchronously from another thread.");
         }
-        bus.post(registrationClasses.get(event.getClass()), event);
+        if (vetoed) {
+            ((Cancellable) event).setCancelled(true);
+            bus.postVetoed(
+                    registrationClasses.get(event.getClass()),
+                    event,
+                    e -> ((Cancellable) e).setCancelled(true));
+        } else {
+            bus.post(registrationClasses.get(event.getClass()), event);
+        }
+    }
+
+    /** Whether a handler for {@code type} would run for an event a mod cancelled (ADR-028). */
+    boolean hasCancelAwareListeners(Class<? extends Event> type) {
+        return bus.hasCancelAwareListeners(registrationClasses.get(type));
+    }
+
+    /** Whether a hook must build its event: any listener, or a cancel-aware one when vetoed. */
+    boolean wants(Class<? extends Event> type, boolean vetoed) {
+        return vetoed ? hasCancelAwareListeners(type) : hasListeners(type);
     }
 
     /** Whether any handler listens to {@code type}; lets hooks skip building events. */
