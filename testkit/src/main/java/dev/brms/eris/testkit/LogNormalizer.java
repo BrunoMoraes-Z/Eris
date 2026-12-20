@@ -63,7 +63,10 @@ public final class LogNormalizer {
     private static final Pattern NETWORK_FAILURE =
             Pattern.compile(
                     "java\\.net\\.(?:ConnectException|SocketTimeoutException|UnknownHostException"
-                            + "|NoRouteToHostException)|Connect timed out");
+                            + "|NoRouteToHostException)|Connect timed out"
+                            // java.net.http client (Iron's Lib patron service): the connect
+                            // timeout of one boot was an ERROR in Eris and absent in official's.
+                            + "|java\\.net\\.http\\.Http(?:Connect)?TimeoutException");
 
     /**
      * Astral Sorcery's success line after its patreon download. The mod starts a daemon thread

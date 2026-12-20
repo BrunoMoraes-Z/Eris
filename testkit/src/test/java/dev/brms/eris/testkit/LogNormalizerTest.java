@@ -185,6 +185,16 @@ class LogNormalizerTest {
                                         "[01:00:00] [t/ERROR] [mojang/Key]: Failed to request key",
                                         "com.mojang.authlib.exceptions.MinecraftClientException: Failed due to Connect timed out")))
                 .isEmpty();
+        assertThat(
+                        modpackKey(
+                                only(
+                                        "[01:00:00] [t/ERROR] [io.re.ir.IronsLib/]: Failed to handle Data response: java.net.http.HttpConnectTimeoutException: HTTP connect timed out")))
+                .isEmpty();
+        assertThat(
+                        modpackKey(
+                                only(
+                                        "[01:00:00] [t/ERROR] [x/]: Failed: java.net.http.HttpTimeoutException: request timed out")))
+                .isEmpty();
         assertThat(modpackKey(only("[01:00:00] [t/ERROR] [x/]: A real failure"))).isNotEmpty();
     }
 
