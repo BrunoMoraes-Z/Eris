@@ -99,6 +99,33 @@ class ConversionShapeTest {
         assertThat(returned).isSameAs(eris.getRoot().getChild("one"));
     }
 
+    /**
+     * Occultism registers {@code debug} (which merges into vanilla's), then hangs the node that
+     * {@code register} returned under its own root. Stock returns the built node, a detached
+     * subtree holding only its own children; the tree below {@code occultism} must stay that small
+     * or a mod's command grows children the official server does not have (found on ATM10: FTB
+     * Ranks counted four more nodes).
+     */
+    @Test
+    void aMergedRegistrationReturnsTheDetachedNodeLikeStock() {
+        ErisCommandDispatcher eris = dispatcher();
+        CommandDispatcher<CommandSourceStack> stock = new CommandDispatcher<>();
+        List<List<String>> shapes = new ArrayList<>();
+        for (CommandDispatcher<CommandSourceStack> target : List.of(stock, eris)) {
+            target.register(literal("debug").then(literal("start").executes(RUN)));
+            target.register(literal("debug").then(literal("stop").executes(RUN)));
+            LiteralCommandNode<CommandSourceStack> returned =
+                    target.register(literal("debug").then(literal("ai").executes(RUN)));
+            target.register(literal("occultism").then(returned));
+            target.register(literal("occ").redirect(returned));
+            shapes.add(shape(target.getRoot(), ""));
+        }
+        assertThat(shapes.get(1)).isEqualTo(shapes.get(0));
+        assertThat(eris.getRoot().origins().desyncs()).as("merge records are not desyncs").isZero();
+        assertThat(shapes.get(1)).contains("L /occultism/debug/ai runs");
+        assertThat(shapes.get(1)).doesNotContain("L /occultism/debug/start runs");
+    }
+
     @Test
     void sameNameMergeKeepsTheExistingInstanceAndConvertsTheGrandchildren() {
         ErisCommandDispatcher eris = dispatcher();

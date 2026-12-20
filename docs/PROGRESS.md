@@ -12,7 +12,7 @@ Last update: 2026-12-19, `main`. "In review" means implemented and tested on a b
 | [Paper API](#paper-api) | The whole public Paper 1.21.1 API behaves as on Paper | M0 and M1 of M0–M6 done (M1 includes the pre-login, login and kick events); M2 done | `[#---------]` 6.6% |
 | [Paper events](#paper-events) | Every Paper event fires when the game does the matching action | 21 of 402 fire (10 added by M2) | `[----------]` 5.2% |
 | [Target plugins](#target-plugins) | 9 real plugins match Paper in a differential test | 2 of 9 match Paper (Vault, PlaceholderAPI) | `[##--------]` |
-| [Permissions](#permissions) | Plugins and any mod manage each other's permissions, commands included | Bridge, mod API, Bukkit side and per-command nodes done; ATM10 census pending | `[########--]` |
+| [Permissions](#permissions) | Plugins and any mod manage each other's permissions, commands included | Bridge, mod API, Bukkit side and per-command nodes done; ATM10 census taken | `[########--]` |
 | [CraftBukkit](#craftbukkit-layer) | Plugins that cast to `Craft*` classes work | N1 done for servers, players, worlds, chunks and entities (`CraftEntity` chain on the M2 entity base, `CraftWorld`, `CraftChunk`); no item or block classes yet | `[#---------]` |
 | [NMS](#nms) | Plugins that use `net.minecraft` directly work | N1 done: per-plugin grant, `getHandle()` returns `ServerPlayer`; Guava/Gson spike done | `[##--------]` |
 | [Packets](#packets) | ProtocolLib-style packet access without breaking mod networking | Not started | `[----------]` |
@@ -34,7 +34,7 @@ Legend: one `#` is about 10%. For the Paper API and events the bar is the measur
 | Popular mods in the automated set | 23 (Create, Mekanism, AE2, Ars Nouveau, ...) | `StressTest`, `stress-mods.tsv` |
 | New WARN/ERROR lines vs official NeoForge, ATM10 boot | 0 (official logs about 707 on its own) | `Atm10Test` |
 | Mixin conflicts | 0 | `MixinAuditTest`, `StressTest` |
-| Eris Mixins installed / verified applied | 3 / 3 (`MinecraftServerMixin`, `CommandsMixin`, `ServerStopMixin`) | `MixinAudit` GameTest |
+| Eris Mixins installed / verified applied | 7 / 7 (platform, commands, stop, and the login, configuration, game and common listeners); no conflict in the 468-mod pack | `MixinAudit` GameTest, `Atm10Test`, `LoginPackConflictTest` |
 | Boot time vs official, ATM10, 5 rounds | +0.8 s (budget +2 s) | `Atm10PerfTest` |
 | Idle MSPT vs official, ATM10 | +0.006 ms, within noise | `Atm10PerfTest` |
 | Allocation on idle Eris paths | 0 B/op | `benchmarks` (every build and nightly) |
@@ -49,13 +49,12 @@ Done:
 - [x] A vanilla client joins a mods-only server; a real ATM10 client joined and played.
 
 Missing:
-- [ ] `Atm10Test` log parity: Eris adds `INFO [FTB Ranks/] Loaded 4939 command nodes`, which official NeoForge does not print (found 2026-12-19, after the command-node work; to fix).
 - [ ] Several players at once and heavy load (chunk generation, many entities, automation).
 - [ ] Long runs (hours) on a modpack.
 - [ ] Other modpacks besides ATM10 and the 23-mod set.
 - [ ] A modded NeoForge client joining in an automated test.
 - [x] Command census on the GameTest server (all nodes are Eris nodes, `/eris status` prints it).
-- [ ] Per-command permission nodes (ADR-014 A.8) verified on ATM10: census foreign count, FTB Ranks node count, login `sendCommands` cost with FTB active.
+- [x] Per-command permission nodes (ADR-014 A.8) verified on ATM10 (2026-12-20); see the census in the Permissions section.
 
 ---
 
@@ -169,7 +168,19 @@ LuckPerms (not in the list, but common) replaces the player's `Permissible` thro
 
 **Goal:** plugins (LuckPerms, Vault-style) and any mod (FTB Ranks, a custom permission mod) manage the permissions of plugins, mods and every command (ADR-014).
 
-**Current stage:** bridge, public mod API, NeoForge route, Bukkit side and per-command nodes merged; the ATM10 census run is pending.
+**Current stage:** bridge, public mod API, NeoForge route, Bukkit side and per-command nodes merged and verified on the 468-mod ATM10 pack.
+
+ATM10 command-node census (2026-12-20, `Atm10Test`, `Atm10PluginsTest`):
+
+| Measure | Eris, no plugins | Eris, 3 fixture plugins + NMS grant |
+|---|---|---|
+| Nodes in the dispatcher | 4816, all Eris nodes | 4824, all Eris nodes (8 plugin command nodes) |
+| Non-Eris (foreign) nodes by class | 0 | 0 |
+| Kept stock redirects, desyncs | 1, 0 | 1, 0 |
+| FTB Ranks `Loaded N command nodes` | 4939 (official 4935, plus the 4 `/eris` nodes) | 4939 (FTB Ranks builds its table before plugins enable) |
+| `sendCommands` for a non-op, median of 200 (FTB Ranks active) | 1.5 ms | 1.3 to 1.6 ms (stock dispatcher: 1.8 ms; one boot per setting, p95 about 2 ms everywhere: no measurable cost) |
+
+The first census run found a real bug: Occultism hangs the node `register` returned for a merged `debug` under its own command, and Eris returned the merge survivor, so `/occultism debug` gained vanilla's `start`, `stop` and `function` (FTB Ranks counted 4943). Fixed in `ErisCommandDispatcher#register` and `OriginRegistry` (ADR-014 A.8.7.2a). The `sendCommands` timing is a one-off measurement with a fake non-op player on the server thread after start-up (a temporary hook, not committed), because a vanilla-protocol client cannot join ATM10.
 
 Done:
 - [x] One permission bridge with plugin, mod and default providers; explicit deny wins; ops never locked out by missing answers.

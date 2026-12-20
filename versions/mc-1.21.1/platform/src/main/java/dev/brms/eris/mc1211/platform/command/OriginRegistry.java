@@ -45,6 +45,31 @@ public final class OriginRegistry {
         }
     }
 
+    /**
+     * One original to re-offer to its parent in {@link #sync()}: either the original of a
+     * conversion (its parent is the {@link Entry}'s) or an original that a same-name merge
+     * absorbed. A merged-away original is <em>not</em> a conversion: it must stay a separate
+     * subtree if a mod reuses it elsewhere, exactly as in stock Brigadier.
+     */
+    private static final class Offer {
+        final CommandNode<CommandSourceStack> original;
+        final Entry entry;
+        final CommandNode<CommandSourceStack> mergedParent;
+
+        Offer(
+                CommandNode<CommandSourceStack> original,
+                Entry entry,
+                CommandNode<CommandSourceStack> mergedParent) {
+            this.original = original;
+            this.entry = entry;
+            this.mergedParent = mergedParent;
+        }
+
+        CommandNode<CommandSourceStack> parent() {
+            return entry != null ? entry.parent : mergedParent;
+        }
+    }
+
     /** Result of a census of the final tree. */
     public record Census(
             int nodes,
@@ -63,7 +88,9 @@ public final class OriginRegistry {
     private final Map<CommandNode<CommandSourceStack>, Entry> entries = new IdentityHashMap<>();
     // The originals in the order they were first recorded. sync() replays them in this order, so
     // the last writer of a command wins exactly as in the stock merges (hash order would not).
-    private final List<CommandNode<CommandSourceStack>> order = new ArrayList<>();
+    private final List<Offer> order = new ArrayList<>();
+    private final Set<CommandNode<CommandSourceStack>> mergedAway =
+            Collections.newSetFromMap(new IdentityHashMap<>());
     private int keptRedirects;
 
     OriginRegistry(ErisRootNode root) {
@@ -91,9 +118,13 @@ public final class OriginRegistry {
         if (existing != null) {
             // Stock merge: the existing node keeps its identity, takes the incoming command and
             // receives the grandchildren through this override, which converts them.
-            if (existing instanceof ErisNode && !entries.containsKey(incoming)) {
-                entries.put(incoming, new Entry(existing, parentNode));
-                order.add(incoming);
+            // The record only feeds sync(); it never makes the survivor the "copy" of the
+            // incoming node, because stock keeps the incoming node as a detached subtree that a
+            // mod may reuse (Occultism hangs the node register() returned under its own root).
+            if (existing instanceof ErisNode
+                    && !entries.containsKey(incoming)
+                    && mergedAway.add(incoming)) {
+                order.add(new Offer(incoming, null, parentNode));
             }
             stockAdd.accept(incoming);
             return;
@@ -104,7 +135,10 @@ public final class OriginRegistry {
         stockAdd.accept(converted);
     }
 
-    /** The Eris copy of a stock original that went through {@code addChild}, or {@code null}. */
+    /**
+     * The Eris copy of a stock original that was converted by {@code addChild}, or {@code null}. An
+     * original that a same-name merge absorbed has no copy: stock keeps it detached.
+     */
     public synchronized CommandNode<CommandSourceStack> copyOf(
             CommandNode<CommandSourceStack> original) {
         Entry entry = entries.get(original);
@@ -119,13 +153,12 @@ public final class OriginRegistry {
      * (A.8.7.4). Idempotent. Returns the number of originals offered.
      */
     public int sync() {
-        List<CommandNode<CommandSourceStack>> originals;
-        List<CommandNode<CommandSourceStack>> parents;
+        List<CommandNode<CommandSourceStack>> originals = new ArrayList<>();
+        List<CommandNode<CommandSourceStack>> parents = new ArrayList<>();
         synchronized (this) {
-            originals = new ArrayList<>(order);
-            parents = new ArrayList<>(originals.size());
-            for (CommandNode<CommandSourceStack> original : originals) {
-                parents.add(entries.get(original).parent);
+            for (Offer offer : order) {
+                originals.add(offer.original);
+                parents.add(offer.parent());
             }
         }
         int offered = 0;
@@ -142,9 +175,15 @@ public final class OriginRegistry {
     /** Originals that have a child the registry has not seen (a mutation after the last sync). */
     public synchronized int desyncs() {
         int desynced = 0;
-        for (CommandNode<CommandSourceStack> original : entries.keySet()) {
+        Set<CommandNode<CommandSourceStack>> originals =
+                Collections.newSetFromMap(new IdentityHashMap<>());
+        originals.addAll(entries.keySet());
+        originals.addAll(mergedAway);
+        for (CommandNode<CommandSourceStack> original : originals) {
             for (CommandNode<CommandSourceStack> child : original.getChildren()) {
-                if (!entries.containsKey(child) && !(child instanceof ErisNode)) {
+                if (!entries.containsKey(child)
+                        && !mergedAway.contains(child)
+                        && !(child instanceof ErisNode)) {
                     desynced++;
                     break;
                 }
@@ -274,8 +313,9 @@ public final class OriginRegistry {
             CommandNode<CommandSourceStack> redirect = target == null ? null : redirectOf(target);
             String path = paths.get(node);
             CommandNode<CommandSourceStack> copy = create(node, path, redirect);
-            entries.put(node, new Entry(copy, null));
-            order.add(node);
+            Entry created = new Entry(copy, null);
+            entries.put(node, created);
+            order.add(new Offer(node, created, null));
             pending.add(node);
             inProgress.remove(node);
             return copy;

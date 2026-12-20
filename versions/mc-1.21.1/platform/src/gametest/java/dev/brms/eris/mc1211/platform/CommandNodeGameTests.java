@@ -576,6 +576,35 @@ public final class CommandNodeGameTests {
         helper.succeed();
     }
 
+    /**
+     * (i2) A mod hangs the node {@code register} returned for a merged registration under its own
+     * command (Occultism does this with {@code debug}). As in stock Brigadier that node is the
+     * detached built node: it must not gain the children of the command it merged into, or the
+     * mod's command grows nodes the official server does not have.
+     */
+    @GameTest(template = "empty")
+    public static void mergedRegistrationReturnsTheDetachedNode(GameTestHelper helper) {
+        CommandDispatcher<CommandSourceStack> dispatcher = dispatcher(helper);
+        dispatcher.register(literal("eristestdbg").then(literal("start").executes(context -> 1)));
+        LiteralCommandNode<CommandSourceStack> returned =
+                dispatcher.register(
+                        literal("eristestdbg").then(literal("ai").executes(context -> 1)));
+        dispatcher.register(literal("eristestocc").then(returned));
+        CommandNode<CommandSourceStack> shared = dispatcher.getRoot().getChild("eristestdbg");
+        CommandNode<CommandSourceStack> hung =
+                dispatcher.getRoot().getChild("eristestocc").getChild("eristestdbg");
+        require(helper, shared.getChild("start") != null, "the tree command keeps start");
+        require(helper, shared.getChild("ai") != null, "the tree command took ai");
+        require(helper, hung != null && hung.getChild("ai") != null, "the hung node has ai");
+        require(helper, hung.getChild("start") == null, "the hung node has no start, as in stock");
+        require(helper, hung != shared, "the hung node is not the tree command");
+        require(
+                helper,
+                ((ErisNode) hung).permissionNode().equals("command.eristestocc.eristestdbg"),
+                "the hung node is named by the path it hangs at");
+        helper.succeed();
+    }
+
     // ---- (j) plugin commands ----------------------------------------------------------------
 
     /** (j) A plugin command is an Eris node named command.label, and a provider decides it. */

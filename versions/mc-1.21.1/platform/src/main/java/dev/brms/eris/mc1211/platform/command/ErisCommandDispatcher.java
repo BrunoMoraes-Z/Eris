@@ -11,7 +11,8 @@ import net.minecraft.commands.CommandSourceStack;
 /**
  * The dispatcher {@code Commands} uses once the Eris Mixin substitutes it (ADR-014, Amendment A.8).
  * Its root converts every inserted node, so {@code register} needs no conversion of its own; it
- * only returns the node that is really in the tree (the survivor of a same-name merge).
+ * only returns the node the mod can use as stock would: the node in the tree, or, after a same-name
+ * merge, the built node itself (stock returns it detached and mods reuse it).
  */
 public final class ErisCommandDispatcher extends CommandDispatcher<CommandSourceStack> {
 
@@ -37,7 +38,10 @@ public final class ErisCommandDispatcher extends CommandDispatcher<CommandSource
             LiteralArgumentBuilder<CommandSourceStack> command) {
         LiteralCommandNode<CommandSourceStack> built = command.build();
         getRoot().addChild(built);
-        CommandNode<CommandSourceStack> inTree = getRoot().getChild(built.getLiteral());
-        return inTree instanceof LiteralCommandNode<CommandSourceStack> literal ? literal : built;
+        // Stock returns the node it built, whether or not it ended up in the tree: after a
+        // same-name merge that node is a detached subtree, and a mod may hang it elsewhere. So
+        // the Eris copy is returned only when this registration converted the node into the tree.
+        CommandNode<CommandSourceStack> copy = getRoot().origins().copyOf(built);
+        return copy instanceof LiteralCommandNode<CommandSourceStack> literal ? literal : built;
     }
 }
