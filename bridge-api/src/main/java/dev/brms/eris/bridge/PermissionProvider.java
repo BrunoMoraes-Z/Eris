@@ -14,4 +14,13 @@ public interface PermissionProvider {
 
     /** The answer for {@code subject} (online or offline) on {@code node}. */
     Tri check(java.util.UUID subject, String node);
+
+    /**
+     * Called when a node is registered after the server's permission nodes were gathered, which is
+     * the case for a plugin that registers one in {@code onEnable}: NeoForge's {@code
+     * PermissionAPI} cannot gather again, so a provider that keeps its own node list (a MOD
+     * provider such as a permission mod) learns of the node here. May be called from any thread;
+     * the default does nothing. A provider must not throw.
+     */
+    default void onNodeRegistered(PermissionNodeSpec spec) {}
 }

@@ -68,7 +68,7 @@ final class ErisBridgeHandler implements IPermissionHandler {
 
     @Override
     public Set<PermissionNode<?>> getRegisteredNodes() {
-        return delegate.getRegisteredNodes();
+        return nodes.withLateNodes(delegate.getRegisteredNodes());
     }
 
     @Override

@@ -301,6 +301,38 @@ final class McPermissions implements PermissionsBridge {
             next.put(key(spec.node()), spec);
             nodes = Map.copyOf(next);
         }
+        notifyRegistered(spec);
+    }
+
+    private volatile java.util.function.Consumer<PermissionNodeSpec> lateNodeListener = spec -> {};
+
+    /** The NeoForge side, told of nodes registered once PermissionAPI has gathered its own. */
+    void onLateNode(java.util.function.Consumer<PermissionNodeSpec> listener) {
+        this.lateNodeListener = listener;
+    }
+
+    private void notifyRegistered(PermissionNodeSpec spec) {
+        try {
+            lateNodeListener.accept(spec);
+        } catch (RuntimeException e) {
+            // The mirror of a late node never blocks the registration itself.
+        }
+        for (List<PermissionProvider> list : providers.values()) {
+            for (PermissionProvider provider : list) {
+                try {
+                    provider.onNodeRegistered(spec);
+                } catch (RuntimeException e) {
+                    // A provider's notification never blocks the registration itself.
+                }
+            }
+        }
+        for (PermissionProvider provider : ErisPermissions.get().providers()) {
+            try {
+                provider.onNodeRegistered(spec);
+            } catch (RuntimeException e) {
+                // Same.
+            }
+        }
     }
 
     /** Bukkit treats permission names case-insensitively, and the NeoForge mirror lower-cases. */

@@ -739,4 +739,45 @@ public final class BridgeGameTests {
                 "permission broadcast reaches only the console");
         helper.succeed();
     }
+
+    /**
+     * A plugin registers a permission in onEnable, after PermissionAPI gathered its nodes (it cannot
+     * gather again): a MOD provider is told through onNodeRegistered and check answers correctly.
+     */
+    @GameTest(template = "empty")
+    public static void aNodeRegisteredAfterTheGatherReachesModProviders(GameTestHelper helper) {
+        var permissions = dev.brms.eris.mc1211.platform.bridge.PermissionService.permissions();
+        java.util.List<String> told = new java.util.concurrent.CopyOnWriteArrayList<>();
+        UUID subject = UUID.randomUUID();
+        PermissionProvider mod =
+                new PermissionProvider() {
+                    @Override
+                    public Tri check(UUID s, String node) {
+                        return node.equals("eristest.late.node") ? Tri.TRUE : Tri.UNDEFINED;
+                    }
+
+                    @Override
+                    public void onNodeRegistered(PermissionNodeSpec registered) {
+                        told.add(registered.node());
+                    }
+                };
+        Subscription subscription = ErisPermissions.get().addProvider(mod);
+        try {
+            permissions.registerNode(
+                    spec("eristest.late.node", PermissionDefault.FALSE, ProviderKind.PLUGIN));
+            if (!told.contains("eristest.late.node")) {
+                helper.fail("the MOD provider was not told: " + told);
+            }
+            if (permissions.node("eristest.late.node").isEmpty()) {
+                helper.fail("the node is in the registry");
+            }
+            if (permissions.check(subject, "eristest.late.node") != Tri.TRUE) {
+                helper.fail("a plugin node answers through the MOD provider");
+            }
+        } finally {
+            subscription.close();
+            permissions.unregisterNode("eristest.late.node");
+        }
+        helper.succeed();
+    }
 }
