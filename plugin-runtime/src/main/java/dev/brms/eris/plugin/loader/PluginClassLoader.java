@@ -101,6 +101,9 @@ public class PluginClassLoader extends URLClassLoader {
                     // Not in the plugin layer: try this plugin's grant, then its jar, then its
                     // declared dependencies.
                     loaded = overlay == null ? null : overlay.find(name);
+                    if (loaded == null && overlay == null && gated) {
+                        loaded = gateStub(name);
+                    }
                     if (loaded == null) {
                         try {
                             loaded = findClass(name);
@@ -118,6 +121,26 @@ public class PluginClassLoader extends URLClassLoader {
                 resolveClass(loaded);
             }
             return loaded;
+        }
+    }
+
+    /**
+     * The facade name every plugin may load (see {@link ParentPolicy#GATE_STUB}): defined from the
+     * layer's resource for a plugin without the grant, null for any other name.
+     */
+    private Class<?> gateStub(String name) {
+        if (!name.equals(ParentPolicy.GATE_STUB)) {
+            return null;
+        }
+        String path = ParentPolicy.GATE_STUB_RESOURCE_ROOT + name.replace('.', '/') + ".class";
+        try (var in = getParent().getResourceAsStream(path)) {
+            if (in == null) {
+                return null;
+            }
+            byte[] bytes = in.readAllBytes();
+            return defineClass(name, bytes, 0, bytes.length);
+        } catch (IOException e) {
+            return null;
         }
     }
 

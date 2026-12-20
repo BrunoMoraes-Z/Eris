@@ -17,11 +17,9 @@ class EssentialsDifferentialTest {
             FixtureScript.named("essentials")
                     .plugin(TestEnvironment.essentialsPlugin())
                     .plugin(TestEnvironment.essentialsSpawnPlugin())
-                    // EssentialsX probes NMS by class name (it needs
-                    // org.bukkit.craftbukkit.CraftServer),
-                    // so it is on the admin allow-list of ADR-013 (the grant is Eris-only; Paper
-                    // ignores the file).
-                    .file("config/eris/nms-plugins.txt", "Essentials\nEssentialsSpawn\n")
+                    // No NMS grant: EssentialsX only loads org.bukkit.craftbukkit.CraftServer by
+                    // name, and
+                    // Eris serves that one name to every plugin (ADR-012 amendment).
                     .awaitConsole("essentials enabled", ".*Using superperms-based permissions.*")
                     .awaitConsole("spawn enabled", ".*EssentialsSpawn.*Starting Metrics.*")
                     .join("ErisBot")

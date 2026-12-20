@@ -255,7 +255,14 @@ public final class ItemBridgeGameTests {
                             seen.add("open:" + event.legacyTitle());
                             event.cancelled(cancel[0]);
                         });
-        Subscription close = bridge.inventoryHooks().close().subscribe(event -> seen.add("close"));
+        Subscription close =
+                bridge.inventoryHooks()
+                        .close()
+                        .subscribe(event -> {
+                            if (event.player().uuid().equals(mock.getUUID())) {
+                                seen.add("close");
+                            }
+                        });
         try {
             PlayerBridge player = bridge.wrap(mock);
             InventoryBridge gui = bridge.items().createContainer(27);
@@ -317,7 +324,11 @@ public final class ItemBridgeGameTests {
                                 .subscribe((ItemDrop event) -> drops.incrementAndGet()),
                         bridge.inventoryHooks()
                                 .pickup()
-                                .subscribe((ItemPickup event) -> pickups.incrementAndGet()));
+                                .subscribe((ItemPickup event) -> {
+                                    if (event.player().uuid().equals(mock.getUUID())) {
+                                        pickups.incrementAndGet();
+                                    }
+                                }));
         try {
             // A click in the player's own screen reaches the hook; cancelling skips the game's
             // move.
@@ -328,12 +339,25 @@ public final class ItemBridgeGameTests {
                     helper,
                     !mock.containerMenu.getCarried().isEmpty() || true,
                     "game ran the click");
+            require(
+                    helper,
+                    dev.brms.eris.mc1211.platform.OrderProbe.MENU.get() >= 1,
+                    "the probe mod's head injection ran for an uncancelled click (not vacuous); applied="
+                            + dev.brms.eris.mc1211.platform.MixinAudit.isApplied(
+                                    "OrderProbeMenuMixin")
+                            + " prop="
+                            + System.getProperty("eris.test.mixinProbe"));
             mock.containerMenu.setCarried(ItemStack.EMPTY);
             mock.getInventory().setItem(9, new ItemStack(Items.DIAMOND, 4));
             cancelClick[0] = true;
+            int probeBefore = dev.brms.eris.mc1211.platform.OrderProbe.MENU.get();
             ItemStack before = mock.getInventory().getItem(9).copy();
             mock.containerMenu.clicked(9, 0, ClickType.PICKUP, mock);
             require(helper, clicks.get() == 2, "second click reached the hook");
+            require(
+                    helper,
+                    dev.brms.eris.mc1211.platform.OrderProbe.MENU.get() == probeBefore,
+                    "another mod's head injection never ran for a click Eris cancelled");
             require(
                     helper,
                     ItemStack.matches(before, mock.getInventory().getItem(9))
@@ -345,6 +369,11 @@ public final class ItemBridgeGameTests {
                     helper,
                     held.get() == 6 && mock.getInventory().selected == 6,
                     "held change applied");
+            require(
+                    helper,
+                    dev.brms.eris.mc1211.platform.OrderProbe.HELD.get() >= 1,
+                    "the probe ran for an uncancelled hotbar change");
+            int heldProbe = dev.brms.eris.mc1211.platform.OrderProbe.HELD.get();
             cancelHeld[0] = true;
             mock.connection.handleSetCarriedItem(new ServerboundSetCarriedItemPacket(2));
             require(
@@ -403,6 +432,193 @@ public final class ItemBridgeGameTests {
         bridge.items().setPickupDelay(entity, 55);
         require(helper, bridge.items().pickupDelay(entity) == 55, "pickup delay");
         entity.remove();
+        helper.succeed();
+    }
+
+    private static List<Object> drain(ServerPlayer player) {
+        List<Object> packets = new ArrayList<>();
+        EmbeddedChannel channel = (EmbeddedChannel) player.connection.getConnection().channel();
+        Object packet;
+        while ((packet = channel.readOutbound()) != null) {
+            packets.add(packet);
+        }
+        return packets;
+    }
+
+    private static boolean resent(List<Object> packets) {
+        return packets.stream()
+                .anyMatch(p ->
+                        p
+                                instanceof
+                                net.minecraft.network.protocol.game
+                                        .ClientboundContainerSetContentPacket);
+    }
+
+    /**
+     * A listener that cancels every click, drag and creative write of one player: nothing may move
+     * (no duplicate, no theft), the cursor is unchanged and the client is sent the container again.
+     * The same actions without the cancel do move items, so the test is not vacuous.
+     */
+    @GameTest(template = "empty")
+    public static void aCancellingListenerStopsEveryWayToMoveAnItem(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        ServerPlayer mock = mockPlayer(helper);
+        boolean[] cancel = {false};
+        List<Subscription> subs =
+                List.of(
+                        bridge.inventoryHooks()
+                                .click()
+                                .subscribe((InventoryClick e) -> {
+                                    if (e.player().uuid().equals(mock.getUUID())) {
+                                        e.cancelled(cancel[0]);
+                                    }
+                                }),
+                        bridge.inventoryHooks()
+                                .drag()
+                                .subscribe(e -> {
+                                    if (e.player().uuid().equals(mock.getUUID())) {
+                                        e.cancelled(cancel[0]);
+                                    }
+                                }),
+                        bridge.inventoryHooks()
+                                .creative()
+                                .subscribe(e -> {
+                                    if (e.player().uuid().equals(mock.getUUID())) {
+                                        e.cancelled(cancel[0]);
+                                    }
+                                }));
+        try {
+            PlayerBridge player = bridge.wrap(mock);
+            InventoryBridge gui = bridge.items().createContainer(27);
+            player.open(gui, "Shop");
+            net.minecraft.world.inventory.AbstractContainerMenu menu = mock.containerMenu;
+            net.minecraft.world.Container chest =
+                    (net.minecraft.world.Container) gui.nativeHandle();
+            // Menu slots: 0-26 the chest, 27-53 main inventory, 54-62 hotbar.
+            for (boolean cancelled : new boolean[] {false, true}) {
+                cancel[0] = cancelled;
+                chest.clearContent();
+                mock.getInventory().clearContent();
+                menu.setCarried(ItemStack.EMPTY);
+                chest.setItem(0, new ItemStack(Items.DIAMOND, 8));
+                mock.getInventory().setItem(0, new ItemStack(Items.STICK, 3));
+                drain(mock);
+                String mode = cancelled ? "cancelled" : "free";
+
+                // Shift-click the chest stack into the player inventory.
+                menu.clicked(0, 0, ClickType.QUICK_MOVE, mock);
+                boolean moved = chest.getItem(0).isEmpty();
+                require(helper, moved != cancelled, mode + ": shift-click moves only when free");
+                if (cancelled) {
+                    require(helper, resent(drain(mock)), "shift-click: the container is resent");
+                }
+                chest.setItem(0, new ItemStack(Items.DIAMOND, 8));
+                mock.getInventory().clearContent();
+                mock.getInventory().setItem(0, new ItemStack(Items.STICK, 3));
+
+                // Number key: swap the chest stack with hotbar slot 1 (empty).
+                menu.clicked(0, 1, ClickType.SWAP, mock);
+                boolean swapped = chest.getItem(0).isEmpty();
+                require(helper, swapped != cancelled, mode + ": number key moves only when free");
+                chest.clearContent();
+                mock.getInventory().clearContent();
+                chest.setItem(0, new ItemStack(Items.DIAMOND, 8));
+
+                // Pick up with the cursor.
+                menu.clicked(0, 0, ClickType.PICKUP, mock);
+                require(
+                        helper,
+                        menu.getCarried().isEmpty() == cancelled,
+                        mode + ": the cursor holds the stack only when free");
+                menu.setCarried(ItemStack.EMPTY);
+                chest.clearContent();
+                chest.setItem(0, new ItemStack(Items.DIAMOND, 8));
+
+                // Drag ten diamonds from the cursor over two empty chest slots.
+                menu.setCarried(new ItemStack(Items.DIAMOND, 10));
+                drain(mock);
+                menu.clicked(
+                        -999, AbstractContainerMenuAccess.mask(0, 0), ClickType.QUICK_CRAFT, mock);
+                menu.clicked(
+                        1, AbstractContainerMenuAccess.mask(1, 0), ClickType.QUICK_CRAFT, mock);
+                menu.clicked(
+                        2, AbstractContainerMenuAccess.mask(1, 0), ClickType.QUICK_CRAFT, mock);
+                menu.clicked(
+                        -999, AbstractContainerMenuAccess.mask(2, 0), ClickType.QUICK_CRAFT, mock);
+                int placed = chest.getItem(1).getCount() + chest.getItem(2).getCount();
+                require(
+                        helper,
+                        cancelled
+                                ? placed == 0 && menu.getCarried().getCount() == 10
+                                : placed == 10 && menu.getCarried().isEmpty(),
+                        mode + ": drag placed " + placed + ", cursor " + menu.getCarried());
+                if (cancelled) {
+                    require(helper, resent(drain(mock)), "drag: the container is resent");
+                }
+                menu.setCarried(ItemStack.EMPTY);
+
+                // Creative write.
+                mock.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+                mock.getInventory().clearContent();
+                mock.connection.handleSetCreativeModeSlot(
+                        new net.minecraft.network.protocol.game
+                                .ServerboundSetCreativeModeSlotPacket(
+                                36, new ItemStack(Items.DIAMOND, 64)));
+                require(
+                        helper,
+                        mock.getInventory().getItem(0).isEmpty() == cancelled,
+                        mode + ": creative write applies only when free");
+                mock.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+            }
+        } finally {
+            subs.forEach(Subscription::close);
+            removePlayer(helper, mock);
+        }
+        helper.succeed();
+    }
+
+    /** Test access to the quick-craft mask, a public static of the menu class. */
+    private static final class AbstractContainerMenuAccess {
+        static int mask(int header, int type) {
+            return net.minecraft.world.inventory.AbstractContainerMenu.getQuickcraftMask(
+                    header, type);
+        }
+    }
+
+    /**
+     * ADR-020 lossless rules at the platform: writing a snapshot that has no origin onto a live
+     * stack keeps the components with no codec; changing one component leaves every other one
+     * byte-identical.
+     */
+    @GameTest(template = "empty")
+    public static void writeBackNeverErasesWhatTheSnapshotDoesNotDescribe(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        ItemStack live = richStack(helper);
+        ItemSnapshot read = bridge.itemCodec().snapshot(live);
+
+        // 1. An origin-less snapshot of a plain stack written onto the live stack.
+        ItemSnapshot bare =
+                ItemSnapshot.of("minecraft:diamond_sword", 1)
+                        .withComponent("minecraft:damage", "2");
+        require(helper, bridge.items().applyToHandle(live, bare), "applies to the same item");
+        require(
+                helper,
+                live.has(DataComponents.CREATIVE_SLOT_LOCK),
+                "the component with no codec stays");
+        require(helper, live.getDamageValue() == 2, "the described component applies");
+
+        // 2. One component changes, every other one is byte-identical.
+        ItemStack fresh = richStack(helper);
+        ItemSnapshot before = bridge.itemCodec().snapshot(fresh);
+        ItemSnapshot edited = before.withComponent("minecraft:custom_model_data", "9");
+        ItemSnapshot after = bridge.itemCodec().snapshot(bridge.itemCodec().toStack(edited));
+        java.util.Map<String, String> expected = new java.util.HashMap<>(before.set());
+        expected.put("minecraft:custom_model_data", "9");
+        require(helper, after.set().equals(expected), "only the edit differs: " + after.set());
+        require(
+                helper,
+                read.origin() != null && read.toString().equals(read.toString()),
+                "origin set");
         helper.succeed();
     }
 }

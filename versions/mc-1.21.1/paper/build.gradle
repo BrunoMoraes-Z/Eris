@@ -9,6 +9,9 @@ description = 'Paper API 1.21.1 on top of bridge-api and plugin-runtime. Never i
 // UnsupportedOperationException. Hand-written classes override what Eris implements.
 sourceSets {
     generator
+    // The gate stubs: classes served to plugins without the NMS grant under a resource prefix, never
+    // on the plugin layer class path (ADR-012 amendment).
+    gate
 }
 
 dependencies {
@@ -182,6 +185,10 @@ configurations.create('pluginLayerElements') {
 }
 artifacts.add('pluginLayerElements', layerDir) {
     builtBy pluginLayerFiles
+}
+
+tasks.named('jar') {
+    from(sourceSets.gate.output) { into 'eris-gate-stubs' }
 }
 
 tasks.withType(Test).configureEach {

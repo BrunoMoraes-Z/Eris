@@ -200,7 +200,13 @@ class PluginRuntimeTest {
 
         assertThat(bad.boundary().tripped()).isTrue();
         assertThat(bad.state()).isEqualTo(PluginState.ENABLED); // waiting for the main thread
-        ticks.tick(1);
+        // The flag is set before the trip callback queues the disable, so the first tick can come
+        // too early (a race this test used to lose about two runs in three): tick until it runs.
+        deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (bad.state() != PluginState.DISABLED && System.nanoTime() < deadline) {
+            ticks.tick(1);
+            Thread.sleep(2);
+        }
 
         assertThat(bad.state()).isEqualTo(PluginState.DISABLED);
         assertThat(log).contains("disable Bad");

@@ -172,6 +172,68 @@ class NmsGrantTest {
         }
     }
 
+    /**
+     * ADR-012 amendment: without the grant exactly one Craft name loads, the stub of {@code
+     * org.bukkit.craftbukkit.CraftServer}; its members that would reach Minecraft throw a clear
+     * error, and every other Craft or Minecraft name still gets the grant hint.
+     */
+    @Test
+    void onlyTheCraftServerNameLoadsWithoutAGrant(@TempDir Path tmp) throws Exception {
+        String stubSource =
+                "package org.bukkit.craftbukkit; public final class CraftServer {"
+                        + " public Object getHandle() { throw new IllegalStateException(\"no NMS access"
+                        + " nms-plugins.txt\"); } }";
+        Path compiled = jar(tmp, "stub", "org.bukkit.craftbukkit.CraftServer", stubSource);
+        Path layerJar = tmp.resolve("layer.jar");
+        try (JarOutputStream zip = new JarOutputStream(Files.newOutputStream(layerJar))) {
+            zip.putNextEntry(
+                    new JarEntry(
+                            ParentPolicy.GATE_STUB_RESOURCE_ROOT
+                                    + "org/bukkit/craftbukkit/CraftServer.class"));
+            zip.write(
+                    Files.readAllBytes(
+                            tmp.resolve("stub-out/org/bukkit/craftbukkit/CraftServer.class")));
+            zip.closeEntry();
+        }
+        Path plugin = pluginJar(tmp);
+        assertThat(compiled).exists();
+        try (PluginLayerLoader layer =
+                        new PluginLayerLoader(
+                                List.of(layerJar),
+                                getClass().getClassLoader(),
+                                ParentPolicy.standard());
+                PluginClassLoader ungranted =
+                        new PluginClassLoader("Ungranted", plugin, layer, List.of(), n -> null)) {
+            Class<?> stub = ungranted.loadClass(ParentPolicy.GATE_STUB);
+
+            assertThat(stub.getClassLoader()).isSameAs(ungranted);
+            assertThatThrownBy(
+                            () -> {
+                                var ctor = stub.getDeclaredConstructor();
+                                ctor.setAccessible(true);
+                                try {
+                                    stub.getMethod("getHandle").invoke(ctor.newInstance());
+                                } catch (java.lang.reflect.InvocationTargetException e) {
+                                    throw e.getCause();
+                                }
+                            })
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("nms-plugins.txt");
+            for (String other :
+                    List.of(
+                            "org.bukkit.craftbukkit.CraftWorld",
+                            "org.bukkit.craftbukkit.entity.CraftPlayer",
+                            "org.bukkit.craftbukkit.inventory.CraftItemStack",
+                            "org.bukkit.craftbukkit.CraftServer$Inner",
+                            "net.minecraft.server.MinecraftServer")) {
+                assertThatThrownBy(() -> ungranted.loadClass(other))
+                        .as(other)
+                        .isInstanceOf(ClassNotFoundException.class)
+                        .hasMessageContaining("nms-plugins.txt");
+            }
+        }
+    }
+
     @Test
     void sharedGameLibrariesComeFromTheGameLayerOnlyWhenAsked() throws Exception {
         ParentPolicy plain = ParentPolicy.standard();

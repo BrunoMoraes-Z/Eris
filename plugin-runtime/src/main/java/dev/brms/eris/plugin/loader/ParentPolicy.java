@@ -54,6 +54,15 @@ public final class ParentPolicy {
                     "com.mojang.brigadier.",
                     "org.joml.");
 
+    /**
+     * The one facade name served to plugins without the grant, as a stub with no Minecraft link
+     * (ADR-012 amendment: EssentialsX loads it by name to recognise Paper's CraftBukkit).
+     */
+    public static final String GATE_STUB = "org.bukkit.craftbukkit.CraftServer";
+
+    /** Where the layer keeps the bytes of {@link #GATE_STUB}, outside its own class path. */
+    public static final String GATE_STUB_RESOURCE_ROOT = "eris-gate-stubs/";
+
     private static final ParentPolicy STANDARD = new ParentPolicy(DEFAULT_SHARED_PREFIXES, null);
 
     /** Extra classes visible to one plugin only; consulted after the layer and before its jar. */

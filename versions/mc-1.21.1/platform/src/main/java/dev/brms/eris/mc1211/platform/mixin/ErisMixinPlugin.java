@@ -22,7 +22,8 @@ public final class ErisMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        return true;
+        // The order probes exist only for the GameTests.
+        return !mixinClassName.contains("OrderProbe") || Boolean.getBoolean("eris.test.mixinProbe");
     }
 
     @Override

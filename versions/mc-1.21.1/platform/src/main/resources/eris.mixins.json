@@ -8,6 +8,8 @@
     "AbstractContainerMenuMixin",
     "CommandsMixin",
     "MinecraftServerMixin",
+    "OrderProbeHeldMixin",
+    "OrderProbeMenuMixin",
     "ServerCommonPacketListenerImplMixin",
     "ServerConfigurationPacketListenerImplMixin",
     "ServerGamePacketListenerImplCreativeMixin",

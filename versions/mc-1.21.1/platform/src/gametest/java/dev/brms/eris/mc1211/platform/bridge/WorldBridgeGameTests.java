@@ -457,22 +457,25 @@ public final class WorldBridgeGameTests {
     @GameTest(template = "empty")
     public static void spawnHookCancelsOnlyWithSubscribers(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
-        require(helper, !bridge.entityHooks().spawn().hasSubscribers(), "no subscriber at first");
+        // No "no subscriber at first" check: tests share the hook and run side by side.
         Pig free = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
         require(
                 helper,
                 !free.isRemoved() && helper.getLevel().getEntity(free.getUUID()) != null,
                 "spawns freely");
         AtomicInteger seen = new AtomicInteger();
+        Pig cancelled = EntityType.PIG.create(helper.getLevel());
+        // Tests run side by side and share the hook: only this test's pig counts and is cancelled.
         Subscription sub =
                 bridge.entityHooks()
                         .spawn()
                         .subscribe((EntitySpawn spawn) -> {
-                            seen.incrementAndGet();
-                            spawn.cancelled(true);
+                            if (spawn.entity().uuid().equals(cancelled.getUUID())) {
+                                seen.incrementAndGet();
+                                spawn.cancelled(true);
+                            }
                         });
         try {
-            Pig cancelled = EntityType.PIG.create(helper.getLevel());
             cancelled.moveTo(helper.absoluteVec(new Vec3(2, 2, 2)));
             boolean added = helper.getLevel().addFreshEntity(cancelled);
             require(helper, seen.get() == 1, "the hook saw the spawn");
