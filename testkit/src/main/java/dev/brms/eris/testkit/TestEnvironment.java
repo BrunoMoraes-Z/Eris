@@ -135,6 +135,11 @@ public final class TestEnvironment {
         return required("eris.test.service.fawe");
     }
 
+    /** The pinned WorldGuard jar (black box, ADR-011 tier C). */
+    public static Path worldGuardPlugin() {
+        return required("eris.test.service.worldguard");
+    }
+
     /** The {@code wedrive} fixture plugin: drives WorldEdit commands as the bot. */
     public static Path wedrivePlugin() {
         return required("eris.test.fixture.wedrive");

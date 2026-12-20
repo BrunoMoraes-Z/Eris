@@ -129,6 +129,7 @@ public final class PaperBinding implements AutoCloseable {
         this.logger = logger;
         this.server = nms == null ? new ErisServer(bridge) : facadeServer(bridge, nms);
         JulBridge.install(server.getLogger(), logger);
+        JulBridge.installRoot(java.util.logging.Logger.getLogger(""), logger);
         EventBus bus = new EventBus(event -> event instanceof Cancellable c && c.isCancelled());
         this.manager = new ErisPluginManager(server, bus);
         // Subscribed before the scheduler subscribes itself, so that on the first tick
