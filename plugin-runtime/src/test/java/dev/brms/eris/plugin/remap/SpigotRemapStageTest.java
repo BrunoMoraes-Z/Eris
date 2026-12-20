@@ -23,6 +23,7 @@ import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -87,6 +88,26 @@ class SpigotRemapStageTest {
         try (var in = TinyMappingsTest.fixture()) {
             Files.write(tiny, in.readAllBytes());
         }
+    }
+
+    @AfterEach
+    void clearIndex() {
+        ReflectionIndexHolder.clear();
+    }
+
+    private SpigotRemapStage indexStage(boolean publish, String... granted) {
+        return new SpigotRemapStage(
+                true,
+                publish,
+                NmsGrants.parse(List.of(granted)),
+                () -> {
+                    providerCalls.incrementAndGet();
+                    return Optional.of(tiny);
+                },
+                ClassHierarchy.NONE,
+                engine,
+                dir.resolve(".eris").resolve("remapped"),
+                logger);
     }
 
     private SpigotRemapStage stage(boolean enabled, String... granted) {
@@ -413,5 +434,127 @@ class SpigotRemapStageTest {
                         logger)
                 .release();
         assertThat(released).hasValue(1);
+    }
+
+    // ---- the reflection index (ADR-017 Amendment C) ----------------------------------------
+
+    @Test
+    void theIndexIsPublishedOnACacheMissAndAgainOnACacheHit() throws IOException {
+        Path jar = jar("w", "spigot", false, NMS_CLASS);
+        indexStage(true, "W").prepare("W", jar);
+        assertThat(ReflectionIndexHolder.current()).isNotNull();
+        ReflectionIndexHolder.clear();
+        // A new stage, as after a restart: the cache hits, the engine does not run, and the
+        // member tables are still published, or member mapping would be off from the second run.
+        indexStage(true, "W").prepare("W", jar);
+        assertThat(engineCalls).hasValue(1);
+        assertThat(ReflectionIndexHolder.current()).isNotNull();
+        assertThat(
+                        ReflectionIndexHolder.current()
+                                .mojangClassName("net.minecraft.server.level.WorldServer"))
+                .isEqualTo("net.minecraft.server.level.ServerLevel");
+    }
+
+    @Test
+    void theIndexSurvivesReleaseAndIsBuiltOncePerStage() throws IOException {
+        SpigotRemapStage stage = indexStage(true, "A", "B");
+        stage.prepare("A", jar("a", "spigot", false, NMS_CLASS));
+        ReflectionIndex first = ReflectionIndexHolder.current();
+        stage.prepare("B", jar("b", "spigot", false, NMS_CLASS + " b"));
+        assertThat(ReflectionIndexHolder.current()).isSameAs(first);
+        stage.release();
+        assertThat(ReflectionIndexHolder.current()).isSameAs(first);
+        assertThat(providerCalls).hasValue(1);
+    }
+
+    @Test
+    void noIndexWhenTheSwitchIsOffOrNoGrantedSpigotPluginNeedsTheFile() throws IOException {
+        indexStage(false, "W").prepare("W", jar("w", "spigot", false, NMS_CLASS));
+        assertThat(ReflectionIndexHolder.current()).isNull();
+        providerCalls.set(0);
+        // Granted but Mojang-mapped, ungranted Spigot-mapped, and no game names: the file is never
+        // asked for, so nothing is parsed or published.
+        SpigotRemapStage stage = indexStage(true, "M");
+        stage.prepare("M", jar("m", "mojang+yarn", false, NMS_CLASS));
+        stage.prepare("U", jar("u", "spigot", false, NMS_CLASS));
+        stage.prepare("M", jar("p", "spigot", false, "plain"));
+        assertThat(providerCalls).hasValue(0);
+        assertThat(ReflectionIndexHolder.current()).isNull();
+    }
+
+    @Test
+    void anUnreadableFileLeavesMemberMappingOffWithOneWarning() throws IOException {
+        Files.writeString(tiny, "not a tiny file\n");
+        lines.clear();
+        assertThatThrownBy(() ->
+                        indexStage(true, "W").prepare("W", jar("w", "spigot", false, NMS_CLASS)))
+                .isInstanceOf(IOException.class); // the remap itself reports the bad file
+        assertThat(ReflectionIndexHolder.current()).isNull();
+        assertThat(lines)
+                .anyMatch(l -> l.startsWith("WARNING") && l.contains("Reflection remapping"));
+    }
+
+    // ---- a cache hit never downloads (Amendment D, ruling 1) -------------------------------
+
+    private SpigotRemapStage localStage(boolean publish, Path local, String... granted) {
+        return new SpigotRemapStage(
+                true,
+                publish,
+                NmsGrants.parse(List.of(granted)),
+                () -> {
+                    providerCalls.incrementAndGet();
+                    return Optional.of(tiny);
+                },
+                ClassHierarchy.NONE,
+                engine,
+                dir.resolve(".eris").resolve("remapped"),
+                local,
+                logger);
+    }
+
+    @Test
+    void aCacheHitWithTheLocalMappingFileMissingNeitherDownloadsNorFails() throws IOException {
+        Path jar = jar("w", "spigot", false, NMS_CLASS);
+        Path local = dir.resolve(".eris").resolve("mappings").resolve("reobf.tiny");
+        Files.createDirectories(local.getParent());
+        Files.copy(tiny, local);
+        Path first = localStage(true, local, "W").prepare("W", jar);
+        assertThat(providerCalls).hasValue(1);
+        ReflectionIndexHolder.clear();
+        Files.delete(local);
+        providerCalls.set(0);
+        lines.clear();
+        // A restart with the file gone: the cached jar loads, the provider (which would download)
+        // is not called, member mapping is off, with one warning.
+        Path second = localStage(true, local, "W").prepare("W", jar);
+        assertThat(second).isEqualTo(first);
+        assertThat(providerCalls).hasValue(0);
+        assertThat(engineCalls).hasValue(1);
+        assertThat(ReflectionIndexHolder.current()).isNull();
+        assertThat(lines).hasSize(1).first().asString().startsWith("WARNING");
+    }
+
+    @Test
+    void aMissWithTheLocalFileMissingStillAsksTheProvider() throws IOException {
+        Path local = dir.resolve(".eris").resolve("mappings").resolve("reobf.tiny");
+        Path out = localStage(true, local, "W").prepare("W", jar("w", "spigot", false, NMS_CLASS));
+        assertThat(providerCalls).hasValue(1);
+        assertThat(out).isNotEqualTo(dir.resolve("w.jar"));
+    }
+
+    @Test
+    void aCacheHitWithTheSwitchOffParsesNothingAndPublishesNothing() throws IOException {
+        Path jar = jar("w", "spigot", false, NMS_CLASS);
+        Path local = dir.resolve(".eris").resolve("mappings").resolve("reobf.tiny");
+        Files.createDirectories(local.getParent());
+        Files.copy(tiny, local);
+        localStage(false, local, "W").prepare("W", jar);
+        lines.clear();
+        Files.delete(local); // no local file: with the switch off nothing may warn either
+        Path again = localStage(false, local, "W").prepare("W", jar);
+        assertThat(again).isNotEqualTo(jar);
+        assertThat(ReflectionIndexHolder.current()).isNull();
+        assertThat(lines).isEmpty();
+        assertThat(providerCalls).hasValue(1);
     }
 }

@@ -27,7 +27,7 @@ class SpigotRemapGoldenTest {
 
     /** Remapper version to the hash of the fixture output made by that version. */
     private static final Map<String, String> GOLDEN =
-            Map.of("1", "6618c6d109c1f0490ac3a3d24b4a429d923c1f0de8cdb813fc24249510f19ce2");
+            Map.of("2", "666be8a306433724311dc20cb4831e5d90b176bc631046052506958fc621ab6d");
 
     @Test
     void outputForTheFixtureMatchesTheRecordedHashOfTheCurrentVersion() throws Exception {

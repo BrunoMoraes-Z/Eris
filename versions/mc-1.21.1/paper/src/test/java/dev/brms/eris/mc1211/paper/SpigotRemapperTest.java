@@ -219,7 +219,7 @@ class SpigotRemapperTest implements Opcodes {
     }
 
     @Test
-    void remapsReferencesInheritedMembersRelocationAndReflectionStrings() throws IOException {
+    void remapsReferencesInheritedMembersRelocation() throws IOException {
         Map<String, byte[]> out = remap(Map.of("com/x/Plugin.class", plugin()));
         List<String> refs = refs(out.get("com/x/Plugin.class"));
         String level = "net/minecraft/server/level/ServerLevel";
@@ -229,14 +229,19 @@ class SpigotRemapperTest implements Opcodes {
                         level + ".getBlock(I)L" + BLOCK + ";", // inherited method, owner renamed
                         level + ".seaLevel I", // inherited field
                         level + ".tickServer()V",
-                        "type org/bukkit/craftbukkit/CraftWorld", // relocation: the v1_21_R1 goes
-                        "ldc net.minecraft.world.level.Level",
-                        "ldc org.bukkit.craftbukkit.CraftWorld",
-                        "ldc org.bukkit.craftbukkit.NotInTheFile", // the version is stripped
-                        "ldc getBlock", // getDeclaredMethod("a", int.class) on World
-                        "ldc tickServer"); // getMethod("n") on WorldServer walks the hierarchy
-        assertThat(refs).noneMatch(r -> r.contains("v1_21_R1"));
-        assertThat(refs).noneMatch(r -> r.contains("WorldServer"));
+                        "type org/bukkit/craftbukkit/CraftWorld"); // relocation: v1_21_R1 goes
+        // Strings are the run-time proxy's business (ADR-017 Amendment C): the stage leaves them,
+        // so a name is never mapped twice.
+        assertThat(refs)
+                .contains(
+                        "ldc net.minecraft.world.level.World",
+                        "ldc org.bukkit.craftbukkit.v1_21_R1.CraftWorld",
+                        "ldc org.bukkit.craftbukkit.v1_21_R1.NotInTheFile",
+                        "ldc a",
+                        "ldc n");
+        List<String> code = refs.stream().filter(r -> !r.startsWith("ldc ")).toList();
+        assertThat(code).noneMatch(r -> r.contains("v1_21_R1"));
+        assertThat(code).noneMatch(r -> r.contains("WorldServer"));
     }
 
     @Test
@@ -297,7 +302,7 @@ class SpigotRemapperTest implements Opcodes {
         assertThat(remapped).isNotEqualTo(jar);
         try (ZipFile zip = new ZipFile(remapped.toFile())) {
             byte[] bytes = zip.getInputStream(zip.getEntry("com/x/Plugin.class")).readAllBytes();
-            assertThat(refs(bytes)).contains("ldc net.minecraft.world.level.Level");
+            assertThat(refs(bytes)).contains("ldc net.minecraft.world.level.World");
             assertThat(zip.getEntry("plugin.yml")).isNotNull();
         }
         assertThat(stage.prepare("Plug", jar)).isEqualTo(remapped);

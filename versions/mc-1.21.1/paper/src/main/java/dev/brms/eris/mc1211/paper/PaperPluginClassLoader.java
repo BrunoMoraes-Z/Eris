@@ -26,8 +26,9 @@ import org.bukkit.plugin.java.JavaPlugin;
  * ver/1.21.4, {@code io.papermc.paper.plugin.provider.classloader}).
  *
  * <p>Class definition goes through the {@link PluginClassTransformer} seam of the runtime's {@code
- * PluginClassLoader#findClass} (roadmap G5): identity today, so the unmodified {@code
- * URLClassLoader} path.
+ * PluginClassLoader#findClass} (roadmap G5): the legacy API rewrite and the reflection redirects,
+ * composed by {@code PluginTransformers}; with both off it is the identity and the unmodified
+ * {@code URLClassLoader} path.
  */
 final class PaperPluginClassLoader extends PluginClassLoader
         implements ConfiguredPluginClassLoader {

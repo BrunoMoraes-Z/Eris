@@ -59,7 +59,7 @@ import java.util.zip.ZipOutputStream;
 public final class SpigotRemapStage {
 
     /** Part of every cache file name: bump it when the remapper's output changes. */
-    public static final String REMAPPER_VERSION = "1";
+    public static final String REMAPPER_VERSION = "2";
 
     // A golden test in the Paper binding (SpigotRemapGoldenTest) fails when the engine's output
     // for a fixed jar changes while this constant stays the same.
@@ -82,9 +82,15 @@ public final class SpigotRemapStage {
     private final Path cacheDirectory;
     private final System.Logger log;
 
+    private final boolean publishIndex;
+    private final Path localTiny; // where the provider keeps the file; null: not known
+    private boolean offlineWarned;
+
     private Optional<Path> tinyFile; // null until asked
     private String tinySha;
+    private TinyMappings tiny; // null until parsed; dropped by release()
     private SpigotMappings parsed;
+    private boolean indexTried;
 
     /**
      * @param enabled {@code [plugins] remap-spigot}
@@ -104,6 +110,51 @@ public final class SpigotRemapStage {
             ClassSetRemapper remapper,
             Path cacheDirectory,
             System.Logger log) {
+        this(enabled, false, grants, provider, game, remapper, cacheDirectory, log);
+    }
+
+    /**
+     * As the shorter constructor, with the run-time reflection index (ADR-017 Amendment C).
+     *
+     * @param publishIndex {@code [plugins] reflection-remap}: when true, the first time the stage
+     *     obtains the mapping file it also parses it, builds the {@link ReflectionIndex} and
+     *     publishes it in {@link ReflectionIndexHolder}, on a cache hit as well as on a miss (the
+     *     proxy needs the member tables in every run, not only in the run that remapped). The index
+     *     is built only here, so it is never built, and nothing is downloaded, for a server with no
+     *     granted Spigot-mapped plugin
+     */
+    public SpigotRemapStage(
+            boolean enabled,
+            boolean publishIndex,
+            NmsGrants grants,
+            MappingsProvider provider,
+            ClassHierarchy game,
+            ClassSetRemapper remapper,
+            Path cacheDirectory,
+            System.Logger log) {
+        this(enabled, publishIndex, grants, provider, game, remapper, cacheDirectory, null, log);
+    }
+
+    /**
+     * As the longer constructor, with the place where the mapping file lives once it was fetched.
+     *
+     * @param localTiny the mapping file's local path ({@code .eris/mappings/reobf.tiny}), or null.
+     *     When it is given and the file is absent, a jar that already has a cache entry is served
+     *     from it without calling the provider, so a cache hit never downloads (ADR-017 Amendment
+     *     D, ruling 1): member mapping is then off for the run, with one WARN
+     */
+    public SpigotRemapStage(
+            boolean enabled,
+            boolean publishIndex,
+            NmsGrants grants,
+            MappingsProvider provider,
+            ClassHierarchy game,
+            ClassSetRemapper remapper,
+            Path cacheDirectory,
+            Path localTiny,
+            System.Logger log) {
+        this.localTiny = localTiny;
+        this.publishIndex = publishIndex;
         this.enabled = enabled;
         this.grants = Objects.requireNonNull(grants, "grants");
         this.provider = Objects.requireNonNull(provider, "provider");
@@ -173,15 +224,36 @@ public final class SpigotRemapStage {
         }
     }
 
-    /** Drops the parsed mappings; call after the last plugin has been prepared. */
+    /**
+     * Drops the parsed mappings; call after the last plugin has been prepared. The published {@link
+     * ReflectionIndex} stays: the run-time proxy needs it for as long as the server runs.
+     */
     public void release() {
         parsed = null;
+        tiny = null;
         game.release();
     }
 
     // ---- the work --------------------------------------------------------------------------
 
     private Path remapGranted(String pluginName, Path jar, ZipFile zip) throws IOException {
+        if (tinyFile == null && localTiny != null && !Files.isRegularFile(localTiny)) {
+            Path cached = cachedWithoutMappings(pluginName, jar);
+            if (cached != null) {
+                if (publishIndex && !offlineWarned) {
+                    offlineWarned = true;
+                    log.log(
+                            System.Logger.Level.WARNING,
+                            "Reflection remapping of member names is off: the mapping file "
+                                    + localTiny
+                                    + " is not on disk, and it is not downloaded for a plugin that"
+                                    + " is already remapped ("
+                                    + pluginName
+                                    + " loads from its cached copy)");
+                }
+                return cached;
+            }
+        }
         if (tinyFile == null) {
             tinyFile = provider.reobfTiny();
             tinySha = tinyFile.isPresent() ? sha256(tinyFile.get()) : "";
@@ -197,6 +269,7 @@ public final class SpigotRemapStage {
                             + " earlier log lines): it is loaded unremapped");
             return jar;
         }
+        publishIndex(pluginName);
         String jarSha = sha256(jar);
         // Two raw names can sanitise to the same string; the hash of the raw name keeps their
         // entries (and the stale-entry cleanup) apart.
@@ -211,9 +284,7 @@ public final class SpigotRemapStage {
         log.log(System.Logger.Level.INFO, "Remapping Spigot-mapped plugin " + pluginName + "...");
         try {
             if (parsed == null) {
-                try (InputStream in = Files.newInputStream(tinyFile.get())) {
-                    parsed = SpigotMappings.of(TinyMappings.read(in));
-                }
+                parsed = SpigotMappings.of(tiny());
             }
             Files.createDirectories(cacheDirectory);
             Path temp = Files.createTempFile(cacheDirectory, safe + "-", ".tmp");
@@ -240,6 +311,62 @@ public final class SpigotRemapStage {
             throw new IOException("Could not remap plugin " + pluginName + ": " + e, e);
         }
         return target;
+    }
+
+    /** The parsed file, read at most once per stage. */
+    private TinyMappings tiny() throws IOException {
+        if (tiny == null) {
+            try (InputStream in = Files.newInputStream(tinyFile.get())) {
+                tiny = TinyMappings.read(in);
+            }
+        }
+        return tiny;
+    }
+
+    /**
+     * Builds and publishes the reflection index the first time the file is available. A failure
+     * leaves member mapping off, with one warning; the remap itself reports a bad file again.
+     */
+    private void publishIndex(String pluginName) {
+        if (!publishIndex || indexTried) {
+            return;
+        }
+        indexTried = true;
+        try {
+            ReflectionIndexHolder.publish(ReflectionIndex.of(tiny()));
+        } catch (IOException | RuntimeException e) {
+            log.log(
+                    System.Logger.Level.WARNING,
+                    "Reflection remapping of member names is off: could not read the mapping file"
+                            + " for plugin "
+                            + pluginName
+                            + ": "
+                            + e);
+        }
+    }
+
+    /** The cache entry of this jar under any mappings hash, or null; reads no mapping file. */
+    private Path cachedWithoutMappings(String pluginName, Path jar) throws IOException {
+        if (!Files.isDirectory(cacheDirectory)) {
+            return null;
+        }
+        String safe = pluginName.replaceAll("[^A-Za-z0-9._-]", "_") + "-" + nameHash(pluginName);
+        Pattern mine =
+                Pattern.compile(
+                        Pattern.quote(safe)
+                                + "-"
+                                + sha256(jar)
+                                + "-[0-9a-f]{64}-"
+                                + Pattern.quote(REMAPPER_VERSION)
+                                + "\\.jar");
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(cacheDirectory)) {
+            for (Path file : files) {
+                if (mine.matcher(file.getFileName().toString()).matches() && validEntry(file)) {
+                    return file;
+                }
+            }
+        }
+        return null;
     }
 
     private int write(ZipFile zip, Path out, SpigotMappings mappings) throws IOException {

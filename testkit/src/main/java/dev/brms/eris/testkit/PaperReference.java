@@ -170,6 +170,12 @@ public final class PaperReference {
         List<String> command = new ArrayList<>();
         command.add(TestEnvironment.java().toString());
         command.addAll(TestEnvironment.baseJvmArgs());
+        // Paper's console appender builds a JLine terminal on the logging thread; its Jansi
+        // isatty call has been seen to hang (RUNNABLE in native code) under piped stdio on
+        // Windows, which blocks the shutdown hook so the server never exits. The property
+        // (TerminalConsoleAppender.JLINE_OVERRIDE_PROPERTY, read from the library's class) makes it
+        // read the console without JLine; the harness never had a terminal anyway.
+        command.add("-Dterminal.jline=false");
         command.addAll(List.of("-jar", "paper.jar", "nogui"));
         return command;
     }

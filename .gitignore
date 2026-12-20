@@ -32,3 +32,6 @@ Thumbs.db
 
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# Logs written by tests under a module
+versions/*/*/logs/

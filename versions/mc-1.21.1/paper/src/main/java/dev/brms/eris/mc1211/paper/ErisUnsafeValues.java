@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.mc1211.paper.generated.UnsupportedUnsafeValues;
+import dev.brms.eris.plugin.loader.PluginClassTransformer;
 import java.util.function.BooleanSupplier;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -20,11 +21,38 @@ final class ErisUnsafeValues extends UnsupportedUnsafeValues {
         return new ErisLifecycleEventManager();
     }
 
-    /** The same rewrite Eris applies to every plugin class (ADR-024). */
+    private final java.util.concurrent.ConcurrentMap<String, PluginClassTransformer> transformers =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    private volatile boolean legacy = true;
+    private volatile boolean reflection = true;
+
+    /**
+     * Sets the two switches {@code PaperBinding} resolved once from {@code eris.toml} and the
+     * system properties, the same values the plugin loaders use (ADR-017 Amendment D, ruling 4). A
+     * server made by the CraftBukkit facade cannot take them in its constructor, so the binding
+     * hands them over right after it creates the server, before any plugin class is processed.
+     */
+    void switches(boolean legacy, boolean reflection) {
+        this.legacy = legacy;
+        this.reflection = reflection;
+        transformers.clear();
+    }
+
+    /**
+     * The same rewrites Eris applies to every plugin class: the legacy API rewrite (ADR-024) and
+     * the reflection redirects (ADR-017 Amendment C), each only when its switch is on. One
+     * transformer per plugin name, built once.
+     */
     @Override
     public byte[] processClass(
             org.bukkit.plugin.PluginDescriptionFile pdf, String path, byte[] clazz) {
-        return LegacyApiRewriter.forPlugin(pdf.getName(), System.getLogger("eris"))
+        return transformers
+                .computeIfAbsent(
+                        pdf.getName(),
+                        name ->
+                                PluginTransformers.forPlugin(
+                                        name, legacy, reflection, System.getLogger("eris")))
                 .transform(path, clazz);
     }
 

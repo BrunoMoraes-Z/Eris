@@ -75,6 +75,11 @@ public final class TestEnvironment {
         return required("eris.test.spark");
     }
 
+    /** The reflection fixture ({@code eris.test.fixture.reflect}), before its names are added. */
+    public static Path reflectPlugin() {
+        return required("eris.test.fixture.reflect");
+    }
+
     /** The NMS fixture the admin grants NMS access to ({@code eris.test.fixture.nmsGranted}). */
     public static Path nmsGrantedPlugin() {
         return required("eris.test.fixture.nmsGranted");

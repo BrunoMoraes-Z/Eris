@@ -26,7 +26,10 @@ import org.bukkit.Bukkit;
  * server class is {@code org.bukkit.craftbukkit.CraftServer} (the facade module, ADR-012), so the
  * package is {@code org.bukkit.craftbukkit} with no {@code vX_Y_RZ} segment, as on Paper 1.21.1
  * itself. A sniffer that insists on a versioned segment takes its unknown-version path, exactly as
- * it does on Paper (ADR-017 Amendment B).
+ * it does on Paper (ADR-017 Amendment B). Without the facade module (a test-only path of the
+ * binding; ADR-017 Amendment C section 4 asks whether any distribution omits it) the server class
+ * is in {@code dev.brms.eris.mc1211.paper}. A versioned CraftBukkit name reaches the facade only
+ * through a reflective lookup that {@link SpigotReflection} maps at run time, as on Paper.
  */
 final class ErisVersions {
 

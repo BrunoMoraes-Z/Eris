@@ -9,8 +9,19 @@ import java.util.function.IntSupplier;
  * Measures the bytes the calling thread allocates per call, with {@code
  * com.sun.management.ThreadMXBean#getThreadAllocatedBytes}. This is the cheap, JMH-free twin of the
  * nightly {@code -prof gc} gate.
+ *
+ * <p>Public so a module that the CORE-profile benchmarks cannot import can still use it. The plan
+ * for the reflection proxy of ADR-017 Amendment C (track C2, whose class lives in {@code
+ * versions/mc-1.21.1/paper}): a test there takes this class as a test dependency and measures the
+ * pass-through calls with {@link #bytesPerOpRounds}, in the shape of {@code
+ * IdlePathsAllocationTest}: a name that needs no mapping through the redirected {@code forName} and
+ * {@code getMethod} on a receiver with no mapping (for example {@code String.class}), with no index
+ * published, and with an index published. The limit is the same (some round at or below 1 B/op),
+ * plus the negative control. The nightly JMH twin needs a benchmark class in that module and a
+ * dependency of {@code benchmarks} on it, which the CORE profile forbids until the architecture
+ * owner decides.
  */
-final class AllocationMeter {
+public final class AllocationMeter {
 
     /** Keeps results observable so the JIT cannot remove the measured calls. */
     private static volatile int sink;
@@ -24,7 +35,8 @@ final class AllocationMeter {
      * @param measured calls per round
      * @return allocated bytes per call on this thread, one value per round
      */
-    static double[] bytesPerOpRounds(IntSupplier operation, int warmup, int rounds, int measured) {
+    public static double[] bytesPerOpRounds(
+            IntSupplier operation, int warmup, int rounds, int measured) {
         com.sun.management.ThreadMXBean threads =
                 (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
         long thread = Thread.currentThread().threadId();

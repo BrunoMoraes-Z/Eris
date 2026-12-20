@@ -4,6 +4,10 @@ package dev.brms.eris.benchmarks;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.brms.eris.plugin.remap.ReflectionIndex;
+import dev.brms.eris.plugin.remap.TinyMappings;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.function.IntSupplier;
 import org.junit.jupiter.api.Test;
@@ -70,6 +74,46 @@ class IdlePathsAllocationTest {
         } finally {
             scheduler.tearDown();
         }
+    }
+
+    /**
+     * The reflection index (ADR-017 Amendment C): a lookup whose name no table knows, and a lookup
+     * on a receiver with no game supertype, allocate nothing; a known method name builds its key,
+     * which is the negative control of this test.
+     */
+    @Test
+    void reflectionIndexPassThroughAllocatesNothing() throws Exception {
+        String text =
+                "tiny\t2\t0\tmojang+yarn\tspigot\n"
+                        + "c\tjava/util/ArrayList\tspigot/List\n"
+                        + "\tf\tI\tsize\ts\n"
+                        + "\tm\t(I)Ljava/lang/Object;\tget\tg\n";
+        ReflectionIndex index =
+                ReflectionIndex.of(
+                        TinyMappings.read(
+                                new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8))));
+        Class<?>[] none = new Class<?>[0];
+        Class<?>[] one = {int.class};
+        assertIdle(
+                "unknown field", () -> index.view(java.util.ArrayList.class).field("zz").length());
+        assertIdle("known field", () -> index.view(java.util.ArrayList.class).field("s").length());
+        assertIdle(
+                "unknown method",
+                () -> index.view(java.util.ArrayList.class).method("zz", one).length());
+        assertIdle("game-free receiver", () -> index.view(String.class).method("g", one).length());
+        assertIdle("class name", () -> index.mojangClassName("com.example.X") == null ? 0 : 1);
+        double[] control =
+                AllocationMeter.bytesPerOpRounds(
+                        () -> index.view(java.util.ArrayList.class).method("g", one).length(),
+                        WARMUP,
+                        ROUNDS,
+                        MEASURED);
+        assertThat(Arrays.stream(control).min().orElseThrow())
+                .as(
+                        "control: a known method name builds its key, rounds %s",
+                        Arrays.toString(control))
+                .isGreaterThanOrEqualTo(16.0);
+        assertThat(none).isEmpty();
     }
 
     /**

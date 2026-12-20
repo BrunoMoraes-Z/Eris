@@ -63,6 +63,7 @@ dependencies {
     // Fixture plugins are built jars, not classpath entries: on the classpath, parent-first loading
     // would load the plugin's main class from the application loader and JavaPlugin would reject it.
     testImplementation project(':bridge-api')
+    testImplementation testFixtures(project(':plugin-runtime'))
     // The binding jar carries the shadow classes at its root; the tests run on its class directories.
     testRuntimeOnly sourceSets.shadow.output
 }

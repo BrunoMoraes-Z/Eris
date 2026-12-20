@@ -1,5 +1,6 @@
 plugins {
     id 'eris.java-conventions'
+    id 'java-test-fixtures'
 }
 
 description = 'Plugin engines: descriptors, dependency graph, class loaders, event bus, scheduler, failure boundary.'
