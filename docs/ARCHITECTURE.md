@@ -293,6 +293,7 @@ spark is an ordinary mod from the platform's point of view and the platform neve
 
 - `/eris version` (Eris, MC, NeoForge, Paper API, Java), `/eris plugins`, `/eris status` (time per plugin per tick, counted errors).
 - Paper's `/version` and `/plugins` answer with Eris data.
+- Same-name plugin and vanilla or mod commands: see the "Plugin command names" paragraph in 9.4 (ADR-023). Its `config/eris/commands.toml` sits outside `eris.toml` for now.
 - The brand sent to clients (F3 screen) stays NeoForge's by default, so client mods that inspect it are not confused (to verify; configurable in `eris.toml`).
 
 ### 8.3 Mixin policy
@@ -345,7 +346,7 @@ The platform is a server-side mod and must never make a client without Eris refu
 
 Paper events are fired from NeoForge events wherever those exist, with a defined priority on the NeoForge bus. A plugin's cancellation is then seen by mods through the official path, and vice versa. Where there is no NeoForge event, the Mixin hook follows the same documented order.
 
-**Plugin command names.** A plugin command whose bare label is already taken follows the origin of the existing command (ADR-014, Amendment C). A vanilla command (registered by Minecraft itself, known because `CommandsMixin` seals the root labels right before `RegisterCommandsEvent`) yields to the plugin, as on Paper: `/gamemode` reaches EssentialsX, `/minecraft:gamemode` still reaches vanilla, and unregistering the plugin command brings vanilla back untouched (the node is shadowed by an overlay on `ErisRootNode`, never removed). A mod command (anything registered after the seal, NeoForge's own included) keeps its name; Eris logs one INFO line per label and the plugin command stays reachable as `plugin:label`. `config/eris/commands.toml` (`plugin-overrides-vanilla`, default `true`; `plugin-overrides-mod`, default `false`) switches both. With no plugin nothing is shadowed and no node is added. Registration and unregistration touch the live dispatcher and the player list, so calls from any thread other than the server thread are queued to the server thread (`server.execute`); calls on the server thread (the normal case, `onEnable`) run inline.
+**Plugin command names.** A plugin command whose bare label is already taken follows the origin of the existing command (ADR-023). A vanilla command (registered by Minecraft itself, known because `CommandsMixin` seals the root labels right before `RegisterCommandsEvent`) yields to the plugin, as on Paper: `/gamemode` reaches EssentialsX, `/minecraft:gamemode` still reaches vanilla, and unregistering the plugin command brings vanilla back untouched (the node is shadowed by an overlay on `ErisRootNode`, never removed). A mod command (anything registered after the seal, NeoForge's own included) keeps its name; Eris logs one INFO line per label and the plugin command stays reachable as `plugin:label`. `config/eris/commands.toml` (`plugin-overrides-vanilla`, default `true`; `plugin-overrides-mod`, default `false`) switches both. With no plugin nothing is shadowed and no node is added. Registration and unregistration touch the live dispatcher and the player list, so calls from any thread other than the server thread are queued to the server thread (`server.execute`); calls on the server thread (the normal case, `onEnable`) run inline.
 
 ### 9.5 Class layers
 

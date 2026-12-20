@@ -88,11 +88,11 @@ class EssentialsDifferentialTest {
     }
 
     /**
-     * Same-name command policy (ADR-014, Amendment C): a line typed by a client, which goes through
-     * the server's own command dispatcher and not through {@code Server#dispatchCommand}, reaches
-     * EssentialsX for {@code /gamemode} on both servers, and the vanilla command stays reachable as
-     * {@code /minecraft:gamemode}. The expected texts are EssentialsX's own, so a server where
-     * vanilla won cannot match them.
+     * Same-name command policy (ADR-023): a line typed by a client, which goes through the server's
+     * own command dispatcher and not through {@code Server#dispatchCommand}, reaches EssentialsX
+     * for {@code /gamemode} on both servers, and the vanilla command stays reachable as {@code
+     * /minecraft:gamemode}. The expected texts are EssentialsX's own, so a server where vanilla won
+     * cannot match them.
      */
     static final FixtureScript ESSENTIALS_SAME_NAME =
             FixtureScript.named("essentials-same-name")

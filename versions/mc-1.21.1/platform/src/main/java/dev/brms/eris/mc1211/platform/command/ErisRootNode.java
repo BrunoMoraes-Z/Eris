@@ -19,7 +19,7 @@ import net.minecraft.commands.CommandSourceStack;
  * The root of the substituted dispatcher. Every node inserted below it, at any depth, is converted
  * to an Eris node by {@link OriginRegistry} before the stock merge runs (ADR-014, Amendment A.8.7).
  *
- * <p>It also owns the two things the same-name command policy needs (ADR-014, Amendment C):
+ * <p>It also owns the two things the same-name command policy needs (ADR-023):
  *
  * <ul>
  *   <li>The origin of a root label. {@link #seal} runs once, just before {@code

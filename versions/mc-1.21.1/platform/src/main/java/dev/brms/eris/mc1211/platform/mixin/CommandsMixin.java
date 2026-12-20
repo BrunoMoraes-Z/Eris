@@ -23,10 +23,10 @@ import org.spongepowered.asm.mixin.injection.At;
  *
  * <p>Second target: the {@code EventHooks.onCommandRegister} call at the end of {@code
  * Commands.<init>}, which posts {@code RegisterCommandsEvent}. Reason: the same-name command policy
- * (ADR-014, Amendment C) needs to know which root labels Minecraft itself registered, and the only
- * moment that is exact is right before any mod can add one; a listener cannot give that, since
- * another mod may listen earlier. It only records the label names (a copy of about ninety strings,
- * once per {@code Commands}) and then calls the original unchanged.
+ * (ADR-023) needs to know which root labels Minecraft itself registered, and the only moment that
+ * is exact is right before any mod can add one; a listener cannot give that, since another mod may
+ * listen earlier. It only records the label names (a copy of about ninety strings, once per {@code
+ * Commands}) and then calls the original unchanged.
  */
 @Mixin(value = Commands.class, priority = 1000)
 abstract class CommandsMixin {

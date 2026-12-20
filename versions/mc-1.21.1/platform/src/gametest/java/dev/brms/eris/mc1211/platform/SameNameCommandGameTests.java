@@ -48,10 +48,10 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.server.command.CommandHelper;
 
 /**
- * Same-name command policy on the live server (ADR-014, Amendment C): a plugin command wins against
- * a vanilla one and loses against a mod's, both switchable, the namespaced ways in stay, and
- * unregistering brings the shadowed command back. Every test is one synchronous body on the server
- * thread, so the tests of a batch cannot interleave on the shared dispatcher.
+ * Same-name command policy on the live server (ADR-023): a plugin command wins against a vanilla
+ * one and loses against a mod's, both switchable, the namespaced ways in stay, and unregistering
+ * brings the shadowed command back. Every test is one synchronous body on the server thread, so the
+ * tests of a batch cannot interleave on the shared dispatcher.
  */
 @SuppressWarnings("try")
 @GameTestHolder(ErisPlatform.MOD_ID)
@@ -400,8 +400,8 @@ public final class SameNameCommandGameTests {
     }
 
     /**
-     * Permission identities (Amendment C): the plugin command is checked through the bridge with
-     * its own node and the vanilla command, reached as {@code /minecraft:gamemode}, keeps its.
+     * Permission identities (ADR-023): the plugin command is checked through the bridge with its
+     * own node and the vanilla command, reached as {@code /minecraft:gamemode}, keeps its.
      */
     @GameTest(template = "empty")
     public static void overridingCommandAndVanillaHaveSeparatePermissionNodes(
@@ -453,11 +453,11 @@ public final class SameNameCommandGameTests {
     }
 
     /**
-     * The overlay and the mod-owned node rule together (ADR-014 Amendments B and C): with a plugin
-     * shadowing {@code /gamemode}, the {@code PermissionAPI} gather keeps the vanilla subtree and
-     * registers the plugin node as a MOD-owned command node, {@code eris:bridge} still answers a
-     * spark node for a plugin manager, a plugin provider answers the plugin's own node, and a
-     * mod-owned vanilla node answers {@code /minecraft:gamemode}.
+     * The overlay and the mod-owned node rule together (ADR-014 Amendment B and ADR-023): with a
+     * plugin shadowing {@code /gamemode}, the {@code PermissionAPI} gather keeps the vanilla
+     * subtree and registers the plugin node as a MOD-owned command node, {@code eris:bridge} still
+     * answers a spark node for a plugin manager, a plugin provider answers the plugin's own node,
+     * and a mod-owned vanilla node answers {@code /minecraft:gamemode}.
      */
     @GameTest(template = "empty")
     @SuppressWarnings("removal")
@@ -614,6 +614,18 @@ public final class SameNameCommandGameTests {
                     usable(dispatcher, opSource, "gamemode creative")
                             && !usable(dispatcher, otherSource, "gamemode creative"),
                     "parse ignores the plugin's test");
+            // A sender that is not a player has a bridge wrapper too: no exception, just a no.
+            require(
+                    helper,
+                    !usable(dispatcher, console(helper, new ArrayList<>()), "erisvisible x"),
+                    "the console passed the plugin's test");
+            // A provider grant still wins over the plugin's test.
+            try (Subscription grant = provider("command.essentialsi:erisvisible", Tri.TRUE)) {
+                require(
+                        helper,
+                        usable(dispatcher, otherSource, "essentialsi:erisvisible x"),
+                        "a provider grant did not win over the plugin's test");
+            }
         } finally {
             registrations.forEach(Subscription::close);
             bridge.close();
@@ -640,11 +652,25 @@ public final class SameNameCommandGameTests {
                     first.equals(List.of("erisdup|x"))
                             && second.equals(List.of("pluginb:erisdup|y")),
                     "first " + first + " second " + second);
-            two.close();
-            dispatcher.execute("erisdup z", console(helper, replies));
-            require(helper, first.size() == 2, "the first plugin lost its label: " + first);
+            // The first plugin is disabled while the second stays enabled: as on Paper (javap:
+            // Command#unregister only clears the command's own entries), the bare label is not
+            // handed to the second plugin, which keeps its plugin:label.
+            one.close();
+            boolean bareLabelGone = false;
+            try {
+                dispatcher.execute("erisdup z", console(helper, replies));
+            } catch (CommandSyntaxException expected) {
+                bareLabelGone = true;
+            }
+            require(helper, bareLabelGone, "the bare label went to the second plugin");
+            dispatcher.execute("pluginb:erisdup w", console(helper, replies));
+            require(
+                    helper,
+                    second.equals(List.of("pluginb:erisdup|y", "pluginb:erisdup|w")),
+                    "the second plugin lost its prefixed name: " + second);
         } finally {
             one.close();
+            two.close();
             bridge.close();
         }
         helper.succeed();

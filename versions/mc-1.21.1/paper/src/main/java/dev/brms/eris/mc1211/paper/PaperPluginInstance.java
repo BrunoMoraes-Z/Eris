@@ -138,7 +138,9 @@ final class PaperPluginInstance implements PluginInstance {
                                             try {
                                                 return command.testPermissionSilent(
                                                         server.objects().sender(sender));
-                                            } catch (RuntimeException e) {
+                                            } catch (VirtualMachineError e) {
+                                                throw e;
+                                            } catch (Throwable e) {
                                                 return true;
                                             }
                                         }

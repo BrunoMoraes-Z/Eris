@@ -28,6 +28,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [020](020-items-and-inventories.md) | Items, inventories and the Material strategy (M3) | Accepted (amended after the architect review) |
 | [021](021-bundled-spark.md) | Bundled spark profiler (replaces `/timings`) | Implemented |
 | [022](022-blocks-and-player-state.md) | Blocks, block events and player state (M3 block half) | Draft, awaiting review |
+| [023](023-same-name-command-policy.md) | Same-name command policy (plugin beats vanilla, mod beats plugin) | Accepted, reviewed |
 
 ## Template
 

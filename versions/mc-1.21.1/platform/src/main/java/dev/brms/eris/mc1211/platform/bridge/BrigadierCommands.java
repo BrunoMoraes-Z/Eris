@@ -386,7 +386,9 @@ final class BrigadierCommands implements CommandBridge {
         }
         try {
             return registration.handler().testPermissionSilent(senders.apply(source));
-        } catch (RuntimeException e) {
+        } catch (VirtualMachineError e) {
+            throw e;
+        } catch (Throwable e) {
             return true;
         }
     }
