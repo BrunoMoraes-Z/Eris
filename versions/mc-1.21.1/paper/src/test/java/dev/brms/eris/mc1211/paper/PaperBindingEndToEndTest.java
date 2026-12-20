@@ -279,6 +279,20 @@ class PaperBindingEndToEndTest {
     }
 
     @Test
+    @Order(9)
+    void pluginLookupIsCaseInsensitiveAndHonoursProvides() {
+        org.bukkit.plugin.PluginManager manager = Bukkit.getPluginManager();
+
+        assertThat(manager.getPlugin("hello")).isSameAs(manager.getPlugin("Hello")).isNotNull();
+        // Paper: lookupNames.putIfAbsent(provided name, plugin), so a plugin that provides
+        // WorldEdit answers getPlugin("WorldEdit") and isPluginEnabled("WorldEdit").
+        assertThat(manager.getPlugin("HelloProvided")).isSameAs(manager.getPlugin("Hello"));
+        assertThat(manager.getPlugin("helloprovided")).isNotNull();
+        assertThat(manager.isPluginEnabled("HelloProvided")).isTrue();
+        assertThat(manager.getPlugin("NoSuchPlugin")).isNull();
+    }
+
+    @Test
     @Order(10)
     void disablingRunsOnDisableAndRemovesCommands() {
         binding.close();

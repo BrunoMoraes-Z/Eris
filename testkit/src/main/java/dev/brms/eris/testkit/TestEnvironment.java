@@ -125,6 +125,11 @@ public final class TestEnvironment {
         return required("eris.test.service.worldedit");
     }
 
+    /** The pinned FastAsyncWorldEdit jar (black box, ADR-011 tier C). */
+    public static Path fastAsyncWorldEditPlugin() {
+        return required("eris.test.service.fawe");
+    }
+
     /** The {@code wedrive} fixture plugin: drives WorldEdit commands as the bot. */
     public static Path wedrivePlugin() {
         return required("eris.test.fixture.wedrive");

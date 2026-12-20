@@ -91,6 +91,7 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         systemProperty 'eris.test.service.griefprevention', serviceCache.file(servicePins.getProperty('griefprevention.file')).asFile.absolutePath
         systemProperty 'eris.test.service.chestshop', serviceCache.file(servicePins.getProperty('chestshop.file')).asFile.absolutePath
         systemProperty 'eris.test.service.worldedit', serviceCache.file(servicePins.getProperty('worldedit.file')).asFile.absolutePath
+        systemProperty 'eris.test.service.fawe', serviceCache.file(servicePins.getProperty('fawe.file')).asFile.absolutePath
         systemProperty 'eris.test.fixture.hello', helloFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:sparkuserJar', ':third-party:spark:fetchSpark'
         systemProperty 'eris.test.fixture.sparkuser', sparkUserFixtureJar.get().asFile.absolutePath
