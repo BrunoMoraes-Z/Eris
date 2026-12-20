@@ -184,3 +184,52 @@ L1-a found that the bootstrap runs in the application class loader, while `bridg
 - The key string exists twice (bootstrap-core and platform) because the dependency rules forbid sharing code across the two loaders; the contract test pins it. The same pattern is the template for any future lazy bootstrap-to-platform service: JDK types only, one key, one reader.
 - The property table is process-global and visible to mods; the value is an opaque lambda and reveals nothing beyond a path on demand. Mods could call it, which can only trigger the same pinned, hash-verified download.
 - No `ReleaseManifest` change beyond decision 5.
+
+## Amendment B (2026-12-20): architect rulings on the L1-a3 and L1-b contract points
+
+Status of the ADR stays Accepted. Evidence: ADR-017 and Amendment A, ADR-024, ARCHITECTURE 6.2 and 9.5, and the tree of branch `l1-integration` (the facade already defines `org.bukkit.craftbukkit.CraftServer`, `CraftWorld` and the rest in `versions/mc-1.21.1/craftbukkit` without a version segment).
+
+### 1. `GameBridge#mappings()` is approved
+
+`@AnyThread default MappingsProvider mappings()` (default `Optional::empty`, `ErisGameBridge` returns `BootstrapMappings`) stays on `GameBridge`.
+
+- Reason: the consumer is the Paper binding, which already receives exactly one object from the platform; a separate service would need a second rendezvous (a `ServiceLoader` across the layer boundary, ARCHITECTURE 9.5) for one method. The accessor is cheap and does no I/O: Amendment A's laziness lives inside `reobfTiny()`, not in `mappings()`.
+- Conditions: `mappings()` never returns null and never touches the property table or the network; only `reobfTiny()` may. The default keeps every existing `GameBridge` implementation and fake source-compatible.
+- Limit: `GameBridge` is an aggregate of game facets. This is the only non-game facet it carries. A further bootstrap-sourced service gets its own architect review and, if there is more than one, a separate holder interface; it does not silently grow `GameBridge`.
+
+### 2. The engine split is approved
+
+The ASM-free half (model, detection table, stage, cache) in `plugin-runtime` package `dev.brms.eris.plugin.remap`, and the ASM half (`ClassRemapper`, reflection pass, game-class hierarchy) in `versions/mc-1.21.1/paper`, replace the "engine in `plugin-runtime`" sentence of "Design / Where it lives".
+
+- Reason: ADR-024 fixed that ASM 9.7.1 lives in the plugin layer; `plugin-runtime` is game layer (9.5), where the only ASM is NeoForge's, which Eris must not use. `dev.brms.eris.plugin.*` is the parent-delegated prefix, so the plugin layer sees the ASM-free types.
+- Conditions the engineers must meet:
+  1. Every type crossing the `plugin-runtime` / paper boundary is ASM-free and Minecraft-free: JDK types and Eris types only (internal names as `String`, bytes as `byte[]`, `Path`). An architecture rule asserts that `plugin-runtime` imports no `org.objectweb.asm` and no `net.minecraft`.
+  2. The hierarchy: the plugin layer does not delegate resources, so the paper module cannot read game classes with its own loader. The game-class bytes come through an ASM-free port that is implemented where the game layer is visible (`plugin-runtime`, reading the platform loader with `getResourceAsStream`, as "Where it lives" says). Mojang bytes are read and discarded in the stage; nothing is cached on disk.
+  3. This is a split by layer, not early abstraction: the ASM half stays in `versions/mc-1.21.1/paper` and moves to a shared module only when a second version needs it (CLAUDE.md "premature abstraction").
+
+### 3. Rulings on the L1-b behaviours
+
+- **Byte-scan prefilter: approved.** The stage, the grant hint and the remap apply only to a jar that mentions Minecraft or CraftBukkit names. This is output-equivalent to Paper for jars without those names (nothing would change) and it keeps unrelated Spigot plugins from costing a download. Requirements: scan every class entry of the jar, shaded ones included; match both the internal form (`net/minecraft/`, `org/bukkit/craftbukkit/`) and the dotted form (`net.minecraft.`, `org.bukkit.craftbukkit.`), because reflection constants use dots; a jar that matches nothing logs nothing and reads no mapping. The detection table is unchanged: the prefilter narrows who is processed, it does not change what "Spigot-mapped" means. Add a test jar whose only mention is a dotted string constant.
+- **Library with `spigot`: remapped. Row added to the table.** An explicit `spigot` key is a declaration that the jar uses Spigot names, and leaving it unmapped would load names that cannot resolve. Tag **[inferred]**: Paper's behaviour for this row was not read in the bytecode; `paper-plugin-engineer` records the result of a `javap` check of `PluginRemapper` in this table, and if Paper skips, the row is revisited (a skip would be a compatibility loss, not a stability risk).
+
+  | Jar | Key | Eris action |
+  |---|---|---|
+  | library | `spigot` | remapped (same stage and cache as a plugin) |
+
+- **Reflection pass: static, constant arguments only: approved.** It matches the ADR's own statement that built-up strings are not rewritten and Paper's `ReflectionRemapper` limits. Rule for the pass: a rewrite must be provably right, a skip is always safe. `Class.forName`, `ClassLoader.loadClass`, and field and method lookups are rewritten only when the owner class and the name are both constants and the owner resolves in the mapping; anything ambiguous is left alone and counted for one FINE line per jar. Dynamically built names are listed as an unsupported pattern in `docs/PROGRESS.md` and the README compatibility notes.
+- **CraftBukkit names after remapping: unversioned is the contract; no `v1_21_R1` alias.** The remapper turns `org/bukkit/craftbukkit/v1_21_R1/X` into `org/bukkit/craftbukkit/X` (the version segment is mapping data, see Context), and the facade already defines `org.bukkit.craftbukkit.*` without a version segment, which is what Paper 1.21.1 itself loads after remapping. Closing open item 4: the facade does not need the versioned package, real or aliased. An alias would create a second class identity for the same type and diverge from Paper; a plugin that builds `"org.bukkit.craftbukkit." + version + ".CraftWorld"` at runtime fails on Paper in the same way and is the same unsupported pattern as above. Consequence for `CraftServer`: its package is now `org.bukkit.craftbukkit`, so the stale text in `ErisVersions` Javadoc ("arrives with the facade module") is updated by its owner. To verify with WorldEdit 7.3.9 and ProtocolLib call sites: how they pick their adapter when the package has no version segment (they must not need `v1_21_R1` on Paper either; if they do, it is a bug in this ruling and comes back to the architect).
+
+### Changes the engineers must make
+
+| Owner | Change |
+|---|---|
+| `paper-plugin-engineer` | Add the library-`spigot` row and its test; verify Paper's behaviour for it with `javap`; prefilter matches dotted and internal forms and has the dotted-only test; reflection pass skips ambiguous cases and logs a FINE count; the hierarchy reaches game classes through an ASM-free port, not the plugin-layer loader. |
+| `neoforge-platform-engineer` | `GameBridge#mappings()` Javadoc states "never null, no I/O"; keep `BootstrapMappings` as is. |
+| `stability-perf-engineer` | Architecture rule: no `org.objectweb.asm` or `net.minecraft` in `plugin-runtime`; check that a jar with no Minecraft or CraftBukkit mention reads no mapping and logs nothing. |
+| owner of `ErisVersions` | Update the package-sniffer Javadoc to the unversioned `org.bukkit.craftbukkit` facade. |
+
+### Still to verify
+
+1. Paper's rule for a `spigot` library (inferred above).
+2. WorldEdit and ProtocolLib adapter selection without a `v1_21_R1` package segment.
+3. Verification item 2 of the ADR (Paper's runtime mapping mode for the reflection pass) stays open.
