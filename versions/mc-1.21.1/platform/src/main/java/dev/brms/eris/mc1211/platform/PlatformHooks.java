@@ -11,6 +11,12 @@ public final class PlatformHooks {
     /** The hook of the server brand. */
     public static final Hook BRAND = new Hook();
 
+    /**
+     * The chunk work of the stop loop. On while plugins run, from their start until {@code
+     * ServerStopped}; it is not cleared at {@code ServerStopping}, because the loop runs after it.
+     */
+    public static final Hook STOP_LOOP = new Hook();
+
     private PlatformHooks() {}
 
     /** Whether any hook is active. */

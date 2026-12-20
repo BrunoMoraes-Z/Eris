@@ -93,6 +93,7 @@ public final class PluginService {
     }
 
     static void onAboutToStart(ServerAboutToStartEvent event) {
+        PlatformHooks.STOP_LOOP.setActive(false);
         ran = false; // per server instance: a flag left by an earlier server never leaks into
         // this one
         MinecraftServer server = event.getServer();
@@ -104,6 +105,7 @@ public final class PluginService {
         try {
             running = start(server, root, plugins);
             ran = true;
+            PlatformHooks.STOP_LOOP.setActive(true);
         } catch (Throwable t) {
             LOGGER.error(
                     "Eris could not start the plugin layer; the server runs without plugins", t);
@@ -145,6 +147,7 @@ public final class PluginService {
      * own watchdog and is not reproduced.
      */
     static void onStopped(ServerStoppedEvent event) {
+        PlatformHooks.STOP_LOOP.setActive(false);
         if (!ran || !(event.getServer() instanceof DedicatedServer)) {
             return;
         }

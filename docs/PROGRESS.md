@@ -34,7 +34,7 @@ Legend: one `#` is about 10%. For the Paper API and events the bar is the measur
 | Popular mods in the automated set | 23 (Create, Mekanism, AE2, Ars Nouveau, ...) | `StressTest`, `stress-mods.tsv` |
 | New WARN/ERROR lines vs official NeoForge, ATM10 boot | 0 (official logs about 707 on its own) | `Atm10Test` |
 | Mixin conflicts | 0 | `MixinAuditTest`, `StressTest` |
-| Eris Mixins installed / verified applied | 1 / 1 (`MinecraftServerMixin`) | `MixinAudit` GameTest |
+| Eris Mixins installed / verified applied | 3 / 3 (`MinecraftServerMixin`, `CommandsMixin`, `ServerStopMixin`) | `MixinAudit` GameTest |
 | Boot time vs official, ATM10, 5 rounds | +0.8 s (budget +2 s) | `Atm10PerfTest` |
 | Idle MSPT vs official, ATM10 | +0.006 ms, within noise | `Atm10PerfTest` |
 | Allocation on idle Eris paths | 0 B/op | `benchmarks` (every build and nightly) |
