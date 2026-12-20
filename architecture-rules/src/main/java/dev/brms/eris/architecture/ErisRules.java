@@ -164,12 +164,33 @@ public final class ErisRules {
                 .allowEmptyShould(true);
     }
 
+    /** The one package outside {@code dev.brms.eris} a Paper binding may use (ADR-026). */
+    public static final String PAPER_LOADER_LIBRARY_PACKAGE =
+            "io.papermc.paper.plugin.loader.library.impl";
+
     /** Every class lives under {@code dev.brms.eris}. */
     public static ArchRule classesUnderRootPackage() {
         return classes()
                 .should()
                 .resideInAPackage(ROOT_PACKAGE)
                 .as("All classes must live under dev.brms.eris")
+                .allowEmptyShould(true);
+    }
+
+    /**
+     * The Paper binding's classes live under {@code dev.brms.eris}, except the Eris replacements of
+     * Paper API classes that must keep their Paper name to be the ones plugins get (ADR-026,
+     * {@code MavenLibraryResolver}). The exemption is one package, so every other rule still
+     * applies to those classes.
+     */
+    public static ArchRule classesUnderRootOrPaperLoaderLibraryPackage() {
+        return classes()
+                .should()
+                .resideInAnyPackage(ROOT_PACKAGE, PAPER_LOADER_LIBRARY_PACKAGE)
+                .as(
+                        "All classes must live under dev.brms.eris, or in "
+                                + PAPER_LOADER_LIBRARY_PACKAGE
+                                + " for the ADR-026 replacement")
                 .allowEmptyShould(true);
     }
 
@@ -201,7 +222,7 @@ public final class ErisRules {
                             nativeHandleOnlyForPlatformAndCraftBukkit(),
                             noBootstrapImports(),
                             noLombok(),
-                            classesUnderRootPackage());
+                            classesUnderRootOrPaperLoaderLibraryPackage());
             case CB_BINDING ->
                     // noVersionModuleImports does not apply: the layer is itself a versions/*
                     // module; paperDoesNotImportPlatformOrBoot already forbids platform and boot.

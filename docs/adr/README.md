@@ -31,7 +31,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [023](023-same-name-command-policy.md) | Same-name command policy (plugin beats vanilla, mod beats plugin) | Accepted, reviewed |
 | [024](024-legacy-api-class-rewrite.md) | Legacy API class rewrite (`InventoryView` and the enum-to-interface types) | Accepted |
 | [025](025-entity-owner-tamed-shooter-contract.md) | Entity owner, tamed state and projectile shooter | Accepted (shooterBlock deferred) |
-| [026](026-plugin-libraries.md) | Plugin libraries (`libraries:`, paper `loader:`) and JDBC drivers (MySQL, SQLite as on Paper) | Proposed, owner decisions recorded |
+| [026](026-plugin-libraries.md) | Plugin libraries (`libraries:`, paper `loader:`) and JDBC drivers (MySQL, SQLite as on Paper) | Accepted |
 
 ## Template
 

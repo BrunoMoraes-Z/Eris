@@ -75,9 +75,9 @@ if (project.path.startsWith(':versions:')) {
 def report = layout.buildDirectory.file("architecture/${project.name}.txt")
 // Every source set is checked (a module may keep fixtures or generators in extra source sets), except
 // 'gate': the stubs served to plugins under their real Bukkit names (ADR-012 amendment) live outside
-// dev.brms.eris on purpose and link to nothing; and 'shadow': the Eris replacement of a Paper API class
-// that must keep its Paper name to be the one plugins get (ADR-026, MavenLibraryResolver).
-def classDirs = files({ sourceSets.matching { !(it.name in ['gate', 'shadow']) }.collect { it.output.classesDirs } }) // lazy: modules may add source sets later
+// dev.brms.eris on purpose and link to nothing. 'shadow' (the Eris replacement of a Paper API class,
+// ADR-026) IS checked: ErisRules exempts only its one package from the package rule.
+def classDirs = files({ sourceSets.matching { it.name != 'gate' }.collect { it.output.classesDirs } }) // lazy: modules may add source sets later
 
 def architectureCheck = tasks.register('architectureCheck', JavaExec) {
     group = 'verification'

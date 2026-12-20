@@ -1,6 +1,6 @@
 # ADR-026: Plugin libraries and JDBC drivers
 
-- Status: proposed
+- Status: accepted (architect review of the implementation, 2026-12-20)
 - Date: 2026-12-20
 - Relates to: ADR-001 (GPL-3.0-only), ADR-007 (plugin class loading, and its sqlite amendment), ADR-011 (licence and code reuse), ADR-021 (bundled spark, the precedent for a third-party binary and a licence confirmation owned by the user), ARCHITECTURE sections 4, 6.2, 7.2, 7.3, 9.3, 9.5
 - Number: drafted as ADR-025 and renumbered to 026 at merge, because 025 is the entity owner, tamed and shooter contract proposal.
@@ -201,7 +201,7 @@ The user confirmed the mysql distribution on 2026-12-20 (Decision 6), so no trac
 
 ## Implementation notes (2026-12-20, tracks A to E)
 
-What the implementation read at the source and decided where this ADR said "not verified" or left a choice. The status stays **proposed** until `eris-architect` signs the `PluginLibraries` port (track A commit) and this note.
+What the implementation read at the source and decided where this ADR said "not verified" or left a choice. The architect signed the port and this note (see "Architect rulings").
 
 **Verified (Paper 1.21.1 build 133, decompiled with Vineflower from the reference server and paper-api; resolver 1.9.18 as above):**
 
@@ -236,3 +236,9 @@ What the implementation read at the source and decided where this ADR said "not 
 - When a shim first loads a real driver, its static initialiser registers it with `DriverManager`; `LazyDriver.deregister` removes the shims only, so a real driver keeps the layer loader reachable after the binding closes. Harmless on a dedicated server (the JVM exits), and Paper never deregisters either.
 - `LogNormalizer`'s Windows-path pattern also matches the `p://` of every URL (a testkit finding for `stability-perf-engineer`; the library tests match `Downloading htt`).
 
+## Architect rulings (2026-12-20, review of tracks A to E)
+
+1. **Port signed as committed (ae6b4d3).** `PluginLibraries`, `LibraryConfig`, `LibraryRepository`, `LibraryResolutionException`, `LibraryClassLoader`, `PluginHost#classpathLibraries` and `PluginBinding#libraries` import no Maven, Paper or Minecraft type; the defaults keep a binding without library support working. The `PluginClassLoader` order (parent, own jar, own libraries, dependencies with their libraries) matches Paper's observed order, and the library loader is closed with the plugin loader. Nit for the next touch, not blocking: import `LibraryConfig` in `PluginBinding` instead of the fully qualified name.
+2. **Narrow exemption chosen.** The `shadow` source set is checked again; `ErisRules.classesUnderRootOrPaperLoaderLibraryPackage` (profile `PAPER_BINDING` only) allows classes under `dev.brms.eris` or in `io.papermc.paper.plugin.loader.library.impl`. Every other rule (no Minecraft, no platform or boot, no Lombok) applies to the shadow classes. Only `gate` stays excluded. Tests in `ErisRulesTest`. A second shadowed package needs an ADR amendment, not a wider glob.
+3. **slf4j notice: `slf4j-nop` in the layer** (`runtimeOnly` of the Paper binding, same version as `slf4j-api`). Routing `org.slf4j.` through the gate to the game's binding would couple the layer to game logging internals and widen the gate for a notice; nop keeps the layer self-contained, costs a few KB, and Eris's own transfer listener already logs the `Downloading` lines. This closes ADR-007's slf4j known gap for the layer; Paper's log4j routing is a difference in resolver debug output only (dropped here). The engineer adds the jar, updates the layer's expected jar list and the THIRD-PARTY row, and the boot test asserts the three-line notice no longer appears.
+4. **Accepted differences:** per-plugin loader run in load order (the failure is FAILED in `/eris plugins`, dependents skipped, as on Paper); direct-dependency-only library visibility; no bytecode-modifying library loader (revisit with ADR-024 if a plugin needs it); `checkLibraries` flags ignored (one lookup path, the observable order is the same). All four are recorded in `docs/PROGRESS.md` compatibility notes by the engineer when the slf4j change lands.

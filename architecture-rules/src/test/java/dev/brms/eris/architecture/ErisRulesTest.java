@@ -217,6 +217,55 @@ class ErisRulesTest {
     }
 
     @Test
+    void paperBindingMayHoldOnlyTheLoaderLibraryReplacementOutsideTheRoot() throws IOException {
+        Path allowed =
+                compile(
+                        "allowed",
+                        Map.of(
+                                "io/papermc/paper/plugin/loader/library/impl/Shadowed.java",
+                                "package io.papermc.paper.plugin.loader.library.impl;"
+                                        + " public class Shadowed {}"));
+        Path stray =
+                compile(
+                        "stray",
+                        Map.of(
+                                "io/papermc/paper/Stray.java",
+                                "package io.papermc.paper; public class Stray {}"));
+        Path mcStub =
+                compile(
+                        "mcstub",
+                        Map.of(
+                                "net/minecraft/world/level/Level.java",
+                                "package net.minecraft.world.level; public class Level {}"));
+        Path minecraft =
+                compile(
+                        "minecraft",
+                        Map.of(
+                                "io/papermc/paper/plugin/loader/library/impl/Bad.java",
+                                "package io.papermc.paper.plugin.loader.library.impl;"
+                                        + " public class Bad { net.minecraft.world.level.Level"
+                                        + " field; }"),
+                        mcStub);
+
+        assertThat(
+                        ArchitectureCheck.violations(
+                                ArchitectureProfile.PAPER_BINDING, List.of(allowed)))
+                .isEmpty();
+        assertThat(
+                        ArchitectureCheck.violations(
+                                ArchitectureProfile.PAPER_BINDING, List.of(stray)))
+                .isNotEmpty();
+        assertThat(ArchitectureCheck.violations(ArchitectureProfile.CORE, List.of(allowed)))
+                .isNotEmpty();
+        assertThat(
+                        String.join(
+                                "\n",
+                                ArchitectureCheck.violations(
+                                        ArchitectureProfile.PAPER_BINDING, List.of(minecraft))))
+                .contains("net.minecraft");
+    }
+
+    @Test
     void paperBindingMustNotImportPlatformOrBoot() throws IOException {
         for (String other :
                 List.of(
