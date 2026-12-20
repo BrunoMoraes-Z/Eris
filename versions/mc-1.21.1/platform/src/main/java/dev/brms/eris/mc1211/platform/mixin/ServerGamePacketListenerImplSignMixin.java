@@ -30,6 +30,9 @@ abstract class ServerGamePacketListenerImplSignMixin {
 
     @Shadow public ServerPlayer player;
 
+    private static final java.util.concurrent.atomic.AtomicBoolean WARNED =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
     @SuppressWarnings("deprecation") // Level#hasChunkAt is what the original method calls
     @Inject(method = "updateSignText", at = @At("HEAD"), cancellable = true, require = 1)
     private void eris$sign(
@@ -44,44 +47,58 @@ abstract class ServerGamePacketListenerImplSignMixin {
                 || !(level.getBlockEntity(pos) instanceof SignBlockEntity sign)) {
             return;
         }
-        List<String> raw = new ArrayList<>(4);
-        for (FilteredText line : lines) {
-            raw.add(line.raw());
+        // Vanilla (and Paper, verified with javap on build 133: SignBlockEntity#updateSignText)
+        // checks wax and editor before anything else; the event fires only for an edit that would
+        // be applied, so a stale or forged packet reaches no plugin.
+        if (sign.isWaxed() || !player.getUUID().equals(sign.getPlayerWhoMayEdit())) {
+            return;
         }
-        List<String> result = handler.sign(player, pos, packet.isFrontText(), raw);
+        // The text the player's client shows after chat filtering, as setMessages stores it.
+        List<String> shown = new ArrayList<>(4);
+        for (FilteredText line : lines) {
+            shown.add(player.isTextFilteringEnabled() ? line.filteredOrEmpty() : line.raw());
+        }
+        List<String> result = handler.sign(player, pos, packet.isFrontText(), shown);
         if (result == null) {
             return;
         }
+        List<net.minecraft.network.chat.Component> components = new ArrayList<>(4);
+        if (!result.isEmpty()) {
+            try {
+                for (String json : result) {
+                    var component =
+                            net.minecraft.network.chat.Component.Serializer.fromJson(
+                                    json, level.registryAccess());
+                    components.add(
+                            component == null
+                                    ? net.minecraft.network.chat.Component.empty()
+                                    : component);
+                }
+            } catch (com.google.gson.JsonParseException e) {
+                if (WARNED.compareAndSet(false, true)) {
+                    org.slf4j.LoggerFactory.getLogger("eris")
+                            .warn(
+                                    "A plugin gave a sign line that is not valid JSON text; the"
+                                            + " player's original text is stored: {}",
+                                    e.toString());
+                }
+                return;
+            }
+        }
         ci.cancel();
         player.resetLastActionTime();
-        if (result.isEmpty()) {
-            var state = level.getBlockState(pos);
-            level.sendBlockUpdated(pos, state, state, 3);
-            return;
+        if (!result.isEmpty()) {
+            sign.updateText(
+                    text -> {
+                        for (int i = 0; i < 4; i++) {
+                            text = text.setMessage(i, components.get(i));
+                        }
+                        return text;
+                    },
+                    packet.isFrontText());
         }
-        // Do what updateSignText does (editor and wax checks, one update), with the components the
-        // plugin chose instead of the plain text the client sent.
-        if (sign.isWaxed() || !player.getUUID().equals(sign.getPlayerWhoMayEdit())) {
-            sign.updateSignText(player, packet.isFrontText(), lines);
-            return;
-        }
-        List<net.minecraft.network.chat.Component> components = new ArrayList<>(4);
-        for (String json : result) {
-            var component =
-                    net.minecraft.network.chat.Component.Serializer.fromJson(
-                            json, level.registryAccess());
-            components.add(
-                    component == null ? net.minecraft.network.chat.Component.empty() : component);
-        }
-        sign.updateText(
-                text -> {
-                    for (int i = 0; i < 4; i++) {
-                        text = text.setMessage(i, components.get(i));
-                    }
-                    return text;
-                },
-                packet.isFrontText());
         sign.setAllowedPlayerEditor(null);
-        level.sendBlockUpdated(pos, level.getBlockState(pos), level.getBlockState(pos), 3);
+        var state = level.getBlockState(pos);
+        level.sendBlockUpdated(pos, state, state, 3);
     }
 }

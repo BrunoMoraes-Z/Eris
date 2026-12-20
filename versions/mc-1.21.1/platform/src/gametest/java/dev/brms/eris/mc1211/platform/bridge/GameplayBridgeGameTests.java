@@ -508,4 +508,95 @@ public final class GameplayBridgeGameTests {
                             });
                 });
     }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aSignEditThatVanillaWouldRefuseReachesNoPlugin(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        ServerPlayer player = mockPlayer(helper);
+        BlockPos pos = spot(helper, 8, 0, 8);
+        helper.getLevel().setBlock(pos, Blocks.OAK_SIGN.defaultBlockState(), 3);
+        SignBlockEntity sign = (SignBlockEntity) helper.getLevel().getBlockEntity(pos);
+        AtomicInteger fired = new AtomicInteger();
+        Subscription subscription =
+                bridge.blocks()
+                        .gameplay()
+                        .signEdit()
+                        .subscribe((SignEdit event) -> fired.incrementAndGet());
+        // Not the allowed editor: vanilla ignores the packet, so the event must not fire.
+        sign.setAllowedPlayerEditor(null);
+        player.connection.handleSignUpdate(
+                new ServerboundSignUpdatePacket(pos, true, "a", "b", "c", "d"));
+        helper.runAfterDelay(
+                4,
+                () -> {
+                    require(helper, fired.get() == 0, "no event for a non-editor");
+                    // Waxed: the editor is right but the sign cannot be edited.
+                    sign.setAllowedPlayerEditor(player.getUUID());
+                    sign.setWaxed(true);
+                    player.connection.handleSignUpdate(
+                            new ServerboundSignUpdatePacket(pos, true, "a", "b", "c", "d"));
+                    helper.runAfterDelay(
+                            4,
+                            () -> {
+                                try {
+                                    require(helper, fired.get() == 0, "no event for a waxed sign");
+                                } finally {
+                                    subscription.close();
+                                    removePlayer(helper, player);
+                                }
+                                helper.succeed();
+                            });
+                });
+    }
+
+    @GameTest(template = "empty")
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static void aSignEditShowsThePlayerTheFilteredText(GameTestHelper helper)
+            throws ReflectiveOperationException {
+        ErisGameBridge bridge = bridge(helper);
+        ServerPlayer player = mockPlayer(helper);
+        player.updateOptions(
+                new net.minecraft.server.level.ClientInformation(
+                        "en_us",
+                        8,
+                        net.minecraft.world.entity.player.ChatVisiblity.FULL,
+                        true,
+                        0,
+                        net.minecraft.world.entity.HumanoidArm.RIGHT,
+                        true,
+                        true));
+        BlockPos pos = spot(helper, 10, 0, 8);
+        helper.getLevel().setBlock(pos, Blocks.OAK_SIGN.defaultBlockState(), 3);
+        SignBlockEntity sign = (SignBlockEntity) helper.getLevel().getBlockEntity(pos);
+        sign.setAllowedPlayerEditor(player.getUUID());
+        List<String>[] seen = new List[1];
+        Subscription subscription =
+                bridge.blocks()
+                        .gameplay()
+                        .signEdit()
+                        .subscribe((SignEdit event) -> seen[0] = event.lines());
+        try {
+            var method =
+                    net.minecraft.server.network.ServerGamePacketListenerImpl.class
+                            .getDeclaredMethod(
+                                    "updateSignText", ServerboundSignUpdatePacket.class, List.class);
+            method.setAccessible(true);
+            method.invoke(
+                    player.connection,
+                    new ServerboundSignUpdatePacket(pos, true, "bad", "ok", "", ""),
+                    List.of(
+                            net.minecraft.server.network.FilteredText.fullyFiltered("bad"),
+                            net.minecraft.server.network.FilteredText.passThrough("ok"),
+                            net.minecraft.server.network.FilteredText.passThrough(""),
+                            net.minecraft.server.network.FilteredText.passThrough("")));
+            require(
+                    helper,
+                    seen[0] != null && seen[0].get(0).isEmpty() && seen[0].get(1).equals("ok"),
+                    "a filtering client's plugin sees the filtered text: " + seen[0]);
+        } finally {
+            subscription.close();
+            removePlayer(helper, player);
+        }
+        helper.succeed();
+    }
 }
