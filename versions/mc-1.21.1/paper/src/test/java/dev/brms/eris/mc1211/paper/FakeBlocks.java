@@ -19,6 +19,8 @@ import java.util.TreeMap;
 final class FakeBlocks implements BlockBridge {
 
     final FakeBridge.FakeHook<BlockBreak> breakHook = new FakeBridge.FakeHook<>();
+    final FakeBridge.FakeHook<dev.brms.eris.bridge.BlockDispense> dispenseHook =
+            new FakeBridge.FakeHook<>();
     final FakeBridge.FakeHook<BlockPlace> placeHook = new FakeBridge.FakeHook<>();
     final FakeBridge.FakeHook<dev.brms.eris.bridge.PlayerInteract> interactHook =
             new FakeBridge.FakeHook<>();
@@ -235,11 +237,9 @@ final class FakeBlocks implements BlockBridge {
                 return placeHook;
             }
 
-            // ADR-027 track 1
             @Override
             public HookPoint<dev.brms.eris.bridge.BlockDispense> dispense() {
-                return new dev.brms.eris.bridge.SimpleHookPoint<>(
-                        "block.dispense", System.getLogger("fake"));
+                return dispenseHook;
             }
         };
     }

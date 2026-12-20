@@ -3,10 +3,13 @@
 package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.BlockBreak;
+import dev.brms.eris.bridge.BlockDispense;
 import dev.brms.eris.bridge.BlockPlace;
+import dev.brms.eris.bridge.Vec3d;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockDispenseEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.inventory.EquipmentSlot;
 
@@ -77,5 +80,30 @@ final class BlockEvents {
                         hook.offHand() ? EquipmentSlot.OFF_HAND : EquipmentSlot.HAND);
         manager.callEvent(event);
         hook.cancelled(event.isCancelled() || !event.canBuild());
+    }
+
+    /**
+     * ADR-027 section 6: cancel, item and velocity travel back to the platform, which honours the
+     * velocity and same-type edits for projectile behaviours only.
+     */
+    void onDispense(BlockDispense hook) {
+        if (!manager.hasListeners(BlockDispenseEvent.class)) {
+            return;
+        }
+        Block block = block(hook.worldKey(), hook.pos().x(), hook.pos().y(), hook.pos().z());
+        if (block == null) {
+            return;
+        }
+        Vec3d v = hook.velocity();
+        BlockDispenseEvent event =
+                new BlockDispenseEvent(
+                        block,
+                        server.items().stack(hook.item()),
+                        new org.bukkit.util.Vector(v.x(), v.y(), v.z()));
+        manager.callEvent(event);
+        hook.setCancelled(event.isCancelled());
+        hook.setItem(server.items().snapshotOf(event.getItem()));
+        org.bukkit.util.Vector nv = event.getVelocity();
+        hook.setVelocity(new Vec3d(nv.getX(), nv.getY(), nv.getZ()));
     }
 }
