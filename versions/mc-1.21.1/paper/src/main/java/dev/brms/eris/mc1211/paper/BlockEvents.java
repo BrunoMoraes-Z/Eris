@@ -64,7 +64,8 @@ final class BlockEvents {
             return;
         }
         ErisBlockState replaced =
-                new ErisBlockState((ErisBlock) block, server.blocks().data(hook.replaced()), true);
+                server.objects()
+                        .blockState((ErisBlock) block, server.blocks().data(hook.replaced()), true);
         BlockPlaceEvent event =
                 new BlockPlaceEvent(
                         block,

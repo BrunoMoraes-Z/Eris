@@ -1,0 +1,5 @@
+name: Blocks
+version: 1.0.0
+main: dev.brms.eris.fixture.blocks.BlocksPlugin
+api-version: '1.21'
+description: Eris fixture (M3 blocks half) that reports blocks, block data, world functions and the Player basics.

@@ -40,6 +40,16 @@ public class ErisBlock extends UnsupportedBlock {
         this.z = z;
     }
 
+    /** The server (facade use). */
+    protected final ErisServer erisServer() {
+        return server;
+    }
+
+    /** The Eris world of this block (facade use). */
+    protected final ErisWorld erisWorld() {
+        return world;
+    }
+
     private WorldBridge bridge() {
         return world.bridge();
     }
@@ -134,7 +144,7 @@ public class ErisBlock extends UnsupportedBlock {
 
     @Override
     public BlockState getState() {
-        return new ErisBlockState(this, server.blocks().data(stateString()), true);
+        return server.objects().blockState(this, server.blocks().data(stateString()), true);
     }
 
     @Override

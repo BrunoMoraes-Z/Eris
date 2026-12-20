@@ -173,7 +173,8 @@ class BlocksTest {
         assertThat(log.getAsString(true)).isEqualTo("minecraft:oak_log[axis=x]");
         BlockData plain = Material.OAK_LOG.createBlockData();
         assertThat(plain.getAsString()).isEqualTo("minecraft:oak_log[axis=y]");
-        assertThat(log.matches(plain)).isFalse();
+        assertThat(log.matches(plain)).isTrue();
+        assertThat(plain.matches(log)).isFalse();
         assertThat(Bukkit.createBlockData("oak_log").matches(plain)).isTrue();
         assertThat(plain.merge(log).getAsString()).isEqualTo("minecraft:oak_log[axis=x]");
         assertThat(Bukkit.createBlockData("minecraft:oak_log[axis=x]").merge(plain)).isNotNull();
@@ -183,7 +184,8 @@ class BlocksTest {
         assertThatThrownBy(() -> Bukkit.createBlockData("minecraft:nothing"))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> Material.DIAMOND.createBlockData())
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(NullPointerException.class);
+        assertThat(plain.getAsString(true)).isEqualTo("minecraft:oak_log");
     }
 
     @Test
@@ -466,11 +468,12 @@ class BlocksTest {
         var equipment = player.getEquipment();
         equipment.setHelmet(new org.bukkit.inventory.ItemStack(Material.DIAMOND));
         assertThat(equipment.getHelmet().getType()).isEqualTo(Material.DIAMOND);
-        assertThat(equipment.getChestplate().getType()).isEqualTo(Material.AIR);
-        equipment.setBootsDropChance(0f);
-        assertThat(equipment.getBootsDropChance()).isEqualTo(0f);
+        assertThat(equipment.getChestplate()).isNull();
+        assertThat(equipment.getBootsDropChance()).isEqualTo(1f);
+        assertThatThrownBy(() -> equipment.setBootsDropChance(0f))
+                .isInstanceOf(UnsupportedOperationException.class);
         equipment.clear();
-        assertThat(equipment.getHelmet().getType()).isEqualTo(Material.AIR);
+        assertThat(equipment.getHelmet()).isNull();
     }
 
     @Test

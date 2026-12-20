@@ -564,6 +564,16 @@ public class ErisPlayer extends UnsupportedPlayer {
         bridge.updateInventory();
     }
 
+    /**
+     * A player's equipment is its inventory in Paper ({@code CraftInventoryPlayer} implements
+     * {@code EntityEquipment}): an empty slot reads {@code null}, the drop chance is 1 and cannot
+     * be set. Here the same behaviour sits on the equipment view.
+     */
+    @Override
+    public org.bukkit.inventory.EntityEquipment getEquipment() {
+        return new ErisEntityEquipment(server, this, bridge, true);
+    }
+
     // --- Presentation and body state (ADR-022) --------------------------------------------------
 
     private static String legacy(net.md_5.bungee.api.chat.BaseComponent[] components) {

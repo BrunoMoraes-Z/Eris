@@ -50,3 +50,21 @@ No Mixin is needed. Without a plugin listening, no NeoForge listener is installe
 - `BlockState` snapshots hold the state string only: tile-entity-specific state classes (`Sign`, `Chest` inventory views, ...) arrive with the plugins that need them.
 - `Player#hidePlayer` hides through packets once; the game's entity tracker is not blocked from re-adding the entity (a known difference, platform notes).
 - Known differences from Paper are listed in "Implementation notes" when the implementation lands.
+
+## Implementation notes
+
+Verified against Paper 1.21.1 build 133 (differentials `BlocksDifferentialTest` and `EssentialsDifferentialTest`).
+
+- **Platform.** `McBlocks` (facts, parsing, hooks), `ErisBlockHooks` (NeoForge `BlockEvent.BreakEvent`, `EntityPlaceEvent` and `BlockDropsEvent`, each installed only while a plugin listens), `McBorder`, `ClientStates` (per-player time, weather and tab list name, corrected from a per-tick listener installed on first use), the new members of `McWorld`, `McEntity`, `McLivingEntity` and `McPlayer`, and `McMenus#workstation`. No Mixin was needed, so there is no new `MixinAudit` entry. One access transformer line widens `Mob#getEquipmentDropChance`.
+- **Break and place.** NeoForge 21.1.268 has no experience on `BreakEvent`: the hook computes it with `getExpDrop` and a changed value or `dropItems(false)` is applied in the `BlockDropsEvent` of the same break. `EntityPlaceEvent` is fired by `CommonHooks.onPlaceItemIntoWorld` after the placement and the game itself reverts a cancel (every captured snapshot, block entity included, and the stack size); the hook adds the placed-against position (found among the six neighbours by state), the item and the hand.
+- **Block data.** `getAsString(true)`, `merge` and `matches` follow Paper's "explicitly set" rule: data made by `createBlockData(String)` remembers the properties of the text, data made from a bare type or `Material` has none, data read from a world block has none recorded (all properties count). `Material#createBlockData` on an item that is not a block answers a `NullPointerException`, as Paper.
+- **Equipment.** A player's equipment is its inventory in Paper (`CraftInventoryPlayer implements EntityEquipment`): an empty slot reads `null`, the drop chance is 1 and cannot be set. A mob's equipment returns a stack (air when empty).
+- **Explosions.** Paper's `Level.ExplosionInteraction.STANDARD` does not exist in vanilla; Eris maps "break blocks" to `TNT` (destroys, with decay only if the `tntExplosionDropDecay` rule is on) and "no block interaction" to `NONE`.
+
+Known differences from Paper (all documented in the classes):
+
+- Block reads and writes off the server thread fail with `Asynchronous block read!` or `Asynchronous block change!`; Paper's reads block until the server thread serves them.
+- `BlockPlaceEvent` fires after the game placed the block and a cancel restores it (Paper fires before). `BlockMultiPlaceEvent` is a plain `BlockPlaceEvent` at the first position. No `BlockDamageEvent`, `BlockBreakEvent` for non-player breakers, or fake-player events (ADR-016 default).
+- `BlockState` holds block data only (no tile-entity state: `Sign`, `Chest`, `CreatureSpawner` throw a clear error); `BlockData` has no property sub-interfaces (`Directional`, `Waterlogged`, ...).
+- `EntityEquipment` of a mob returns copies, not live mirrors; `Player#setSleepingIgnored` is recorded but the game's sleep percentage ignores it; `hidePlayer` hides through one packet pair and the entity can reappear when it leaves and re-enters view range; `getPlayerTime` of a relative time follows the game time from the moment of the call, not the world's later jumps; `World#spawn(Location, Class)` accepts only `Entity`/`LivingEntity` (the entity sub-interfaces do not exist yet); `LightningStrike` flash counts are fixed.
+- `Block#getBiome`, `getLightLevel`, `getDrops`, `breakNaturally`, ray tracing and `Block` power queries are not implemented (clear error).

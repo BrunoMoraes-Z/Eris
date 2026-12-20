@@ -158,6 +158,22 @@ final class ErisObjects {
         return facade == null ? new ErisEntity(server, entity) : facade.newEntity(server, entity);
     }
 
+    // --- blocks (ADR-022) ------------------------------------------------------------------------
+
+    /** Block data over a canonical state string; {@code explicit} is null for data of the world. */
+    ErisBlockData blockData(String state, java.util.Set<String> explicit) {
+        return facade == null
+                ? new ErisBlockData(server, state, explicit)
+                : facade.newBlockData(server, state, explicit);
+    }
+
+    /** A block state snapshot. */
+    ErisBlockState blockState(ErisBlock block, ErisBlockData data, boolean placed) {
+        return facade == null
+                ? new ErisBlockState(block, data, placed)
+                : facade.newBlockState(block, data, placed);
+    }
+
     // --- items and inventories (ADR-020) ---------------------------------------------------------
 
     private final java.util.Map<dev.brms.eris.bridge.InventoryBridge, ErisInventory> pinned =

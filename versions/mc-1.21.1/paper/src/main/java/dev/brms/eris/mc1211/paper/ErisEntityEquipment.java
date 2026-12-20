@@ -20,12 +20,23 @@ public class ErisEntityEquipment extends UnsupportedEntityEquipment {
     private final ErisServer server;
     private final org.bukkit.entity.LivingEntity holder;
     private final LivingEntityBridge bridge;
+    private final boolean player;
 
     protected ErisEntityEquipment(
             ErisServer server, org.bukkit.entity.LivingEntity holder, LivingEntityBridge bridge) {
+        this(server, holder, bridge, false);
+    }
+
+    /** {@code player}: the behaviour of a player's inventory used as equipment. */
+    protected ErisEntityEquipment(
+            ErisServer server,
+            org.bukkit.entity.LivingEntity holder,
+            LivingEntityBridge bridge,
+            boolean player) {
         this.server = server;
         this.holder = holder;
         this.bridge = bridge;
+        this.player = player;
     }
 
     private static EquipmentSlotKind kind(EquipmentSlot slot) {
@@ -46,7 +57,8 @@ public class ErisEntityEquipment extends UnsupportedEntityEquipment {
             throw new IllegalArgumentException("slot");
         }
         AsyncGuard.catchOp(server, "entity equipment");
-        return server.items().stack(bridge.equipment(kind(slot)));
+        ItemSnapshot snapshot = bridge.equipment(kind(slot));
+        return player && snapshot.isEmpty() ? null : server.items().stack(snapshot);
     }
 
     @Override
@@ -194,11 +206,14 @@ public class ErisEntityEquipment extends UnsupportedEntityEquipment {
 
     @Override
     public float getDropChance(EquipmentSlot slot) {
-        return bridge.dropChance(kind(slot));
+        return player ? 1f : bridge.dropChance(kind(slot));
     }
 
     @Override
     public void setDropChance(EquipmentSlot slot, float chance) {
+        if (player) {
+            throw new UnsupportedOperationException("Cannot set drop chance for PlayerInventory");
+        }
         AsyncGuard.run(
                 server,
                 "EntityEquipment#setDropChance",

@@ -126,7 +126,7 @@ public class ErisBlockState extends UnsupportedBlockState {
 
     @Override
     public ErisBlockState copy() {
-        return new ErisBlockState(block, data, placed);
+        return block.erisServer().objects().blockState(block, data, placed);
     }
 
     @Override

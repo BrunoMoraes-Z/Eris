@@ -111,9 +111,11 @@ public class ErisServer extends UnsupportedServer {
 
     @Override
     public org.bukkit.block.data.BlockData createBlockData(org.bukkit.Material material) {
-        org.bukkit.block.BlockType type = material == null ? null : material.asBlockType();
+        // Paper answers a NullPointerException for an item that is not a block (build 133).
+        java.util.Objects.requireNonNull(material, "material");
+        org.bukkit.block.BlockType type = material.asBlockType();
         if (type == null) {
-            throw new IllegalArgumentException("Cannot get data for not block " + material);
+            throw new NullPointerException("Cannot get data for not block " + material);
         }
         return type.createBlockData();
     }
@@ -131,7 +133,7 @@ public class ErisServer extends UnsupportedServer {
         }
         org.bukkit.block.BlockType type = material.asBlockType();
         if (type == null) {
-            throw new IllegalArgumentException("Cannot get data for not block " + material);
+            throw new NullPointerException("Cannot get data for not block " + material);
         }
         return data == null ? type.createBlockData() : type.createBlockData(data);
     }

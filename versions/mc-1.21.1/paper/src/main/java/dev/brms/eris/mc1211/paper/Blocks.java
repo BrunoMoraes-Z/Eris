@@ -45,14 +45,24 @@ public final class Blocks {
         return materialOf(keyOf(state));
     }
 
+    /** The block data of a canonical state string, as plugins get it from a block. */
+    public ErisBlockData dataOf(String state) {
+        return data(state);
+    }
+
     /** The block data of a canonical state string. */
     ErisBlockData data(String state) {
-        return new ErisBlockData(server, state, null);
+        return server.objects().blockData(state, null);
     }
 
     /** The default block data of a block key, or null when no block has this key. */
     ErisBlockData defaultData(String blockKey) {
-        return info(blockKey).map(i -> data(i.defaultState())).orElse(null);
+        // Paper: data made from a bare type has no explicitly set state, so getAsString(true) is
+        // the bare key and matches() puts no constraint on it (verified in the blocks
+        // differential).
+        return info(blockKey)
+                .map(i -> server.objects().blockData(i.defaultState(), java.util.Set.of()))
+                .orElse(null);
     }
 
     /**
@@ -67,7 +77,7 @@ public final class Blocks {
                         .parseState(text)
                         .orElseThrow(() ->
                                 new IllegalArgumentException("Could not parse data: " + text));
-        return new ErisBlockData(server, canonical, explicitProperties(text));
+        return server.objects().blockData(canonical, explicitProperties(text));
     }
 
     /** The property names written in a state text, in order. */

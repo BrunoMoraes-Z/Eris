@@ -116,8 +116,8 @@ public class ErisBlockData extends UnsupportedBlockData implements Cloneable {
             merged.put(name, theirs.get(name));
             kept.add(name);
         }
-        return new ErisBlockData(
-                server, compose(blockKey(), merged), explicit == null ? null : kept);
+        return server.objects()
+                .blockData(compose(blockKey(), merged), explicit == null ? null : kept);
     }
 
     @Override
@@ -138,7 +138,7 @@ public class ErisBlockData extends UnsupportedBlockData implements Cloneable {
 
     @Override
     public BlockData clone() {
-        return new ErisBlockData(server, state, explicit == null ? null : Set.copyOf(explicit));
+        return server.objects().blockData(state, explicit == null ? null : Set.copyOf(explicit));
     }
 
     @Override
