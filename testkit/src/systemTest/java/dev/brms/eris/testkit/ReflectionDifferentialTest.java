@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -32,10 +31,7 @@ import org.junit.jupiter.api.TestMethodOrder;
  * supersets of Amendment C, section 2.2: Eris may succeed where Paper throws {@code
  * ClassNotFoundException}, for the 3-argument {@code forName} and {@code ClassLoader.loadClass}.
  *
- * <p>Until tracks C1 (the index) and C2 (the proxy) land, Eris cannot map names built at run time
- * or members of a receiver known only at run time. Those probes are listed in {@link
- * #ERIS_KNOWN_FAILURES}: their difference is reported, not failed. Flip it when C2 lands: run with
- * {@code -Deris.reflect.strict=true} (or empty the set) and every difference fails.
+ * <p>Strict: there is no list of known failures. Any other difference from Paper fails.
  */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class ReflectionDifferentialTest {
@@ -95,17 +91,11 @@ class ReflectionDifferentialTest {
 
     /**
      * Probes where Eris may succeed where Paper fails with {@code ClassNotFoundException}
-     * (Amendment C, 2.2): a superset, never a different answer where Paper succeeds.
+     * (Amendment C, 2.2): a superset, never a different answer where Paper succeeds. The value is
+     * what Eris must print for the superset to count.
      */
-    static final Set<String> SUPERSETS = Set.of("P07", "P08");
-
-    /**
-     * Probes Eris is known to fail until tracks C1 (index) and C2 (proxy) land: names built or read
-     * at run time and members of a receiver known only at run time. Empty this set, or run with
-     * {@code -Deris.reflect.strict=true}, to make every difference a failure.
-     */
-    static final Set<String> ERIS_KNOWN_FAILURES =
-            Set.of("P02", "P04", "P06", "P09", "P10", "P12", "P13", "P14", "P15");
+    static final Map<String, String> SUPERSETS =
+            Map.of("P07", "P07 OK Level", "P08", "P08 OK Level");
 
     private static Observed paper;
 
@@ -193,20 +183,16 @@ class ReflectionDifferentialTest {
         Map<String, String> erisLines = probeLines(eris);
         erisLines.forEach((id, line) -> System.out.println("ERIS  " + line));
 
-        boolean strict = Boolean.getBoolean("eris.reflect.strict");
         List<String> failures = new ArrayList<>();
-        List<String> known = new ArrayList<>();
-        List<String> nowFixed = new ArrayList<>();
         for (String id : PROBES.keySet()) {
             String expected = paperLines.get(id);
             String actual = erisLines.get(id);
             boolean same = expected != null && expected.equals(actual);
             boolean superset =
-                    SUPERSETS.contains(id)
-                            && expected != null
+                    expected != null
                             && expected.endsWith("FAIL ClassNotFoundException")
-                            && actual != null
-                            && actual.startsWith(id + " OK ");
+                            && SUPERSETS.containsKey(id)
+                            && SUPERSETS.get(id).equals(actual);
             String report =
                     id
                             + " ("
@@ -216,19 +202,10 @@ class ReflectionDifferentialTest {
                             + "' vs Eris '"
                             + actual
                             + "'";
-            if (same || superset) {
-                if (ERIS_KNOWN_FAILURES.contains(id) && !strict) {
-                    nowFixed.add(report);
-                }
-            } else if (ERIS_KNOWN_FAILURES.contains(id) && !strict) {
-                known.add(report);
-            } else {
+            if (!same && !superset) {
                 failures.add(report);
             }
         }
-        System.out.println("Known Eris failures (waiting for C1/C2): " + known);
-        System.out.println(
-                "Known failures that now match Paper (remove from the set): " + nowFixed);
 
         assertThat(failures).as("unexpected differences from Paper").isEmpty();
         assertThat(eris.exitCode()).as("Eris exit code").isZero();
