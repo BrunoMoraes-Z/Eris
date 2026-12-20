@@ -46,6 +46,11 @@ final class McChunk implements ChunkBridge {
     }
 
     @Override
+    public List<dev.brms.eris.bridge.BlockCoord> blockEntities() {
+        return world.blockEntityPositions(x, z);
+    }
+
+    @Override
     public Object nativeHandle() {
         ServerLevel level = world.levelOrNull();
         if (level == null) {

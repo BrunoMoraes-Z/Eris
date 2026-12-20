@@ -142,6 +142,38 @@ public class ErisBlock extends UnsupportedBlock {
         bridge().setBlockState(x, y, z, ErisBlockData.asErisData(data).state(), applyPhysics);
     }
 
+    /**
+     * Breaks the block as if a player had dug it, regardless of the tool (Paper: a null tool). The
+     * block's own drop logic runs once, a mod's machine included; see {@link
+     * WorldBridge#breakNaturally}.
+     */
+    @Override
+    public boolean breakNaturally() {
+        return breakNaturally(null, true, true);
+    }
+
+    @Override
+    public boolean breakNaturally(org.bukkit.inventory.ItemStack tool) {
+        return breakNaturally(tool, true, true);
+    }
+
+    @Override
+    public boolean breakNaturally(boolean triggerEffect, boolean dropExperience) {
+        return breakNaturally(null, triggerEffect, dropExperience);
+    }
+
+    @Override
+    public boolean breakNaturally(
+            org.bukkit.inventory.ItemStack tool, boolean triggerEffect, boolean dropExperience) {
+        return bridge().breakNaturally(
+                        x,
+                        y,
+                        z,
+                        tool == null ? null : server.items().snapshotOf(tool),
+                        triggerEffect,
+                        dropExperience);
+    }
+
     @Override
     public byte getLightLevel() {
         return (byte) bridge().light(x, y, z, dev.brms.eris.bridge.LightKind.COMBINED);

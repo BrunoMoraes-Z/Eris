@@ -690,6 +690,94 @@ final class McWorld implements WorldBridge {
         return changed;
     }
 
+    /** The positions of the block entities of a chunk; see {@link ChunkBridge#blockEntities}. */
+    List<dev.brms.eris.bridge.BlockCoord> blockEntityPositions(int chunkX, int chunkZ) {
+        ServerLevel current = level;
+        if (current == null) {
+            return List.of();
+        }
+        java.util.function.Function<LevelChunk, List<dev.brms.eris.bridge.BlockCoord>> copy =
+                chunk -> {
+                    List<dev.brms.eris.bridge.BlockCoord> positions = new ArrayList<>();
+                    for (BlockPos pos : new ArrayList<>(chunk.getBlockEntities().keySet())) {
+                        positions.add(
+                                new dev.brms.eris.bridge.BlockCoord(
+                                        pos.getX(), pos.getY(), pos.getZ()));
+                    }
+                    return positions;
+                };
+        return read(
+                "tile entity read",
+                chunkX << 4,
+                chunkZ << 4,
+                copy,
+                () -> {
+                    LevelChunk chunk = current.getChunkSource().getChunkNow(chunkX, chunkZ);
+                    return chunk == null ? List.of() : copy.apply(chunk);
+                });
+    }
+
+    @Override
+    public boolean breakNaturally(
+            int x,
+            int y,
+            int z,
+            dev.brms.eris.bridge.ItemSnapshot tool,
+            boolean triggerEffect,
+            boolean dropExperience) {
+        bridge.requireMainThread("block break");
+        ServerLevel current = level;
+        if (current == null) {
+            return false;
+        }
+        BlockPos pos = new BlockPos(x, y, z);
+        if (current.isOutsideBuildHeight(pos)) {
+            return false;
+        }
+        net.minecraft.world.level.block.state.BlockState state = current.getBlockState(pos);
+        if (state.isAir()) {
+            return false;
+        }
+        net.minecraft.world.item.ItemStack stack =
+                tool == null
+                        ? net.minecraft.world.item.ItemStack.EMPTY
+                        : (net.minecraft.world.item.ItemStack) bridge.items().nativeHandle(tool);
+        // "Regardless of the tool" skips the correct-tool rule; with a tool the rule applies, as
+        // for a player (ServerPlayer#hasCorrectToolForDrops).
+        boolean drops =
+                tool == null
+                        || !state.requiresCorrectToolForDrops()
+                        || stack.isCorrectToolForDrops(state);
+        var entity = current.getBlockEntity(pos);
+        if (drops) {
+            // One drop path, the game's own: the loot table with the block entity, the block's
+            // spawnAfterBreak, and the NeoForge BlockDropsEvent mods listen to. The block is
+            // removed afterwards, so its block entity is still there while the loot rolls.
+            net.minecraft.world.level.block.Block.dropResources(
+                    state, current, pos, entity, null, stack);
+            if (dropExperience) {
+                int experience = state.getExpDrop(current, pos, entity, null, stack);
+                if (experience > 0) {
+                    state.getBlock().popExperience(current, pos, experience);
+                }
+            }
+        }
+        // The rest of ServerLevel#destroyBlock: the effect (not for fire), the block gone with its
+        // fluid left behind, and the game event vibration sensors listen to.
+        if (triggerEffect
+                && !(state.getBlock() instanceof net.minecraft.world.level.block.BaseFireBlock)) {
+            current.levelEvent(2001, pos, net.minecraft.world.level.block.Block.getId(state));
+        }
+        boolean removed = current.setBlock(pos, current.getFluidState(pos).createLegacyBlock(), 3);
+        if (removed) {
+            current.gameEvent(
+                    net.minecraft.world.level.gameevent.GameEvent.BLOCK_DESTROY,
+                    pos,
+                    net.minecraft.world.level.gameevent.GameEvent.Context.of(null, state));
+        }
+        return drops;
+    }
+
     @Override
     public int highestBlockY(int x, int z, String heightMap) {
         ServerLevel current = level;

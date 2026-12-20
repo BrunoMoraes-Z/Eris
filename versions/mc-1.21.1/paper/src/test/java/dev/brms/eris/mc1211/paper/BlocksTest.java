@@ -166,6 +166,58 @@ class BlocksTest {
     }
 
     @Test
+    void breakNaturallyForwardsEveryOverloadToTheBridge() {
+        FakeWorlds.FakeWorld world = bridge.worlds.world("minecraft:overworld");
+        world.breaks.clear();
+        Block block = overworld().getBlockAt(9, 70, 9);
+        block.setType(Material.OAK_LOG);
+
+        assertThat(block.breakNaturally()).isTrue();
+        // Already air: nothing to break.
+        assertThat(block.breakNaturally()).isFalse();
+        block.setType(Material.OAK_LOG);
+        assertThat(block.breakNaturally(new org.bukkit.inventory.ItemStack(Material.DIAMOND_SWORD)))
+                .isTrue();
+        block.setType(Material.OAK_LOG);
+        assertThat(block.breakNaturally(false)).isTrue();
+        block.setType(Material.OAK_LOG);
+        assertThat(block.breakNaturally(false, false)).isTrue();
+        block.setType(Material.OAK_LOG);
+        assertThat(block.breakNaturally(new org.bukkit.inventory.ItemStack(Material.STICK), false))
+                .isTrue();
+
+        assertThat(world.breaks)
+                .containsExactly(
+                        "9,70,9,none,true,true",
+                        "9,70,9,none,true,true",
+                        "9,70,9,minecraft:diamond_sword,true,true",
+                        "9,70,9,none,false,false", // the API default passes the flag for both
+                        "9,70,9,none,false,false",
+                        "9,70,9,minecraft:stick,false,false");
+    }
+
+    @Test
+    void chunkTileEntitiesAreTheBlockEntityStatesOfThatChunk() {
+        Block inside = overworld().getBlockAt(21, 70, 5);
+        Block elsewhere = overworld().getBlockAt(100, 70, 100);
+        inside.setType(Material.CHEST);
+        elsewhere.setType(Material.CHEST);
+        org.bukkit.Chunk chunk = overworld().getChunkAt(21 >> 4, 5 >> 4);
+
+        org.bukkit.block.BlockState[] states = chunk.getTileEntities();
+
+        assertThat(states).hasSize(1);
+        assertThat(states[0]).isInstanceOf(org.bukkit.block.Chest.class);
+        assertThat(states[0].getBlock()).isEqualTo(inside);
+        assertThat(chunk.getTileEntities(false)).hasSize(1);
+        assertThat(chunk.getTileEntities(block -> block.getY() > 100, true)).isEmpty();
+        assertThat(chunk.getTileEntities(block -> true, true)).hasSize(1);
+        inside.setType(Material.AIR);
+        elsewhere.setType(Material.AIR);
+        assertThat(chunk.getTileEntities()).isEmpty();
+    }
+
+    @Test
     void blockDataByKeyAndString() {
         BlockData log = Bukkit.createBlockData("minecraft:oak_log[axis=x]");
         assertThat(log.getMaterial()).isEqualTo(Material.OAK_LOG);

@@ -183,6 +183,35 @@ final class FakeWorlds implements WorldDirectory {
             return Optional.ofNullable(containers.get(at(x, y, z)));
         }
 
+        /** The break calls of the fake, as {@code x,y,z,tool,effect,experience}. */
+        final List<String> breaks = new CopyOnWriteArrayList<>();
+
+        @Override
+        public boolean breakNaturally(
+                int x,
+                int y,
+                int z,
+                dev.brms.eris.bridge.ItemSnapshot tool,
+                boolean triggerEffect,
+                boolean dropExperience) {
+            game.requireMain("block break");
+            breaks.add(
+                    at(x, y, z)
+                            + ","
+                            + (tool == null ? "none" : tool.typeKey())
+                            + ","
+                            + triggerEffect
+                            + ","
+                            + dropExperience);
+            String state = blockState(x, y, z);
+            if (state.equals("minecraft:air")) {
+                return false;
+            }
+            blocks.put(at(x, y, z), "minecraft:air");
+            blockEntities.remove(at(x, y, z));
+            return true;
+        }
+
         @Override
         public boolean hasBlockEntity(int x, int y, int z) {
             return blockEntities.contains(at(x, y, z));
@@ -499,6 +528,21 @@ final class FakeWorlds implements WorldDirectory {
             for (FakeEntity entity : world.entities) {
                 if (entity.location().chunk().equals(coord)) {
                     inside.add(entity);
+                }
+            }
+            return inside;
+        }
+
+        @Override
+        public List<dev.brms.eris.bridge.BlockCoord> blockEntities() {
+            List<dev.brms.eris.bridge.BlockCoord> inside = new ArrayList<>();
+            for (String key : world.blockEntities) {
+                String[] parts = key.split(",");
+                int x = Integer.parseInt(parts[0]);
+                int z = Integer.parseInt(parts[2]);
+                if (x >> 4 == coord.x() && z >> 4 == coord.z()) {
+                    inside.add(
+                            new dev.brms.eris.bridge.BlockCoord(x, Integer.parseInt(parts[1]), z));
                 }
             }
             return inside;

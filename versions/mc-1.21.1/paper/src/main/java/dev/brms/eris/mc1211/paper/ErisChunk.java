@@ -15,7 +15,11 @@ import org.bukkit.entity.Entity;
  * owner: it does not keep the chunk loaded. Public and non-final only so the CraftBukkit facade can
  * extend it.
  */
-@SuppressWarnings({"unchecked", "this-escape"}) // erased stubs; subclasses are the facade
+@SuppressWarnings({
+    "unchecked",
+    "rawtypes",
+    "this-escape"
+}) // erased stubs; subclasses are the facade
 public class ErisChunk extends UnsupportedChunk {
 
     private final ErisServer server;
@@ -50,6 +54,43 @@ public class ErisChunk extends UnsupportedChunk {
         }
         World world = getWorld();
         return world == null ? null : world.getBlockAt((getX() << 4) | x, y, (getZ() << 4) | z);
+    }
+
+    /**
+     * The block entities of the chunk as block states: signs, chests, a mod's machines. Every state
+     * is a snapshot, as Paper's {@code getTileEntities(true)}; the live form is not offered, so
+     * {@code useSnapshot} {@code false} answers snapshots too.
+     */
+    @Override
+    public org.bukkit.block.BlockState[] getTileEntities() {
+        return getTileEntities(true);
+    }
+
+    @Override
+    public org.bukkit.block.BlockState[] getTileEntities(boolean useSnapshot) {
+        java.util.Collection<org.bukkit.block.BlockState> states =
+                getTileEntities(block -> true, useSnapshot);
+        return states.toArray(new org.bukkit.block.BlockState[0]);
+    }
+
+    @Override
+    public java.util.Collection getTileEntities(
+            java.util.function.Predicate blockPredicate, boolean useSnapshot) {
+        if (blockPredicate == null) {
+            throw new IllegalArgumentException("blockPredicate may not be null");
+        }
+        World world = getWorld();
+        java.util.List<org.bukkit.block.BlockState> states = new java.util.ArrayList<>();
+        if (world == null) {
+            return states;
+        }
+        for (dev.brms.eris.bridge.BlockCoord at : bridge.blockEntities()) {
+            org.bukkit.block.Block block = world.getBlockAt(at.x(), at.y(), at.z());
+            if (blockPredicate.test(block)) {
+                states.add(block.getState());
+            }
+        }
+        return states;
     }
 
     @Override
