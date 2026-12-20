@@ -92,9 +92,9 @@ final class ErisBlockHooks
         boolean wantBreak = breakHook.hasSubscribers();
         if (wantBreak && !breakOn) {
             NeoForge.EVENT_BUS.addListener(
-                    EventPriority.LOW, false, BlockEvent.BreakEvent.class, breakListener);
+                    EventPriority.LOW, true, BlockEvent.BreakEvent.class, breakListener);
             NeoForge.EVENT_BUS.addListener(
-                    EventPriority.LOW, false, BlockDropsEvent.class, dropsListener);
+                    EventPriority.LOW, true, BlockDropsEvent.class, dropsListener);
         } else if (!wantBreak && breakOn) {
             NeoForge.EVENT_BUS.unregister(breakListener);
             NeoForge.EVENT_BUS.unregister(dropsListener);
@@ -103,7 +103,7 @@ final class ErisBlockHooks
         boolean wantPlace = placeHook.hasSubscribers();
         if (wantPlace && !placeOn) {
             NeoForge.EVENT_BUS.addListener(
-                    EventPriority.LOW, false, BlockEvent.EntityPlaceEvent.class, placeListener);
+                    EventPriority.LOW, true, BlockEvent.EntityPlaceEvent.class, placeListener);
         } else if (!wantPlace && placeOn) {
             NeoForge.EVENT_BUS.unregister(placeListener);
         }
@@ -222,16 +222,24 @@ final class ErisBlockHooks
     }
 
     private void onBreak(BlockEvent.BreakEvent event) {
+        boolean entered = false;
         try {
-            if (!breakHook.hasSubscribers()
-                    || event.isCanceled()
-                    || !realPlayer(event.getPlayer())
+            // ADR-028: a mod-cancelled break reaches plugins only while one asked for it.
+            boolean mod = event.isCanceled();
+            if (mod ? !breakHook.wantsCancelled() : !breakHook.hasSubscribers()) {
+                return;
+            }
+            if (!realPlayer(event.getPlayer())
                     || !(event.getLevel() instanceof ServerLevel level)
                     || !level.getServer().isSameThread()) {
                 return;
             }
             ServerPlayer player = (ServerPlayer) event.getPlayer();
             var pos = event.getPos();
+            if (!(entered =
+                    BridgeReentry.enter(BridgeReentry.Kind.BLOCK_BREAK, level, pos.asLong()))) {
+                return;
+            }
             // The game's own amount for this tool (an ore drops none under silk touch) and none in
             // creative mode, where no drops happen at all.
             int exp =
@@ -252,9 +260,13 @@ final class ErisBlockHooks
                             pos.getY(),
                             pos.getZ(),
                             McBlocks.format(event.getState()),
-                            exp);
+                            exp,
+                            mod);
             breakHook.fire(payload);
-            if (payload.cancelled()) {
+            if (mod) {
+                // Sticky veto: nothing the plugins wrote is applied.
+                pending = null;
+            } else if (payload.cancelled()) {
                 event.setCanceled(true);
                 pending = null;
             } else {
@@ -270,12 +282,22 @@ final class ErisBlockHooks
             }
         } catch (Throwable t) {
             failed("onBreak", t);
+        } finally {
+            if (entered) {
+                BridgeReentry.exit();
+            }
         }
     }
 
     private void onDrops(BlockDropsEvent event) {
         PendingDrops outcome = pending;
         if (outcome == null) {
+            return;
+        }
+        if (event.isCanceled()) {
+            // A mod cancelled the drops: its veto stands, the plugin outcome has nothing to apply
+            // to (ADR-028 row 2).
+            pending = null;
             return;
         }
         try {
@@ -301,16 +323,24 @@ final class ErisBlockHooks
     }
 
     private void onPlace(BlockEvent.EntityPlaceEvent event) {
+        boolean entered = false;
         try {
-            if (!placeHook.hasSubscribers()
-                    || event.isCanceled()
-                    || !realPlayer(event.getEntity())
+            // ADR-028: a mod-cancelled placement reaches plugins only while one asked for it.
+            boolean mod = event.isCanceled();
+            if (mod ? !placeHook.wantsCancelled() : !placeHook.hasSubscribers()) {
+                return;
+            }
+            if (!realPlayer(event.getEntity())
                     || !(event.getLevel() instanceof ServerLevel level)
                     || !level.getServer().isSameThread()) {
                 return;
             }
             ServerPlayer player = (ServerPlayer) event.getEntity();
             var pos = event.getPos();
+            if (!(entered =
+                    BridgeReentry.enter(BridgeReentry.Kind.BLOCK_PLACE, level, pos.asLong()))) {
+                return;
+            }
             // NeoForge reports the state placed against, not where: find it among the neighbours.
             net.minecraft.core.BlockPos against = pos.below();
             for (net.minecraft.core.Direction side : net.minecraft.core.Direction.values()) {
@@ -339,13 +369,18 @@ final class ErisBlockHooks
                             against.getY(),
                             against.getZ(),
                             bridge.itemCodec().snapshot(held),
-                            offHand);
+                            offHand,
+                            mod);
             placeHook.fire(payload);
-            if (payload.cancelled()) {
+            if (!mod && payload.cancelled()) {
                 event.setCanceled(true);
             }
         } catch (Throwable t) {
             failed("onPlace", t);
+        } finally {
+            if (entered) {
+                BridgeReentry.exit();
+            }
         }
     }
 }

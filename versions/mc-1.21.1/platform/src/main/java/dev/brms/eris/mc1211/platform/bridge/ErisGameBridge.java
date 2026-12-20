@@ -111,6 +111,7 @@ public final class ErisGameBridge implements GameBridge {
 
     /** Removes every NeoForge listener this bridge registered. */
     public void close() {
+        BridgeReentry.reset();
         hooks.close();
         commands.close();
         ticks.close();
