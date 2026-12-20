@@ -314,14 +314,14 @@ final class McPermissions implements PermissionsBridge {
     private void notifyRegistered(PermissionNodeSpec spec) {
         try {
             lateNodeListener.accept(spec);
-        } catch (RuntimeException e) {
+        } catch (Exception | LinkageError e) {
             // The mirror of a late node never blocks the registration itself.
         }
         for (List<PermissionProvider> list : providers.values()) {
             for (PermissionProvider provider : list) {
                 try {
                     provider.onNodeRegistered(spec);
-                } catch (RuntimeException e) {
+                } catch (Exception | LinkageError e) {
                     // A provider's notification never blocks the registration itself.
                 }
             }
@@ -329,7 +329,7 @@ final class McPermissions implements PermissionsBridge {
         for (PermissionProvider provider : ErisPermissions.get().providers()) {
             try {
                 provider.onNodeRegistered(spec);
-            } catch (RuntimeException e) {
+            } catch (Exception | LinkageError e) {
                 // Same.
             }
         }
