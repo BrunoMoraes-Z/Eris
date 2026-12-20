@@ -203,7 +203,10 @@ public interface EntityBridge {
 
     /**
      * Sets the tamed state as Paper does: {@code setTame(b, true)} on a {@code TamableAnimal}, and
-     * untaming clears the owner. A no-op when the entity is not {@link #tameable()}.
+     * untaming clears the owner there ({@code CraftTameableAnimal#setTamed}, build 133). An {@code
+     * AbstractHorse} only flips the flag and keeps its owner ({@code CraftAbstractHorse#setTamed}
+     * calls {@code AbstractHorse#setTamed} alone). A no-op when the entity is not {@link
+     * #tameable()}.
      */
     @MainThread
     void setTamed(boolean tamed);

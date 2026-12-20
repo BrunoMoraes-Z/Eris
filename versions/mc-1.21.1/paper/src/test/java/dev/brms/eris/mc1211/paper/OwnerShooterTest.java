@@ -207,4 +207,19 @@ class OwnerShooterTest {
         assertThat(((ErisServer) Bukkit.getServer()).objects().isWrapped(leaver.uuid())).isFalse();
         assertThat(Bukkit.getOnlinePlayers()).extracting(Player::getName).doesNotContain("Leaver");
     }
+
+    @Test
+    void anOffThreadCallForAJoinAdmittedPlayerReturnsTheCachedInstance() throws Exception {
+        var joined = bridge.connect("Joiner");
+        ErisObjects objects = ((ErisServer) Bukkit.getServer()).objects();
+        Player onMain = objects.player(joined);
+        assertThat(objects.isWrapped(joined.uuid())).isTrue();
+
+        java.util.concurrent.atomic.AtomicReference<Object> seen =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        Thread worker = new Thread(() -> seen.set(objects.player(joined)));
+        worker.start();
+        worker.join();
+        assertThat(seen.get()).isSameAs(onMain);
+    }
 }

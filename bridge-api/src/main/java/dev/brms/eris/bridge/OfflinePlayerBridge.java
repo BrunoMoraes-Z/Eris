@@ -25,7 +25,14 @@ public interface OfflinePlayerBridge {
     /** Epoch millis of the last join or quit, {@code 0} when the player never played. */
     long lastPlayed();
 
-    /** Whether the player has played on this server before. */
+    /**
+     * Whether the player has played on this server before. Paper's rule ({@code
+     * CraftPlayer#hasPlayedBefore}, build 133): for a connected player it is decided once at join,
+     * so a player with no data file at that moment answers {@code false} for the whole first
+     * session, although the game writes the file while they are online. An offline player answers
+     * from the data file. {@link #firstPlayed()} and {@link #lastPlayed()} read the file and the
+     * clock and have no such session rule.
+     */
     boolean hasPlayedBefore();
 
     /** Whether the player is connected now. */

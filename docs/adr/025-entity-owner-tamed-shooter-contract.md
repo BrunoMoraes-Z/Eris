@@ -1,6 +1,6 @@
 # ADR-025: Entity owner, tamed state and projectile shooter
 
-- Status: accepted and implemented (the bridge contract awaits architect review; `shooterBlock` is deferred, see decision 6)
+- Status: Accepted; contract implementation reviewed (`shooterBlock` is deferred, see decision 6)
 - Date: 2026-12-20
 - Relates to: ADR-009 (threading), ADR-012 (facade), ADR-016 (fake players), ADR-020 (items), ADR-022 (any-thread reads), ADR-024 (why the interfaces are withheld), roadmap M4
 
@@ -42,9 +42,11 @@ Exactly Paper's behaviour (fact 2): the online `Player` if present, otherwise `S
 | `boolean tamed()` | `TamableAnimal#isTame` / `AbstractHorse#isTamed`; for another `OwnableEntity` tameable, owner present; `false` when not `tameable()` |
 | `Optional<UUID> shooterUuid()` | `Projectile#ownerUUID`, empty when none or not a projectile |
 | `void setOwner(UUID owner)` | `@MainThread`; `null` clears. Sets the owner and, for a non-null owner, tamed true (Paper `setOwner`); a no-op when not ownable |
-| `void setTamed(boolean)` | `@MainThread`; calls `setTame(b, true)` on `TamableAnimal` (as Paper) and clears the owner when untaming; no-op when not `tameable()` |
+| `void setTamed(boolean)` | `@MainThread`; calls `setTame(b, true)` on `TamableAnimal` (as Paper) and clears the owner when untaming; an `AbstractHorse` only flips the flag and keeps its owner, as `CraftAbstractHorse#setTamed` does (javap, build 133); no-op when not `tameable()` |
 | `void setShooter(UUID shooter)` | `@MainThread`; `null` clears. Plugins launching projectiles need it (`Projectile#setShooter`); sets `Projectile#ownerUUID` through the public `setOwner(Entity)` after resolving, or clears. No-op for a non-projectile |
 | `EntityCategory category()`, `boolean tameable()` | decision 3 |
+
+Two access-transformer lines in `accesstransformer.cfg` make `Projectile.ownerUUID` and `Projectile.cachedOwner` public (both private, non-final in vanilla 1.21.1, verified on the NeoForge 21.1.268 srg server jar): the UUID must be readable without the level lookup of `getOwner()`, and `Projectile#setOwner` ignores `null`, so `setShooter(null)` writes both fields as Paper's patched `setOwner(null)` does. An AT is not a Mixin.
 
 All writes fail fast off the server thread with Paper's `Asynchronous ... !` text (ADR-009). No new Mixin: every member uses public vanilla API or a NeoForge-visible accessor. With no plugins nothing runs (the reads are only reached from plugin calls), so ADR-022's zero-cost rule holds.
 

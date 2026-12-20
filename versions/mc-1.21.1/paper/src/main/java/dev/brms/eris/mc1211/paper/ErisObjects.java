@@ -102,10 +102,23 @@ final class ErisObjects {
         return facade == null ? new ErisPlayer(server, player) : facade.newPlayer(server, player);
     }
 
-    /** A wrapper that is not cached and owns no permission state. */
+    /**
+     * A wrapper that is not cached and owns no permission state. Two detached wrappers of one
+     * player are equal by UUID ({@code equals}) but not {@code ==}, unlike the cached wrapper of an
+     * online player, which is unique. The permission state its constructor registered is dropped
+     * only while no cached wrapper exists for the UUID, decided under the cache's own lock, so a
+     * later change can never clear the permissions of an online, admitted player.
+     */
     private Player detached(PlayerBridge player) {
         Player wrapper = newPlayer(player);
-        server.permissions().detach(player.uuid());
+        players.compute(
+                player.uuid(),
+                (id, cached) -> {
+                    if (cached == null) {
+                        server.permissions().detach(id);
+                    }
+                    return cached;
+                });
         return wrapper;
     }
 
