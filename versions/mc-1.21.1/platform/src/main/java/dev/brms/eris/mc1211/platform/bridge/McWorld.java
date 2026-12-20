@@ -690,6 +690,30 @@ final class McWorld implements WorldBridge {
         return changed;
     }
 
+    // The one block break in progress that must not drop experience (server thread only).
+    private static ServerLevel noExperienceLevel;
+    private static BlockPos noExperienceAt;
+    private static boolean experienceGuardInstalled;
+
+    /**
+     * Installed on the first break that asks for no experience: sets the experience of that one
+     * drop event to zero, last of all listeners, so nothing a mod adds survives the caller's wish.
+     */
+    private static void installExperienceGuard() {
+        if (!experienceGuardInstalled) {
+            experienceGuardInstalled = true;
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                    net.neoforged.bus.api.EventPriority.LOWEST,
+                    (net.neoforged.neoforge.event.level.BlockDropsEvent event) -> {
+                        if (noExperienceAt != null
+                                && event.getLevel() == noExperienceLevel
+                                && event.getPos().equals(noExperienceAt)) {
+                            event.setDroppedExperience(0);
+                        }
+                    });
+        }
+    }
+
     /** The positions of the block entities of a chunk; see {@link ChunkBridge#blockEntities}. */
     List<dev.brms.eris.bridge.BlockCoord> blockEntityPositions(int chunkX, int chunkZ) {
         ServerLevel current = level;
@@ -750,16 +774,21 @@ final class McWorld implements WorldBridge {
                         || stack.isCorrectToolForDrops(state);
         var entity = current.getBlockEntity(pos);
         if (drops) {
-            // One drop path, the game's own: the loot table with the block entity, the block's
-            // spawnAfterBreak, and the NeoForge BlockDropsEvent mods listen to. The block is
-            // removed afterwards, so its block entity is still there while the loot rolls.
-            net.minecraft.world.level.block.Block.dropResources(
-                    state, current, pos, entity, null, stack);
-            if (dropExperience) {
-                int experience = state.getExpDrop(current, pos, entity, null, stack);
-                if (experience > 0) {
-                    state.getBlock().popExperience(current, pos, experience);
-                }
+            // One drop path, the game's own: the loot table with the block entity, the
+            // NeoForge BlockDropsEvent mods listen to (it also carries the experience), and the
+            // block's spawnAfterBreak. The block is removed afterwards, so its block entity is
+            // still there while the loot rolls.
+            if (!dropExperience) {
+                installExperienceGuard();
+                noExperienceLevel = current;
+                noExperienceAt = pos;
+            }
+            try {
+                net.minecraft.world.level.block.Block.dropResources(
+                        state, current, pos, entity, null, stack);
+            } finally {
+                noExperienceLevel = null;
+                noExperienceAt = null;
             }
         }
         // The rest of ServerLevel#destroyBlock: the effect (not for fire), the block gone with its

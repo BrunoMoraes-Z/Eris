@@ -296,6 +296,196 @@ public final class BlockBridgeGameTests {
         helper.succeed();
     }
 
+    /**
+     * What lies around a block position as {@code item=count}, items and experience, then cleared.
+     */
+    private static java.util.Map<String, Integer> collectDrops(
+            GameTestHelper helper, BlockPos pos) {
+        var box = new net.minecraft.world.phys.AABB(pos).inflate(1.5);
+        java.util.Map<String, Integer> drops = new java.util.TreeMap<>();
+        for (var item :
+                helper.getLevel()
+                        .getEntitiesOfClass(
+                                net.minecraft.world.entity.item.ItemEntity.class, box)) {
+            drops.merge(
+                    net.minecraft.core.registries.BuiltInRegistries.ITEM
+                            .getKey(item.getItem().getItem())
+                            .toString(),
+                    item.getItem().getCount(),
+                    Integer::sum);
+            item.discard();
+        }
+        for (var orb :
+                helper.getLevel()
+                        .getEntitiesOfClass(net.minecraft.world.entity.ExperienceOrb.class, box)) {
+            drops.merge("experience", orb.getValue(), Integer::sum);
+            orb.discard();
+        }
+        return drops;
+    }
+
+    @GameTest(template = "empty")
+    public static void breakNaturallyRunsTheBlocksOwnDropLogicOnceLikeAPlayerBreak(
+            GameTestHelper helper) {
+        WorldBridge world = overworld(helper);
+        ServerPlayer player = mockPlayer(helper);
+        BlockPos natural = spot(helper, 1, 1, 1);
+        BlockPos dug = spot(helper, 6, 1, 1);
+        TestModBlocks.dropsOn = true;
+        try {
+            // A mod's machine: loot rolled with its block entity, its contents thrown out when it
+            // is removed, experience. The same set as when a player digs it, and no duplicate.
+            world.setBlockState(
+                    natural.getX(), natural.getY(), natural.getZ(), "erismod:machine", true);
+            world.setBlockState(dug.getX(), dug.getY(), dug.getZ(), "erismod:machine", true);
+            TestModBlocks.cleanup = "none";
+            boolean broke =
+                    world.breakNaturally(
+                            natural.getX(), natural.getY(), natural.getZ(), null, true, true);
+            var naturalDrops = collectDrops(helper, natural);
+            String naturalCleanup = TestModBlocks.cleanup;
+            TestModBlocks.cleanup = "none";
+            player.gameMode.destroyBlock(dug);
+            var dugDrops = collectDrops(helper, dug);
+            require(helper, broke, "the machine dropped its loot");
+            require(
+                    helper,
+                    naturalDrops.equals(
+                            java.util.Map.of(
+                                    "minecraft:iron_ingot",
+                                    1,
+                                    "minecraft:diamond",
+                                    1,
+                                    "experience",
+                                    7)),
+                    "one loot roll, the block entity contents once and the experience: "
+                            + naturalDrops);
+            require(
+                    helper,
+                    naturalDrops.equals(dugDrops),
+                    "the same as a player break: " + naturalDrops + " against " + dugDrops);
+            require(
+                    helper,
+                    naturalCleanup.equals("ran:true") && TestModBlocks.cleanup.equals("ran:true"),
+                    "the cleanup ran with its block entity present in both");
+            require(
+                    helper,
+                    helper.getLevel().getBlockState(natural).isAir()
+                            && helper.getLevel().getBlockEntity(natural) == null,
+                    "the machine and its block entity are gone");
+
+            // Without experience: the items stay, the experience does not.
+            world.setBlockState(
+                    natural.getX(), natural.getY(), natural.getZ(), "erismod:machine", true);
+            world.breakNaturally(
+                    natural.getX(), natural.getY(), natural.getZ(), null, false, false);
+            var noExperience = collectDrops(helper, natural);
+            require(
+                    helper,
+                    noExperience.equals(
+                            java.util.Map.of("minecraft:iron_ingot", 1, "minecraft:diamond", 1)),
+                    "no experience when asked not to: " + noExperience);
+
+            // Air, and a position outside the world, break nothing.
+            require(
+                    helper,
+                    !world.breakNaturally(
+                                    natural.getX(),
+                                    natural.getY(),
+                                    natural.getZ(),
+                                    null,
+                                    true,
+                                    true)
+                            && !world.breakNaturally(
+                                    natural.getX(), 5000, natural.getZ(), null, true, true),
+                    "air and the void are not broken");
+        } finally {
+            TestModBlocks.dropsOn = false;
+            removePlayer(helper, player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void breakNaturallyAppliesTheCorrectToolRuleOnlyWithATool(GameTestHelper helper) {
+        WorldBridge world = overworld(helper);
+        BlockPos pos = spot(helper, 2, 1, 2);
+        // Stone needs a pickaxe to drop. Regardless of the tool (null): it drops.
+        world.setBlockState(pos.getX(), pos.getY(), pos.getZ(), "minecraft:stone", true);
+        boolean regardless =
+                world.breakNaturally(pos.getX(), pos.getY(), pos.getZ(), null, false, false);
+        var withoutTool = collectDrops(helper, pos);
+        require(
+                helper,
+                regardless && withoutTool.equals(java.util.Map.of("minecraft:cobblestone", 1)),
+                "no tool given drops regardless: " + regardless + " " + withoutTool);
+        // A stick is a tool, and the wrong one: nothing drops, the block still goes.
+        world.setBlockState(pos.getX(), pos.getY(), pos.getZ(), "minecraft:stone", true);
+        boolean wrong =
+                world.breakNaturally(
+                        pos.getX(),
+                        pos.getY(),
+                        pos.getZ(),
+                        ItemSnapshot.of("minecraft:stick", 1),
+                        false,
+                        false);
+        var wrongDrops = collectDrops(helper, pos);
+        require(
+                helper,
+                !wrong && wrongDrops.isEmpty() && helper.getLevel().getBlockState(pos).isAir(),
+                "the wrong tool drops nothing but the block is removed: "
+                        + wrong
+                        + " "
+                        + wrongDrops);
+        // The right one drops.
+        world.setBlockState(pos.getX(), pos.getY(), pos.getZ(), "minecraft:stone", true);
+        boolean right =
+                world.breakNaturally(
+                        pos.getX(),
+                        pos.getY(),
+                        pos.getZ(),
+                        ItemSnapshot.of("minecraft:iron_pickaxe", 1),
+                        false,
+                        false);
+        var rightDrops = collectDrops(helper, pos);
+        require(
+                helper,
+                right && rightDrops.equals(java.util.Map.of("minecraft:cobblestone", 1)),
+                "a pickaxe drops: " + right + " " + rightDrops);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aChunkListsItsBlockEntityPositions(GameTestHelper helper) {
+        WorldBridge world = overworld(helper);
+        BlockPos chest = spot(helper, 3, 1, 3);
+        BlockPos machine = spot(helper, 4, 1, 3);
+        world.setBlockState(chest.getX(), chest.getY(), chest.getZ(), "minecraft:chest", true);
+        world.setBlockState(
+                machine.getX(), machine.getY(), machine.getZ(), "erismod:machine", true);
+        var chunk = world.chunk(chest.getX() >> 4, chest.getZ() >> 4, false).orElseThrow();
+        var found = chunk.blockEntities();
+        require(
+                helper,
+                found.contains(
+                                new dev.brms.eris.bridge.BlockCoord(
+                                        chest.getX(), chest.getY(), chest.getZ()))
+                        && found.contains(
+                                new dev.brms.eris.bridge.BlockCoord(
+                                        machine.getX(), machine.getY(), machine.getZ())),
+                "the chest and the machine are listed: " + found);
+        world.setBlockState(chest.getX(), chest.getY(), chest.getZ(), "minecraft:air", true);
+        require(
+                helper,
+                !chunk.blockEntities()
+                        .contains(
+                                new dev.brms.eris.bridge.BlockCoord(
+                                        chest.getX(), chest.getY(), chest.getZ())),
+                "a removed chest is not listed");
+        world.setBlockState(machine.getX(), machine.getY(), machine.getZ(), "minecraft:air", true);
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void aCancelledBreakKeepsTheBlockEntityAndItsContents(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);

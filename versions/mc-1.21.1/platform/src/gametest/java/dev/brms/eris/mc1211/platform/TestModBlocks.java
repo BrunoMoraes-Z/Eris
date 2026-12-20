@@ -3,16 +3,24 @@
 package dev.brms.eris.mc1211.platform;
 
 import com.mojang.serialization.MapCodec;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.Containers;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.registries.RegisterEvent;
@@ -32,6 +40,14 @@ public final class TestModBlocks {
 
     /** What the last {@code onRemove} saw: {@code ran:true} when the block entity was present. */
     public static volatile String cleanup = "none";
+
+    /**
+     * When true the machine has drop logic of its own: its loot (an iron ingot, rolled with the
+     * block entity present), the contents of its block entity thrown out when it is removed (a
+     * diamond, the way a mod's container drops its stacks), and 7 experience points. A test turns
+     * it on for itself; off, the machine drops nothing, as before.
+     */
+    public static volatile boolean dropsOn;
 
     /** Created when the registry event runs, as a mod's deferred register does. */
     public static volatile MachineBlock MACHINE;
@@ -84,8 +100,35 @@ public final class TestModBlocks {
                 BlockState state, Level level, BlockPos pos, BlockState newState, boolean moved) {
             if (!state.is(newState.getBlock())) {
                 cleanup = "ran:" + (level.getBlockEntity(pos) instanceof MachineEntity);
+                if (dropsOn && level.getBlockEntity(pos) instanceof MachineEntity) {
+                    Containers.dropItemStack(
+                            level,
+                            pos.getX(),
+                            pos.getY(),
+                            pos.getZ(),
+                            new ItemStack(Items.DIAMOND));
+                }
             }
             super.onRemove(state, level, pos, newState, moved);
+        }
+
+        @Override
+        protected List<ItemStack> getDrops(BlockState state, LootParams.Builder params) {
+            if (dropsOn && params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) != null) {
+                return List.of(new ItemStack(Items.IRON_INGOT));
+            }
+            return List.of();
+        }
+
+        @Override
+        public int getExpDrop(
+                BlockState state,
+                LevelAccessor level,
+                BlockPos pos,
+                BlockEntity blockEntity,
+                Entity breaker,
+                ItemStack tool) {
+            return dropsOn ? 7 : 0;
         }
     }
 
