@@ -147,6 +147,7 @@ public final class PaperBinding implements AutoCloseable {
                             + " to link");
         }
         this.reflectionRemap = ReflectionRedirects.enabled(pluginsDirectory);
+        server.transformerSwitches(LegacyApiRewriter.enabled(pluginsDirectory), reflectionRemap);
         if (!reflectionRemap) {
             logger.log(
                     System.Logger.Level.INFO,
@@ -215,6 +216,10 @@ public final class PaperBinding implements AutoCloseable {
                                         nms.serverHandle().getClass().getClassLoader())),
                         new SpigotRemapper(),
                         cache,
+                        (root == null ? Path.of(".") : root)
+                                .resolve(".eris")
+                                .resolve("mappings")
+                                .resolve("reobf.tiny"),
                         logger));
     }
 

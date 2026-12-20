@@ -215,6 +215,36 @@ class ReflectionIndexTest {
     }
 
     @Test
+    void twoEntriesWithTheSameKeyLeaveTheLaterOne() throws IOException {
+        String text =
+                "tiny\t2\t0\tmojang+yarn\tspigot\n"
+                        + "c\t"
+                        + internal(Root.class)
+                        + "\t"
+                        + internal(Root.class)
+                        + "\n"
+                        + "\tf\tI\tfirstF\tf\n"
+                        + "\tf\tI\tlaterF\tf\n"
+                        + "\tm\t(I)V\tfirstM\tm\n"
+                        + "\tm\t(I)V\tlaterM\tm\n";
+        ReflectionIndex index =
+                ReflectionIndex.of(
+                        TinyMappings.read(
+                                new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8))));
+        assertThat(index.view(Root.class).field("f")).isEqualTo("laterF");
+        assertThat(index.view(Root.class).declaredField("f")).isEqualTo("laterF");
+        assertThat(index.view(Root.class).method("m", new Class<?>[] {int.class}))
+                .isEqualTo("laterM");
+    }
+
+    @Test
+    void anInnerClassAbsentFromTheFileIsNotDerivedFromItsOuterClass() throws IOException {
+        ReflectionIndex index = index();
+        assertThat(index.mojangClassName("spigot.RootX$Inner")).isNull();
+        assertThat(index.mojangClassName("spigot.RootX$1")).isNull();
+    }
+
+    @Test
     void theHolderPublishesAndClears() throws IOException {
         assertThat(ReflectionIndexHolder.current()).isNull();
         ReflectionIndex index = index();

@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.brms.eris.plugin.loader.PluginClassTransformer;
-import dev.brms.eris.plugin.remap.ReflectionIndexHolder;
+import dev.brms.eris.plugin.remap.ReflectionIndexTesting;
 import java.io.IOException;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -39,7 +39,7 @@ class ReflectionRedirectsTest implements Opcodes {
 
     @AfterEach
     void clear() {
-        ReflectionIndexHolder.clear();
+        ReflectionIndexTesting.clear();
         System.clearProperty("paper.disablePluginRemapping");
     }
 
@@ -235,7 +235,7 @@ class ReflectionRedirectsTest implements Opcodes {
 
     @Test
     void theRedirectedClassVerifiesAndMapsNamesBuiltAtRunTime() throws Throwable {
-        ReflectionIndexHolder.publish(SpigotReflectionTest.index());
+        ReflectionIndexTesting.publish(SpigotReflectionTest.index());
         Defining loader = new Defining();
         Class<?> fixture =
                 loader.define(
@@ -362,6 +362,186 @@ class ReflectionRedirectsTest implements Opcodes {
                                 .invoke("org.bukkit.craftbukkit.v1_21_R1.Missing"))
                 .isInstanceOf(ClassNotFoundException.class)
                 .hasMessage("org.bukkit.craftbukkit.Missing");
+    }
+
+    // ---- class files with a StackMapTable ----------------------------------------------------
+
+    /**
+     * Version 21 classes with branches and handlers, so that each has a StackMapTable: a forName
+     * behind a ternary, in a try/catch, in a static initialiser, in a lambda body reached through
+     * an invokedynamic, and in a static method of an interface.
+     */
+    private static byte[] framed() {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+        cw.visit(V21, ACC_PUBLIC, "com/x/Framed", null, "java/lang/Object", null);
+        cw.visitField(ACC_PUBLIC | ACC_STATIC, "C", "Ljava/lang/Class;", null, null).visitEnd();
+        String forName = "(Ljava/lang/String;)Ljava/lang/Class;";
+        method(
+                cw,
+                "ternary",
+                "(Ljava/lang/String;Z)Ljava/lang/Class;",
+                m -> {
+                    org.objectweb.asm.Label other = new org.objectweb.asm.Label();
+                    org.objectweb.asm.Label join = new org.objectweb.asm.Label();
+                    m.visitVarInsn(ILOAD, 1);
+                    m.visitJumpInsn(IFEQ, other);
+                    m.visitVarInsn(ALOAD, 0);
+                    m.visitJumpInsn(GOTO, join);
+                    m.visitLabel(other);
+                    m.visitLdcInsn("java.lang.String");
+                    m.visitLabel(join);
+                    m.visitMethodInsn(INVOKESTATIC, "java/lang/Class", "forName", forName, false);
+                    m.visitInsn(ARETURN);
+                });
+        method(
+                cw,
+                "guarded",
+                "(Ljava/lang/String;)Ljava/lang/Class;",
+                m -> {
+                    org.objectweb.asm.Label start = new org.objectweb.asm.Label();
+                    org.objectweb.asm.Label end = new org.objectweb.asm.Label();
+                    org.objectweb.asm.Label handler = new org.objectweb.asm.Label();
+                    m.visitTryCatchBlock(start, end, handler, "java/lang/ClassNotFoundException");
+                    m.visitLabel(start);
+                    m.visitVarInsn(ALOAD, 0);
+                    m.visitMethodInsn(INVOKESTATIC, "java/lang/Class", "forName", forName, false);
+                    m.visitLabel(end);
+                    m.visitInsn(ARETURN);
+                    m.visitLabel(handler);
+                    m.visitInsn(POP);
+                    m.visitInsn(ACONST_NULL);
+                    m.visitInsn(ARETURN);
+                });
+        method(
+                cw,
+                "lambda$0",
+                forName,
+                m -> {
+                    m.visitVarInsn(ALOAD, 0);
+                    m.visitMethodInsn(INVOKESTATIC, "java/lang/Class", "forName", forName, false);
+                    m.visitInsn(ARETURN);
+                });
+        method(
+                cw,
+                "viaLambda",
+                "(Ljava/lang/String;)Ljava/lang/Object;",
+                m -> {
+                    m.visitVarInsn(ALOAD, 0);
+                    m.visitInvokeDynamicInsn(
+                            "apply",
+                            "()Ljava/util/function/Function;",
+                            new org.objectweb.asm.Handle(
+                                    H_INVOKESTATIC,
+                                    "java/lang/invoke/LambdaMetafactory",
+                                    "metafactory",
+                                    "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;"
+                                            + "Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodType;"
+                                            + "Ljava/lang/invoke/MethodHandle;Ljava/lang/invoke/MethodType;)"
+                                            + "Ljava/lang/invoke/CallSite;",
+                                    false),
+                            org.objectweb.asm.Type.getMethodType(
+                                    "(Ljava/lang/Object;)Ljava/lang/Object;"),
+                            new org.objectweb.asm.Handle(
+                                    H_INVOKESTATIC, "com/x/Framed", "lambda$0", forName, false),
+                            org.objectweb.asm.Type.getMethodType(forName));
+                    m.visitInsn(SWAP);
+                    m.visitMethodInsn(
+                            INVOKEINTERFACE,
+                            "java/util/function/Function",
+                            "apply",
+                            "(Ljava/lang/Object;)Ljava/lang/Object;",
+                            true);
+                    m.visitInsn(ARETURN);
+                });
+        MethodVisitor init = cw.visitMethod(ACC_STATIC, "<clinit>", "()V", null, null);
+        init.visitCode();
+        org.objectweb.asm.Label start = new org.objectweb.asm.Label();
+        org.objectweb.asm.Label end = new org.objectweb.asm.Label();
+        org.objectweb.asm.Label handler = new org.objectweb.asm.Label();
+        org.objectweb.asm.Label done = new org.objectweb.asm.Label();
+        init.visitTryCatchBlock(start, end, handler, "java/lang/ClassNotFoundException");
+        init.visitLabel(start);
+        init.visitLdcInsn("java.lang.Object");
+        init.visitMethodInsn(INVOKESTATIC, "java/lang/Class", "forName", forName, false);
+        init.visitFieldInsn(PUTSTATIC, "com/x/Framed", "C", "Ljava/lang/Class;");
+        init.visitLabel(end);
+        init.visitJumpInsn(GOTO, done);
+        init.visitLabel(handler);
+        init.visitInsn(POP);
+        init.visitLabel(done);
+        init.visitInsn(RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] framedInterface() {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+        cw.visit(
+                V21,
+                ACC_PUBLIC | ACC_INTERFACE | ACC_ABSTRACT,
+                "com/x/Itf",
+                null,
+                "java/lang/Object",
+                null);
+        MethodVisitor m =
+                cw.visitMethod(
+                        ACC_PUBLIC | ACC_STATIC,
+                        "of",
+                        "(Ljava/lang/String;)Ljava/lang/Class;",
+                        null,
+                        null);
+        m.visitCode();
+        m.visitVarInsn(ALOAD, 0);
+        m.visitMethodInsn(
+                INVOKESTATIC,
+                "java/lang/Class",
+                "forName",
+                "(Ljava/lang/String;)Ljava/lang/Class;",
+                false);
+        m.visitInsn(ARETURN);
+        m.visitMaxs(0, 0);
+        m.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    @Test
+    void framedClassesVerifyAndRunAfterTheRewrite() throws Throwable {
+        ReflectionIndexTesting.publish(SpigotReflectionTest.index());
+        byte[] framed = framed();
+        byte[] itf = framedInterface();
+        ReflectionRedirects redirects = redirects();
+        byte[] outFramed = redirects.transform("com.x.Framed", framed);
+        byte[] outItf = redirects.transform("com.x.Itf", itf);
+        assertThat(outFramed).isNotSameAs(framed);
+        assertThat(outItf).isNotSameAs(itf);
+        assertThat(calls(outFramed).stream().filter(c -> c.contains(PROXY + ".forName(")).count())
+                .isEqualTo(4);
+        Defining loader = new Defining();
+        Class<?> type = loader.define("com.x.Framed", outFramed); // verified when linked
+        Class<?> itfType = loader.define("com.x.Itf", outItf);
+        String spigot = "net.minecraft.spigot.Base";
+        assertThat(
+                        (Class<?>)
+                                handle(type, "ternary", Class.class, String.class, boolean.class)
+                                        .invoke(spigot, true))
+                .isSameAs(SpigotReflectionTest.Base.class);
+        assertThat(
+                        (Class<?>)
+                                handle(type, "ternary", Class.class, String.class, boolean.class)
+                                        .invoke(spigot, false))
+                .isSameAs(String.class);
+        assertThat((Class<?>) handle(type, "guarded", Class.class, String.class).invoke(spigot))
+                .isSameAs(SpigotReflectionTest.Base.class);
+        assertThat((Class<?>) handle(type, "guarded", Class.class, String.class).invoke("no.Such"))
+                .isNull();
+        assertThat(handle(type, "viaLambda", Object.class, String.class).invoke(spigot))
+                .isSameAs(SpigotReflectionTest.Base.class);
+        assertThat(type.getField("C").get(null)).isSameAs(Object.class);
+        assertThat((Class<?>) handle(itfType, "of", Class.class, String.class).invoke(spigot))
+                .isSameAs(SpigotReflectionTest.Base.class);
     }
 
     // ---- what is left alone ----------------------------------------------------------------
@@ -531,6 +711,21 @@ class ReflectionRedirectsTest implements Opcodes {
                         INVOKEINTERFACE
                                 + " org/bukkit/inventory/InventoryView.getTopInventory()Lorg/bukkit/inventory/Inventory;")
                 .anyMatch(c -> c.contains(PROXY + ".forName("));
+    }
+
+    @Test
+    void processClassHonoursTheSameSwitchesAsTheLoaders() {
+        ErisUnsafeValues unsafe = new ErisUnsafeValues();
+        org.bukkit.plugin.PluginDescriptionFile pdf =
+                new org.bukkit.plugin.PluginDescriptionFile("Plug", "1", "com.x.Main");
+        byte[] bytes = fixture(V21);
+        unsafe.switches(false, false);
+        assertThat(unsafe.processClass(pdf, "com/x/Fixture", bytes)).isSameAs(bytes);
+        unsafe.switches(true, false); // toml reflection-remap = false
+        assertThat(unsafe.processClass(pdf, "com/x/Fixture", bytes)).isEqualTo(bytes);
+        unsafe.switches(true, true);
+        byte[] out = unsafe.processClass(pdf, "com/x/Fixture", bytes);
+        assertThat(calls(out)).anyMatch(c -> c.contains(PROXY + ".forName("));
     }
 
     @Test

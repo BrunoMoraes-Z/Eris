@@ -23,13 +23,13 @@ public final class ReflectionIndexHolder {
         return current;
     }
 
-    /** Publishes an index; it replaces any earlier one. */
-    public static void publish(ReflectionIndex index) {
+    /** Publishes an index; it replaces any earlier one. Package-private: see Amendment D. */
+    static void publish(ReflectionIndex index) {
         current = java.util.Objects.requireNonNull(index, "index");
     }
 
-    /** Removes the published index: for tests, and for a binding that is shut down. */
-    public static void clear() {
+    /** Removes the published index. Package-private; tests use {@code ReflectionIndexTesting}. */
+    static void clear() {
         current = null;
     }
 }

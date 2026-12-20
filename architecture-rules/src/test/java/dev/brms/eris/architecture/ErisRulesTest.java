@@ -103,6 +103,41 @@ class ErisRulesTest {
                 .isEmpty();
     }
 
+    @Test
+    void publicOrProtectedStaticMutatorsInTheRemapPackageAreRejected() throws IOException {
+        for (String method :
+                List.of(
+                        "public static void publish(Object o) {}",
+                        "public static void clear() {}",
+                        "protected static void reset() {}",
+                        "public static void setIndex(Object o) {}")) {
+            Path classes =
+                    compile(
+                            "mut" + Math.abs(method.hashCode()),
+                            Map.of(
+                                    "dev/brms/eris/plugin/remap/Holder.java",
+                                    "package dev.brms.eris.plugin.remap; public class Holder { "
+                                            + method
+                                            + " }"));
+            assertThat(
+                            String.join(
+                                    "\n",
+                                    ArchitectureCheck.violations(
+                                            ArchitectureProfile.CORE, List.of(classes))))
+                    .as(method)
+                    .contains("Holder");
+        }
+        Path ok =
+                compile(
+                        "mutok",
+                        Map.of(
+                                "dev/brms/eris/plugin/remap/Holder.java",
+                                "package dev.brms.eris.plugin.remap; public class Holder {"
+                                        + " static void publish(Object o) {} public static Object"
+                                        + " current() { return null; } }"));
+        assertThat(ArchitectureCheck.violations(ArchitectureProfile.CORE, List.of(ok))).isEmpty();
+    }
+
     @ParameterizedTest
     @ValueSource(
             strings = {

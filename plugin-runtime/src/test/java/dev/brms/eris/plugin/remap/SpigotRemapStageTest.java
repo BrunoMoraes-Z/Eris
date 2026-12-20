@@ -493,4 +493,68 @@ class SpigotRemapStageTest {
         assertThat(lines)
                 .anyMatch(l -> l.startsWith("WARNING") && l.contains("Reflection remapping"));
     }
+
+    // ---- a cache hit never downloads (Amendment D, ruling 1) -------------------------------
+
+    private SpigotRemapStage localStage(boolean publish, Path local, String... granted) {
+        return new SpigotRemapStage(
+                true,
+                publish,
+                NmsGrants.parse(List.of(granted)),
+                () -> {
+                    providerCalls.incrementAndGet();
+                    return Optional.of(tiny);
+                },
+                ClassHierarchy.NONE,
+                engine,
+                dir.resolve(".eris").resolve("remapped"),
+                local,
+                logger);
+    }
+
+    @Test
+    void aCacheHitWithTheLocalMappingFileMissingNeitherDownloadsNorFails() throws IOException {
+        Path jar = jar("w", "spigot", false, NMS_CLASS);
+        Path local = dir.resolve(".eris").resolve("mappings").resolve("reobf.tiny");
+        Files.createDirectories(local.getParent());
+        Files.copy(tiny, local);
+        Path first = localStage(true, local, "W").prepare("W", jar);
+        assertThat(providerCalls).hasValue(1);
+        ReflectionIndexHolder.clear();
+        Files.delete(local);
+        providerCalls.set(0);
+        lines.clear();
+        // A restart with the file gone: the cached jar loads, the provider (which would download)
+        // is not called, member mapping is off, with one warning.
+        Path second = localStage(true, local, "W").prepare("W", jar);
+        assertThat(second).isEqualTo(first);
+        assertThat(providerCalls).hasValue(0);
+        assertThat(engineCalls).hasValue(1);
+        assertThat(ReflectionIndexHolder.current()).isNull();
+        assertThat(lines).hasSize(1).first().asString().startsWith("WARNING");
+    }
+
+    @Test
+    void aMissWithTheLocalFileMissingStillAsksTheProvider() throws IOException {
+        Path local = dir.resolve(".eris").resolve("mappings").resolve("reobf.tiny");
+        Path out = localStage(true, local, "W").prepare("W", jar("w", "spigot", false, NMS_CLASS));
+        assertThat(providerCalls).hasValue(1);
+        assertThat(out).isNotEqualTo(dir.resolve("w.jar"));
+    }
+
+    @Test
+    void aCacheHitWithTheSwitchOffParsesNothingAndPublishesNothing() throws IOException {
+        Path jar = jar("w", "spigot", false, NMS_CLASS);
+        Path local = dir.resolve(".eris").resolve("mappings").resolve("reobf.tiny");
+        Files.createDirectories(local.getParent());
+        Files.copy(tiny, local);
+        localStage(false, local, "W").prepare("W", jar);
+        lines.clear();
+        Files.delete(local); // no local file: with the switch off nothing may warn either
+        Path again = localStage(false, local, "W").prepare("W", jar);
+        assertThat(again).isNotEqualTo(jar);
+        assertThat(ReflectionIndexHolder.current()).isNull();
+        assertThat(lines).isEmpty();
+        assertThat(providerCalls).hasValue(1);
+    }
 }

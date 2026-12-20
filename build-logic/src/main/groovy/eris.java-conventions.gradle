@@ -77,7 +77,9 @@ def report = layout.buildDirectory.file("architecture/${project.name}.txt")
 // 'gate': the stubs served to plugins under their real Bukkit names (ADR-012 amendment) live outside
 // dev.brms.eris on purpose and link to nothing. 'shadow' (the Eris replacement of a Paper API class,
 // ADR-026) IS checked: ErisRules exempts only its one package from the package rule.
-def classDirs = files({ sourceSets.matching { it.name != 'gate' }.collect { it.output.classesDirs } }) // lazy: modules may add source sets later
+// 'testFixtures' (test-only seams such as ReflectionIndexTesting, ADR-017 Amendment D) never reaches a
+// runtime jar, so it is skipped here: it is where the mutator rule allows a public seam.
+def classDirs = files({ sourceSets.matching { it.name != 'gate' && it.name != 'testFixtures' }.collect { it.output.classesDirs } }) // lazy: modules may add source sets later
 
 def architectureCheck = tasks.register('architectureCheck', JavaExec) {
     group = 'verification'

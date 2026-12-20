@@ -23,9 +23,11 @@ import org.objectweb.asm.Type;
  *       Class)} with the class literal of the class that holds the call pushed first, so the proxy
  *       loads with that class's loader (what the original call used) and needs no stack walk;
  *   <li>{@code invokestatic Class.forName(String, boolean, ClassLoader)};
- *   <li>{@code invokevirtual ClassLoader.loadClass(String)}, on the owner {@code
- *       java/lang/ClassLoader} only: a call on a subclass type, an {@code invokespecial} (a loader
- *       delegating to its own super) and an override are left alone;
+ *   <li>{@code invokevirtual ClassLoader.loadClass(String)}, redirected only when the call's owner
+ *       is exactly {@code java/lang/ClassLoader}. Subclass-typed owners such as {@code
+ *       URLClassLoader}, an {@code invokespecial} (a loader delegating to its own super) and
+ *       overrides are left alone. Paper redirects no {@code loadClass} at all, so even the
+ *       redirected form is a labelled superset (Amendment C 2.2);
  *   <li>{@code invokevirtual Class.getField}, {@code getDeclaredField}, {@code getMethod} and
  *       {@code getDeclaredMethod}: the receiver becomes the first argument of the static method, so
  *       the stack layout does not change.

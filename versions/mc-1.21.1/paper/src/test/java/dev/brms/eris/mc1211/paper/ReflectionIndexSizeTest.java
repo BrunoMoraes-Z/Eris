@@ -56,6 +56,19 @@ class ReflectionIndexSizeTest {
                 identity += m.mojangName().equals(m.spigotName()) ? 1 : 0;
             }
         }
+        int duplicates = 0;
+        for (TinyMappings.ClassEntry c : tiny.classes()) {
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (TinyMappings.Member m : c.fields()) {
+                duplicates += seen.add("f " + m.spigotName()) ? 0 : 1;
+            }
+            for (TinyMappings.Member m : c.methods()) {
+                String d = m.mojangDescriptor();
+                duplicates +=
+                        seen.add("m " + m.spigotName() + d.substring(0, d.indexOf(')'))) ? 0 : 1;
+            }
+        }
+        System.out.println("ReflectionIndex duplicate keys in the file: " + duplicates);
         int classes = tiny.classes().size();
         tiny = null;
         long resident = used() - before;

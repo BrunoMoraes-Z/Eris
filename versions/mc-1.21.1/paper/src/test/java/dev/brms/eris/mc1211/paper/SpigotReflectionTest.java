@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.sun.management.ThreadMXBean;
 import dev.brms.eris.plugin.remap.ReflectionIndex;
 import dev.brms.eris.plugin.remap.ReflectionIndexHolder;
+import dev.brms.eris.plugin.remap.ReflectionIndexTesting;
 import dev.brms.eris.plugin.remap.TinyMappings;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -88,7 +89,7 @@ class SpigotReflectionTest {
 
     @AfterEach
     void clear() {
-        ReflectionIndexHolder.clear();
+        ReflectionIndexTesting.clear();
     }
 
     // ---- class names -----------------------------------------------------------------------
@@ -97,14 +98,14 @@ class SpigotReflectionTest {
     void aNameOutsideTheGamePackagesIsReturnedAsIsWithoutAnIndexOrWith() throws IOException {
         String name = new String("com.example.Thing");
         assertThat(SpigotReflection.mapClassName(name)).isSameAs(name);
-        ReflectionIndexHolder.publish(index());
+        ReflectionIndexTesting.publish(index());
         assertThat(SpigotReflection.mapClassName(name)).isSameAs(name);
         assertThat(SpigotReflection.mapClassName(null)).isNull();
     }
 
     @Test
     void anIndexEntryWinsAndTheCraftBukkitVersionIsData() throws IOException {
-        ReflectionIndexHolder.publish(index());
+        ReflectionIndexTesting.publish(index());
         assertThat(SpigotReflection.mapClassName("net.minecraft.spigot.Base"))
                 .isEqualTo(Base.class.getName());
         assertThat(SpigotReflection.mapClassName("org.bukkit.craftbukkit.v1_21_R1.Leaf"))
@@ -120,6 +121,46 @@ class SpigotReflectionTest {
     }
 
     @Test
+    void anInnerClassAbsentFromTheFileIsNotDerivedFromItsOuterClass() throws IOException {
+        ReflectionIndexTesting.publish(index());
+        // Paper's run-time map has no outer-class fallback; the static stage does, the proxy must
+        // not.
+        assertThat(SpigotReflection.mapClassName("net.minecraft.spigot.Base$Inner"))
+                .isEqualTo("net.minecraft.spigot.Base$Inner");
+        assertThat(SpigotReflection.mapClassName("org.bukkit.craftbukkit.v1_21_R1.Leaf$Inner"))
+                .isEqualTo("org.bukkit.craftbukkit.Leaf$Inner"); // only the version strip applies
+    }
+
+    @Test
+    void thePublicSurfaceIsTheRedirectTargetsAndNothingElse() {
+        java.util.TreeSet<String> surface = new java.util.TreeSet<>();
+        for (Method m : SpigotReflection.class.getDeclaredMethods()) {
+            int mods = m.getModifiers();
+            if (java.lang.reflect.Modifier.isPublic(mods)
+                    || java.lang.reflect.Modifier.isProtected(mods)) {
+                surface.add(
+                        m.getName()
+                                + java.util.Arrays.stream(m.getParameterTypes())
+                                        .map(Class::getSimpleName)
+                                        .toList());
+            }
+        }
+        assertThat(surface)
+                .containsExactly(
+                        "forName[String, Class]",
+                        "forName[String, boolean, ClassLoader]",
+                        "getDeclaredField[Class, String]",
+                        "getDeclaredMethod[Class, String, Class[]]",
+                        "getField[Class, String]",
+                        "getMethod[Class, String, Class[]]",
+                        "loadClass[ClassLoader, String]");
+        assertThat(SpigotReflection.class.getDeclaredFields())
+                .noneMatch(f -> java.lang.reflect.Modifier.isPublic(f.getModifiers()));
+        assertThat(SpigotReflection.class.getDeclaredConstructors())
+                .allMatch(c -> java.lang.reflect.Modifier.isPrivate(c.getModifiers()));
+    }
+
+    @Test
     void withoutAnIndexOnlyTheVersionSegmentIsStripped() {
         assertThat(ReflectionIndexHolder.current()).isNull();
         assertThat(SpigotReflection.mapClassName("org.bukkit.craftbukkit.v1_21_R1.CraftWorld"))
@@ -132,7 +173,7 @@ class SpigotReflectionTest {
 
     @Test
     void arrayNamesAreUnwrapped() throws IOException {
-        ReflectionIndexHolder.publish(index());
+        ReflectionIndexTesting.publish(index());
         assertThat(SpigotReflection.mapClassName("[Lnet.minecraft.spigot.Base;"))
                 .isEqualTo("[L" + Base.class.getName() + ";");
         assertThat(SpigotReflection.mapClassName("[[Lorg.bukkit.craftbukkit.v1_21_R1.Leaf;"))
@@ -144,7 +185,7 @@ class SpigotReflectionTest {
 
     @Test
     void aNameBuiltAtRunTimeIsMappedAtTheCall() throws Exception {
-        ReflectionIndexHolder.publish(index());
+        ReflectionIndexTesting.publish(index());
         // No literal "net.minecraft" or "craftbukkit" in the constant pool of a caller that does
         // this; the proxy sees only the final string.
         StringBuilder built = new StringBuilder();
@@ -167,7 +208,7 @@ class SpigotReflectionTest {
 
     @Test
     void theMappedNameIsTheOneReportedWhenTheLoadFails() throws IOException {
-        ReflectionIndexHolder.publish(index());
+        ReflectionIndexTesting.publish(index());
         ClassLoader refusing =
                 new ClassLoader(null) {
                     @Override
@@ -187,7 +228,7 @@ class SpigotReflectionTest {
 
     @Test
     void getDeclaredStyleUsesTheExactClassAndGetStyleWalks() throws Exception {
-        ReflectionIndexHolder.publish(index());
+        ReflectionIndexTesting.publish(index());
         Field own = SpigotReflection.getDeclaredField(Leaf.class, "lf");
         assertThat(own.getName()).isEqualTo("leafField");
         // Declared one class up: getField walks, getDeclaredField does not.
@@ -206,13 +247,13 @@ class SpigotReflectionTest {
 
     @Test
     void aMethodDeclaredOnAnInterfaceIsFoundThroughTheWalk() throws Exception {
-        ReflectionIndexHolder.publish(index());
+        ReflectionIndexTesting.publish(index());
         assertThat(SpigotReflection.getMethod(Leaf.class, "mk").getName()).isEqualTo("marked");
     }
 
     @Test
     void overloadsAreToldApartByTheirParameters() throws Exception {
-        ReflectionIndexHolder.publish(index());
+        ReflectionIndexTesting.publish(index());
         assertThat(SpigotReflection.getMethod(Base.class, "m", int.class).getParameterTypes())
                 .containsExactly(int.class);
         assertThat(SpigotReflection.getMethod(Base.class, "m2", String.class).getParameterTypes())
@@ -225,7 +266,7 @@ class SpigotReflectionTest {
 
     @Test
     void aNameIsMappedOnceNotTwice() throws Exception {
-        ReflectionIndexHolder.publish(index());
+        ReflectionIndexTesting.publish(index());
         // Spigot x is Mojang y; Spigot y is Mojang z. Asking for x must give y and stop there.
         assertThat(SpigotReflection.getField(Base.class, "x").getName()).isEqualTo("y");
         assertThat(SpigotReflection.getField(Base.class, "y").getName()).isEqualTo("z");
@@ -233,7 +274,7 @@ class SpigotReflectionTest {
 
     @Test
     void unknownNamesAndGameFreeReceiversPassThroughAndKeepTheJdkErrors() throws Exception {
-        ReflectionIndexHolder.publish(index());
+        ReflectionIndexTesting.publish(index());
         assertThat(SpigotReflection.getMethod(String.class, "length").getName())
                 .isEqualTo("length");
         assertThat(SpigotReflection.getDeclaredField(Base.class, "baseField").getName())
@@ -273,7 +314,7 @@ class SpigotReflectionTest {
 
     @Test
     void passThroughAllocatesNothingAndAKnownMethodNameDoes() throws IOException {
-        ReflectionIndexHolder.publish(index());
+        ReflectionIndexTesting.publish(index());
         Class<?>[] none = new Class<?>[0];
         Class<?>[] one = {int.class};
         // The name steps are measured, not Class#getMethod, which copies its result on every call.

@@ -83,6 +83,8 @@ public final class SpigotRemapStage {
     private final System.Logger log;
 
     private final boolean publishIndex;
+    private final Path localTiny; // where the provider keeps the file; null: not known
+    private boolean offlineWarned;
 
     private Optional<Path> tinyFile; // null until asked
     private String tinySha;
@@ -130,6 +132,28 @@ public final class SpigotRemapStage {
             ClassSetRemapper remapper,
             Path cacheDirectory,
             System.Logger log) {
+        this(enabled, publishIndex, grants, provider, game, remapper, cacheDirectory, null, log);
+    }
+
+    /**
+     * As the longer constructor, with the place where the mapping file lives once it was fetched.
+     *
+     * @param localTiny the mapping file's local path ({@code .eris/mappings/reobf.tiny}), or null.
+     *     When it is given and the file is absent, a jar that already has a cache entry is served
+     *     from it without calling the provider, so a cache hit never downloads (ADR-017 Amendment
+     *     D, ruling 1): member mapping is then off for the run, with one WARN
+     */
+    public SpigotRemapStage(
+            boolean enabled,
+            boolean publishIndex,
+            NmsGrants grants,
+            MappingsProvider provider,
+            ClassHierarchy game,
+            ClassSetRemapper remapper,
+            Path cacheDirectory,
+            Path localTiny,
+            System.Logger log) {
+        this.localTiny = localTiny;
         this.publishIndex = publishIndex;
         this.enabled = enabled;
         this.grants = Objects.requireNonNull(grants, "grants");
@@ -213,6 +237,23 @@ public final class SpigotRemapStage {
     // ---- the work --------------------------------------------------------------------------
 
     private Path remapGranted(String pluginName, Path jar, ZipFile zip) throws IOException {
+        if (tinyFile == null && localTiny != null && !Files.isRegularFile(localTiny)) {
+            Path cached = cachedWithoutMappings(pluginName, jar);
+            if (cached != null) {
+                if (publishIndex && !offlineWarned) {
+                    offlineWarned = true;
+                    log.log(
+                            System.Logger.Level.WARNING,
+                            "Reflection remapping of member names is off: the mapping file "
+                                    + localTiny
+                                    + " is not on disk, and it is not downloaded for a plugin that"
+                                    + " is already remapped ("
+                                    + pluginName
+                                    + " loads from its cached copy)");
+                }
+                return cached;
+            }
+        }
         if (tinyFile == null) {
             tinyFile = provider.reobfTiny();
             tinySha = tinyFile.isPresent() ? sha256(tinyFile.get()) : "";
@@ -302,6 +343,30 @@ public final class SpigotRemapStage {
                             + ": "
                             + e);
         }
+    }
+
+    /** The cache entry of this jar under any mappings hash, or null; reads no mapping file. */
+    private Path cachedWithoutMappings(String pluginName, Path jar) throws IOException {
+        if (!Files.isDirectory(cacheDirectory)) {
+            return null;
+        }
+        String safe = pluginName.replaceAll("[^A-Za-z0-9._-]", "_") + "-" + nameHash(pluginName);
+        Pattern mine =
+                Pattern.compile(
+                        Pattern.quote(safe)
+                                + "-"
+                                + sha256(jar)
+                                + "-[0-9a-f]{64}-"
+                                + Pattern.quote(REMAPPER_VERSION)
+                                + "\\.jar");
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(cacheDirectory)) {
+            for (Path file : files) {
+                if (mine.matcher(file.getFileName().toString()).matches() && validEntry(file)) {
+                    return file;
+                }
+            }
+        }
+        return null;
     }
 
     private int write(ZipFile zip, Path out, SpigotMappings mappings) throws IOException {
