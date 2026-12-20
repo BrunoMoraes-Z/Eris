@@ -163,13 +163,20 @@ public final class Bootstrap {
     private void launch(Options options) {
         ServerLauncher launcher = findLauncher();
         List<LaunchRequest.PlatformEntry> entries = platformEntries(options);
+        // Building the supplier does no I/O: the provider acts only when the platform calls it.
+        java.util.function.Supplier<Optional<java.nio.file.Path>> mappings =
+                mappingsProvider()
+                        .<java.util.function.Supplier<Optional<java.nio.file.Path>>>map(
+                                provider -> provider::reobfTiny)
+                        .orElse(LaunchRequest.NO_MAPPINGS);
         LaunchRequest request =
                 new LaunchRequest(
                         server.root(),
                         release.minecraft(),
                         release.neoForge(),
                         options.serverArguments(),
-                        entries);
+                        entries,
+                        mappings);
         try {
             launcher.launch(request);
         } catch (ErisException e) {

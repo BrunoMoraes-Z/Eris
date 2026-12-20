@@ -720,6 +720,23 @@ class BootstrapTest {
         assertThat(downloader.requests()).containsExactly(PAPER_URI);
     }
 
+    @Test
+    void theRequestCarriesALazyMappingsSourceOnlyWhenThePinExists() throws IOException {
+        run("--eris-no-banner");
+        assertThat(launcher.requests.get(0).reobfTiny()).isSameAs(LaunchRequest.NO_MAPPINGS);
+
+        launcher.requests.clear();
+        withPaperMappings();
+        run("--eris-no-banner");
+        LaunchRequest request = launcher.requests.get(0);
+
+        assertThat(request.reobfTiny()).isNotSameAs(LaunchRequest.NO_MAPPINGS);
+        assertThat(downloader.requests()).doesNotContain(PAPER_URI);
+        assertThat(serverDir.resolve(".eris/mappings")).doesNotExist();
+        assertThat(request.reobfTiny().get()).isPresent();
+        assertThat(downloader.requests()).contains(PAPER_URI);
+    }
+
     // --- helpers ---
 
     private Path platformFile() {
