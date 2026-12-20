@@ -172,6 +172,64 @@ public interface EntityBridge {
     boolean ejectPassengers();
 
     /**
+     * The owner of an ownable entity ({@code OwnableEntity#getOwnerUUID}: a wolf, a cat, a horse),
+     * empty when there is none or the entity is not ownable (racy snapshot, ADR-025). A UUID, not a
+     * bridge: the owner may be offline or unloaded.
+     */
+    @AnyThread
+    Optional<UUID> ownerUuid();
+
+    /**
+     * Whether the entity is tamed: {@code TamableAnimal#isTame} or {@code AbstractHorse#isTamed};
+     * for another tameable ownable animal, whether an owner is present; {@code false} when not
+     * {@link #tameable()} (racy snapshot).
+     */
+    @AnyThread
+    boolean tamed();
+
+    /**
+     * The shooter of a projectile ({@code Projectile#ownerUUID}), empty when there is none or the
+     * entity is not a projectile (racy snapshot).
+     */
+    @AnyThread
+    Optional<UUID> shooterUuid();
+
+    /**
+     * Sets the owner; {@code null} clears it. A non-null owner also tames the entity (Paper {@code
+     * setOwner}); a no-op when the entity is not ownable.
+     */
+    @MainThread
+    void setOwner(UUID owner);
+
+    /**
+     * Sets the tamed state as Paper does: {@code setTame(b, true)} on a {@code TamableAnimal}, and
+     * untaming clears the owner. A no-op when the entity is not {@link #tameable()}.
+     */
+    @MainThread
+    void setTamed(boolean tamed);
+
+    /**
+     * Sets the shooter of a projectile; {@code null} clears it. The shooter is resolved to a live
+     * entity first, an unknown UUID clears. A no-op for a non-projectile.
+     */
+    @MainThread
+    void setShooter(UUID shooter);
+
+    /**
+     * The most specific {@code Mob}-chain level of the entity's game class (ADR-025 decision 3).
+     * Immutable per game class, so safe from any thread.
+     */
+    @AnyThread
+    EntityCategory category();
+
+    /**
+     * Whether the class carries owner and tame state: a {@code TamableAnimal}, an {@code
+     * AbstractHorse}, or another {@code OwnableEntity} that is an animal. Immutable per game class.
+     */
+    @AnyThread
+    boolean tameable();
+
+    /**
      * The live game object (the {@code Entity}), opaque on purpose: {@code bridge-api} must not
      * name Minecraft types. {@code null} when the entity is gone. It can be a different object on
      * the next call (dimension change), so never cache it. Only {@code versions/*}{@code /platform}
