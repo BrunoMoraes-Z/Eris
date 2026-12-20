@@ -89,4 +89,22 @@ public interface ItemBridge {
      */
     @MainThread
     Optional<EntityBridge> dropItem(LocationRecord at, ItemSnapshot stack);
+
+    /**
+     * The stack an item entity holds, or empty when the entity is not an item entity or is gone.
+     */
+    @MainThread
+    Optional<ItemSnapshot> entityItem(EntityBridge itemEntity);
+
+    /** Replaces the stack an item entity holds; ignored when it is not an item entity. */
+    @MainThread
+    void setEntityItem(EntityBridge itemEntity, ItemSnapshot stack);
+
+    /** Ticks before the item entity can be picked up; 32767 means never. */
+    @MainThread
+    int pickupDelay(EntityBridge itemEntity);
+
+    /** Sets the pickup delay in ticks. */
+    @MainThread
+    void setPickupDelay(EntityBridge itemEntity, int ticks);
 }

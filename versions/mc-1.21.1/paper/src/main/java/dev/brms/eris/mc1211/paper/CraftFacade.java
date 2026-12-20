@@ -61,4 +61,16 @@ public interface CraftFacade {
 
     /** Creates the wrapper of a living entity that is not a player. */
     LivingEntity newLivingEntity(ErisServer server, LivingEntityBridge entity);
+
+    /** A detached item stack (ADR-020); the facade's {@code CraftItemStack} overrides it. */
+    default ErisItemStack newItemStack(
+            ErisServer server, dev.brms.eris.bridge.ItemSnapshot snapshot) {
+        return new ErisItemStack(server, snapshot) {};
+    }
+
+    /** A live view of one inventory slot (Paper's {@code asCraftMirror}). */
+    default ErisItemStack newItemStackMirror(
+            ErisServer server, dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
+        return new ErisItemStack(server, inventory, slot) {};
+    }
 }

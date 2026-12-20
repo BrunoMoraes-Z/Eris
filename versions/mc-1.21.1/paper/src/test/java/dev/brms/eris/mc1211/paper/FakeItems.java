@@ -1,0 +1,361 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.paper;
+
+import dev.brms.eris.bridge.EnchantmentInfo;
+import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.HeldSlotChange;
+import dev.brms.eris.bridge.HookPoint;
+import dev.brms.eris.bridge.InventoryBridge;
+import dev.brms.eris.bridge.InventoryClick;
+import dev.brms.eris.bridge.InventoryClose;
+import dev.brms.eris.bridge.InventoryHooks;
+import dev.brms.eris.bridge.InventoryOpen;
+import dev.brms.eris.bridge.ItemBridge;
+import dev.brms.eris.bridge.ItemDrop;
+import dev.brms.eris.bridge.ItemPickup;
+import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.ItemTypeInfo;
+import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.PlayerBridge;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * A fake item registry and containers for the binding tests: the vanilla enchantments Paper's
+ * {@code Enchantment} constants need, a few vanilla items and one modded item ({@code mod:widget}).
+ * Component values are kept as given (SNBT), which is all the binding reads.
+ */
+final class FakeItems implements ItemBridge {
+
+    static final String MODDED = "mod:widget";
+
+    private final FakeBridge game;
+    private final Map<String, ItemTypeInfo> items = new LinkedHashMap<>();
+    private final List<String> enchantments =
+            Arrays.asList(
+                    "protection",
+                    "fire_protection",
+                    "feather_falling",
+                    "blast_protection",
+                    "projectile_protection",
+                    "respiration",
+                    "aqua_affinity",
+                    "thorns",
+                    "depth_strider",
+                    "frost_walker",
+                    "binding_curse",
+                    "sharpness",
+                    "smite",
+                    "bane_of_arthropods",
+                    "knockback",
+                    "fire_aspect",
+                    "looting",
+                    "sweeping_edge",
+                    "efficiency",
+                    "silk_touch",
+                    "unbreaking",
+                    "fortune",
+                    "power",
+                    "punch",
+                    "flame",
+                    "infinity",
+                    "luck_of_the_sea",
+                    "lure",
+                    "loyalty",
+                    "impaling",
+                    "riptide",
+                    "channeling",
+                    "multishot",
+                    "quick_charge",
+                    "piercing",
+                    "density",
+                    "breach",
+                    "wind_burst",
+                    "mending",
+                    "vanishing_curse",
+                    "soul_speed",
+                    "swift_sneak");
+
+    FakeItems(FakeBridge game) {
+        this.game = game;
+        add("minecraft:stone", 64, 0, "minecraft:stone");
+        add("minecraft:diamond", 64, 0, null);
+        add("minecraft:stick", 64, 0, null);
+        add("minecraft:diamond_sword", 1, 1561, null);
+        add("minecraft:ender_pearl", 16, 0, null);
+        add("minecraft:structure_void", 64, 0, "minecraft:structure_void");
+        add("minecraft:debug_stick", 1, 0, null);
+        add(MODDED, 16, 0, null);
+    }
+
+    private void add(String key, int stack, int damage, String block) {
+        items.put(
+                key, new ItemTypeInfo(key, stack, damage, block, "item." + key.replace(':', '.')));
+    }
+
+    @Override
+    public List<String> keys(String registryId) {
+        if (ITEMS.equals(registryId)) {
+            return new ArrayList<>(items.keySet());
+        }
+        if (BLOCKS.equals(registryId)) {
+            return List.of("minecraft:stone", "minecraft:structure_void");
+        }
+        if (ENCHANTMENTS.equals(registryId)) {
+            return enchantments.stream().map(name -> "minecraft:" + name).toList();
+        }
+        return List.of();
+    }
+
+    @Override
+    public Optional<ItemTypeInfo> item(String key) {
+        return Optional.ofNullable(items.get(key));
+    }
+
+    @Override
+    public Optional<EnchantmentInfo> enchantment(String key) {
+        if (!key.startsWith("minecraft:") || !enchantments.contains(key.substring(10))) {
+            return Optional.empty();
+        }
+        int max = key.endsWith("mending") || key.endsWith("silk_touch") ? 1 : 5;
+        return Optional.of(
+                new EnchantmentInfo(key, max, 1, "enchantment." + key.replace(':', '.')));
+    }
+
+    @Override
+    public Optional<ItemSnapshot> newStack(String itemKey, int count) {
+        return items.containsKey(itemKey)
+                ? Optional.of(ItemSnapshot.of(itemKey, count))
+                : Optional.empty();
+    }
+
+    @Override
+    public ItemSnapshot parse(String text) {
+        int bracket = text.indexOf('[');
+        String key = bracket < 0 ? text : text.substring(0, bracket);
+        if (key.indexOf(':') < 0) {
+            key = "minecraft:" + key;
+        }
+        if (!items.containsKey(key)) {
+            throw new IllegalArgumentException("Unknown item " + key);
+        }
+        return ItemSnapshot.of(key, 1);
+    }
+
+    @Override
+    public String toSnbt(ItemSnapshot stack) {
+        return stack.typeKey()
+                + "|"
+                + stack.count()
+                + "|"
+                + new java.util.TreeMap<>(stack.set())
+                + "|"
+                + new java.util.TreeSet<>(stack.removed());
+    }
+
+    @Override
+    public Optional<ItemSnapshot> fromSnbt(String snbt) {
+        String[] parts = snbt.split("\\|", 4);
+        if (parts.length != 4 || !items.containsKey(parts[0])) {
+            return Optional.empty();
+        }
+        Map<String, String> set = new LinkedHashMap<>();
+        String body = parts[2].substring(1, parts[2].length() - 1);
+        if (!body.isEmpty()) {
+            for (String entry : body.split(", (?=minecraft:|mod:)")) {
+                int eq = entry.indexOf('=');
+                set.put(entry.substring(0, eq), entry.substring(eq + 1));
+            }
+        }
+        return Optional.of(
+                new ItemSnapshot(
+                        parts[0], Integer.parseInt(parts[1]), set, java.util.Set.of(), null));
+    }
+
+    @Override
+    public boolean sameItemAndComponents(ItemSnapshot a, ItemSnapshot b) {
+        return a.similarTo(b);
+    }
+
+    @Override
+    public InventoryBridge createContainer(int size) {
+        game.requireMain("inventory create");
+        if (size <= 0 || size > 54 || size % 9 != 0) {
+            throw new IllegalArgumentException("Size must be a multiple of 9: " + size);
+        }
+        return new FakeInventory(game, size, "minecraft:generic_9x" + size / 9);
+    }
+
+    @Override
+    public Optional<InventoryBridge> createContainer(String menuTypeKey) {
+        return switch (menuTypeKey) {
+            case "minecraft:hopper" -> Optional.of(new FakeInventory(game, 5, menuTypeKey));
+            case "minecraft:generic_3x3" -> Optional.of(new FakeInventory(game, 9, menuTypeKey));
+            default -> Optional.empty();
+        };
+    }
+
+    final List<ItemSnapshot> dropped = new ArrayList<>();
+
+    @Override
+    public Optional<EntityBridge> dropItem(LocationRecord at, ItemSnapshot stack) {
+        dropped.add(stack);
+        return Optional.empty();
+    }
+
+    @Override
+    public Optional<ItemSnapshot> entityItem(EntityBridge itemEntity) {
+        return itemEntity instanceof FakeItemEntity item
+                ? Optional.of(item.stack)
+                : Optional.empty();
+    }
+
+    @Override
+    public void setEntityItem(EntityBridge itemEntity, ItemSnapshot stack) {
+        if (itemEntity instanceof FakeItemEntity item) {
+            item.stack = stack;
+        }
+    }
+
+    @Override
+    public int pickupDelay(EntityBridge itemEntity) {
+        return itemEntity instanceof FakeItemEntity item ? item.delay : 0;
+    }
+
+    @Override
+    public void setPickupDelay(EntityBridge itemEntity, int ticks) {
+        if (itemEntity instanceof FakeItemEntity item) {
+            item.delay = ticks;
+        }
+    }
+
+    /** A dropped item. */
+    static final class FakeItemEntity extends FakeWorlds.FakeEntity {
+        volatile ItemSnapshot stack;
+        volatile int delay = 10;
+
+        FakeItemEntity(FakeBridge game, ItemSnapshot stack) {
+            super(
+                    game,
+                    "minecraft:item",
+                    new LocationRecord("minecraft:overworld", 0, 64, 0, 0, 0));
+            this.stack = stack;
+        }
+    }
+
+    /** A container of slots, equal only to itself. */
+    static final class FakeInventory implements InventoryBridge {
+        private final FakeBridge game;
+        private final ItemSnapshot[] slots;
+        private final String menu;
+        final List<PlayerBridge> viewers = new ArrayList<>();
+        volatile PlayerBridge holder;
+
+        FakeInventory(FakeBridge game, int size, String menu) {
+            this.game = game;
+            this.slots = new ItemSnapshot[size];
+            Arrays.fill(slots, ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
+            this.menu = menu;
+        }
+
+        @Override
+        public int size() {
+            return slots.length;
+        }
+
+        @Override
+        public ItemSnapshot get(int slot) {
+            game.requireMain("inventory get");
+            return slots[slot];
+        }
+
+        @Override
+        public void set(int slot, ItemSnapshot stack) {
+            game.requireMain("inventory set");
+            slots[slot] =
+                    stack == null || stack.isEmpty()
+                            ? ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0)
+                            : stack;
+        }
+
+        @Override
+        public int maxStackSize() {
+            return 64;
+        }
+
+        @Override
+        public Optional<String> menuTypeKey() {
+            return Optional.ofNullable(menu);
+        }
+
+        @Override
+        public Optional<EntityBridge> holderEntity() {
+            return Optional.ofNullable(holder);
+        }
+
+        @Override
+        public Optional<LocationRecord> holderBlock() {
+            return Optional.empty();
+        }
+
+        @Override
+        public List<PlayerBridge> viewers() {
+            return List.copyOf(viewers);
+        }
+
+        @Override
+        public void clear() {
+            Arrays.fill(slots, ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
+        }
+
+        @Override
+        public Object nativeHandle() {
+            return this;
+        }
+    }
+
+    /** Hook points the tests fire by hand. */
+    static final class FakeInventoryHooks implements InventoryHooks {
+        final FakeBridge.FakeHook<InventoryOpen> open = new FakeBridge.FakeHook<>();
+        final FakeBridge.FakeHook<InventoryClose> close = new FakeBridge.FakeHook<>();
+        final FakeBridge.FakeHook<InventoryClick> click = new FakeBridge.FakeHook<>();
+        final FakeBridge.FakeHook<ItemDrop> drop = new FakeBridge.FakeHook<>();
+        final FakeBridge.FakeHook<ItemPickup> pickup = new FakeBridge.FakeHook<>();
+        final FakeBridge.FakeHook<HeldSlotChange> held = new FakeBridge.FakeHook<>();
+
+        @Override
+        public HookPoint<InventoryOpen> open() {
+            return open;
+        }
+
+        @Override
+        public HookPoint<InventoryClose> close() {
+            return close;
+        }
+
+        @Override
+        public HookPoint<InventoryClick> click() {
+            return click;
+        }
+
+        @Override
+        public HookPoint<ItemDrop> drop() {
+            return drop;
+        }
+
+        @Override
+        public HookPoint<ItemPickup> pickup() {
+            return pickup;
+        }
+
+        @Override
+        public HookPoint<HeldSlotChange> heldChange() {
+            return held;
+        }
+    }
+}

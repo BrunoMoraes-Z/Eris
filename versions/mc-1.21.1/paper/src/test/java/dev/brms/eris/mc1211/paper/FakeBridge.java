@@ -13,7 +13,9 @@ import dev.brms.eris.bridge.GameBridge;
 import dev.brms.eris.bridge.GameModeKind;
 import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.InventoryBridge;
+import dev.brms.eris.bridge.InventoryClose;
 import dev.brms.eris.bridge.InventoryHooks;
+import dev.brms.eris.bridge.InventoryOpen;
 import dev.brms.eris.bridge.ItemBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LocationRecord;
@@ -49,6 +51,9 @@ import java.util.function.Consumer;
 
 /** A game bridge with no game behind it: records messages, runs ticks and fires hooks on demand. */
 final class FakeBridge implements GameBridge {
+
+    final FakeItems items = new FakeItems(this);
+    final FakeItems.FakeInventoryHooks inventoryHooks = new FakeItems.FakeInventoryHooks();
 
     /** A sender that records what it is sent. */
     static class FakeSender implements CommandSenderBridge {
@@ -186,58 +191,89 @@ final class FakeBridge implements GameBridge {
             return Optional.ofNullable(bed);
         }
 
+        private FakeItems.FakeInventory inventory;
+        private FakeItems.FakeInventory ender;
+        volatile int held;
+        volatile ItemSnapshot cursor = ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0);
+        volatile OpenView view = new OpenView(Optional.empty(), "Crafting", null);
+        volatile String lastTitle;
+        volatile boolean refuseOpen;
+
         @Override
-        public InventoryBridge inventory() {
-            throw new UnsupportedOperationException("M3 fake implementation pending: inventory");
+        public synchronized InventoryBridge inventory() {
+            if (inventory == null) {
+                inventory = new FakeItems.FakeInventory(game, 41, null);
+                inventory.holder = this;
+            }
+            return inventory;
         }
 
         @Override
-        public InventoryBridge enderChest() {
-            throw new UnsupportedOperationException("M3 fake implementation pending: enderChest");
+        public synchronized InventoryBridge enderChest() {
+            if (ender == null) {
+                ender = new FakeItems.FakeInventory(game, 27, "minecraft:generic_9x3");
+                ender.holder = this;
+            }
+            return ender;
         }
 
         @Override
         public int heldSlot() {
-            throw new UnsupportedOperationException("M3 fake implementation pending: heldSlot");
+            return held;
         }
 
         @Override
         public void setHeldSlot(int slot) {
-            throw new UnsupportedOperationException("M3 fake implementation pending: setHeldSlot");
+            game.requireMain("player held slot");
+            held = slot;
         }
 
         @Override
         public ItemSnapshot cursorItem() {
-            throw new UnsupportedOperationException("M3 fake implementation pending: cursorItem");
+            return cursor;
         }
 
         @Override
         public void setCursorItem(ItemSnapshot stack) {
-            throw new UnsupportedOperationException(
-                    "M3 fake implementation pending: setCursorItem");
+            cursor = stack;
         }
 
         @Override
         public OpenView openView() {
-            throw new UnsupportedOperationException("M3 fake implementation pending: openView");
+            return view;
         }
 
         @Override
         public boolean open(InventoryBridge container, String legacyTitle) {
-            throw new UnsupportedOperationException("M3 fake implementation pending: open");
+            game.requireMain("player open inventory");
+            if (refuseOpen) {
+                return false;
+            }
+            lastTitle = legacyTitle;
+            view =
+                    new OpenView(
+                            Optional.of(container),
+                            legacyTitle,
+                            container.menuTypeKey().orElse(null));
+            ((FakeItems.FakeInventory) container).viewers.add(this);
+            InventoryOpen payload = new InventoryOpen(this, container, legacyTitle);
+            game.inventoryHooks.open.fire(payload);
+            if (payload.cancelled()) {
+                closeInventory();
+            }
+            return true;
         }
 
         @Override
         public void closeInventory() {
-            throw new UnsupportedOperationException(
-                    "M3 fake implementation pending: closeInventory");
+            OpenView old = view;
+            view = new OpenView(Optional.empty(), "Crafting", null);
+            old.top().ifPresent(top -> ((FakeItems.FakeInventory) top).viewers.remove(this));
+            game.inventoryHooks.close.fire(new InventoryClose(this, old.top()));
         }
 
         @Override
-        public void updateInventory() {
-            throw new UnsupportedOperationException(
-                    "M3 fake implementation pending: updateInventory");
-        }
+        public void updateInventory() {}
     }
 
     static final class FakeHook<E> implements HookPoint<E> {
@@ -501,11 +537,11 @@ final class FakeBridge implements GameBridge {
 
     @Override
     public ItemBridge items() {
-        throw new UnsupportedOperationException("M3 fake pending: items");
+        return items;
     }
 
     @Override
     public InventoryHooks inventoryHooks() {
-        throw new UnsupportedOperationException("M3 fake pending: inventoryHooks");
+        return inventoryHooks;
     }
 }

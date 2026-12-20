@@ -231,6 +231,43 @@ final class McItems implements ItemBridge {
         return Optional.of(bridge.entity(entity));
     }
 
+    private ItemEntity itemEntity(EntityBridge bridgeEntity) {
+        Object handle = bridgeEntity.nativeHandle();
+        return handle instanceof ItemEntity item ? item : null;
+    }
+
+    @Override
+    public Optional<ItemSnapshot> entityItem(EntityBridge itemEntity) {
+        bridge.requireMainThread("item entity item");
+        ItemEntity item = itemEntity(itemEntity);
+        return item == null ? Optional.empty() : Optional.of(codec.snapshot(item.getItem()));
+    }
+
+    @Override
+    public void setEntityItem(EntityBridge itemEntity, ItemSnapshot stack) {
+        bridge.requireMainThread("item entity item");
+        ItemEntity item = itemEntity(itemEntity);
+        if (item != null) {
+            item.setItem(codec.toStack(stack));
+        }
+    }
+
+    @Override
+    public int pickupDelay(EntityBridge itemEntity) {
+        bridge.requireMainThread("item entity pickup delay");
+        ItemEntity item = itemEntity(itemEntity);
+        return item == null ? 0 : item.pickupDelay;
+    }
+
+    @Override
+    public void setPickupDelay(EntityBridge itemEntity, int ticks) {
+        bridge.requireMainThread("item entity pickup delay");
+        ItemEntity item = itemEntity(itemEntity);
+        if (item != null) {
+            item.setPickUpDelay(ticks);
+        }
+    }
+
     @SuppressWarnings("unused")
     private static Item unused() {
         return Items.AIR;

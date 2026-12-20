@@ -63,6 +63,11 @@ public record ItemSnapshot(
         return new ItemSnapshot(typeKey, newCount, set, removed, origin);
     }
 
+    /** The same data without an origin: a copy that stands for a different game stack. */
+    public ItemSnapshot withoutOrigin() {
+        return new ItemSnapshot(typeKey, count, set, removed, null);
+    }
+
     /** The same stack with one component set; keeps the origin. */
     public ItemSnapshot withComponent(String componentKey, String snbt) {
         var copy = new java.util.HashMap<>(set);

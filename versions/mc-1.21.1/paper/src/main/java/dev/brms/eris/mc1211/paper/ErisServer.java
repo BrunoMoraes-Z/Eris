@@ -63,6 +63,8 @@ public class ErisServer extends UnsupportedServer {
     private final PlayerCache playerCache = new PlayerCache();
     private final ErisPermissions permissions;
     private final ErisObjects objects;
+    private final ErisItems items = new ErisItems(this);
+    private final ErisItemFactory itemFactory = new ErisItemFactory(this);
     private final SimpleCommandMap commandMap;
     private volatile ErisPluginManager pluginManager;
     private volatile ErisScheduler scheduler;
@@ -96,6 +98,57 @@ public class ErisServer extends UnsupportedServer {
 
     GameBridge bridge() {
         return bridge;
+    }
+
+    /** Items, stacks and enchantments (ADR-020). */
+    ErisItems items() {
+        return items;
+    }
+
+    @Override
+    public org.bukkit.inventory.ItemFactory getItemFactory() {
+        return itemFactory;
+    }
+
+    @Override
+    public org.bukkit.inventory.Inventory createInventory(
+            org.bukkit.inventory.InventoryHolder holder, int size) {
+        return objects.createInventory(holder, size, "Chest");
+    }
+
+    @Override
+    public org.bukkit.inventory.Inventory createInventory(
+            org.bukkit.inventory.InventoryHolder holder, int size, String title) {
+        return objects.createInventory(holder, size, title == null ? "Chest" : title);
+    }
+
+    @Override
+    public org.bukkit.inventory.Inventory createInventory(
+            org.bukkit.inventory.InventoryHolder holder,
+            int size,
+            net.kyori.adventure.text.Component title) {
+        return objects.createInventory(
+                holder, size, title == null ? "Chest" : ErisText.legacy(title));
+    }
+
+    @Override
+    public org.bukkit.inventory.Inventory createInventory(
+            org.bukkit.inventory.InventoryHolder holder,
+            org.bukkit.event.inventory.InventoryType type) {
+        return objects.createInventory(holder, type, null);
+    }
+
+    @Override
+    public org.bukkit.inventory.Inventory createInventory(
+            org.bukkit.inventory.InventoryHolder holder,
+            org.bukkit.event.inventory.InventoryType type,
+            String title) {
+        return objects.createInventory(holder, type, title);
+    }
+
+    /** The enchantment of a key, or null. */
+    org.bukkit.enchantments.Enchantment enchantment(String key) {
+        return items.enchantment(key);
     }
 
     /** The factory of every Bukkit object (G2). */

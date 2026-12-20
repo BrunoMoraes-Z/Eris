@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.paper;
+
+import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.ItemTypeInfo;
+import dev.brms.eris.mc1211.paper.generated.UnsupportedItemType;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.block.BlockType;
+import org.bukkit.inventory.ItemStack;
+
+/**
+ * An item of the registry by key, vanilla or modded (ADR-020). This is the key-based way for a
+ * plugin to reach a modded item: {@code Registry.ITEM.get(key).createItemStack(n)}.
+ */
+@SuppressWarnings({"cast", "deprecation", "rawtypes", "removal", "unchecked"})
+final class ErisItemType extends UnsupportedItemType {
+
+    private final ErisServer server;
+    private final String key;
+    private final NamespacedKey namespacedKey;
+
+    ErisItemType(ErisServer server, String key) {
+        this.server = server;
+        this.key = key;
+        this.namespacedKey = NamespacedKey.fromString(key);
+    }
+
+    private ItemTypeInfo info() {
+        return server.items()
+                .info(key)
+                .orElseThrow(() -> new IllegalStateException("Item " + key + " is not registered"));
+    }
+
+    @Override
+    public NamespacedKey getKey() {
+        return namespacedKey;
+    }
+
+    @Override
+    public ItemStack createItemStack() {
+        return createItemStack(1);
+    }
+
+    @Override
+    public ItemStack createItemStack(int amount) {
+        if (amount <= 0) {
+            throw new IllegalArgumentException("amount must be greater than 0");
+        }
+        ItemSnapshot snapshot =
+                server.items()
+                        .bridge()
+                        .newStack(key, amount)
+                        .orElseThrow(() ->
+                                new IllegalStateException("Item " + key + " is not registered"));
+        return server.items().stack(snapshot);
+    }
+
+    @Override
+    public boolean hasBlockType() {
+        return info().blockKey() != null;
+    }
+
+    @Override
+    public BlockType getBlockType() {
+        String block = info().blockKey();
+        if (block == null) {
+            throw new IllegalStateException("The item " + key + " has no block type");
+        }
+        return org.bukkit.Registry.BLOCK.get(NamespacedKey.fromString(block));
+    }
+
+    @Override
+    public int getMaxStackSize() {
+        return info().maxStackSize();
+    }
+
+    @Override
+    public short getMaxDurability() {
+        return (short) info().maxDamage();
+    }
+
+    @Override
+    public String getTranslationKey() {
+        return info().translationKey();
+    }
+
+    @Override
+    public String translationKey() {
+        return info().translationKey();
+    }
+
+    /** The vanilla material of this item, or null for a modded item (ADR-020). */
+    @Override
+    public Material asMaterial() {
+        return MaterialMapping.materialOf(key);
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        return o instanceof ErisItemType other && key.equals(other.key);
+    }
+
+    @Override
+    public int hashCode() {
+        return key.hashCode();
+    }
+
+    @Override
+    public String toString() {
+        return "ItemType{" + key + "}";
+    }
+}

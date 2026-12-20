@@ -1,0 +1,549 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.paper;
+
+import com.google.common.base.Preconditions;
+import dev.brms.eris.bridge.InventoryBridge;
+import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.mc1211.paper.generated.UnsupportedInventory;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.ListIterator;
+import java.util.Optional;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.entity.HumanEntity;
+import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.ItemStack;
+
+/**
+ * A Bukkit {@code Inventory} over a bridge container (ADR-020). Slot reads return live mirrors, as
+ * Paper's {@code CraftInventory}: changing a returned stack changes the slot. The bulk operations
+ * ({@code addItem}, {@code removeItem}, {@code contains}, {@code first}, {@code remove}) follow
+ * Paper's documented behaviour (stack merging up to the item's maximum, leftovers keyed by argument
+ * index) over {@code get}/{@code set}, so the bridge needs nothing more.
+ *
+ * <p>Container operations belong to the server thread: the bridge throws {@code Asynchronous
+ * inventory ...!} from other threads, as Paper does. Public and non-final for the CraftBukkit
+ * facade.
+ */
+@SuppressWarnings({"cast", "deprecation", "rawtypes", "removal", "unchecked"})
+public class ErisInventory extends UnsupportedInventory {
+
+    private final ErisServer server;
+    private final InventoryBridge bridge;
+    private final InventoryHolder holder;
+    private volatile String title;
+
+    protected ErisInventory(ErisServer server, InventoryBridge bridge, InventoryHolder holder) {
+        this.server = server;
+        this.bridge = bridge;
+        this.holder = holder;
+    }
+
+    /** The bridge container. */
+    public final InventoryBridge bridge() {
+        return bridge;
+    }
+
+    final ErisServer erisServer() {
+        return server;
+    }
+
+    final void title(String legacyTitle) {
+        this.title = legacyTitle;
+    }
+
+    final String title() {
+        return title;
+    }
+
+    private ErisItems items() {
+        return server.items();
+    }
+
+    /** Slots addable by {@code addItem}: every slot except a player's armor and off hand. */
+    int storageSize() {
+        return bridge.size();
+    }
+
+    // --- size, slots -------------------------------------------------------------------------
+
+    @Override
+    public int getSize() {
+        return bridge.size();
+    }
+
+    @Override
+    public int getMaxStackSize() {
+        return bridge.maxStackSize();
+    }
+
+    @Override
+    public void setMaxStackSize(int size) {
+        throw Unsupported.method("Inventory#setMaxStackSize(int)");
+    }
+
+    @Override
+    public ItemStack getItem(int index) {
+        Preconditions.checkElementIndex(index, getSize(), "index");
+        return bridge.get(index).isEmpty() ? null : items().mirror(bridge, index);
+    }
+
+    @Override
+    public void setItem(int index, ItemStack item) {
+        Preconditions.checkElementIndex(index, getSize(), "index");
+        bridge.set(index, items().snapshotOf(item));
+    }
+
+    @Override
+    public ItemStack[] getContents() {
+        ItemStack[] result = new ItemStack[getSize()];
+        for (int i = 0; i < result.length; i++) {
+            result[i] = items().mirror(bridge, i);
+        }
+        return result;
+    }
+
+    @Override
+    public ItemStack[] getStorageContents() {
+        return getContents();
+    }
+
+    @Override
+    public void setContents(ItemStack[] contents) {
+        Preconditions.checkArgument(
+                contents.length <= getSize(),
+                "Invalid inventory size (%s); expected %s or less",
+                contents.length,
+                getSize());
+        for (int i = 0; i < getSize(); i++) {
+            setItem(i, i >= contents.length ? null : contents[i]);
+        }
+    }
+
+    @Override
+    public void setStorageContents(ItemStack[] contents) {
+        setContents(contents);
+    }
+
+    // --- searching ---------------------------------------------------------------------------
+
+    private List<Integer> storageSlots() {
+        List<Integer> slots = new ArrayList<>();
+        for (int i = 0; i < storageSize(); i++) {
+            slots.add(i);
+        }
+        return slots;
+    }
+
+    private static Material typeOf(ItemSnapshot snapshot, ErisItems items) {
+        return snapshot.isEmpty() ? Material.AIR : items.materialOf(snapshot.typeKey());
+    }
+
+    @Override
+    public boolean contains(Material material) {
+        Preconditions.checkArgument(material != null, "Material cannot be null");
+        return first(material) != -1;
+    }
+
+    @Override
+    public boolean contains(ItemStack item) {
+        return item != null && first(item) != -1;
+    }
+
+    @Override
+    public boolean contains(Material material, int amount) {
+        Preconditions.checkArgument(material != null, "Material cannot be null");
+        if (amount <= 0) {
+            return true;
+        }
+        for (ItemStack item : all(material).values()) {
+            amount -= item.getAmount();
+            if (amount <= 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean contains(ItemStack item, int amount) {
+        if (item == null) {
+            return false;
+        }
+        if (amount <= 0) {
+            return true;
+        }
+        for (ItemStack candidate : getContents()) {
+            if (item.equals(candidate) && --amount <= 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean containsAtLeast(ItemStack item, int amount) {
+        if (item == null) {
+            return false;
+        }
+        if (amount <= 0) {
+            return true;
+        }
+        for (ItemStack candidate : getStorageContents()) {
+            if (item.isSimilar(candidate) && (amount -= candidate.getAmount()) <= 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public HashMap<Integer, ItemStack> all(Material material) {
+        Preconditions.checkArgument(material != null, "Material cannot be null");
+        HashMap<Integer, ItemStack> slots = new HashMap<>();
+        for (int i = 0; i < getSize(); i++) {
+            ItemSnapshot snapshot = bridge.get(i);
+            if (!snapshot.isEmpty() && typeOf(snapshot, items()) == material) {
+                slots.put(i, items().mirror(bridge, i));
+            }
+        }
+        return slots;
+    }
+
+    @Override
+    public HashMap<Integer, ItemStack> all(ItemStack item) {
+        HashMap<Integer, ItemStack> slots = new HashMap<>();
+        if (item != null) {
+            ItemSnapshot wanted = items().snapshotOf(item);
+            for (int i = 0; i < getSize(); i++) {
+                if (bridge.get(i).equals(wanted)) {
+                    slots.put(i, items().mirror(bridge, i));
+                }
+            }
+        }
+        return slots;
+    }
+
+    @Override
+    public int first(Material material) {
+        Preconditions.checkArgument(material != null, "Material cannot be null");
+        for (int i = 0; i < getSize(); i++) {
+            ItemSnapshot snapshot = bridge.get(i);
+            if (!snapshot.isEmpty() && typeOf(snapshot, items()) == material) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    @Override
+    public int first(ItemStack item) {
+        return first(item, true);
+    }
+
+    private int first(ItemStack item, boolean withAmount) {
+        if (item == null) {
+            return -1;
+        }
+        ItemSnapshot wanted = items().snapshotOf(item);
+        for (int i = 0; i < getSize(); i++) {
+            ItemSnapshot snapshot = bridge.get(i);
+            if (snapshot.isEmpty()) {
+                continue;
+            }
+            if (withAmount ? snapshot.equals(wanted) : snapshot.similarTo(wanted)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    @Override
+    public int firstEmpty() {
+        for (int i : storageSlots()) {
+            if (bridge.get(i).isEmpty()) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private int firstPartial(ItemSnapshot wanted, int maxStack) {
+        for (int i : storageSlots()) {
+            ItemSnapshot snapshot = bridge.get(i);
+            if (!snapshot.isEmpty() && snapshot.similarTo(wanted) && snapshot.count() < maxStack) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    @Override
+    public boolean isEmpty() {
+        for (int i = 0; i < getSize(); i++) {
+            if (!bridge.get(i).isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // --- adding and removing ------------------------------------------------------------------
+
+    private int maxStackOf(ItemSnapshot snapshot) {
+        String override = snapshot.set().get("minecraft:max_stack_size");
+        int itemMax =
+                override != null
+                        ? ((Number) Snbt.parse(override)).intValue()
+                        : items().info(snapshot.typeKey()).map(i -> i.maxStackSize()).orElse(64);
+        return itemMax;
+    }
+
+    @Override
+    public HashMap<Integer, ItemStack> addItem(ItemStack... items) {
+        Preconditions.checkArgument(items != null, "items cannot be null");
+        HashMap<Integer, ItemStack> leftover = new HashMap<>();
+        for (int i = 0; i < items.length; i++) {
+            ItemStack item = items[i];
+            Preconditions.checkArgument(item != null, "item cannot be null");
+            ItemSnapshot remaining = items().snapshotOf(item);
+            if (remaining.isEmpty()) {
+                continue;
+            }
+            int itemMax = maxStackOf(remaining);
+            int slotMax = Math.min(bridge.maxStackSize(), itemMax);
+            while (true) {
+                int partial = firstPartial(remaining, slotMax);
+                if (partial == -1) {
+                    int free = firstEmpty();
+                    if (free == -1) {
+                        item.setAmount(remaining.count());
+                        leftover.put(i, item);
+                        break;
+                    }
+                    if (remaining.count() > slotMax) {
+                        bridge.set(free, remaining.withCount(slotMax).withoutOrigin());
+                        remaining = remaining.withCount(remaining.count() - slotMax);
+                    } else {
+                        bridge.set(free, remaining);
+                        break;
+                    }
+                } else {
+                    ItemSnapshot present = bridge.get(partial);
+                    int total = present.count() + remaining.count();
+                    if (total <= slotMax) {
+                        bridge.set(partial, present.withCount(total));
+                        break;
+                    }
+                    bridge.set(partial, present.withCount(slotMax));
+                    remaining = remaining.withCount(total - slotMax);
+                }
+            }
+        }
+        return leftover;
+    }
+
+    @Override
+    public HashMap<Integer, ItemStack> removeItem(ItemStack... items) {
+        return remove(items, true);
+    }
+
+    @Override
+    public HashMap<Integer, ItemStack> removeItemAnySlot(ItemStack... items) {
+        return remove(items, false);
+    }
+
+    private HashMap<Integer, ItemStack> remove(ItemStack[] items, boolean storageOnly) {
+        Preconditions.checkArgument(items != null, "items cannot be null");
+        HashMap<Integer, ItemStack> leftover = new HashMap<>();
+        int limit = storageOnly ? storageSize() : getSize();
+        for (int i = 0; i < items.length; i++) {
+            ItemStack item = items[i];
+            Preconditions.checkArgument(
+                    item != null, "ItemStack at index " + i + " cannot be null");
+            ItemSnapshot wanted = items().snapshotOf(item);
+            int toDelete = wanted.count();
+            for (int slot = 0; slot < limit && toDelete > 0; slot++) {
+                ItemSnapshot present = bridge.get(slot);
+                if (present.isEmpty() || !present.similarTo(wanted)) {
+                    continue;
+                }
+                if (present.count() <= toDelete) {
+                    toDelete -= present.count();
+                    bridge.set(slot, ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
+                } else {
+                    bridge.set(slot, present.withCount(present.count() - toDelete));
+                    toDelete = 0;
+                }
+            }
+            if (toDelete > 0) {
+                item.setAmount(toDelete);
+                leftover.put(i, item);
+            }
+        }
+        return leftover;
+    }
+
+    @Override
+    public void remove(Material material) {
+        Preconditions.checkArgument(material != null, "Material cannot be null");
+        for (int i = 0; i < getSize(); i++) {
+            ItemSnapshot snapshot = bridge.get(i);
+            if (!snapshot.isEmpty() && typeOf(snapshot, items()) == material) {
+                clear(i);
+            }
+        }
+    }
+
+    @Override
+    public void remove(ItemStack item) {
+        if (item == null) {
+            return;
+        }
+        ItemSnapshot wanted = items().snapshotOf(item);
+        for (int i = 0; i < getSize(); i++) {
+            if (bridge.get(i).equals(wanted)) {
+                clear(i);
+            }
+        }
+    }
+
+    @Override
+    public void clear(int index) {
+        setItem(index, null);
+    }
+
+    @Override
+    public void clear() {
+        bridge.clear();
+    }
+
+    // --- identity and views -------------------------------------------------------------------
+
+    @Override
+    public List<HumanEntity> getViewers() {
+        List<HumanEntity> viewers = new ArrayList<>();
+        for (dev.brms.eris.bridge.PlayerBridge player : bridge.viewers()) {
+            viewers.add(server.objects().player(player));
+        }
+        return viewers;
+    }
+
+    @Override
+    public int close() {
+        int count = 0;
+        for (dev.brms.eris.bridge.PlayerBridge player : bridge.viewers()) {
+            player.closeInventory();
+            count++;
+        }
+        return count;
+    }
+
+    @Override
+    public InventoryType getType() {
+        Optional<String> menu = bridge.menuTypeKey();
+        if (menu.isEmpty()) {
+            return InventoryType.CHEST;
+        }
+        return switch (menu.get()) {
+            case "minecraft:hopper" -> InventoryType.HOPPER;
+            case "minecraft:generic_3x3" -> InventoryType.DISPENSER;
+            default -> InventoryType.CHEST;
+        };
+    }
+
+    @Override
+    public InventoryHolder getHolder() {
+        return holder;
+    }
+
+    @Override
+    public InventoryHolder getHolder(boolean useSnapshot) {
+        return holder;
+    }
+
+    @Override
+    public ListIterator<ItemStack> iterator() {
+        return iterator(0);
+    }
+
+    @Override
+    public ListIterator<ItemStack> iterator(int index) {
+        if (index < 0) {
+            index += getSize() + 1;
+        }
+        return new SlotIterator(index);
+    }
+
+    @Override
+    public Location getLocation() {
+        return bridge.holderBlock().map(at -> server.objects().location(at)).orElse(null);
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        return o instanceof ErisInventory other && bridge.equals(other.bridge);
+    }
+
+    @Override
+    public int hashCode() {
+        return bridge.hashCode();
+    }
+
+    private final class SlotIterator implements ListIterator<ItemStack> {
+        private int next;
+
+        SlotIterator(int start) {
+            this.next = start;
+        }
+
+        @Override
+        public boolean hasNext() {
+            return next < getSize();
+        }
+
+        @Override
+        public ItemStack next() {
+            return getItem(next++);
+        }
+
+        @Override
+        public boolean hasPrevious() {
+            return next > 0;
+        }
+
+        @Override
+        public ItemStack previous() {
+            return getItem(--next);
+        }
+
+        @Override
+        public int nextIndex() {
+            return next;
+        }
+
+        @Override
+        public int previousIndex() {
+            return next - 1;
+        }
+
+        @Override
+        public void remove() {
+            throw new UnsupportedOperationException("Inventory iterators cannot remove");
+        }
+
+        @Override
+        public void set(ItemStack stack) {
+            setItem(next - 1, stack);
+        }
+
+        @Override
+        public void add(ItemStack stack) {
+            throw new UnsupportedOperationException("Inventory iterators cannot add");
+        }
+    }
+}

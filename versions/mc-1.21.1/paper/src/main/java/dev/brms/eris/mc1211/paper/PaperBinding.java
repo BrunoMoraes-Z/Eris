@@ -215,6 +215,26 @@ public final class PaperBinding implements AutoCloseable {
                 () -> entityHooks.teleport().subscribe(this::onEntityTeleport),
                 EntityTeleportEvent.class,
                 PlayerTeleportEvent.class);
+        var inventoryHooks = server.bridge().inventoryHooks();
+        var inventoryEvents = new InventoryEvents(server, manager);
+        lazy(
+                () -> inventoryHooks.open().subscribe(inventoryEvents::onOpen),
+                org.bukkit.event.inventory.InventoryOpenEvent.class);
+        lazy(
+                () -> inventoryHooks.close().subscribe(inventoryEvents::onClose),
+                org.bukkit.event.inventory.InventoryCloseEvent.class);
+        lazy(
+                () -> inventoryHooks.click().subscribe(inventoryEvents::onClick),
+                org.bukkit.event.inventory.InventoryClickEvent.class);
+        lazy(
+                () -> inventoryHooks.drop().subscribe(inventoryEvents::onDrop),
+                org.bukkit.event.player.PlayerDropItemEvent.class);
+        lazy(
+                () -> inventoryHooks.pickup().subscribe(inventoryEvents::onPickup),
+                org.bukkit.event.entity.EntityPickupItemEvent.class);
+        lazy(
+                () -> inventoryHooks.heldChange().subscribe(inventoryEvents::onHeld),
+                org.bukkit.event.player.PlayerItemHeldEvent.class);
         manager.onRegistration(this::listenerRegistered);
         hooksReady = true;
         refreshLoginHooks();
