@@ -308,6 +308,10 @@ Missing:
 - [x] Bundled spark profiler (ADR-021): embedded and hash-pinned, steps aside for a spark mod in `mods/`, plugin API gate, `depend: [spark]`, permissions through `eris:bridge` (`SparkBundledTest`, `ParityTest`, bridge GameTest).
 - [x] Shutdown with plugins that leave threads running: Eris ends the JVM after `/stop` as Paper does (`PluginShutdownTest`).
 
+## Pending: Material enum extension (stage 2)
+
+- [ ] ADR-029 (proposed, 2026-12-20): stage 2 of modded content is mandatory, not opt-in; load-time rewrite of `Material` in the plugin layer, `MaterialTags` isolated from modded constants, persisted name table. Not implemented; awaiting user and architect sign-off.
+
 ## Updating this file
 
 Update it in the same change that lands a milestone, a target plugin or a compatibility check: tick the item, refresh the numbers from the coverage report (`api-coverage.txt`, `api-coverage-events.tsv`, `api-coverage-types.tsv`) and the tests, move rows from "in review" to `main`, adjust the progress bars, and set the date at the top.

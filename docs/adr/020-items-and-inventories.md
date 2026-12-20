@@ -1,6 +1,6 @@
 # ADR-020: Items, inventories and the Material strategy (M3)
 
-- Status: draft, awaiting `eris-architect` review; implemented on the M3 branch (see "Implementation notes")
+- Status: Accepted (amended after the architect review); decisions (a) and (d) still open; implemented on main (see "Implementation notes"); decision 3 (Registry.MATERIAL, stage 2) amended by ADR-029 (proposed)
 - Date: 2026-12-19
 - Relates to: ADR-009 (threading), ADR-011 (code reuse), ADR-012 (CraftBukkit facade), ADR-015 (modded content), roadmap M3 and N2, guard-rails G2 and G6
 
@@ -48,8 +48,8 @@ The Bukkit `ItemMeta` wraps a copy of the snapshot. A typed setter edits exactly
   - `ErisItems.keyOf(ItemStack)` returns the stack's real `NamespacedKey` (public helper in the binding, for plugins written for Eris); `ItemStack#getTranslationKey()` and `getI18NDisplayName` use the real item.
 - `isSimilar`, `equals` and `hashCode` compare the key and the components, not the placeholder, so two different mod items never compare equal.
 - `getMaxStackSize()` and `getType().getMaxStackSize()`: the stack method returns the real item's value; the `Material` method cannot (enum). Documented difference.
-- `Registry.MATERIAL` lists vanilla constants only. `Registry.ITEM` and `Registry.BLOCK` list every registered key, modded included.
-- Stage 2 (runtime enum extension) stays out; nothing here prevents it: only `MaterialMapping` and the placeholder rule change.
+- `Registry.MATERIAL` lists vanilla constants only. `Registry.ITEM` and `Registry.BLOCK` list every registered key, modded included. **Amended by ADR-029 (proposed, 2026-12-20), effective when ADR-029 is accepted: `Registry.MATERIAL` will also list the injected modded constants.**
+- Stage 2 (runtime enum extension) stays out; nothing here prevents it: only `MaterialMapping` and the placeholder rule change. **Amended by ADR-029 (proposed, 2026-12-20), effective when ADR-029 is accepted: stage 2 is mandatory once scheduled; the key API of this section stays and keeps working, and both go through `MaterialMapping`.**
 
 ### 4. Registry access
 

@@ -250,7 +250,7 @@ Cross-cutting prerequisite tracked with M2: **ADR-009 threading model** (accepte
 
 | Project | CraftBukkit | Plugin remapping | Source |
 |---|---|---|---|
-| **Arclight** | Repository modules `arclight-common`, `arclight-fabric`, `arclight-forge`, `arclight-neoforge`, `arclight-paper-api`, plus `patches` and `upstream` (CraftBukkit and Spigot come from upstream with patches, Mixins on top) | `arclight-common/.../mod/util/remapper/` has `ArclightRemapper`, `ClassLoaderRemapper`, `PluginTransformer`, `ArclightRedirectAdapter`, `ArclightEnumExtender`, `PluginInheritanceProvider`, `RemappingClassLoader` | **[verified]** [repo tree](https://github.com/IzzelAliz/Arclight/tree/CelestialSpring/arclight-common/src/main/java/io/izzel/arclight/common/mod/util/remapper), [root](https://github.com/IzzelAliz/Arclight); what each class does is **[inferred from names]** (including that it extends enums such as `Material` at runtime for modded items) |
+| **Arclight** | Repository modules `arclight-common`, `arclight-fabric`, `arclight-forge`, `arclight-neoforge`, `arclight-paper-api`, plus `patches` and `upstream` (CraftBukkit and Spigot come from upstream with patches, Mixins on top) | `arclight-common/.../mod/util/remapper/` has `ArclightRemapper`, `ClassLoaderRemapper`, `PluginTransformer`, `ArclightRedirectAdapter`, `ArclightEnumExtender`, `PluginInheritanceProvider`, `RemappingClassLoader` | **[verified]** [repo tree](https://github.com/IzzelAliz/Arclight/tree/CelestialSpring/arclight-common/src/main/java/io/izzel/arclight/common/mod/util/remapper), [root](https://github.com/IzzelAliz/Arclight); what each class does is **[inferred from names]** (including that it extends enums such as `Material` at runtime for modded items); ADR-029 (Arclight's enum extension mechanism is **[inferred]**, not read): Eris adopts the idea of extending `Material` for modded items, and does it by rewriting the class bytes before it is defined, not by mutating the enum after initialisation (reflection or `Unsafe`) |
 | **Youer** | `patches`, `coremods`, `projects` directories; README: "NeoForge Hybrid server implementing the Paper/Purpur API", lists CraftBukkit/Bukkit/Spigot each tied to an upstream commit; technical-stack table credits Arclight for "Plugin Remapping and Message" | Delegated to Arclight's approach | **[verified]** [repo](https://github.com/MohistMC/Youer). How CraftBukkit is applied (patch set vs bundled): **[inferred]**, source patches |
 | **Mohist** (Forge 52 on 1.21.1, per ARCHITECTURE 2) | Source patches over CraftBukkit | Plugin remap | **[inferred]**; not re-read |
 
@@ -336,7 +336,7 @@ Concrete, cheap, and aimed at not blocking sections 4 and 5.
 | G3 | Add `Object nativeHandle()` (documented opaque, `@MainThread`) to every new bridge interface that represents a game object, starting with `PlayerBridge`, but no module outside `platform` and the future CB layer may use it. ArchUnit rule: only `versions/*/craftbukkit` may call `nativeHandle` | `bridge-api` (through `eris-architect`), `architecture-rules` | The CB layer needs the real object without the bridge exposing Minecraft types; adding it later changes every implementation |
 | G4 | In `PluginLayerLoader`, make the parent gate a small policy object (`ParentPolicy`: allow-list of prefixes, per-plugin overlay) instead of hard-coded prefixes | `plugin-runtime` | ADR-012 adds an opt-in overlay; costs nothing now, avoids touching the security-sensitive gate twice |
 | G5 | Keep plugin class loading behind `PluginClassTransformer` (identity today) hooked in `PaperPluginClassLoader#defineClass` | `plugin-runtime`, paper | L1 remapper has an existing seam; the identity transformer is free when no plugin needs it and is covered by the leak test |
-| G6 | Do not make the Paper binding depend on `Material` identity beyond the API enum; route `Material` to key-string conversion through a single `MaterialMapping` class | paper | Policy for modded items (section 7 Q1) can then change without touching call sites |
+| G6 | Do not make the Paper binding depend on `Material` identity beyond the API enum; route `Material` to key-string conversion through a single `MaterialMapping` class | paper | Policy for modded items (section 7 Q1) can then change without touching call sites; ADR-029 (proposed) makes the enum extension mandatory and keeps `MaterialMapping` the only converter |
 | G7 | Make `bridge-api` hooks carry a stable key (`String` namespaced) for types, positions as a record, never `net.minecraft` | `bridge-api` | Already the rule (9.2); enforce for M3+ with an ArchUnit check that `bridge-api` has no type from `net.minecraft`/`com.mojang` (already in `CORE` profile) |
 | G8 | Version reporting: implement `getBukkitVersion`, `getMinecraftVersion`, `getVersion` in Paper's real format (`1.21.1-R0.1-SNAPSHOT`, `git-Paper-<n> (MC: 1.21.1)`-compatible parsing); `Bukkit.getServer().getClass().getPackage().getName()` must not crash version sniffers | paper | Cheapest compat win; many plugins parse these strings |
 | G9 | Make `StubGenerator` and `CoverageReport` emit a **machine-readable** file (JSON/TSV) plus an "interface -> implemented/total/reachable" breakdown, and have `testkit` publish it | `versions/*/paper/src/generator` | M0 requirement; also required to show progress per milestone |
@@ -367,13 +367,13 @@ Total to "F5 list works excluding ProtocolLib and NMS adapters" (M0-M5): about 2
 
 | # | Question | Decision | Record |
 |---|---|---|---|
-| 1 | Material enum vs modded content | Key-based parallel API first (`NamespacedKey`/`ItemType`); Arclight-style enum extension later, opt-in | ADR-015 |
+| 1 | Material enum vs modded content | Key-based parallel API first (`NamespacedKey`/`ItemType`); enum extension at plugin-layer load, mandatory, ADR-029 (proposed) | ADR-015, ADR-029 |
 | 2 | World naming | `world`, `world_nether`, `world_the_end`; modded `namespace_path` | ADR-015 |
 | 3 | Fake players and machines | Plugins decide through an `ActorPolicy` API; safe default `SKIP`; zero cost without subscribers | ADR-016 |
 | 4 | Licence and clean-room line | Delegated; tiered policy decided | ADR-011 (lawyer items below) |
 | 5 | Reference Paper in CI | Yes, pinned 1.21.1 jar downloaded at test time, never shipped | G10, ADR-011 |
 | 6 | NMS/CraftBukkit timing | As early as possible: tracks N0-N2 start with M1; ProtocolLib (N3) remains the late stretch | ADR-012, ADR-013, section 3.1 |
-| 7 | Spigot remapper | Deprioritised to optional stage L1 | section 5.2, ADR-017 reserved |
+| 7 | Spigot remapper | Deprioritised to optional stage L1 | section 5.2, ADR-017 (accepted on `origin/main`) |
 | 8 | Permission authority | Bidirectional bridge; mod and plugin managers both effective | ADR-014 |
 
 Still open:
