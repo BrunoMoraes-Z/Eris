@@ -137,3 +137,50 @@ L1's own acceptance (decoupled from N2):
 | L1-c tests | `stability-perf-engineer` | synthetic-jar detection tests per table row, cache hit/invalidations, zero-cost with no plugins (no file read, no log line), boot-time budget measurement, Paper `.paper-remapped` class-name differential, WorldEdit remapped-jar define test, joint WorldEdit acceptance with N2 | acceptance items 1-5 plus the joint item; numbers recorded in this ADR |
 
 The tracks depend only on the contracts above: L1-a and L1-b can run in parallel (L1-b uses a stub `MappingsProvider` that reads a local file); L1-c starts with the detection tests.
+
+## Amendment A (2026-12-20): the channel between the bootstrap and the platform
+
+Status of the ADR stays Accepted. This amendment replaces the sentence in owner decision 5 that says the bootstrap "implements" the bridge-api `MappingsProvider`. It is a bootstrap-port change, approved by the architect.
+
+### Context
+
+L1-a found that the bootstrap runs in the application class loader, while `bridge-api` ships inside the platform jar and loads in the FML game layer (ARCHITECTURE 9.5). A bootstrap class implementing `MappingsProvider` would be a second copy of `dev.brms.eris.bridge.*` that the platform cannot cast. Today the platform receives only FML arguments and system properties. The remapper must download only on first need, mid-boot, so a path computed up front is not enough.
+
+### Options
+
+1. **Platform downloads itself** from pinned values passed as system properties. Rejected: the platform has no dependency on `bootstrap-core` and the game layer cannot see the application class path, so the hashed-download, verify and extract code would have to be duplicated or packed twice. It also puts a socket in the platform, against decision 5 ("nobody but the bootstrap opens a socket"), and would need the manifest pins as strings.
+2. **Public `MethodHandle` published through a holder.** Equivalent to option 3 but needs the same rendezvous object; a handle adds nothing over a `Supplier`. Rejected as more machinery.
+3. **JDK-typed `Supplier<Optional<Path>>`, handed over through `LaunchRequest` and published by the boot module in the JVM-wide system properties table.** Chosen. Only `java.*` types cross the loader boundary, so there is no duplicated class and no cast of an Eris type. No reflection on ModLauncher, FML, Mixin, Brigadier or `JarContents`: `System.getProperties()` is public API, and `Properties` is a `Hashtable<Object,Object>`; `getProperty(String)` and `stringPropertyNames()` ignore a non-String value, so nothing that reads properties as strings sees it.
+4. Pre-resolving the path before launch. Rejected: it forces the 50 MB download on every boot, including servers without plugins (ADR-017 laziness, ARCHITECTURE no-plugin parity).
+
+### Decision
+
+**`bootstrap-core`**
+- `LaunchRequest` gains a final component `Supplier<Optional<Path>> reobfTiny` (non-null; the compact constructor rejects null). The existing five-argument constructor stays and delegates with `Optional::empty`, the same pattern as `platforms`. Javadoc: blocking, called at most once per boot on first need, never throws (failure is `Optional.empty()` after the reason was logged), safe from any thread.
+- New `final class LaunchChannels` (no instances) with `public static final String MAPPINGS_KEY = "eris.bridge.reobfTiny"`. `ServerLauncher` is unchanged.
+
+**`bootstrap`**
+- `Main`/`Bootstrap` builds `request.reobfTiny` as `provider::reobfTiny` when `Bootstrap#mappingsProvider()` is present and `Optional::empty` otherwise. `PaperMappingsProvider` stays as it is (same shape as the port, no bridge-api dependency, memoised, already lazy). Constructing the lambda does no I/O.
+
+**`versions/mc-1.21.1/boot`**
+- `NeoForgeServerLauncher.launch` publishes the supplier immediately before `callMain`, with `System.getProperties().put(LaunchChannels.MAPPINGS_KEY, request.reobfTiny())`, only when the request carries one that is not the empty default (the boot module compares against a constant `LaunchRequest.NO_MAPPINGS`, so a server without the pin publishes nothing). One line, one place; this is not an internal access and adds no class to the boot-layer graft.
+
+**`versions/mc-1.21.1/platform`**
+- New `BootstrapMappings implements dev.brms.eris.bridge.MappingsProvider` (platform package, no Minecraft types needed). It declares its own constant `KEY = "eris.bridge.reobfTiny"` (the platform cannot see `bootstrap-core`). `reobfTiny()` reads `System.getProperties().get(KEY)`: absent or not a `java.util.function.Supplier` gives `Optional.empty()`; otherwise it calls `get()`, accepts the result only as `Optional<?>` whose value is a `java.nio.file.Path` (no unchecked cast, no trust in other types), and catches `RuntimeException` to return empty with one WARN line. Nothing reads the property until a remap is requested, so without plugins, or without a granted Spigot-mapped plugin, no download, no property read and no log line occur. The platform hands this provider to the Paper binding through the existing bridge service wiring; the binding and `plugin-runtime` see only `MappingsProvider`.
+- Fallback for GameTest and unit runs, where nothing is published: empty result, and the remapper reports the ADR-013 message as for `remap-spigot = false`.
+
+### Tracks
+
+| Track | Owner | Scope |
+|---|---|---|
+| L1-a2 channel (bootstrap side) | `server-loader-engineer` | `LaunchRequest#reobfTiny` and `NO_MAPPINGS`, `LaunchChannels`, `Main`/`Bootstrap` wiring, publication in `NeoForgeServerLauncher` (extract a package-private `publish(LaunchRequest)` so it is testable), tests: default constructor delegates, nothing published for the default, published supplier is the same instance, no `PaperMappingsProvider` call before `get()` |
+| L1-a3 channel (platform side) | `neoforge-platform-engineer` | `BootstrapMappings` and its wiring to the Paper binding; tests with a fake supplier in the properties table (absent, wrong type, empty, throwing, valid path, called lazily) |
+| Contract check | `stability-perf-engineer` | one test in a module that sees both sides (`architecture-rules` or `testkit`) asserting `LaunchChannels.MAPPINGS_KEY` equals the platform's `KEY`; zero-cost check with no plugins (property never read) |
+
+`bridge-api` is unchanged by this amendment (`MappingsProvider` stays as merged in f451533). L1-b keeps using a stub `MappingsProvider`.
+
+### Consequences
+
+- The key string exists twice (bootstrap-core and platform) because the dependency rules forbid sharing code across the two loaders; the contract test pins it. The same pattern is the template for any future lazy bootstrap-to-platform service: JDK types only, one key, one reader.
+- The property table is process-global and visible to mods; the value is an opaque lambda and reveals nothing beyond a path on demand. Mods could call it, which can only trigger the same pinned, hash-verified download.
+- No `ReleaseManifest` change beyond decision 5.
