@@ -57,6 +57,7 @@ dependencies {
     fixtureRepoFiles project(path: ':test-plugins', configuration: 'fixtureRepoElements')
 }
 def loginFixtureJar = project(':test-plugins').tasks.named('loginJar').flatMap { it.archiveFile }
+def reflectFixtureJar = project(':test-plugins').tasks.named('reflectJar').flatMap { it.archiveFile }
 def nmsGrantedJar = project(':test-plugins').tasks.named('nmsGrantedJar').flatMap { it.archiveFile }
 def nmsUngrantedJar = project(':test-plugins').tasks.named('nmsUngrantedJar').flatMap { it.archiveFile }
 
@@ -104,12 +105,14 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         systemProperty 'eris.test.fixture.repo', configurations.fixtureRepoFiles.singleFile.absolutePath
         dependsOn ':test-plugins:loginJar'
         systemProperty 'eris.test.fixture.login', loginFixtureJar.get().asFile.absolutePath
+        dependsOn ':test-plugins:reflectJar'
+        systemProperty 'eris.test.fixture.reflect', reflectFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:nmsGrantedJar', ':test-plugins:nmsUngrantedJar'
         systemProperty 'eris.test.fixture.nmsGranted', nmsGrantedJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.nmsUngranted', nmsUngrantedJar.get().asFile.absolutePath
         systemProperty 'eris.test.work', workRoot.asFile.absolutePath
         systemProperty 'eris.test.reports', reportsDir.get().asFile.absolutePath
-        ['eris.perf.runs', 'eris.test.heap', 'eris.test.atm10', 'eris.atm10.soakMinutes', 'eris.atm10.sampleSeconds'].each { name ->
+        ['eris.perf.runs', 'eris.test.heap', 'eris.test.atm10', 'eris.atm10.soakMinutes', 'eris.atm10.sampleSeconds', 'eris.reflect.strict'].each { name ->
             providers.systemProperty(name).orNull?.with { value -> systemProperty name, value }
         }
         useJUnitPlatform {

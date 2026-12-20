@@ -1,0 +1,5 @@
+name: ReflectFixture
+version: 1.0.0
+main: dev.brms.eris.fixture.reflect.ReflectPlugin
+api-version: '1.21'
+description: Eris fixture (ADR-017 Amendment C) that runs reflective lookups on Spigot names and prints one line per probe.
