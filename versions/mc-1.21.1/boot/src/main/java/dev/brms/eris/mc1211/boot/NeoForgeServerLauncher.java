@@ -12,6 +12,7 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -69,12 +70,27 @@ public final class NeoForgeServerLauncher implements ServerLauncher {
 
     /**
      * Hands the lazy mappings source to the platform through the system properties table (ADR-017
-     * Amendment A). Nothing is published for the {@link LaunchRequest#NO_MAPPINGS} default, so a
-     * server without the pin leaves the table untouched.
+     * Amendment A). Nothing is published for the {@link LaunchRequest#NO_MAPPINGS} default, nor
+     * when the plugin runtime cannot exist: the entry is a non-String value in a table that mods
+     * may iterate, so a server without plugins must not carry it. The condition mirrors the
+     * platform's {@code PluginService.hasJars}: {@code plugins/} under the server directory holds
+     * at least one {@code *.jar}. At most one directory listing; the supplier is never called.
      */
     static void publish(LaunchRequest request) {
-        if (request.reobfTiny() != LaunchRequest.NO_MAPPINGS) {
+        if (request.reobfTiny() != LaunchRequest.NO_MAPPINGS
+                && hasPluginJars(request.serverDirectory().resolve("plugins"))) {
             System.getProperties().put(LaunchChannels.MAPPINGS_KEY, request.reobfTiny());
+        }
+    }
+
+    private static boolean hasPluginJars(Path plugins) {
+        if (!Files.isDirectory(plugins)) {
+            return false;
+        }
+        try (DirectoryStream<Path> jars = Files.newDirectoryStream(plugins, "*.jar")) {
+            return jars.iterator().hasNext();
+        } catch (IOException e) {
+            return false;
         }
     }
 
