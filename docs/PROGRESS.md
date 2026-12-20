@@ -12,6 +12,7 @@ Last update: 2026-12-20, the M3 blocks branch on top of `main`. "In review" mean
 | [Paper API](#paper-api) | The whole public Paper 1.21.1 API behaves as on Paper | M0, M1, M2 done; M3 done on the blocks branch: items, inventories, blocks, block data, world functions, Player basics | `[##--------]` 15.4% |
 | [Paper events](#paper-events) | Every Paper event fires when the game does the matching action | 31 of 402 fire (M3: inventory open/close/click/drag/creative, item drop/pickup, held slot; blocks half: block break and block place, cancellable) | `[#---------]` 7.7% |
 | [Target plugins](#target-plugins) | 9 real plugins match Paper in a differential test | 2 of 9 match Paper (Vault, PlaceholderAPI); EssentialsX matches for the M3 command list (22 scripted commands, 0 differences; `/tpa`, `/nick`, `/balance`, `/pay` and the userdata comparison not yet) | `[##--------]` |
+| [Plugin libraries](#plugin-libraries-and-jdbc-drivers) | Plugins' own libraries and the JDBC drivers resolve as on Paper | `libraries:`, `paper-plugin.yml` `loader:` (`MavenLibraryResolver`, `JarLibrary`), MySQL 8.4.0 and SQLite drivers done (ADR-026, differential 0 differences); `eris-architect` has not yet signed the port | `[########--]` |
 | [Permissions](#permissions) | Plugins and any mod manage each other's permissions, commands included | Bridge, mod API, Bukkit side and per-command nodes done; ATM10 census taken | `[########--]` |
 | [CraftBukkit](#craftbukkit-layer) | Plugins that cast to `Craft*` classes work | N1 done for servers, players, worlds, chunks and entities; N2 started: `CraftItemStack`, `CraftInventory`, `CraftInventoryPlayer`, `CraftItem`, `CraftMagicNumbers`, and on the blocks branch `CraftBlock`, `CraftBlockState`, `CraftBlockData` | `[#---------]` |
 | [NMS](#nms) | Plugins that use `net.minecraft` directly work | N1 done: per-plugin grant, `getHandle()` returns `ServerPlayer`; Guava/Gson spike done | `[##--------]` |
@@ -163,6 +164,21 @@ Known differences and open items:
 | ProtocolLib | N3 | Not started |
 
 LuckPerms (not in the list, but common) replaces the player's `Permissible` through `CraftHumanEntity`, so it needs the CraftBukkit layer (N1).
+
+---
+
+## Plugin libraries and JDBC drivers
+
+**Goal:** a Paper plugin that declares libraries, or brings its own `PluginLoader`, and one that expects the drivers Paper ships on its class path, work on Eris as on Paper 1.21.1 build 133 (ADR-026).
+
+**Current stage (2026-12-20):** done and compared with Paper, `eris-architect` review of the `PluginLibraries` port still pending.
+
+- [x] `plugin.yml` `libraries:` (and `paper-skip-libraries`), `paper-plugin-loader:`, `paper-plugin.yml` `loader:` with `PluginClasspathBuilder`, `JarLibrary` and `MavenLibraryResolver`, Paper's log lines and lookup order (`PluginLibrariesDifferentialTest`: the same fixture plugins on Paper and Eris, 0 differences, including the failing library that leaves the other plugin enabled).
+- [x] Downloads go to `<server>/.eris/plugin-libraries/`, never `libraries/`; `config/eris/libraries.toml` (mirror, `connect-timeout-seconds` 10, `request-timeout-seconds` 180, `offline`, `allow-insecure` true by default) is read only when plugins start and never created.
+- [x] mysql-connector-j 8.4.0 (unmodified) and protobuf-java 3.25.1 next to sqlite-jdbc 3.46.0.0, same SHA-256 as Paper's `libraries.list`; registered with `DriverManager` through lazy shims before the first plugin loads (`DriverManagerGameTests`, `PluginLibrariesDifferentialTest`). Postgres is not shipped, as on Paper.
+- Cost, measured 2026-12-20: layer +5.3 MB (mysql 2.5, protobuf 1.9, httpclient 0.8, the rest 0.1). A server whose plugins declare no libraries is unchanged: 4 alternating boots of the hello plugin on the commit before this work and after it gave the same thread names (84 to 86 threads, the only difference is the JIT compiler thread count), 164.4 to 165.1 MB of heap after GC, 24 797 to 24 957 loaded classes and a `Done` time of 0.7 to 1.2 s on both; no `org.eclipse.aether`, `org.apache.http`, `com.mysql`, `org.sqlite` or protobuf class is loaded, `.eris/plugin-libraries` is not created and no slf4j notice is printed (`PluginLibrariesBootTest`). A plugin with libraries served from the cache loads about 460 more classes (the resolver); the first resolution prints slf4j's three-line "no provider" notice.
+- Plugins load before the vanilla watchdog thread starts, so a download slower than `max-tick-time` does not trip it (a 70 s download with the default 60 s boots normally); a stalled repository fails only its plugin after `request-timeout-seconds`.
+- Open: the architect's signature on the port and the ADR; the slf4j notice (a `slf4j-nop` provider in the layer, or routing `org.slf4j.` through the gate, is an ADR-007 decision); library visibility through transitive dependencies; Paper's bytecode-modifying library loader (the legacy API rewrite does not run over library jars).
 
 ---
 
