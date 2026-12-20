@@ -108,6 +108,55 @@ class PerfBudgetTest {
     }
 
     @Test
+    void aModeratelyNoisyBootWidensTheAllowanceLikeMspt() {
+        // sd about 1.4 s per mode: noise about 2.776 * sqrt(2 * 1.4^2 / 5) = 2.4 s.
+        double[] raw = {20.0, 22.0, 24.0, 21.0, 23.0};
+        PerfBudget same = new PerfBudget("t", of(raw), of(raw), MSPT, MSPT);
+        assertThat(same.bootInconclusive()).isFalse();
+        assertThat(same.bootAllowed()).isGreaterThan(2.0).isEqualTo(same.bootNoise());
+        PerfBudget within =
+                new PerfBudget("t", of(raw), shifted(raw, same.bootAllowed() * 0.9), MSPT, MSPT);
+        assertThat(within.bootPassed()).isTrue();
+        PerfBudget beyond =
+                new PerfBudget("t", of(raw), shifted(raw, same.bootAllowed() * 1.2), MSPT, MSPT);
+        assertThat(beyond.bootPassed()).isFalse();
+        assertThat(beyond.failures()).singleElement().asString().contains("boot");
+    }
+
+    @Test
+    void aTooNoisyBootIsNotJudgedEitherWay() {
+        // The 2026-12-20 shape: a spread of about +/-10 s per mode.
+        double[] noisy = {12.0, 35.0, 20.0, 41.0, 18.0};
+        PerfBudget budget = new PerfBudget("t", of(noisy), shifted(noisy, 3.4), MSPT, MSPT);
+        assertThat(budget.bootInconclusive()).isTrue();
+        assertThat(budget.bootNoise()).isGreaterThan(PerfBudget.BOOT_MAX_NOISE_SECONDS);
+        assertThat(budget.failures()).isEmpty();
+        assertThat(budget.inconclusiveReasons())
+                .singleElement()
+                .asString()
+                .contains("boot not judged")
+                .contains("too noisy")
+                .contains("+3.4 s");
+        PerfBudget faster = new PerfBudget("t", of(noisy), shifted(noisy, -7.0), MSPT, MSPT);
+        assertThat(faster.bootInconclusive()).isTrue();
+        assertThat(faster.failures()).isEmpty();
+        assertThat(budget.toMarkdown()).contains("NOT JUDGED");
+        assertThat(budget.toJson()).contains("\"inconclusive\": true");
+        // MSPT is still judged on its own.
+        assertThat(
+                        new PerfBudget("t", of(noisy), of(noisy), MSPT, shifted(MSPT_RAW, 0.2))
+                                .failures())
+                .singleElement()
+                .asString()
+                .contains("MSPT");
+    }
+
+    @Test
+    void aQuietBootIsJudgedAndReportsNoReason() {
+        assertThat(new PerfBudget("t", BOOT, BOOT, MSPT, MSPT).inconclusiveReasons()).isEmpty();
+    }
+
+    @Test
     void tooFewRunsAreRejected() {
         Stats single = of(1.0);
         assertThatThrownBy(() -> new PerfBudget("t", single, single, single, single))
