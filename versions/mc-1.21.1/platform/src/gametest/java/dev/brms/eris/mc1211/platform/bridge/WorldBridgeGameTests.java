@@ -151,6 +151,17 @@ public final class WorldBridgeGameTests {
         List<WorldBridge> worlds = bridge.worlds().list();
         require(helper, !worlds.isEmpty(), "no worlds");
         require(helper, worlds.get(0).key().equals(OVERWORLD), "the overworld is first");
+        // Paper's order: overworld, nether, end, then mod dimensions in load order.
+        List<String> keys = worlds.stream().map(WorldBridge::key).toList();
+        require(
+                helper,
+                keys.indexOf(NETHER) < 0 || keys.indexOf(NETHER) == 1,
+                "the nether is second: " + keys);
+        require(
+                helper,
+                keys.indexOf("minecraft:the_end") < 0
+                        || keys.indexOf("minecraft:the_end") == (keys.contains(NETHER) ? 2 : 1),
+                "the end follows the nether: " + keys);
         require(helper, bridge.worlds().defaultWorld().key().equals(OVERWORLD), "default world");
         Path levelDir = server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
         String base = levelDir.getFileName().toString();
