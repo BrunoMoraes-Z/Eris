@@ -107,6 +107,7 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
                                         throw e.getCause();
                                     }
                                 });
+        probeChestShop();
         bot.sendMessage("prot: welcome");
         clock = 20L;
         at(this::setUp);
@@ -302,6 +303,48 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
         say("scheduled until tick " + clock);
     }
 
+    /**
+     * Reports the outcome ChestShop gives a shop creation, read through reflection from the event
+     * it fires (its classes are not on this plugin's class path): the reason a sign is refused is
+     * part of what the differential compares.
+     */
+    @SuppressWarnings("unchecked")
+    private void probeChestShop() {
+        org.bukkit.plugin.Plugin chestShop = Bukkit.getPluginManager().getPlugin("ChestShop");
+        if (chestShop == null) {
+            return;
+        }
+        try {
+            Class<? extends Event> type =
+                    (Class<? extends Event>)
+                            chestShop
+                                    .getClass()
+                                    .getClassLoader()
+                                    .loadClass("com.Acrobot.ChestShop.Events.PreShopCreationEvent");
+            Bukkit.getPluginManager()
+                    .registerEvent(
+                            type,
+                            this,
+                            org.bukkit.event.EventPriority.MONITOR,
+                            (listener, event) -> {
+                                try {
+                                    say(
+                                            "pre-creation outcome "
+                                                    + (++creations)
+                                                    + "="
+                                                    + event.getClass()
+                                                            .getMethod("getOutcome")
+                                                            .invoke(event));
+                                } catch (ReflectiveOperationException e) {
+                                    say("pre-creation outcome unreadable " + e);
+                                }
+                            },
+                            this);
+        } catch (ClassNotFoundException e) {
+            say("no ChestShop events");
+        }
+    }
+
     private void setUp() {
         bot.setGameMode(GameMode.SURVIVAL);
         bot.getInventory().clear();
@@ -385,6 +428,8 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
     }
 
     private List<String> pending = new ArrayList<>();
+
+    private int creations;
 
     private String signText(Block block) {
         Sign sign = (Sign) block.getState();

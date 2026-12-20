@@ -24,6 +24,9 @@ dependencies {
     api libs.paper.api
     // The legacy API rewriter (ADR-024). Same version as paper-api's own dependency.
     implementation libs.asm
+    // Paper puts sqlite-jdbc on the server class path; plugins such as ChestShop rely on it (ADR-007
+    // amendment). It only ever loads in the plugin layer, never in the game layer.
+    runtimeOnly libs.sqlite.jdbc
 
     generatorImplementation libs.paper.api
 

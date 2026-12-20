@@ -100,10 +100,12 @@ class ProtectionDifferentialTest {
                             "non-owner hit livestock inside",
                             "prot: non-owner hit livestock inside.*")
                     .awaitConsole("balance start", "prot: balance start.*")
+                    .awaitConsole("shop outcome", "prot: pre-creation outcome 1=.*")
                     .awaitConsole("shop create", "prot: shop create.*")
                     .awaitConsole("shop sign", "prot: shop sign.*")
                     .awaitConsole("shop right click", "prot: shop right click.*")
                     .awaitConsole("shop left click", "prot: shop left click.*")
+                    .awaitConsole("chest shop outcome", "prot: pre-creation outcome 2=.*")
                     .awaitConsole("chest shop create", "prot: chest shop create.*")
                     .awaitConsole("chest shop sign", "prot: chest shop sign.*")
                     .awaitConsole("chest contents", "prot: chest contents.*")
@@ -119,10 +121,6 @@ class ProtectionDifferentialTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Disabled(
-            "open gaps: ChestShop's pre-creation checks end in Block#breakNaturally and need"
-                    + " Chunk#getTileEntities; GriefPrevention's livestock rule needs entity"
-                    + " sub-interfaces")
     void chestShopAndLivestockDecideTheSameOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(CHESTSHOP_AND_LIVESTOCK);
         System.out.println(result.markdown());

@@ -54,3 +54,4 @@ spark build newer than 1.10.124 exists for Minecraft 1.21.1.
 
 - GriefPrevention 16.18.5 and ChestShop 3.12.2 are downloaded by the test harness into `local/cache/service-plugins`, verified by SHA-256, used as black boxes and never redistributed (ADR-011 tier C).
 - ASM 9.7.1 (`org.ow2.asm:asm`, BSD-3-Clause per the artifact's pom) is in the plugin layer as a dependency of paper-api and is used by the legacy API rewriter (ADR-024). It is a binary dependency of the layer jars, which carry their own hashes in `layer.sha256`.
+- sqlite-jdbc 3.46.0.0 (`org.xerial:sqlite-jdbc`, Apache-2.0 per the jar's pom; the embedded SQLite is public domain) is in the plugin layer for plugins that open a SQLite database, as on Paper (ADR-007 amendment). The mysql connector Paper also ships is deliberately not included (GPL-2.0 with a FOSS exception, compatibility not decided).
