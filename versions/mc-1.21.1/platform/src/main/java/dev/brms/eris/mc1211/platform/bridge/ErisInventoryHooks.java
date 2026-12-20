@@ -329,11 +329,13 @@ final class ErisInventoryHooks
     }
 
     private void onPickupImpl(ItemEntityPickupEvent.Pre event) {
-        // ADR-028: Pre is a Result-style event (not cancellable). A mod's veto is its
-        // setCanPickup(FALSE); TRUE (force) and DEFAULT are not vetoes, so a plugin cancel still
-        // applies to them (a LOWEST mod may undo it).
-        boolean mod = event.canPickup() == TriState.FALSE;
-        if (mod ? !pickup.wantsCancelled() : !pickup.hasSubscribers()) {
+        // ADR-028 row 18: Pre is a Result-style event (not cancellable). A pickup the game or a mod
+        // already refused (setCanPickup(FALSE)) is NOT relayed, not even to cancel-aware plugins:
+        // it is retried every tick for every item in range, and Paper does not fire
+        // EntityPickupItemEvent for a refused pickup either (a pickupDelay > 0 skips every pickup
+        // event in ItemEntity#playerTouch). TRUE (force) and DEFAULT still reach plugins, and a
+        // plugin cancel on them stays a setCanPickup(FALSE) that a LOWEST mod may undo.
+        if (event.canPickup() == TriState.FALSE || !pickup.hasSubscribers()) {
             return;
         }
         if (!(event.getPlayer() instanceof ServerPlayer player) || !onServerThread(event)) {
@@ -344,10 +346,9 @@ final class ErisInventoryHooks
                 new ItemPickup(
                         bridge.wrap(player),
                         bridge.entity(item),
-                        bridge.itemCodec().snapshot(item.getItem()),
-                        mod);
+                        bridge.itemCodec().snapshot(item.getItem()));
         pickup.fire(payload);
-        if (!mod && payload.cancelled()) {
+        if (payload.cancelled()) {
             event.setCanPickup(TriState.FALSE);
         }
     }

@@ -77,9 +77,10 @@ public final class SimpleHookPoint<E> implements HookPoint<E> {
     }
 
     /**
-     * One volatile read plus a pass over the supplier array (typically length 1); allocates
-     * nothing. A supplier that throws counts as false and is not logged here, because this runs on
-     * the hot path of every mod-cancelled event.
+     * One volatile read of the snapshot plus one supplier call per subscriber (typically one; each
+     * supplier is a map lookup and a volatile read in the Paper binding); allocates nothing. A
+     * supplier that throws counts as false and is not logged here, because this runs on the hot
+     * path of every mod-cancelled event.
      */
     @Override
     public boolean wantsCancelled() {

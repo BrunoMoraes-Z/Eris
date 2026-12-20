@@ -40,6 +40,10 @@ final class BridgeReentry {
     private static final boolean[] WARNED = new boolean[Kind.values().length];
     private static int depth;
 
+    /** Receives the WARN text; replaced only by tests, on the main thread. */
+    static java.util.function.Consumer<String> warnSink =
+            message -> LOGGER.log(System.Logger.Level.WARNING, message);
+
     private BridgeReentry() {}
 
     /**
@@ -56,9 +60,7 @@ final class BridgeReentry {
         if (depth >= MAX_DEPTH) {
             if (!WARNED[kind.ordinal()]) {
                 WARNED[kind.ordinal()] = true;
-                LOGGER.log(
-                        System.Logger.Level.WARNING,
-                        "Bridge re-entry limit reached for " + kind.hook);
+                warnSink.accept("Bridge re-entry limit reached for " + kind.hook);
             }
             return false;
         }

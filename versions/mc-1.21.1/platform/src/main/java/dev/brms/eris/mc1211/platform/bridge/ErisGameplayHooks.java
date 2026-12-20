@@ -57,11 +57,12 @@ import net.neoforged.neoforge.event.level.PistonEvent;
  * {@code ExplosionEvent.Detonate} is not cancellable, so a cancel clears the block list the way
  * CraftBukkit's cancelled {@code EntityExplodeEvent} leaves the blocks alone.
  *
- * <p>ADR-028: entity interaction, damage and piston listeners are registered with {@code
- * receiveCanceled=true}; a mod-cancelled event reaches only plugins that asked for it (payload
- * {@code vetoed}), and nothing a plugin writes to it is applied. The block/item interaction
- * listeners keep {@code receiveCanceled=false} until {@code PlayerInteract} carries a {@code
- * vetoed} flag (see the ADR's "to verify" section).
+ * <p>ADR-028: the block/item and entity interaction, damage and piston listeners are registered
+ * with {@code receiveCanceled=true}; a mod-cancelled event reaches only plugins that asked for it
+ * (payload {@code vetoed}), and nothing a plugin writes to it is applied. For {@code
+ * RightClickBlock}/{@code LeftClickBlock} the veto is the cancel flag only, never {@code
+ * useBlock}/{@code useItem}. The explosion listener stays {@code receiveCanceled=false}: {@code
+ * Detonate} is not cancellable.
  */
 final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Handler {
 
@@ -117,11 +118,6 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
         this.explosionActive = new ActivatingHookPoint<>(explosion, this::sync);
         this.pistonActive = new ActivatingHookPoint<>(piston, this::sync);
         this.signActive = new ActivatingHookPoint<>(sign, this::sync);
-    }
-
-    private <T extends net.neoforged.bus.api.Event> void toggle(
-            boolean want, boolean on, Class<T> type, Consumer<T> listener) {
-        toggle(want, on, type, listener, false);
     }
 
     // receiveCanceled=true only for the hooks that relay a mod's veto to plugins (ADR-028).
@@ -180,7 +176,8 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
         toggle(wantDamage, damageOn, LivingIncomingDamageEvent.class, damageListener, true);
         damageOn = wantDamage;
         boolean wantExplosion = explosion.hasSubscribers();
-        toggle(wantExplosion, explosionOn, ExplosionEvent.Detonate.class, explosionListener);
+        // Detonate is not cancellable (ADR-028 row 12): receiveCanceled=false, stated explicitly.
+        toggle(wantExplosion, explosionOn, ExplosionEvent.Detonate.class, explosionListener, false);
         explosionOn = wantExplosion;
         boolean wantPiston = piston.hasSubscribers();
         toggle(wantPiston, pistonOn, PistonEvent.Pre.class, pistonListener, true);

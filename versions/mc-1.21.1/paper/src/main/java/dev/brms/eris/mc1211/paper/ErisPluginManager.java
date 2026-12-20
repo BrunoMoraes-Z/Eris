@@ -48,6 +48,8 @@ final class ErisPluginManager extends UnsupportedPluginManager {
     private final ErisServer server;
     private final EventBus bus;
     private final java.util.logging.Logger logger;
+    private final java.util.concurrent.atomic.AtomicBoolean recancelWarned =
+            new java.util.concurrent.atomic.AtomicBoolean();
     private final ConcurrentHashMap<String, Permission> permissions = new ConcurrentHashMap<>();
     // Permissions granted by default, keyed by "for operators" (OP, TRUE) and "for others"
     // (NOT_OP, TRUE); the subscribers are the permissibles to recalculate when they change.
@@ -202,12 +204,28 @@ final class ErisPluginManager extends UnsupportedPluginManager {
         }
         if (vetoed) {
             ((Cancellable) event).setCancelled(true);
-            bus.postVetoed(
-                    registrationClasses.get(event.getClass()),
-                    event,
-                    e -> ((Cancellable) e).setCancelled(true));
+            bus.postVetoed(registrationClasses.get(event.getClass()), event, this::recancel);
         } else {
             bus.post(registrationClasses.get(event.getClass()), event);
+        }
+    }
+
+    /**
+     * Re-asserts a mod's veto after a plugin listener lifted it. A custom event whose {@code
+     * setCancelled} throws must not break the dispatch, so the failure is logged once.
+     */
+    private void recancel(Object event) {
+        try {
+            ((Cancellable) event).setCancelled(true);
+        } catch (Throwable t) {
+            if (recancelWarned.compareAndSet(false, true)) {
+                logger.log(
+                        Level.WARNING,
+                        "Could not re-assert a mod's cancel on "
+                                + event.getClass().getName()
+                                + "; the game action stays cancelled regardless",
+                        t);
+            }
         }
     }
 

@@ -36,8 +36,10 @@ public interface HookPoint<E> {
 
     /**
      * True while at least one subscriber's {@code wantsCancelled} supplier answers true. The
-     * platform checks it before building a payload for an event a mod already cancelled. One
-     * volatile read and one pass over the supplier array, no allocation (ADR-028).
+     * platform checks it before building a payload for an event a mod already cancelled. Cost: one
+     * volatile read of the subscriber snapshot plus one call per subscriber's supplier (each is a
+     * map lookup and a volatile read in the Paper binding; typically one subscriber, two suppliers
+     * for a few hooks). It allocates nothing (ADR-028).
      */
     @AnyThread
     boolean wantsCancelled();
