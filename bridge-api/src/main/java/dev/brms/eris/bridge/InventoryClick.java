@@ -6,7 +6,7 @@ package dev.brms.eris.bridge;
  * A player clicked in an open container, fired on the main thread before the game applies the
  * click. Cancelling makes the platform skip the click and resend the container to the player.
  */
-public final class InventoryClick {
+public final class InventoryClick implements Vetoable {
 
     private final PlayerBridge player;
     private final InventoryBridge top;
@@ -94,6 +94,7 @@ public final class InventoryClick {
      * nothing. Set at construction, so it is safe to read from the main thread only like the rest
      * of the payload.
      */
+    @Override
     public boolean vetoed() {
         return vetoed;
     }

@@ -84,12 +84,9 @@ public final class SimpleHookPoint<E> implements HookPoint<E> {
     @Override
     public boolean wantsCancelled() {
         for (BooleanSupplier wants : snapshot.wants()) {
-            try {
-                if (wants.getAsBoolean()) {
-                    return true;
-                }
-            } catch (Throwable t) {
-                // a broken supplier must never reach the mod that cancelled the event
+            // a broken supplier must never reach the mod that cancelled the event
+            if (wantsCancelled(wants)) {
+                return true;
             }
         }
         return false;
@@ -101,18 +98,37 @@ public final class SimpleHookPoint<E> implements HookPoint<E> {
      * be as cheap as that path allows. Never throws. Call sites must keep the {@link
      * #hasSubscribers()} guard: it is what makes the idle cost one volatile read and no event
      * allocation, and {@code fire} itself does not check it.
+     *
+     * <p>When {@code event} is {@link Vetoable} and vetoed, only the handlers whose {@code
+     * wantsCancelled} supplier reads true now are called (ADR-028); plain handlers never see it.
      */
     @SuppressWarnings("unchecked")
     public void fire(E event) {
-        for (Consumer<?> handler : snapshot.handlers()) {
+        Snapshot snap = snapshot;
+        // instanceof plus one interface call: no allocation on the non-vetoed fast path.
+        boolean vetoed = event instanceof Vetoable v && v.vetoed();
+        Consumer<?>[] handlers = snap.handlers();
+        BooleanSupplier[] wants = snap.wants();
+        for (int i = 0; i < handlers.length; i++) {
+            if (vetoed && !wantsCancelled(wants[i])) {
+                continue;
+            }
             try {
-                ((Consumer<E>) handler).accept(event);
+                ((Consumer<E>) handlers[i]).accept(event);
             } catch (Throwable t) {
                 logger.log(
                         System.Logger.Level.ERROR,
                         "A handler of hook " + name + " failed; isolated",
                         t);
             }
+        }
+    }
+
+    private static boolean wantsCancelled(BooleanSupplier supplier) {
+        try {
+            return supplier.getAsBoolean();
+        } catch (Throwable t) {
+            return false;
         }
     }
 

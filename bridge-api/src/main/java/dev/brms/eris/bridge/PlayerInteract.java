@@ -13,7 +13,7 @@ import java.util.Optional;
  * the item untouched and the client is resynced. Fired for real players only (ADR-016's safe
  * default). Main-thread confined: a handler must not retain the instance.
  */
-public final class PlayerInteract {
+public final class PlayerInteract implements Vetoable {
 
     /** What the player did. */
     public enum Kind {
@@ -29,6 +29,7 @@ public final class PlayerInteract {
     private final Optional<BlockSide> face;
     private final boolean offHand;
     private final ItemSnapshot item;
+    private final boolean vetoed;
     private boolean useBlock = true;
     private boolean useItem = true;
 
@@ -39,7 +40,8 @@ public final class PlayerInteract {
             Optional<BlockCoord> block,
             Optional<BlockSide> face,
             boolean offHand,
-            ItemSnapshot item) {
+            ItemSnapshot item,
+            boolean vetoed) {
         this.player = player;
         this.kind = kind;
         this.worldKey = worldKey;
@@ -47,6 +49,19 @@ public final class PlayerInteract {
         this.face = face;
         this.offHand = offHand;
         this.item = item;
+        this.vetoed = vetoed;
+    }
+
+    /** Creates the payload for an event no mod cancelled ({@code vetoed = false}). */
+    public PlayerInteract(
+            PlayerBridge player,
+            Kind kind,
+            String worldKey,
+            Optional<BlockCoord> block,
+            Optional<BlockSide> face,
+            boolean offHand,
+            ItemSnapshot item) {
+        this(player, kind, worldKey, block, face, offHand, item, false);
     }
 
     public PlayerBridge player() {
@@ -78,6 +93,18 @@ public final class PlayerInteract {
     /** The item in the used hand; the empty snapshot for an empty hand. */
     public ItemSnapshot item() {
         return item;
+    }
+
+    /**
+     * Whether a mod cancelled the NeoForge event before the bridge ran (ADR-028). It mirrors the
+     * event's cancel flag only: a {@code useBlock}/{@code useItem} DENY a mod wrote stays as it is
+     * and does not make a payload vetoed. When true the platform applies nothing from the plugins.
+     * Unlike the other payloads there is no {@code cancelled} field here: the binding derives the
+     * Bukkit event's cancel state from this flag.
+     */
+    @Override
+    public boolean vetoed() {
+        return vetoed;
     }
 
     public boolean useBlock() {

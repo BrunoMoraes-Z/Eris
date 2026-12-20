@@ -9,7 +9,7 @@ package dev.brms.eris.bridge;
  * EntitySpawnEvent} only for new entities, as Paper does. Confined to the main thread like {@link
  * PlayerChat}.
  */
-public final class EntitySpawn {
+public final class EntitySpawn implements Vetoable {
 
     private final EntityBridge entity;
     private final boolean loadedFromDisk;
@@ -46,6 +46,7 @@ public final class EntitySpawn {
      * nothing. Set at construction, so it is safe to read from the main thread only like the rest
      * of the payload.
      */
+    @Override
     public boolean vetoed() {
         return vetoed;
     }

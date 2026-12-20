@@ -12,7 +12,7 @@ import java.util.Optional;
  *
  * <p>Main-thread confined: a handler must not retain the instance.
  */
-public final class EntityInteract {
+public final class EntityInteract implements Vetoable {
 
     private final PlayerBridge player;
     private final EntityBridge target;
@@ -79,6 +79,7 @@ public final class EntityInteract {
      * nothing. Set at construction, so it is safe to read from the main thread only like the rest
      * of the payload.
      */
+    @Override
     public boolean vetoed() {
         return vetoed;
     }

@@ -44,4 +44,32 @@ class VetoedPayloadTest {
         assertThat(piston.vetoed()).isTrue();
         assertThat(piston.cancelled()).isTrue();
     }
+
+    @Test
+    void playerInteractCarriesTheVetoWithoutTouchingUseFlags() {
+        PlayerInteract plain =
+                new PlayerInteract(
+                        null,
+                        PlayerInteract.Kind.RIGHT_CLICK_AIR,
+                        "w",
+                        java.util.Optional.empty(),
+                        java.util.Optional.empty(),
+                        false,
+                        null);
+        assertThat(plain.vetoed()).isFalse();
+        PlayerInteract vetoed =
+                new PlayerInteract(
+                        null,
+                        PlayerInteract.Kind.RIGHT_CLICK_AIR,
+                        "w",
+                        java.util.Optional.empty(),
+                        java.util.Optional.empty(),
+                        false,
+                        null,
+                        true);
+        assertThat(vetoed.vetoed()).isTrue();
+        assertThat(vetoed.useBlock()).isTrue();
+        assertThat(vetoed.useItem()).isTrue();
+        assertThat(vetoed).isInstanceOf(Vetoable.class);
+    }
 }
