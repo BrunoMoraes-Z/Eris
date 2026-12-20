@@ -197,4 +197,24 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
         }
         living.hurt(reason, (float) amount);
     }
+
+    // ADR-027 track 2: real implementation (Mob#getTarget).
+    @Override
+    public final java.util.Optional<LivingEntityBridge> target() {
+        return java.util.Optional.empty();
+    }
+
+    // ADR-027 track 2
+    @Override
+    public final void setTarget(LivingEntityBridge target) {}
+
+    // ADR-027 track 2
+    @Override
+    public final boolean hasAi() {
+        return false;
+    }
+
+    // ADR-027 track 2
+    @Override
+    public final void setAi(boolean ai) {}
 }

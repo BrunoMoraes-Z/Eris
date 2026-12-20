@@ -120,6 +120,15 @@ final class ErisBlockHooks implements BlockHooks {
         return placeActive;
     }
 
+    // ADR-027 track 2: fired from the dispenser Mixin; no subscriber can exist yet.
+    private final SimpleHookPoint<dev.brms.eris.bridge.BlockDispense> dispenseHook =
+            new SimpleHookPoint<>("block.dispense", System.getLogger("eris.block.dispense"));
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BlockDispense> dispense() {
+        return dispenseHook;
+    }
+
     private static boolean realPlayer(Object actor) {
         return actor instanceof ServerPlayer && !(actor instanceof FakePlayer);
     }

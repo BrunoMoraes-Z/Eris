@@ -234,6 +234,13 @@ final class FakeBlocks implements BlockBridge {
             public HookPoint<BlockPlace> placeBlock() {
                 return placeHook;
             }
+
+            // ADR-027 track 1
+            @Override
+            public HookPoint<dev.brms.eris.bridge.BlockDispense> dispense() {
+                return new dev.brms.eris.bridge.SimpleHookPoint<>(
+                        "block.dispense", System.getLogger("fake"));
+            }
         };
     }
 }

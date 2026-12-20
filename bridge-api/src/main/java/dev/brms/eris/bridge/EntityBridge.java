@@ -241,4 +241,38 @@ public interface EntityBridge {
      */
     @MainThread
     Object nativeHandle();
+
+    /**
+     * Whether the entity is leashed ({@code Leashable#isLeashed}); {@code false} when it is not
+     * {@code Leashable}, which includes a mod entity that does not implement the vanilla interface
+     * (racy snapshot). Paper: false right after a load until the leash resolves.
+     */
+    @AnyThread
+    boolean leashed();
+
+    /**
+     * The leash holder, empty when not leashed or not {@code Leashable} (racy snapshot). A fence
+     * holder is the bridge of its leash knot entity.
+     */
+    @AnyThread
+    Optional<EntityBridge> leashHolder();
+
+    /**
+     * Paper's {@code PaperLeashable#setLeashHolder} (ADR-027): not leashable gives {@code false};
+     * {@code null} drops the leash silently (no drop item) and answers whether it was leashed; a
+     * holder that is not alive gives {@code false}; otherwise the entity is unleashed silently and
+     * leashed to the holder, answering {@code true}. No {@code canBeLeashed}, type, world or
+     * distance check, and no Bukkit event, as on Paper. Because it returns a value it throws {@code
+     * IllegalStateException("Asynchronous leash!")} off the server thread instead of queueing.
+     */
+    @MainThread
+    boolean setLeashHolder(EntityBridge holder);
+
+    /**
+     * The dispenser that fired a projectile, empty for a non-projectile and for a projectile whose
+     * owner is an entity (racy snapshot). Not persisted: gone after a chunk reload, as on Paper.
+     * {@link #setShooter(UUID)} clears it.
+     */
+    @AnyThread
+    Optional<BlockRef> shooterBlock();
 }

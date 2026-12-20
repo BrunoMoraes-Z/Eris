@@ -17,4 +17,13 @@ public interface BlockHooks {
     /** A player placed a block. NeoForge: {@code BlockEvent.EntityPlaceEvent}. */
     @AnyThread
     HookPoint<BlockPlace> placeBlock();
+
+    /**
+     * A dispenser or dropper dispenses an item (ADR-027). Fires on the main thread before the
+     * behaviour runs, for vanilla and mod behaviours alike (Paper fires it only from its own
+     * behaviour classes). Unlike {@link #breakBlock()} it is not limited to players: a dispenser
+     * has no actor.
+     */
+    @AnyThread
+    HookPoint<BlockDispense> dispense();
 }

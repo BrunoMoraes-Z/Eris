@@ -76,4 +76,34 @@ public interface LivingEntityBridge extends EntityBridge {
      */
     @MainThread
     void damage(double amount, EntityBridge source);
+
+    /**
+     * The virtual {@code Mob#getTarget()} as the bridge of that handle, whatever its state (dead,
+     * removed or in another world, as Paper); empty when none or the entity is not a {@code Mob}
+     * (racy snapshot).
+     */
+    @AnyThread
+    java.util.Optional<LivingEntityBridge> target();
+
+    /**
+     * Sets the target (ADR-027, Paper {@code CraftMob#setTarget} without the event): {@code null}
+     * clears; a no-op for a non-{@code Mob} and when the target is already the given one; otherwise
+     * {@code Mob#setTarget} with the handle, with no liveness, removal or world check. A mod's
+     * {@code LivingChangeTargetEvent} may cancel or redirect it, which is a silent result. Off the
+     * server thread the call is queued to the next tick.
+     */
+    @MainThread
+    void setTarget(LivingEntityBridge target);
+
+    /** Whether the entity has AI: {@code Mob && !isNoAi()}, {@code false} for any other entity. */
+    @AnyThread
+    boolean hasAi();
+
+    /**
+     * Switches AI on or off ({@code Mob#setNoAi(!ai)}, Paper {@code setAI}); a no-op for a
+     * non-{@code Mob}. Applies to mod mobs as well. Off the server thread the call is queued to the
+     * next tick.
+     */
+    @MainThread
+    void setAi(boolean ai);
 }

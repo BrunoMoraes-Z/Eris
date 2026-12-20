@@ -595,6 +595,30 @@ final class FakeWorlds implements WorldDirectory {
             return tameable() && tamed;
         }
 
+        // ADR-027 track 1
+        @Override
+        public boolean leashed() {
+            return false;
+        }
+
+        // ADR-027 track 1
+        @Override
+        public Optional<EntityBridge> leashHolder() {
+            return Optional.empty();
+        }
+
+        // ADR-027 track 1
+        @Override
+        public boolean setLeashHolder(EntityBridge holder) {
+            return false;
+        }
+
+        // ADR-027 track 1
+        @Override
+        public Optional<dev.brms.eris.bridge.BlockRef> shooterBlock() {
+            return Optional.empty();
+        }
+
         @Override
         public Optional<UUID> shooterUuid() {
             return category() == dev.brms.eris.bridge.EntityCategory.PROJECTILE
@@ -856,6 +880,26 @@ final class FakeWorlds implements WorldDirectory {
 
     /** A living entity of the fake game. */
     static class FakeLiving extends FakeEntity implements LivingEntityBridge {
+        // ADR-027 track 1
+        @Override
+        public Optional<LivingEntityBridge> target() {
+            return Optional.empty();
+        }
+
+        // ADR-027 track 1
+        @Override
+        public void setTarget(LivingEntityBridge target) {}
+
+        // ADR-027 track 1
+        @Override
+        public boolean hasAi() {
+            return false;
+        }
+
+        // ADR-027 track 1
+        @Override
+        public void setAi(boolean ai) {}
+
         volatile double health = 20;
         volatile double maxHealth = 20;
         final List<dev.brms.eris.bridge.EffectInfo> effects = new CopyOnWriteArrayList<>();

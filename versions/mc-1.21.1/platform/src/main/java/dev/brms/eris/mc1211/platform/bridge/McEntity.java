@@ -527,4 +527,28 @@ class McEntity implements EntityBridge {
     public final int hashCode() {
         return uuid.hashCode();
     }
+
+    // ADR-027 track 2: real implementation (Leashable, projectile block source).
+    @Override
+    public final boolean leashed() {
+        return false;
+    }
+
+    // ADR-027 track 2
+    @Override
+    public final Optional<EntityBridge> leashHolder() {
+        return Optional.empty();
+    }
+
+    // ADR-027 track 2
+    @Override
+    public final boolean setLeashHolder(EntityBridge holder) {
+        return false;
+    }
+
+    // ADR-027 track 2
+    @Override
+    public final Optional<dev.brms.eris.bridge.BlockRef> shooterBlock() {
+        return Optional.empty();
+    }
 }
