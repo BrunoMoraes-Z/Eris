@@ -27,6 +27,9 @@ public final class Main {
     /** Class path resource that holds the release data (see {@code release.json}). */
     public static final String RELEASE_RESOURCE = "eris-release.json";
 
+    /** Class path resource of the embedded spark jar; its hash is pinned in the release data. */
+    public static final String SPARK_RESOURCE = "eris-spark.jar";
+
     private Main() {}
 
     public static void main(String[] args) {
@@ -39,6 +42,7 @@ public final class Main {
                             new ProcessInstallerRunner(),
                             launchers(),
                             loadPlatform(),
+                            loadSpark(),
                             ErisVersion.current(),
                             Runtime.version().feature(),
                             Clock.systemUTC(),
@@ -92,6 +96,22 @@ public final class Main {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /** The embedded spark jar (ADR-021), or empty when this jar was built without one. */
+    static Optional<EmbeddedPlatform.Content> loadSpark() {
+        ClassLoader loader = Main.class.getClassLoader();
+        if (loader.getResource(SPARK_RESOURCE) == null) {
+            return Optional.empty();
+        }
+        return Optional.of(
+                () -> {
+                    InputStream jar = loader.getResourceAsStream(SPARK_RESOURCE);
+                    if (jar == null) {
+                        throw new IOException("Missing resource " + SPARK_RESOURCE);
+                    }
+                    return jar;
+                });
     }
 
     private static Iterable<ServerLauncher> launchers() {

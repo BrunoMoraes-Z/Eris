@@ -21,6 +21,16 @@ final class TestJars {
 
     private TestJars() {}
 
+    /** A zip file with one text entry. */
+    static void zip(Path file, String entry, String text) throws IOException {
+        try (java.util.zip.ZipOutputStream out =
+                new java.util.zip.ZipOutputStream(Files.newOutputStream(file))) {
+            out.putNextEntry(new ZipEntry(entry));
+            out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            out.closeEntry();
+        }
+    }
+
     /**
      * An "installer" that mimics the real one's command line: it requires {@code --installServer
      * .}, prints its arguments, writes {@code libraries/installed.marker}, and exits with {@code

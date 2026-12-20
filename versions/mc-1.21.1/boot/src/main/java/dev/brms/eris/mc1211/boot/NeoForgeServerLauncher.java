@@ -59,16 +59,35 @@ public final class NeoForgeServerLauncher implements ServerLauncher {
         args.systemProperties().forEach(System::setProperty);
 
         List<String> programArguments = new ArrayList<>(args.programArguments());
-        request.platform()
-                .ifPresent(platform -> {
-                    programArguments.add("--fml.mavenRoots");
-                    programArguments.add(platform.mavenRoot().toString());
-                    programArguments.add("--fml.mods");
-                    programArguments.add(platform.coordinate());
-                });
+        appendPlatforms(programArguments, request.platforms());
         programArguments.addAll(request.serverArguments());
 
         callMain(programArguments.toArray(String[]::new));
+    }
+
+    /**
+     * One {@code --fml.mavenRoots} with the distinct roots and one {@code --fml.mods} with every
+     * coordinate: both options are comma separated in FML 4.0.45 ({@code
+     * FMLServiceProvider.mavenRootsOption} and {@code modsOption} use {@code withValuesSeparatedBy}).
+     * With only the platform the arguments are the ones Eris always passed.
+     */
+    static void appendPlatforms(List<String> programArguments, List<LaunchRequest.PlatformEntry> entries) {
+        if (entries.isEmpty()) {
+            return;
+        }
+        List<String> roots = new ArrayList<>();
+        List<String> coordinates = new ArrayList<>();
+        for (LaunchRequest.PlatformEntry entry : entries) {
+            String root = entry.mavenRoot().toString();
+            if (!roots.contains(root)) {
+                roots.add(root);
+            }
+            coordinates.add(entry.coordinate());
+        }
+        programArguments.add("--fml.mavenRoots");
+        programArguments.add(String.join(",", roots));
+        programArguments.add("--fml.mods");
+        programArguments.add(String.join(",", coordinates));
     }
 
     private static void callMain(String[] arguments) throws Exception {

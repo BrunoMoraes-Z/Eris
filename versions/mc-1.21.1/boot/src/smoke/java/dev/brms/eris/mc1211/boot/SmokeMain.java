@@ -7,7 +7,6 @@ import dev.brms.eris.bootstrap.core.ServerLauncher;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
 import java.util.ServiceLoader;
 
 /**
@@ -30,6 +29,6 @@ public final class SmokeMain {
                                 () -> new IllegalStateException("No ServerLauncher for 1.21.1"));
         launcher.launch(
                 new LaunchRequest(
-                        serverDirectory, "1.21.1", "21.1.268", serverArguments, Optional.empty()));
+                        serverDirectory, "1.21.1", "21.1.268", serverArguments, java.util.List.of()));
     }
 }

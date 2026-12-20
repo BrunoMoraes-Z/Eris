@@ -15,5 +15,14 @@
     "sha1": "616fbe33217edd12e7a74b0264176efa831a1cdd",
     "path": ".eris/installer/neoforge-21.1.268-installer.jar"
   },
-  "trackedRoots": ["libraries"]
+  "trackedRoots": ["libraries"],
+  "spark": {
+    "version": "1.10.124",
+    "group": "me.lucko",
+    "artifact": "spark",
+    "url": "https://cdn.modrinth.com/data/l6YH9Als/versions/v5qtqRQi/spark-1.10.124-neoforge.jar",
+    "size": 3642581,
+    "sha256": "647e8a81afbe414dba1df4ba15fd06c5d32d4cb544e68828405e8e074c2e16db",
+    "sourceCommit": "509aa7ac42023a536bc173bbe3ce75ef600c71c1"
+  }
 }

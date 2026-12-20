@@ -4,6 +4,7 @@ package dev.brms.eris.bootstrap.core;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * What one Eris release pins: the game version, the loader version, the Java it needs and every
@@ -16,6 +17,9 @@ import java.util.Objects;
  * @param installer the NeoForge installer
  * @param trackedRoots server-directory-relative files or directories whose content the installer
  *     produces and the lock covers (for example {@code libraries})
+ * @param spark the bundled spark profiler (ADR-021), embedded in the jar; deliberately not part of
+ *     {@link #components()} or {@link #fingerprint()}: it is not downloaded at run time and
+ *     changing it must not invalidate an installed runtime
  */
 public record ReleaseManifest(
         String minecraft,
@@ -23,13 +27,26 @@ public record ReleaseManifest(
         int javaMajor,
         PinnedComponent serverJar,
         PinnedComponent installer,
-        List<String> trackedRoots) {
+        List<String> trackedRoots,
+        Optional<BundledMod> spark) {
+
+    /** A release without a bundled mod. */
+    public ReleaseManifest(
+            String minecraft,
+            String neoForge,
+            int javaMajor,
+            PinnedComponent serverJar,
+            PinnedComponent installer,
+            List<String> trackedRoots) {
+        this(minecraft, neoForge, javaMajor, serverJar, installer, trackedRoots, Optional.empty());
+    }
 
     public ReleaseManifest {
         Objects.requireNonNull(minecraft, "minecraft");
         Objects.requireNonNull(neoForge, "neoForge");
         Objects.requireNonNull(serverJar, "serverJar");
         Objects.requireNonNull(installer, "installer");
+        Objects.requireNonNull(spark, "spark");
         if (javaMajor < 8) {
             throw new IllegalArgumentException("javaMajor is implausible: " + javaMajor);
         }

@@ -2,6 +2,7 @@
 
 package dev.brms.eris.bootstrap;
 
+import dev.brms.eris.bootstrap.core.BundledMod;
 import dev.brms.eris.bootstrap.core.Checksum;
 import dev.brms.eris.bootstrap.core.ErisException;
 import dev.brms.eris.bootstrap.core.LaunchRequest.PlatformEntry;
@@ -28,11 +29,35 @@ final class PlatformExtractor {
     }
 
     PlatformEntry ensureExtracted(EmbeddedPlatform platform) {
-        Path target = mavenRoot().resolve(platform.relativePath());
-        if (!matches(target, platform.sha256())) {
-            write(platform, target);
+        return ensureExtracted(
+                "Eris platform",
+                platform.relativePath(),
+                platform.coordinate(),
+                platform.sha256(),
+                platform.content());
+    }
+
+    /** The same for the bundled spark jar; its hash is the one pinned in the release data. */
+    PlatformEntry ensureExtracted(BundledMod mod, EmbeddedPlatform.Content content) {
+        return ensureExtracted(
+                "bundled " + mod.modId(),
+                mod.relativePath(),
+                mod.coordinate(),
+                mod.sha256(),
+                content);
+    }
+
+    private PlatformEntry ensureExtracted(
+            String what,
+            String relativePath,
+            String coordinate,
+            Checksum sha256,
+            EmbeddedPlatform.Content content) {
+        Path target = mavenRoot().resolve(relativePath);
+        if (!matches(target, sha256)) {
+            write(what, content, sha256, target);
         }
-        return new PlatformEntry(mavenRoot(), platform.coordinate());
+        return new PlatformEntry(mavenRoot(), coordinate);
     }
 
     private static boolean matches(Path file, Checksum expected) {
@@ -40,18 +65,21 @@ final class PlatformExtractor {
                 && FileHasher.hash(file, expected.algorithm()).equals(expected);
     }
 
-    private static void write(EmbeddedPlatform platform, Path target) {
+    private static void write(
+            String what, EmbeddedPlatform.Content content, Checksum expected, Path target) {
         Path temp = target.resolveSibling(target.getFileName() + ".eris-tmp");
         try {
             Files.createDirectories(target.getParent());
-            try (InputStream in = platform.content().open()) {
+            try (InputStream in = content.open()) {
                 Files.copy(in, temp, StandardCopyOption.REPLACE_EXISTING);
             }
-            Checksum actual = FileHasher.hash(temp, platform.sha256().algorithm());
-            if (!actual.equals(platform.sha256())) {
+            Checksum actual = FileHasher.hash(temp, expected.algorithm());
+            if (!actual.equals(expected)) {
                 throw new ErisException.ChecksumMismatch(
-                        "The embedded Eris platform does not match its recorded hash: expected "
-                                + platform.sha256()
+                        "The embedded "
+                                + what
+                                + " does not match its recorded hash: expected "
+                                + expected
                                 + ", got "
                                 + actual
                                 + ". This jar is corrupted; download it again.");
@@ -64,7 +92,9 @@ final class PlatformExtractor {
                     StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
             throw new ErisException.InvalidServerDirectory(
-                    "Cannot write the Eris platform to "
+                    "Cannot write the "
+                            + what
+                            + " to "
                             + target
                             + ": "
                             + e

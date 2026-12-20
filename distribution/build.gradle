@@ -37,6 +37,77 @@ dependencies {
     }
 }
 
+// The bundled spark profiler (ADR-021): the unmodified upstream jar, fetched once into
+// local/cache/spark and verified against the hash and size pinned in release.json, then packed as
+// eris-spark.jar. The pins are the single source of truth: the bootstrap checks the same hash.
+def releaseJson = new groovy.json.JsonSlurper().parse(releaseFile)
+def sparkPin = releaseJson.spark
+def sparkCache = rootProject.layout.projectDirectory.dir('local/cache/spark')
+def fetchSpark = tasks.register('fetchSpark') {
+    group = 'build'
+    description = 'Downloads the pinned spark jar and verifies its SHA-256 and size.'
+    inputs.file(releaseFile)
+    def target = sparkCache.file("spark-${sparkPin.version}-neoforge.jar").asFile
+    outputs.file(target)
+    doLast {
+        def sha256 = { File f ->
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            f.withInputStream { s -> byte[] buffer = new byte[65536]; int n; while ((n = s.read(buffer)) > 0) { digest.update(buffer, 0, n) } }
+            digest.digest().collect { String.format('%02x', it & 0xff) }.join()
+        }
+        if (target.isFile() && sha256(target) == sparkPin.sha256) {
+            return
+        }
+        target.parentFile.mkdirs()
+        def temp = new File(target.parentFile, target.name + '.part')
+        def connection = new URL(sparkPin.url).openConnection()
+        connection.setRequestProperty('User-Agent', 'eris-build (distribution packaging)')
+        connection.connectTimeout = 30000
+        connection.readTimeout = 120000
+        connection.inputStream.withStream { input -> temp.withOutputStream { out -> out << input } }
+        def actual = sha256(temp)
+        if (actual != sparkPin.sha256 || temp.length() != sparkPin.size) {
+            def size = temp.length()
+            temp.delete()
+            throw new GradleException("spark jar from ${sparkPin.url} does not match the pin in release.json: expected ${sparkPin.sha256} (${sparkPin.size} bytes), got ${actual} (${size} bytes)")
+        }
+        java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
+}
+// Release step: GPL-3.0 section 6 asks for the corresponding source of every binary we convey. This
+// downloads the upstream archive of the pinned commit into build/release; attach the zip and its
+// .sha256 to each Eris release (docs/THIRD-PARTY.md). Not part of `build`: it needs the network.
+tasks.register('sparkSourceArchive') {
+    group = 'distribution'
+    description = 'Downloads the spark source archive of the pinned commit, to attach to a release.'
+    inputs.file(releaseFile)
+    def outDir = layout.buildDirectory.dir('release')
+    outputs.dir(outDir)
+    doLast {
+        def commit = sparkPin.sourceCommit
+        def dir = outDir.get().asFile
+        dir.mkdirs()
+        def target = new File(dir, "spark-${commit}-source.zip")
+        def connection = new URL("https://github.com/lucko/spark/archive/${commit}.zip").openConnection()
+        connection.setRequestProperty('User-Agent', 'eris-build (release packaging)')
+        connection.connectTimeout = 30000
+        connection.readTimeout = 120000
+        connection.inputStream.withStream { input -> target.withOutputStream { out -> out << input } }
+        // The archive must be the pinned commit: GitHub names the top directory after it.
+        new java.util.zip.ZipFile(target).withCloseable { zip ->
+            def top = zip.entries().nextElement().name
+            assert top.startsWith("spark-${commit}/"): "Unexpected archive root ${top} for commit ${commit}"
+        }
+        def digest = java.security.MessageDigest.getInstance('SHA-256').digest(target.bytes)
+                .collect { String.format('%02x', it & 0xff) }.join()
+        new File(dir, target.name + '.sha256').text = "${digest}  ${target.name}\n"
+        println "Wrote ${target} (sha256 ${digest})"
+    }
+}
+
+ext.sparkJarFile = sparkCache.file("spark-${sparkPin.version}-neoforge.jar").asFile
+ext.fetchSpark = fetchSpark
+
 // eris-platform.jar plus eris-platform.properties (version, sha256), read by the bootstrap.
 def platformResources = tasks.register('platformResources') {
     def outDir = layout.buildDirectory.dir('generated/platform')
@@ -77,6 +148,11 @@ jar {
     if (platformProject != null) {
         from(platformResources)
     }
+    dependsOn fetchSpark
+    from(sparkJarFile) {
+        rename { 'eris-spark.jar' }
+    }
+    from('src/notices/THIRD-PARTY-NOTICES')
 
     manifest {
         attributes(
@@ -101,6 +177,8 @@ def verifyDistribution = tasks.register('verifyDistribution') {
     def expectAgent = bootProject != null
     def expectPlatform = platformProject != null
     def expectedVersion = project.version.toString()
+    def expectedSparkSha = sparkPin.sha256
+    def expectedSparkSize = sparkPin.size
     def java = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
     inputs.file(jarFile)
     inputs.file(releaseFile)
@@ -117,12 +195,20 @@ def verifyDistribution = tasks.register('verifyDistribution') {
              'dev/brms/eris/bootstrap/core/ReleaseManifest.class',
              'dev/brms/eris/meta/Banner.class',
              'eris-version.properties',
-             'eris-release.json'].each { entry ->
+             'eris-release.json',
+             'eris-spark.jar',
+             'THIRD-PARTY-NOTICES'].each { entry ->
                 assert jar.getEntry(entry) != null: "Missing ${entry} in ${file.name}"
             }
             assert jar.entries().toList().every { !it.name.startsWith('net/minecraft/') }:
                 'The jar must not contain Mojang code'
             assert jar.getEntry('eris-release.json').size == releaseFile.length()
+            // The bundled spark is the pinned upstream jar, byte for byte.
+            def sparkDigest = java.security.MessageDigest.getInstance('SHA-256')
+            jar.getInputStream(jar.getEntry('eris-spark.jar')).withCloseable { sparkDigest.update(it.bytes) }
+            assert sparkDigest.digest().collect { String.format('%02x', it & 0xff) }.join() == expectedSparkSha:
+                'The embedded spark jar does not match the hash pinned in release.json'
+            assert jar.getEntry('eris-spark.jar').size == expectedSparkSize
             assert (jar.getEntry('eris-platform.jar') != null) == expectPlatform
             assert (jar.getEntry('eris-platform.properties') != null) == expectPlatform
             if (expectPlatform) {
