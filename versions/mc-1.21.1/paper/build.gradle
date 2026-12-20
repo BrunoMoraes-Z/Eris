@@ -282,4 +282,11 @@ tasks.withType(Test).configureEach {
     dependsOn fixtureRepoDirs, pluginLayerFiles
     systemProperty 'eris.fixtureRepo', fixtureRepoDirs.singleFile.absolutePath
     systemProperty 'eris.layerDir', layerDir.get().asFile.absolutePath
+    // SpigotRemapRealJarTest is opt-in: -Peris.remap.input=... style properties are forwarded as given.
+    ['reobfTiny', 'gameJar', 'input', 'expected', 'report'].each { key ->
+        def value = providers.gradleProperty("eris.remap.${key}").orNull
+        if (value != null) {
+            systemProperty "eris.remap.${key}", value
+        }
+    }
 }

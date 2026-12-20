@@ -5,6 +5,7 @@ package dev.brms.eris.plugin.remap;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.brms.eris.bridge.MappingsProvider;
 import dev.brms.eris.plugin.loader.NmsGrants;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -280,12 +281,11 @@ class SpigotRemapStageTest {
     // ---- failures --------------------------------------------------------------------------
 
     @Test
-    void missingMappingsFailThePluginWithOneClearMessage() throws IOException {
+    void missingMappingsLoadThePluginUnremappedWithOneWarning() throws IOException {
         Path jar = jar("w", "spigot", false, NMS_CLASS);
-        assertThatThrownBy(() -> stage(true, Optional::empty, "W").prepare("W", jar))
-                .isInstanceOf(IOException.class)
-                .hasMessageContaining("W")
-                .hasMessageContaining("mapping file");
+        assertThat(stage(true, Optional::empty, "W").prepare("W", jar)).isEqualTo(jar);
+        assertThat(lines).hasSize(1);
+        assertThat(lines.get(0)).startsWith("WARNING").contains("mapping file");
     }
 
     @Test

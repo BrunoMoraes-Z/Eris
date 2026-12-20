@@ -2,6 +2,7 @@
 
 package dev.brms.eris.plugin.remap;
 
+import dev.brms.eris.bridge.MappingsProvider;
 import dev.brms.eris.plugin.loader.NmsGrants;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -172,12 +173,15 @@ public final class SpigotRemapStage {
             tinySha = tinyFile.isPresent() ? sha256(tinyFile.get()) : "";
         }
         if (tinyFile.isEmpty()) {
-            throw new IOException(
+            // Fall back to the ADR-013 behaviour: the plugin loads as it is and fails on the first
+            // Spigot name it touches, with the usual linkage message.
+            log.log(
+                    System.Logger.Level.WARNING,
                     "Plugin "
                             + pluginName
-                            + " is Spigot-mapped but the mapping file is not"
-                            + " available (see the earlier log lines); set [plugins] remap-spigot ="
-                            + " false to stop trying");
+                            + " is Spigot-mapped but the mapping file is not available (see the"
+                            + " earlier log lines): it is loaded unremapped");
+            return jar;
         }
         String jarSha = sha256(jar);
         String safe = pluginName.replaceAll("[^A-Za-z0-9._-]", "_");

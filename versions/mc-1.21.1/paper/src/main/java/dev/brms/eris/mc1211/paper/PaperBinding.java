@@ -183,7 +183,7 @@ public final class PaperBinding implements AutoCloseable {
      * default), and a CraftBukkit facade (without it no plugin can hold the NMS grant, so there is
      * nothing to remap): a server with none of them does no work and logs nothing.
      */
-    void mappings(dev.brms.eris.plugin.remap.MappingsProvider provider) {
+    void mappings(dev.brms.eris.bridge.MappingsProvider provider) {
         if (provider == null
                 || nms == null
                 || !ErisToml.pluginsFlag(pluginsDirectory, "remap-spigot", true)) {

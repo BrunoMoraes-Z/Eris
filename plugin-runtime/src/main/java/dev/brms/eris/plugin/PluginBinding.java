@@ -86,14 +86,6 @@ public interface PluginBinding extends AutoCloseable {
     default void libraries(LibraryConfig config) {}
 
     /**
-     * Tells the binding where the Spigot to Mojang mapping file comes from (ADR-017, track L1).
-     * Called before {@code start}. With no call (or the {@code [plugins] remap-spigot = false}
-     * switch) a Spigot-mapped plugin is never remapped; the provider is asked for the file only
-     * when a plugin that holds the NMS grant needs it. The default ignores it.
-     */
-    default void mappings(dev.brms.eris.plugin.remap.MappingsProvider provider) {}
-
-    /**
      * Enables the plugins {@link #start} loaded that belong to {@code stage}. The platform calls
      * {@code start} when the server is about to start, before any world exists, then {@code
      * enable(STARTUP)} at once and {@code enable(POSTWORLD)} once the worlds are loaded, as Paper

@@ -115,14 +115,33 @@ public final class SpigotMappings {
 
     /** The Mojang name of a Spigot class, or {@code internalName} itself when it has no entry. */
     public String mojangClass(String internalName) {
-        String mapped = toMojang.get(internalName);
-        return mapped == null ? internalName : mapped;
+        return lookup(toMojang, internalName);
     }
 
     /** The Spigot name of a Mojang class, or {@code internalName} itself when it has no entry. */
     public String spigotClass(String internalName) {
-        String mapped = toSpigot.get(internalName);
-        return mapped == null ? internalName : mapped;
+        return lookup(toSpigot, internalName);
+    }
+
+    /**
+     * The mapped name, or the same name. A nested class with no entry of its own follows its outer
+     * class ({@code Outer$Inner} becomes the mapped {@code Outer} plus {@code $Inner}), as Paper's
+     * remapper does for the inner classes the file leaves out (WorldEdit's {@code
+     * EnumInteractionResult$d} is one).
+     */
+    private static String lookup(Map<String, String> classes, String name) {
+        String mapped = classes.get(name);
+        if (mapped != null) {
+            return mapped;
+        }
+        int dollar = name.lastIndexOf('$');
+        if (dollar <= 0) {
+            return name;
+        }
+        String mappedOuter = lookup(classes, name.substring(0, dollar));
+        return mappedOuter.equals(name.substring(0, dollar))
+                ? name
+                : mappedOuter + name.substring(dollar);
     }
 
     boolean knowsClass(String spigotInternalName) {
@@ -157,8 +176,8 @@ public final class SpigotMappings {
                     break;
                 }
                 String name = desc.substring(i + 1, end);
-                String mapped = classes.get(name);
-                if (mapped != null && !mapped.equals(name)) {
+                String mapped = lookup(classes, name);
+                if (!mapped.equals(name)) {
                     if (out == null) {
                         out = new StringBuilder(n + 16).append(desc, 0, i);
                     }

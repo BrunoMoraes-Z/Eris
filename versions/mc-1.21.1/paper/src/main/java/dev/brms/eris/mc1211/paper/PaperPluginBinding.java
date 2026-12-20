@@ -21,7 +21,6 @@ public final class PaperPluginBinding implements PluginBinding {
 
     private PaperBinding binding;
     private dev.brms.eris.plugin.loader.LibraryConfig libraries;
-    private dev.brms.eris.plugin.remap.MappingsProvider mappings;
 
     /** Called by {@code ServiceLoader}; does nothing. */
     public PaperPluginBinding() {}
@@ -56,14 +55,9 @@ public final class PaperPluginBinding implements PluginBinding {
         PaperBinding created = new PaperBinding(bridge, pluginLayer, pluginsDirectory, logger, nms);
         created.builtIns(List.copyOf(builtIns));
         created.libraryConfig(libraries);
-        created.mappings(mappings);
+        created.mappings(bridge.mappings());
         created.load();
         binding = created;
-    }
-
-    @Override
-    public void mappings(dev.brms.eris.plugin.remap.MappingsProvider provider) {
-        this.mappings = provider;
     }
 
     @Override
