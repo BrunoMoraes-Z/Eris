@@ -69,8 +69,8 @@ Missing:
 
 | Measure | After M0 | after M1 | after M2 | M3 items branch | M3 blocks branch |
 |---|---|---|---|---|---|
-| Abstract methods implemented | 93 / 4696 (2.0%) | 200 / 4696 (4.3%) | 310 / 4696 (6.6%) | 475 / 4696 (10.1%) | 724 / 4696 (15.4%); M4 branch: 775 / 4696 (16.5%) |
-| API types with any implementation | 6 / 721 | 8 / 721 | 12 / 721 | 22 / 721 | 27 / 721; M4 branch: 31 / 721 |
+| Abstract methods implemented | 93 / 4696 (2.0%) | 200 / 4696 (4.3%) | 310 / 4696 (6.6%) | 475 / 4696 (10.1%) | 724 / 4696 (15.4%); M4 branch: 784 / 4696 (16.7%) |
+| API types with any implementation | 6 / 721 | 8 / 721 | 12 / 721 | 22 / 721 | 27 / 721; M4 branch: 37 / 721 |
 | API types a plugin can reach through implemented calls | 16 / 721 | 25 / 721 | 171 / 721 | 194 / 721 | 199 / 721 |
 
 By area, abstract methods declared there and implemented (after M0 → `main` → M2 branch; the M2 column groups by package, so its totals differ slightly from the older columns' hand grouping):
