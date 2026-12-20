@@ -147,17 +147,20 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                 wantInteract,
                 interactOn,
                 PlayerInteractEvent.RightClickBlock.class,
-                rightBlockListener);
+                rightBlockListener,
+                true);
         toggle(
                 wantInteract,
                 interactOn,
                 PlayerInteractEvent.LeftClickBlock.class,
-                leftBlockListener);
+                leftBlockListener,
+                true);
         toggle(
                 wantInteract,
                 interactOn,
                 PlayerInteractEvent.RightClickItem.class,
-                rightItemListener);
+                rightItemListener,
+                true);
         interactOn = wantInteract;
         boolean wantEntity = interactEntity.hasSubscribers();
         toggle(
@@ -287,6 +290,7 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
             net.minecraft.core.BlockPos pos,
             Direction face,
             InteractionHand hand,
+            boolean mod,
             java.util.function.BiConsumer<Boolean, Boolean> apply) {
         ServerLevel level = player.serverLevel();
         PlayerInteract payload =
@@ -298,14 +302,18 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                                 .map(p -> new BlockCoord(p.getX(), p.getY(), p.getZ())),
                         Optional.ofNullable(face).map(ErisGameplayHooks::side),
                         hand == InteractionHand.OFF_HAND,
-                        item(player, hand));
+                        item(player, hand),
+                        mod);
         interact.fire(payload);
-        apply.accept(payload.useBlock(), payload.useItem());
+        if (!mod) {
+            // Sticky veto (ADR-028): nothing the plugins wrote is applied to a cancelled event.
+            apply.accept(payload.useBlock(), payload.useItem());
+        }
     }
 
-    private boolean interactable(PlayerInteractEvent event, boolean cancelled) {
-        return interact.hasSubscribers()
-                && !cancelled
+    private boolean interactable(PlayerInteractEvent event, boolean mod) {
+        // ADR-028: vetoed is the cancel flag only, never useBlock/useItem.
+        return (mod ? interact.wantsCancelled() : interact.hasSubscribers())
                 && realPlayer(event.getEntity())
                 && !event.getLevel().isClientSide()
                 && ((ServerPlayer) event.getEntity()).server.isSameThread();
@@ -322,6 +330,7 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                     event.getPos(),
                     event.getFace(),
                     event.getHand(),
+                    event.isCanceled(),
                     (useBlock, useItem) -> {
                         if (!useBlock && !useItem) {
                             event.setCanceled(true);
@@ -351,6 +360,7 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                     event.getPos(),
                     event.getFace(),
                     InteractionHand.MAIN_HAND,
+                    event.isCanceled(),
                     (useBlock, useItem) -> {
                         if (!useBlock && !useItem) {
                             event.setCanceled(true);
@@ -379,6 +389,7 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                     null,
                     null,
                     event.getHand(),
+                    event.isCanceled(),
                     (useBlock, useItem) -> {
                         // Only the item acts in the air; cancelling Bukkit's event (both outcomes
                         // denied) or denying the item stops it.

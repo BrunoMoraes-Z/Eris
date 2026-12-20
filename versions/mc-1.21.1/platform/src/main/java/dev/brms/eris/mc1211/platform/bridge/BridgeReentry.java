@@ -76,6 +76,13 @@ final class BridgeReentry {
         }
     }
 
+    /** Clears the depth and the WARN once-flags; called when the bridge closes. */
+    static void reset() {
+        java.util.Arrays.fill(SUBJECTS, null);
+        java.util.Arrays.fill(WARNED, false);
+        depth = 0;
+    }
+
     /** The current depth, for tests. */
     static int depth() {
         return depth;

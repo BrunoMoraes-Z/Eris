@@ -330,4 +330,109 @@ public final class VetoGameTests {
         }
         helper.succeed();
     }
+
+    private static void rightClick(ServerPlayer player, BlockPos pos, ItemStack stack) {
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, stack);
+        player.gameMode.useItemOn(
+                player,
+                player.serverLevel(),
+                stack,
+                net.minecraft.world.InteractionHand.MAIN_HAND,
+                new net.minecraft.world.phys.BlockHitResult(
+                        net.minecraft.world.phys.Vec3.atCenterOf(pos),
+                        net.minecraft.core.Direction.UP,
+                        pos,
+                        false));
+    }
+
+    @GameTest(template = "empty")
+    public static void aModCancelledRightClickIsVetoedForAwarePluginsOnly(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        ServerPlayer player = mockPlayer(helper);
+        BlockPos stone = spot(helper, 14, 1);
+        helper.getLevel().setBlock(stone, Blocks.STONE.defaultBlockState(), 3);
+        helper.getLevel().setBlock(stone.above(), Blocks.AIR.defaultBlockState(), 3);
+        AtomicInteger aware = new AtomicInteger();
+        AtomicInteger vetoed = new AtomicInteger();
+        AtomicInteger plain = new AtomicInteger();
+        Consumer<net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock>
+                mod = event -> event.setCanceled(true);
+        NeoForge.EVENT_BUS.addListener(
+                EventPriority.NORMAL,
+                true,
+                net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock
+                        .class,
+                mod);
+        var hook = bridge.blocks().gameplay().interact();
+        Subscription awareSub =
+                hook.subscribe(
+                        (dev.brms.eris.bridge.PlayerInteract event) -> {
+                            aware.incrementAndGet();
+                            if (event.vetoed()) {
+                                vetoed.incrementAndGet();
+                            }
+                            // Tries to re-enable both halves.
+                            event.useBlock(true);
+                            event.useItem(true);
+                        },
+                        () -> true);
+        Subscription plainSub = hook.subscribe(event -> plain.incrementAndGet());
+        try {
+            ItemStack log = new ItemStack(Items.OAK_LOG, 4);
+            rightClick(player, stone, log);
+            require(helper, aware.get() == 1 && vetoed.get() == 1, "aware plugin saw the veto");
+            require(helper, plain.get() == 0, "a plain subscriber is not called: " + plain.get());
+            require(
+                    helper,
+                    helper.getLevel().getBlockState(stone.above()).isAir(),
+                    "the interaction stayed cancelled: nothing was placed");
+            require(helper, player.getMainHandItem().getCount() == 4, "the stack is untouched");
+        } finally {
+            awareSub.close();
+            plainSub.close();
+            NeoForge.EVENT_BUS.unregister(mod);
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aPlainAndAnAwareHandlerOnTheSameHookGetTheRightEvents(
+            GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        ServerPlayer player = mockPlayer(helper);
+        ItemEntity item =
+                new ItemEntity(
+                        helper.getLevel(),
+                        player.getX(),
+                        player.getY(),
+                        player.getZ(),
+                        new ItemStack(Items.APPLE));
+        AtomicInteger vetoed = new AtomicInteger();
+        AtomicInteger plain = new AtomicInteger();
+        var hook = bridge.inventoryHooks().pickup();
+        Subscription aware =
+                hook.subscribe(
+                        (ItemPickup event) -> {
+                            if (event.vetoed()) {
+                                vetoed.incrementAndGet();
+                            }
+                        },
+                        () -> true);
+        Subscription plainSub = hook.subscribe(event -> plain.incrementAndGet());
+        try {
+            var denied = new ItemEntityPickupEvent.Pre(player, item);
+            denied.setCanPickup(TriState.FALSE);
+            NeoForge.EVENT_BUS.post(denied);
+            require(helper, vetoed.get() == 1, "the aware handler saw the veto");
+            require(helper, plain.get() == 0, "the plain handler did not: " + plain.get());
+            NeoForge.EVENT_BUS.post(new ItemEntityPickupEvent.Pre(player, item));
+            require(helper, plain.get() == 1 && vetoed.get() == 1, "an open pickup reaches both");
+        } finally {
+            aware.close();
+            plainSub.close();
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
 }
