@@ -12,6 +12,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerPlayer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -73,7 +74,13 @@ public final class CommandTreeResender {
         }
         pending.add(subject);
         if (scheduled.compareAndSet(false, true)) {
-            server.execute(this::flush);
+            // Always queued, never run inline: MinecraftServer.execute runs the task at once when
+            // called on the server thread outside a task. An inline flush would send the tree
+            // from inside whatever asked for it, and sending evaluates canUse, which can create
+            // a plugin player wrapper, which asks for another resend: an unbounded recursion (a
+            // quit hook did exactly that: its wrapper was dropped, the flush recreated it).
+            // Queued, the flush also runs after the quitting player left the player list.
+            server.tell(new TickTask(server.getTickCount(), this::flush));
         }
     }
 

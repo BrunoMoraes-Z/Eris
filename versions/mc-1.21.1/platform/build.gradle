@@ -186,6 +186,11 @@ def generateModMetadata = tasks.register('generateModMetadata', ProcessResources
 }
 sourceSets.main.resources.srcDir(generateModMetadata)
 neoForge.addModdingDependenciesTo(sourceSets.gametest)
+// The log capture of a GameTest uses log4j-core, whose class files name an annotation that is not
+// on the classpath (SuppressFBWarnings); that is harmless and only the test compile sees it.
+tasks.named('compileGametestJava') {
+    options.compilerArgs.add('-Xlint:-classfile')
+}
 // Unit tests of the command nodes build Brigadier trees typed with CommandSourceStack.
 neoForge.addModdingDependenciesTo(sourceSets.test)
 // ArchUnit (java-conventions) wants a newer slf4j than the one Minecraft pins strictly.
