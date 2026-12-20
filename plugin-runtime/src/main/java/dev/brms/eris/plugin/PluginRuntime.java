@@ -12,7 +12,10 @@ import dev.brms.eris.plugin.descriptor.PluginDescriptor;
 import dev.brms.eris.plugin.event.EventBus;
 import dev.brms.eris.plugin.graph.DependencyGraph;
 import dev.brms.eris.plugin.graph.LoadPlan;
+import dev.brms.eris.plugin.loader.LibraryClassLoader;
+import dev.brms.eris.plugin.loader.LibraryRepository;
 import dev.brms.eris.plugin.loader.PluginClassLoader;
+import dev.brms.eris.plugin.loader.PluginLibraries;
 import dev.brms.eris.plugin.scheduler.Scheduler;
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
@@ -57,6 +60,8 @@ public final class PluginRuntime {
     private final FailureBoundary system;
     // What the server provides under plugin names (ADR-021); set before loadAll.
     private volatile List<BuiltIn> builtIns = List.of();
+    // Resolves plugin.yml libraries (ADR-026); null when the binding offers none.
+    private volatile PluginLibraries libraries;
 
     /**
      * @param host the binding
@@ -85,6 +90,14 @@ public final class PluginRuntime {
     /** Declares what the server provides itself; call before {@link #loadAll}. */
     public void builtIns(List<BuiltIn> builtIns) {
         this.builtIns = List.copyOf(builtIns);
+    }
+
+    /**
+     * Sets what resolves the {@code libraries:} of {@code plugin.yml} (ADR-026); call before {@link
+     * #loadAll}. Without one, a plugin that declares libraries fails to load.
+     */
+    public void libraries(PluginLibraries libraries) {
+        this.libraries = libraries;
     }
 
     private boolean builtIn(String name) {
@@ -322,6 +335,7 @@ public final class PluginRuntime {
         try {
             PluginClassLoader loader = host.createClassLoader(plugin, pluginLayer, loaders::get);
             plugin.classLoader(loader);
+            loader.libraries(openLibraries(plugin));
             // Paper: a plugin.yml (legacy) plugin joins the SpigotPluginClassLoaderGroup, which
             // falls back to every loaded plugin's classes; a paper-plugin.yml plugin gets a loader
             // group of its declared dependencies only (ConfiguredPluginClassLoader), so it keeps
@@ -345,6 +359,44 @@ public final class PluginRuntime {
             return false;
         }
         return true;
+    }
+
+    /**
+     * The libraries of {@code plugin} as one class loader, or null when it has none (no loader
+     * object, no log line, zero cost). Order and log lines follow Paper's {@code LibraryLoader}:
+     * the jars the plugin's own loader class adds come first, then the resolved {@code libraries:};
+     * a {@code plugin.yml} plugin logs the count it declared and each jar it got.
+     */
+    private LibraryClassLoader openLibraries(LoadedPlugin plugin) throws Exception {
+        PluginDescriptor descriptor = plugin.descriptor();
+        boolean hasLoaderClass = !descriptor.loader().isEmpty();
+        List<String> declared = descriptor.libraries();
+        if (!hasLoaderClass && declared.isEmpty()) {
+            return null;
+        }
+        boolean legacy =
+                descriptor.format() == dev.brms.eris.plugin.descriptor.DescriptorFormat.BUKKIT;
+        String label = descriptor.prefix().isEmpty() ? descriptor.name() : descriptor.prefix();
+        if (legacy) {
+            logger.log(
+                    System.Logger.Level.INFO,
+                    "[" + label + "] Loading " + declared.size() + " libraries... please wait");
+        }
+        List<Path> jars = new ArrayList<>(host.classpathLibraries(plugin));
+        if (!declared.isEmpty()) {
+            PluginLibraries resolver = libraries;
+            if (resolver == null) {
+                throw new IllegalStateException(
+                        "Error resolving libraries: this server has no library resolver");
+            }
+            jars.addAll(resolver.resolve(plugin.name(), declared, List.<LibraryRepository>of()));
+        }
+        if (legacy) {
+            for (Path jar : jars) {
+                logger.log(System.Logger.Level.INFO, "[" + label + "] Loaded library " + jar);
+            }
+        }
+        return new LibraryClassLoader(plugin.name(), jars, pluginLayer);
     }
 
     /**

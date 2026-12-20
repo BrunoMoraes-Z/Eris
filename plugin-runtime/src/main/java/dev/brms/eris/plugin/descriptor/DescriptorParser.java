@@ -25,6 +25,9 @@ import java.util.zip.ZipFile;
 public final class DescriptorParser {
 
     private static final Pattern NAME = Pattern.compile("^[A-Za-z0-9 _.-]+$");
+    // The pattern of org.eclipse.aether.artifact.DefaultArtifact.
+    private static final Pattern COORDINATE =
+            Pattern.compile("([^: ]+):([^: ]+)(:([^: ]*)(:([^: ]+))?)?:([^: ]+)");
 
     private DescriptorParser() {}
 
@@ -68,6 +71,7 @@ public final class DescriptorParser {
         List<PluginDependency> deps = new ArrayList<>();
         String bootstrapper = "";
         String loader = "";
+        List<String> libraries = List.of();
         if (format == DescriptorFormat.PAPER) {
             bootstrapper = text(root, "bootstrapper");
             loader = text(root, "loader");
@@ -78,6 +82,13 @@ public final class DescriptorParser {
             }
             for (String dep : stringList(root.get("softdepend"))) {
                 deps.add(new PluginDependency(dep, LoadOrder.BEFORE, false, true, false));
+            }
+            // Paper reads both keys of plugin.yml (PluginDescriptionFile): the loader class, and
+            // the
+            // library list unless paper-skip-libraries is "true".
+            loader = text(root, "paper-plugin-loader");
+            if (!"true".equalsIgnoreCase(text(root, "paper-skip-libraries"))) {
+                libraries = libraries(root.get("libraries"));
             }
         }
         // loadbefore: the named plugins must load after this one. Both formats accept the key.
@@ -112,7 +123,8 @@ public final class DescriptorParser {
                 stringList(root.get("provides")),
                 commands(root.get("commands")),
                 permissions(root.get("permissions")),
-                text(root, "defaultPermission"));
+                text(root, "defaultPermission"),
+                libraries);
     }
 
     private static void paperDependencies(Object node, List<PluginDependency> out)
@@ -156,6 +168,32 @@ public final class DescriptorParser {
                                 sectionName.equals("bootstrap")));
             }
         }
+    }
+
+    /**
+     * Maven coordinates as Maven Resolver's {@code DefaultArtifact} reads them: {@code
+     * groupId:artifactId[:extension[:classifier]]:version}, no spaces. Paper fails the plugin at
+     * load on a bad one; so does this, at the descriptor.
+     */
+    private static List<String> libraries(Object node) throws DescriptorException {
+        if (node == null) {
+            return List.of();
+        }
+        if (!(node instanceof Iterable<?> items)) {
+            throw new DescriptorException("libraries must be a list of coordinates");
+        }
+        List<String> out = new ArrayList<>();
+        for (Object item : items) {
+            String coordinate = String.valueOf(item);
+            if (!COORDINATE.matcher(coordinate).matches()) {
+                throw new DescriptorException(
+                        "library '"
+                                + coordinate
+                                + "' is not groupId:artifactId[:extension[:classifier]]:version");
+            }
+            out.add(coordinate);
+        }
+        return out;
     }
 
     private static Map<String, Object> permissions(Object node) throws DescriptorException {

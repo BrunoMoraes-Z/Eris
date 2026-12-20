@@ -9,7 +9,10 @@ import java.net.URLClassLoader;
 import java.nio.file.Path;
 import java.security.CodeSigner;
 import java.security.CodeSource;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Enumeration;
 import java.util.List;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -39,6 +42,7 @@ public class PluginClassLoader extends URLClassLoader {
     private final ParentPolicy.Overlay overlay;
     private final boolean gated;
     private volatile Supplier<Collection<PluginClassLoader>> globalGroup = List::of;
+    private volatile LibraryClassLoader libraries;
 
     /**
      * @param pluginName the owning plugin
@@ -101,6 +105,20 @@ public class PluginClassLoader extends URLClassLoader {
         return pluginName;
     }
 
+    /**
+     * Sets this plugin's libraries (ADR-026), consulted after the plugin's own jar and before its
+     * dependencies, as Paper's {@code PluginClassLoader} does. Closed with this loader. Call before
+     * the plugin's first class is loaded.
+     */
+    public final void libraries(LibraryClassLoader libraries) {
+        this.libraries = libraries;
+    }
+
+    /** The libraries loader, or null when the plugin declares none. */
+    public final LibraryClassLoader libraries() {
+        return libraries;
+    }
+
     @Override
     protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
         synchronized (getClassLoadingLock(name)) {
@@ -120,7 +138,7 @@ public class PluginClassLoader extends URLClassLoader {
                             loaded = findClass(name);
                         } catch (ClassNotFoundException own) {
                             try {
-                                loaded = fromDependencies(name, own);
+                                loaded = fromLibrariesOrDependencies(name, own);
                             } catch (ClassNotFoundException missing) {
                                 throw withGrantHint(name, missing);
                             }
@@ -244,12 +262,33 @@ public class PluginClassLoader extends URLClassLoader {
                 : new ClassNotFoundException(name + " (" + hint + ")", missing);
     }
 
+    /**
+     * After the own jar: this plugin's libraries (Paper: {@code libraryLoader.loadClass}), then the
+     * declared dependencies, which a dependent sees with their libraries (Paper's group lookup
+     * passes {@code checkLibraries} for a dependency), then every other plugin's own jar.
+     */
+    private Class<?> fromLibrariesOrDependencies(String name, ClassNotFoundException own)
+            throws ClassNotFoundException {
+        LibraryClassLoader current = libraries;
+        if (current != null) {
+            try {
+                return current.loadClass(name);
+            } catch (ClassNotFoundException notInLibraries) {
+                // Not in this plugin's libraries either.
+            }
+        }
+        return fromDependencies(name, own);
+    }
+
     private Class<?> fromDependencies(String name, ClassNotFoundException own)
             throws ClassNotFoundException {
         for (String dependency : visibleDependencies) {
             PluginClassLoader other = registry.apply(dependency);
             if (other != null && other != this) {
                 Class<?> found = other.findOwnClass(name);
+                if (found == null) {
+                    found = other.findLibraryClass(name);
+                }
                 if (found != null) {
                     return found;
                 }
@@ -269,6 +308,12 @@ public class PluginClassLoader extends URLClassLoader {
         throw own;
     }
 
+    /** Loads {@code name} from this plugin's library jars only, or returns null. */
+    public final Class<?> findLibraryClass(String name) {
+        LibraryClassLoader current = libraries;
+        return current == null ? null : current.ownClass(name);
+    }
+
     /** Loads {@code name} from this plugin's jar only, or returns null. Used by dependents. */
     public final Class<?> findOwnClass(String name) {
         synchronized (getClassLoadingLock(name)) {
@@ -284,8 +329,39 @@ public class PluginClassLoader extends URLClassLoader {
         }
     }
 
+    /**
+     * The plugin's own jar and the parent first, then the libraries ({@code getResource} of Paper's
+     * loaders asks the library loader after the plugin's jar).
+     */
+    @Override
+    public URL getResource(String name) {
+        URL found = super.getResource(name);
+        LibraryClassLoader current = libraries;
+        return found == null && current != null ? current.ownResource(name) : found;
+    }
+
+    /** Every match: the parent and the plugin's jar, then the library jars. */
+    @Override
+    public Enumeration<URL> getResources(String name) throws IOException {
+        Enumeration<URL> base = super.getResources(name);
+        LibraryClassLoader current = libraries;
+        if (current == null) {
+            return base;
+        }
+        List<URL> all = new ArrayList<>(Collections.list(base));
+        all.addAll(Collections.list(current.ownResources(name)));
+        return Collections.enumeration(all);
+    }
+
     @Override
     public void close() throws IOException {
-        super.close();
+        LibraryClassLoader current = libraries;
+        try {
+            super.close();
+        } finally {
+            if (current != null) {
+                current.close();
+            }
+        }
     }
 }

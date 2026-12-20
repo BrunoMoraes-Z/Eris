@@ -40,7 +40,8 @@ class DependencyGraphTest {
                 provides,
                 Map.of(),
                 Map.of(),
-                "");
+                "",
+                List.of());
     }
 
     static PluginDependency before(String name, boolean required) {

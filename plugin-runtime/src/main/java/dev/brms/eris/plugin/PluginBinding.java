@@ -74,6 +74,17 @@ public interface PluginBinding extends AutoCloseable {
     }
 
     /**
+     * Tells the binding how plugin libraries are resolved (ADR-026): where they are cached, the
+     * mirror, the timeouts and the offline and plain-HTTP switches. Called before {@code start},
+     * and only when plugins exist. The default ignores it, so a binding without library support
+     * keeps working (a plugin that declares libraries then fails to load).
+     *
+     * @param config the operator's settings, or the defaults when {@code
+     *     config/eris/libraries.toml} is absent
+     */
+    default void libraries(dev.brms.eris.plugin.loader.LibraryConfig config) {}
+
+    /**
      * Enables the plugins {@link #start} loaded that belong to {@code stage}. The platform calls
      * {@code start} when the server is about to start, before any world exists, then {@code
      * enable(STARTUP)} at once and {@code enable(POSTWORLD)} once the worlds are loaded, as Paper
