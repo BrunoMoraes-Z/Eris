@@ -53,3 +53,4 @@ spark build newer than 1.10.124 exists for Minecraft 1.21.1.
 ## Added with milestone M4
 
 - GriefPrevention 16.18.5 and ChestShop 3.12.2 are downloaded by the test harness into `local/cache/service-plugins`, verified by SHA-256, used as black boxes and never redistributed (ADR-011 tier C).
+- ASM 9.7.1 (`org.ow2.asm:asm`, BSD-3-Clause per the artifact's pom) is in the plugin layer as a dependency of paper-api and is used by the legacy API rewriter (ADR-024). It is a binary dependency of the layer jars, which carry their own hashes in `layer.sha256`.

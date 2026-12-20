@@ -22,6 +22,8 @@ dependencies {
     api project(':bridge-api')
     api project(':plugin-runtime')
     api libs.paper.api
+    // The legacy API rewriter (ADR-024). Same version as paper-api's own dependency.
+    implementation libs.asm
 
     generatorImplementation libs.paper.api
 

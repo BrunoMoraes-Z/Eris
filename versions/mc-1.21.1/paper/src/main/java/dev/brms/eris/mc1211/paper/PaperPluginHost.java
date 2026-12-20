@@ -10,7 +10,6 @@ import dev.brms.eris.plugin.descriptor.DescriptorFormat;
 import dev.brms.eris.plugin.descriptor.PluginDependency;
 import dev.brms.eris.plugin.descriptor.YamlTreeParser;
 import dev.brms.eris.plugin.loader.PluginClassLoader;
-import dev.brms.eris.plugin.loader.PluginClassTransformer;
 import io.papermc.paper.plugin.configuration.PluginMeta;
 import java.io.IOException;
 import java.io.InputStream;
@@ -96,7 +95,7 @@ final class PaperPluginHost implements PluginHost {
                 parent,
                 visible,
                 registry,
-                PluginClassTransformer.IDENTITY);
+                LegacyApiRewriter.INSTANCE);
     }
 
     @Override

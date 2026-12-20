@@ -29,6 +29,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [021](021-bundled-spark.md) | Bundled spark profiler (replaces `/timings`) | Implemented |
 | [022](022-blocks-and-player-state.md) | Blocks, block events and player state (M3 block half) | Draft, awaiting review |
 | [023](023-same-name-command-policy.md) | Same-name command policy (plugin beats vanilla, mod beats plugin) | Accepted, reviewed |
+| [024](024-legacy-api-class-rewrite.md) | Legacy API class rewrite (`InventoryView` and the enum-to-interface types) | Accepted |
 
 ## Template
 

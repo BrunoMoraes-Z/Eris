@@ -206,14 +206,34 @@ public class PluginClassLoader extends URLClassLoader {
         }
         int dot = name.lastIndexOf('.');
         if (dot > 0 && getDefinedPackage(name.substring(0, dot)) == null) {
-            try {
-                definePackage(name.substring(0, dot), null, null, null, null, null, null, null);
-            } catch (IllegalArgumentException alreadyDefined) {
-                // Defined concurrently by another thread.
-            }
+            definePackageFromManifest(name.substring(0, dot));
         }
         return defineClass(
                 name, bytes, 0, bytes.length, new CodeSource(jarUrl, (CodeSigner[]) null));
+    }
+
+    /**
+     * Defines {@code packageName} the way {@code URLClassLoader} does for a jar: from the jar's
+     * manifest (implementation and specification attributes, sealing) with the jar as the code
+     * source URL, so {@code Package#getImplementationVersion} does not change with the seam.
+     */
+    private void definePackageFromManifest(String packageName) {
+        java.util.jar.Manifest manifest = null;
+        try (java.util.jar.JarFile jarFile =
+                new java.util.jar.JarFile(java.nio.file.Path.of(jarUrl.toURI()).toFile())) {
+            manifest = jarFile.getManifest();
+        } catch (IOException | java.net.URISyntaxException | RuntimeException e) {
+            // No readable manifest: the package is defined without attributes.
+        }
+        try {
+            if (manifest == null) {
+                definePackage(packageName, null, null, null, null, null, null, null);
+            } else {
+                definePackage(packageName, manifest, jarUrl);
+            }
+        } catch (IllegalArgumentException alreadyDefined) {
+            // Defined concurrently by another thread.
+        }
     }
 
     /** Names the grant when a Minecraft or facade class is missing for a plugin without it. */

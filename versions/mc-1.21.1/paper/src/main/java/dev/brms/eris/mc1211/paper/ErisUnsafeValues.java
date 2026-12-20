@@ -20,6 +20,13 @@ final class ErisUnsafeValues extends UnsupportedUnsafeValues {
         return new ErisLifecycleEventManager();
     }
 
+    /** The same rewrite Eris applies to every plugin class (ADR-024). */
+    @Override
+    public byte[] processClass(
+            org.bukkit.plugin.PluginDescriptionFile pdf, String path, byte[] clazz) {
+        return LegacyApiRewriter.INSTANCE.transform(path, clazz);
+    }
+
     private static ErisServer server() {
         return (ErisServer) org.bukkit.Bukkit.getServer();
     }
