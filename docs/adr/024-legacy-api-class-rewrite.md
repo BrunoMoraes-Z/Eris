@@ -1,6 +1,6 @@
 # ADR-024: Legacy API class rewrite (classes that became interfaces)
 
-- Status: accepted (decided with the architect for M4 slice 2)
+- Status: proposed (design agreed with the architect for M4 slice 2; the written ADR awaits the architect's review, as ADR-022)
 - Date: 2026-12-20
 - Relates to: ADR-007 (the `PluginClassTransformer` seam), ADR-011 (tier C, licences), ADR-017 (reserved: the Spigot-mapping remapper, a different and later transformer)
 
@@ -26,7 +26,7 @@ How Paper build 133 handles it **[verified]**:
 
 ## Decision
 
-Option 1, in `versions/mc-1.21.1/paper` as `LegacyApiRewriter` (a `PluginClassTransformer`), installed by `PaperPluginHost` for every plugin loader. It knows `org.bukkit` names, so it does not belong in `plugin-runtime`.
+Option 1, in `versions/mc-1.21.1/paper` as `LegacyApiRewriter` (a `PluginClassTransformer`), installed by `PaperPluginHost` for every plugin loader. Scope differs from Paper in one respect: Paper runs `Commodore` only for `plugin.yml` plugins (`org.bukkit.plugin.java.PluginClassLoader` calls `UnsafeValues#processClass`; the loader of `paper-plugin.yml` plugins, `PaperClassloaderBytecodeModifier`, runs only the reflection remapper), while Eris rewrites both descriptor kinds; a `paper-plugin.yml` plugin built before 1.21 therefore works on Eris and not on Paper, which is harmless. It knows `org.bukkit` names, so it does not belong in `plugin-runtime`.
 
 **Which call sites.** For every owner of the table (`InventoryView` and the six enum-to-interface types of 1.21):
 

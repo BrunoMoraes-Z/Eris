@@ -456,6 +456,38 @@ public final class BlockBridgeGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void breakNaturallyDropsASignAndLeavesNoSign(GameTestHelper helper) {
+        WorldBridge world = overworld(helper);
+        BlockPos pos = spot(helper, 2, 1, 5);
+        // The refused ChestShop sign: a wall sign that nothing holds, written without physics.
+        world.setBlockState(
+                pos.getX(), pos.getY(), pos.getZ(), "minecraft:oak_wall_sign[facing=south]", false);
+        // With a plugin listening to entity spawns, as on a real server: the hook sees the item
+        // and the item must still be there.
+        java.util.List<String> seen = new java.util.ArrayList<>();
+        Subscription spawns =
+                bridge(helper)
+                        .entityHooks()
+                        .spawn()
+                        .subscribe(spawn -> seen.add(spawn.entity().typeKey()));
+        boolean dropped;
+        try {
+            dropped = world.breakNaturally(pos.getX(), pos.getY(), pos.getZ(), null, true, true);
+        } finally {
+            spawns.close();
+        }
+        var drops = collectDrops(helper, pos);
+        require(
+                helper,
+                dropped
+                        && helper.getLevel().getBlockState(pos).isAir()
+                        && drops.equals(java.util.Map.of("minecraft:oak_sign", 1))
+                        && seen.equals(java.util.List.of("minecraft:item")),
+                "a sign drops itself once: " + dropped + " " + drops + " " + seen);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void aChunkListsItsBlockEntityPositions(GameTestHelper helper) {
         WorldBridge world = overworld(helper);
         BlockPos chest = spot(helper, 3, 1, 3);

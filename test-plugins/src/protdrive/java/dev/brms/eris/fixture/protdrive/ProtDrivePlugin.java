@@ -191,6 +191,17 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
             say("non-owner hit livestock inside cancelled=" + hit.isCancelled());
             cow.remove();
         });
+        // A tameable animal: not tamed by anyone, inside the same claim.
+        at(() -> {
+            Location where = new Location(bot.getWorld(), BASE_X + 5.5, top + 1, BASE_Z + 5.5);
+            LivingEntity wolf = (LivingEntity) bot.getWorld().spawnEntity(where, EntityType.WOLF);
+            EntityDamageByEntityEvent hit =
+                    new EntityDamageByEntityEvent(
+                            actor, wolf, EntityDamageEvent.DamageCause.ENTITY_ATTACK, 2.0);
+            call(hit);
+            say("non-owner hit wolf inside cancelled=" + hit.isCancelled());
+            wolf.remove();
+        });
         // A private claim of the bot, and /trust.
         at(() -> {
             bot.performCommand("basicclaims");
@@ -319,6 +330,58 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
                     Action.RIGHT_CLICK_BLOCK,
                     "chest right click again");
             say("chest dirt after right click again=" + chestDirt());
+        });
+        // A creation ChestShop refuses (no such item): it breaks the sign itself, which is
+        // Block#breakNaturally; what the block becomes and what drops is compared.
+        at(() -> {
+            Block sign = block(BASE_X + 112, top + 1, BASE_Z);
+            sign.setBlockData(
+                    Bukkit.createBlockData("minecraft:oak_wall_sign[facing=south]"), false);
+            List<Component> lines =
+                    new ArrayList<>(
+                            List.of(
+                                    Component.empty(),
+                                    Component.text("1"),
+                                    Component.text("B 1"),
+                                    Component.text("NOSUCHITEMXYZ")));
+            SignChangeEvent change = new SignChangeEvent(sign, actor, lines, Side.FRONT);
+            call(change);
+            // A drop in a chunk that only the block write loaded can become visible a tick later
+            // (the chunk's entity status catches up); both servers are read after a short wait.
+            boolean cancelled = change.isCancelled();
+            Material type = sign.getType();
+            Bukkit.getScheduler()
+                    .runTaskLater(
+                            this,
+                            () ->
+                                    say(
+                                            "refused creation cancelled="
+                                                    + cancelled
+                                                    + " block="
+                                                    + type
+                                                    + " dropped="
+                                                    + itemsNear(sign)),
+                            10L);
+        });
+        // The same break without ChestShop: what the call returns, what is left, what drops.
+        at(() -> {
+            Block plain = block(BASE_X + 114, top + 1, BASE_Z);
+            plain.setBlockData(
+                    Bukkit.createBlockData("minecraft:oak_wall_sign[facing=south]"), false);
+            boolean result = plain.breakNaturally();
+            Material type = plain.getType();
+            Bukkit.getScheduler()
+                    .runTaskLater(
+                            this,
+                            () ->
+                                    say(
+                                            "direct break result="
+                                                    + result
+                                                    + " block="
+                                                    + type
+                                                    + " dropped="
+                                                    + itemsNear(plain)),
+                            10L);
         });
         at(() -> bot.sendMessage("prot: scenario done"));
         say("scheduled until tick " + clock);
@@ -484,6 +547,19 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
                         + count(Material.DIRT)
                         + " balance="
                         + balance());
+    }
+
+    /** The items lying within two blocks of a block, removed once counted. */
+    private int itemsNear(Block block) {
+        int total = 0;
+        for (org.bukkit.entity.Item item :
+                bot.getWorld().getEntitiesByClass(org.bukkit.entity.Item.class)) {
+            if (item.getLocation().distanceSquared(block.getLocation().add(0.5, 0.5, 0.5)) < 4) {
+                total += item.getItemStack().getAmount();
+                item.remove();
+            }
+        }
+        return total;
     }
 
     private int chestDirt() {

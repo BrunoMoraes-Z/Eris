@@ -293,10 +293,19 @@ class WorldEntityTest {
                 .isInstanceOf(org.bukkit.entity.Mob.class)
                 .isNotInstanceOf(org.bukkit.entity.Monster.class)
                 .isNotInstanceOf(org.bukkit.entity.Tameable.class);
+        // Tameable needs bridge reads (tamed flag, owner) and is not offered yet: a wolf and a
+        // horse
+        // are animals, as far as a plugin's livestock rule goes.
         assertThat(spawned.apply("minecraft:wolf"))
-                .isInstanceOf(org.bukkit.entity.Tameable.class)
-                .isInstanceOf(org.bukkit.entity.Animals.class);
-        assertThat(spawned.apply("minecraft:horse")).isInstanceOf(org.bukkit.entity.Tameable.class);
+                .isInstanceOf(org.bukkit.entity.Animals.class)
+                .isNotInstanceOf(org.bukkit.entity.Tameable.class);
+        assertThat(spawned.apply("minecraft:horse"))
+                .isInstanceOf(org.bukkit.entity.Animals.class)
+                .isNotInstanceOf(org.bukkit.entity.Tameable.class);
+        // A mob reports no target and no leash, without throwing (GriefPrevention asks).
+        var cowMob = (org.bukkit.entity.Mob) spawned.apply("minecraft:cow");
+        assertThat(cowMob.getTarget()).isNull();
+        assertThat(cowMob.isLeashed()).isFalse();
         assertThat(spawned.apply("minecraft:zombie"))
                 .isInstanceOf(org.bukkit.entity.Monster.class)
                 .isInstanceOf(org.bukkit.entity.Creature.class)
@@ -320,10 +329,10 @@ class WorldEntityTest {
         Entity cow = spawned.apply("minecraft:cow");
         assertThat(cow.getType()).isEqualTo(EntityType.COW);
         assertThat(((LivingEntity) cow).getHealth()).isEqualTo(20);
-        // A projectile is not living.
+        // A projectile needs a shooter read and stays a plain entity for now.
         var arrow = new FakeWorlds.FakeEntity(bridge, "minecraft:arrow", at);
         assertThat(world.getEntity(arrow.uuid()))
-                .isInstanceOf(org.bukkit.entity.Projectile.class)
+                .isNotInstanceOf(org.bukkit.entity.Projectile.class)
                 .isNotInstanceOf(LivingEntity.class);
     }
 

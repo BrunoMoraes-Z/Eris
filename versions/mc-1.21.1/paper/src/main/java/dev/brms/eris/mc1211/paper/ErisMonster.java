@@ -19,4 +19,21 @@ final class ErisMonster extends UnsupportedMonster {
     ErisMonster(ErisServer server, LivingEntityBridge bridge) {
         super(server, bridge);
     }
+
+    // The bridge carries no AI state yet: a mob has no target and is not leashed.
+
+    @Override
+    public org.bukkit.entity.LivingEntity getTarget() {
+        return null;
+    }
+
+    @Override
+    public boolean isLeashed() {
+        return false;
+    }
+
+    @Override
+    public org.bukkit.entity.Entity getLeashHolder() {
+        throw new IllegalStateException("Entity not leashed");
+    }
 }

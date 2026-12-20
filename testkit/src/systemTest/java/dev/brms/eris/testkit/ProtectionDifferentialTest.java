@@ -99,6 +99,7 @@ class ProtectionDifferentialTest {
                     .awaitConsole(
                             "non-owner hit livestock inside",
                             "prot: non-owner hit livestock inside.*")
+                    .awaitConsole("non-owner hit wolf inside", "prot: non-owner hit wolf inside.*")
                     .awaitConsole("balance start", "prot: balance start.*")
                     .awaitConsole("shop create", "prot: shop create.*")
                     .awaitConsole("shop sign", "prot: shop sign.*")
@@ -118,6 +119,8 @@ class ProtectionDifferentialTest {
                     .awaitConsole("chest right click again", "prot: chest right click again.*")
                     .awaitConsole(
                             "chest after right again", "prot: chest dirt after right click again.*")
+                    .awaitConsole("refused creation", "prot: refused creation.*")
+                    .awaitConsole("direct break", "prot: direct break.*")
                     .stop()
                     .build();
 

@@ -27,8 +27,6 @@ import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Monster;
 import org.bukkit.entity.Player;
-import org.bukkit.entity.Projectile;
-import org.bukkit.entity.Tameable;
 
 /**
  * The only place that creates Bukkit objects (roadmap guard-rail G2). Every other class asks here,
@@ -160,11 +158,6 @@ final class ErisObjects {
         if (entity instanceof LivingEntityBridge living) {
             return facade == null ? livingOf(living) : facade.newLivingEntity(server, living);
         }
-        if (facade == null
-                && apiClass(entity) != null
-                && Projectile.class.isAssignableFrom(apiClass(entity))) {
-            return new ErisProjectile(server, entity);
-        }
         return facade == null ? new ErisEntity(server, entity) : facade.newEntity(server, entity);
     }
 
@@ -176,14 +169,17 @@ final class ErisObjects {
         return type == EntityType.UNKNOWN ? null : type.getEntityClass();
     }
 
-    /** The living wrapper that implements the sub-interfaces of the entity's API class. */
+    /**
+     * The living wrapper that implements the sub-interfaces of the entity's API class. {@code
+     * Tameable} and {@code Projectile} are deliberately not offered yet: their members (tamed flag,
+     * owner, shooter) need bridge reads, and a plugin that sees the interface calls them
+     * (GriefPrevention does), so a wolf is an {@code Animals} and an arrow a plain entity until the
+     * bridge carries them.
+     */
     private ErisLivingEntity livingOf(LivingEntityBridge living) {
         Class<? extends Entity> type = apiClass(living);
         if (type == null) {
             return new ErisLivingEntity(server, living);
-        }
-        if (Tameable.class.isAssignableFrom(type)) {
-            return new ErisTameable(server, living);
         }
         if (Animals.class.isAssignableFrom(type)) {
             return new ErisAnimals(server, living);
