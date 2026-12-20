@@ -59,7 +59,13 @@ final class Atm10Pack {
             int exitCode,
             JoinResult join,
             List<String> answers,
-            List<String> newCrashReports) {
+            List<String> newCrashReports,
+            List<String> debugLines) {
+
+        /** Whether this run's FTB Ranks node list shows Twilight Forest's game-rule race. */
+        boolean twilightRuleRace() {
+            return FtbRanksNodes.raceEvidence(debugLines);
+        }
 
         List<LogEntry> bootEntries() {
             return LogParser.parse(lines.subList(0, doneIndex + 1));
@@ -281,6 +287,16 @@ final class Atm10Pack {
             for (String answer : answers) {
                 lines.remove(answer.substring(answer.indexOf(" -> ") + 4));
             }
+            // The run's own debug.log: the next start rolls it into debug-N.log.gz.
+            Path debugLog = dir.resolve("logs").resolve("debug.log");
+            List<String> debugLines =
+                    Files.isRegularFile(debugLog)
+                            ? Files.readAllLines(
+                                            debugLog, java.nio.charset.StandardCharsets.ISO_8859_1)
+                                    .stream()
+                                    .filter(l -> l.contains("[FTB Ranks/]"))
+                                    .toList()
+                            : List.of();
             List<String> newCrashes = new ArrayList<>(crashReports(crashes));
             newCrashes.removeAll(crashesBefore);
             return new Run(
@@ -293,7 +309,8 @@ final class Atm10Pack {
                     exit,
                     joinResult,
                     answers,
-                    newCrashes);
+                    newCrashes,
+                    debugLines);
         }
     }
 

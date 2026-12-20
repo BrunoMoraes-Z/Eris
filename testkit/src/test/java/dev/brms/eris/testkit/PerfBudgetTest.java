@@ -108,43 +108,95 @@ class PerfBudgetTest {
     }
 
     @Test
-    void aModeratelyNoisyBootWidensTheAllowanceLikeMspt() {
-        // sd about 1.4 s per mode: noise about 2.776 * sqrt(2 * 1.4^2 / 5) = 2.4 s.
-        double[] raw = {20.0, 22.0, 24.0, 21.0, 23.0};
-        PerfBudget same = new PerfBudget("t", of(raw), of(raw), MSPT, MSPT);
-        assertThat(same.bootInconclusive()).isFalse();
-        assertThat(same.bootAllowed()).isGreaterThan(2.0).isEqualTo(same.bootNoise());
-        PerfBudget within =
-                new PerfBudget("t", of(raw), shifted(raw, same.bootAllowed() * 0.9), MSPT, MSPT);
+    void aModeratelyNoisyBootWithinTheBudgetPassesAndOverItIsNotExcusedByNoise() {
+        // sd about 1.6 s per mode: noise about 2.8 s, below the 4 s limit.
+        double[] raw = {20.0, 22.5, 24.0, 21.0, 23.5};
+        PerfBudget within = new PerfBudget("t", of(raw), shifted(raw, 1.5), MSPT, MSPT);
+        assertThat(within.bootNoise()).isBetween(2.0, PerfBudget.BOOT_MAX_NOISE_SECONDS);
         assertThat(within.bootPassed()).isTrue();
-        PerfBudget beyond =
-                new PerfBudget("t", of(raw), shifted(raw, same.bootAllowed() * 1.2), MSPT, MSPT);
-        assertThat(beyond.bootPassed()).isFalse();
-        assertThat(beyond.failures()).singleElement().asString().contains("boot");
+        assertThat(within.bootInconclusive()).isFalse();
+        // 2.5 s slower in every run is above the budget: the minimums, which resist noise, fail it
+        // although the noise interval still reaches 2 s.
+        PerfBudget over = new PerfBudget("t", of(raw), shifted(raw, 2.5), MSPT, MSPT);
+        assertThat(over.bootDelta() - over.bootNoise()).isLessThan(2.0);
+        assertThat(over.bootFailed()).isTrue();
     }
 
     @Test
-    void aTooNoisyBootIsNotJudgedEitherWay() {
-        // The 2026-12-20 shape: a spread of about +/-10 s per mode.
+    void theLowerBoundRuleFailsABootThatIsSignificantlyOverBudget() {
+        // Quiet runs, sd about 0.26 s: 2.6 s slower has a lower bound above 2 s.
+        PerfBudget slow = new PerfBudget("t", BOOT, shifted(BOOT_RAW, 2.6), MSPT, MSPT);
+        assertThat(slow.bootDelta() - slow.bootNoise()).isGreaterThan(2.0);
+        assertThat(slow.bootFailed()).isTrue();
+        assertThat(slow.failures()).singleElement().asString().contains("boot");
+    }
+
+    @Test
+    void aNoisyRunDoesNotExcuseAClearRegression() {
+        // The 2026-12-20 shape, a spread of about +/-10 s per mode, with Eris 6 s slower: the
+        // interval straddles the budget, but the mean is above the 4 s ceiling and the minimums
+        // are 6 s apart.
         double[] noisy = {12.0, 35.0, 20.0, 41.0, 18.0};
-        PerfBudget budget = new PerfBudget("t", of(noisy), shifted(noisy, 3.4), MSPT, MSPT);
-        assertThat(budget.bootInconclusive()).isTrue();
+        PerfBudget budget = new PerfBudget("t", of(noisy), shifted(noisy, 6.0), MSPT, MSPT);
         assertThat(budget.bootNoise()).isGreaterThan(PerfBudget.BOOT_MAX_NOISE_SECONDS);
+        assertThat(budget.bootFailed()).isTrue();
+        assertThat(budget.bootInconclusive()).isFalse();
+        assertThat(budget.failures()).singleElement().asString().contains("boot");
+    }
+
+    @Test
+    void theHardCeilingFailsWhateverTheNoise() {
+        // Eris is 4.5 s slower on average but one lucky fast Eris run keeps the minimums close.
+        double[] official = {12.0, 35.0, 20.0, 41.0, 18.0};
+        double[] eris = {12.0, 44.5, 24.5, 45.5, 22.5};
+        PerfBudget budget = new PerfBudget("t", of(official), of(eris), MSPT, MSPT);
+        assertThat(budget.bootMinDelta()).isLessThan(PerfBudget.BOOT_BUDGET_SECONDS);
+        assertThat(budget.bootDelta()).isGreaterThan(budget.bootCeiling());
+        assertThat(budget.bootDelta() - budget.bootNoise()).isLessThan(2.0);
+        assertThat(budget.bootFailed()).isTrue();
+    }
+
+    @Test
+    void theMinimumsCatchASlowdownThatTheMeansHide() {
+        // Eris never boots faster than 3 s above the best official boot; the mean difference is
+        // only 3 s (under the ceiling) and the noise is large.
+        double[] official = {12.0, 35.0, 20.0, 41.0, 18.0};
+        double[] eris = {15.0, 38.0, 23.0, 44.0, 21.0};
+        PerfBudget budget = new PerfBudget("t", of(official), of(eris), MSPT, MSPT);
+        assertThat(budget.bootMinDelta()).isEqualTo(3.0);
+        assertThat(budget.bootFailed()).isTrue();
+    }
+
+    @Test
+    void aNoisyBootThatStraddlesTheBudgetIsNotJudgedEitherWay() {
+        // Same spread, Eris 1 s slower at the mean but one run in each set landing the other
+        // way: neither failing bound is crossed and the noise exceeds the limit.
+        double[] official = {12.0, 35.0, 20.0, 41.0, 18.0};
+        double[] eris = {11.0, 36.5, 21.0, 42.5, 19.0};
+        PerfBudget budget = new PerfBudget("t", of(official), of(eris), MSPT, MSPT);
+        assertThat(budget.bootNoise()).isGreaterThan(PerfBudget.BOOT_MAX_NOISE_SECONDS);
+        assertThat(budget.bootFailed()).isFalse();
+        assertThat(budget.bootInconclusive()).isTrue();
         assertThat(budget.failures()).isEmpty();
         assertThat(budget.inconclusiveReasons())
                 .singleElement()
                 .asString()
                 .contains("boot not judged")
-                .contains("too noisy")
-                .contains("+3.4 s");
-        PerfBudget faster = new PerfBudget("t", of(noisy), shifted(noisy, -7.0), MSPT, MSPT);
-        assertThat(faster.bootInconclusive()).isTrue();
-        assertThat(faster.failures()).isEmpty();
+                .contains("straddles");
         assertThat(budget.toMarkdown()).contains("NOT JUDGED");
         assertThat(budget.toJson()).contains("\"inconclusive\": true");
+        // A faster Eris on a noisy machine whose interval is inside the budget is a pass.
+        PerfBudget faster = new PerfBudget("t", of(official), shifted(official, -30.0), MSPT, MSPT);
+        assertThat(faster.bootInconclusive()).isFalse();
+        assertThat(faster.bootPassed()).isTrue();
         // MSPT is still judged on its own.
         assertThat(
-                        new PerfBudget("t", of(noisy), of(noisy), MSPT, shifted(MSPT_RAW, 0.2))
+                        new PerfBudget(
+                                        "t",
+                                        of(official),
+                                        of(official),
+                                        MSPT,
+                                        shifted(MSPT_RAW, 0.2))
                                 .failures())
                 .singleElement()
                 .asString()

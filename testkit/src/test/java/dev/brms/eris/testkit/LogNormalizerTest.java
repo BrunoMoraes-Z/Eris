@@ -173,6 +173,40 @@ class LogNormalizerTest {
     }
 
     @Test
+    void ironsLibHttpTimeoutsAreMaskedOnlyOnItsOwnThreadAndLogger() {
+        String line =
+                "[01:00:00] [iron431-patreon-service/ERROR] [io.redspace.ironslib.IronsLib/]: Failed to handle Data response: java.net.http.HttpConnectTimeoutException: HTTP connect timed out";
+        assertThat(modpackKey(only(line))).isEmpty();
+        assertThat(
+                        modpackKey(
+                                only(
+                                        line.replace(
+                                                "HttpConnectTimeoutException: HTTP connect timed out",
+                                                "HttpTimeoutException: request timed out"))))
+                .isEmpty();
+        assertThat(
+                        modpackKey(
+                                only(
+                                        line.replace(
+                                                "java.net.http.HttpConnectTimeoutException",
+                                                "java.util.concurrent.TimeoutException"))))
+                .isEmpty();
+        // The same exception from another logger, another thread or another level is compared.
+        assertThat(modpackKey(only(line.replace("io.redspace.ironslib.IronsLib/", "other.Mod/"))))
+                .isNotEmpty();
+        assertThat(modpackKey(only(line.replace("iron431-patreon-service", "main")))).isNotEmpty();
+        assertThat(modpackKey(only(line.replace("/ERROR]", "/WARN]")))).isNotEmpty();
+        assertThat(
+                        modpackKey(
+                                only(
+                                        line.replace(
+                                                "Failed to handle Data response",
+                                                "Failed to load"))))
+                .isNotEmpty();
+        assertThat(LogNormalizer.key(only(line))).isNotEmpty();
+    }
+
+    @Test
     void networkFailuresAreNotCompared() {
         assertThat(
                         modpackKey(
@@ -184,16 +218,6 @@ class LogNormalizerTest {
                                 only(
                                         "[01:00:00] [t/ERROR] [mojang/Key]: Failed to request key",
                                         "com.mojang.authlib.exceptions.MinecraftClientException: Failed due to Connect timed out")))
-                .isEmpty();
-        assertThat(
-                        modpackKey(
-                                only(
-                                        "[01:00:00] [t/ERROR] [io.re.ir.IronsLib/]: Failed to handle Data response: java.net.http.HttpConnectTimeoutException: HTTP connect timed out")))
-                .isEmpty();
-        assertThat(
-                        modpackKey(
-                                only(
-                                        "[01:00:00] [t/ERROR] [x/]: Failed: java.net.http.HttpTimeoutException: request timed out")))
                 .isEmpty();
         assertThat(modpackKey(only("[01:00:00] [t/ERROR] [x/]: A real failure"))).isNotEmpty();
     }

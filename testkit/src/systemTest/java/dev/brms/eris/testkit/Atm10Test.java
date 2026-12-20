@@ -56,10 +56,11 @@ class Atm10Test {
 
     /**
      * The Eris log with its four {@code /eris} nodes removed from FTB Ranks' count and the Twilight
-     * Forest game-rule race tolerated ({@link FtbRanksNodes}).
+     * Forest game-rule race tolerated when the run's debug log shows it ({@link FtbRanksNodes}).
      */
-    private static List<LogEntry> withoutErisCommands(List<LogEntry> entries, int reference) {
-        return FtbRanksNodes.canonical(entries, ERIS_COMMAND_NODES, reference);
+    private static List<LogEntry> withoutErisCommands(Run run, int reference) {
+        return FtbRanksNodes.canonical(
+                run.bootEntries(), ERIS_COMMAND_NODES, reference, run.twilightRuleRace());
     }
 
     private static boolean allowed(List<Allowed> list, String key) {
@@ -117,13 +118,13 @@ class Atm10Test {
         ParityComparison boot =
                 ParityComparison.compare(
                         official.bootEntries(),
-                        withoutErisCommands(eris.bootEntries(), nodes),
+                        withoutErisCommands(eris, nodes),
                         true,
                         LogNormalizer.Profile.MODPACK);
         ParityComparison pluginBoot =
                 ParityComparison.compare(
-                        withoutErisCommands(eris.bootEntries(), nodes),
-                        withoutErisCommands(plugin.bootEntries(), nodes),
+                        withoutErisCommands(eris, nodes),
+                        withoutErisCommands(plugin, nodes),
                         false,
                         LogNormalizer.Profile.MODPACK);
         List<String> erisAfter = problems(eris.afterBootEntries());

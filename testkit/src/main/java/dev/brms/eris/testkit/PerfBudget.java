@@ -14,13 +14,17 @@ import java.util.Locale;
  * machine, as pure arithmetic over {@link Stats} so the gate itself is unit-tested.
  *
  * <ul>
- *   <li><b>Boot:</b> {@code mean(Eris) - mean(official) <= max(2 s, t * SE_diff)}, with the same
- *       Student-t noise as MSPT. When that noise itself exceeds {@value #BOOT_MAX_NOISE_SECONDS} s
- *       (a loaded machine: on 2026-12-20 two ATM10 runs had a spread of +/-9 to 12 s per mode and
- *       gave +3.4 s and -7.0 s for the same code) the boot is <b>not judged</b>: {@link
- *       #bootInconclusive()} is true and {@link #inconclusiveReasons()} says why. A noisy run can
- *       neither fail nor pass the boot budget; the test is skipped with that message instead of
- *       passing on noise or failing on it.
+ *   <li><b>Boot:</b> the budget stays {@value #BOOT_BUDGET_SECONDS} s. With {@code noise = t *
+ *       SE_diff} (the same Student-t interval as MSPT), {@code delta = mean(Eris) - mean(official)}
+ *       and {@code minDelta = min(Eris) - min(official)}: the boot FAILS when {@code delta - noise
+ *       > 2 s} (significantly over), when {@code delta > 2 x} the budget whatever the noise (hard
+ *       ceiling), or when {@code minDelta > 2 s} (minimums resist load spikes, so this is a
+ *       slowdown even a loaded machine shows). Otherwise it PASSES when {@code delta <= 2 s} and
+ *       {@code noise <=} {@value #BOOT_MAX_NOISE_SECONDS} s, or when the whole interval is inside
+ *       the budget ({@code delta + noise <= 2 s}). The rest, an interval that straddles the budget
+ *       with too much noise to say more, is INCONCLUSIVE ({@link #bootInconclusive()}): the test is
+ *       skipped with {@link #inconclusiveReasons()} as the message. A noisy run therefore never
+ *       excuses a clear regression; it only cannot prove the absence of a small one.
  *   <li><b>MSPT:</b> {@code mean(Eris) - mean(official) <= max(t * SE_diff, 1 % of
  *       mean(official))}, where {@code SE_diff = sqrt(SE_official^2 + SE_eris^2)} (SE: standard
  *       error of the mean over the runs) and {@code t} is the two-sided 97.5 % Student-t quantile
@@ -90,14 +94,33 @@ public record PerfBudget(
                                 + Math.pow(erisBoot.standardError(), 2));
     }
 
-    /** The largest boot increase that still passes, in seconds. */
-    public double bootAllowed() {
-        return Math.max(bootNoise(), BOOT_BUDGET_SECONDS);
+    /** Eris minimum boot minus official minimum boot, in seconds. */
+    public double bootMinDelta() {
+        return erisBoot.min() - officialBoot.min();
     }
 
-    /** Whether the boot samples are too noisy to be judged. */
+    /** The hard ceiling of the mean boot difference: twice the budget, whatever the noise. */
+    public double bootCeiling() {
+        return 2 * BOOT_BUDGET_SECONDS;
+    }
+
+    /** Whether the boot is clearly over budget (see the class comment). */
+    public boolean bootFailed() {
+        return bootDelta() - bootNoise() > BOOT_BUDGET_SECONDS
+                || bootDelta() > bootCeiling()
+                || bootMinDelta() > BOOT_BUDGET_SECONDS;
+    }
+
+    /** Whether the boot is clearly within budget. */
+    private boolean bootCleared() {
+        return !bootFailed()
+                && ((bootDelta() <= BOOT_BUDGET_SECONDS && bootNoise() <= BOOT_MAX_NOISE_SECONDS)
+                        || bootDelta() + bootNoise() <= BOOT_BUDGET_SECONDS);
+    }
+
+    /** Whether the boot can be neither failed nor passed: the interval straddles the budget. */
     public boolean bootInconclusive() {
-        return bootNoise() > BOOT_MAX_NOISE_SECONDS;
+        return !bootFailed() && !bootCleared();
     }
 
     /** Why the run cannot be judged, empty when it can. */
@@ -108,13 +131,13 @@ public record PerfBudget(
         return List.of(
                 String.format(
                         Locale.ROOT,
-                        "boot not judged: the 95%% noise of the difference is +/-%.1f s (limit"
-                                + " %.1f s), Eris - official = %+.1f s; the machine was too noisy,"
-                                + " rerun it quiet (no game, no other server) or with more"
-                                + " -Deris.perf.runs",
+                        "boot not judged: Eris - official = %+.1f s with 95%% noise +/-%.1f s,"
+                                + " the interval straddles the %.1f s budget and is too noisy to"
+                                + " say more; rerun on a quiet machine (no game, no other server)"
+                                + " or with more -Deris.perf.runs",
+                        bootDelta(),
                         bootNoise(),
-                        BOOT_MAX_NOISE_SECONDS,
-                        bootDelta()));
+                        BOOT_BUDGET_SECONDS));
     }
 
     /** The Student-t quantile used for the MSPT noise (df = smaller run count - 1). */
@@ -143,9 +166,11 @@ public record PerfBudget(
         return erisMspt.mean() - officialMspt.mean();
     }
 
-    /** Passes when judged and within the allowance; a noisy run is neither passed nor failed. */
+    /**
+     * False only when the boot clearly failed; an inconclusive boot is neither failed nor passed.
+     */
     public boolean bootPassed() {
-        return bootInconclusive() || bootDelta() <= bootAllowed();
+        return !bootFailed();
     }
 
     public boolean msptPassed() {
@@ -163,9 +188,14 @@ public record PerfBudget(
             out.add(
                     String.format(
                             Locale.ROOT,
-                            "boot: Eris is %.3f s slower than official (allowed %.3f s)",
+                            "boot: Eris is %.3f s slower than official on average (budget %.1f s,"
+                                    + " 95%% noise +/-%.1f s, ceiling %.1f s) and %.3f s slower at"
+                                    + " the minimum",
                             bootDelta(),
-                            bootAllowed()));
+                            BOOT_BUDGET_SECONDS,
+                            bootNoise(),
+                            bootCeiling(),
+                            bootMinDelta()));
         }
         if (!msptPassed()) {
             out.add(
@@ -191,7 +221,8 @@ public record PerfBudget(
         out.append("    \"deltaSeconds\": ").append(num(bootDelta())).append(",\n");
         out.append("    \"budgetSeconds\": ").append(num(BOOT_BUDGET_SECONDS)).append(",\n");
         out.append("    \"noiseSeconds\": ").append(num(bootNoise())).append(",\n");
-        out.append("    \"allowedSeconds\": ").append(num(bootAllowed())).append(",\n");
+        out.append("    \"minDeltaSeconds\": ").append(num(bootMinDelta())).append(",\n");
+        out.append("    \"ceilingSeconds\": ").append(num(bootCeiling())).append(",\n");
         out.append("    \"inconclusive\": ").append(bootInconclusive()).append(",\n");
         out.append("    \"passed\": ").append(bootPassed()).append("\n  },\n");
         out.append("  \"mspt\": {\n");
@@ -212,14 +243,14 @@ public record PerfBudget(
                 "### Performance budget: %s (%s)%n%n"
                         + "| Metric | Official NeoForge | Eris | Difference | Allowed |%n"
                         + "|---|---|---|---|---|%n"
-                        + "| Boot (s) | %s | %s | %+.3f | %.3f%s |%n"
+                        + "| Boot (s) | %s | %s | %+.3f | %.1f%s |%n"
                         + "| Idle MSPT (ms) | %s | %s | %+.4f | %.4f |%n",
                 scenario,
                 passed() ? (bootInconclusive() ? "PASS, boot not judged" : "PASS") : "FAIL",
                 officialBoot,
                 erisBoot,
                 bootDelta(),
-                bootAllowed(),
+                BOOT_BUDGET_SECONDS,
                 bootInconclusive()
                         ? " (NOT JUDGED: noise +/-"
                                 + String.format(Locale.ROOT, "%.1f", bootNoise())

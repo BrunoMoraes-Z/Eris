@@ -63,10 +63,7 @@ public final class LogNormalizer {
     private static final Pattern NETWORK_FAILURE =
             Pattern.compile(
                     "java\\.net\\.(?:ConnectException|SocketTimeoutException|UnknownHostException"
-                            + "|NoRouteToHostException)|Connect timed out"
-                            // java.net.http client (Iron's Lib patron service): the connect
-                            // timeout of one boot was an ERROR in Eris and absent in official's.
-                            + "|java\\.net\\.http\\.Http(?:Connect)?TimeoutException");
+                            + "|NoRouteToHostException)|Connect timed out");
 
     /**
      * Astral Sorcery's success line after its patreon download. The mod starts a daemon thread
@@ -82,6 +79,22 @@ public final class LogNormalizer {
      * each time next to that ERROR. Only this one INFO line of this one thread and logger is
      * masked.
      */
+    /**
+     * Iron's Lib patron service: its own thread {@code iron431-patreon-service}, logger {@code
+     * io.redspace.ironslib.IronsLib/}, ERROR {@code Failed to handle Data response: <exception>}
+     * where the exception is a timeout of the JDK HTTP client ({@code
+     * java.net.http.HttpTimeoutException}, {@code HttpConnectTimeoutException}) or {@code
+     * java.util.concurrent.TimeoutException}. Seen in the saved ATM10 logs of 2026-12-20 on
+     * official NeoForge ({@code HttpTimeoutException: request timed out}) and on Eris ({@code
+     * HttpConnectTimeoutException: HTTP connect timed out}, {@code
+     * java.util.concurrent.TimeoutException}), depending on the machine's connectivity. The same
+     * exception from any other thread or logger stays compared.
+     */
+    private static final Pattern IRONS_LIB_TIMEOUT =
+            Pattern.compile(
+                    "^Failed to handle Data response: (?:java\\.net\\.http\\.Http(?:Connect)?TimeoutException"
+                            + "|java\\.util\\.concurrent\\.TimeoutException)\\b");
+
     private static final String PATREON_LOADER_THREAD = "Astral Sorcery Patreon Data Loader";
 
     private static final String PATREON_LOADER_LOGGER = "Astral Sorcery/";
@@ -234,7 +247,8 @@ public final class LogNormalizer {
                                 || (NETWORK_FAILURE.matcher(entry.text()).find()
                                         && !erisOwned(entry))
                                 || REPEATED_ANNOUNCEMENT.matcher(entry.message()).find()
-                                || isPatreonLoaderDone(entry)))) {
+                                || isPatreonLoaderDone(entry)
+                                || isIronsLibTimeout(entry)))) {
             return "";
         }
         String message = entry.message().strip();
@@ -268,6 +282,13 @@ public final class LogNormalizer {
                                     .collect(Collectors.joining("\n")));
         }
         return key.toString();
+    }
+
+    private static boolean isIronsLibTimeout(LogEntry entry) {
+        return entry.level().equals("ERROR")
+                && entry.thread().equals("iron431-patreon-service")
+                && entry.logger().equals("io.redspace.ironslib.IronsLib/")
+                && IRONS_LIB_TIMEOUT.matcher(entry.message().strip()).find();
     }
 
     private static boolean isPatreonLoaderDone(LogEntry entry) {
