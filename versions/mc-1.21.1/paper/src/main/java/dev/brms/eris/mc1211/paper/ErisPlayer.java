@@ -390,7 +390,10 @@ public class ErisPlayer extends UnsupportedPlayer {
                         : LegacyComponentSerializer.legacySection().serialize(message));
     }
 
-    /** PlayerKickEvent is not fired yet (M1 gap); the cause is ignored. */
+    /**
+     * The platform fires PlayerKickEvent from what the game does, and reports a bridge kick as
+     * PLUGIN; the cause argument is ignored.
+     */
     @Override
     public void kick(Component message, PlayerKickEvent.Cause cause) {
         kick(message);

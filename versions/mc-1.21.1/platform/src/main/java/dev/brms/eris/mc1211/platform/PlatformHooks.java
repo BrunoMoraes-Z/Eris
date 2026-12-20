@@ -17,6 +17,15 @@ public final class PlatformHooks {
      */
     public static final Hook STOP_LOOP = new Hook();
 
+    /**
+     * The login hooks (pre-login, login) and the kick hook: on while an {@code ErisGameBridge} is
+     * open, that is, while plugins run. Every login and kick Mixin starts with this check.
+     */
+    public static final Hook LOGIN = new Hook();
+
+    /** The kick hook; see {@link #LOGIN}. */
+    public static final Hook KICK = new Hook();
+
     private PlatformHooks() {}
 
     /** Whether any hook is active. */

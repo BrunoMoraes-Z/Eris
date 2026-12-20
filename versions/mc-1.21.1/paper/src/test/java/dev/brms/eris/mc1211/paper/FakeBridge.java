@@ -20,6 +20,9 @@ import dev.brms.eris.bridge.PlayerChangedWorld;
 import dev.brms.eris.bridge.PlayerChat;
 import dev.brms.eris.bridge.PlayerHooks;
 import dev.brms.eris.bridge.PlayerJoin;
+import dev.brms.eris.bridge.PlayerKick;
+import dev.brms.eris.bridge.PlayerLogin;
+import dev.brms.eris.bridge.PlayerPreLogin;
 import dev.brms.eris.bridge.PlayerQuit;
 import dev.brms.eris.bridge.PlayerRespawn;
 import dev.brms.eris.bridge.ProfileBridge;
@@ -216,6 +219,9 @@ final class FakeBridge implements GameBridge {
     final FakeHook<PlayerChat> chat = new FakeHook<>();
     final FakeHook<PlayerChangedWorld> changedWorld = new FakeHook<>();
     final FakeHook<PlayerRespawn> respawn = new FakeHook<>();
+    final FakeHook<PlayerPreLogin> preLogin = new FakeHook<>();
+    final FakeHook<PlayerLogin> login = new FakeHook<>();
+    final FakeHook<PlayerKick> kick = new FakeHook<>();
     final FakeHook<WorldLoad> worldLoad = new FakeHook<>();
     final FakeHook<WorldUnload> worldUnload = new FakeHook<>();
     final FakeHook<EntitySpawn> entitySpawn = new FakeHook<>();
@@ -376,6 +382,21 @@ final class FakeBridge implements GameBridge {
             @Override
             public HookPoint<PlayerRespawn> respawn() {
                 return respawn;
+            }
+
+            @Override
+            public HookPoint<PlayerPreLogin> preLogin() {
+                return preLogin;
+            }
+
+            @Override
+            public HookPoint<PlayerLogin> login() {
+                return login;
+            }
+
+            @Override
+            public HookPoint<PlayerKick> kick() {
+                return kick;
             }
         };
     }

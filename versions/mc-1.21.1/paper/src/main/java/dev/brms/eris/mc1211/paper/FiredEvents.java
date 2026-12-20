@@ -10,8 +10,11 @@ import org.bukkit.event.entity.EntitySpawnEvent;
 import org.bukkit.event.entity.EntityTeleportEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
+import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerKickEvent;
+import org.bukkit.event.player.PlayerLoginEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
@@ -34,7 +37,10 @@ public final class FiredEvents {
 
     private static final List<Class<? extends Event>> TYPES =
             List.of(
+                    AsyncPlayerPreLoginEvent.class,
+                    PlayerLoginEvent.class,
                     PlayerJoinEvent.class,
+                    PlayerKickEvent.class,
                     PlayerQuitEvent.class,
                     AsyncPlayerChatEvent.class,
                     PluginEnableEvent.class,

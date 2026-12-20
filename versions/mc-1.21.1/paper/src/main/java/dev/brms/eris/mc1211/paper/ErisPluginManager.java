@@ -121,6 +121,7 @@ final class ErisPluginManager extends UnsupportedPluginManager {
     @Override
     public void disablePlugin(Plugin plugin) {
         runtime.plugin(plugin.getName()).ifPresent(p -> runtime.disable(p, "disablePlugin"));
+        disableListener.run();
     }
 
     @Override
@@ -258,6 +259,16 @@ final class ErisPluginManager extends UnsupportedPluginManager {
      */
     void onRegistration(java.util.function.Consumer<Class<?>> listener) {
         this.registrationListener = listener;
+    }
+
+    private volatile Runnable disableListener = () -> {};
+
+    /**
+     * Called after {@link #disablePlugin}, which has no registration class to pass: the binding
+     * re-evaluates which hooks still have a listener, so hooks unsubscribe with the last one.
+     */
+    void onDisable(Runnable listener) {
+        this.disableListener = listener;
     }
 
     private static void requireEnabled(Plugin plugin, Listener listener) {

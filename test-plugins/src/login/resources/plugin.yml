@@ -1,0 +1,9 @@
+name: LoginProbe
+version: 1.0.0
+main: dev.brms.eris.fixture.login.LoginPlugin
+api-version: '1.21'
+description: Eris fixture that reports and steers the pre-login, login and kick events.
+commands:
+  lpkick:
+    description: Kicks a player through Player#kick
+    usage: /lpkick <player>

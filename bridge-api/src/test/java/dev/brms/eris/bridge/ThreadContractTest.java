@@ -205,4 +205,35 @@ class ThreadContractTest {
             }
         }
     }
+
+    /**
+     * Every player hook is {@code @AnyThread} to subscribe to, and the set is closed: a new hook
+     * fails this test until its author decides, in {@link #OFF_MAIN_THREAD_HOOKS}, whether it may
+     * fire off the main thread. ADR-009 Amendment A allows exactly one: {@code preLogin}.
+     */
+    private static final java.util.Set<String> OFF_MAIN_THREAD_HOOKS = java.util.Set.of("preLogin");
+
+    @Test
+    void playerHooksAreAnyThreadAndOnlyPreLoginMayFireOffTheMainThread() {
+        java.util.Set<String> names =
+                java.util.Arrays.stream(PlayerHooks.class.getDeclaredMethods())
+                        .peek(m ->
+                                assertThat(m.isAnnotationPresent(AnyThread.class))
+                                        .as(m.getName())
+                                        .isTrue())
+                        .map(Method::getName)
+                        .collect(Collectors.toSet());
+        assertThat(names)
+                .containsExactlyInAnyOrder(
+                        "join",
+                        "quit",
+                        "chat",
+                        "changedWorld",
+                        "respawn",
+                        "preLogin",
+                        "login",
+                        "kick");
+        assertThat(names).containsAll(OFF_MAIN_THREAD_HOOKS);
+        assertThat(OFF_MAIN_THREAD_HOOKS).containsExactly("preLogin");
+    }
 }

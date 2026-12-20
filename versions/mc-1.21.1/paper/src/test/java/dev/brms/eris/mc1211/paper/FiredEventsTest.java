@@ -7,15 +7,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.brms.eris.bridge.EntityDeath;
 import dev.brms.eris.bridge.EntitySpawn;
 import dev.brms.eris.bridge.EntityTeleport;
+import dev.brms.eris.bridge.KickCause;
 import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.LoginResult;
 import dev.brms.eris.bridge.PlayerChangedWorld;
 import dev.brms.eris.bridge.PlayerChat;
+import dev.brms.eris.bridge.PlayerKick;
+import dev.brms.eris.bridge.PlayerLogin;
+import dev.brms.eris.bridge.PlayerPreLogin;
 import dev.brms.eris.bridge.PlayerQuit;
 import dev.brms.eris.bridge.PlayerRespawn;
+import dev.brms.eris.bridge.ProfileData;
 import dev.brms.eris.bridge.RespawnCause;
 import dev.brms.eris.bridge.TeleportReason;
 import dev.brms.eris.bridge.WorldLoad;
 import dev.brms.eris.bridge.WorldUnload;
+import java.net.InetAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -66,7 +73,27 @@ class FiredEventsTest {
                                 plugin);
             }
 
-            FakeBridge.FakePlayer player = bridge.connect("Probe");
+            FakeBridge.FakePlayer player = new FakeBridge.FakePlayer("Probe");
+            // The pre-login hook fires off the main thread, the others on it.
+            java.util.concurrent.CompletableFuture.runAsync(() ->
+                            bridge.preLogin.fire(
+                                    new PlayerPreLogin(
+                                            "Probe",
+                                            player.uuid(),
+                                            InetAddress.getLoopbackAddress(),
+                                            false,
+                                            "",
+                                            new ProfileData(
+                                                    player.uuid(), "Probe", java.util.List.of()))))
+                    .get();
+            bridge.login.fire(
+                    new PlayerLogin(
+                            player, InetAddress.getLoopbackAddress(), "", LoginResult.ALLOWED, ""));
+            bridge.online.add(player);
+            bridge.join.fire(new dev.brms.eris.bridge.PlayerJoin(player));
+            bridge.kick.fire(
+                    new PlayerKick(
+                            player, KickCause.PLUGIN, "{\"text\":\"bye\"}", "{\"text\":\"gone\"}"));
             bridge.chat.fire(new PlayerChat(player, "hi"));
 
             // M2: every hook the platform fires, each reaching its Bukkit event.

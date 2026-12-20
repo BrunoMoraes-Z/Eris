@@ -7,12 +7,18 @@ import dev.brms.eris.bridge.EntitySpawn;
 import dev.brms.eris.bridge.EntityTeleport;
 import dev.brms.eris.bridge.GameBridge;
 import dev.brms.eris.bridge.LivingEntityBridge;
+import dev.brms.eris.bridge.LoginResult;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.PlayerChangedWorld;
 import dev.brms.eris.bridge.PlayerChat;
 import dev.brms.eris.bridge.PlayerJoin;
+import dev.brms.eris.bridge.PlayerKick;
+import dev.brms.eris.bridge.PlayerLogin;
+import dev.brms.eris.bridge.PlayerPreLogin;
 import dev.brms.eris.bridge.PlayerQuit;
 import dev.brms.eris.bridge.PlayerRespawn;
+import dev.brms.eris.bridge.ProfileData;
+import dev.brms.eris.bridge.ProfileProperty;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.WorldLoad;
 import dev.brms.eris.bridge.WorldUnload;
@@ -21,6 +27,7 @@ import dev.brms.eris.plugin.PluginRuntime;
 import dev.brms.eris.plugin.event.EventBus;
 import dev.brms.eris.plugin.scheduler.Scheduler;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -33,6 +40,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -46,8 +54,11 @@ import org.bukkit.event.entity.EntitySpawnEvent;
 import org.bukkit.event.entity.EntityTeleportEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
+import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerKickEvent;
+import org.bukkit.event.player.PlayerLoginEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
@@ -74,6 +85,10 @@ public final class PaperBinding implements AutoCloseable {
     private final List<Subscription> subscriptions =
             new java.util.concurrent.CopyOnWriteArrayList<>();
     private boolean loadEventFired;
+    private volatile boolean hooksReady;
+    private Subscription preLoginSubscription;
+    private Subscription loginSubscription;
+    private Subscription kickSubscription;
 
     /**
      * @param bridge the game contract
@@ -109,6 +124,7 @@ public final class PaperBinding implements AutoCloseable {
         // ServerLoadEvent fires before any task a plugin scheduled while enabling (Paper fires it
         // before the first tick as well, but earlier: right after the worlds are loaded).
         subscriptions.add(bridge.ticks().subscribe(this::onTick));
+        manager.onDisable(this::refreshLoginHooks);
         this.scheduler = new Scheduler(bridge.ticks(), ASYNC_THREADS, ASYNC_QUEUE, logger);
         this.runtime =
                 new PluginRuntime(
@@ -147,8 +163,19 @@ public final class PaperBinding implements AutoCloseable {
 
     /** Disables every plugin, drops the hooks and stops the schedulers. */
     @Override
-    public void close() {
+    public synchronized void close() {
         runtime.disableAll();
+        hooksReady = false;
+        for (Subscription s :
+                java.util.Arrays.asList(
+                        preLoginSubscription, loginSubscription, kickSubscription)) {
+            if (s != null) {
+                s.close();
+            }
+        }
+        preLoginSubscription = null;
+        loginSubscription = null;
+        kickSubscription = null;
         subscriptions.forEach(Subscription::close);
         subscriptions.clear();
         scheduler.close();
@@ -189,6 +216,161 @@ public final class PaperBinding implements AutoCloseable {
                 EntityTeleportEvent.class,
                 PlayerTeleportEvent.class);
         manager.onRegistration(this::listenerRegistered);
+        hooksReady = true;
+        refreshLoginHooks();
+    }
+
+    /**
+     * Subscribes the pre-login, login and kick hooks only while a plugin listens to the matching
+     * event, so a plugin that does not listen leaves the game's login flow untouched (the platform
+     * changes it only for hooks that have a subscriber).
+     */
+    private synchronized void refreshLoginHooks() {
+        if (!hooksReady) {
+            return;
+        }
+        var hooks = server.bridge().hooks();
+        preLoginSubscription =
+                follow(
+                        preLoginSubscription,
+                        manager.hasListeners(AsyncPlayerPreLoginEvent.class),
+                        () -> hooks.preLogin().subscribe(this::onPreLogin));
+        loginSubscription =
+                follow(
+                        loginSubscription,
+                        manager.hasListeners(PlayerLoginEvent.class),
+                        () -> hooks.login().subscribe(this::onLogin));
+        kickSubscription =
+                follow(
+                        kickSubscription,
+                        manager.hasListeners(PlayerKickEvent.class),
+                        () -> hooks.kick().subscribe(this::onKick));
+    }
+
+    private static Subscription follow(
+            Subscription current, boolean wanted, java.util.function.Supplier<Subscription> open) {
+        if (wanted && current == null) {
+            return open.get();
+        }
+        if (!wanted && current != null) {
+            current.close();
+            return null;
+        }
+        return current;
+    }
+
+    /**
+     * Fires on a platform login thread, never on the server thread: the plugins may block here
+     * (LuckPerms reads its data), which only delays this one login.
+     */
+    private void onPreLogin(PlayerPreLogin login) {
+        if (!manager.hasListeners(AsyncPlayerPreLoginEvent.class)) {
+            return;
+        }
+        InetAddress address =
+                login.address() != null ? login.address() : InetAddress.getLoopbackAddress();
+        ErisPlayerProfile profile = server.objects().profile(login.profile());
+        AsyncPlayerPreLoginEvent event =
+                new AsyncPlayerPreLoginEvent(
+                        login.name(),
+                        address,
+                        address,
+                        login.uuid(),
+                        login.transferred(),
+                        profile,
+                        login.hostname());
+        manager.callEvent(event);
+        AsyncPlayerPreLoginEvent.Result result = event.getLoginResult();
+        if (result != AsyncPlayerPreLoginEvent.Result.ALLOWED) {
+            login.result(LoginResult.valueOf(result.name()));
+            login.messageJson(GsonComponentSerializer.gson().serialize(event.kickMessage()));
+            return;
+        }
+        // Read back from the event: a plugin may replace the profile as well as change this one.
+        ProfileData changed = profileData(event.getPlayerProfile(), login.profile());
+        if (!changed.equals(login.profile())) {
+            login.profile(changed);
+        }
+    }
+
+    /** The profile as data; the id and the name stay the game's (a login cannot rename). */
+    private static ProfileData profileData(
+            com.destroystokyo.paper.profile.PlayerProfile profile, ProfileData original) {
+        List<ProfileProperty> properties = new ArrayList<>();
+        for (com.destroystokyo.paper.profile.ProfileProperty property : profile.getProperties()) {
+            properties.add(
+                    new ProfileProperty(
+                            property.getName(),
+                            property.getValue(),
+                            java.util.Optional.ofNullable(property.getSignature())));
+        }
+        return new ProfileData(original.uuid(), original.name(), properties);
+    }
+
+    private void onLogin(PlayerLogin login) {
+        // A wrapper of an earlier login that never reached the world must not carry its
+        // permissible or metadata into this one; a player who is online cannot get here.
+        server.objects().forget(login.player().uuid());
+        if (!manager.hasListeners(PlayerLoginEvent.class)) {
+            return;
+        }
+        Player player = server.objects().player(login.player());
+        InetAddress address =
+                login.address() != null ? login.address() : InetAddress.getLoopbackAddress();
+        Component initial = component(login.messageJson());
+        PlayerLoginEvent event =
+                new PlayerLoginEvent(
+                        player,
+                        login.hostname(),
+                        address,
+                        PlayerLoginEvent.Result.valueOf(login.result().name()),
+                        initial,
+                        address);
+        manager.callEvent(event);
+        login.result(LoginResult.valueOf(event.getResult().name()));
+        if (!event.kickMessage().equals(initial)) {
+            // Only a changed message replaces the game's own component (translations, ban dates).
+            login.messageJson(GsonComponentSerializer.gson().serialize(event.kickMessage()));
+        }
+        if (login.result() != LoginResult.ALLOWED) {
+            // Refused: the player never joins, so nothing would forget the wrapper later.
+            server.objects().forget(login.player().uuid());
+        }
+    }
+
+    private void onKick(PlayerKick kick) {
+        if (!manager.hasListeners(PlayerKickEvent.class)) {
+            return;
+        }
+        PlayerKickEvent.Cause cause;
+        try {
+            cause = PlayerKickEvent.Cause.valueOf(kick.cause().name());
+        } catch (IllegalArgumentException unknown) {
+            cause = PlayerKickEvent.Cause.UNKNOWN;
+        }
+        Component reason = component(kick.reasonJson());
+        Component leave = component(kick.leaveMessageJson());
+        PlayerKickEvent event =
+                new PlayerKickEvent(server.objects().player(kick.player()), reason, leave, cause);
+        manager.callEvent(event);
+        if (event.isCancelled() && !kick.cancellable()) {
+            event.setCancelled(
+                    false); // not optional (a duplicate login): never report it as cancelled
+        }
+        kick.cancelled(event.isCancelled());
+        // Only what a plugin changed is handed back, so the game's own JSON survives untouched.
+        if (!event.reason().equals(reason)) {
+            kick.reasonJson(GsonComponentSerializer.gson().serialize(event.reason()));
+        }
+        if (!event.leaveMessage().equals(leave)) {
+            kick.leaveMessageJson(GsonComponentSerializer.gson().serialize(event.leaveMessage()));
+        }
+    }
+
+    private static Component component(String json) {
+        return json.isEmpty()
+                ? Component.empty()
+                : GsonComponentSerializer.gson().deserialize(json);
     }
 
     private final Map<Class<?>, Supplier<Subscription>> lazyHooks = new HashMap<>();
@@ -201,6 +383,12 @@ public final class PaperBinding implements AutoCloseable {
     }
 
     private void listenerRegistered(Class<?> registration) {
+        if (registration == AsyncPlayerPreLoginEvent.class
+                || registration == PlayerLoginEvent.class
+                || registration == PlayerKickEvent.class) {
+            refreshLoginHooks();
+            return;
+        }
         Supplier<Subscription> hook = lazyHooks.get(registration);
         if (hook == null) {
             return;
