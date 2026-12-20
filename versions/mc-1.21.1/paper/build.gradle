@@ -78,6 +78,8 @@ def stubTypes = [
         // interface adds to BlockState.
         UnsupportedSign                : ['org.bukkit.block.Sign', 'ErisSign', ';extends=dev.brms.eris.mc1211.paper.ErisBlockState;minus=org.bukkit.block.BlockState;ctor=dev.brms.eris.mc1211.paper.ErisBlock,dev.brms.eris.mc1211.paper.ErisBlockData,boolean'],
         UnsupportedSignSide            : ['org.bukkit.block.sign.SignSide', ''],
+        UnsupportedSignData            : ['org.bukkit.block.data.type.Sign', 'ErisSignData', ';extends=dev.brms.eris.mc1211.paper.ErisBlockData;minus=org.bukkit.block.data.BlockData;ctor=dev.brms.eris.mc1211.paper.ErisServer,java.lang.String,java.util.Set'],
+        UnsupportedWallSignData        : ['org.bukkit.block.data.type.WallSign', 'ErisWallSignData', ';extends=dev.brms.eris.mc1211.paper.ErisBlockData;minus=org.bukkit.block.data.BlockData;ctor=dev.brms.eris.mc1211.paper.ErisServer,java.lang.String,java.util.Set'],
         UnsupportedChest               : ['org.bukkit.block.Chest', 'ErisChest', ';extends=dev.brms.eris.mc1211.paper.ErisBlockState;minus=org.bukkit.block.BlockState;ctor=dev.brms.eris.mc1211.paper.ErisBlock,dev.brms.eris.mc1211.paper.ErisBlockData,boolean'],
         UnsupportedWorldBorder         : ['org.bukkit.WorldBorder', 'ErisWorldBorder'],
         UnsupportedEntityEquipment     : ['org.bukkit.inventory.EntityEquipment', 'ErisEntityEquipment'],

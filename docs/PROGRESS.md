@@ -67,8 +67,8 @@ Missing:
 
 | Measure | After M0 | after M1 | after M2 | M3 items branch | M3 blocks branch |
 |---|---|---|---|---|---|
-| Abstract methods implemented | 93 / 4696 (2.0%) | 200 / 4696 (4.3%) | 310 / 4696 (6.6%) | 475 / 4696 (10.1%) | 724 / 4696 (15.4%) |
-| API types with any implementation | 6 / 721 | 8 / 721 | 12 / 721 | 22 / 721 | 27 / 721 |
+| Abstract methods implemented | 93 / 4696 (2.0%) | 200 / 4696 (4.3%) | 310 / 4696 (6.6%) | 475 / 4696 (10.1%) | 724 / 4696 (15.4%); M4 branch: 768 / 4696 (16.4%) |
+| API types with any implementation | 6 / 721 | 8 / 721 | 12 / 721 | 22 / 721 | 27 / 721; M4 branch: 31 / 721 |
 | API types a plugin can reach through implemented calls | 16 / 721 | 25 / 721 | 171 / 721 | 194 / 721 | 199 / 721 |
 
 By area, abstract methods declared there and implemented (after M0 → `main` → M2 branch; the M2 column groups by package, so its totals differ slightly from the older columns' hand grouping):
@@ -95,7 +95,7 @@ Milestones (details in PLUGIN-ROADMAP §3):
 - [x] **M1** Service plugins: permissions, offline players, profiles, server info, services, messaging, metadata, Paper schedulers. Closing items done: `AsyncPlayerPreLoginEvent` (off the server thread, on a platform login pool), `PlayerLoginEvent` (main thread, with the game's ban/whitelist/full verdict pre-set and overridable) and `PlayerKickEvent` (cancellable, reason and leave message editable), each with a Mixin audited by a GameTest and a 0-difference differential against Paper build 133 (`LoginDifferentialTest`, 30 steps). Open items of the three events: see "Login events" below.
 - [x] **M2** Worlds, chunks, entities, locations, teleport (merged 2026-12-19). Paper side: `World`, `Chunk`, `Entity`, `LivingEntity`, `Player` members, `Server#getWorld(s)` in Paper's order (overworld, nether, end, then mod dimensions), locations, teleport (sync and async) with `PlayerTeleportEvent`/`EntityTeleportEvent`, the thread rules of ADR-009, `getFullTime` as the unbounded day counter, and the ten events below; `WorldsDifferentialTest` matches Paper with 0 differences. Platform side: `WorldDirectory`/`WorldBridge`, `ChunkBridge`, `EntityBridge`/`LivingEntityBridge`, async chunk loading with the `generate=false` disk check, cross-dimension teleport, the off-thread snapshot mirror, hooks from NeoForge events (subscribed only while a plugin listens). A vanilla stop-loop spin seen only with plugins is bounded by `ServerStopMixin` (active only while plugins run). Open: EssentialsX differential (needs M3 `Material`/`ItemStack`), cancellable death and unload, spawn reasons, death drops and experience, `TimeSkipEvent` on `setFullTime`.
 - [x] **M3** Blocks, items, inventories, item meta (blocks half on its branch, 2026-12-20, ADR-022; items half merged 2026-12-20): materials with the placeholder policy for modded items, `ItemStack`/`ItemMeta`/`ItemFactory`, registries and tags, `PlayerInventory`/`Inventory`/`InventoryView`/`Bukkit.createInventory`, six events, `CraftItemStack` and friends, a lossless round trip of mod components, 0-difference differentials for a vanilla items scenario (37 steps) and for EssentialsX enabling (4 steps, no NMS grant). Blocks half: `Block`, `BlockState` (block data only), `BlockData` by key and string state, `Material#isBlock/isSolid/isOccluding`, `World#getBlockAt/getHighestBlockYAt/getSeaLevel/getWorldBorder/isChunkGenerated/spawnEntity/strikeLightning/createExplosion`, the Player basics of the call-site report (title, sound, tab list, effects, equipment, speeds, exp, fire/freeze, hide/show, chat, `spigot()`, statistics, client time and weather, workstation menus), cancellable `BlockBreakEvent` and `BlockPlaceEvent`, the `co.aikar.timings` classes (already in the API jar, harmless), `CraftBlock`/`CraftBlockState`/`CraftBlockData`; 0-difference differentials for a 33-step blocks scenario and 22 EssentialsX commands. Details: PLUGIN-ROADMAP "M3 blocks half, status", ADR-020, ADR-022.
-- [ ] **M4** Block and entity events with cancellation.
+- [ ] **M4** Block and entity events with cancellation (in progress, 2026-12-20): ten events fire (`PlayerInteractEvent` for block clicks and air clicks, `PlayerInteractEntityEvent`, `PlayerInteractAtEntityEvent`, `EntityDamageEvent`, `EntityDamageByEntityEvent`, `EntityExplodeEvent`, `BlockExplodeEvent`, `BlockPistonExtendEvent`, `BlockPistonRetractEvent`, `SignChangeEvent`), `Sign` and `Chest` states, `BlockData` for signs, `Player#sendBlockChange`/`performCommand`, plugins enabled after the worlds. Details and open gaps: PLUGIN-ROADMAP "M4 status".
 - [ ] **M5** Scoreboards, boss bars, persistent data, skins.
 - [ ] **M6** Remaining event families, recipes, loot, world generation hooks.
 
@@ -111,7 +111,7 @@ Known gaps already measured: outgoing plugin messages are dropped; region and en
 |---|---|---|---|
 | Entity | 124 | 0 | 0 | 6 (spawn, creature spawn, death, player death, teleport; M3: pickup item) |
 | Player | 117 | 3 (join, quit, chat) | 6 (+ async pre-login, login, kick) | 11 (+ teleport, changed world, respawn; M3: drop item, held item) |
-| Block | 61 | 0 | 0 | 2 (break, place; blocks branch) |
+| Block | 61 | 0 | 0 | 2 (break, place; blocks branch); M4 branch: 5 more (explode, piston extend and retract, sign change) |
 | Inventory | 25 | 0 | 0 | 5 (open, close, click, drag, creative; M3 branch) |
 | Server | 20 | 0 | 5 (plugin enable/disable, server load, service register/unregister) | 5 |
 | World | 19 | 0 | 0 | 2 (load, unload) |
@@ -147,15 +147,15 @@ Known differences and open items:
 
 **Goal:** each plugin behaves exactly as on Paper. A plugin counts as done when a differential test (pinned Paper 1.21.1 build 133 vs Eris, same jars) shows no difference.
 
-**Current stage:** 2 of 9 match Paper; EssentialsX matches for the M3 command list.
+**Current stage:** 2 of 9 match Paper; EssentialsX matches for the M3 command list; GriefPrevention matches for the M4 claim scenario (not yet counted as done: the livestock rule is open); ChestShop enables but its shop scenario differs.
 
 | Plugin | Needs | Status |
 |---|---|---|
 | Vault 1.7.3 | M1 | Done: 0 differences in 33 steps (`ServicesDifferentialTest`) |
 | PlaceholderAPI 2.11.7 | M1 | Done: 0 differences in 33 steps (`ServicesDifferentialTest`) |
 | EssentialsX + Spawn | M3 | Done for the M3 list: enables with 0 differences (4 steps) and the bot runs `/sethome`, `/home`, `/tppos`, `/tp x y z`, `/back`, `/setspawn`, `/spawn`, `/heal`, `/feed`, `/fly`, `/gamemode`, `/time`, `/weather`, `/kit`, `/msg` with 0 differences against Paper build 133 (`EssentialsDifferentialTest`, 29 steps, no grant needed). The call-site report shows 13 unsupported calls left on implemented types (95 before this branch; list in PLUGIN-ROADMAP). `/gamemode`, `/ban`, `/clear`, `/enchant`, `/xp` typed by a player still run the vanilla command (a plugin command with a taken name is not registered). Not driven yet: `/tpa`, `/nick`, `/balance`, `/pay`, `/invsee`, signs |
-| GriefPrevention | M4 | Not started |
-| ChestShop | M4 | Not started |
+| GriefPrevention 16.18.5 | M4 | Enables and a player joins with 0 differences (`ProtectionDifferentialTest`, 6 steps with Vault, EssentialsX and ChestShop). The scenario run matches Paper with 0 differences in 15 steps: an administrative claim and a private claim made with the golden shovel (the plugin's own messages are compared), a non-owner refused to break, place and open a container, a trusted owner allowed, `/trust` run. The driver calls the Bukkit events itself; the game-side firing is covered by GameTests. Open: the livestock rule (needs the entity sub-interfaces) |
+| ChestShop 3.12.2 | M4 | Enables with 0 differences (log4j-core, static handlers, Vault resolves the EssentialsX economy). The shop scenario still differs (5 steps, recorded and disabled in `ProtectionDifferentialTest`): its sign handler now runs, but its creation checks end in `Block#breakNaturally`, `Chunk#getTileEntities` and an `InventoryView` call compiled against the pre-1.21 class (needs the bytecode rewrite Paper does) |
 | WorldEdit | M4 (generic path), N2 (fast adapter) | Not started |
 | WorldGuard | M4 | Not started |
 | SkinsRestorer | M5 (API path), N3 (packets) | Not started |

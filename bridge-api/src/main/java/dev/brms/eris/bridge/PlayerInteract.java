@@ -3,10 +3,10 @@
 package dev.brms.eris.bridge;
 
 /**
- * A player used or clicked something, fired on the main thread before the game acts. It carries
- * the two outcomes Bukkit's {@code PlayerInteractEvent} has: whether the clicked block reacts
- * ({@code useBlock}, false means {@code useInteractedBlock = DENY}) and whether the held item acts
- * ({@code useItem}). The platform maps them to NeoForge's {@code RightClickBlock}/{@code
+ * A player used or clicked something, fired on the main thread before the game acts. It carries the
+ * two outcomes Bukkit's {@code PlayerInteractEvent} has: whether the clicked block reacts ({@code
+ * useBlock}, false means {@code useInteractedBlock = DENY}) and whether the held item acts ({@code
+ * useItem}). The platform maps them to NeoForge's {@code RightClickBlock}/{@code
  * LeftClickBlock}/{@code RightClickItem} outcomes; a cancel with both false leaves the block and
  * the item untouched and the client is resynced. Fired for real players only (ADR-016's safe
  * default). Instances are confined to the main thread.

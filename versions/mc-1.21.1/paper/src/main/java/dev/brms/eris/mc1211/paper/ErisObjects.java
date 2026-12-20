@@ -162,6 +162,15 @@ final class ErisObjects {
 
     /** Block data over a canonical state string; {@code explicit} is null for data of the world. */
     ErisBlockData blockData(String state, java.util.Set<String> explicit) {
+        String key = Blocks.keyOf(state);
+        if (key.endsWith("_wall_sign") && !key.endsWith("_hanging_sign")) {
+            return new ErisWallSignData(server, state, explicit);
+        }
+        if (key.endsWith("_sign")
+                && !key.endsWith("_wall_sign")
+                && !key.endsWith("_hanging_sign")) {
+            return new ErisSignData(server, state, explicit);
+        }
         return facade == null
                 ? new ErisBlockData(server, state, explicit)
                 : facade.newBlockData(server, state, explicit);

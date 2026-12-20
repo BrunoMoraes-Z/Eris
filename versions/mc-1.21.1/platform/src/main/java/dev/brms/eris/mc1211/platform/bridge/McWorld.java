@@ -630,7 +630,8 @@ final class McWorld implements WorldBridge {
         }
         var state = chunk.getBlockState(pos);
         net.minecraft.world.Container container = null;
-        if (combined && state.getBlock() instanceof net.minecraft.world.level.block.ChestBlock chest) {
+        if (combined
+                && state.getBlock() instanceof net.minecraft.world.level.block.ChestBlock chest) {
             container =
                     net.minecraft.world.level.block.ChestBlock.getContainer(
                             chest, state, current, pos, true);

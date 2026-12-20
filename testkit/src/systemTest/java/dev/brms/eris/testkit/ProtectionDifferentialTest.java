@@ -19,9 +19,12 @@ class ProtectionDifferentialTest {
                     .plugin(TestEnvironment.essentialsPlugin())
                     .plugin(TestEnvironment.griefPreventionPlugin())
                     .plugin(TestEnvironment.chestShopPlugin())
-                    .awaitConsole("vault hooked the economy", ".*\\[Vault\\] \\[Economy\\] Essentials Economy hooked.*")
+                    .awaitConsole(
+                            "vault hooked the economy",
+                            ".*\\[Vault\\] \\[Economy\\] Essentials Economy hooked.*")
                     .awaitConsole("essentials enabled", ".*Using superperms-based permissions.*")
-                    .awaitConsole("griefprevention enabled", ".*\\[GriefPrevention\\] Boot finished.*")
+                    .awaitConsole(
+                            "griefprevention enabled", ".*\\[GriefPrevention\\] Boot finished.*")
                     .awaitConsole("chestshop enabled", ".*\\[ChestShop\\] Vault loaded!.*")
                     .join("ErisBot")
                     .stop()
@@ -37,10 +40,10 @@ class ProtectionDifferentialTest {
 
     /**
      * The M4 acceptance run of GriefPrevention: the {@code protdrive} fixture drives the bot (an
-     * administrative claim and a private claim made with the golden shovel, a non-owner refused
-     * to break, place, open a container, and {@code /trust}); it calls the Bukkit events itself
-     * (the game-side firing is covered by the platform's GameTests) and reports every outcome
-     * together with what the plugins told the player.
+     * administrative claim and a private claim made with the golden shovel, a non-owner refused to
+     * break, place, open a container, and {@code /trust}); it calls the Bukkit events itself (the
+     * game-side firing is covered by the platform's GameTests) and reports every outcome together
+     * with what the plugins told the player.
      */
     static final FixtureScript GRIEFPREVENTION =
             FixtureScript.named("protection-griefprevention")
@@ -74,11 +77,11 @@ class ProtectionDifferentialTest {
                     .build();
 
     /**
-     * Open gaps, found by this very run (see docs/PLUGIN-ROADMAP.md, M4 status): ChestShop tests
-     * {@code BlockData instanceof Sign/WallSign}, and the {@code BlockData} sub-interfaces do not
-     * exist yet, so its sign handler returns at once; GriefPrevention protects livestock by {@code
-     * instanceof Animals}, and the entity sub-interfaces do not exist yet either. Three
-     * differences remain: the shop sign lines (twice) and the livestock hit.
+     * Open gaps, found by this very run (docs/PLUGIN-ROADMAP.md, M4 status): GriefPrevention
+     * protects livestock by {@code instanceof Animals} and the entity sub-interfaces do not exist
+     * yet; ChestShop's sign handler now runs (the {@code BlockData} sign interfaces exist) but its
+     * pre-creation checks end in {@code Block#breakNaturally} and {@code Chunk#getTileEntities},
+     * which are not implemented. Five differences remain on this script.
      */
     static final FixtureScript CHESTSHOP_AND_LIVESTOCK =
             FixtureScript.named("protection-chestshop")
@@ -93,7 +96,9 @@ class ProtectionDifferentialTest {
                             java.time.Duration.ofMinutes(4),
                             "prot: welcome",
                             "prot: scenario done")
-                    .awaitConsole("non-owner hit livestock inside", "prot: non-owner hit livestock inside.*")
+                    .awaitConsole(
+                            "non-owner hit livestock inside",
+                            "prot: non-owner hit livestock inside.*")
                     .awaitConsole("balance start", "prot: balance start.*")
                     .awaitConsole("shop create", "prot: shop create.*")
                     .awaitConsole("shop sign", "prot: shop sign.*")
@@ -115,7 +120,9 @@ class ProtectionDifferentialTest {
 
     @Test
     @org.junit.jupiter.api.Disabled(
-            "open gap: BlockData sub-interfaces (ChestShop) and entity sub-interfaces (livestock)")
+            "open gaps: ChestShop's pre-creation checks end in Block#breakNaturally and need"
+                    + " Chunk#getTileEntities; GriefPrevention's livestock rule needs entity"
+                    + " sub-interfaces")
     void chestShopAndLivestockDecideTheSameOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(CHESTSHOP_AND_LIVESTOCK);
         System.out.println(result.markdown());

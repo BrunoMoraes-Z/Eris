@@ -5,11 +5,10 @@ package dev.brms.eris.bridge;
 import java.util.List;
 
 /**
- * A piston is about to extend or retract, fired on the main thread before anything moves
- * (NeoForge {@code PistonEvent.Pre}). {@code moved} are the blocks the piston will push or pull,
- * resolved the way the piston does. Cancelling stops the move and leaves every block, mod blocks
- * included, where it is. A piston with an unresolvable structure (it cannot move) reports an empty
- * list.
+ * A piston is about to extend or retract, fired on the main thread before anything moves (NeoForge
+ * {@code PistonEvent.Pre}). {@code moved} are the blocks the piston will push or pull, resolved the
+ * way the piston does. Cancelling stops the move and leaves every block, mod blocks included, where
+ * it is. A piston with an unresolvable structure (it cannot move) reports an empty list.
  */
 public final class PistonMove {
 

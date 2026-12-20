@@ -224,8 +224,7 @@ class GameplayTest {
                 new EntityDamage(zombie, "minecraft:fall", Optional.empty(), Optional.empty(), 2.0);
         bridge.blocks.damageHook.fire(fall);
         EntityDamage mod =
-                new EntityDamage(
-                        zombie, "create:saw", Optional.empty(), Optional.empty(), 2.0);
+                new EntityDamage(zombie, "create:saw", Optional.empty(), Optional.empty(), 2.0);
         bridge.blocks.damageHook.fire(mod);
 
         assertThat(seen.get(0)).isInstanceOf(EntityDamageByEntityEvent.class);
@@ -291,8 +290,7 @@ class GameplayTest {
         seen.clear();
         cancel = true;
         PistonMove extend =
-                new PistonMove(
-                        WORLD, 0, 63, 0, "up", true, List.of(new BlockPos(0, 64, 0)));
+                new PistonMove(WORLD, 0, 63, 0, "up", true, List.of(new BlockPos(0, 64, 0)));
         bridge.blocks.pistonHook.fire(extend);
         PistonMove retract = new PistonMove(WORLD, 0, 63, 0, "up", false, List.of());
         bridge.blocks.pistonHook.fire(retract);
@@ -312,7 +310,8 @@ class GameplayTest {
         seen.clear();
         cancelSign = false;
         SignEdit edit =
-                new SignEdit(player, WORLD, 5, 64, 5, true, List.of("shop", "1", "B 5:S 3", "stone"));
+                new SignEdit(
+                        player, WORLD, 5, 64, 5, true, List.of("shop", "1", "B 5:S 3", "stone"));
         bridge.blocks.signHook.fire(edit);
         assertThat(((SignChangeEvent) seen.get(0)).getSide()).isEqualTo(Side.FRONT);
         assertThat(edit.cancelled()).isFalse();
@@ -321,8 +320,7 @@ class GameplayTest {
         assertThat(edit.linesJson().get(1)).contains("1");
 
         cancelSign = true;
-        SignEdit refused =
-                new SignEdit(player, WORLD, 5, 64, 5, true, List.of("a", "b", "c", "d"));
+        SignEdit refused = new SignEdit(player, WORLD, 5, 64, 5, true, List.of("a", "b", "c", "d"));
         bridge.blocks.signHook.fire(refused);
         cancelSign = false;
         assertThat(refused.cancelled()).isTrue();
@@ -332,7 +330,9 @@ class GameplayTest {
     @SuppressWarnings("deprecation") // the legacy accessors are what plugins call
     void aSignStateReadsAndWritesBothLegacyAndAdventureText() {
         FakeWorlds.FakeWorld world = bridge.worlds.world(WORLD);
-        world.blocks.put(FakeWorlds.FakeWorld.at(2, 64, 2), "minecraft:oak_sign[rotation=0,waterlogged=false]");
+        world.blocks.put(
+                FakeWorlds.FakeWorld.at(2, 64, 2),
+                "minecraft:oak_sign[rotation=0,waterlogged=false]");
         world.signs.put(
                 FakeWorlds.FakeWorld.at(2, 64, 2),
                 new SignText(

@@ -4,9 +4,9 @@ package dev.brms.eris.bridge;
 
 /**
  * A player right-clicked an entity, fired on the main thread before the entity reacts. Cancelling
- * leaves the entity untouched. {@code at} is the click position relative to the entity for the
- * "at entity" interaction (armor stands and any entity the client targets precisely), {@code null}
- * for the plain one. Real players only (ADR-016's safe default).
+ * leaves the entity untouched. {@code at} is the click position relative to the entity for the "at
+ * entity" interaction (armor stands and any entity the client targets precisely), {@code null} for
+ * the plain one. Real players only (ADR-016's safe default).
  */
 public final class EntityInteract {
 

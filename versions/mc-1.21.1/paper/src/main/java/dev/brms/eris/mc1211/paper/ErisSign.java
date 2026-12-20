@@ -24,7 +24,8 @@ import org.bukkit.entity.Player;
 @SuppressWarnings({"unchecked", "removal", "deprecation"})
 final class ErisSign extends UnsupportedSign {
 
-    private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacySection();
+    private static final LegacyComponentSerializer LEGACY =
+            LegacyComponentSerializer.legacySection();
 
     private final Component[] front = blank();
     private final Component[] back = blank();
@@ -172,7 +173,8 @@ final class ErisSign extends UnsupportedSign {
     }
 
     /** One side of the sign. */
-    private static final class Face extends dev.brms.eris.mc1211.paper.generated.UnsupportedSignSide {
+    private static final class Face
+            extends dev.brms.eris.mc1211.paper.generated.UnsupportedSignSide {
 
         private final Component[] lines;
 

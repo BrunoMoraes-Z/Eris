@@ -126,12 +126,28 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
             return;
         }
         boolean wantInteract = interact.hasSubscribers();
-        toggle(wantInteract, interactOn, PlayerInteractEvent.RightClickBlock.class, rightBlockListener);
-        toggle(wantInteract, interactOn, PlayerInteractEvent.LeftClickBlock.class, leftBlockListener);
-        toggle(wantInteract, interactOn, PlayerInteractEvent.RightClickItem.class, rightItemListener);
+        toggle(
+                wantInteract,
+                interactOn,
+                PlayerInteractEvent.RightClickBlock.class,
+                rightBlockListener);
+        toggle(
+                wantInteract,
+                interactOn,
+                PlayerInteractEvent.LeftClickBlock.class,
+                leftBlockListener);
+        toggle(
+                wantInteract,
+                interactOn,
+                PlayerInteractEvent.RightClickItem.class,
+                rightItemListener);
         interactOn = wantInteract;
         boolean wantEntity = interactEntity.hasSubscribers();
-        toggle(wantEntity, interactEntityOn, PlayerInteractEvent.EntityInteract.class, entityListener);
+        toggle(
+                wantEntity,
+                interactEntityOn,
+                PlayerInteractEvent.EntityInteract.class,
+                entityListener);
         toggle(
                 wantEntity,
                 interactEntityOn,
@@ -184,7 +200,10 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
         if (failures.add(what)) {
             logger.log(
                     System.Logger.Level.WARNING,
-                    "Eris gameplay hook '" + what + "' failed and was skipped (the game goes on): " + t);
+                    "Eris gameplay hook '"
+                            + what
+                            + "' failed and was skipped (the game goes on): "
+                            + t);
         }
     }
 
@@ -415,8 +434,10 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
             EntityDamage payload =
                     new EntityDamage(
                             bridge.living(victim),
-                            source.typeHolder().unwrapKey().map(k -> k.location().toString()).orElse(
-                                    "minecraft:generic"),
+                            source.typeHolder()
+                                    .unwrapKey()
+                                    .map(k -> k.location().toString())
+                                    .orElse("minecraft:generic"),
                             Optional.ofNullable(direct).map(bridge::entity),
                             Optional.ofNullable(causing).map(bridge::entity),
                             event.getAmount());
@@ -457,7 +478,8 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                             Optional.ofNullable(source).map(bridge::entity),
                             blocks,
                             explosionObject.getBlockInteraction()
-                                            == net.minecraft.world.level.Explosion.BlockInteraction.DESTROY
+                                            == net.minecraft.world.level.Explosion.BlockInteraction
+                                                    .DESTROY
                                     ? 1.0F / Math.max(0.0001F, explosionObject.radius())
                                     : 1.0F);
             explosion.fire(payload);
@@ -494,7 +516,9 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
             // only when it is the vanilla sticky piston (a mod's sticky piston reports none).
             PistonStructureResolver resolver =
                     new PistonStructureResolver(level, pos, event.getDirection(), extending);
-            if (extending || level.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.STICKY_PISTON)) {
+            if (extending
+                    || level.getBlockState(pos)
+                            .is(net.minecraft.world.level.block.Blocks.STICKY_PISTON)) {
                 if (resolver.resolve()) {
                     for (net.minecraft.core.BlockPos moving : resolver.getToPush()) {
                         moved.add(new BlockPos(moving.getX(), moving.getY(), moving.getZ()));
@@ -523,7 +547,10 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
 
     @Override
     public List<String> sign(
-            ServerPlayer player, net.minecraft.core.BlockPos pos, boolean front, List<String> lines) {
+            ServerPlayer player,
+            net.minecraft.core.BlockPos pos,
+            boolean front,
+            List<String> lines) {
         try {
             if (!sign.hasSubscribers() || !realPlayer(player)) {
                 return null;

@@ -8,9 +8,9 @@ import java.util.Optional;
  * A living entity is about to take damage, fired on the main thread before armor, enchantment and
  * absorption reduce it (the amount Bukkit's {@code EntityDamageEvent#getDamage} reports). A cancel
  * leaves health, the damage animation and invulnerability untouched; a changed {@code amount} is
- * written back as the incoming amount. Fired for every living victim (players, mobs, mod
- * creatures) and every source (mod damage sources included); {@code damager} is the direct entity
- * (the arrow, not its shooter) and {@code causing} the responsible one (the shooter).
+ * written back as the incoming amount. Fired for every living victim (players, mobs, mod creatures)
+ * and every source (mod damage sources included); {@code damager} is the direct entity (the arrow,
+ * not its shooter) and {@code causing} the responsible one (the shooter).
  */
 public final class EntityDamage {
 

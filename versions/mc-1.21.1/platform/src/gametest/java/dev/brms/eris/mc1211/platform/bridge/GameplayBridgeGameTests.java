@@ -35,8 +35,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
@@ -120,13 +120,12 @@ public final class GameplayBridgeGameTests {
                 bridge.blocks()
                         .gameplay()
                         .interact()
-                        .subscribe(
-                                (PlayerInteract event) -> {
-                                    fired.incrementAndGet();
-                                    last[0] = event;
-                                    event.useBlock(!deny[0]);
-                                    event.useItem(!deny[0]);
-                                });
+                        .subscribe((PlayerInteract event) -> {
+                            fired.incrementAndGet();
+                            last[0] = event;
+                            event.useBlock(!deny[0]);
+                            event.useItem(!deny[0]);
+                        });
         try {
             rightClick(player, machine, new ItemStack(Items.OAK_LOG, 4));
             require(helper, fired.get() == 1, "the hook fired once: " + fired.get());
@@ -143,10 +142,7 @@ public final class GameplayBridgeGameTests {
                     helper,
                     helper.getLevel().getBlockState(machine).is(TestModBlocks.MACHINE),
                     "the mod block is untouched");
-            require(
-                    helper,
-                    player.getMainHandItem().getCount() == 4,
-                    "the stack keeps its count");
+            require(helper, player.getMainHandItem().getCount() == 4, "the stack keeps its count");
 
             deny[0] = false;
             rightClick(player, machine, new ItemStack(Items.OAK_LOG, 4));
@@ -175,12 +171,11 @@ public final class GameplayBridgeGameTests {
                     bridge.blocks()
                             .gameplay()
                             .interact()
-                            .subscribe(
-                                    (PlayerInteract event) -> {
-                                        last[0] = event;
-                                        event.useBlock(false);
-                                        event.useItem(false);
-                                    });
+                            .subscribe((PlayerInteract event) -> {
+                                last[0] = event;
+                                event.useBlock(false);
+                                event.useItem(false);
+                            });
             last[0] = null;
             player.gameMode.handleBlockBreakAction(
                     machine,
@@ -242,11 +237,10 @@ public final class GameplayBridgeGameTests {
                 bridge.blocks()
                         .gameplay()
                         .interactEntity()
-                        .subscribe(
-                                (EntityInteract event) -> {
-                                    fired.incrementAndGet();
-                                    event.cancelled(cancel[0]);
-                                });
+                        .subscribe((EntityInteract event) -> {
+                            fired.incrementAndGet();
+                            event.cancelled(cancel[0]);
+                        });
         try {
             player.interactOn(sheep, InteractionHand.MAIN_HAND);
             require(helper, fired.get() == 1, "the hook fired once: " + fired.get());
@@ -262,8 +256,7 @@ public final class GameplayBridgeGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void damageCanBeCancelledAndChangedForVanillaAndModDamage(
-            GameTestHelper helper) {
+    public static void damageCanBeCancelledAndChangedForVanillaAndModDamage(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         var pig = helper.spawn(EntityType.PIG, 3, 2, 3);
         float start = pig.getHealth();
@@ -275,15 +268,14 @@ public final class GameplayBridgeGameTests {
                 bridge.blocks()
                         .gameplay()
                         .damage()
-                        .subscribe(
-                                (EntityDamage event) -> {
-                                    fired.incrementAndGet();
-                                    type[0] = event.damageTypeKey();
-                                    event.cancelled(cancel[0]);
-                                    if (amount[0] >= 0) {
-                                        event.amount(amount[0]);
-                                    }
-                                });
+                        .subscribe((EntityDamage event) -> {
+                            fired.incrementAndGet();
+                            type[0] = event.damageTypeKey();
+                            event.cancelled(cancel[0]);
+                            if (amount[0] >= 0) {
+                                event.amount(amount[0]);
+                            }
+                        });
         try {
             boolean hurt = pig.hurt(helper.getLevel().damageSources().generic(), 4.0F);
             require(helper, fired.get() == 1, "fired: " + fired.get());
@@ -307,11 +299,10 @@ public final class GameplayBridgeGameTests {
                         bridge.blocks()
                                 .gameplay()
                                 .damage()
-                                .subscribe(
-                                        (EntityDamage event) ->
-                                                sawDamager[0] =
-                                                        event.damager().isPresent()
-                                                                && event.causing().isPresent());
+                                .subscribe((EntityDamage event) ->
+                                        sawDamager[0] =
+                                                event.damager().isPresent()
+                                                        && event.causing().isPresent());
                 pig.hurt(helper.getLevel().damageSources().playerAttack(player), 1.0F);
                 require(helper, sawDamager[0], "the attacker is reported");
             } finally {
@@ -339,20 +330,18 @@ public final class GameplayBridgeGameTests {
                 bridge.blocks()
                         .gameplay()
                         .explosion()
-                        .subscribe(
-                                (ExplosionBlocks event) -> {
-                                    fired.incrementAndGet();
-                                    if (mode[0] == 1) {
-                                        event.cancelled(true);
-                                    } else {
-                                        event.blocks()
-                                                .removeIf(
-                                                        p ->
-                                                                p.x() == machine.getX()
-                                                                        && p.y() == machine.getY()
-                                                                        && p.z() == machine.getZ());
-                                    }
-                                });
+                        .subscribe((ExplosionBlocks event) -> {
+                            fired.incrementAndGet();
+                            if (mode[0] == 1) {
+                                event.cancelled(true);
+                            } else {
+                                event.blocks()
+                                        .removeIf(p ->
+                                                p.x() == machine.getX()
+                                                        && p.y() == machine.getY()
+                                                        && p.z() == machine.getZ());
+                            }
+                        });
         try {
             helper.getLevel().setBlock(dirt, Blocks.DIRT.defaultBlockState(), 3);
             helper.getLevel().setBlock(machine, TestModBlocks.MACHINE.defaultBlockState(), 3);
@@ -413,12 +402,11 @@ public final class GameplayBridgeGameTests {
                 bridge.blocks()
                         .gameplay()
                         .piston()
-                        .subscribe(
-                                (PistonMove event) -> {
-                                    fired.incrementAndGet();
-                                    last[0] = event;
-                                    event.cancelled(true);
-                                });
+                        .subscribe((PistonMove event) -> {
+                            fired.incrementAndGet();
+                            last[0] = event;
+                            event.cancelled(true);
+                        });
         helper.getLevel().setBlock(power, Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
         helper.runAfterDelay(
                 6,
@@ -464,20 +452,19 @@ public final class GameplayBridgeGameTests {
                 bridge.blocks()
                         .gameplay()
                         .signEdit()
-                        .subscribe(
-                                (SignEdit event) -> {
-                                    last[0] = event;
-                                    if (mode[0] == 0) {
-                                        event.cancelled(true);
-                                    } else {
-                                        event.linesJson(
-                                                List.of(
-                                                        "{\"text\":\"[Shop]\",\"color\":\"red\"}",
-                                                        "{\"text\":\"b\"}",
-                                                        "{\"text\":\"c\"}",
-                                                        "{\"text\":\"d\"}"));
-                                    }
-                                });
+                        .subscribe((SignEdit event) -> {
+                            last[0] = event;
+                            if (mode[0] == 0) {
+                                event.cancelled(true);
+                            } else {
+                                event.linesJson(
+                                        List.of(
+                                                "{\"text\":\"[Shop]\",\"color\":\"red\"}",
+                                                "{\"text\":\"b\"}",
+                                                "{\"text\":\"c\"}",
+                                                "{\"text\":\"d\"}"));
+                            }
+                        });
         player.connection.handleSignUpdate(
                 new ServerboundSignUpdatePacket(pos, true, "a", "b", "c", "d"));
         helper.runAfterDelay(
@@ -508,7 +495,10 @@ public final class GameplayBridgeGameTests {
                                             "the rewritten, coloured line is stored: " + line);
                                     require(
                                             helper,
-                                            sign.getFrontText().getMessage(1, false).getString().equals("b"),
+                                            sign.getFrontText()
+                                                    .getMessage(1, false)
+                                                    .getString()
+                                                    .equals("b"),
                                             "and the others");
                                 } finally {
                                     subscription.close();

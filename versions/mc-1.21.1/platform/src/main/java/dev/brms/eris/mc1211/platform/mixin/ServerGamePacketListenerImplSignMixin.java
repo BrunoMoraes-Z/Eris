@@ -40,7 +40,8 @@ abstract class ServerGamePacketListenerImplSignMixin {
         }
         BlockPos pos = packet.getPos();
         var level = player.serverLevel();
-        if (!level.hasChunkAt(pos) || !(level.getBlockEntity(pos) instanceof SignBlockEntity sign)) {
+        if (!level.hasChunkAt(pos)
+                || !(level.getBlockEntity(pos) instanceof SignBlockEntity sign)) {
             return;
         }
         List<String> raw = new ArrayList<>(4);
@@ -69,7 +70,8 @@ abstract class ServerGamePacketListenerImplSignMixin {
             var component =
                     net.minecraft.network.chat.Component.Serializer.fromJson(
                             json, level.registryAccess());
-            components.add(component == null ? net.minecraft.network.chat.Component.empty() : component);
+            components.add(
+                    component == null ? net.minecraft.network.chat.Component.empty() : component);
         }
         sign.updateText(
                 text -> {

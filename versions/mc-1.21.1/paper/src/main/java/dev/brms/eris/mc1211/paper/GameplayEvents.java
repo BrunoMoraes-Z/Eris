@@ -48,8 +48,8 @@ import org.bukkit.util.Vector;
  * amount as the only modifier (no armor, resistance or absorption breakdown) and {@code
  * EntityDamageByBlockEvent} is not fired (block damage arrives as an {@code EntityDamageEvent});
  * the explosion yield cannot be changed by a plugin and a cancelled explosion still damages
- * entities (as in CraftBukkit); piston events fire when the piston is told to move, before the
- * game resolves the structure again.
+ * entities (as in CraftBukkit); piston events fire when the piston is told to move, before the game
+ * resolves the structure again.
  */
 final class GameplayEvents {
 
@@ -142,8 +142,16 @@ final class GameplayEvents {
         return switch (key) {
             case "player_attack", "mob_attack", "mob_attack_no_aggro", "sting" ->
                     DamageCause.ENTITY_ATTACK;
-            case "arrow", "trident", "thrown", "mob_projectile", "fireball", "unattributed_fireball",
-                    "wither_skull", "wind_charge", "spit" -> DamageCause.PROJECTILE;
+            case "arrow",
+                    "trident",
+                    "thrown",
+                    "mob_projectile",
+                    "fireball",
+                    "unattributed_fireball",
+                    "wither_skull",
+                    "wind_charge",
+                    "spit" ->
+                    DamageCause.PROJECTILE;
             case "explosion", "player_explosion", "fireworks" ->
                     hasDamager ? DamageCause.ENTITY_EXPLOSION : DamageCause.BLOCK_EXPLOSION;
             case "bad_respawn_point" -> DamageCause.BLOCK_EXPLOSION;
@@ -185,12 +193,11 @@ final class GameplayEvents {
             Entity damager = server.objects().entity(hook.damager().get());
             event =
                     new EntityDamageByEntityEvent(
-                            damager,
-                            victim,
-                            cause(hook.damageTypeKey(), true),
-                            hook.amount());
+                            damager, victim, cause(hook.damageTypeKey(), true), hook.amount());
         } else {
-            event = new EntityDamageEvent(victim, cause(hook.damageTypeKey(), false), hook.amount());
+            event =
+                    new EntityDamageEvent(
+                            victim, cause(hook.damageTypeKey(), false), hook.amount());
         }
         manager.callEvent(event);
         hook.cancelled(event.isCancelled());

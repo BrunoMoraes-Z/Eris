@@ -19,9 +19,9 @@ import java.util.function.Supplier;
  *
  * <p>Lookup order: the parent (the plugin layer: Paper API, Adventure, the binding and the
  * runtime's own packages), then the plugin's own jar, then the jars of the dependencies this plugin
- * declared with {@code join-classpath} (ADR-007), and last the jars of every other loaded plugin: the
- * lookup of Paper's legacy global group ({@code PaperClassLoaderStorage}), on which plugins such as
- * Vault rely to find an optional plugin's classes by name (ADR-007 amendment).
+ * declared with {@code join-classpath} (ADR-007), and last the jars of every other loaded plugin:
+ * the lookup of Paper's legacy global group ({@code PaperClassLoaderStorage}), on which plugins
+ * such as Vault rely to find an optional plugin's classes by name (ADR-007 amendment).
  *
  * <p>Subclasses add the interfaces the Paper API expects of a loader.
  */
@@ -89,7 +89,9 @@ public class PluginClassLoader extends URLClassLoader {
         this.gated = parent instanceof PluginLayerLoader;
     }
 
-    /** Sets the loaders of the other loaded plugins, searched last (Paper's legacy global group). */
+    /**
+     * Sets the loaders of the other loaded plugins, searched last (Paper's legacy global group).
+     */
     public final void globalGroup(Supplier<Collection<PluginClassLoader>> group) {
         this.globalGroup = group;
     }

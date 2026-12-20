@@ -6,12 +6,14 @@ package dev.brms.eris.bridge;
  * Gameplay hook points of milestone M4 (interaction, damage, explosions, pistons, signs). All fire
  * on the main thread; each is subscribed in the game only while a plugin listens, so a server
  * without such plugins pays one volatile read per hook. Player-initiated hooks skip fake players
- * and machines until ADR-016's policy API exists (the safe default); world-driven hooks
- * (explosion, piston, damage) fire for every source, mods included.
+ * and machines until ADR-016's policy API exists (the safe default); world-driven hooks (explosion,
+ * piston, damage) fire for every source, mods included.
  */
 public interface GameplayHooks {
 
-    /** A player clicked a block or used an item in the air. NeoForge: {@code PlayerInteractEvent}. */
+    /**
+     * A player clicked a block or used an item in the air. NeoForge: {@code PlayerInteractEvent}.
+     */
     @AnyThread
     HookPoint<PlayerInteract> interact();
 

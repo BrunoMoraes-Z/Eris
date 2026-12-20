@@ -41,10 +41,10 @@ import org.bukkit.plugin.java.JavaPlugin;
  * golden shovel, an administrative claim the bot is not trusted in, then break, place, container
  * and damage by a non-owner, then a private claim and {@code /trust}) and ChestShop (an admin shop
  * sign created through a {@code SignChangeEvent}, bought from and sold to through interactions,
- * with the Vault economy) and reports each outcome as a console line {@code prot: ...}. The
- * driver calls the Bukkit events itself (the game-side firing is covered by the platform's
- * GameTests); everything the plugins do with those events, and with the API behind them, is what
- * the differential compares with Paper. Nothing printed depends on a UUID, a time or a hash code.
+ * with the Vault economy) and reports each outcome as a console line {@code prot: ...}. The driver
+ * calls the Bukkit events itself (the game-side firing is covered by the platform's GameTests);
+ * everything the plugins do with those events, and with the API behind them, is what the
+ * differential compares with Paper. Nothing printed depends on a UUID, a time or a hash code.
  */
 @SuppressWarnings({"removal", "deprecation"})
 public final class ProtDrivePlugin extends JavaPlugin implements Listener {
@@ -55,8 +55,10 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
     private static final int BASE_Z = 300;
 
     private Player bot;
+
     /** The bot as a proxy that records what plugins tell it, so a refusal can be compared. */
     private Player actor;
+
     private final List<String> heard = new ArrayList<>();
     private long clock;
     private int top;
@@ -431,7 +433,11 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
                             try {
                                 action.run();
                             } catch (Throwable t) {
-                                say("step threw " + t.getClass().getSimpleName() + " " + t.getMessage());
+                                say(
+                                        "step threw "
+                                                + t.getClass().getSimpleName()
+                                                + " "
+                                                + t.getMessage());
                             }
                         },
                         clock);

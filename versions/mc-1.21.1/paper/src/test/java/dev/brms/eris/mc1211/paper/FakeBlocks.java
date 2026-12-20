@@ -30,8 +30,7 @@ final class FakeBlocks implements BlockBridge {
             new FakeBridge.FakeHook<>();
     final FakeBridge.FakeHook<dev.brms.eris.bridge.PistonMove> pistonHook =
             new FakeBridge.FakeHook<>();
-    final FakeBridge.FakeHook<dev.brms.eris.bridge.SignEdit> signHook =
-            new FakeBridge.FakeHook<>();
+    final FakeBridge.FakeHook<dev.brms.eris.bridge.SignEdit> signHook = new FakeBridge.FakeHook<>();
     private final Map<String, BlockTypeInfo> types = new LinkedHashMap<>();
 
     FakeBlocks() {
