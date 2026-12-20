@@ -526,6 +526,29 @@ class BootstrapTest {
     }
 
     @Test
+    void aCorruptedExtractedSparkJarIsRewrittenFromTheEmbeddedOne() throws IOException {
+        withSpark();
+        run("--eris-no-banner", "nogui");
+        Files.writeString(sparkFile(), "tampered");
+
+        run("--eris-no-banner", "nogui");
+
+        assertThat(sparkFile()).hasBinaryContent(SPARK_JAR);
+    }
+
+    @Test
+    void anEmbeddedSparkJarThatDoesNotMatchItsPinIsAChecksumError() {
+        withSpark();
+        sparkJar =
+                Optional.of(() ->
+                        new java.io.ByteArrayInputStream("other".getBytes(StandardCharsets.UTF_8)));
+
+        assertThatThrownBy(() -> run("--eris-no-banner", "nogui"))
+                .isInstanceOf(ErisException.ChecksumMismatch.class)
+                .hasMessageContaining("bundled spark");
+    }
+
+    @Test
     void anExistingSparkConfigIsNeverTouched() throws IOException {
         withSpark();
         Files.createDirectories(serverDir.resolve("config/spark"));
