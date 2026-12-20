@@ -320,6 +320,11 @@ public class ErisServer extends UnsupportedServer {
         return services;
     }
 
+    /** The class-transformer switches of {@code processClass}; see {@link ErisUnsafeValues}. */
+    void transformerSwitches(boolean legacy, boolean reflection) {
+        unsafe.switches(legacy, reflection);
+    }
+
     @Override
     public UnsafeValues getUnsafe() {
         return unsafe;

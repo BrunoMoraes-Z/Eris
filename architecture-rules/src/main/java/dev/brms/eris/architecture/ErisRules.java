@@ -4,6 +4,7 @@ package dev.brms.eris.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaCall;
@@ -111,6 +112,46 @@ public final class ErisRules {
                 .allowEmptyShould(true);
     }
 
+    /**
+     * Every plugin class loader sees {@code dev.brms.eris.plugin..}, so a public or protected
+     * static mutator there ({@code publish}, {@code clear}, {@code reset}, {@code set*}) would let
+     * any plugin change what the remap index or other shared state says for every other plugin
+     * (ADR-017 Amendment D, ruling 6). Test seams live in {@code testFixtures}, which is not
+     * scanned.
+     */
+    public static ArchRule noPublicStaticMutatorsInRemapPackage() {
+        String names = "publish|clear|reset|set.*";
+        ArchRule open =
+                noMethods()
+                        .that()
+                        .areDeclaredInClassesThat()
+                        .resideInAPackage("dev.brms.eris.plugin.remap..")
+                        .and()
+                        .areStatic()
+                        .and()
+                        .arePublic()
+                        .should()
+                        .haveNameMatching(names)
+                        .allowEmptyShould(true);
+        ArchRule inherited =
+                noMethods()
+                        .that()
+                        .areDeclaredInClassesThat()
+                        .resideInAPackage("dev.brms.eris.plugin.remap..")
+                        .and()
+                        .areStatic()
+                        .and()
+                        .areProtected()
+                        .should()
+                        .haveNameMatching(names)
+                        .allowEmptyShould(true);
+        return com.tngtech.archunit.lang.CompositeArchRule.of(open)
+                .and(inherited)
+                .as(
+                        "No public or protected static publish, clear, reset or set* method in"
+                                + " dev.brms.eris.plugin.remap");
+    }
+
     /** The game contract must not know about the engines that consume it. */
     public static ArchRule bridgeDoesNotImportPluginRuntime() {
         return noClasses()
@@ -206,6 +247,7 @@ public final class ErisRules {
                             noVersionModuleImports(),
                             noBootstrapImports(),
                             bridgeDoesNotImportPluginRuntime(),
+                            noPublicStaticMutatorsInRemapPackage(),
                             nativeHandleOnlyForPlatformAndCraftBukkit(),
                             noLombok(),
                             classesUnderRootPackage());
