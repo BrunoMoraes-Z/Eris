@@ -24,8 +24,32 @@ public final class InventoryDrag {
     private final List<ItemSnapshot> current;
     private final ItemSnapshot cursor;
     private final int mode;
+    private final boolean vetoed;
     private boolean cancelled;
 
+    /**
+     * Creates the payload for an event a mod cancelled when {@code vetoed} is true (ADR-028). A
+     * vetoed payload starts cancelled; the platform discards whatever the plugins do to it.
+     */
+    public InventoryDrag(
+            PlayerBridge player,
+            InventoryBridge top,
+            List<Integer> rawSlots,
+            List<ItemSnapshot> current,
+            ItemSnapshot cursor,
+            int mode,
+            boolean vetoed) {
+        this.player = player;
+        this.top = top;
+        this.rawSlots = List.copyOf(rawSlots);
+        this.current = List.copyOf(current);
+        this.cursor = cursor;
+        this.mode = mode;
+        this.vetoed = vetoed;
+        this.cancelled = vetoed;
+    }
+
+    /** Creates the payload for an event no mod cancelled ({@code vetoed = false}). */
     public InventoryDrag(
             PlayerBridge player,
             InventoryBridge top,
@@ -33,12 +57,7 @@ public final class InventoryDrag {
             List<ItemSnapshot> current,
             ItemSnapshot cursor,
             int mode) {
-        this.player = player;
-        this.top = top;
-        this.rawSlots = List.copyOf(rawSlots);
-        this.current = List.copyOf(current);
-        this.cursor = cursor;
-        this.mode = mode;
+        this(player, top, rawSlots, current, cursor, mode, false);
     }
 
     public PlayerBridge player() {
@@ -63,6 +82,16 @@ public final class InventoryDrag {
 
     public int mode() {
         return mode;
+    }
+
+    /**
+     * Whether a mod cancelled the NeoForge event before the bridge ran (ADR-028). When true the
+     * game action stays cancelled whatever a plugin writes to this payload: the platform applies
+     * nothing. Set at construction, so it is safe to read from the main thread only like the rest
+     * of the payload.
+     */
+    public boolean vetoed() {
+        return vetoed;
     }
 
     public boolean cancelled() {

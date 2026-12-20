@@ -33,6 +33,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [025](025-entity-owner-tamed-shooter-contract.md) | Entity owner, tamed state and projectile shooter | Accepted (shooterBlock deferred) |
 | [026](026-plugin-libraries.md) | Plugin libraries (`libraries:`, paper `loader:`) and JDBC drivers (MySQL, SQLite as on Paper) | Accepted |
 | [027](027-mob-target-leash-and-dispenser-source.md) | Mob target, leash and the dispenser block source and `BlockDispenseEvent` (settles ADR-025 decisions 5 and 6) | Accepted |
+| [028](028-mod-veto-and-plugin-event-precedence.md) | Mod veto and plugin event precedence: cancelled events reach plugins, sticky mod veto, one LOW bridge listener, re-entrancy guard | Accepted |
 
 ## Template
 

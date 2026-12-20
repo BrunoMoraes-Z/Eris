@@ -3,15 +3,28 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.BlockBreak;
+import dev.brms.eris.bridge.BlockCoord;
+import dev.brms.eris.bridge.BlockDispense;
 import dev.brms.eris.bridge.BlockHooks;
 import dev.brms.eris.bridge.BlockPlace;
+import dev.brms.eris.bridge.BlockRef;
 import dev.brms.eris.bridge.HookPoint;
+import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.SimpleHookPoint;
+import dev.brms.eris.bridge.Vec3d;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.dispenser.BlockSource;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.DispenserBlock;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
@@ -31,7 +44,8 @@ import net.neoforged.neoforge.event.level.BlockEvent;
  * and the stack size (verified in 21.1.268). A changed experience amount or a switched-off item
  * drop of a break is handed to {@code BlockDropsEvent}, which fires inside the same break.
  */
-final class ErisBlockHooks implements BlockHooks {
+final class ErisBlockHooks
+        implements BlockHooks, dev.brms.eris.mc1211.platform.DispenserMixinSupport.Handler {
 
     private final ErisGameBridge bridge;
     private final System.Logger logger;
@@ -62,6 +76,15 @@ final class ErisBlockHooks implements BlockHooks {
         this.placeActive = new ActivatingHookPoint<>(placeHook, this::sync);
     }
 
+    /**
+     * Installs the dispenser handler (ADR-027): the Mixins record projectile sources while a
+     * bridge, so a plugin runtime, is open, and post the event only while a plugin listens. Called
+     * last in the bridge constructor, so a bridge that fails to build leaves nothing installed.
+     */
+    void install() {
+        dev.brms.eris.mc1211.platform.DispenserMixinSupport.handler(this);
+    }
+
     private synchronized void sync() {
         if (closed) {
             return;
@@ -89,6 +112,7 @@ final class ErisBlockHooks implements BlockHooks {
 
     synchronized void close() {
         closed = true;
+        dev.brms.eris.mc1211.platform.DispenserMixinSupport.clear(this);
         if (breakOn) {
             NeoForge.EVENT_BUS.unregister(breakListener);
             NeoForge.EVENT_BUS.unregister(dropsListener);
@@ -120,13 +144,73 @@ final class ErisBlockHooks implements BlockHooks {
         return placeActive;
     }
 
-    // ADR-027 track 2: fired from the dispenser Mixin; no subscriber can exist yet.
-    private final SimpleHookPoint<dev.brms.eris.bridge.BlockDispense> dispenseHook =
+    // ADR-027 section 6: fired from the dispenser Mixin, which asks Handler#fire first.
+    private final SimpleHookPoint<BlockDispense> dispenseHook =
             new SimpleHookPoint<>("block.dispense", System.getLogger("eris.block.dispense"));
 
     @Override
-    public HookPoint<dev.brms.eris.bridge.BlockDispense> dispense() {
+    public HookPoint<BlockDispense> dispense() {
         return dispenseHook;
+    }
+
+    @Override
+    public dev.brms.eris.mc1211.platform.DispenserMixinSupport.Verdict fire(
+            BlockSource source, ItemStack stack) {
+        if (!dispenseHook.hasSubscribers()) {
+            return null;
+        }
+        try {
+            if (!source.level().getServer().isSameThread()) {
+                return null;
+            }
+            Direction facing = source.state().getValue(DispenserBlock.FACING);
+            BlockPos at = source.pos();
+            Vec3d facingVector = new Vec3d(facing.getStepX(), facing.getStepY(), facing.getStepZ());
+            ItemSnapshot before = bridge.itemCodec().snapshot(stack.copyWithCount(1));
+            BlockDispense payload =
+                    new BlockDispense(
+                            worldKey(source.level()),
+                            new BlockCoord(at.getX(), at.getY(), at.getZ()),
+                            before,
+                            facingVector);
+            dispenseHook.fire(payload);
+            if (payload.cancelled()) {
+                return new dev.brms.eris.mc1211.platform.DispenserMixinSupport.Verdict(
+                        true, null, null);
+            }
+            ItemStack edited = null;
+            if (!before.equals(payload.item())) {
+                ItemStack converted = bridge.itemCodec().toStack(payload.item());
+                edited = converted.isEmpty() ? null : converted;
+            }
+            Vec3d velocity = payload.velocity();
+            Vec3 editedVelocity =
+                    velocity == null || velocity.equals(facingVector)
+                            ? null
+                            : new Vec3(velocity.x(), velocity.y(), velocity.z());
+            return new dev.brms.eris.mc1211.platform.DispenserMixinSupport.Verdict(
+                    false, edited, editedVelocity);
+        } catch (Throwable t) {
+            failed("dispense", t);
+            return null;
+        }
+    }
+
+    @Override
+    public void projectileSource(BlockSource source, Entity projectile) {
+        try {
+            if (!(projectile instanceof Projectile) || !source.level().getServer().isSameThread()) {
+                return;
+            }
+            BlockPos at = source.pos();
+            dev.brms.eris.mc1211.platform.DispenserSources.put(
+                    projectile,
+                    new BlockRef(
+                            worldKey(source.level()),
+                            new BlockCoord(at.getX(), at.getY(), at.getZ())));
+        } catch (Throwable t) {
+            failed("dispenseSource", t);
+        }
     }
 
     private static boolean realPlayer(Object actor) {

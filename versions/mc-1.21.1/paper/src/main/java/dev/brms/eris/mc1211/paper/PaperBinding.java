@@ -525,6 +525,9 @@ public final class PaperBinding implements AutoCloseable {
         follow(
                 org.bukkit.event.block.BlockPlaceEvent.class,
                 () -> blockHooks.placeBlock().subscribe(blockEvents::onPlace));
+        follow(
+                org.bukkit.event.block.BlockDispenseEvent.class,
+                () -> blockHooks.dispense().subscribe(blockEvents::onDispense));
         var gameplay = server.bridge().blocks().gameplay();
         follow(
                 org.bukkit.event.player.PlayerInteractEvent.class,
@@ -590,6 +593,7 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.player.PlayerItemHeldEvent.class,
                     org.bukkit.event.block.BlockBreakEvent.class,
                     org.bukkit.event.block.BlockPlaceEvent.class,
+                    org.bukkit.event.block.BlockDispenseEvent.class,
                     org.bukkit.event.player.PlayerInteractEntityEvent.class,
                     org.bukkit.event.player.PlayerInteractAtEntityEvent.class,
                     org.bukkit.event.entity.EntityDamageEvent.class,

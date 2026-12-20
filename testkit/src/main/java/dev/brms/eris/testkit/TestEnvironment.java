@@ -120,6 +120,21 @@ public final class TestEnvironment {
         return required("eris.test.service.chestshop");
     }
 
+    /** The pinned WorldEdit jar (black box, ADR-011 tier C). */
+    public static Path worldEditPlugin() {
+        return required("eris.test.service.worldedit");
+    }
+
+    /** The pinned FastAsyncWorldEdit jar (black box, ADR-011 tier C). */
+    public static Path fastAsyncWorldEditPlugin() {
+        return required("eris.test.service.fawe");
+    }
+
+    /** The {@code wedrive} fixture plugin: drives WorldEdit commands as the bot. */
+    public static Path wedrivePlugin() {
+        return required("eris.test.fixture.wedrive");
+    }
+
     /** The {@code items} fixture plugin (M3: materials, stacks, inventories). */
     public static Path itemsPlugin() {
         return required("eris.test.fixture.items");

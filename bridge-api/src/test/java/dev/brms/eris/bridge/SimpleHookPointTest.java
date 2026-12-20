@@ -8,12 +8,74 @@ import com.sun.management.ThreadMXBean;
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
 class SimpleHookPointTest {
 
     private final SimpleHookPoint<String> hook =
             new SimpleHookPoint<>("test", System.getLogger("test"));
+
+    @Test
+    void plainSubscribeNeverWantsCancelled() {
+        hook.subscribe(e -> {});
+        assertThat(hook.wantsCancelled()).isFalse();
+    }
+
+    @Test
+    void wantsCancelledFollowsTheSuppliersAndTheirSubscriptions() {
+        AtomicBoolean flag = new AtomicBoolean();
+        assertThat(hook.wantsCancelled()).isFalse();
+        Subscription plain = hook.subscribe(e -> {});
+        Subscription aware = hook.subscribe(e -> {}, flag::get);
+        assertThat(hook.wantsCancelled()).isFalse();
+        flag.set(true);
+        assertThat(hook.wantsCancelled()).isTrue();
+        plain.close();
+        assertThat(hook.wantsCancelled()).isTrue();
+        flag.set(false);
+        assertThat(hook.wantsCancelled()).isFalse();
+        flag.set(true);
+        aware.close();
+        assertThat(hook.wantsCancelled()).isFalse();
+        assertThat(hook.hasSubscribers()).isFalse();
+    }
+
+    @Test
+    void closingKeepsHandlersAndSuppliersPaired() {
+        List<String> seen = new ArrayList<>();
+        Subscription a = hook.subscribe(e -> seen.add("a"), () -> false);
+        hook.subscribe(e -> seen.add("b"), () -> true);
+        a.close();
+        hook.fire("x");
+        assertThat(seen).containsExactly("b");
+        assertThat(hook.wantsCancelled()).isTrue();
+    }
+
+    @Test
+    void aFailingSupplierCountsAsFalse() {
+        hook.subscribe(
+                e -> {},
+                () -> {
+                    throw new IllegalStateException("boom");
+                });
+        assertThat(hook.wantsCancelled()).isFalse();
+    }
+
+    @Test
+    void wantsCancelledAllocatesNothing() {
+        hook.subscribe(e -> {}, () -> false);
+        ThreadMXBean bean = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+        long id = Thread.currentThread().threadId();
+        for (int i = 0; i < 20_000; i++) {
+            hook.wantsCancelled();
+        }
+        long before = bean.getThreadAllocatedBytes(id);
+        for (int i = 0; i < 100_000; i++) {
+            hook.wantsCancelled();
+        }
+        assertThat(bean.getThreadAllocatedBytes(id) - before).isLessThan(4096);
+    }
 
     @Test
     void hasSubscribersTracksSubscribeAndClose() {

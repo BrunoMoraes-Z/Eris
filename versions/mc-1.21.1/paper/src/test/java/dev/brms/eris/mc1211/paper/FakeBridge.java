@@ -514,9 +514,16 @@ final class FakeBridge implements GameBridge {
         private final List<Consumer<? super E>> handlers = new CopyOnWriteArrayList<>();
 
         @Override
-        public Subscription subscribe(Consumer<? super E> handler) {
-            handlers.add(handler);
+        public Subscription subscribe(
+                Consumer<? super E> handler, java.util.function.BooleanSupplier wantsCancelled) {
+            handlers.add(
+                    handler); // ADR-028 track B: the supplier is ignored until the binding uses it
             return () -> handlers.remove(handler);
+        }
+
+        @Override
+        public boolean wantsCancelled() {
+            return false; // ADR-028 track B
         }
 
         @Override

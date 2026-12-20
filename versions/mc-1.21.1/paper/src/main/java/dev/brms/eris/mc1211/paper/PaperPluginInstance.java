@@ -45,11 +45,15 @@ final class PaperPluginInstance implements PluginInstance {
         // platform registers the permission nodes of commands before the worlds exist, and enables
         // the plugin once they do (PluginBinding#enable).
         registerCommands();
+        // Paper's PluginInstanceManager logs this line, under the plugin's own logger prefix.
+        plugin.getLogger().info("Loading server plugin " + plugin.getPluginMeta().getDisplayName());
         plugin.onLoad();
     }
 
     @Override
     public void enable() {
+        // The line JavaPluginLoader#enablePlugin logs, which scripts and admins look for.
+        plugin.getLogger().info("Enabling " + plugin.getPluginMeta().getDisplayName());
         plugin.setEnabled(true);
         // JavaPluginLoader fires the event after onEnable returned; a listener failure must not
         // undo an enabled plugin.

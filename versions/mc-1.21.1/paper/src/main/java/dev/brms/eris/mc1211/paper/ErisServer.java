@@ -330,6 +330,13 @@ public class ErisServer extends UnsupportedServer {
         return objects.console();
     }
 
+    private final ErisHelpMap helpMap = new ErisHelpMap();
+
+    @Override
+    public org.bukkit.help.HelpMap getHelpMap() {
+        return helpMap;
+    }
+
     @Override
     public CommandMap getCommandMap() {
         return commandMap;
