@@ -17,8 +17,8 @@ import org.junit.jupiter.api.Test;
  * io.papermc.paper.configuration.Configuration} nor {@code com.destroystokyo.paper.PaperConfig}
  * exists. The test therefore does not compare edits. It pins the clean refusal on Eris: FAWE is
  * isolated and disabled with its own message, the other plugin enables and works, a player joins,
- * the server stops with exit code 0, and nothing crashes. On Paper the same jars enable FAWE.
- * The decision not to work around this (no NMS, ADR-004) and the call-site list for track N2 are in
+ * the server stops with exit code 0, and nothing crashes. On Paper the same jars enable FAWE. The
+ * decision not to work around this (no NMS, ADR-004) and the call-site list for track N2 are in
  * docs/PLUGIN-ROADMAP.md.
  */
 class FastAsyncWorldEditDifferentialTest {
@@ -29,8 +29,7 @@ class FastAsyncWorldEditDifferentialTest {
                     .plugin(TestEnvironment.helloPlugin())
                     .awaitConsole("other plugin enabled", "hello: enabled")
                     .awaitConsole("other plugin scheduled task", "hello: scheduled task ran")
-                    .joinAndStay(
-                            "ErisBot", java.time.Duration.ofSeconds(60), "Welcome, ErisBot!")
+                    .joinAndStay("ErisBot", java.time.Duration.ofSeconds(60), "Welcome, ErisBot!")
                     .stop()
                     .build();
 
@@ -55,7 +54,8 @@ class FastAsyncWorldEditDifferentialTest {
                     .allMatch(o -> o.status() == DifferentialRun.Status.OBSERVED);
             assertThat(paper.exitCode()).isZero();
         }
-        assertThat(eris.observations()).allMatch(o -> o.status() == DifferentialRun.Status.OBSERVED);
+        assertThat(eris.observations())
+                .allMatch(o -> o.status() == DifferentialRun.Status.OBSERVED);
         assertThat(eris.exitCode()).isZero();
 
         String paperLog = log("diff-fawe-clean-refusal-paper");
@@ -64,8 +64,10 @@ class FastAsyncWorldEditDifferentialTest {
 
         String erisLog = log("diff-fawe-clean-refusal-eris");
         // FAWE's own message, from WorldEditPlugin#onLoad, reaches the console.
-        assertThat(erisLog).contains("Plugin FastAsyncWorldEdit threw while handling onLoad; isolated");
-        assertThat(erisLog).contains("You are attempting to run the Paper FAWE jar on a Spigot server.");
+        assertThat(erisLog)
+                .contains("Plugin FastAsyncWorldEdit threw while handling onLoad; isolated");
+        assertThat(erisLog)
+                .contains("You are attempting to run the Paper FAWE jar on a Spigot server.");
         assertThat(erisLog).contains("Plugin FastAsyncWorldEdit failed: onLoad threw");
         assertThat(erisLog).contains("Eris enabled 1 of 2 plugin(s)");
         assertThat(erisLog).doesNotContain("Enabling FastAsyncWorldEdit");
@@ -75,7 +77,11 @@ class FastAsyncWorldEditDifferentialTest {
     }
 
     private static String log(String server) throws java.io.IOException {
-        Path file = TestEnvironment.workRoot().resolve("servers").resolve(server).resolve("logs/latest.log");
+        Path file =
+                TestEnvironment.workRoot()
+                        .resolve("servers")
+                        .resolve(server)
+                        .resolve("logs/latest.log");
         return Files.readString(file);
     }
 }

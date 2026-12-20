@@ -62,6 +62,7 @@ final class ErisPluginManager extends UnsupportedPluginManager {
                     return findRegistrationClass(type.asSubclass(Event.class));
                 }
             };
+
     // Spigot's SimplePluginManager keeps its command map in a private field of this name and a
     // number of plugins read it by reflection on servers where PaperLib reports "not Paper"
     // (WorldEdit's CommandRegistration, ACF-style libraries). The field is the same map the

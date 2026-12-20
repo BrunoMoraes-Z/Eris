@@ -28,9 +28,9 @@ import org.bukkit.plugin.java.JavaPlugin;
  * Fixture (M4): when {@code ErisBot} joins it runs WorldEdit's editing commands as that player (an
  * operator) over a region of empty air high above the terrain, and after each reports what
  * WorldEdit told the player and what the world holds in the two regions, as a console line {@code
- * we: ...}. The bot is wrapped in a proxy that records every message plugins send it. The
- * schematic step parses the written file itself (a gzip NBT file), so the comparison is of the
- * palette and the counts, never of raw bytes. Nothing printed depends on a UUID or a time.
+ * we: ...}. The bot is wrapped in a proxy that records every message plugins send it. The schematic
+ * step parses the written file itself (a gzip NBT file), so the comparison is of the palette and
+ * the counts, never of raw bytes. Nothing printed depends on a UUID or a time.
  */
 @SuppressWarnings("deprecation")
 public final class WeDrivePlugin extends JavaPlugin implements Listener {
@@ -50,14 +50,12 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
             new Player.Spigot() {
                 @Override
                 public void sendMessage(net.md_5.bungee.api.chat.BaseComponent component) {
-                    heard.add(
-                            net.md_5.bungee.api.chat.TextComponent.toLegacyText(component));
+                    heard.add(net.md_5.bungee.api.chat.TextComponent.toLegacyText(component));
                 }
 
                 @Override
                 public void sendMessage(net.md_5.bungee.api.chat.BaseComponent... components) {
-                    heard.add(
-                            net.md_5.bungee.api.chat.TextComponent.toLegacyText(components));
+                    heard.add(net.md_5.bungee.api.chat.TextComponent.toLegacyText(components));
                 }
             };
 
@@ -112,11 +110,10 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
         World world = bot.getWorld();
         // The two regions and the standing places are air at this height; the standing places get
         // a platform so the player's block position is the same on both servers.
-        at(
-                () -> {
-                    bot.setOp(true);
-                    say("ready op=" + bot.isOp() + " world=" + world.getName());
-                });
+        at(() -> {
+            bot.setOp(true);
+            say("ready op=" + bot.isOp() + " world=" + world.getName());
+        });
         at(() -> stand(120, 120));
         boolean adapterMode = isAdapterMode();
         command("pos1", "/pos1 100,210,100");
@@ -150,8 +147,13 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
         World world = bot.getWorld();
         world.getBlockAt(x, Y - 1, z).setType(Material.STONE);
         bot.teleport(new Location(world, x + 0.5, Y, z + 0.5));
-        say("stand at=" + bot.getLocation().getBlockX() + "," + bot.getLocation().getBlockY() + ","
-                + bot.getLocation().getBlockZ());
+        say(
+                "stand at="
+                        + bot.getLocation().getBlockX()
+                        + ","
+                        + bot.getLocation().getBlockY()
+                        + ","
+                        + bot.getLocation().getBlockZ());
     }
 
     private void at(Runnable action) {
@@ -162,8 +164,11 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
                             try {
                                 action.run();
                             } catch (Throwable t) {
-                                say("step threw " + t.getClass().getSimpleName() + " "
-                                        + t.getMessage());
+                                say(
+                                        "step threw "
+                                                + t.getClass().getSimpleName()
+                                                + " "
+                                                + t.getMessage());
                             }
                         },
                         clock);
@@ -235,9 +240,15 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
         return String.valueOf(last);
     }
 
-    /** What the two regions hold: the source region A (x 100..104) and the paste target B (x 120..124). */
+    /**
+     * What the two regions hold: the source region A (x 100..104) and the paste target B (x
+     * 120..124).
+     */
     private String regions() {
-        return "A=" + count(100, 104, Y, Y + 2, 100, 104) + " B=" + count(120, 124, Y, Y + 2, 120, 124);
+        return "A="
+                + count(100, 104, Y, Y + 2, 100, 104)
+                + " B="
+                + count(120, 124, Y, Y + 2, 120, 124);
     }
 
     private String count(int x1, int x2, int y1, int y2, int z1, int z2) {
@@ -246,7 +257,10 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
         for (int x = x1; x <= x2; x++) {
             for (int y = y1; y <= y2; y++) {
                 for (int z = z1; z <= z2; z++) {
-                    counts.merge(world.getBlockAt(x, y, z).getBlockData().getAsString(), 1, Integer::sum);
+                    counts.merge(
+                            world.getBlockAt(x, y, z).getBlockData().getAsString(),
+                            1,
+                            Integer::sum);
                 }
             }
         }

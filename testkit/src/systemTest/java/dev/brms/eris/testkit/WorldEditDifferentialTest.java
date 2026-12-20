@@ -84,12 +84,12 @@ class WorldEditDifferentialTest {
     }
 
     /**
-     * What WorldEdit can only do with its version adapter: a block with properties and the schematic
-     * format. The two servers are expected to differ, and the test pins how: Paper (fast adapter)
-     * sets the stairs with their properties and writes a version 3 schematic whose palette and
-     * dimensions are read back; Eris (no adapter) says the property is unknown, refuses {@code
-     * //schem save}, writes nothing, and tells the operator once that it runs without an adapter.
-     * A change on either side, or any other difference, fails the test.
+     * What WorldEdit can only do with its version adapter: a block with properties and the
+     * schematic format. The two servers are expected to differ, and the test pins how: Paper (fast
+     * adapter) sets the stairs with their properties and writes a version 3 schematic whose palette
+     * and dimensions are read back; Eris (no adapter) says the property is unknown, refuses {@code
+     * //schem save}, writes nothing, and tells the operator once that it runs without an adapter. A
+     * change on either side, or any other difference, fails the test.
      */
     static final FixtureScript ADAPTER_DEPENDENT =
             FixtureScript.named("worldedit-adapter-dependent")
@@ -132,14 +132,18 @@ class WorldEditDifferentialTest {
                 "version=3 dimensions=5x3x5 offset=[-20, 0, -20] palette={minecraft:stone=75}");
         require(paper, "notices", "notices=0");
         // Eris: the generic path has no properties and no data version, so no schematics.
-        require(eris, "set stairs properties", "Unknown property 'facing' for block 'minecraft:oak_stairs'");
+        require(
+                eris,
+                "set stairs properties",
+                "Unknown property 'facing' for block 'minecraft:oak_stairs'");
         require(eris, "set stairs properties", "A={minecraft:stone=75}");
         require(eris, "schem save", "does not support your Minecraft version");
         require(eris, "schematic", "schematic file=absent");
         require(eris, "notices", "notices=1");
         // Everything else, the paste included, is the same on both.
         java.util.regex.Pattern label =
-                java.util.regex.Pattern.compile("Paper 'console: we: (.+?)( ran=|=| file=| version=)");
+                java.util.regex.Pattern.compile(
+                        "Paper 'console: we: (.+?)( ran=|=| file=| version=)");
         List<String> differing = new java.util.ArrayList<>();
         for (String difference : result.differences()) {
             java.util.regex.Matcher matcher = label.matcher(difference);
@@ -155,7 +159,8 @@ class WorldEditDifferentialTest {
 
     private static void require(List<String> lines, String step, String text) {
         org.junit.jupiter.api.Assertions.assertTrue(
-                lines.stream().anyMatch(line -> line.contains("we: " + step) && line.contains(text)),
+                lines.stream()
+                        .anyMatch(line -> line.contains("we: " + step) && line.contains(text)),
                 "expected '" + step + "' to contain '" + text + "' in " + lines);
     }
 }
