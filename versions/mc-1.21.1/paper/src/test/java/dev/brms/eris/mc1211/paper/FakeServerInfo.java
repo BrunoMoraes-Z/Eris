@@ -97,6 +97,21 @@ final class FakeServerInfo implements ServerInfoBridge {
     }
 
     @Override
+    public boolean onlineMode() {
+        return false;
+    }
+
+    @Override
+    public dev.brms.eris.bridge.GameModeKind defaultGameMode() {
+        return dev.brms.eris.bridge.GameModeKind.SURVIVAL;
+    }
+
+    @Override
+    public boolean pvpAllowed() {
+        return true;
+    }
+
+    @Override
     public boolean whitelistEnforced() {
         return whitelist;
     }

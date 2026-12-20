@@ -179,6 +179,26 @@ final class McServerInfo implements ServerInfoBridge {
         return server.getPlayerList().isUsingWhitelist();
     }
 
+    @Override
+    public boolean onlineMode() {
+        return server.usesAuthentication();
+    }
+
+    @Override
+    public dev.brms.eris.bridge.GameModeKind defaultGameMode() {
+        return switch (server.getDefaultGameType()) {
+            case CREATIVE -> dev.brms.eris.bridge.GameModeKind.CREATIVE;
+            case ADVENTURE -> dev.brms.eris.bridge.GameModeKind.ADVENTURE;
+            case SPECTATOR -> dev.brms.eris.bridge.GameModeKind.SPECTATOR;
+            default -> dev.brms.eris.bridge.GameModeKind.SURVIVAL;
+        };
+    }
+
+    @Override
+    public boolean pvpAllowed() {
+        return server.isPvpAllowed();
+    }
+
     private static boolean expired(BanListEntry<?> entry) {
         Date expires = entry.getExpires();
         return expires != null && expires.before(new Date());

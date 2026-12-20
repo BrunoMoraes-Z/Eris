@@ -63,4 +63,16 @@ public interface ServerInfoBridge {
     /** Whether the whitelist is enforced. */
     @MainThread
     boolean whitelistEnforced();
+
+    /** Whether the server authenticates players against Mojang ({@code online-mode}). */
+    @AnyThread
+    boolean onlineMode();
+
+    /** The game mode new players start in ({@code gamemode} in server.properties). */
+    @AnyThread
+    GameModeKind defaultGameMode();
+
+    /** Whether players may hurt each other ({@code pvp} in server.properties). */
+    @AnyThread
+    boolean pvpAllowed();
 }

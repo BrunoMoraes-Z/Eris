@@ -136,6 +136,17 @@ public interface EntityBridge {
     @AnyThread
     int maxFreezeTicks();
 
+    /**
+     * The ticks left before the entity may use a portal again ({@code Entity#getPortalCooldown},
+     * racy snapshot). Paper's {@code Entity#getPortalCooldown}.
+     */
+    @AnyThread
+    int portalCooldown();
+
+    /** Sets the portal cooldown in ticks as given. */
+    @MainThread
+    void setPortalCooldown(int ticks);
+
     /** The distance fallen so far in blocks (racy snapshot). */
     @AnyThread
     float fallDistance();

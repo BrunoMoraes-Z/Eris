@@ -487,6 +487,7 @@ final class FakeWorlds implements WorldDirectory {
         // Body state of ADR-022.
         volatile int fireTicks;
         volatile int freezeTicks;
+        volatile int portalCooldown;
         volatile float fallDistance;
         volatile boolean sneaking;
         volatile int ejected;
@@ -500,6 +501,16 @@ final class FakeWorlds implements WorldDirectory {
         public void setFireTicks(int ticks) {
             game.requireMain("entity fire ticks");
             fireTicks = ticks;
+        }
+
+        @Override
+        public int portalCooldown() {
+            return portalCooldown;
+        }
+
+        @Override
+        public void setPortalCooldown(int ticks) {
+            portalCooldown = ticks;
         }
 
         @Override
