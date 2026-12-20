@@ -65,7 +65,8 @@ class ErisRulesTest {
                 "org.bukkit.Bukkit",
                 "io.papermc.paper.Paper",
                 "com.destroystokyo.paper.Legacy",
-                "org.spigotmc.Spigot"
+                "org.spigotmc.Spigot",
+                "org.objectweb.asm.ClassReader"
             })
     void forbiddenPackagesAreRejectedOutsideVersionsButAllowedInside(String forbiddenClass)
             throws IOException {

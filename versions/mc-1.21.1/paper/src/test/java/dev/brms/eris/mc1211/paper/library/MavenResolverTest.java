@@ -118,6 +118,26 @@ class MavenResolverTest {
     }
 
     @Test
+    void aNonStringSystemPropertyDoesNotBreakResolution() throws Exception {
+        // The bootstrap publishes a Supplier under a system property key.
+        String key = "eris.test.nonString";
+        System.getProperties().put(key, (java.util.function.Supplier<String>) () -> "x");
+        try {
+            assertThat(MavenResolver.stringProperties(System.getProperties()))
+                    .doesNotContainKey(key);
+            List<Path> jars =
+                    resolver(config())
+                            .resolve(
+                                    libs("dev.brms.eris.test:fixture-lib-dep:1.0"),
+                                    fixtureRepo(),
+                                    "x");
+            assertThat(names(jars)).contains("fixture-lib-dep-1.0.jar");
+        } finally {
+            System.getProperties().remove(key);
+        }
+    }
+
+    @Test
     void nothingIsCreatedUntilALibraryIsResolved() throws Exception {
         MavenResolver resolver = resolver(config());
 

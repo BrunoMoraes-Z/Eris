@@ -35,6 +35,20 @@ final class PaperPluginHost implements PluginHost {
 
     private final boolean legacyRewrite;
 
+    /** The Spigot remap stage (ADR-017); null when it does not apply. */
+    private dev.brms.eris.plugin.remap.SpigotRemapStage remap;
+
+    void remapStage(dev.brms.eris.plugin.remap.SpigotRemapStage stage) {
+        this.remap = stage;
+    }
+
+    /** Drops what the stage holds once every plugin has been prepared. */
+    void releaseRemap() {
+        if (remap != null) {
+            remap.release();
+        }
+    }
+
     PaperPluginHost(ErisServer server, System.Logger log, boolean legacyRewrite) {
         this.server = server;
         this.log = log;
@@ -88,12 +102,15 @@ final class PaperPluginHost implements PluginHost {
         // The plugin logger hangs off the root logger: route it to the server log like Paper does.
         String prefix = meta.getLoggerPrefix() == null ? meta.getName() : meta.getLoggerPrefix();
         JulBridge.install(logger, log, "[" + prefix + "] ");
+        // ADR-017: a Spigot-mapped plugin that holds the NMS grant loads from its remapped copy.
+        java.nio.file.Path jar =
+                remap == null ? plugin.jar() : remap.prepare(plugin.name(), plugin.jar());
         return new PaperPluginClassLoader(
                 server,
                 description,
                 meta,
                 plugin.dataFolder(),
-                plugin.jar(),
+                jar,
                 logger,
                 parent,
                 visible,

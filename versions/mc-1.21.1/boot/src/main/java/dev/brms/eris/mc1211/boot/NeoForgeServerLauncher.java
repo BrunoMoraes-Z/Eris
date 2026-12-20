@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.boot;
 
+import dev.brms.eris.bootstrap.core.LaunchChannels;
 import dev.brms.eris.bootstrap.core.LaunchRequest;
 import dev.brms.eris.bootstrap.core.ServerLauncher;
 import java.io.File;
@@ -62,7 +63,19 @@ public final class NeoForgeServerLauncher implements ServerLauncher {
         appendPlatforms(programArguments, request.platforms());
         programArguments.addAll(request.serverArguments());
 
+        publish(request);
         callMain(programArguments.toArray(String[]::new));
+    }
+
+    /**
+     * Hands the lazy mappings source to the platform through the system properties table (ADR-017
+     * Amendment A). Nothing is published for the {@link LaunchRequest#NO_MAPPINGS} default, so a
+     * server without the pin leaves the table untouched.
+     */
+    static void publish(LaunchRequest request) {
+        if (request.reobfTiny() != LaunchRequest.NO_MAPPINGS) {
+            System.getProperties().put(LaunchChannels.MAPPINGS_KEY, request.reobfTiny());
+        }
     }
 
     /**

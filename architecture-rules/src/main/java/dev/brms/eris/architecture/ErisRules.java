@@ -26,7 +26,10 @@ public final class ErisRules {
                     "org.bukkit..",
                     "io.papermc..",
                     "com.destroystokyo..",
-                    "org.spigotmc..");
+                    "org.spigotmc..",
+                    // ASM lives in the plugin layer (ADR-024), never in the game layer that holds
+                    // plugin-runtime, where the only ASM is NeoForge's (ADR-017 Amendment B).
+                    "org.objectweb.asm..");
 
     /** Packages of the per-version modules, for example {@code dev.brms.eris.mc1211.boot}. */
     public static final String VERSION_MODULE_PACKAGES = "dev.brms.eris.mc*..";

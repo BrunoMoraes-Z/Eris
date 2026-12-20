@@ -55,6 +55,7 @@ public final class PaperPluginBinding implements PluginBinding {
         PaperBinding created = new PaperBinding(bridge, pluginLayer, pluginsDirectory, logger, nms);
         created.builtIns(List.copyOf(builtIns));
         created.libraryConfig(libraries);
+        created.mappings(bridge.mappings());
         created.load();
         binding = created;
     }

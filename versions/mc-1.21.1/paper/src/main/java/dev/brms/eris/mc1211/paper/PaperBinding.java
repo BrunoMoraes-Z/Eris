@@ -84,6 +84,8 @@ public final class PaperBinding implements AutoCloseable {
     private final ErisPluginManager manager;
     private final Scheduler scheduler;
     private final PluginRuntime runtime;
+    private final PaperPluginHost host;
+    private final NmsAccess nms;
     private final List<Subscription> subscriptions =
             new java.util.concurrent.CopyOnWriteArrayList<>();
     private SparkService sparkService;
@@ -122,6 +124,7 @@ public final class PaperBinding implements AutoCloseable {
             System.Logger logger,
             NmsAccess nms) {
         this.pluginsDirectory = pluginsDirectory;
+        this.nms = nms;
         this.logger = logger;
         this.server = nms == null ? new ErisServer(bridge) : facadeServer(bridge, nms);
         JulBridge.install(server.getLogger(), logger);
@@ -143,15 +146,11 @@ public final class PaperBinding implements AutoCloseable {
                             + " to link");
         }
         this.scheduler = new Scheduler(bridge.ticks(), ASYNC_THREADS, ASYNC_QUEUE, logger);
+        this.host =
+                new PaperPluginHost(server, logger, LegacyApiRewriter.enabled(pluginsDirectory));
         this.runtime =
                 new PluginRuntime(
-                        new PaperPluginHost(
-                                server, logger, LegacyApiRewriter.enabled(pluginsDirectory)),
-                        pluginLayer,
-                        bus,
-                        scheduler,
-                        bridge.ticks()::isMainThread,
-                        logger);
+                        host, pluginLayer, bus, scheduler, bridge.ticks()::isMainThread, logger);
         manager.attach(runtime);
         server.install(manager, new ErisScheduler(scheduler, manager::boundaryOf));
     }
@@ -176,6 +175,33 @@ public final class PaperBinding implements AutoCloseable {
         if (builtIns.stream().anyMatch(b -> b.name().equals("spark"))) {
             sparkService = new SparkService(server.getServicesManager(), logger);
         }
+    }
+
+    /**
+     * Where the Spigot to Mojang mapping file comes from (ADR-017); call before {@link #load}. The
+     * remap stage exists only with a provider, the {@code [plugins] remap-spigot} switch on (the
+     * default), and a CraftBukkit facade (without it no plugin can hold the NMS grant, so there is
+     * nothing to remap): a server with none of them does no work and logs nothing.
+     */
+    void mappings(dev.brms.eris.bridge.MappingsProvider provider) {
+        if (provider == null
+                || nms == null
+                || !ErisToml.pluginsFlag(pluginsDirectory, "remap-spigot", true)) {
+            return;
+        }
+        Path root = pluginsDirectory.toAbsolutePath().getParent();
+        Path cache = (root == null ? Path.of(".") : root).resolve(".eris").resolve("remapped");
+        host.remapStage(
+                new dev.brms.eris.plugin.remap.SpigotRemapStage(
+                        true,
+                        nms.grants(),
+                        provider,
+                        new GameClassHierarchy(
+                                new dev.brms.eris.plugin.remap.LoaderGameClassBytes(
+                                        nms.serverHandle().getClass().getClassLoader())),
+                        new SpigotRemapper(),
+                        cache,
+                        logger));
     }
 
     /**
@@ -210,7 +236,11 @@ public final class PaperBinding implements AutoCloseable {
         installLibraries();
         // Before any plugin loads: an onLoad may already open a connection (ADR-026 decision 7).
         registerDrivers();
-        runtime.loadAll(pluginsDirectory);
+        try {
+            runtime.loadAll(pluginsDirectory);
+        } finally {
+            host.releaseRemap();
+        }
     }
 
     /**
