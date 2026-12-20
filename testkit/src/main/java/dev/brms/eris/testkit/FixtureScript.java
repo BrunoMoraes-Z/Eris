@@ -76,6 +76,29 @@ public record FixtureScript(
      */
     public record JoinThenKick(String player, String command, Pattern answer) implements Step {}
 
+    /** One line a client types, and the chat texts that must come back after it. */
+    public record ClientCommand(String line, List<String> expectedChat) {
+        public ClientCommand {
+            expectedChat = List.copyOf(expectedChat);
+        }
+
+        /** {@code line} is typed without the leading slash. */
+        public static ClientCommand of(String line, String... expectedChat) {
+            return new ClientCommand(line, List.of(expectedChat));
+        }
+    }
+
+    /**
+     * Joins as {@code player}, keeps the connection and sends each command as a chat-box line (the
+     * {@code chat_command} packet), waiting after each for its expected system chat. The
+     * observations are the join and, per command, whether each expected text arrived.
+     */
+    public record JoinThenCommands(String player, List<ClientCommand> commands) implements Step {
+        public JoinThenCommands {
+            commands = List.copyOf(commands);
+        }
+    }
+
     /**
      * Waits for a file below the server directory (a plugin data file) whose content contains a
      * match of {@code content}. The observation is the matched text.
@@ -147,6 +170,11 @@ public record FixtureScript(
 
         public Builder joinThenKick(String player, String command, String answerRegex) {
             steps.add(new JoinThenKick(player, command, Pattern.compile(answerRegex)));
+            return this;
+        }
+
+        public Builder joinThenCommands(String player, ClientCommand... commands) {
+            steps.add(new JoinThenCommands(player, List.of(commands)));
             return this;
         }
 

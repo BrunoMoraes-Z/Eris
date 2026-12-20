@@ -114,7 +114,14 @@ public final class OriginRegistry {
         }
         @SuppressWarnings("unchecked")
         CommandNode<CommandSourceStack> parentNode = (CommandNode<CommandSourceStack>) parent;
-        CommandNode<CommandSourceStack> existing = parentNode.getChild(incoming.getName());
+        // The raw child: an overlay node (ErisRootNode) must never look like an existing child, or
+        // a
+        // mod's registration would merge into a plugin command instead of the node it shadows.
+        CommandNode<CommandSourceStack> existing =
+                parent instanceof ErisRootNode eris
+                        ? eris.rawChild(incoming.getName())
+                        : parentNode.getChild(incoming.getName());
+        noteModChange(parent, incoming);
         if (existing != null) {
             // Stock merge: the existing node keeps its identity, takes the incoming command and
             // receives the grandchildren through this override, which converts them.
@@ -133,6 +140,38 @@ public final class OriginRegistry {
         conversion.collectPaths(incoming, NodeNames.child(parent.path(), incoming.getName()));
         CommandNode<CommandSourceStack> converted = conversion.build(incoming, parentNode);
         stockAdd.accept(converted);
+    }
+
+    /**
+     * After the seal, a node nobody has seen yet that is added at or below a vanilla root label
+     * makes that label a mod's: the mod extended it. Offers of known originals (sync) are not
+     * changes.
+     */
+    private void noteModChange(ErisNode parent, CommandNode<CommandSourceStack> incoming) {
+        if (!root.isSealed() || entries.containsKey(incoming) || mergedAway.contains(incoming)) {
+            return;
+        }
+        String label;
+        if (parent instanceof ErisRootNode) {
+            label = incoming.getName();
+        } else {
+            String path = parent.path();
+            int dot = path.indexOf('.');
+            label = dot < 0 ? path : path.substring(0, dot);
+        }
+        root.touch(label);
+    }
+
+    /**
+     * Converts the stock subtree {@code stock} to Eris nodes under the given path without inserting
+     * it anywhere, for the overlay of {@link ErisRootNode}. The result is not a child of any
+     * parent, so it never takes part in a merge, and {@link #sync} skips it.
+     */
+    public synchronized CommandNode<CommandSourceStack> convertDetached(
+            CommandNode<CommandSourceStack> stock, String path) {
+        Conversion conversion = new Conversion();
+        conversion.collectPaths(stock, path);
+        return conversion.build(stock, null);
     }
 
     /**
@@ -221,7 +260,7 @@ public final class OriginRegistry {
         if (node instanceof ErisNode eris && !(node instanceof RootCommandNode)) {
             names.add(eris.permissionNode());
         }
-        for (CommandNode<CommandSourceStack> child : node.getChildren()) {
+        for (CommandNode<CommandSourceStack> child : childrenOf(node)) {
             collectNames(child, seen, names);
         }
     }
@@ -242,9 +281,15 @@ public final class OriginRegistry {
                 foreign.merge(node.getClass().getName(), 1, Integer::sum);
             }
         }
-        for (CommandNode<CommandSourceStack> child : node.getChildren()) {
+        for (CommandNode<CommandSourceStack> child : childrenOf(node)) {
             walk(child, seen, foreign, counts);
         }
+    }
+
+    /** The children for a walk of the whole tree: below the root this includes the overlay. */
+    private static java.util.Collection<CommandNode<CommandSourceStack>> childrenOf(
+            CommandNode<CommandSourceStack> node) {
+        return node instanceof ErisRootNode root ? root.allChildren() : node.getChildren();
     }
 
     // ---- conversion ------------------------------------------------------------------------

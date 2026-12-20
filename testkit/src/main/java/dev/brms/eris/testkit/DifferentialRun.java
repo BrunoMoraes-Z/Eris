@@ -7,6 +7,7 @@ import dev.brms.eris.testkit.FixtureScript.AwaitFile;
 import dev.brms.eris.testkit.FixtureScript.Console;
 import dev.brms.eris.testkit.FixtureScript.Join;
 import dev.brms.eris.testkit.FixtureScript.JoinRefused;
+import dev.brms.eris.testkit.FixtureScript.JoinThenCommands;
 import dev.brms.eris.testkit.FixtureScript.JoinThenKick;
 import dev.brms.eris.testkit.FixtureScript.Step;
 import dev.brms.eris.testkit.FixtureScript.Stop;
@@ -283,6 +284,7 @@ public final class DifferentialRun {
             case Join join -> join(join, port);
             case JoinRefused refused -> joinRefused(refused, port);
             case JoinThenKick kick -> joinThenKick(kick, server, port);
+            case JoinThenCommands commands -> joinThenCommands(commands, port);
             case AwaitFile file -> List.of(awaitFile(file, directory));
             case Stop stop -> List.of();
         };
@@ -380,6 +382,45 @@ public final class DifferentialRun {
                                         + step.player()
                                         + ": "
                                         + client.awaitDisconnect(STEP_TIMEOUT)));
+                return observations;
+            } catch (IOException | java.util.zip.DataFormatException e) {
+                last = e instanceof IOException io ? io : new IOException(e);
+                Thread.sleep(250);
+            }
+        }
+        throw last;
+    }
+
+    private static List<Observation> joinThenCommands(JoinThenCommands step, int port)
+            throws IOException, InterruptedException {
+        IOException last = null;
+        for (int attempt = 0; attempt < 20; attempt++) {
+            try (MinimalClient client =
+                    MinimalClient.connect("127.0.0.1", port, Duration.ofSeconds(20))) {
+                MinimalClient.JoinResult result = client.join("127.0.0.1", port, step.player());
+                if (!result.joined()) {
+                    return List.of(
+                            Observation.refused(
+                                    "join " + step.player() + ": " + result.disconnectReason()));
+                }
+                List<Observation> observations = new ArrayList<>();
+                observations.add(Observation.observed("join " + step.player() + ": joined"));
+                for (FixtureScript.ClientCommand command : step.commands()) {
+                    client.sendChatCommand(command.line());
+                    List<String> chat = client.collectChat(command.expectedChat(), STEP_TIMEOUT);
+                    for (String expected : command.expectedChat()) {
+                        boolean seen = chat.stream().anyMatch(text -> text.contains(expected));
+                        String what =
+                                "chat "
+                                        + step.player()
+                                        + " after /"
+                                        + command.line()
+                                        + ": "
+                                        + expected;
+                        observations.add(
+                                seen ? Observation.observed(what) : Observation.missing(what));
+                    }
+                }
                 return observations;
             } catch (IOException | java.util.zip.DataFormatException e) {
                 last = e instanceof IOException io ? io : new IOException(e);
