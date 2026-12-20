@@ -1,0 +1,8 @@
+name: GhostDep
+version: 1.0.0
+main: dev.brms.eris.fixture.ghostdep.GhostDepPlugin
+api-version: '1.21'
+depend: [Failing]
+commands:
+  ghostdep:
+    description: Must never stay registered; its required dependency does not enable.

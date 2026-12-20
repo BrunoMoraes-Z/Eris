@@ -41,6 +41,17 @@ public class ErisChunk extends UnsupportedChunk {
         return bridge.coord().z();
     }
 
+    /** Paper's {@code CraftChunk#getBlock}: chunk-relative x and z in 0..15, y in the world. */
+    @Override
+    public org.bukkit.block.Block getBlock(int x, int y, int z) {
+        if ((x | z) >>> 4 != 0) {
+            throw new IllegalArgumentException(
+                    "x and z must be in the range 0-15 (got " + x + ", " + z + ")");
+        }
+        World world = getWorld();
+        return world == null ? null : world.getBlockAt((getX() << 4) | x, y, (getZ() << 4) | z);
+    }
+
     @Override
     public World getWorld() {
         return server.objects().worldByKey(bridge.worldKey());

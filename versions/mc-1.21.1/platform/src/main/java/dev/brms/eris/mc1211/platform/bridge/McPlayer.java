@@ -396,6 +396,25 @@ final class McPlayer extends McLivingEntity implements PlayerBridge {
     }
 
     @Override
+    public void sendBlockChange(String worldKey, int x, int y, int z, String state) {
+        if (!bridge.server().isSameThread()) {
+            bridge.server().execute(() -> sendBlockChange(worldKey, x, y, z, state));
+            return;
+        }
+        ServerPlayer player = current();
+        var parsed = bridge.mcBlocks().state(state);
+        if (player == null
+                || player.connection == null
+                || parsed.isEmpty()
+                || !player.serverLevel().dimension().location().toString().equals(worldKey)) {
+            return;
+        }
+        player.connection.send(
+                new net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket(
+                        new net.minecraft.core.BlockPos(x, y, z), parsed.get()));
+    }
+
+    @Override
     public void playSound(
             LocationRecord at, String soundKey, String category, float volume, float pitch) {
         bridge.requireMainThread("player sound");

@@ -6,6 +6,7 @@ import dev.brms.eris.plugin.boundary.FailureBoundary;
 import dev.brms.eris.plugin.descriptor.DescriptorException;
 import dev.brms.eris.plugin.descriptor.DescriptorParser;
 import dev.brms.eris.plugin.descriptor.LoadOrder;
+import dev.brms.eris.plugin.descriptor.LoadStage;
 import dev.brms.eris.plugin.descriptor.PluginDependency;
 import dev.brms.eris.plugin.descriptor.PluginDescriptor;
 import dev.brms.eris.plugin.event.EventBus;
@@ -23,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
@@ -169,11 +171,65 @@ public final class PluginRuntime {
 
     /** Enables every loaded plugin in order, skipping plugins whose required dependency failed. */
     public void enableAll() {
+        enableStage(LoadStage.STARTUP);
+        enableStage(LoadStage.POSTWORLD);
+    }
+
+    /**
+     * Enables the loaded plugins of one stage, in load order. A plugin is a {@code STARTUP} plugin
+     * when it says {@code load: STARTUP}, and also when a {@code STARTUP} plugin depends on it
+     * (hard or soft, loaded before it): the dependency is promoted so it is enabled first rather
+     * than the dependent failing, and the promotion is logged. A plugin enabled at {@code STARTUP}
+     * sees no world in {@code onEnable}: {@code Bukkit.getWorlds()} is empty then.
+     */
+    public void enableStage(LoadStage stage) {
+        Set<String> startup = startupPlugins();
         for (LoadedPlugin plugin : new ArrayList<>(loadOrder)) {
-            if (plugin.state() == PluginState.LOADED) {
+            boolean isStartup = startup.contains(plugin.name());
+            if (plugin.state() == PluginState.LOADED && isStartup == (stage == LoadStage.STARTUP)) {
                 enable(plugin);
             }
         }
+    }
+
+    private Set<String> startupPlugins() {
+        Set<String> startup = new java.util.HashSet<>();
+        for (LoadedPlugin plugin : loadOrder) {
+            if (plugin.descriptor().loadStage() == LoadStage.STARTUP) {
+                startup.add(plugin.name());
+            }
+        }
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            for (LoadedPlugin plugin : loadOrder) {
+                if (!startup.contains(plugin.name())) {
+                    continue;
+                }
+                for (PluginDependency dependency : plugin.descriptor().dependencies()) {
+                    if (dependency.load() == dev.brms.eris.plugin.descriptor.LoadOrder.AFTER
+                            || dependency.load()
+                                    == dev.brms.eris.plugin.descriptor.LoadOrder.OMIT) {
+                        continue;
+                    }
+                    LoadedPlugin other = plugins.get(dependency.name());
+                    if (other == null) {
+                        other = providerOf(dependency.name());
+                    }
+                    if (other != null && startup.add(other.name())) {
+                        logger.log(
+                                System.Logger.Level.INFO,
+                                "Plugin "
+                                        + other.name()
+                                        + " is enabled at STARTUP because "
+                                        + plugin.name()
+                                        + " (load: STARTUP) depends on it");
+                        changed = true;
+                    }
+                }
+            }
+        }
+        return startup;
     }
 
     /** Enables one loaded plugin. Failures are contained and recorded. */
@@ -266,6 +322,14 @@ public final class PluginRuntime {
         try {
             PluginClassLoader loader = host.createClassLoader(plugin, pluginLayer, loaders::get);
             plugin.classLoader(loader);
+            // Paper: a plugin.yml (legacy) plugin joins the SpigotPluginClassLoaderGroup, which
+            // falls back to every loaded plugin's classes; a paper-plugin.yml plugin gets a loader
+            // group of its declared dependencies only (ConfiguredPluginClassLoader), so it keeps
+            // the strict rule of ADR-007.
+            if (plugin.descriptor().format()
+                    == dev.brms.eris.plugin.descriptor.DescriptorFormat.BUKKIT) {
+                loader.globalGroup(loaders::values);
+            }
             loaders.put(plugin.name(), loader);
             plugin.instance(host.instantiate(plugin));
         } catch (Throwable t) {
@@ -343,6 +407,12 @@ public final class PluginRuntime {
     private void fail(LoadedPlugin plugin, String reason) {
         plugin.fail(reason);
         logger.log(System.Logger.Level.ERROR, "Plugin " + plugin.name() + " failed: " + reason);
+        // A plugin that failed after loading must not leave its commands live (they are registered
+        // at load, as Bukkit does).
+        PluginInstance instance = plugin.instance();
+        if (instance != null) {
+            plugin.boundary().lifecycle("discard", instance::discard);
+        }
         closeLoader(plugin);
     }
 }

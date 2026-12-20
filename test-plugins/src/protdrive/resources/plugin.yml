@@ -1,0 +1,6 @@
+name: ProtDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.protdrive.ProtDrivePlugin
+api-version: '1.21'
+softdepend: [Vault, Essentials, GriefPrevention, ChestShop]
+description: Eris fixture (M4) that drives GriefPrevention and ChestShop as the test player and reports the outcome.

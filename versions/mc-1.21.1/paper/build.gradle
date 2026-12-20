@@ -71,6 +71,13 @@ def stubTypes = [
         UnsupportedMenuType            : ['org.bukkit.inventory.MenuType', 'ErisMenuType'],
         UnsupportedBlockType           : ['org.bukkit.block.BlockType', 'ErisBlockType'],
         UnsupportedBlockState          : ['org.bukkit.block.BlockState', 'ErisBlockState'],
+        // M4: tile-entity states. Each extends the hand-written state and stubs only what its
+        // interface adds to BlockState.
+        UnsupportedSign                : ['org.bukkit.block.Sign', 'ErisSign', ';extends=dev.brms.eris.mc1211.paper.ErisBlockState;minus=org.bukkit.block.BlockState;ctor=dev.brms.eris.mc1211.paper.ErisBlock,dev.brms.eris.mc1211.paper.ErisBlockData,boolean'],
+        UnsupportedSignSide            : ['org.bukkit.block.sign.SignSide', ''],
+        UnsupportedSignData            : ['org.bukkit.block.data.type.Sign', 'ErisSignData', ';extends=dev.brms.eris.mc1211.paper.ErisBlockData;minus=org.bukkit.block.data.BlockData;ctor=dev.brms.eris.mc1211.paper.ErisServer,java.lang.String,java.util.Set'],
+        UnsupportedWallSignData        : ['org.bukkit.block.data.type.WallSign', 'ErisWallSignData', ';extends=dev.brms.eris.mc1211.paper.ErisBlockData;minus=org.bukkit.block.data.BlockData;ctor=dev.brms.eris.mc1211.paper.ErisServer,java.lang.String,java.util.Set'],
+        UnsupportedChest               : ['org.bukkit.block.Chest', 'ErisChest', ';extends=dev.brms.eris.mc1211.paper.ErisBlockState;minus=org.bukkit.block.BlockState;ctor=dev.brms.eris.mc1211.paper.ErisBlock,dev.brms.eris.mc1211.paper.ErisBlockData,boolean'],
         UnsupportedWorldBorder         : ['org.bukkit.WorldBorder', 'ErisWorldBorder'],
         UnsupportedEntityEquipment     : ['org.bukkit.inventory.EntityEquipment', 'ErisEntityEquipment'],
         UnsupportedBlockData           : ['org.bukkit.block.data.BlockData', 'ErisBlockData'],
@@ -157,7 +164,11 @@ tasks.named('check') {
 // files; it never sees paper-api on its own class path.
 def layerDir = layout.buildDirectory.dir('plugin-layer')
 def layerLibraries = configurations.runtimeClasspath.incoming.artifactView {
-    componentFilter { id -> !(id instanceof ProjectComponentIdentifier) }
+    // log4j is the server's own (ADR-007 amendment): served by the game layer, never packed here.
+    componentFilter { id ->
+        !(id instanceof ProjectComponentIdentifier) &&
+                !(id instanceof ModuleComponentIdentifier && id.group == 'org.apache.logging.log4j')
+    }
 }.files
 
 def pluginLayerFiles = tasks.register('pluginLayerFiles') {

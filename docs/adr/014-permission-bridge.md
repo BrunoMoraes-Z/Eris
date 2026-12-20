@@ -225,3 +225,7 @@ spark checks `PermissionAPI.getPermission` directly for its `spark.*` nodes, so 
 ## Amendment C (2026-12-20): same-name command policy
 
 Moved to [ADR-023](023-same-name-command-policy.md).
+
+## Amendment (2026-12-20, milestone M4): nodes registered after the gather
+
+Point 4 stands for nodes known before `PermissionGatherEvent.Nodes` (descriptor permissions and command nodes, registered at plugin load). A plugin that registers a permission in `onEnable` (a POSTWORLD plugin enables after the gather, ADR-007 amendment) cannot be added to `PermissionAPI`, whose node set is final once the event ran (verified in 21.1.268). Instead: `PermissionProvider#onNodeRegistered(PermissionNodeSpec)` (default no-op) is called on every provider, MOD ones included, when `registerNode` runs; the `eris:bridge` handler's `getRegisteredNodes()` returns a live, thread-safe view of the gathered nodes plus the late plugin nodes; `check` answers through the chain as for any node. Test: `BridgeGameTests#aNodeRegisteredAfterTheGatherReachesModProviders`.

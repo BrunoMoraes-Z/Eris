@@ -11,6 +11,13 @@ public interface PluginInstance {
     /** Enables the plugin. Called on the main thread, in dependency order. */
     void enable() throws Exception;
 
+    /**
+     * Releases what the binding registered while the plugin loaded (commands) when the plugin fails
+     * before or during enable, without running {@code onDisable}. Idempotent; the default does
+     * nothing.
+     */
+    default void discard() throws Exception {}
+
     /** Disables the plugin and releases what the binding registered for it (commands, ...). */
     void disable() throws Exception;
 }

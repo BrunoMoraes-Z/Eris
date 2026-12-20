@@ -156,6 +156,36 @@ class PluginRuntimeTest {
     }
 
     @Test
+    void startupPluginsEnableFirstAndPostworldOnesWaitForTheirStage() throws Exception {
+        jar("Early", "load: STARTUP\n");
+        jar("Late", "");
+
+        runtime.loadAll(plugins);
+        runtime.enableStage(dev.brms.eris.plugin.descriptor.LoadStage.STARTUP);
+
+        assertThat(state("Early")).isEqualTo(PluginState.ENABLED);
+        assertThat(state("Late")).isEqualTo(PluginState.LOADED);
+
+        runtime.enableStage(dev.brms.eris.plugin.descriptor.LoadStage.POSTWORLD);
+
+        assertThat(state("Late")).isEqualTo(PluginState.ENABLED);
+        assertThat(log).containsSubsequence("enable Early", "enable Late");
+    }
+
+    @Test
+    void aDependencyOfAStartupPluginIsPromotedToStartup() throws Exception {
+        jar("Client", "load: STARTUP\n" + serverDep("Core", "BEFORE", true));
+        jar("Core", "");
+
+        runtime.loadAll(plugins);
+        runtime.enableStage(dev.brms.eris.plugin.descriptor.LoadStage.STARTUP);
+
+        assertThat(state("Core")).isEqualTo(PluginState.ENABLED);
+        assertThat(state("Client")).isEqualTo(PluginState.ENABLED);
+        assertThat(log).containsSubsequence("enable Core", "enable Client");
+    }
+
+    @Test
     void failingDependencyFailsItsDependentButNotOthers() throws Exception {
         jar("Client", serverDep("Core", "BEFORE", true));
         jar("Core", "");

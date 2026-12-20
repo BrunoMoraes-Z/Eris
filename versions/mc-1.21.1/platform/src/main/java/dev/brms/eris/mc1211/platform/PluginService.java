@@ -115,6 +115,37 @@ public final class PluginService {
         }
     }
 
+    /**
+     * {@code ServerStartingEvent}: the worlds are loaded, so the plugins loaded at {@code
+     * ServerAboutToStartEvent} are enabled now, as Paper enables its default {@code POSTWORLD}
+     * plugins after the worlds (verified with a real GriefPrevention, which enables claims per
+     * world found at enable).
+     */
+    static void onStarting(net.neoforged.neoforge.event.server.ServerStartingEvent event) {
+        PluginService service = running;
+        if (service == null) {
+            return;
+        }
+        Thread thread = Thread.currentThread();
+        ClassLoader previous = thread.getContextClassLoader();
+        thread.setContextClassLoader(service.layer);
+        try {
+            service.binding.enable(dev.brms.eris.plugin.descriptor.LoadStage.POSTWORLD);
+            int enabled = 0;
+            List<LoadedPlugin> all = service.binding.plugins();
+            for (LoadedPlugin plugin : all) {
+                if (plugin.state() == dev.brms.eris.plugin.PluginState.ENABLED) {
+                    enabled++;
+                }
+            }
+            LOGGER.info("Eris enabled {} of {} plugin(s)", enabled, all.size());
+        } catch (Throwable t) {
+            LOGGER.error("Eris could not enable the plugins", t);
+        } finally {
+            thread.setContextClassLoader(previous);
+        }
+    }
+
     static void onStopping(ServerStoppingEvent event) {
         PluginService service = running;
         if (service != null) {
@@ -295,9 +326,9 @@ public final class PluginService {
                 binding.start(bridge, layer, plugins, logger, nms, builtIns);
             }
             PluginService service = new PluginService(layer, facade, binding, bridge);
-            int enabled = 0;
-            List<LoadedPlugin> all = binding.plugins();
-            for (LoadedPlugin plugin : all) {
+            // STARTUP plugins enable now, with no world (Paper: before the worlds load).
+            binding.enable(dev.brms.eris.plugin.descriptor.LoadStage.STARTUP);
+            for (LoadedPlugin plugin : binding.plugins()) {
                 if (nms != null && grants.granted(plugin.name())) {
                     LOGGER.info(
                             "Eris granted plugin {} access to Minecraft and the CraftBukkit facade"
@@ -305,11 +336,7 @@ public final class PluginService {
                             plugin.name(),
                             "config/eris/" + GRANTS_FILE);
                 }
-                if (plugin.state() == dev.brms.eris.plugin.PluginState.ENABLED) {
-                    enabled++;
-                }
             }
-            LOGGER.info("Eris enabled {} of {} plugin(s)", enabled, all.size());
             return service;
         } catch (Throwable t) {
             release(binding, bridge, layer, facade);

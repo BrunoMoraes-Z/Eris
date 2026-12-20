@@ -356,6 +356,21 @@ class McEntity implements EntityBridge {
     }
 
     @Override
+    public final int portalCooldown() {
+        Entity entity = live();
+        return entity == null ? 0 : entity.getPortalCooldown();
+    }
+
+    @Override
+    public final void setPortalCooldown(int ticks) {
+        bridge.requireMainThread("entity portal cooldown");
+        Entity entity = live();
+        if (entity != null) {
+            entity.setPortalCooldown(ticks);
+        }
+    }
+
+    @Override
     public final int maxFreezeTicks() {
         Entity entity = live();
         return entity == null ? 140 : entity.getTicksRequiredToFreeze();

@@ -27,4 +27,8 @@ public interface BlockBridge {
     /** Block break and place hooks. */
     @AnyThread
     BlockHooks hooks();
+
+    /** Gameplay hooks of milestone M4: interaction, damage, explosions, pistons, signs. */
+    @AnyThread
+    GameplayHooks gameplay();
 }

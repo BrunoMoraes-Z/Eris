@@ -32,9 +32,20 @@ final class McBlocks implements BlockBridge {
     private final Map<String, Optional<BlockTypeInfo>> infos = new ConcurrentHashMap<>();
     private final Map<String, Optional<BlockState>> parsed = new ConcurrentHashMap<>();
     private final ErisBlockHooks hooks;
+    private final ErisGameplayHooks gameplay;
 
     McBlocks(ErisGameBridge bridge, System.Logger logger) {
         this.hooks = new ErisBlockHooks(bridge, logger);
+        this.gameplay = new ErisGameplayHooks(bridge, logger);
+    }
+
+    ErisGameplayHooks gameplayImpl() {
+        return gameplay;
+    }
+
+    @Override
+    public dev.brms.eris.bridge.GameplayHooks gameplay() {
+        return gameplay;
     }
 
     ErisBlockHooks hooksImpl() {

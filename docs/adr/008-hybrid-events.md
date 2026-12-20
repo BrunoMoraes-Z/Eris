@@ -29,3 +29,7 @@ Option 2.
 - The order is documented and tested per hook.
 - Mods that fire events off the main thread are handled in the platform.
 - Paper's async variants (for example `AsyncChatEvent`) are decided per event; NeoForge's `ServerChatEvent` thread behaviour must be verified before the chat hook is finalised.
+
+## Amendment (2026-12-20, milestone M4): explosions
+
+NeoForge's `ExplosionEvent.Detonate` is not cancellable and carries no yield. The platform maps an explosion with an exploding entity to `EntityExplodeEvent` and one with no source entity to `BlockExplodeEvent` (a plugin's removals from the block list are written back; a cancel clears the list); the drop yield is read-only; as in CraftBukkit a cancelled explosion still damages entities. Mod explosions go through the same `Explosion` class and are covered.

@@ -9,16 +9,19 @@ import java.net.URLClassLoader;
 import java.nio.file.Path;
 import java.security.CodeSigner;
 import java.security.CodeSource;
+import java.util.Collection;
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * The class loader of one plugin.
  *
  * <p>Lookup order: the parent (the plugin layer: Paper API, Adventure, the binding and the
  * runtime's own packages), then the plugin's own jar, then the jars of the dependencies this plugin
- * declared with {@code join-classpath} (ADR-007). A plugin never sees a plugin it did not declare,
- * which is stricter than Paper's legacy global group.
+ * declared with {@code join-classpath} (ADR-007), and last the jars of every other loaded plugin:
+ * the lookup of Paper's legacy global group ({@code PaperClassLoaderStorage}), on which plugins
+ * such as Vault rely to find an optional plugin's classes by name (ADR-007 amendment).
  *
  * <p>Subclasses add the interfaces the Paper API expects of a loader.
  */
@@ -35,6 +38,7 @@ public class PluginClassLoader extends URLClassLoader {
     private final URL jarUrl;
     private final ParentPolicy.Overlay overlay;
     private final boolean gated;
+    private volatile Supplier<Collection<PluginClassLoader>> globalGroup = List::of;
 
     /**
      * @param pluginName the owning plugin
@@ -83,6 +87,13 @@ public class PluginClassLoader extends URLClassLoader {
                         : null;
         // Only a layer parent defines what is grant-gated; a bare parent (tests) has no grants.
         this.gated = parent instanceof PluginLayerLoader;
+    }
+
+    /**
+     * Sets the loaders of the other loaded plugins, searched last (Paper's legacy global group).
+     */
+    public final void globalGroup(Supplier<Collection<PluginClassLoader>> group) {
+        this.globalGroup = group;
     }
 
     /** The owning plugin's name. */
@@ -218,6 +229,17 @@ public class PluginClassLoader extends URLClassLoader {
         for (String dependency : visibleDependencies) {
             PluginClassLoader other = registry.apply(dependency);
             if (other != null && other != this) {
+                Class<?> found = other.findOwnClass(name);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        String resource = name.replace('.', '/') + ".class";
+        for (PluginClassLoader other : globalGroup.get()) {
+            // Only classes that are in the other plugin's jar: a class it got from a grant or the
+            // gate stub (defined by its loader too) must never leak to a plugin without the grant.
+            if (other != this && other.findResource(resource) != null) {
                 Class<?> found = other.findOwnClass(name);
                 if (found != null) {
                     return found;

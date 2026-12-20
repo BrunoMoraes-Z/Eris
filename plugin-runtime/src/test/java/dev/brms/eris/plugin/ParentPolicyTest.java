@@ -50,6 +50,16 @@ class ParentPolicyTest {
     }
 
     @Test
+    void log4jIsTheServersOwnForEveryPlugin() {
+        ParentPolicy policy = ParentPolicy.standard();
+
+        assertThat(policy.shared("org.apache.logging.log4j.LogManager")).isTrue();
+        assertThat(policy.shared("org.apache.logging.log4j.spi.LoggerContext")).isTrue();
+        assertThat(policy.shared("org.apache.logging.log4j.core.Filter")).isTrue();
+        assertThat(policy.shared("org.apache.logging.log4jx.Other")).isFalse();
+    }
+
+    @Test
     void sparkApiIsSharedExactlyAsThePackageWhenAdded() {
         ParentPolicy policy = ParentPolicy.standard().withShared(List.of("me.lucko.spark.api."));
 

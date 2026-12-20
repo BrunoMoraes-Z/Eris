@@ -37,7 +37,7 @@ class PaperBindingEndToEndTest {
     void start(@TempDir Path tmp) throws IOException {
         Path plugins = tmp.resolve("plugins");
         Files.createDirectories(plugins);
-        for (String fixture : List.of("hello", "failing", "flaky", "papermain")) {
+        for (String fixture : List.of("hello", "failing", "flaky", "papermain", "papersolo")) {
             Files.copy(
                     fixtureJar(fixture),
                     plugins.resolve(fixture + ".jar"),
@@ -160,9 +160,16 @@ class PaperBindingEndToEndTest {
 
     @Test
     @Order(3)
-    void pluginsOnlySeeDeclaredDependencies() {
-        assertThat(bridge.console.messages).contains("flaky: sees Hello=false");
+    void pluginsSeeAnyLoadedPluginLikePapersGlobalClassGroup() {
+        // Paper's legacy loader falls back to the classes of every loaded plugin (ADR-007
+        // amendment); Vault finds an optional economy plugin that way.
+        assertThat(bridge.console.messages).contains("flaky: sees Hello=true");
         assertThat(bridge.console.messages).contains("papermain: onEnable sees Hello=true");
+        // A legacy plugin also sees a paper-plugin.yml plugin's classes (Paper: the Spigot group
+        // falls back to every loaded plugin) ...
+        assertThat(bridge.console.messages).contains("flaky: sees PaperSolo=true");
+        // ... but a paper plugin with no declared dependency sees no other plugin.
+        assertThat(bridge.console.messages).contains("papersolo: sees Hello=false");
     }
 
     @Test

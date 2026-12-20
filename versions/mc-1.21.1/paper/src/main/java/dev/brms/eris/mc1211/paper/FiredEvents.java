@@ -71,7 +71,18 @@ public final class FiredEvents {
                     org.bukkit.event.player.PlayerItemHeldEvent.class,
                     // M3 blocks half
                     org.bukkit.event.block.BlockBreakEvent.class,
-                    org.bukkit.event.block.BlockPlaceEvent.class);
+                    org.bukkit.event.block.BlockPlaceEvent.class,
+                    // M4 gameplay
+                    org.bukkit.event.player.PlayerInteractEvent.class,
+                    org.bukkit.event.player.PlayerInteractEntityEvent.class,
+                    org.bukkit.event.player.PlayerInteractAtEntityEvent.class,
+                    org.bukkit.event.entity.EntityDamageEvent.class,
+                    org.bukkit.event.entity.EntityDamageByEntityEvent.class,
+                    org.bukkit.event.entity.EntityExplodeEvent.class,
+                    org.bukkit.event.block.BlockExplodeEvent.class,
+                    org.bukkit.event.block.BlockPistonExtendEvent.class,
+                    org.bukkit.event.block.BlockPistonRetractEvent.class,
+                    org.bukkit.event.block.SignChangeEvent.class);
 
     private FiredEvents() {}
 

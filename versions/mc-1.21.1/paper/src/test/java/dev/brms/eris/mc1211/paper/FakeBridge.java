@@ -217,6 +217,13 @@ final class FakeBridge implements GameBridge {
         final List<String> workstations = new CopyOnWriteArrayList<>();
         volatile int commandUpdates;
 
+        final List<String> blockChanges = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        @Override
+        public void sendBlockChange(String worldKey, int x, int y, int z, String state) {
+            blockChanges.add(worldKey + " " + x + "," + y + "," + z + " " + state);
+        }
+
         @Override
         public void sendTitle(String title, String subtitle, int fadeIn, int stay, int fadeOut) {
             game.requireMain("player title");

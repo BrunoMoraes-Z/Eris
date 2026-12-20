@@ -174,6 +174,39 @@ public interface WorldBridge {
 
     // --- Blocks (ADR-022) -------------------------------------------------------------------
 
+    /**
+     * A light value at a position, 0 to 15 (see {@link LightKind}); 0 for an unloaded chunk. Served
+     * like {@link #blockState}: a racy read of a loaded chunk from any thread.
+     */
+    @AnyThread
+    int light(int x, int y, int z, LightKind kind);
+
+    /**
+     * The text of the sign at the position, or empty when the block has no sign block entity. A
+     * racy read of a loaded chunk from any thread, like {@link #blockState} (ADR-022).
+     */
+    @AnyThread
+    Optional<SignText> sign(int x, int y, int z);
+
+    /**
+     * Replaces the four lines (JSON text components) of one side of the sign at the position, the
+     * way an edit does (waxed signs are left alone). Returns whether a sign took the text.
+     */
+    @MainThread
+    boolean setSign(int x, int y, int z, boolean front, List<String> linesJson);
+
+    /**
+     * The inventory of the container block at the position, or empty when the block has none (a
+     * chest, barrel, shulker box, hopper, a mod's machine that exposes a {@code Container}). With
+     * {@code combined} a double chest answers one inventory of both halves, as Bukkit's {@code
+     * Chest#getInventory} does; without it only this half, as {@code getBlockInventory} does.
+     * Finding the container is a racy read of a loaded chunk from any thread; reading or writing
+     * the stacks of the returned inventory stays main-thread only, as for every {@link
+     * InventoryBridge}.
+     */
+    @AnyThread
+    Optional<InventoryBridge> blockInventory(int x, int y, int z, boolean combined);
+
     /** The sea level, 63 in the overworld (immutable). */
     @AnyThread
     int seaLevel();

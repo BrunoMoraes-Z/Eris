@@ -20,6 +20,17 @@ final class FakeBlocks implements BlockBridge {
 
     final FakeBridge.FakeHook<BlockBreak> breakHook = new FakeBridge.FakeHook<>();
     final FakeBridge.FakeHook<BlockPlace> placeHook = new FakeBridge.FakeHook<>();
+    final FakeBridge.FakeHook<dev.brms.eris.bridge.PlayerInteract> interactHook =
+            new FakeBridge.FakeHook<>();
+    final FakeBridge.FakeHook<dev.brms.eris.bridge.EntityInteract> interactEntityHook =
+            new FakeBridge.FakeHook<>();
+    final FakeBridge.FakeHook<dev.brms.eris.bridge.EntityDamage> damageHook =
+            new FakeBridge.FakeHook<>();
+    final FakeBridge.FakeHook<dev.brms.eris.bridge.ExplosionBlocks> explosionHook =
+            new FakeBridge.FakeHook<>();
+    final FakeBridge.FakeHook<dev.brms.eris.bridge.PistonMove> pistonHook =
+            new FakeBridge.FakeHook<>();
+    final FakeBridge.FakeHook<dev.brms.eris.bridge.SignEdit> signHook = new FakeBridge.FakeHook<>();
     private final Map<String, BlockTypeInfo> types = new LinkedHashMap<>();
 
     FakeBlocks() {
@@ -174,6 +185,41 @@ final class FakeBlocks implements BlockBridge {
             first = false;
         }
         return Optional.of(out.append(']').toString());
+    }
+
+    @Override
+    public dev.brms.eris.bridge.GameplayHooks gameplay() {
+        return new dev.brms.eris.bridge.GameplayHooks() {
+            @Override
+            public HookPoint<dev.brms.eris.bridge.PlayerInteract> interact() {
+                return interactHook;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.EntityInteract> interactEntity() {
+                return interactEntityHook;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.EntityDamage> damage() {
+                return damageHook;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.ExplosionBlocks> explosion() {
+                return explosionHook;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.PistonMove> piston() {
+                return pistonHook;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.SignEdit> signEdit() {
+                return signHook;
+            }
+        };
     }
 
     @Override

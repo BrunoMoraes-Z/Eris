@@ -75,6 +75,7 @@ final class NeoForgePermissions {
         this.logger = logger;
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, nodesListener);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, handlerListener);
+        permissions.onLateNode(this::onLateNode);
     }
 
     void close() {
@@ -99,6 +100,7 @@ final class NeoForgePermissions {
                 }
             }
             addCommandNodes(event, existing);
+            gathered = true;
         } catch (Exception | LinkageError t) {
             // Never break the initialisation of PermissionAPI for every other mod.
             logger.log(System.Logger.Level.ERROR, "Eris could not register plugin permissions", t);
@@ -194,6 +196,14 @@ final class NeoForgePermissions {
             return;
         }
         String pluginNode = spec.node();
+        PermissionNode<Boolean> node = newPluginNode(split, pluginNode, spec);
+        event.addNodes(node);
+        neoToPlugin.put(neoName, pluginNode);
+        pluginToNeo.put(pluginNode.toLowerCase(Locale.ROOT), neoName);
+    }
+
+    private PermissionNode<Boolean> newPluginNode(
+            PermissionNames.Split split, String pluginNode, PermissionNodeSpec spec) {
         PermissionNode<Boolean> node =
                 new PermissionNode<>(
                         split.modId(),
@@ -205,9 +215,45 @@ final class NeoForgePermissions {
                                                 permissions.isOp(uuid))
                                         .orElse(false));
         node.setInformation(Component.literal(pluginNode), Component.literal(spec.description()));
-        event.addNodes(node);
-        neoToPlugin.put(neoName, pluginNode);
-        pluginToNeo.put(pluginNode.toLowerCase(Locale.ROOT), neoName);
+        return node;
+    }
+
+    private volatile boolean gathered;
+    private final Set<PermissionNode<?>> lateNodes = ConcurrentHashMap.newKeySet();
+
+    /**
+     * A plugin node registered after the gather (typically in {@code onEnable}). PermissionAPI
+     * cannot add it (verified: its node set is final once the event ran), so it is kept here and
+     * shown by the {@code eris:bridge} handler's live node view; MOD providers hear of it through
+     * {@code PermissionProvider#onNodeRegistered}.
+     */
+    void onLateNode(PermissionNodeSpec spec) {
+        if (!gathered || spec.owner() != ProviderKind.PLUGIN) {
+            return;
+        }
+        PermissionNames.Split split = PermissionNames.toNeoForge(spec.node()).orElse(null);
+        if (split == null || neoToPlugin.putIfAbsent(split.joined(), spec.node()) != null) {
+            return;
+        }
+        pluginToNeo.put(spec.node().toLowerCase(Locale.ROOT), split.joined());
+        lateNodes.add(newPluginNode(split, spec.node(), spec));
+    }
+
+    /** The handler's view: the gathered nodes plus the late ones, live and thread-safe. */
+    Set<PermissionNode<?>> withLateNodes(Set<PermissionNode<?>> gatheredNodes) {
+        return new java.util.AbstractSet<>() {
+            @Override
+            public java.util.Iterator<PermissionNode<?>> iterator() {
+                java.util.List<PermissionNode<?>> all = new java.util.ArrayList<>(gatheredNodes);
+                all.addAll(lateNodes);
+                return java.util.Collections.unmodifiableList(all).iterator();
+            }
+
+            @Override
+            public int size() {
+                return gatheredNodes.size() + lateNodes.size();
+            }
+        };
     }
 
     void onHandlers(PermissionGatherEvent.Handler event) {

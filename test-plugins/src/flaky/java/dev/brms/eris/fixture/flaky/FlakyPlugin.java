@@ -26,6 +26,17 @@ public final class FlakyPlugin extends JavaPlugin implements Listener {
             sees = false;
         }
         getServer().getConsoleSender().sendMessage("flaky: sees Hello=" + sees);
+        boolean seesPaper;
+        try {
+            Class.forName(
+                    "dev.brms.eris.fixture.papersolo.PaperSoloPlugin",
+                    false,
+                    getClass().getClassLoader());
+            seesPaper = true;
+        } catch (ClassNotFoundException e) {
+            seesPaper = false;
+        }
+        getServer().getConsoleSender().sendMessage("flaky: sees PaperSolo=" + seesPaper);
     }
 
     @EventHandler

@@ -110,6 +110,16 @@ public final class TestEnvironment {
         return required("eris.test.service.essentialsspawn");
     }
 
+    /** The pinned GriefPrevention jar (black box, ADR-011 tier C). */
+    public static Path griefPreventionPlugin() {
+        return required("eris.test.service.griefprevention");
+    }
+
+    /** The pinned ChestShop jar (black box, ADR-011 tier C). */
+    public static Path chestShopPlugin() {
+        return required("eris.test.service.chestshop");
+    }
+
     /** The {@code items} fixture plugin (M3: materials, stacks, inventories). */
     public static Path itemsPlugin() {
         return required("eris.test.fixture.items");
@@ -123,6 +133,11 @@ public final class TestEnvironment {
     /** The {@code essdrive} fixture plugin: runs EssentialsX commands as the test player. */
     public static Path essdrivePlugin() {
         return required("eris.test.fixture.essdrive");
+    }
+
+    /** The {@code protdrive} fixture plugin: drives GriefPrevention and ChestShop as the bot. */
+    public static Path protdrivePlugin() {
+        return required("eris.test.fixture.protdrive");
     }
 
     /** The {@code services} fixture plugin (Vault economy provider and a PAPI expansion). */

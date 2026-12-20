@@ -24,9 +24,14 @@ import java.util.function.Function;
  */
 public final class ParentPolicy {
 
-    /** The prefixes the game layer shares with the plugin layer today (ADR-007). */
+    /**
+     * The prefixes the game layer shares with the plugin layer today (ADR-007). {@code
+     * org.apache.logging.log4j.} (api, spi and core; log4j 2.22.1 in NeoForge 1.21.1) is the
+     * server's own logging, as on Paper: a plugin that extends a core class (ChestShop's log
+     * filter) acts on the real log, and no second logger context exists in the layer.
+     */
     public static final List<String> DEFAULT_SHARED_PREFIXES =
-            List.of("dev.brms.eris.bridge.", "dev.brms.eris.plugin.");
+            List.of("dev.brms.eris.bridge.", "dev.brms.eris.plugin.", "org.apache.logging.log4j.");
 
     /**
      * Minecraft and its own libraries: what a plugin that holds the NMS grant (ADR-013) sees from

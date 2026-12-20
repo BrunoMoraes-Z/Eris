@@ -24,13 +24,38 @@ import org.bukkit.block.data.BlockData;
 public class ErisBlockData extends UnsupportedBlockData implements Cloneable {
 
     private final ErisServer server;
-    private final String state;
+    private volatile String state;
     private final Set<String> explicit;
 
     protected ErisBlockData(ErisServer server, String state, Set<String> explicit) {
         this.server = server;
         this.state = state;
         this.explicit = explicit;
+    }
+
+    /** The value of a property of the state, or {@code null} when the block has none. */
+    protected final String property(String name) {
+        return properties().get(name);
+    }
+
+    /**
+     * Sets a property the way the typed setters of Paper's {@code BlockData} do: the data object
+     * changes, the world does not until it is applied. An unknown name or value is rejected.
+     */
+    protected final void setProperty(String name, String value) {
+        Map<String, String> values = properties();
+        if (!values.containsKey(name)) {
+            throw new IllegalArgumentException(blockKey() + " has no property " + name);
+        }
+        values.put(name, value);
+        String composed = compose(blockKey(), values);
+        if (server.blocks().data(composed) == null) {
+            throw new IllegalArgumentException(value + " is not a value of " + name);
+        }
+        this.state = composed;
+        if (explicit != null) {
+            explicit.add(name);
+        }
     }
 
     /** The canonical state string of the game. */

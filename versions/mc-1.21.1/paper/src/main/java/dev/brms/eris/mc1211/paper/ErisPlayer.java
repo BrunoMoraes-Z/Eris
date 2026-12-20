@@ -593,6 +593,29 @@ public class ErisPlayer extends UnsupportedPlayer {
     }
 
     @Override
+    public boolean performCommand(String command) {
+        return server.dispatchCommand(this, command);
+    }
+
+    @Override
+    public void sendBlockChange(Location loc, org.bukkit.block.data.BlockData block) {
+        if (loc == null || block == null || loc.getWorld() == null) {
+            return;
+        }
+        String worldKey = ((ErisWorld) loc.getWorld()).bridge().key();
+        AsyncGuard.run(
+                server,
+                "Player#sendBlockChange",
+                () ->
+                        bridge.sendBlockChange(
+                                worldKey,
+                                loc.getBlockX(),
+                                loc.getBlockY(),
+                                loc.getBlockZ(),
+                                ErisBlockData.asErisData(block).state()));
+    }
+
+    @Override
     @SuppressWarnings("deprecation")
     public void sendTitle(String title, String subtitle) {
         sendTitle(title, subtitle, 10, 70, 20);
@@ -1053,6 +1076,38 @@ public class ErisPlayer extends UnsupportedPlayer {
                     "Must supply additional paramater for this statistic");
         }
         return bridge.statistic("minecraft:custom", statisticKey(statistic));
+    }
+
+    /** The statistic type key of CraftStatistic for a block or item statistic. */
+    private static String typedStatisticType(org.bukkit.Statistic statistic) {
+        return switch (statistic) {
+            case MINE_BLOCK -> "minecraft:mined";
+            case BREAK_ITEM -> "minecraft:broken";
+            case CRAFT_ITEM -> "minecraft:crafted";
+            case USE_ITEM -> "minecraft:used";
+            case PICKUP -> "minecraft:picked_up";
+            case DROP -> "minecraft:dropped";
+            default -> null;
+        };
+    }
+
+    @Override
+    public int getStatistic(org.bukkit.Statistic statistic, org.bukkit.Material material) {
+        if (statistic == null || material == null) {
+            throw new IllegalArgumentException("Statistic and material must not be null");
+        }
+        org.bukkit.Statistic.Type type = statistic.getType();
+        if (type != org.bukkit.Statistic.Type.BLOCK && type != org.bukkit.Statistic.Type.ITEM) {
+            throw new IllegalArgumentException("This statistic does not take a Material parameter");
+        }
+        if (type == org.bukkit.Statistic.Type.BLOCK && !material.isBlock()) {
+            throw new IllegalArgumentException("Material " + material + " is not a block");
+        }
+        if (type == org.bukkit.Statistic.Type.ITEM && !material.isItem()) {
+            throw new IllegalArgumentException("Material " + material + " is not an item");
+        }
+        String statType = typedStatisticType(statistic);
+        return statType == null ? 0 : bridge.statistic(statType, material.getKey().toString());
     }
 
     @Override
