@@ -26,10 +26,28 @@ public final class ErisLiteralNode extends LiteralCommandNode<CommandSourceStack
             CommandNode<CommandSourceStack> redirect,
             RedirectModifier<CommandSourceStack> modifier,
             boolean forks) {
+        this(origins, path, literal, command, requirement, redirect, modifier, forks, null);
+    }
+
+    /**
+     * With an explicit permission node, for the overlay nodes of {@link ErisRootNode} whose
+     * identity differs from their path (a {@code minecraft:gamemode} alias asks the node of the
+     * vanilla command it leads to).
+     */
+    ErisLiteralNode(
+            OriginRegistry origins,
+            String path,
+            String literal,
+            Command<CommandSourceStack> command,
+            Predicate<CommandSourceStack> requirement,
+            CommandNode<CommandSourceStack> redirect,
+            RedirectModifier<CommandSourceStack> modifier,
+            boolean forks,
+            String permissionNode) {
         super(literal, command, requirement, redirect, modifier, forks);
         this.origins = origins;
         this.path = path;
-        this.permissionNode = NodeNames.PREFIX + path;
+        this.permissionNode = permissionNode != null ? permissionNode : NodeNames.PREFIX + path;
     }
 
     @Override

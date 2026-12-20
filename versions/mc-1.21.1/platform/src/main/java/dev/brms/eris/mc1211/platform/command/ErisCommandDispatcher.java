@@ -28,6 +28,17 @@ public final class ErisCommandDispatcher extends CommandDispatcher<CommandSource
         return !"false".equalsIgnoreCase(System.getProperty(KILL_SWITCH));
     }
 
+    /**
+     * Records the labels registered so far as Minecraft's own. Called by {@code CommandsMixin}
+     * right before {@code RegisterCommandsEvent}, so no mod label can be in the set. A stock
+     * dispatcher (kill switch) is ignored.
+     */
+    public static void sealVanilla(CommandDispatcher<CommandSourceStack> dispatcher) {
+        if (dispatcher.getRoot() instanceof ErisRootNode root) {
+            root.seal();
+        }
+    }
+
     @Override
     public ErisRootNode getRoot() {
         return (ErisRootNode) super.getRoot();
