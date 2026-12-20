@@ -145,6 +145,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.wedrive");
     }
 
+    /** The {@code wgdrive} fixture plugin: drives WorldGuard regions and flags as the bot. */
+    public static Path wgdrivePlugin() {
+        return required("eris.test.fixture.wgdrive");
+    }
+
     /** The {@code items} fixture plugin (M3: materials, stacks, inventories). */
     public static Path itemsPlugin() {
         return required("eris.test.fixture.items");

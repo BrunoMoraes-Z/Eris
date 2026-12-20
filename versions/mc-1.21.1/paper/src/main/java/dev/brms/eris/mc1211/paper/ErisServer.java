@@ -506,6 +506,43 @@ public class ErisServer extends UnsupportedServer {
         return bridge.serverInfo().worldContainer().toFile();
     }
 
+    private volatile Integer spawnRadius;
+
+    /**
+     * The spawn protection radius: {@code spawn-protection} of server.properties (Paper reads the
+     * same value from {@code DedicatedServerProperties}; default 16), unless a plugin set one.
+     * Interim: the bridge has no such getter (proposal P1 in the roadmap), so the file is read
+     * once, on first use. Known difference: it does not follow a {@code spawn-protection} changed
+     * in the game at run time, and {@link #setSpawnRadius(int)} does not change the game's spawn
+     * protection (Paper's does not either: it keeps the value in the server configuration).
+     */
+    @Override
+    public int getSpawnRadius() {
+        Integer known = spawnRadius;
+        if (known == null) {
+            known = readSpawnProtection();
+            spawnRadius = known;
+        }
+        return known;
+    }
+
+    @Override
+    public void setSpawnRadius(int value) {
+        spawnRadius = value;
+    }
+
+    private int readSpawnProtection() {
+        File properties =
+                new File(getPluginsFolder().getAbsoluteFile().getParentFile(), "server.properties");
+        java.util.Properties values = new java.util.Properties();
+        try (java.io.InputStream in = java.nio.file.Files.newInputStream(properties.toPath())) {
+            values.load(in);
+            return Integer.parseInt(values.getProperty("spawn-protection", "16").trim());
+        } catch (java.io.IOException | NumberFormatException e) {
+            return 16;
+        }
+    }
+
     @Override
     public File getPluginsFolder() {
         return bridge.serverInfo().pluginsFolder().toFile();

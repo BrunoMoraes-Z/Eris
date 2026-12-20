@@ -316,6 +316,43 @@ public class ErisWorld extends UnsupportedWorld {
         AsyncGuard.run(server, "World#setThunderDuration", () -> bridge.setThunderTime(duration));
     }
 
+    // --- Level events (visual only, interim) ----------------------------------------------------
+
+    /**
+     * Visual only: the bridge has no level-event call (proposal P3 in the roadmap), so the four
+     * {@code playEffect} overloads validate their arguments and send nothing. Known difference:
+     * WorldGuard's deny effect (smoke where an action was refused) is not shown.
+     */
+    @Override
+    public void playEffect(Location location, org.bukkit.Effect effect, int data) {
+        playEffect(location, effect, data, 64);
+    }
+
+    @Override
+    public void playEffect(Location location, org.bukkit.Effect effect, int data, int radius) {
+        if (location == null || effect == null) {
+            throw new IllegalArgumentException("location and effect are required");
+        }
+    }
+
+    @Override
+    public void playEffect(Location location, org.bukkit.Effect effect, Object data) {
+        playEffect(location, effect, data, 64);
+    }
+
+    @Override
+    public void playEffect(Location location, org.bukkit.Effect effect, Object data, int radius) {
+        if (location == null || effect == null) {
+            throw new IllegalArgumentException("location and effect are required");
+        }
+        if (data != null
+                && effect.getData() != null
+                && !effect.getData().isAssignableFrom(data.getClass())) {
+            throw new IllegalArgumentException(
+                    "Wrong kind of data for this effect: " + data.getClass().getName());
+        }
+    }
+
     // --- Spawning, lightning, explosions ------------------------------------------------------
 
     @Override
@@ -337,9 +374,18 @@ public class ErisWorld extends UnsupportedWorld {
             throw new IllegalArgumentException("Cannot spawn an entity for " + type);
         }
         AsyncGuard.catchOp(server, "entity add");
-        return bridge.spawnEntity(server.objects().record(location), type.getKey().asString())
-                .map(server.objects()::entity)
-                .orElse(null);
+        var previous =
+                PluginSpawn.begin(
+                        reason == null
+                                ? org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM
+                                : reason);
+        try {
+            return bridge.spawnEntity(server.objects().record(location), type.getKey().asString())
+                    .map(server.objects()::entity)
+                    .orElse(null);
+        } finally {
+            PluginSpawn.end(previous);
+        }
     }
 
     @Override

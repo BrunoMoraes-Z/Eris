@@ -158,14 +158,21 @@ public class ErisEntity extends UnsupportedEntity {
         return !bridge.isAlive();
     }
 
+    /** Set when a plugin cancelled this entity's spawn: the entity never entered the world. */
+    private volatile boolean notAdded;
+
+    final void notAdded() {
+        notAdded = true;
+    }
+
     @Override
     public boolean isValid() {
-        return bridge.isAlive();
+        return !notAdded && bridge.isAlive();
     }
 
     @Override
     public boolean isInWorld() {
-        return bridge.isAlive();
+        return !notAdded && bridge.isAlive();
     }
 
     @Override

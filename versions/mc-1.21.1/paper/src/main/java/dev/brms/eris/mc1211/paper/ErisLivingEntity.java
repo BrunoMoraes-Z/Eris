@@ -26,6 +26,26 @@ public class ErisLivingEntity extends UnsupportedLivingEntity {
         this.living = bridge;
     }
 
+    // --- Pose flags (interim) -----------------------------------------------------------------
+
+    /**
+     * Always {@code false}: the bridge carries no pose yet (proposal P2 in the roadmap adds {@code
+     * EntityBridge#isGliding} and {@code isSwimming}). Paper reads the entity's fall-flying flag.
+     * Known difference: a player flying with an elytra reads as not gliding. The only consumer so
+     * far is WorldGuard's move handler, which picks the move type with it, and Eris fires no {@code
+     * PlayerMoveEvent} for a real move yet.
+     */
+    @Override
+    public boolean isGliding() {
+        return false;
+    }
+
+    /** Always {@code false} for the same reason as {@link #isGliding()}. */
+    @Override
+    public boolean isSwimming() {
+        return false;
+    }
+
     // --- AI, target and leash (ADR-027) -------------------------------------------------------
 
     /** Paper's {@code CraftLivingEntity#setAI}: {@code Mob#setNoAi(!ai)}, a no-op for a non-mob. */

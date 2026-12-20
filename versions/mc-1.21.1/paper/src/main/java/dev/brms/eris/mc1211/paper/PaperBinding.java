@@ -860,7 +860,8 @@ public final class PaperBinding implements AutoCloseable {
     /**
      * Paper picks the event class by entity kind; the bridge does not carry the spawn reason, so a
      * living entity gets {@code CreatureSpawnEvent} with {@code DEFAULT} and every other entity
-     * {@code EntitySpawnEvent} (known difference: no {@code ItemSpawnEvent}, no reasons).
+     * {@code EntitySpawnEvent} (known difference: no {@code ItemSpawnEvent}). The reason is {@code
+     * DEFAULT} unless a plugin spawned it through {@code World#spawnEntity} ({@link PluginSpawn}).
      */
     private void onEntitySpawn(EntitySpawn spawn) {
         if (spawn.loadedFromDisk() || spawn.entity() instanceof PlayerBridge) {
@@ -874,14 +875,16 @@ public final class PaperBinding implements AutoCloseable {
         Entity entity = server.objects().entity(spawn.entity());
         EntitySpawnEvent event =
                 living
-                        ? new CreatureSpawnEvent(
-                                (LivingEntity) entity, CreatureSpawnEvent.SpawnReason.DEFAULT)
+                        ? new CreatureSpawnEvent((LivingEntity) entity, PluginSpawn.current())
                         : new EntitySpawnEvent(entity);
         manager.dispatch(event, spawn.vetoed());
         if (spawn.vetoed()) {
             return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
         }
         spawn.cancelled(event.isCancelled());
+        if (event.isCancelled() && entity instanceof ErisEntity refused) {
+            refused.notAdded(); // Paper hands such an entity back with isValid() false
+        }
     }
 
     /**

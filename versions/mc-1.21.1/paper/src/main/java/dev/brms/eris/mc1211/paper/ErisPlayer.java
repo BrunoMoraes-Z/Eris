@@ -643,6 +643,33 @@ public class ErisPlayer extends UnsupportedPlayer {
         AsyncGuard.run(server, "Player#resetTitle", () -> bridge.clearTitle(true));
     }
 
+    /**
+     * Visual only: a level event the client renders (smoke, a record playing, a block break). The
+     * bridge has no level-event call (proposal P3 in the roadmap adds {@code
+     * PlayerBridge#playLevelEvent}), so nothing is sent and nothing throws. Known difference:
+     * WorldGuard's deny effect (smoke where a break was refused) is not shown.
+     */
+    @Override
+    public void playEffect(Location location, org.bukkit.Effect effect, int data) {
+        if (location == null || effect == null) {
+            throw new IllegalArgumentException("location and effect are required");
+        }
+    }
+
+    /** See {@link #playEffect(Location, org.bukkit.Effect, int)}; the data type is checked only. */
+    @Override
+    public void playEffect(Location location, org.bukkit.Effect effect, Object data) {
+        if (location == null || effect == null) {
+            throw new IllegalArgumentException("location and effect are required");
+        }
+        if (data != null
+                && effect.getData() != null
+                && !effect.getData().isAssignableFrom(data.getClass())) {
+            throw new IllegalArgumentException(
+                    "Wrong kind of data for this effect: " + data.getClass().getName());
+        }
+    }
+
     private void play(
             Location at, String key, org.bukkit.SoundCategory category, float volume, float pitch) {
         if (at == null || key == null) {

@@ -18,6 +18,7 @@ final class JulBridge extends Handler {
     private final System.Logger target;
     private final String prefix;
     private final SimpleFormatter formatter = new SimpleFormatter();
+    private final ThreadLocal<Boolean> publishing = new ThreadLocal<>();
 
     private JulBridge(System.Logger target, String prefix) {
         this.target = target;
@@ -44,20 +45,21 @@ final class JulBridge extends Handler {
     }
 
     /**
-     * Routes the JUL root logger to {@code target}, as Paper does: {@code DedicatedServer#initServer}
-     * (1.21.1 build 133, read from the bytecode of {@code paper-1.21.1.jar}) clears the root
-     * handlers and adds {@code ForwardLogHandler}, which forwards every record to log4j. Without
-     * it a plugin that logs through a global logger ({@code Logger.getLogger("some.name")},
-     * WorldGuard's {@code com.sk89q.worldguard}) prints on stderr in the JDK's two-line format and
-     * bypasses the server log. Only the JDK's {@link java.util.logging.ConsoleHandler}s and an
-     * earlier bridge are removed (a handler a mod added stays), so calling this twice leaves one
-     * bridge. Called only when the plugin layer starts, never on a server without plugins. Known
-     * difference: Paper keeps the JUL logger name as the log4j logger name, here every record goes
-     * to the {@code eris} logger.
+     * Routes the JUL root logger to {@code target}, as Paper does: {@code
+     * DedicatedServer#initServer} (1.21.1 build 133, read from the bytecode of {@code
+     * paper-1.21.1.jar}) clears the root handlers and adds {@code ForwardLogHandler}, which
+     * forwards every record to log4j. Without it a plugin that logs through a global logger ({@code
+     * Logger.getLogger("some.name")}, WorldGuard's {@code com.sk89q.worldguard}) prints on stderr
+     * in the JDK's two-line format and bypasses the server log. Only the JDK's {@link
+     * java.util.logging.ConsoleHandler}s and an earlier bridge are removed (a handler a mod added
+     * stays), so calling this twice leaves one bridge. Called only when the plugin layer starts,
+     * never on a server without plugins. Known difference: Paper keeps the JUL logger name as the
+     * log4j logger name, here every record goes to the {@code eris} logger.
      */
     static JulBridge installRoot(Logger root, System.Logger target) {
         for (Handler handler : root.getHandlers()) {
-            if (handler instanceof java.util.logging.ConsoleHandler || handler instanceof JulBridge) {
+            if (handler instanceof java.util.logging.ConsoleHandler
+                    || handler instanceof JulBridge) {
                 root.removeHandler(handler);
             }
         }
@@ -68,11 +70,19 @@ final class JulBridge extends Handler {
 
     @Override
     public void publish(LogRecord record) {
+        if (publishing.get() == Boolean.TRUE) {
+            return; // the target logs through JUL itself (the JDK default): do not loop
+        }
         System.Logger.Level level = map(record.getLevel());
         if (!target.isLoggable(level)) {
             return;
         }
-        target.log(level, prefix + formatter.formatMessage(record), record.getThrown());
+        publishing.set(Boolean.TRUE);
+        try {
+            target.log(level, prefix + formatter.formatMessage(record), record.getThrown());
+        } finally {
+            publishing.remove();
+        }
     }
 
     @Override
