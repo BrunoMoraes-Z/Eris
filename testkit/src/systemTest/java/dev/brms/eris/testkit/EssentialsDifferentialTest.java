@@ -28,17 +28,6 @@ class EssentialsDifferentialTest {
                     .stop()
                     .build();
 
-    /** Eris alone: the quick loop while the plugin does not enable yet. */
-    @Test
-    void essentialsEnablesOnEris() throws Exception {
-        DifferentialRun.Observed observed =
-                DifferentialRun.run(ESSENTIALS, DifferentialRun.Target.ERIS);
-        observed.observations().forEach(o -> System.out.println(o));
-        org.assertj.core.api.Assertions.assertThat(observed.observations())
-                .allMatch(
-                        o -> o.status() == DifferentialRun.Status.OBSERVED, "every step observed");
-    }
-
     @Test
     void essentialsBehavesTheSameOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(ESSENTIALS);
