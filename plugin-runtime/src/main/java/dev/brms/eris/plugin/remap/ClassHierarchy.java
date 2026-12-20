@@ -21,4 +21,7 @@ public interface ClassHierarchy {
      *     is not a game class. An empty list means a root class
      */
     List<String> supertypes(String internalName);
+
+    /** Drops whatever the hierarchy cached; called when the stage is done. */
+    default void release() {}
 }

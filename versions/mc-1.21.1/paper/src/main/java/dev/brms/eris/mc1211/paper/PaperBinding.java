@@ -196,7 +196,9 @@ public final class PaperBinding implements AutoCloseable {
                         true,
                         nms.grants(),
                         provider,
-                        new GameClassHierarchy(nms.serverHandle().getClass().getClassLoader()),
+                        new GameClassHierarchy(
+                                new dev.brms.eris.plugin.remap.LoaderGameClassBytes(
+                                        nms.serverHandle().getClass().getClassLoader())),
                         new SpigotRemapper(),
                         cache,
                         logger));

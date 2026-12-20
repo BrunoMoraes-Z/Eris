@@ -86,9 +86,12 @@ public interface GameBridge {
     BlockBridge blocks();
 
     /**
-     * The Mojang-to-Spigot mapping file for the plugin remapper (ADR-017 Amendment A). Nothing is
-     * read or downloaded until {@link MappingsProvider#reobfTiny()} is called. The default provides
-     * nothing, so a bridge without the channel (tests, other platforms) keeps working.
+     * The Mojang-to-Spigot mapping file for the plugin remapper (ADR-017 Amendment A). Never
+     * returns null and does no I/O: this accessor must not read the system property table, open a
+     * socket or touch the disk. Only {@link MappingsProvider#reobfTiny()} may do that, and only
+     * when it is called, so nothing is read or downloaded before a remap needs the file. The
+     * default provides nothing, so a bridge without the channel (tests, other platforms) keeps
+     * working.
      */
     @AnyThread
     default MappingsProvider mappings() {

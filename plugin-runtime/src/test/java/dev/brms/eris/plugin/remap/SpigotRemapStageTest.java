@@ -205,7 +205,7 @@ class SpigotRemapStageTest {
         assertThat(out.getParent()).isEqualTo(dir.resolve(".eris").resolve("remapped"));
         assertThat(out.getFileName().toString())
                 .matches(
-                        "WorldEdit-[0-9a-f]{64}-[0-9a-f]{64}-"
+                        "WorldEdit-[0-9a-f]{8}-[0-9a-f]{64}-[0-9a-f]{64}-"
                                 + SpigotRemapStage.REMAPPER_VERSION
                                 + "\\.jar");
         assertThat(read(out, "a/Main.class")).isEqualTo(NMS_CLASS + "|remapped");
@@ -318,5 +318,100 @@ class SpigotRemapStageTest {
         } catch (UncheckedIOException e) {
             throw e.getCause();
         }
+    }
+
+    // ---- ADR-017 Amendment B ---------------------------------------------------------------
+
+    @Test
+    void libraryDeclaringSpigotIsRemappedLikeAPlugin() throws IOException {
+        // Paper (PluginRemapper, build 133): a library is skipped only when its namespace is
+        // absent or Mojang; an explicit "spigot" falls through to the remap.
+        Path jar = jar("lib", "spigot", false, NMS_CLASS);
+        Path out = stage(true, "Lib").prepare("Lib", jar, MappingNamespace.Kind.LIBRARY);
+        assertThat(out).isNotEqualTo(jar);
+        assertThat(read(out, "a/Main.class")).isEqualTo(NMS_CLASS + "|remapped");
+    }
+
+    @Test
+    void libraryWithNoNamespaceOrAMojangOneIsLeftAlone() throws IOException {
+        Path none = jar("l1", null, false, NMS_CLASS);
+        Path mojang = jar("l2", "mojang", false, NMS_CLASS);
+        SpigotRemapStage stage = stage(true, "L1", "L2");
+        assertThat(stage.prepare("L1", none, MappingNamespace.Kind.LIBRARY)).isEqualTo(none);
+        assertThat(stage.prepare("L2", mojang, MappingNamespace.Kind.LIBRARY)).isEqualTo(mojang);
+        assertThat(providerCalls).hasValue(0);
+    }
+
+    @Test
+    void aJarWhoseOnlyMentionIsADottedStringConstantIsRemapped() throws IOException {
+        Path nms = jar("d1", "spigot", false, "ldc net.minecraft.world.level.World ldc");
+        Path cb = jar("d2", "spigot", false, "ldc org.bukkit.craftbukkit.v1_21_R1.CraftWorld");
+        SpigotRemapStage stage = stage(true, "D1", "D2");
+        assertThat(stage.prepare("D1", nms)).isNotEqualTo(nms);
+        assertThat(stage.prepare("D2", cb)).isNotEqualTo(cb);
+        assertThat(engineCalls).hasValue(2);
+    }
+
+    @Test
+    void aJarThatNeverMentionsTheGameReadsNoMappingAndLogsNothing() throws IOException {
+        MappingsProvider forbidden =
+                () -> {
+                    throw new AssertionError("the mapping must not be read");
+                };
+        // Granted or not, with or without the explicit namespace, plugin or library.
+        for (String namespace : new String[] {null, "spigot"}) {
+            Path jar = jar("n" + namespace, namespace, false, "uses org/bukkit/entity/Player only");
+            SpigotRemapStage stage = stage(true, forbidden, "N" + namespace);
+            assertThat(stage.prepare("N" + namespace, jar)).isEqualTo(jar);
+            assertThat(stage.prepare("N" + namespace, jar, MappingNamespace.Kind.LIBRARY))
+                    .isEqualTo(jar);
+            stage.release();
+        }
+        assertThat(providerCalls).hasValue(0);
+        assertThat(engineCalls).hasValue(0);
+        assertThat(lines).isEmpty();
+        assertThat(dir.resolve(".eris")).doesNotExist();
+    }
+
+    @Test
+    void namesThatSanitiseToTheSameStringKeepTheirOwnCacheEntries() throws IOException {
+        Path a = jar("a", "spigot", false, NMS_CLASS);
+        Path b = jar("b", "spigot", false, NMS_CLASS + " b");
+        SpigotRemapStage stage = stage(true, "My:Plugin", "My/Plugin");
+        Path outA = stage.prepare("My:Plugin", a);
+        Path outB = stage.prepare("My/Plugin", b);
+        assertThat(outA).isNotEqualTo(outB);
+        assertThat(outA).exists();
+        assertThat(outB).exists();
+        // And a rerun of each still hits its own entry.
+        assertThat(stage(true, "My:Plugin", "My/Plugin").prepare("My:Plugin", a)).isEqualTo(outA);
+        assertThat(engineCalls).hasValue(2);
+    }
+
+    @Test
+    void releaseTellsTheHierarchyToDropItsCache() throws IOException {
+        AtomicInteger released = new AtomicInteger();
+        ClassHierarchy game =
+                new ClassHierarchy() {
+                    @Override
+                    public List<String> supertypes(String internalName) {
+                        return null;
+                    }
+
+                    @Override
+                    public void release() {
+                        released.incrementAndGet();
+                    }
+                };
+        new SpigotRemapStage(
+                        true,
+                        NmsGrants.parse(List.of()),
+                        () -> Optional.of(tiny),
+                        game,
+                        engine,
+                        dir.resolve("c"),
+                        logger)
+                .release();
+        assertThat(released).hasValue(1);
     }
 }

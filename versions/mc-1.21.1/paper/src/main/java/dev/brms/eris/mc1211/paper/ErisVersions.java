@@ -22,11 +22,11 @@ import org.bukkit.Bukkit;
  *   <li>{@code getMinecraftVersion()}: the bridge's Minecraft version.
  * </ul>
  *
- * <p>Version sniffers that read {@code Bukkit.getServer().getClass().getPackage().getName()}: that
- * is {@code dev.brms.eris.mc1211.paper} today, whose fourth segment ({@code mc1211}) exists, so a
- * {@code split("\\.")[3]} does not throw. It is not a {@code vX_Y_RZ} name, so a plugin that
- * insists on that shape falls back to its unknown-version path. The CraftBukkit-named package
- * arrives with the facade module (ADR-012).
+ * <p>Version sniffers that read {@code Bukkit.getServer().getClass().getPackage().getName()}: the
+ * server class is {@code org.bukkit.craftbukkit.CraftServer} (the facade module, ADR-012), so the
+ * package is {@code org.bukkit.craftbukkit} with no {@code vX_Y_RZ} segment, as on Paper 1.21.1
+ * itself. A sniffer that insists on a versioned segment takes its unknown-version path, exactly as
+ * it does on Paper (ADR-017 Amendment B).
  */
 final class ErisVersions {
 

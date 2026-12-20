@@ -76,7 +76,14 @@ class SpigotRemapRealJarTest {
         Map<String, byte[]> remapped;
         try (URLClassLoader game =
                 new URLClassLoader(new URL[] {Path.of(GAME).toUri().toURL()}, null)) {
-            remapped = new SpigotRemapper().remap(mappings, new GameClassHierarchy(game), classes);
+            remapped =
+                    new SpigotRemapper()
+                            .remap(
+                                    mappings,
+                                    new GameClassHierarchy(
+                                            new dev.brms.eris.plugin.remap.LoaderGameClassBytes(
+                                                    game)),
+                                    classes);
         }
         long done = System.nanoTime();
         StringBuilder report = new StringBuilder();

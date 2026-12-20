@@ -42,7 +42,7 @@ class SpigotRemapperTest implements Opcodes {
     private static final String BLOCK = "net/minecraft/world/level/block/Block";
     private static final String CRAFT_WORLD = "org/bukkit/craftbukkit/v1_21_R1/CraftWorld";
 
-    private static final ClassHierarchy GAME =
+    static final ClassHierarchy GAME =
             name ->
                     switch (name) {
                         case "net/minecraft/server/level/ServerLevel" ->
@@ -53,14 +53,14 @@ class SpigotRemapperTest implements Opcodes {
 
     @TempDir Path dir;
 
-    private static SpigotMappings mappings() throws IOException {
+    static SpigotMappings mappings() throws IOException {
         try (var in = SpigotRemapperTest.class.getResourceAsStream("/remap/fixture.tiny")) {
             return SpigotMappings.of(TinyMappings.read(in));
         }
     }
 
     /** A plugin class written against Spigot names. */
-    private static byte[] plugin() {
+    static byte[] plugin() {
         ClassWriter cw = new ClassWriter(0);
         cw.visit(V21, ACC_PUBLIC, "com/x/Plugin", null, "java/lang/Object", null);
         MethodVisitor m =
@@ -143,7 +143,7 @@ class SpigotRemapperTest implements Opcodes {
     }
 
     /** A plugin class that extends a game class, overrides n() and declares its own field b. */
-    private static byte[] subclass() {
+    static byte[] subclass() {
         ClassWriter cw = new ClassWriter(0);
         cw.visit(V21, ACC_PUBLIC, "com/x/MyWorld", null, WORLD_SERVER, null);
         cw.visitField(ACC_PUBLIC, "b", "I", null, null).visitEnd();

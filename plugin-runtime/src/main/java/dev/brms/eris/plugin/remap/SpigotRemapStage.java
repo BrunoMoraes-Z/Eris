@@ -61,6 +61,9 @@ public final class SpigotRemapStage {
     /** Part of every cache file name: bump it when the remapper's output changes. */
     public static final String REMAPPER_VERSION = "1";
 
+    // A golden test in the Paper binding (SpigotRemapGoldenTest) fails when the engine's output
+    // for a fixed jar changes while this constant stays the same.
+
     /** Fixed entry time, as in Paper's output (2000-01-01 UTC), so the output is reproducible. */
     private static final long ENTRY_TIME = 946_684_800_000L;
 
@@ -118,14 +121,24 @@ public final class SpigotRemapStage {
      *     unknown namespace
      */
     public Path prepare(String pluginName, Path jar) throws IOException {
+        return prepare(pluginName, jar, MappingNamespace.Kind.PLUGIN);
+    }
+
+    /**
+     * As {@link #prepare(String, Path)} for a jar that is a plugin or a library. Paper treats a
+     * library that declares {@code paperweight-mappings-namespace: spigot} like a plugin (it is
+     * remapped; read with {@code javap} in {@code PluginRemapper}, build 133), and skips a library
+     * with no namespace or a Mojang one. Eris passes the name the cache and the grant are keyed by.
+     */
+    public Path prepare(String pluginName, Path jar, MappingNamespace.Kind kind)
+            throws IOException {
         if (!enabled) {
             return jar;
         }
         try (ZipFile zip = new ZipFile(jar.toFile())) {
             String namespace = readNamespace(zip);
             boolean paperPlugin = zip.getEntry("paper-plugin.yml") != null;
-            MappingNamespace.Action action =
-                    MappingNamespace.decide(namespace, MappingNamespace.Kind.PLUGIN, paperPlugin);
+            MappingNamespace.Action action = MappingNamespace.decide(namespace, kind, paperPlugin);
             switch (action) {
                 case UNKNOWN ->
                         throw new IOException(
@@ -163,6 +176,7 @@ public final class SpigotRemapStage {
     /** Drops the parsed mappings; call after the last plugin has been prepared. */
     public void release() {
         parsed = null;
+        game.release();
     }
 
     // ---- the work --------------------------------------------------------------------------
@@ -184,7 +198,9 @@ public final class SpigotRemapStage {
             return jar;
         }
         String jarSha = sha256(jar);
-        String safe = pluginName.replaceAll("[^A-Za-z0-9._-]", "_");
+        // Two raw names can sanitise to the same string; the hash of the raw name keeps their
+        // entries (and the stale-entry cleanup) apart.
+        String safe = pluginName.replaceAll("[^A-Za-z0-9._-]", "_") + "-" + nameHash(pluginName);
         Path target =
                 cacheDirectory.resolve(
                         safe + "-" + jarSha + "-" + tinySha + "-" + REMAPPER_VERSION + ".jar");
@@ -400,6 +416,18 @@ public final class SpigotRemapStage {
                     from, to, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (AtomicMoveNotSupportedException e) {
             Files.move(from, to, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    /** Eight hex digits of the SHA-256 of the raw name. */
+    static String nameHash(String name) {
+        try {
+            byte[] digest =
+                    MessageDigest.getInstance("SHA-256")
+                            .digest(name.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest, 0, 4);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
         }
     }
 
