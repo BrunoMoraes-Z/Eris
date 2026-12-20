@@ -16,7 +16,7 @@ import java.util.List;
  * @param cursor the cursor stack
  * @param mode the drag mode: 0 split evenly, 1 one per slot, 2 a full stack per slot (creative)
  */
-public final class InventoryDrag {
+public final class InventoryDrag implements Vetoable {
 
     private final PlayerBridge player;
     private final InventoryBridge top;
@@ -90,6 +90,7 @@ public final class InventoryDrag {
      * nothing. Set at construction, so it is safe to read from the main thread only like the rest
      * of the payload.
      */
+    @Override
     public boolean vetoed() {
         return vetoed;
     }

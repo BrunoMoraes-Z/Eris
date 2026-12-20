@@ -43,7 +43,7 @@ final class InventoryEvents {
     }
 
     void onOpen(InventoryOpen open) {
-        if (!manager.hasListeners(InventoryOpenEvent.class)) {
+        if (!manager.wants(InventoryOpenEvent.class, open.vetoed())) {
             return;
         }
         Player player = server.objects().player(open.player());
@@ -57,7 +57,10 @@ final class InventoryEvents {
                         false,
                         open.legacyTitle());
         InventoryOpenEvent event = new InventoryOpenEvent(view);
-        manager.callEvent(event);
+        manager.dispatch(event, open.vetoed());
+        if (open.vetoed()) {
+            return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
+        }
         open.cancelled(event.isCancelled());
     }
 
@@ -72,7 +75,7 @@ final class InventoryEvents {
     }
 
     void onClick(InventoryClick click) {
-        if (!manager.hasListeners(InventoryClickEvent.class)) {
+        if (!manager.wants(InventoryClickEvent.class, click.vetoed())) {
             return;
         }
         Player player = server.objects().player(click.player());
@@ -90,7 +93,10 @@ final class InventoryEvents {
                         ? new InventoryClickEvent(
                                 view, slotType, raw, type, action, click.hotbarButton())
                         : new InventoryClickEvent(view, slotType, raw, type, action);
-        manager.callEvent(event);
+        manager.dispatch(event, click.vetoed());
+        if (click.vetoed()) {
+            return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
+        }
         click.cancelled(event.isCancelled());
     }
 
@@ -163,7 +169,7 @@ final class InventoryEvents {
     }
 
     void onDrag(dev.brms.eris.bridge.InventoryDrag drag) {
-        if (!manager.hasListeners(org.bukkit.event.inventory.InventoryDragEvent.class)) {
+        if (!manager.wants(org.bukkit.event.inventory.InventoryDragEvent.class, drag.vetoed())) {
             return;
         }
         Player player = server.objects().player(drag.player());
@@ -207,12 +213,16 @@ final class InventoryEvents {
         var event =
                 new org.bukkit.event.inventory.InventoryDragEvent(
                         view, newCursor, server.items().stack(cursor), drag.mode() == 1, placed);
-        manager.callEvent(event);
+        manager.dispatch(event, drag.vetoed());
+        if (drag.vetoed()) {
+            return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
+        }
         drag.cancelled(event.isCancelled());
     }
 
     void onCreative(dev.brms.eris.bridge.InventoryCreative creative) {
-        if (!manager.hasListeners(org.bukkit.event.inventory.InventoryCreativeEvent.class)) {
+        if (!manager.wants(
+                org.bukkit.event.inventory.InventoryCreativeEvent.class, creative.vetoed())) {
             return;
         }
         Player player = server.objects().player(creative.player());
@@ -225,40 +235,52 @@ final class InventoryEvents {
         var event =
                 new org.bukkit.event.inventory.InventoryCreativeEvent(
                         view, type, raw, server.items().stack(creative.item()));
-        manager.callEvent(event);
+        manager.dispatch(event, creative.vetoed());
+        if (creative.vetoed()) {
+            return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
+        }
         creative.cancelled(event.isCancelled());
     }
 
     void onDrop(ItemDrop drop) {
-        if (!manager.hasListeners(PlayerDropItemEvent.class)) {
+        if (!manager.wants(PlayerDropItemEvent.class, drop.vetoed())) {
             return;
         }
         Player player = server.objects().player(drop.player());
         Item item = (Item) server.objects().entity(drop.itemEntity());
         PlayerDropItemEvent event = new PlayerDropItemEvent(player, item);
-        manager.callEvent(event);
+        manager.dispatch(event, drop.vetoed());
+        if (drop.vetoed()) {
+            return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
+        }
         drop.cancelled(event.isCancelled());
     }
 
     void onPickup(ItemPickup pickup) {
-        if (!manager.hasListeners(org.bukkit.event.entity.EntityPickupItemEvent.class)) {
+        if (!manager.wants(org.bukkit.event.entity.EntityPickupItemEvent.class, pickup.vetoed())) {
             return;
         }
         LivingEntity player = (LivingEntity) server.objects().player(pickup.player());
         Item item = (Item) server.objects().entity(pickup.itemEntity());
         var event = new org.bukkit.event.entity.EntityPickupItemEvent(player, item, 0);
-        manager.callEvent(event);
+        manager.dispatch(event, pickup.vetoed());
+        if (pickup.vetoed()) {
+            return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
+        }
         pickup.cancelled(event.isCancelled());
     }
 
     void onHeld(HeldSlotChange change) {
-        if (!manager.hasListeners(PlayerItemHeldEvent.class)) {
+        if (!manager.wants(PlayerItemHeldEvent.class, change.vetoed())) {
             return;
         }
         Player player = server.objects().player(change.player());
         PlayerItemHeldEvent event =
                 new PlayerItemHeldEvent(player, change.previous(), change.next());
-        manager.callEvent(event);
+        manager.dispatch(event, change.vetoed());
+        if (change.vetoed()) {
+            return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
+        }
         change.cancelled(event.isCancelled());
     }
 }

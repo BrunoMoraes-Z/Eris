@@ -19,7 +19,7 @@ package dev.brms.eris.bridge;
  *       projectiles the initial velocity is the facing step vector and writes to it are ignored.
  * </ul>
  */
-public final class BlockDispense {
+public final class BlockDispense implements Vetoable {
 
     private final String worldKey;
     private final BlockCoord pos;
@@ -83,6 +83,7 @@ public final class BlockDispense {
      * nothing. Set at construction, so it is safe to read from the main thread only like the rest
      * of the payload.
      */
+    @Override
     public boolean vetoed() {
         return vetoed;
     }

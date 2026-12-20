@@ -6,7 +6,7 @@ package dev.brms.eris.bridge;
  * A player is about to pick up an item entity, fired on the main thread. NeoForge: {@code
  * ItemEntityPickupEvent.Pre}. Cancelling leaves the item on the ground.
  */
-public final class ItemPickup {
+public final class ItemPickup implements Vetoable {
 
     private final PlayerBridge player;
     private final EntityBridge itemEntity;
@@ -50,6 +50,7 @@ public final class ItemPickup {
      * nothing. Set at construction, so it is safe to read from the main thread only like the rest
      * of the payload.
      */
+    @Override
     public boolean vetoed() {
         return vetoed;
     }

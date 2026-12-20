@@ -331,7 +331,7 @@ public final class PaperBinding implements AutoCloseable {
         var hooks = server.bridge().hooks();
         subscriptions.add(hooks.join().subscribe(this::onJoin));
         subscriptions.add(hooks.quit().subscribe(this::onQuit));
-        subscriptions.add(hooks.chat().subscribe(this::onChat));
+        subscriptions.add(hooks.chat().subscribe(this::onChat, this::chatWantsCancelled));
         // The M2 hooks are subscribed when a plugin first listens for one of their events: until
         // then the game sees no subscriber and builds no payload (zero cost, ADR-008).
         var worldHooks = server.bridge().worldHooks();
@@ -345,7 +345,16 @@ public final class PaperBinding implements AutoCloseable {
         // listener.
         subscriptions.add(worldHooks.unload().subscribe(this::onWorldUnload));
         lazy(
-                () -> entityHooks.spawn().subscribe(this::onEntitySpawn),
+                () ->
+                        entityHooks
+                                .spawn()
+                                .subscribe(
+                                        this::onEntitySpawn,
+                                        () ->
+                                                manager.hasCancelAwareListeners(
+                                                                EntitySpawnEvent.class)
+                                                        || manager.hasCancelAwareListeners(
+                                                                CreatureSpawnEvent.class)),
                 EntitySpawnEvent.class,
                 CreatureSpawnEvent.class);
         lazy(
@@ -353,7 +362,16 @@ public final class PaperBinding implements AutoCloseable {
                 EntityDeathEvent.class,
                 PlayerDeathEvent.class);
         lazy(
-                () -> entityHooks.teleport().subscribe(this::onEntityTeleport),
+                () ->
+                        entityHooks
+                                .teleport()
+                                .subscribe(
+                                        this::onEntityTeleport,
+                                        () ->
+                                                manager.hasCancelAwareListeners(
+                                                                EntityTeleportEvent.class)
+                                                        || manager.hasCancelAwareListeners(
+                                                                PlayerTeleportEvent.class)),
                 EntityTeleportEvent.class,
                 PlayerTeleportEvent.class);
         inventoryEvents = new InventoryEvents(server, manager);
@@ -545,50 +563,149 @@ public final class PaperBinding implements AutoCloseable {
         var hooks = server.bridge().inventoryHooks();
         follow(
                 org.bukkit.event.inventory.InventoryOpenEvent.class,
-                () -> hooks.open().subscribe(inventoryEvents::onOpen));
+                () ->
+                        hooks.open()
+                                .subscribe(
+                                        inventoryEvents::onOpen,
+                                        () ->
+                                                manager.hasCancelAwareListeners(
+                                                        org.bukkit.event.inventory
+                                                                .InventoryOpenEvent.class)));
         follow(
                 org.bukkit.event.inventory.InventoryCloseEvent.class,
                 () -> hooks.close().subscribe(inventoryEvents::onClose));
         follow(
                 org.bukkit.event.inventory.InventoryClickEvent.class,
-                () -> hooks.click().subscribe(inventoryEvents::onClick));
+                () ->
+                        hooks.click()
+                                .subscribe(
+                                        inventoryEvents::onClick,
+                                        () ->
+                                                manager.hasCancelAwareListeners(
+                                                        org.bukkit.event.inventory
+                                                                .InventoryClickEvent.class)));
         follow(
                 org.bukkit.event.inventory.InventoryDragEvent.class,
-                () -> hooks.drag().subscribe(inventoryEvents::onDrag));
+                () ->
+                        hooks.drag()
+                                .subscribe(
+                                        inventoryEvents::onDrag,
+                                        () ->
+                                                manager.hasCancelAwareListeners(
+                                                        org.bukkit.event.inventory
+                                                                .InventoryDragEvent.class)));
         follow(
                 org.bukkit.event.inventory.InventoryCreativeEvent.class,
-                () -> hooks.creative().subscribe(inventoryEvents::onCreative));
+                () ->
+                        hooks.creative()
+                                .subscribe(
+                                        inventoryEvents::onCreative,
+                                        () ->
+                                                manager.hasCancelAwareListeners(
+                                                        org.bukkit.event.inventory
+                                                                .InventoryCreativeEvent.class)));
         follow(
                 org.bukkit.event.player.PlayerDropItemEvent.class,
-                () -> hooks.drop().subscribe(inventoryEvents::onDrop));
+                () ->
+                        hooks.drop()
+                                .subscribe(
+                                        inventoryEvents::onDrop,
+                                        () ->
+                                                manager.hasCancelAwareListeners(
+                                                        org.bukkit.event.player.PlayerDropItemEvent
+                                                                .class)));
         follow(
                 org.bukkit.event.entity.EntityPickupItemEvent.class,
-                () -> hooks.pickup().subscribe(inventoryEvents::onPickup));
+                () ->
+                        hooks.pickup()
+                                .subscribe(
+                                        inventoryEvents::onPickup,
+                                        () ->
+                                                manager.hasCancelAwareListeners(
+                                                        org.bukkit.event.entity
+                                                                .EntityPickupItemEvent.class)));
         follow(
                 org.bukkit.event.player.PlayerItemHeldEvent.class,
-                () -> hooks.heldChange().subscribe(inventoryEvents::onHeld));
+                () ->
+                        hooks.heldChange()
+                                .subscribe(
+                                        inventoryEvents::onHeld,
+                                        () ->
+                                                manager.hasCancelAwareListeners(
+                                                        org.bukkit.event.player.PlayerItemHeldEvent
+                                                                .class)));
         var blockHooks = server.bridge().blocks().hooks();
         follow(
                 org.bukkit.event.block.BlockBreakEvent.class,
-                () -> blockHooks.breakBlock().subscribe(blockEvents::onBreak));
+                () ->
+                        blockHooks
+                                .breakBlock()
+                                .subscribe(
+                                        blockEvents::onBreak,
+                                        () ->
+                                                manager.hasCancelAwareListeners(
+                                                        org.bukkit.event.block.BlockBreakEvent
+                                                                .class)));
         follow(
                 org.bukkit.event.block.BlockPlaceEvent.class,
-                () -> blockHooks.placeBlock().subscribe(blockEvents::onPlace));
+                () ->
+                        blockHooks
+                                .placeBlock()
+                                .subscribe(
+                                        blockEvents::onPlace,
+                                        () ->
+                                                manager.hasCancelAwareListeners(
+                                                        org.bukkit.event.block.BlockPlaceEvent
+                                                                .class)));
         follow(
                 org.bukkit.event.block.BlockDispenseEvent.class,
-                () -> blockHooks.dispense().subscribe(blockEvents::onDispense));
+                () ->
+                        blockHooks
+                                .dispense()
+                                .subscribe(
+                                        blockEvents::onDispense,
+                                        () ->
+                                                manager.hasCancelAwareListeners(
+                                                        org.bukkit.event.block.BlockDispenseEvent
+                                                                .class)));
         var gameplay = server.bridge().blocks().gameplay();
         follow(
                 org.bukkit.event.player.PlayerInteractEvent.class,
-                () -> gameplay.interact().subscribe(gameplayEvents::onInteract));
+                () ->
+                        gameplay.interact()
+                                .subscribe(
+                                        gameplayEvents::onInteract,
+                                        () ->
+                                                manager.hasCancelAwareListeners(
+                                                        org.bukkit.event.player.PlayerInteractEvent
+                                                                .class)));
         followAny(
                 org.bukkit.event.player.PlayerInteractEntityEvent.class,
-                () -> gameplay.interactEntity().subscribe(gameplayEvents::onInteractEntity),
+                () ->
+                        gameplay.interactEntity()
+                                .subscribe(
+                                        gameplayEvents::onInteractEntity,
+                                        () ->
+                                                manager.hasCancelAwareListeners(
+                                                                org.bukkit.event.player
+                                                                        .PlayerInteractEntityEvent
+                                                                        .class)
+                                                        || manager.hasCancelAwareListeners(
+                                                                org.bukkit.event.player
+                                                                        .PlayerInteractAtEntityEvent
+                                                                        .class)),
                 org.bukkit.event.player.PlayerInteractEntityEvent.class,
                 org.bukkit.event.player.PlayerInteractAtEntityEvent.class);
         follow(
                 org.bukkit.event.entity.EntityDamageEvent.class,
-                () -> gameplay.damage().subscribe(gameplayEvents::onDamage));
+                () ->
+                        gameplay.damage()
+                                .subscribe(
+                                        gameplayEvents::onDamage,
+                                        () ->
+                                                manager.hasCancelAwareListeners(
+                                                        org.bukkit.event.entity.EntityDamageEvent
+                                                                .class)));
         followAny(
                 org.bukkit.event.entity.EntityExplodeEvent.class,
                 () -> gameplay.explosion().subscribe(gameplayEvents::onExplosion),
@@ -596,7 +713,19 @@ public final class PaperBinding implements AutoCloseable {
                 org.bukkit.event.block.BlockExplodeEvent.class);
         followAny(
                 org.bukkit.event.block.BlockPistonExtendEvent.class,
-                () -> gameplay.piston().subscribe(gameplayEvents::onPiston),
+                () ->
+                        gameplay.piston()
+                                .subscribe(
+                                        gameplayEvents::onPiston,
+                                        () ->
+                                                manager.hasCancelAwareListeners(
+                                                                org.bukkit.event.block
+                                                                        .BlockPistonExtendEvent
+                                                                        .class)
+                                                        || manager.hasCancelAwareListeners(
+                                                                org.bukkit.event.block
+                                                                        .BlockPistonRetractEvent
+                                                                        .class)),
                 org.bukkit.event.block.BlockPistonExtendEvent.class,
                 org.bukkit.event.block.BlockPistonRetractEvent.class);
         follow(
@@ -640,7 +769,8 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.player.PlayerDropItemEvent.class,
                     org.bukkit.event.entity.EntityPickupItemEvent.class,
                     org.bukkit.event.player.PlayerItemHeldEvent.class,
-                    org.bukkit.event.block.BlockBreakEvent.class,
+                    // BlockBreakEvent's handler list is BlockExpEvent's (Bukkit declares it there).
+                    org.bukkit.event.block.BlockExpEvent.class,
                     org.bukkit.event.block.BlockPlaceEvent.class,
                     org.bukkit.event.block.BlockDispenseEvent.class,
                     org.bukkit.event.player.PlayerInteractEntityEvent.class,
@@ -736,7 +866,8 @@ public final class PaperBinding implements AutoCloseable {
             return;
         }
         boolean living = spawn.entity() instanceof LivingEntityBridge;
-        if (!manager.hasListeners(living ? CreatureSpawnEvent.class : EntitySpawnEvent.class)) {
+        if (!manager.wants(
+                living ? CreatureSpawnEvent.class : EntitySpawnEvent.class, spawn.vetoed())) {
             return;
         }
         Entity entity = server.objects().entity(spawn.entity());
@@ -745,7 +876,10 @@ public final class PaperBinding implements AutoCloseable {
                         ? new CreatureSpawnEvent(
                                 (LivingEntity) entity, CreatureSpawnEvent.SpawnReason.DEFAULT)
                         : new EntitySpawnEvent(entity);
-        manager.callEvent(event);
+        manager.dispatch(event, spawn.vetoed());
+        if (spawn.vetoed()) {
+            return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
+        }
         spawn.cancelled(event.isCancelled());
     }
 
@@ -774,7 +908,9 @@ public final class PaperBinding implements AutoCloseable {
      */
     private void onEntityTeleport(EntityTeleport teleport) {
         boolean player = teleport.entity() instanceof PlayerBridge;
-        if (!manager.hasListeners(player ? PlayerTeleportEvent.class : EntityTeleportEvent.class)) {
+        if (!manager.wants(
+                player ? PlayerTeleportEvent.class : EntityTeleportEvent.class,
+                teleport.vetoed())) {
             return;
         }
         Entity entity = server.objects().entity(teleport.entity());
@@ -786,14 +922,17 @@ public final class PaperBinding implements AutoCloseable {
             PlayerTeleportEvent event =
                     new PlayerTeleportEvent(
                             (Player) entity, from, to, ErisEntity.cause(teleport.reason()));
-            manager.callEvent(event);
+            manager.dispatch(event, teleport.vetoed());
             cancelled = event.isCancelled();
             result = event.getTo();
         } else {
             EntityTeleportEvent event = new EntityTeleportEvent(entity, from, to);
-            manager.callEvent(event);
+            manager.dispatch(event, teleport.vetoed());
             cancelled = event.isCancelled();
             result = event.getTo();
+        }
+        if (teleport.vetoed()) {
+            return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
         }
         if (cancelled || result == null) {
             teleport.cancelled(true);
@@ -843,8 +982,13 @@ public final class PaperBinding implements AutoCloseable {
     }
 
     @SuppressWarnings("deprecation") // the legacy chat event is the one implemented in F4a
+    private boolean chatWantsCancelled() {
+        return manager.hasCancelAwareListeners(AsyncPlayerChatEvent.class);
+    }
+
+    @SuppressWarnings("deprecation") // the legacy chat event is the one implemented in F4a
     private void onChat(PlayerChat chat) {
-        if (!manager.hasListeners(AsyncPlayerChatEvent.class)) {
+        if (!manager.wants(AsyncPlayerChatEvent.class, chat.vetoed())) {
             return;
         }
         Set<Player> recipients = new HashSet<>();
@@ -854,7 +998,10 @@ public final class PaperBinding implements AutoCloseable {
         AsyncPlayerChatEvent event =
                 new AsyncPlayerChatEvent(
                         false, server.objects().player(chat.player()), chat.message(), recipients);
-        manager.callEvent(event);
+        manager.dispatch(event, chat.vetoed());
+        if (chat.vetoed()) {
+            return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
+        }
         chat.message(event.getMessage());
         chat.cancelled(event.isCancelled());
     }

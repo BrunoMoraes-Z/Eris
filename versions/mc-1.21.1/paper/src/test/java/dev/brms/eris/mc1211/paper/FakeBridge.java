@@ -511,28 +511,45 @@ final class FakeBridge implements GameBridge {
     }
 
     static final class FakeHook<E> implements HookPoint<E> {
-        private final List<Consumer<? super E>> handlers = new CopyOnWriteArrayList<>();
+        private record Entry<E>(
+                Consumer<? super E> handler, java.util.function.BooleanSupplier wantsCancelled) {}
+
+        private final List<Entry<E>> entries = new CopyOnWriteArrayList<>();
 
         @Override
         public Subscription subscribe(
                 Consumer<? super E> handler, java.util.function.BooleanSupplier wantsCancelled) {
-            handlers.add(
-                    handler); // ADR-028 track B: the supplier is ignored until the binding uses it
-            return () -> handlers.remove(handler);
+            Entry<E> entry = new Entry<>(handler, wantsCancelled);
+            entries.add(entry);
+            return () -> entries.remove(entry);
         }
 
         @Override
         public boolean wantsCancelled() {
-            return false; // ADR-028 track B
+            for (Entry<E> entry : entries) {
+                if (entry.wantsCancelled().getAsBoolean()) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         @Override
         public boolean hasSubscribers() {
-            return !handlers.isEmpty();
+            return !entries.isEmpty();
         }
 
+        /**
+         * Delivers {@code event} as {@code SimpleHookPoint.fire} does: a vetoed payload reaches
+         * only the subscribers whose supplier answers true.
+         */
         void fire(E event) {
-            handlers.forEach(h -> h.accept(event));
+            boolean vetoed = event instanceof dev.brms.eris.bridge.Vetoable v && v.vetoed();
+            for (Entry<E> entry : entries) {
+                if (!vetoed || entry.wantsCancelled().getAsBoolean()) {
+                    entry.handler().accept(event);
+                }
+            }
         }
     }
 

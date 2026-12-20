@@ -8,7 +8,7 @@ package dev.brms.eris.bridge;
  * entity and the player's item, the way NeoForge reverts a cancelled placement, and resend the
  * block. Instances are confined to the main thread.
  */
-public final class BlockPlace {
+public final class BlockPlace implements Vetoable {
 
     private final PlayerBridge player;
     private final String worldKey;
@@ -137,6 +137,7 @@ public final class BlockPlace {
      * nothing. Set at construction, so it is safe to read from the main thread only like the rest
      * of the payload.
      */
+    @Override
     public boolean vetoed() {
         return vetoed;
     }

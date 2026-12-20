@@ -81,7 +81,7 @@ final class GameplayEvents {
     // --- Interact ---------------------------------------------------------------------------
 
     void onInteract(PlayerInteract hook) {
-        if (!manager.hasListeners(PlayerInteractEvent.class)) {
+        if (!manager.wants(PlayerInteractEvent.class, hook.vetoed())) {
             return;
         }
         Player player = server.objects().player(hook.player());
@@ -110,17 +110,21 @@ final class GameplayEvents {
                         clicked,
                         hook.face().map(GameplayEvents::face).orElse(BlockFace.SELF),
                         hook.offHand() ? EquipmentSlot.OFF_HAND : EquipmentSlot.HAND);
-        manager.callEvent(event);
+        manager.dispatch(event, hook.vetoed());
+        if (hook.vetoed()) {
+            return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
+        }
         hook.useBlock(event.useInteractedBlock() != Event.Result.DENY);
         hook.useItem(event.useItemInHand() != Event.Result.DENY);
     }
 
     void onInteractEntity(EntityInteract hook) {
         // The "at entity" event has a handler list of its own, as in Bukkit.
-        if (!manager.hasListeners(
+        if (!manager.wants(
                 hook.at().isEmpty()
                         ? PlayerInteractEntityEvent.class
-                        : PlayerInteractAtEntityEvent.class)) {
+                        : PlayerInteractAtEntityEvent.class,
+                hook.vetoed())) {
             return;
         }
         Player player = server.objects().player(hook.player());
@@ -137,7 +141,10 @@ final class GameplayEvents {
                                         hook.at().get().y(),
                                         hook.at().get().z()),
                                 hand);
-        manager.callEvent(event);
+        manager.dispatch(event, hook.vetoed());
+        if (hook.vetoed()) {
+            return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
+        }
         hook.cancelled(event.isCancelled());
     }
 
@@ -191,7 +198,7 @@ final class GameplayEvents {
 
     @SuppressWarnings("removal") // the DamageSource constructors need Bukkit's DamageSource builder
     void onDamage(EntityDamage hook) {
-        if (!manager.hasListeners(EntityDamageEvent.class)) {
+        if (!manager.wants(EntityDamageEvent.class, hook.vetoed())) {
             return;
         }
         Entity victim = server.objects().entity(hook.victim());
@@ -206,7 +213,10 @@ final class GameplayEvents {
                     new EntityDamageEvent(
                             victim, cause(hook.damageTypeKey(), false), hook.amount());
         }
-        manager.callEvent(event);
+        manager.dispatch(event, hook.vetoed());
+        if (hook.vetoed()) {
+            return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
+        }
         hook.cancelled(event.isCancelled());
         if (!event.isCancelled() && event.getDamage() != hook.amount()) {
             hook.amount(event.getDamage());
@@ -278,7 +288,7 @@ final class GameplayEvents {
     void onPiston(PistonMove hook) {
         Class<? extends Event> type =
                 hook.extending() ? BlockPistonExtendEvent.class : BlockPistonRetractEvent.class;
-        if (!manager.hasListeners(type)) {
+        if (!manager.wants(type, hook.vetoed())) {
             return;
         }
         ErisWorld world = server.objects().worldByKey(hook.worldKey());
@@ -296,7 +306,10 @@ final class GameplayEvents {
                 hook.extending()
                         ? new BlockPistonExtendEvent(piston, moved, direction)
                         : new BlockPistonRetractEvent(piston, moved, direction);
-        manager.callEvent(event);
+        manager.dispatch(event, hook.vetoed());
+        if (hook.vetoed()) {
+            return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
+        }
         hook.cancelled(event.isCancelled());
     }
 

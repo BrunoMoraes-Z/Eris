@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
 /**
  * Dispatches events to registered listeners.
@@ -61,6 +62,9 @@ public final class EventBus {
 
     private static final class Slot {
         volatile Registration[] registrations = NONE;
+
+        /** True while a registration has {@code ignoreCancelled=false} (ADR-028). */
+        volatile boolean cancelAware;
     }
 
     private final CancellationProbe probe;
@@ -110,6 +114,9 @@ public final class EventBus {
             next[index] = registration;
             System.arraycopy(old, index, next, index + 1, old.length - index);
             slot.registrations = next;
+            if (!ignoreCancelled) {
+                slot.cancelAware = true;
+            }
         }
         return registration;
     }
@@ -130,6 +137,11 @@ public final class EventBus {
                 }
                 if (kept.size() != old.length) {
                     slot.registrations = kept.toArray(NONE);
+                    boolean aware = false;
+                    for (Registration r : kept) {
+                        aware |= !r.ignoreCancelled;
+                    }
+                    slot.cancelAware = aware;
                 }
             }
         }
@@ -138,6 +150,34 @@ public final class EventBus {
     /** Whether any listener is registered for {@code type}. Cheap; call before building events. */
     public boolean hasListeners(Class<?> type) {
         return byType.get(type).registrations.length != 0;
+    }
+
+    /**
+     * Whether any listener for {@code type} has {@code ignoreCancelled=false}, i.e. would run for
+     * an event a mod already cancelled (ADR-028). One volatile read.
+     */
+    public boolean hasCancelAwareListeners(Class<?> type) {
+        return byType.get(type).cancelAware;
+    }
+
+    /**
+     * Dispatches an event a mod already vetoed (ADR-028). The caller has marked it cancelled. After
+     * every handler, if the probe reports the event as not cancelled, {@code recancel} is called,
+     * so a plugin can never leave a mod's veto lifted for the listeners after it. A handler that
+     * throws is isolated by its failure boundary before the check, so the recancel never hides it.
+     * {@code ignoreCancelled=true} listeners are skipped, as the event always reads cancelled.
+     */
+    public void postVetoed(Class<?> type, Object event, Consumer<Object> recancel) {
+        Registration[] registrations = byType.get(type).registrations;
+        for (Registration r : registrations) {
+            if (r.ignoreCancelled && probe.isCancelled(event)) {
+                continue;
+            }
+            r.boundary.invoke(r.invoker, event);
+            if (!probe.isCancelled(event)) {
+                recancel.accept(event);
+            }
+        }
     }
 
     /** Dispatches {@code event} to the listeners registered for its exact class. */

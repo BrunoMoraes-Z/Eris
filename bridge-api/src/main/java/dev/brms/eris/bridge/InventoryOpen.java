@@ -7,7 +7,7 @@ package dev.brms.eris.bridge;
  * {@code PlayerContainerEvent.Open} cannot veto, so the difference from Paper (the screen never
  * opens) is one tick of the open packet, recorded in ADR-020.
  */
-public final class InventoryOpen {
+public final class InventoryOpen implements Vetoable {
 
     private final PlayerBridge player;
     private final InventoryBridge top;
@@ -52,6 +52,7 @@ public final class InventoryOpen {
      * nothing. Set at construction, so it is safe to read from the main thread only like the rest
      * of the payload.
      */
+    @Override
     public boolean vetoed() {
         return vetoed;
     }
