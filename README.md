@@ -13,8 +13,8 @@ java -Xmx8G -jar eris-1.21.1-<version>.jar nogui
 | Target | Status | Progress |
 |---|---|---|
 | NeoForge mods | Parity with official NeoForge verified on the real ATM10 pack (468 mods, soak, real player); heavy multi-player load not yet covered | `[########--]` |
-| Paper API | 310 of 4696 abstract methods (6.6%); M0 and M1 done, M2 (worlds, chunks, entities, teleport) done on both sides, in review | `[#---------]` |
-| Paper events | 21 of 402 events fire (async pre-login, login, join, quit, kick, chat, plugin enable/disable, server load, service register/unregister; on the M2 branch also world load/unload, entity spawn/death/teleport, player teleport/changed world/respawn) | `[----------]` |
+| Paper API | 310 of 4696 abstract methods (6.6%); M0 and M1 done, M2 (worlds, chunks, entities, teleport) done | `[#---------]` |
+| Paper events | 21 of 402 events fire (async pre-login, login, join, quit, kick, chat, plugin enable/disable, server load, service register/unregister; world load/unload, entity spawn/death/teleport, player teleport/changed world/respawn) | `[----------]` |
 | Target plugins | 2 of 9 match Paper (Vault, PlaceholderAPI) | `[##--------]` |
 | Permissions | Plugins and mods manage each other's permissions, any permission mod can plug in; every command node (mod and plugin) checked through the bridge | `[########--]` |
 | CraftBukkit | 7 of 784 `Craft*` classes present, 6 functional (`CraftServer`, `CraftWorld`, `CraftChunk`, `CraftEntity`, `CraftLivingEntity`, `CraftPlayer`) | `[#---------]` |

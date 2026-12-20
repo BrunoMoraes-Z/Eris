@@ -9,8 +9,8 @@ Last update: 2026-12-19, `main`. "In review" means implemented and tested on a b
 | Target | Goal | Current stage | Progress |
 |---|---|---|---|
 | [NeoForge mods](#neoforge-mods) | Any NeoForge 1.21.1 mod or modpack runs exactly as on official NeoForge | Stage 1 done; parity verified up to the 468-mod ATM10 pack | `[########--]` |
-| [Paper API](#paper-api) | The whole public Paper 1.21.1 API behaves as on Paper | M0 and M1 of M0–M6 done (M1 includes the pre-login, login and kick events); M2 binding in review | `[#---------]` 6.6% |
-| [Paper events](#paper-events) | Every Paper event fires when the game does the matching action | 21 of 402 fire (10 added by the M2 binding, in review) | `[----------]` 5.2% |
+| [Paper API](#paper-api) | The whole public Paper 1.21.1 API behaves as on Paper | M0 and M1 of M0–M6 done (M1 includes the pre-login, login and kick events); M2 done | `[#---------]` 6.6% |
+| [Paper events](#paper-events) | Every Paper event fires when the game does the matching action | 21 of 402 fire (10 added by M2) | `[----------]` 5.2% |
 | [Target plugins](#target-plugins) | 9 real plugins match Paper in a differential test | 2 of 9 match Paper (Vault, PlaceholderAPI) | `[##--------]` |
 | [Permissions](#permissions) | Plugins and any mod manage each other's permissions, commands included | Bridge, mod API, Bukkit side and per-command nodes done; ATM10 census pending | `[########--]` |
 | [CraftBukkit](#craftbukkit-layer) | Plugins that cast to `Craft*` classes work | N1 done for servers, players, worlds, chunks and entities (`CraftEntity` chain on the M2 entity base, `CraftWorld`, `CraftChunk`); no item or block classes yet | `[#---------]` |
@@ -49,6 +49,7 @@ Done:
 - [x] A vanilla client joins a mods-only server; a real ATM10 client joined and played.
 
 Missing:
+- [ ] `Atm10Test` log parity: Eris adds `INFO [FTB Ranks/] Loaded 4939 command nodes`, which official NeoForge does not print (found 2026-12-19, after the command-node work; to fix).
 - [ ] Several players at once and heavy load (chunk generation, many entities, automation).
 - [ ] Long runs (hours) on a modpack.
 - [ ] Other modpacks besides ATM10 and the 23-mod set.
@@ -62,9 +63,9 @@ Missing:
 
 **Goal:** the public Paper 1.21.1 API (`org.bukkit`, `io.papermc.paper`, `com.destroystokyo.paper`) behaves as on Paper.
 
-**Current stage:** M0 and M1 done; M2 (worlds, chunks, entities, locations, teleport) implemented on the Paper side and in review; M3–M6 to do. Measured by `./gradlew :versions:mc-1.21.1:paperCoverageReport` (reports in `versions/mc-1.21.1/paper/build/reports/paper-binding/`).
+**Current stage:** M0 and M1 done; M2 (worlds, chunks, entities, locations, teleport) done; M3–M6 to do. Measured by `./gradlew :versions:mc-1.21.1:paperCoverageReport` (reports in `versions/mc-1.21.1/paper/build/reports/paper-binding/`).
 
-| Measure | After M0 | `main` (after M1) | M2 branch (in review) |
+| Measure | After M0 | after M1 | `main` (after M2) |
 |---|---|---|---|
 | Abstract methods implemented | 93 / 4696 (2.0%) | 200 / 4696 (4.3%) | 310 / 4696 (6.6%) |
 | API types with any implementation | 6 / 721 | 8 / 721 | 12 / 721 |
@@ -92,7 +93,7 @@ By area, abstract methods declared there and implemented (after M0 → `main` �
 Milestones (details in PLUGIN-ROADMAP §3):
 - [x] **M0** Full-API coverage metric, `Unsupported*` stubs, guard-rails.
 - [x] **M1** Service plugins: permissions, offline players, profiles, server info, services, messaging, metadata, Paper schedulers. Closing items done: `AsyncPlayerPreLoginEvent` (off the server thread, on a platform login pool), `PlayerLoginEvent` (main thread, with the game's ban/whitelist/full verdict pre-set and overridable) and `PlayerKickEvent` (cancellable, reason and leave message editable), each with a Mixin audited by a GameTest and a 0-difference differential against Paper build 133 (`LoginDifferentialTest`, 30 steps). Open items of the three events: see "Login events" below.
-- [ ] **M2** Worlds, chunks, entities, locations, teleport. Paper side implemented 2026-12-19 on branch `worktree-agent-a10ba3fb6da62bd36` (in review): `World`, `Chunk`, `Entity`, `LivingEntity`, `Player` members, `Server#getWorld(s)`, locations, teleport (sync and async) with `PlayerTeleportEvent`/`EntityTeleportEvent`, thread rules of ADR-009, and the ten events below; differential `WorldsDifferentialTest` matches Paper on every step it reaches. Open: EssentialsX differential (needs M3 `Material`/`ItemStack`), a shutdown hang that appears only with that scenario (see roadmap M2 status), `getFullTime` day count. Platform side done and merged (2026-12-19): `WorldDirectory`/`WorldBridge`, `ChunkBridge`, `EntityBridge`/`LivingEntityBridge`, the `PlayerBridge` additions, async chunk loading with the `generate=false` disk check, teleport (same and cross dimension, async), the off-thread snapshot mirror, and the hooks `world.load/unload`, `entity.spawn/death/teleport`, `player.changedWorld/respawn` (every hook from a NeoForge event, no Mixin; 56 of 56 GameTests pass, stable over repeated runs; a refused teleport keeps the vehicle and passengers; async chunk tickets are released and expire). Open: the Paper `World`/`Chunk`/`Entity` classes and events (paper track) and the EssentialsX differential; the implemented-method count above does not move until the Paper side lands.
+- [x] **M2** Worlds, chunks, entities, locations, teleport (merged 2026-12-19). Paper side: `World`, `Chunk`, `Entity`, `LivingEntity`, `Player` members, `Server#getWorld(s)` in Paper's order (overworld, nether, end, then mod dimensions), locations, teleport (sync and async) with `PlayerTeleportEvent`/`EntityTeleportEvent`, the thread rules of ADR-009, `getFullTime` as the unbounded day counter, and the ten events below; `WorldsDifferentialTest` matches Paper with 0 differences. Platform side: `WorldDirectory`/`WorldBridge`, `ChunkBridge`, `EntityBridge`/`LivingEntityBridge`, async chunk loading with the `generate=false` disk check, cross-dimension teleport, the off-thread snapshot mirror, hooks from NeoForge events (subscribed only while a plugin listens). A vanilla stop-loop spin seen only with plugins is bounded by `ServerStopMixin` (active only while plugins run). Open: EssentialsX differential (needs M3 `Material`/`ItemStack`), cancellable death and unload, spawn reasons, death drops and experience, `TimeSkipEvent` on `setFullTime`.
 - [ ] **M3** Blocks, items, inventories, item meta.
 - [ ] **M4** Block and entity events with cancellation.
 - [ ] **M5** Scoreboards, boss bars, persistent data, skins.
@@ -207,7 +208,7 @@ Done:
 - [x] **N1** `CraftHumanEntity#perm` (`protected volatile PermissibleBase`, same class and name LuckPerms reflects on). Replacing it by reflection (what LuckPerms' `PermissibleInjector` does, simulated by the fixture) is honoured by `hasPermission`, `isPermissionSet`, attachments and by the permission bridge (inside the owning plugin's failure boundary), so mod-side checks see it. LuckPerms loads data on `AsyncPlayerPreLoginEvent` and injects on `PlayerLoginEvent`; both now fire with Paper's semantics, and the NMS fixture runs that exact flow on a real client (`NmsFacadeTest`: data loaded off the main thread, permissible injected at login, same `Player` object and the grant visible at join) and through the permission bridge (`LoginGameTests`).
 
 Missing:
-- [x] **N1** `CraftWorld`, `CraftChunk`, and the `CraftEntity` chain rebuilt on the M2 entity base (2026-12-19, in review): a mob's `CraftLivingEntity#getHandle()` is the live `LivingEntity`; one wrapper per entity (weak) and per world. A `CraftPlayer` is no longer an `ErisPlayer` (single inheritance): it owns one and forwards to it through a generated base class (ADR-012 note).
+- [x] **N1** `CraftWorld`, `CraftChunk`, and the `CraftEntity` chain rebuilt on the M2 entity base (2026-12-19): a mob's `CraftLivingEntity#getHandle()` is the live `LivingEntity`; one wrapper per entity (weak) and per world. A `CraftPlayer` is no longer an `ErisPlayer` (single inheritance): it owns one and forwards to it through a generated base class (ADR-012 note).
 - [ ] **N1** Real LuckPerms jar differential; the login events it needs now fire, what remains is a facade-only grant tier (so LuckPerms does not need full NMS) and the run itself. Mod commands see LuckPerms answers through the bridge cache, refreshed on `recalculatePermissions` and join.
 - [ ] `CraftPlayer#getHandle()` off the main thread returns the last handle seen on the main thread (Paper returns the current one); stale after a respawn until the next main-thread call.
 - [ ] **N1** acceptance item not run: `MixinAuditTest` on ATM10 with a grant (N1 added no Mixin; ATM10 does not fit the 1 GB test heap).
