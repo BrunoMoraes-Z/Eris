@@ -5,6 +5,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.Subscription;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
@@ -27,8 +28,8 @@ final class ActivatingHookPoint<E> implements HookPoint<E> {
     }
 
     @Override
-    public Subscription subscribe(Consumer<? super E> handler) {
-        Subscription subscription = inner.subscribe(handler);
+    public Subscription subscribe(Consumer<? super E> handler, BooleanSupplier wantsCancelled) {
+        Subscription subscription = inner.subscribe(handler, wantsCancelled);
         onChange.run();
         return () -> {
             subscription.close();
@@ -39,5 +40,10 @@ final class ActivatingHookPoint<E> implements HookPoint<E> {
     @Override
     public boolean hasSubscribers() {
         return inner.hasSubscribers();
+    }
+
+    @Override
+    public boolean wantsCancelled() {
+        return inner.wantsCancelled();
     }
 }

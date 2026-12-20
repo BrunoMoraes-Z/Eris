@@ -12,12 +12,25 @@ public final class InventoryOpen {
     private final PlayerBridge player;
     private final InventoryBridge top;
     private final String legacyTitle;
+    private final boolean vetoed;
     private boolean cancelled;
 
-    public InventoryOpen(PlayerBridge player, InventoryBridge top, String legacyTitle) {
+    /**
+     * Creates the payload for an event a mod cancelled when {@code vetoed} is true (ADR-028). A
+     * vetoed payload starts cancelled; the platform discards whatever the plugins do to it.
+     */
+    public InventoryOpen(
+            PlayerBridge player, InventoryBridge top, String legacyTitle, boolean vetoed) {
         this.player = player;
         this.top = top;
         this.legacyTitle = legacyTitle;
+        this.vetoed = vetoed;
+        this.cancelled = vetoed;
+    }
+
+    /** Creates the payload for an event no mod cancelled ({@code vetoed = false}). */
+    public InventoryOpen(PlayerBridge player, InventoryBridge top, String legacyTitle) {
+        this(player, top, legacyTitle, false);
     }
 
     public PlayerBridge player() {
@@ -31,6 +44,16 @@ public final class InventoryOpen {
 
     public String legacyTitle() {
         return legacyTitle;
+    }
+
+    /**
+     * Whether a mod cancelled the NeoForge event before the bridge ran (ADR-028). When true the
+     * game action stays cancelled whatever a plugin writes to this payload: the platform applies
+     * nothing. Set at construction, so it is safe to read from the main thread only like the rest
+     * of the payload.
+     */
+    public boolean vetoed() {
+        return vetoed;
     }
 
     public boolean cancelled() {

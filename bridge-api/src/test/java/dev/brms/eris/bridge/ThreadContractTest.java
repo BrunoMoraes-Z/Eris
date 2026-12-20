@@ -275,6 +275,9 @@ class ThreadContractTest {
                     type.isAnnotationPresent(MainThread.class)
                             || type.isAnnotationPresent(AnyThread.class);
             for (Method method : type.getDeclaredMethods()) {
+                if (method.isSynthetic()) {
+                    continue; // lambda bodies of default methods
+                }
                 boolean declared =
                         typeLevel
                                 || method.isAnnotationPresent(MainThread.class)

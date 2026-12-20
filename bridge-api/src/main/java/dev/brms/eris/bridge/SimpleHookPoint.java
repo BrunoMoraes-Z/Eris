@@ -3,6 +3,7 @@
 package dev.brms.eris.bridge;
 
 import java.util.Arrays;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
@@ -25,7 +26,14 @@ public final class SimpleHookPoint<E> implements HookPoint<E> {
     private final String name;
     private final System.Logger logger;
     private final Object lock = new Object();
-    private volatile Consumer<?>[] handlers = NONE;
+    private static final BooleanSupplier[] NO_SUPPLIERS = new BooleanSupplier[0];
+
+    // Copy-on-write snapshot: handlers[i] pairs with wants[i]; both are replaced together.
+    private volatile Snapshot snapshot = Snapshot.EMPTY;
+
+    private record Snapshot(Consumer<?>[] handlers, BooleanSupplier[] wants) {
+        static final Snapshot EMPTY = new Snapshot(NONE, NO_SUPPLIERS);
+    }
 
     /**
      * @param name the hook name, for log messages
@@ -37,11 +45,15 @@ public final class SimpleHookPoint<E> implements HookPoint<E> {
     }
 
     @Override
-    public Subscription subscribe(Consumer<? super E> handler) {
+    public Subscription subscribe(Consumer<? super E> handler, BooleanSupplier wantsCancelled) {
         synchronized (lock) {
-            Consumer<?>[] next = Arrays.copyOf(handlers, handlers.length + 1);
-            next[next.length - 1] = handler;
-            handlers = next;
+            Snapshot cur = snapshot;
+            int n = cur.handlers().length;
+            Consumer<?>[] hs = Arrays.copyOf(cur.handlers(), n + 1);
+            BooleanSupplier[] ws = Arrays.copyOf(cur.wants(), n + 1);
+            hs[n] = handler;
+            ws[n] = wantsCancelled;
+            snapshot = new Snapshot(hs, ws);
         }
         return new Subscription() {
             private boolean closed;
@@ -61,7 +73,26 @@ public final class SimpleHookPoint<E> implements HookPoint<E> {
 
     @Override
     public boolean hasSubscribers() {
-        return handlers.length != 0;
+        return snapshot.handlers().length != 0;
+    }
+
+    /**
+     * One volatile read plus a pass over the supplier array (typically length 1); allocates
+     * nothing. A supplier that throws counts as false and is not logged here, because this runs on
+     * the hot path of every mod-cancelled event.
+     */
+    @Override
+    public boolean wantsCancelled() {
+        for (BooleanSupplier wants : snapshot.wants()) {
+            try {
+                if (wants.getAsBoolean()) {
+                    return true;
+                }
+            } catch (Throwable t) {
+                // a broken supplier must never reach the mod that cancelled the event
+            }
+        }
+        return false;
     }
 
     /**
@@ -73,7 +104,7 @@ public final class SimpleHookPoint<E> implements HookPoint<E> {
      */
     @SuppressWarnings("unchecked")
     public void fire(E event) {
-        for (Consumer<?> handler : handlers) {
+        for (Consumer<?> handler : snapshot.handlers()) {
             try {
                 ((Consumer<E>) handler).accept(event);
             } catch (Throwable t) {
@@ -86,16 +117,20 @@ public final class SimpleHookPoint<E> implements HookPoint<E> {
     }
 
     private void remove(Consumer<?> handler) {
-        Consumer<?>[] current = handlers;
-        for (int i = 0; i < current.length; i++) {
-            if (current[i] == handler) {
-                if (current.length == 1) {
-                    handlers = NONE;
+        Snapshot cur = snapshot;
+        Consumer<?>[] hs = cur.handlers();
+        for (int i = 0; i < hs.length; i++) {
+            if (hs[i] == handler) {
+                if (hs.length == 1) {
+                    snapshot = Snapshot.EMPTY;
                 } else {
-                    Consumer<?>[] next = new Consumer<?>[current.length - 1];
-                    System.arraycopy(current, 0, next, 0, i);
-                    System.arraycopy(current, i + 1, next, i, current.length - i - 1);
-                    handlers = next;
+                    Consumer<?>[] nh = new Consumer<?>[hs.length - 1];
+                    BooleanSupplier[] nw = new BooleanSupplier[hs.length - 1];
+                    System.arraycopy(hs, 0, nh, 0, i);
+                    System.arraycopy(hs, i + 1, nh, i, hs.length - i - 1);
+                    System.arraycopy(cur.wants(), 0, nw, 0, i);
+                    System.arraycopy(cur.wants(), i + 1, nw, i, hs.length - i - 1);
+                    snapshot = new Snapshot(nh, nw);
                 }
                 return;
             }

@@ -22,14 +22,31 @@ public final class EntityTeleport {
     private final LocationRecord from;
     private final TeleportReason reason;
     private LocationRecord to;
+    private final boolean vetoed;
     private boolean cancelled;
 
+    /**
+     * Creates the payload for an event a mod cancelled when {@code vetoed} is true (ADR-028). A
+     * vetoed payload starts cancelled; the platform discards whatever the plugins do to it.
+     */
     public EntityTeleport(
-            EntityBridge entity, LocationRecord from, LocationRecord to, TeleportReason reason) {
+            EntityBridge entity,
+            LocationRecord from,
+            LocationRecord to,
+            TeleportReason reason,
+            boolean vetoed) {
         this.entity = entity;
         this.from = from;
         this.to = java.util.Objects.requireNonNull(to, "to must not be null");
         this.reason = reason;
+        this.vetoed = vetoed;
+        this.cancelled = vetoed;
+    }
+
+    /** Creates the payload for an event no mod cancelled ({@code vetoed = false}). */
+    public EntityTeleport(
+            EntityBridge entity, LocationRecord from, LocationRecord to, TeleportReason reason) {
+        this(entity, from, to, reason, false);
     }
 
     public EntityBridge entity() {
@@ -52,6 +69,16 @@ public final class EntityTeleport {
 
     public TeleportReason reason() {
         return reason;
+    }
+
+    /**
+     * Whether a mod cancelled the NeoForge event before the bridge ran (ADR-028). When true the
+     * game action stays cancelled whatever a plugin writes to this payload: the platform applies
+     * nothing. Set at construction, so it is safe to read from the main thread only like the rest
+     * of the payload.
+     */
+    public boolean vetoed() {
+        return vetoed;
     }
 
     public boolean cancelled() {

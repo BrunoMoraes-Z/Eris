@@ -22,8 +22,44 @@ public final class BlockPlace {
     private final int againstZ;
     private final ItemSnapshot item;
     private final boolean offHand;
+    private final boolean vetoed;
     private boolean cancelled;
 
+    /**
+     * Creates the payload for an event a mod cancelled when {@code vetoed} is true (ADR-028). A
+     * vetoed payload starts cancelled; the platform discards whatever the plugins do to it.
+     */
+    public BlockPlace(
+            PlayerBridge player,
+            String worldKey,
+            int x,
+            int y,
+            int z,
+            String placed,
+            String replaced,
+            int againstX,
+            int againstY,
+            int againstZ,
+            ItemSnapshot item,
+            boolean offHand,
+            boolean vetoed) {
+        this.player = player;
+        this.worldKey = worldKey;
+        this.x = x;
+        this.y = y;
+        this.z = z;
+        this.placed = placed;
+        this.replaced = replaced;
+        this.againstX = againstX;
+        this.againstY = againstY;
+        this.againstZ = againstZ;
+        this.item = item;
+        this.offHand = offHand;
+        this.vetoed = vetoed;
+        this.cancelled = vetoed;
+    }
+
+    /** Creates the payload for an event no mod cancelled ({@code vetoed = false}). */
     public BlockPlace(
             PlayerBridge player,
             String worldKey,
@@ -37,18 +73,9 @@ public final class BlockPlace {
             int againstZ,
             ItemSnapshot item,
             boolean offHand) {
-        this.player = player;
-        this.worldKey = worldKey;
-        this.x = x;
-        this.y = y;
-        this.z = z;
-        this.placed = placed;
-        this.replaced = replaced;
-        this.againstX = againstX;
-        this.againstY = againstY;
-        this.againstZ = againstZ;
-        this.item = item;
-        this.offHand = offHand;
+        this(
+                player, worldKey, x, y, z, placed, replaced, againstX, againstY, againstZ, item,
+                offHand, false);
     }
 
     public PlayerBridge player() {
@@ -102,6 +129,16 @@ public final class BlockPlace {
     /** Whether the off hand held the stack. */
     public boolean offHand() {
         return offHand;
+    }
+
+    /**
+     * Whether a mod cancelled the NeoForge event before the bridge ran (ADR-028). When true the
+     * game action stays cancelled whatever a plugin writes to this payload: the platform applies
+     * nothing. Set at construction, so it is safe to read from the main thread only like the rest
+     * of the payload.
+     */
+    public boolean vetoed() {
+        return vetoed;
     }
 
     public boolean cancelled() {

@@ -15,6 +15,7 @@ public final class InventoryClick {
     private final int hotbarButton;
     private final ItemSnapshot cursor;
     private final ItemSnapshot clicked;
+    private final boolean vetoed;
     private boolean cancelled;
 
     /**
@@ -34,7 +35,8 @@ public final class InventoryClick {
             ClickKind click,
             int hotbarButton,
             ItemSnapshot cursor,
-            ItemSnapshot clicked) {
+            ItemSnapshot clicked,
+            boolean vetoed) {
         this.player = player;
         this.top = top;
         this.rawSlot = rawSlot;
@@ -42,6 +44,20 @@ public final class InventoryClick {
         this.hotbarButton = hotbarButton;
         this.cursor = cursor;
         this.clicked = clicked;
+        this.vetoed = vetoed;
+        this.cancelled = vetoed;
+    }
+
+    /** Creates the payload for an event no mod cancelled ({@code vetoed = false}). */
+    public InventoryClick(
+            PlayerBridge player,
+            InventoryBridge top,
+            int rawSlot,
+            ClickKind click,
+            int hotbarButton,
+            ItemSnapshot cursor,
+            ItemSnapshot clicked) {
+        this(player, top, rawSlot, click, hotbarButton, cursor, clicked, false);
     }
 
     public PlayerBridge player() {
@@ -70,6 +86,16 @@ public final class InventoryClick {
 
     public ItemSnapshot clicked() {
         return clicked;
+    }
+
+    /**
+     * Whether a mod cancelled the NeoForge event before the bridge ran (ADR-028). When true the
+     * game action stays cancelled whatever a plugin writes to this payload: the platform applies
+     * nothing. Set at construction, so it is safe to read from the main thread only like the rest
+     * of the payload.
+     */
+    public boolean vetoed() {
+        return vetoed;
     }
 
     public boolean cancelled() {

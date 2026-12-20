@@ -12,12 +12,24 @@ public final class HeldSlotChange {
     private final PlayerBridge player;
     private final int previous;
     private final int next;
+    private final boolean vetoed;
     private boolean cancelled;
 
-    public HeldSlotChange(PlayerBridge player, int previous, int next) {
+    /**
+     * Creates the payload for an event a mod cancelled when {@code vetoed} is true (ADR-028). A
+     * vetoed payload starts cancelled; the platform discards whatever the plugins do to it.
+     */
+    public HeldSlotChange(PlayerBridge player, int previous, int next, boolean vetoed) {
         this.player = player;
         this.previous = previous;
         this.next = next;
+        this.vetoed = vetoed;
+        this.cancelled = vetoed;
+    }
+
+    /** Creates the payload for an event no mod cancelled ({@code vetoed = false}). */
+    public HeldSlotChange(PlayerBridge player, int previous, int next) {
+        this(player, previous, next, false);
     }
 
     public PlayerBridge player() {
@@ -30,6 +42,16 @@ public final class HeldSlotChange {
 
     public int next() {
         return next;
+    }
+
+    /**
+     * Whether a mod cancelled the NeoForge event before the bridge ran (ADR-028). When true the
+     * game action stays cancelled whatever a plugin writes to this payload: the platform applies
+     * nothing. Set at construction, so it is safe to read from the main thread only like the rest
+     * of the payload.
+     */
+    public boolean vetoed() {
+        return vetoed;
     }
 
     public boolean cancelled() {

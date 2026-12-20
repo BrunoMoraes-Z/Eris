@@ -22,14 +22,20 @@ public final class SignEdit {
     private final boolean front;
     private final List<String> lines;
     private List<String> linesJson;
+    private final boolean vetoed;
     private boolean cancelled;
 
+    /**
+     * Creates the payload for an event a mod cancelled when {@code vetoed} is true (ADR-028). A
+     * vetoed payload starts cancelled; the platform discards whatever the plugins do to it.
+     */
     public SignEdit(
             PlayerBridge player,
             String worldKey,
             BlockCoord position,
             boolean front,
-            List<String> lines) {
+            List<String> lines,
+            boolean vetoed) {
         if (lines.size() != 4) {
             throw new IllegalArgumentException("A sign has four lines, got " + lines.size());
         }
@@ -38,6 +44,18 @@ public final class SignEdit {
         this.position = position;
         this.front = front;
         this.lines = List.copyOf(lines);
+        this.vetoed = vetoed;
+        this.cancelled = vetoed;
+    }
+
+    /** Creates the payload for an event no mod cancelled ({@code vetoed = false}). */
+    public SignEdit(
+            PlayerBridge player,
+            String worldKey,
+            BlockCoord position,
+            boolean front,
+            List<String> lines) {
+        this(player, worldKey, position, front, lines, false);
     }
 
     public PlayerBridge player() {
@@ -72,6 +90,16 @@ public final class SignEdit {
             throw new IllegalArgumentException("A sign has four lines, got " + linesJson.size());
         }
         this.linesJson = List.copyOf(linesJson);
+    }
+
+    /**
+     * Whether a mod cancelled the NeoForge event before the bridge ran (ADR-028). When true the
+     * game action stays cancelled whatever a plugin writes to this payload: the platform applies
+     * nothing. Set at construction, so it is safe to read from the main thread only like the rest
+     * of the payload.
+     */
+    public boolean vetoed() {
+        return vetoed;
     }
 
     public boolean cancelled() {
