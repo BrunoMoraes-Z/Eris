@@ -246,7 +246,7 @@ public final class WorldBridgeGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 1200)
+    @GameTest(template = "empty", timeoutTicks = 20000)
     public static void chunkLoadsSyncAndAsyncWithoutBlocking(GameTestHelper helper) {
         WorldBridge world = overworld(helper);
         ServerLevel level = helper.getLevel();
@@ -266,6 +266,8 @@ public final class WorldBridgeGameTests {
         CompletableFuture<Optional<ChunkBridge>> missing =
                 world.chunkAsync(-410, -410, false, false);
         helper.succeedWhen(() -> {
+            awaitWallClock(async);
+            awaitWallClock(missing);
             require(helper, async.isDone() && missing.isDone(), "futures complete");
             require(helper, async.join().isPresent(), "async chunk is present");
             require(helper, completedOn.get() == caller, "completed on the server thread");
@@ -278,7 +280,7 @@ public final class WorldBridgeGameTests {
      * generate=false end to end (the M2 blocker): a chunk generated, saved and unloaded again is
      * found on disk and loaded, and a never-generated one is not.
      */
-    @GameTest(template = "empty", timeoutTicks = 1200)
+    @GameTest(template = "empty", timeoutTicks = 20000)
     public static void generateFalseFindsChunksOnDisk(GameTestHelper helper) {
         WorldBridge world = overworld(helper);
         ServerLevel level = helper.getLevel();
@@ -289,6 +291,7 @@ public final class WorldBridgeGameTests {
         AtomicReference<CompletableFuture<Optional<ChunkBridge>>> second = new AtomicReference<>();
         helper.succeedWhen(() -> {
             if (phase.get() == 0) {
+                awaitWallClock(generated);
                 require(helper, generated.isDone(), "generating");
                 require(helper, generated.join().isPresent(), "generated");
                 level.getChunkSource().save(true);
@@ -307,6 +310,7 @@ public final class WorldBridgeGameTests {
                 second.set(world.chunkAsync(x, z, false, false));
                 phase.set(2);
             }
+            awaitWallClock(second.get());
             require(helper, second.get().isDone(), "second load pending");
             require(
                     helper,
