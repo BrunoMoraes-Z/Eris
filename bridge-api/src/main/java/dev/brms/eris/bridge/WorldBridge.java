@@ -174,6 +174,30 @@ public interface WorldBridge {
 
     // --- Blocks (ADR-022) -------------------------------------------------------------------
 
+    /**
+     * The text of the sign at the position, or empty when the block has no sign block entity. Main
+     * thread only (M4: ChestShop and GriefPrevention read signs).
+     */
+    @MainThread
+    Optional<SignText> sign(int x, int y, int z);
+
+    /**
+     * Replaces the four lines (JSON text components) of one side of the sign at the position, the
+     * way an edit does (waxed signs are left alone). Returns whether a sign took the text.
+     */
+    @MainThread
+    boolean setSign(int x, int y, int z, boolean front, List<String> linesJson);
+
+    /**
+     * The inventory of the container block at the position, or empty when the block has none (a
+     * chest, barrel, shulker box, hopper, a mod's machine that exposes a {@code Container}). With
+     * {@code combined} a double chest answers one inventory of both halves, as Bukkit's {@code
+     * Chest#getInventory} does; without it only this half, as {@code getBlockInventory} does. Main
+     * thread only.
+     */
+    @MainThread
+    Optional<InventoryBridge> blockInventory(int x, int y, int z, boolean combined);
+
     /** The sea level, 63 in the overworld (immutable). */
     @AnyThread
     int seaLevel();
