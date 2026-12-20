@@ -44,6 +44,21 @@ final class WorldNames {
     static final String NETHER = "minecraft:the_nether";
     static final String END = "minecraft:the_end";
 
+    /**
+     * Where a world sits in {@code Server#getWorlds}: overworld, nether, end, then every other
+     * dimension in the order it loaded. Vanilla's own order follows the dimension registry, which
+     * is not stable between runs, while Paper lists the three vanilla worlds in that fixed order
+     * and plugins use {@code getWorlds().get(0)} as the main world.
+     */
+    static int rank(String key) {
+        return switch (key) {
+            case OVERWORLD -> 0;
+            case NETHER -> 1;
+            case END -> 2;
+            default -> 3;
+        };
+    }
+
     /** Paper prefixes mod dimension names with the level name; Eris follows the user's decision. */
     static final boolean MOD_PREFIX_WITH_BASE = false;
 

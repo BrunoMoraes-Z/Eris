@@ -29,6 +29,8 @@ class FacadeShapeTest {
         for (String name :
                 new String[] {
                     "org.bukkit.craftbukkit.CraftServer",
+                    "org.bukkit.craftbukkit.CraftWorld",
+                    "org.bukkit.craftbukkit.CraftChunk",
                     "org.bukkit.craftbukkit.entity.CraftEntity",
                     "org.bukkit.craftbukkit.entity.CraftLivingEntity",
                     "org.bukkit.craftbukkit.entity.CraftHumanEntity",
@@ -55,11 +57,33 @@ class FacadeShapeTest {
         assertThat(load("org.bukkit.craftbukkit.entity.CraftLivingEntity"))
                 .isAssignableFrom(craftPlayer);
         assertThat(load("org.bukkit.craftbukkit.entity.CraftEntity")).isAssignableFrom(craftPlayer);
-        assertThat(load("dev.brms.eris.mc1211.paper.ErisPlayer")).isAssignableFrom(craftPlayer);
+        // Single inheritance: the Craft chain is the chain; the Eris object is owned, not extended.
+        assertThat(load("dev.brms.eris.mc1211.paper.ErisPlayer").isAssignableFrom(craftPlayer))
+                .isFalse();
+        assertThat(load("dev.brms.eris.mc1211.paper.ErisEntity")).isAssignableFrom(craftPlayer);
         assertThat(load("dev.brms.eris.mc1211.paper.ErisServer"))
                 .isAssignableFrom(load("org.bukkit.craftbukkit.CraftServer"));
         assertThat(org.bukkit.Server.class)
                 .isAssignableFrom(load("org.bukkit.craftbukkit.CraftServer"));
+    }
+
+    @Test
+    void nonPlayerEntitiesAndWorldsGetCraftClassesToo() throws Exception {
+        // CraftEntity -> CraftLivingEntity: a zombie is a CraftLivingEntity, never a Player.
+        assertThat(load("org.bukkit.craftbukkit.entity.CraftEntity"))
+                .isAssignableFrom(load("org.bukkit.craftbukkit.entity.CraftLivingEntity"));
+        assertThat(org.bukkit.entity.LivingEntity.class)
+                .isAssignableFrom(load("org.bukkit.craftbukkit.entity.CraftLivingEntity"));
+        assertThat(
+                        org.bukkit.entity.Player.class.isAssignableFrom(
+                                load("org.bukkit.craftbukkit.entity.CraftLivingEntity")))
+                .isFalse();
+        assertThat(org.bukkit.entity.Entity.class)
+                .isAssignableFrom(load("org.bukkit.craftbukkit.entity.CraftEntity"));
+        assertThat(dev.brms.eris.mc1211.paper.ErisWorld.class)
+                .isAssignableFrom(load("org.bukkit.craftbukkit.CraftWorld"));
+        assertThat(dev.brms.eris.mc1211.paper.ErisChunk.class)
+                .isAssignableFrom(load("org.bukkit.craftbukkit.CraftChunk"));
     }
 
     @Test

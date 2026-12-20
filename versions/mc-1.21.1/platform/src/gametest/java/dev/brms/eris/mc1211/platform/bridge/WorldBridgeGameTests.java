@@ -151,6 +151,17 @@ public final class WorldBridgeGameTests {
         List<WorldBridge> worlds = bridge.worlds().list();
         require(helper, !worlds.isEmpty(), "no worlds");
         require(helper, worlds.get(0).key().equals(OVERWORLD), "the overworld is first");
+        // Paper's order: overworld, nether, end, then mod dimensions in load order.
+        List<String> keys = worlds.stream().map(WorldBridge::key).toList();
+        require(
+                helper,
+                keys.indexOf(NETHER) < 0 || keys.indexOf(NETHER) == 1,
+                "the nether is second: " + keys);
+        require(
+                helper,
+                keys.indexOf("minecraft:the_end") < 0
+                        || keys.indexOf("minecraft:the_end") == (keys.contains(NETHER) ? 2 : 1),
+                "the end follows the nether: " + keys);
         require(helper, bridge.worlds().defaultWorld().key().equals(OVERWORLD), "default world");
         Path levelDir = server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
         String base = levelDir.getFileName().toString();
@@ -203,6 +214,18 @@ public final class WorldBridgeGameTests {
         world.setDayTime(6000);
         require(helper, world.dayTime() == 6000, "day time " + world.dayTime());
         require(helper, level.getDayTime() % 24000 == 6000, "the game agrees");
+        require(
+                helper,
+                world.dayTimeTotal() == level.getDayTime()
+                        && world.dayTimeTotal() % 24000 == world.dayTime(),
+                "dayTimeTotal is the unbounded game value");
+        world.dayTimeTotal(before + 48000 + 5);
+        require(
+                helper,
+                level.getDayTime() == before + 48005 && world.dayTime() == (before + 5) % 24000,
+                "dayTimeTotal write keeps the day count the caller gave");
+        world.setDayTime(world.dayTime());
+        require(helper, world.dayTimeTotal() >= before + 48005, "setDayTime keeps the day count");
         level.setDayTime(before);
         world.setRaining(true);
         require(helper, world.isRaining() && level.getLevelData().isRaining(), "raining");

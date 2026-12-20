@@ -6,9 +6,13 @@ import com.google.common.collect.Multimap;
 import com.mojang.authlib.properties.Property;
 import java.lang.reflect.Field;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import org.bukkit.Bukkit;
 import org.bukkit.craftbukkit.CraftServer;
+import org.bukkit.craftbukkit.CraftWorld;
+import org.bukkit.craftbukkit.entity.CraftEntity;
+import org.bukkit.craftbukkit.entity.CraftLivingEntity;
 import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.permissions.PermissibleBase;
@@ -27,6 +31,9 @@ import org.bukkit.permissions.PermissionAttachmentInfo;
  *   <li>{@code brigadier}: the server's command dispatcher through its Brigadier types;
  *   <li>{@code server}: {@code (CraftServer) Bukkit.getServer()}, {@code getServer()} and {@code
  *       getHandle()} (only meaningful on a dedicated server);
+ *   <li>{@code world}: {@code (CraftWorld) player.getWorld()} and its {@code ServerLevel} (M2);
+ *   <li>{@code entity}: {@code CraftPlayer} is a {@code CraftLivingEntity} and a {@code
+ *       CraftEntity} whose handle is the same {@code ServerPlayer}; health is forwarded (M2);
  *   <li>{@code perm}: what LuckPerms does: reflect on {@code CraftHumanEntity#perm}, replace it
  *       with its own {@code PermissibleBase} and expect {@code hasPermission} to follow it. The
  *       replacement stays in place so the test can ask the permission bridge about it afterwards.
@@ -43,6 +50,8 @@ final class NmsProbe {
         out.append(" guava=").append(step(() -> guava(player)));
         out.append(" brigadier=").append(step(() -> brigadier(player)));
         out.append(" server=").append(step(() -> server()));
+        out.append(" world=").append(step(() -> world(player)));
+        out.append(" entity=").append(step(() -> entity(player)));
         out.append(" perm=").append(step(() -> perm(player)));
         return out.toString();
     }
@@ -93,6 +102,32 @@ final class NmsProbe {
         return server.getServer().getClass().getSimpleName()
                 + "/"
                 + server.getHandle().getClass().getSimpleName();
+    }
+
+    /** M2: the world's {@code ServerLevel} and the world the player's location points at. */
+    private static String world(Player player) {
+        CraftWorld world = (CraftWorld) player.getWorld();
+        ServerLevel level = world.getHandle();
+        boolean same = level == ((CraftPlayer) player).getHandle().serverLevel();
+        return level.dimension().location()
+                + "/"
+                + same
+                + "/"
+                + (world == Bukkit.getWorlds().get(0));
+    }
+
+    /** M2: the chain, the entity-level handle and the health forwarded to the Eris object. */
+    private static String entity(Player player) {
+        CraftEntity entity = (CraftEntity) player;
+        boolean living = player instanceof CraftLivingEntity;
+        boolean sameHandle = entity.getHandle() == ((CraftPlayer) player).getHandle();
+        return living
+                + "/"
+                + sameHandle
+                + "/"
+                + player.getHealth()
+                + "/"
+                + (player.getLocation().getWorld() == player.getWorld());
     }
 
     private static String perm(Player player) throws ReflectiveOperationException {

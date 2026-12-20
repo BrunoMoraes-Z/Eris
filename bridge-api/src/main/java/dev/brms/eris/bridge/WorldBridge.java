@@ -67,13 +67,36 @@ public interface WorldBridge {
     @AnyThread
     long fullTime();
 
-    /** The time of day in ticks, 0 to 23999 (racy snapshot). */
+    /**
+     * The time of day in ticks, 0 to 23999: {@link #dayTimeTotal()} modulo 24000, never negative
+     * (racy snapshot). Paper's {@code World#getTime}.
+     */
     @AnyThread
     long dayTime();
 
-    /** Sets the time of day. */
+    /**
+     * Sets the time of day, keeping the day count: the world moves forward to the next moment with
+     * that time of day, exactly as Paper's {@code CraftWorld#setTime} does (verified with {@code
+     * javap} on build 133: it adds {@code floorMod(time - fullTime, 24000)} to the full time).
+     */
     @MainThread
     void setDayTime(long ticks);
+
+    /**
+     * The unbounded day time: equals vanilla {@code ServerLevel#getDayTime()}, not the world age
+     * ({@link #fullTime()}). Paper's {@code World#getFullTime} returns exactly this (verified with
+     * {@code javap} on build 133). Racy snapshot.
+     */
+    @AnyThread
+    long dayTimeTotal();
+
+    /**
+     * Sets the unbounded day time ({@code ServerLevel#setDayTime}). Negative values are accepted,
+     * as Paper's {@code CraftWorld#setFullTime} accepts them (no validation in build 133): the game
+     * stores the value as given and {@link #dayTime()} still reads 0 to 23999.
+     */
+    @MainThread
+    void dayTimeTotal(long ticks);
 
     /** Whether it is raining (racy snapshot). */
     @AnyThread

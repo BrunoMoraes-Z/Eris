@@ -71,6 +71,11 @@ public final class TestEnvironment {
         return required("eris.test.service.papi");
     }
 
+    /** The {@code worlds} fixture plugin (M2: worlds, chunks, entities, teleports). */
+    public static Path worldsPlugin() {
+        return required("eris.test.fixture.worlds");
+    }
+
     /** The {@code services} fixture plugin (Vault economy provider and a PAPI expansion). */
     public static Path servicesFixturePlugin() {
         return required("eris.test.fixture.services");

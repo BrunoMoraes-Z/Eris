@@ -82,4 +82,25 @@ class WorldNamesTest {
         WorldNames.readOrCreateUid(dir, false);
         assertTrue(!Files.exists(dir.resolve("uid.dat")));
     }
+
+    @org.junit.jupiter.api.Test
+    void vanillaWorldsAreRankedOverworldNetherEndThenTheRest() {
+        java.util.List<String> keys =
+                new java.util.ArrayList<>(
+                        java.util.List.of(
+                                "twilightforest:twilight_forest",
+                                "minecraft:the_end",
+                                "minecraft:the_nether",
+                                "minecraft:overworld",
+                                "mekanism:other"));
+        keys.sort(java.util.Comparator.comparingInt(WorldNames::rank));
+
+        org.assertj.core.api.Assertions.assertThat(keys)
+                .containsExactly(
+                        "minecraft:overworld",
+                        "minecraft:the_nether",
+                        "minecraft:the_end",
+                        "twilightforest:twilight_forest",
+                        "mekanism:other");
+    }
 }

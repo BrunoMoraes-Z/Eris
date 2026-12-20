@@ -5,7 +5,6 @@ package dev.brms.eris.mc1211.paper;
 import dev.brms.eris.bridge.CommandBridge;
 import dev.brms.eris.bridge.CommandHandler;
 import dev.brms.eris.bridge.CommandSenderBridge;
-import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityDeath;
 import dev.brms.eris.bridge.EntityHooks;
 import dev.brms.eris.bridge.EntitySpawn;
@@ -26,10 +25,7 @@ import dev.brms.eris.bridge.PlayerRespawn;
 import dev.brms.eris.bridge.ProfileBridge;
 import dev.brms.eris.bridge.ServerInfoBridge;
 import dev.brms.eris.bridge.Subscription;
-import dev.brms.eris.bridge.TeleportRequest;
 import dev.brms.eris.bridge.TickSource;
-import dev.brms.eris.bridge.Vec3d;
-import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.bridge.WorldDirectory;
 import dev.brms.eris.bridge.WorldHooks;
 import dev.brms.eris.bridge.WorldLoad;
@@ -39,7 +35,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
@@ -77,173 +72,110 @@ final class FakeBridge implements GameBridge {
         }
     }
 
-    static final class FakePlayer extends FakeSender implements PlayerBridge {
-        private final UUID uuid;
+    static final class FakePlayer extends FakeWorlds.FakeLiving implements PlayerBridge {
+        final List<String> messages = new CopyOnWriteArrayList<>();
+        final String name;
+        volatile GameModeKind gameMode = GameModeKind.SURVIVAL;
+        volatile int food = 20;
+        volatile float saturation = 5f;
+        volatile boolean allowFlight;
+        volatile boolean flying;
+        volatile String kicked;
+        volatile LocationRecord bed;
 
         FakePlayer(String name) {
-            super(name);
-            this.uuid =
-                    UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            super(
+                    "minecraft:player",
+                    UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                    new LocationRecord("minecraft:overworld", 0.5, 64, 0.5, 0f, 0f));
+            this.name = name;
         }
 
         @Override
-        public UUID uuid() {
-            return uuid;
+        public String name() {
+            return name;
         }
 
         @Override
-        public Object nativeHandle() {
-            return null;
+        public void sendMessage(String legacyText) {
+            messages.add(legacyText);
         }
 
         @Override
-        public int entityId() {
-            throw new UnsupportedOperationException("M2 fake: entityId");
+        public void sendComponent(String componentJson) {
+            messages.add("json:" + componentJson);
         }
 
         @Override
-        public String typeKey() {
-            throw new UnsupportedOperationException("M2 fake: typeKey");
-        }
-
-        @Override
-        public LocationRecord location() {
-            throw new UnsupportedOperationException("M2 fake: location");
-        }
-
-        @Override
-        public Vec3d velocity() {
-            throw new UnsupportedOperationException("M2 fake: velocity");
-        }
-
-        @Override
-        public void setVelocity(Vec3d velocity) {
-            throw new UnsupportedOperationException("M2 fake: setVelocity");
-        }
-
-        @Override
-        public String worldKey() {
-            throw new UnsupportedOperationException("M2 fake: worldKey");
-        }
-
-        @Override
-        public Optional<WorldBridge> world() {
-            throw new UnsupportedOperationException("M2 fake: world");
-        }
-
-        @Override
-        public boolean isAlive() {
-            throw new UnsupportedOperationException("M2 fake: isAlive");
-        }
-
-        @Override
-        public Optional<String> customName() {
-            throw new UnsupportedOperationException("M2 fake: customName");
-        }
-
-        @Override
-        public void setCustomName(String legacyText) {
-            throw new UnsupportedOperationException("M2 fake: setCustomName");
-        }
-
-        @Override
-        public void remove() {
-            throw new UnsupportedOperationException("M2 fake: remove");
-        }
-
-        @Override
-        public List<EntityBridge> passengers() {
-            throw new UnsupportedOperationException("M2 fake: passengers");
-        }
-
-        @Override
-        public Optional<EntityBridge> vehicle() {
-            throw new UnsupportedOperationException("M2 fake: vehicle");
-        }
-
-        @Override
-        public boolean teleport(TeleportRequest request) {
-            throw new UnsupportedOperationException("M2 fake: teleport");
-        }
-
-        @Override
-        public CompletableFuture<Boolean> teleportAsync(TeleportRequest request) {
-            throw new UnsupportedOperationException("M2 fake: teleportAsync");
-        }
-
-        @Override
-        public double health() {
-            throw new UnsupportedOperationException("M2 fake: health");
-        }
-
-        @Override
-        public double maxHealth() {
-            throw new UnsupportedOperationException("M2 fake: maxHealth");
-        }
-
-        @Override
-        public void setHealth(double health) {
-            throw new UnsupportedOperationException("M2 fake: setHealth");
+        public boolean hasPermission(String permission) {
+            return true;
         }
 
         @Override
         public GameModeKind gameMode() {
-            throw new UnsupportedOperationException("M2 fake: gameMode");
+            return gameMode;
         }
 
         @Override
         public void setGameMode(GameModeKind mode) {
-            throw new UnsupportedOperationException("M2 fake: setGameMode");
+            game.requireMain("player game mode");
+            this.gameMode = mode;
         }
 
         @Override
         public int foodLevel() {
-            throw new UnsupportedOperationException("M2 fake: foodLevel");
+            return food;
         }
 
         @Override
         public void setFoodLevel(int level) {
-            throw new UnsupportedOperationException("M2 fake: setFoodLevel");
+            game.requireMain("player food level");
+            this.food = level;
         }
 
         @Override
         public float saturation() {
-            throw new UnsupportedOperationException("M2 fake: saturation");
+            return saturation;
         }
 
         @Override
         public void setSaturation(float saturation) {
-            throw new UnsupportedOperationException("M2 fake: setSaturation");
+            game.requireMain("player saturation");
+            this.saturation = saturation;
         }
 
         @Override
         public boolean allowFlight() {
-            throw new UnsupportedOperationException("M2 fake: allowFlight");
+            return allowFlight;
         }
 
         @Override
         public void setAllowFlight(boolean allow) {
-            throw new UnsupportedOperationException("M2 fake: setAllowFlight");
+            game.requireMain("player allow flight");
+            this.allowFlight = allow;
         }
 
         @Override
         public boolean isFlying() {
-            throw new UnsupportedOperationException("M2 fake: isFlying");
+            return flying;
         }
 
         @Override
         public void setFlying(boolean flying) {
-            throw new UnsupportedOperationException("M2 fake: setFlying");
+            game.requireMain("player flying");
+            this.flying = flying;
         }
 
         @Override
         public void kick(String legacyReason) {
-            throw new UnsupportedOperationException("M2 fake: kick");
+            game.requireMain("player kick");
+            this.kicked = legacyReason;
         }
 
         @Override
         public Optional<LocationRecord> respawnPoint() {
-            throw new UnsupportedOperationException("M2 fake: respawnPoint");
+            game.requireMain("player respawn point");
+            return Optional.ofNullable(bed);
         }
     }
 
@@ -275,6 +207,8 @@ final class FakeBridge implements GameBridge {
     final FakeProfiles profiles = new FakeProfiles();
     final FakeServerInfo serverInfo = new FakeServerInfo(this);
     final FakeSender console = new FakeSender("CONSOLE");
+    final FakeWorlds worlds = new FakeWorlds(this);
+    private final List<Runnable> nextTick = new CopyOnWriteArrayList<>();
     final List<FakePlayer> online = new ArrayList<>();
     final Map<String, CommandHandler> commands = new ConcurrentHashMap<>();
     final FakeHook<PlayerJoin> join = new FakeHook<>();
@@ -291,12 +225,29 @@ final class FakeBridge implements GameBridge {
     void tick(int count) {
         for (int i = 0; i < count; i++) {
             ticks++;
+            List<Runnable> due = List.copyOf(nextTick);
+            nextTick.clear();
+            due.forEach(Runnable::run);
             tickSubscribers.forEach(Runnable::run);
+        }
+    }
+
+    /** Runs {@code task} at the start of the next tick, on the main thread. */
+    void later(Runnable task) {
+        nextTick.add(task);
+    }
+
+    /** Fails like the platform's thread guard when not on the main thread. */
+    void requireMain(String operation) {
+        if (Thread.currentThread() != mainThread) {
+            throw new IllegalStateException("Asynchronous " + operation + "!");
         }
     }
 
     FakePlayer connect(String name) {
         FakePlayer player = new FakePlayer(name);
+        player.game = this;
+        worlds.world(player.location().worldKey()).entities.add(player);
         online.add(player);
         directory.known(player.uuid(), name);
         join.fire(new PlayerJoin(player));
@@ -431,7 +382,7 @@ final class FakeBridge implements GameBridge {
 
     @Override
     public WorldDirectory worlds() {
-        throw new UnsupportedOperationException("M2 fake: worlds");
+        return worlds;
     }
 
     @Override

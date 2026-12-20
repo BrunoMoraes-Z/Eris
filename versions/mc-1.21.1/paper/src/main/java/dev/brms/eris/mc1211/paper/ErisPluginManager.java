@@ -63,6 +63,7 @@ final class ErisPluginManager extends UnsupportedPluginManager {
                 }
             };
     private volatile PluginRuntime runtime;
+    private volatile java.util.function.Consumer<Class<?>> registrationListener = type -> {};
 
     ErisPluginManager(ErisServer server, EventBus bus) {
         this.server = server;
@@ -208,6 +209,7 @@ final class ErisPluginManager extends UnsupportedPluginManager {
                         handler.ignoreCancelled(),
                         boundary,
                         invoker);
+                registrationListener.accept(registration);
             } catch (IllegalAccessException e) {
                 logger.log(Level.SEVERE, "Cannot bind " + method + " of " + plugin.getName(), e);
             }
@@ -246,6 +248,16 @@ final class ErisPluginManager extends UnsupportedPluginManager {
                         executor.execute(listener, (Event) e);
                     }
                 });
+        registrationListener.accept(registration);
+    }
+
+    /**
+     * Called with the registration class of every handler that is registered, so the binding can
+     * subscribe a bridge hook only once a plugin listens for what it fires (a hook with no
+     * subscribers costs the game nothing).
+     */
+    void onRegistration(java.util.function.Consumer<Class<?>> listener) {
+        this.registrationListener = listener;
     }
 
     private static void requireEnabled(Plugin plugin, Listener listener) {

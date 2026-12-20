@@ -4,11 +4,22 @@ package dev.brms.eris.mc1211.paper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.brms.eris.bridge.EntityDeath;
+import dev.brms.eris.bridge.EntitySpawn;
+import dev.brms.eris.bridge.EntityTeleport;
+import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.PlayerChangedWorld;
 import dev.brms.eris.bridge.PlayerChat;
 import dev.brms.eris.bridge.PlayerQuit;
+import dev.brms.eris.bridge.PlayerRespawn;
+import dev.brms.eris.bridge.RespawnCause;
+import dev.brms.eris.bridge.TeleportReason;
+import dev.brms.eris.bridge.WorldLoad;
+import dev.brms.eris.bridge.WorldUnload;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Bukkit;
@@ -57,6 +68,23 @@ class FiredEventsTest {
 
             FakeBridge.FakePlayer player = bridge.connect("Probe");
             bridge.chat.fire(new PlayerChat(player, "hi"));
+
+            // M2: every hook the platform fires, each reaching its Bukkit event.
+            var overworld = bridge.worlds.world("minecraft:overworld");
+            bridge.worldLoad.fire(new WorldLoad(overworld));
+            bridge.worldUnload.fire(new WorldUnload(overworld));
+            var at = new LocationRecord("minecraft:overworld", 1, 65, 1, 0, 0);
+            var zombie = new FakeWorlds.FakeLiving(bridge, "minecraft:zombie", at);
+            var item = new FakeWorlds.FakeEntity(bridge, "minecraft:item", at);
+            bridge.entitySpawn.fire(new EntitySpawn(zombie, false));
+            bridge.entitySpawn.fire(new EntitySpawn(item, false));
+            bridge.entityDeath.fire(new EntityDeath(zombie, "minecraft:fall", Optional.empty()));
+            bridge.entityDeath.fire(new EntityDeath(player, "minecraft:fall", Optional.empty()));
+            bridge.entityTeleport.fire(new EntityTeleport(item, at, at, TeleportReason.COMMAND));
+            bridge.entityTeleport.fire(new EntityTeleport(player, at, at, TeleportReason.COMMAND));
+            bridge.changedWorld.fire(new PlayerChangedWorld(player, "minecraft:the_nether"));
+            bridge.respawn.fire(new PlayerRespawn(player, at, RespawnCause.DEATH, false, false));
+
             bridge.quit.fire(new PlayerQuit(player));
             bridge.tick(1);
             Bukkit.getServicesManager().register(String.class, "x", plugin, ServicePriority.Normal);

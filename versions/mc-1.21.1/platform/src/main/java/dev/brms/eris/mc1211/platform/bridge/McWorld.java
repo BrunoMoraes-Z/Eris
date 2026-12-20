@@ -212,6 +212,21 @@ final class McWorld implements WorldBridge {
     }
 
     @Override
+    public long dayTimeTotal() {
+        ServerLevel current = level;
+        return current == null ? 0 : current.getDayTime();
+    }
+
+    @Override
+    public void dayTimeTotal(long ticks) {
+        bridge.requireMainThread("world time");
+        ServerLevel current = level;
+        if (current != null) {
+            current.setDayTime(ticks);
+        }
+    }
+
+    @Override
     public boolean isRaining() {
         ServerLevel current = level;
         return current != null && current.getLevelData().isRaining();

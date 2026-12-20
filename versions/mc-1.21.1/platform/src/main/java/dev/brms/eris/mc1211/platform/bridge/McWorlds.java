@@ -131,11 +131,12 @@ final class McWorlds implements WorldDirectory {
     private void publish(McWorld added) {
         List<WorldBridge> list = new ArrayList<>(snapshot.list());
         list.remove(added);
-        if (added.key().equals(WorldNames.OVERWORLD)) {
-            list.add(0, added);
-        } else {
-            list.add(added);
+        // After the last world of the same or a lower rank: a stable insertion keeps load order.
+        int at = list.size();
+        while (at > 0 && WorldNames.rank(list.get(at - 1).key()) > WorldNames.rank(added.key())) {
+            at--;
         }
+        list.add(at, added);
         install(list);
     }
 

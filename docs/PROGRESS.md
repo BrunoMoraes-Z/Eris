@@ -9,11 +9,11 @@ Last update: 2026-12-19, `main`. "In review" means implemented and tested on a b
 | Target | Goal | Current stage | Progress |
 |---|---|---|---|
 | [NeoForge mods](#neoforge-mods) | Any NeoForge 1.21.1 mod or modpack runs exactly as on official NeoForge | Stage 1 done; parity verified up to the 468-mod ATM10 pack | `[########--]` |
-| [Paper API](#paper-api) | The whole public Paper 1.21.1 API behaves as on Paper | M0 and M1 of M0–M6 done (M1 without login/kick events) | `[----------]` 4.3% |
-| [Paper events](#paper-events) | Every Paper event fires when the game does the matching action | 8 of 402 fire | `[----------]` 2.0% |
+| [Paper API](#paper-api) | The whole public Paper 1.21.1 API behaves as on Paper | M0 and M1 of M0–M6 done (M1 without login/kick events); M2 binding in review | `[#---------]` 6.6% |
+| [Paper events](#paper-events) | Every Paper event fires when the game does the matching action | 18 of 402 fire (10 added by the M2 binding, in review) | `[----------]` 4.5% |
 | [Target plugins](#target-plugins) | 9 real plugins match Paper in a differential test | 2 of 9 match Paper (Vault, PlaceholderAPI) | `[##--------]` |
 | [Permissions](#permissions) | Plugins and any mod manage each other's permissions, commands included | Bridge, mod API, Bukkit side and per-command nodes done; ATM10 census pending | `[########--]` |
-| [CraftBukkit](#craftbukkit-layer) | Plugins that cast to `Craft*` classes work | N1 player half done: `CraftServer`, `CraftPlayer` chain, `perm`; no world, item or block classes yet | `[#---------]` |
+| [CraftBukkit](#craftbukkit-layer) | Plugins that cast to `Craft*` classes work | N1 done for servers, players, worlds, chunks and entities (`CraftEntity` chain on the M2 entity base, `CraftWorld`, `CraftChunk`); no item or block classes yet | `[#---------]` |
 | [NMS](#nms) | Plugins that use `net.minecraft` directly work | N1 done: per-plugin grant, `getHandle()` returns `ServerPlayer`; Guava/Gson spike done | `[##--------]` |
 | [Packets](#packets) | ProtocolLib-style packet access without breaking mod networking | Not started | `[----------]` |
 | [Minecraft 26.1](#minecraft-261) | Same feature set on 26.1 | Not started (phase F7) | `[----------]` |
@@ -34,7 +34,7 @@ Legend: one `#` is about 10%. For the Paper API and events the bar is the measur
 | Popular mods in the automated set | 23 (Create, Mekanism, AE2, Ars Nouveau, ...) | `StressTest`, `stress-mods.tsv` |
 | New WARN/ERROR lines vs official NeoForge, ATM10 boot | 0 (official logs about 707 on its own) | `Atm10Test` |
 | Mixin conflicts | 0 | `MixinAuditTest`, `StressTest` |
-| Eris Mixins installed / verified applied | 1 / 1 (`MinecraftServerMixin`) | `MixinAudit` GameTest |
+| Eris Mixins installed / verified applied | 3 / 3 (`MinecraftServerMixin`, `CommandsMixin`, `ServerStopMixin`) | `MixinAudit` GameTest |
 | Boot time vs official, ATM10, 5 rounds | +0.8 s (budget +2 s) | `Atm10PerfTest` |
 | Idle MSPT vs official, ATM10 | +0.006 ms, within noise | `Atm10PerfTest` |
 | Allocation on idle Eris paths | 0 B/op | `benchmarks` (every build and nightly) |
@@ -62,20 +62,20 @@ Missing:
 
 **Goal:** the public Paper 1.21.1 API (`org.bukkit`, `io.papermc.paper`, `com.destroystokyo.paper`) behaves as on Paper.
 
-**Current stage:** M0 and M1 done (M1 still lacks the login, pre-login and kick events), M2–M6 to do. Measured by `./gradlew :versions:mc-1.21.1:paper:paperCoverageReport` (reports in `versions/mc-1.21.1/paper/build/reports/paper-binding/`).
+**Current stage:** M0 and M1 done (M1 still lacks the login, pre-login and kick events); M2 (worlds, chunks, entities, locations, teleport) implemented on the Paper side and in review; M3–M6 to do. Measured by `./gradlew :versions:mc-1.21.1:paperCoverageReport` (reports in `versions/mc-1.21.1/paper/build/reports/paper-binding/`).
 
-| Measure | After M0 | `main` (after M1) |
-|---|---|---|
-| Abstract methods implemented | 93 / 4696 (2.0%) | 200 / 4696 (4.3%) |
-| API types with any implementation | 6 / 721 | 8 / 721 |
-| API types a plugin can reach through implemented calls | 16 / 721 | 25 / 721 |
+| Measure | After M0 | `main` (after M1) | M2 branch (in review) |
+|---|---|---|---|
+| Abstract methods implemented | 93 / 4696 (2.0%) | 200 / 4696 (4.3%) | 310 / 4696 (6.6%) |
+| API types with any implementation | 6 / 721 | 8 / 721 | 12 / 721 |
+| API types a plugin can reach through implemented calls | 16 / 721 | 25 / 721 | 171 / 721 |
 
-By area, abstract methods declared there and implemented (after M0 → `main`):
+By area, abstract methods declared there and implemented (after M0 → `main` → M2 branch; the M2 column groups by package, so its totals differ slightly from the older columns' hand grouping):
 
 | Area | Types | Methods | Implemented |
 |---|---|---|---|
-| Entities (`entity`) | 198 | 1597 | 1 → 2 |
-| Core (`Server`, `World`, `Bukkit`, `OfflinePlayer`, ...) | 33 | 765 | 20 → 71 |
+| Entities (`entity`) | 198 | 1597 | 1 → 2 → 45 |
+| Core (`Server`, `World`, `Bukkit`, `OfflinePlayer`, ...) | 33 | 765 | 20 → 71 → 114 |
 | Inventories and items (`inventory`) | 90 | 651 | 0 |
 | Blocks (`block`) | 169 | 603 | 0 |
 | Plugins (`plugin`) | 34 | 164 | 17 → 27 |
@@ -92,7 +92,7 @@ By area, abstract methods declared there and implemented (after M0 → `main`):
 Milestones (details in PLUGIN-ROADMAP §3):
 - [x] **M0** Full-API coverage metric, `Unsupported*` stubs, guard-rails.
 - [x] **M1** Service plugins: permissions, offline players, profiles, server info, services, messaging, metadata, Paper schedulers. Missing: `PlayerLoginEvent`, `AsyncPlayerPreLoginEvent`, `PlayerKickEvent` (need new platform hooks).
-- [ ] **M2** Worlds, chunks, entities, locations, teleport. Platform side done and merged (2026-12-19): `WorldDirectory`/`WorldBridge`, `ChunkBridge`, `EntityBridge`/`LivingEntityBridge`, the `PlayerBridge` additions, async chunk loading with the `generate=false` disk check, teleport (same and cross dimension, async), the off-thread snapshot mirror, and the hooks `world.load/unload`, `entity.spawn/death/teleport`, `player.changedWorld/respawn` (every hook from a NeoForge event, no Mixin; 56 of 56 GameTests pass, stable over repeated runs; a refused teleport keeps the vehicle and passengers; async chunk tickets are released and expire). Open: the Paper `World`/`Chunk`/`Entity` classes and events (paper track) and the EssentialsX differential; the implemented-method count above does not move until the Paper side lands.
+- [ ] **M2** Worlds, chunks, entities, locations, teleport. Paper side implemented 2026-12-19 on branch `worktree-agent-a10ba3fb6da62bd36` (in review): `World`, `Chunk`, `Entity`, `LivingEntity`, `Player` members, `Server#getWorld(s)`, locations, teleport (sync and async) with `PlayerTeleportEvent`/`EntityTeleportEvent`, thread rules of ADR-009, and the ten events below; differential `WorldsDifferentialTest` matches Paper on every step it reaches. Open: EssentialsX differential (needs M3 `Material`/`ItemStack`), a shutdown hang that appears only with that scenario (see roadmap M2 status), `getFullTime` day count. Platform side done and merged (2026-12-19): `WorldDirectory`/`WorldBridge`, `ChunkBridge`, `EntityBridge`/`LivingEntityBridge`, the `PlayerBridge` additions, async chunk loading with the `generate=false` disk check, teleport (same and cross dimension, async), the off-thread snapshot mirror, and the hooks `world.load/unload`, `entity.spawn/death/teleport`, `player.changedWorld/respawn` (every hook from a NeoForge event, no Mixin; 56 of 56 GameTests pass, stable over repeated runs; a refused teleport keeps the vehicle and passengers; async chunk tickets are released and expire). Open: the Paper `World`/`Chunk`/`Entity` classes and events (paper track) and the EssentialsX differential; the implemented-method count above does not move until the Paper side lands.
 - [ ] **M3** Blocks, items, inventories, item meta.
 - [ ] **M4** Block and entity events with cancellation.
 - [ ] **M5** Scoreboards, boss bars, persistent data, skins.
@@ -104,23 +104,23 @@ Known gaps already measured: outgoing plugin messages are dropped; region and en
 
 **Goal:** every concrete Paper event fires at the moment Paper fires it, with the same cancellation effect.
 
-**Current stage:** lifecycle and player join/quit/chat fire; everything that depends on worlds, blocks and entities waits for M2–M4. A fired event is counted only when a test dispatches it (`FiredEventsTest`) and a system or differential test observes it.
+**Current stage:** lifecycle, player join/quit/chat and, on the M2 branch, world load/unload, entity spawn/death/teleport and player teleport/changed-world/respawn fire; blocks and inventories wait for M3–M4. A fired event is counted only when a test dispatches it (`FiredEventsTest`) and a system or differential test observes it (`WorldsDifferentialTest` observes teleport, changed-world, creature spawn, entity death and player death; world load/unload, respawn and non-player teleport are covered by `WorldEntityTest` and the platform GameTests only). Known differences: `EntityDeathEvent`, `PlayerDeathEvent`, `WorldUnloadEvent` and the spawn events are cancellable in Bukkit but the bridge hooks are not, so a plugin cancel is not honoured for death and unload (spawn cancel is); creature spawns carry `SpawnReason.DEFAULT`; death events carry no drops or experience.
 
-| Family | Concrete events | Fired after M0 | Fired on `main` |
+| Family | Concrete events | Fired after M0 | Fired on `main` | Fired on the M2 branch |
 |---|---|---|---|
-| Entity | 124 | 0 | 0 |
-| Player | 117 | 3 (join, quit, chat) | 3 |
-| Block | 61 | 0 | 0 |
-| Inventory | 25 | 0 | 0 |
-| Server | 20 | 0 | 5 (plugin enable/disable, server load, service register/unregister) |
-| World | 19 | 0 | 0 |
-| Vehicle | 9 | 0 | 0 |
-| Profile | 5 | 0 | 0 |
-| Raid | 4 | 0 | 0 |
-| Weather, hanging, border, Brigadier | 3 each | 0 | 0 |
-| Packet, enchantment | 2 each | 0 | 0 |
-| Loot table, command | 1 each | 0 | 0 |
-| **Total** | **402** | **3 (0.7%)** | **8 (2.0%)** |
+| Entity | 124 | 0 | 0 | 5 (spawn, creature spawn, death, player death, teleport) |
+| Player | 117 | 3 (join, quit, chat) | 3 | 6 (+ teleport, changed world, respawn) |
+| Block | 61 | 0 | 0 | 0 |
+| Inventory | 25 | 0 | 0 | 0 |
+| Server | 20 | 0 | 5 (plugin enable/disable, server load, service register/unregister) | 5 |
+| World | 19 | 0 | 0 | 2 (load, unload) |
+| Vehicle | 9 | 0 | 0 | 0 |
+| Profile | 5 | 0 | 0 | 0 |
+| Raid | 4 | 0 | 0 | 0 |
+| Weather, hanging, border, Brigadier | 3 each | 0 | 0 | 0 |
+| Packet, enchantment | 2 each | 0 | 0 | 0 |
+| Loot table, command | 1 each | 0 | 0 | 0 |
+| **Total** | **402** | **3 (0.7%)** | **8 (2.0%)** | **18 (4.5%)** |
 
 ---
 
@@ -173,13 +173,13 @@ Missing:
 
 **Goal:** plugins that cast to or reflect on CraftBukkit classes work (ADR-012). Eris re-implements the signatures plugins call; it never copies CraftBukkit code that touches Minecraft (ADR-011).
 
-**Current stage:** N1 player half done: module `versions/mc-1.21.1/craftbukkit`, built only into the platform as a data jar and loaded only when the admin granted at least one plugin. `CraftWorld`, items and blocks wait for M2/N2.
+**Current stage:** N1 done for the M2 object model: module `versions/mc-1.21.1/craftbukkit`, built only into the platform as a data jar and loaded only when the admin granted at least one plugin. The entity chain now stands on the M2 entity base (non-player entities get a `CraftEntity` or `CraftLivingEntity`), and `CraftWorld` and `CraftChunk` exist. Items and blocks wait for N2.
 
 | Measure | Value | Source |
 |---|---|---|
 | CraftBukkit top-level classes in Paper 1.21.1 | 784 (block 305, entity 174, inventory 106, util 41, root 29, legacy 27, others 102) | pinned Paper build 133 jar |
-| Implemented in Eris | 5 present, 2 functional, of 784: functional `CraftServer` and `CraftPlayer`; `CraftEntity`, `CraftLivingEntity`, `CraftHumanEntity` exist only as the chain of `CraftPlayer` (`CraftHumanEntity` also holds `perm`) | `FacadeShapeTest`, `NmsGameTests`, `NmsFacadeTest` |
-| Members implemented | `CraftServer#getServer/getHandle`, `CraftPlayer#getHandle` and the covariant `getHandle()` chain, `CraftHumanEntity#perm` | same |
+| Implemented in Eris | 7 present, 6 functional, of 784: `CraftServer`, `CraftWorld`, `CraftChunk`, `CraftEntity`, `CraftLivingEntity`, `CraftPlayer` functional; `CraftHumanEntity` is the abstract link that holds `perm` (before: 5 present, 2 functional). Two generated internal bases, `CraftLivingEntityBase` and `CraftPlayerBase`, are not Paper classes | `FacadeShapeTest`, `NmsGameTests`, `NmsFacadeTest` |
+| Members implemented | `CraftServer#getServer/getHandle`, `CraftWorld#getHandle` (`ServerLevel`), `CraftChunk#getHandle(ChunkStatus)`, `CraftEntity#getHandle/getHandleRaw`, the covariant `getHandle()` chain down to `CraftPlayer#getHandle` (`ServerPlayer`), `CraftHumanEntity#perm`, and every `LivingEntity` and `Player` member of the binding by forwarding | same, plus `NmsGameTests.craftEntitiesOfMobsAndWorlds` |
 | Classes plugins actually need | not measured; first list comes from target-plugin call sites (N1/N2) | PLUGIN-ROADMAP §4.1 |
 | Cost with no granted plugin | 0: no facade loader, no extraction (`.eris/runtime/craftbukkit` absent), no log line; `PluginService` checks one optional file | `PluginAcceptanceTest` |
 
@@ -189,7 +189,7 @@ Done:
 - [x] **N1** `CraftHumanEntity#perm` (`protected volatile PermissibleBase`, same class and name LuckPerms reflects on). Replacing it by reflection (what LuckPerms' `PermissibleInjector` does, simulated by the fixture) is honoured by `hasPermission`, `isPermissionSet`, attachments and by the permission bridge (inside the owning plugin's failure boundary), so mod-side checks see it. **LuckPerms itself will not inject yet**: it loads data on `AsyncPlayerPreLoginEvent` and injects on `PlayerLoginEvent`, which Eris does not fire (read at LuckPerms source).
 
 Missing:
-- [ ] **N1** `CraftWorld` (needs the M2 world contract); `CraftEntity` is a placeholder on top of `ErisPlayer` until M2 (see ADR-012 notes).
+- [x] **N1** `CraftWorld`, `CraftChunk`, and the `CraftEntity` chain rebuilt on the M2 entity base (2026-12-19, in review): a mob's `CraftLivingEntity#getHandle()` is the live `LivingEntity`; one wrapper per entity (weak) and per world. A `CraftPlayer` is no longer an `ErisPlayer` (single inheritance): it owns one and forwards to it through a generated base class (ADR-012 note).
 - [ ] **N1** Real LuckPerms jar differential; blocked by the missing `AsyncPlayerPreLoginEvent` and `PlayerLoginEvent` (and a facade-only grant tier, so LuckPerms does not need full NMS). Mod commands see LuckPerms answers through the bridge cache, refreshed on `recalculatePermissions` and join.
 - [ ] `CraftPlayer#getHandle()` off the main thread returns the last handle seen on the main thread (Paper returns the current one); stale after a respawn until the next main-thread call.
 - [ ] **N1** acceptance item not run: `MixinAuditTest` on ATM10 with a grant (N1 added no Mixin; ATM10 does not fit the 1 GB test heap).
