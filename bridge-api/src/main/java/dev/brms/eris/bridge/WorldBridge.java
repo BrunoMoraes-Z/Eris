@@ -172,6 +172,109 @@ public interface WorldBridge {
     CompletableFuture<Optional<ChunkBridge>> chunkAsync(
             int chunkX, int chunkZ, boolean generate, boolean urgent);
 
+    // --- Blocks (ADR-022) -------------------------------------------------------------------
+
+    /** The sea level, 63 in the overworld (immutable). */
+    @AnyThread
+    int seaLevel();
+
+    /** The logical height of the dimension, the highest Y a chorus fruit or portal reaches. */
+    @AnyThread
+    int logicalHeight();
+
+    /**
+     * The block state at a position in the string form of {@link BlockTypeInfo}. Loads the chunk,
+     * as Paper's {@code getBlockAt} does. Main thread only: the game offers no non-blocking chunk
+     * read from other threads, and a blocking one can deadlock the server thread (the platform
+     * fails fast with {@code Asynchronous block read!}).
+     */
+    @MainThread
+    String blockState(int x, int y, int z);
+
+    /**
+     * Whether the block at the position owns a block entity. Same loading rule as {@link
+     * #blockState}.
+     */
+    @MainThread
+    boolean hasBlockEntity(int x, int y, int z);
+
+    /**
+     * Writes a block state. Replacing a block that has a block entity with a different block
+     * removes the old block entity first, the guard Paper's {@code CraftBlock.setTypeAndData}
+     * performs (verified in build 133), so it never lingers. With {@code physics} the update uses
+     * the game's normal flags (3), without it flag 1042 and a client update, exactly as Paper.
+     *
+     * @return {@code false} when the position is outside the buildable height or the state is
+     *     invalid
+     */
+    @MainThread
+    boolean setBlockState(int x, int y, int z, String state, boolean physics);
+
+    /**
+     * The Y of the highest block of a height map at a column, as {@code LevelChunk#getHeight}
+     * answers (the Y of that block itself, one below the first free one). {@code heightMap} is a
+     * Bukkit {@code HeightMap} name such as {@code MOTION_BLOCKING}. Loads the chunk; same
+     * threading rule as {@link #blockState}.
+     */
+    @MainThread
+    int highestBlockY(int x, int z, String heightMap);
+
+    /**
+     * Whether the chunk exists as a generated chunk, in memory or on disk, without generating it
+     * (the {@code generate=false} read path of ADR-009).
+     */
+    @MainThread
+    boolean isChunkGenerated(int chunkX, int chunkZ);
+
+    /** The border of this world. */
+    @AnyThread
+    WorldBorderBridge border();
+
+    /** Sets the remaining ticks of the current rain phase. */
+    @MainThread
+    void setRainTime(int ticks);
+
+    /** Sets the remaining ticks of the current thunderstorm phase. */
+    @MainThread
+    void setThunderTime(int ticks);
+
+    /** The remaining ticks of the rain or clear phase (racy snapshot). */
+    @AnyThread
+    int rainTime();
+
+    /** The remaining ticks of the thunder or clear phase (racy snapshot). */
+    @AnyThread
+    int thunderTime();
+
+    /**
+     * Spawns an entity of a type at a position through the game's own path ({@code
+     * EntityType#create} and {@code addFreshEntity}), so mods see it.
+     *
+     * @return empty when the key is not an entity type, the type cannot be spawned, or a mod
+     *     cancelled the spawn
+     */
+    @MainThread
+    Optional<EntityBridge> spawnEntity(LocationRecord at, String entityTypeKey);
+
+    /**
+     * Strikes lightning. With {@code effectOnly} the bolt is harmless (no fire, no damage).
+     *
+     * @return the bolt, empty when it was refused
+     */
+    @MainThread
+    Optional<EntityBridge> strikeLightning(LocationRecord at, boolean effectOnly);
+
+    /**
+     * Creates an explosion. {@code source} may be {@code null}. Block breaking maps to the game's
+     * block interaction of the source (the {@code NONE} interaction when {@code breakBlocks} is
+     * false), as Paper's {@code CraftWorld#createExplosion}.
+     *
+     * @return {@code false} when the explosion was cancelled
+     */
+    @MainThread
+    boolean explode(
+            LocationRecord at, float power, boolean fire, boolean breakBlocks, EntityBridge source);
+
     /**
      * The live {@code ServerLevel}, opaque; {@code null} when unloaded. CraftBukkit layer and
      * platform only; never cache it.

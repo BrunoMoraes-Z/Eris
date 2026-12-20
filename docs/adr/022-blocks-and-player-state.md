@@ -1,0 +1,52 @@
+# ADR-022: Blocks, block events and player state (M3 block half)
+
+- Status: draft, awaiting `eris-architect` review
+- Date: 2026-12-20
+- Relates to: ADR-008 (hybrid events), ADR-009 (threading), ADR-012 (CraftBukkit facade), ADR-015 (modded content), ADR-016 (fake players), ADR-020 (items), roadmap M3 and N2
+
+## Context
+
+EssentialsX's safe-teleport path (`/home`, `/spawn`, `/tp*`, `/back`) reads blocks (`World#getBlockAt`, `Block#getType`, `Material#isSolid`, `World#getHighestBlockYAt`), and its commands call a long list of `Player` and `World` members (call-site report, roadmap M3). GriefPrevention and WorldGuard need cancellable block break and place events. Mods add blocks and block entities, so a plugin write must never orphan or corrupt a block entity.
+
+Facts verified with `javap` on the Paper 1.21.1 build 133 server jar:
+
+1. `CraftBlock.setTypeAndData(LevelAccessor, BlockPos, old, new, applyPhysics)`: when the old state has a block entity and the new block differs, a `Level` gets `removeBlockEntity(pos)` first; then `setBlock(pos, new, 3)` with physics, or `setBlock(pos, new, 1042)` followed by `sendBlockUpdated(pos, old, new, 3)` without.
+2. `CraftBlockType.isSolid` is `defaultBlockState().blocksMotion()`, `isAir` is `defaultBlockState().isAir()`, `isOccluding` is `isRedstoneConductor`. `Material#isSolid`, `isAir`, `isOccluding` and `isBlock` go through `asBlockType()`.
+3. `RegionAccessor#getHighestBlockYAt(x, z)` is `getHighestBlockYAt(x, z, HeightMap.MOTION_BLOCKING)`; the value is `LevelChunk#getHeight(type, x, z)` of the chunk loaded synchronously.
+4. `createExplosion(x, y, z, power)` is `createExplosion(x, y, z, power, false, true)`; block breaking false selects `Level.ExplosionInteraction.NONE`.
+
+## Decision
+
+### 1. Contract (`bridge-api`, version-neutral, no `net.minecraft`)
+
+| Type | Role |
+|---|---|
+| `BlockBridge` (`GameBridge.blocks()`) | `type(key)` returns `BlockTypeInfo`; `parseState(text)` canonicalises a state with the game's own parser; `hooks()` |
+| `BlockTypeInfo` (record) | Immutable per-key facts: default state string, properties and their values, `air`, `solid`, `occluding`, `hasBlockEntity`, hardness, blast resistance, translation key, item key |
+| `BlockHooks` | `breakBlock` (`BlockBreak`: player, position, state, exp, dropItems, cancellable) and `placeBlock` (`BlockPlace`: placed and replaced state, cancellable) |
+| `WorldBridge` additions | `seaLevel`, `logicalHeight`, `blockState`, `hasBlockEntity`, `setBlockState(x, y, z, state, physics)`, `highestBlockY`, `isChunkGenerated`, `border()` (`WorldBorderBridge`), rain and thunder times, `spawnEntity`, `strikeLightning`, `explode` |
+| `LivingEntityBridge`, `EntityBridge` additions | fire, freeze, fall distance, eye height, sneaking, eject; effects (`EffectInfo`), equipment (`EquipmentSlotKind`), drop chances, air, `damage` |
+| `PlayerBridge` additions | title, sound, tab list, walk and fly speed, exp, level, exhaustion, `canSee`, address, locale, `chat`, `updateCommands`, statistics, client time and weather, compass, respawn point, workstation menus |
+
+A block state is a string in the command form (`minecraft:oak_log[axis=y]`), the same technique as ADR-020's SNBT: it is lossless for mods (the game's own parser and printer), needs no per-property schema in the contract and is what `BlockData#getAsString` prints. Facts that never change (`solid`, `air`, property lists) travel once per key in `BlockTypeInfo`, so `Material#isSolid` is a map read and never a world read.
+
+### 2. Threading
+
+`blockState`, `hasBlockEntity` and `highestBlockY` are main-thread: they load the chunk like Paper. Off the server thread the game has no non-blocking chunk read (`ServerChunkCache#getChunkNow` returns null there; `getChunk` would block on the server thread and can deadlock it), so the platform fails fast with `Asynchronous block read!` (ADR-009 guarded reason) instead of answering wrongly. Paper tolerates the blocking read, so this is a stricter, documented difference. Every write is main-thread and fails fast with Paper's asynchronous message. `BlockTypeInfo` and `parseState` stay `@AnyThread` (frozen registry).
+
+### 3. Block events
+
+- `BlockBreak` comes from NeoForge `BlockEvent.BreakEvent`; `BlockPlace` from `BlockEvent.EntityPlaceEvent`. Each NeoForge listener is installed only while a plugin listens (`ActivatingHookPoint`, as ADR-020) and runs at `LOW` priority, after mods.
+- Only real players fire them. Fake players (NeoForge `FakePlayer`) and non-player entities are skipped: ADR-016's safe default until the policy API of M4 exists.
+- Cancel is the NeoForge cancel: `BreakEvent` cancel leaves block, block entity and tool alone and the game resends the block; `EntityPlaceEvent` cancel makes the game restore the block snapshots it captured (block and block entity), and the platform resends the item count and the block.
+
+### 4. Zero-cost rule
+
+No Mixin is needed. Without a plugin listening, no NeoForge listener is installed, the hooks cost one volatile read, and `blockState`/`setBlockState` are only reached by plugin calls.
+
+## Consequences
+
+- Plugins read and write blocks of every mod through strings; `Material` stays the vanilla enum (ADR-020), a modded block is the placeholder material with its key on the `BlockData`.
+- `BlockState` snapshots hold the state string only: tile-entity-specific state classes (`Sign`, `Chest` inventory views, ...) arrive with the plugins that need them.
+- `Player#hidePlayer` hides through packets once; the game's entity tracker is not blocked from re-adding the entity (a known difference, platform notes).
+- Known differences from Paper are listed in "Implementation notes" when the implementation lands.

@@ -80,4 +80,8 @@ public interface GameBridge {
     /** Item and inventory hooks (ADR-020). */
     @AnyThread
     InventoryHooks inventoryHooks();
+
+    /** Block registry facts, block-state text and block hooks (ADR-022). */
+    @AnyThread
+    BlockBridge blocks();
 }
