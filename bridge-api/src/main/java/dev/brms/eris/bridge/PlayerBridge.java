@@ -138,7 +138,7 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
     /**
      * Plays a sound to this player only. {@code soundKey} is a registry key or a free-form resource
      * location, as the game's {@code /playsound} accepts; {@code category} is the sound source name
-     * in upper case, for example {@code MASTER}.
+     * in upper case, for example {@code MASTER}. Neither may be {@code null}.
      */
     @MainThread
     void playSound(LocationRecord at, String soundKey, String category, float volume, float pitch);
@@ -147,7 +147,10 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
     @MainThread
     void stopSound(String soundKey, String category);
 
-    /** Sets the tab list header and footer (legacy text); {@code null} clears one. */
+    /**
+     * Sets the tab list header and footer (legacy text). Either may be {@code null}, which clears
+     * that part.
+     */
     @MainThread
     void setTabListHeaderFooter(String legacyHeader, String legacyFooter);
 

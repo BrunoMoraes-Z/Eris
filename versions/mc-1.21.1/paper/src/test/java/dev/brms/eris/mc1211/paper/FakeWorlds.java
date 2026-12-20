@@ -134,7 +134,6 @@ final class FakeWorlds implements WorldDirectory {
 
         @Override
         public String blockState(int x, int y, int z) {
-            game.requireMain("block read");
             String state = blocks.get(at(x, y, z));
             if (state != null) {
                 return state;
@@ -144,7 +143,6 @@ final class FakeWorlds implements WorldDirectory {
 
         @Override
         public boolean hasBlockEntity(int x, int y, int z) {
-            game.requireMain("block read");
             return blockEntities.contains(at(x, y, z));
         }
 
@@ -175,7 +173,6 @@ final class FakeWorlds implements WorldDirectory {
 
         @Override
         public int highestBlockY(int x, int z, String heightMap) {
-            game.requireMain("block read");
             for (int y = 319; y >= -64; y--) {
                 String state = blockState(x, y, z);
                 if (!state.startsWith("minecraft:air")) {

@@ -24,7 +24,8 @@ import java.util.Map;
  * @param hardness the destroy time of the default state, negative for unbreakable
  * @param blastResistance the explosion resistance
  * @param translationKey the block's translation key
- * @param itemKey the key of the item that places this block, or {@code null}
+ * @param itemKey the key of the item that places this block; {@code null} when none does (the only
+ *     component that may be null)
  */
 public record BlockTypeInfo(
         String key,

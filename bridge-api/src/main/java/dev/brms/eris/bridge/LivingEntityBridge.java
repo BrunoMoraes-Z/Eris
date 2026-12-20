@@ -37,7 +37,12 @@ public interface LivingEntityBridge extends EntityBridge {
     @MainThread
     boolean removeEffect(String key);
 
-    /** The stack in an equipment slot; empty when the slot is empty. */
+    /**
+     * The stack in an equipment slot; never {@code null}: an empty slot is the empty snapshot, and
+     * the binding maps that to Paper's per-entity behaviour (a player's inventory answers {@code
+     * null}, a mob's equipment an air stack). Main thread only on purpose: reading a slot encodes
+     * data components with registry-aware codecs and the game offers no safe racy read of them.
+     */
     @MainThread
     ItemSnapshot equipment(EquipmentSlotKind slot);
 

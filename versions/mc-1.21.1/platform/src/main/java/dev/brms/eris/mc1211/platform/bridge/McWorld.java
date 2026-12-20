@@ -438,23 +438,94 @@ final class McWorld implements WorldBridge {
         return current == null ? maxHeight - minHeight : current.dimensionType().logicalHeight();
     }
 
+    /**
+     * The chunk at a position when it is loaded and fully published, read without blocking from any
+     * thread: the holder comes from the game's volatile visible-chunk map and its full-chunk future
+     * is polled, never joined. {@code ServerChunkCache#getChunkNow} answers null off the server
+     * thread, which is why it is not used.
+     */
+    private net.minecraft.world.level.chunk.LevelChunk publishedChunk(int blockX, int blockZ) {
+        ServerLevel current = level;
+        if (current == null) {
+            return null;
+        }
+        var holder =
+                current.getChunkSource()
+                        .chunkMap
+                        .getVisibleChunkIfPresent(
+                                net.minecraft.world.level.ChunkPos.asLong(
+                                        blockX >> 4, blockZ >> 4));
+        if (holder == null) {
+            return null;
+        }
+        return holder.getFullChunkFuture()
+                .getNow(net.minecraft.server.level.ChunkHolder.UNLOADED_LEVEL_CHUNK)
+                .orElse(null);
+    }
+
+    /**
+     * Paper's rules for a read from any thread (build 133): on the server thread the plain read;
+     * elsewhere a loaded chunk is read racily (retried once when it tears), an unloaded one costs a
+     * bounded hop to the server thread.
+     */
+    private <T> T read(
+            String operation,
+            int x,
+            int z,
+            java.util.function.Function<net.minecraft.world.level.chunk.LevelChunk, T> loaded,
+            java.util.function.Supplier<T> onServerThread) {
+        if (server.isSameThread()) {
+            return onServerThread.get();
+        }
+        bridge.asyncReads().warnOnce(operation);
+        net.minecraft.world.level.chunk.LevelChunk chunk = publishedChunk(x, z);
+        if (chunk != null) {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                try {
+                    return loaded.apply(chunk);
+                } catch (RuntimeException torn) {
+                    // A palette read raced a writer: look again, then take the slow path.
+                }
+            }
+        }
+        return bridge.asyncReads().hop(onServerThread);
+    }
+
     @Override
     public String blockState(int x, int y, int z) {
-        bridge.requireMainThread("block read");
         ServerLevel current = level;
         if (current == null) {
             return "minecraft:air";
         }
-        return McBlocks.format(current.getBlockState(new BlockPos(x, y, z)));
+        BlockPos pos = new BlockPos(x, y, z);
+        return read(
+                "block read",
+                x,
+                z,
+                chunk -> McBlocks.format(chunk.getBlockState(pos)),
+                () -> McBlocks.format(current.getBlockState(pos)));
     }
 
     @Override
     public boolean hasBlockEntity(int x, int y, int z) {
-        bridge.requireMainThread("block read");
         ServerLevel current = level;
-        return current != null
-                && current.getBlockState(new BlockPos(x, y, z)).hasBlockEntity()
-                && current.getBlockEntity(new BlockPos(x, y, z)) != null;
+        if (current == null) {
+            return false;
+        }
+        BlockPos pos = new BlockPos(x, y, z);
+        return read(
+                "block read",
+                x,
+                z,
+                chunk ->
+                        chunk.getBlockEntity(
+                                        pos,
+                                        net.minecraft.world.level.chunk.LevelChunk
+                                                .EntityCreationType.CHECK)
+                                != null,
+                () ->
+                        current.getBlockState(pos).hasBlockEntity()
+                                && current.getBlockEntity(pos) != null);
     }
 
     @Override
@@ -486,6 +557,12 @@ final class McWorld implements WorldBridge {
                                         .getKey(old.getBlock())
                                         .getNamespace())) {
             current.removeBlockEntity(pos);
+        } else if (old.hasBlockEntity()
+                && next.getBlock() != old.getBlock()
+                && current.getBlockEntity(pos) instanceof net.minecraft.world.Clearable clearable) {
+            // As /setblock: a mod's container is emptied first so a replace does not spill it. A
+            // mod that drops its contents in onRemove still does (documented in ADR-022).
+            clearable.clearContent();
         }
         if (physics) {
             return current.setBlock(pos, next, 3);
@@ -499,14 +576,18 @@ final class McWorld implements WorldBridge {
 
     @Override
     public int highestBlockY(int x, int z, String heightMap) {
-        bridge.requireMainThread("block read");
         ServerLevel current = level;
         if (current == null) {
             return minHeight - 1;
         }
         net.minecraft.world.level.levelgen.Heightmap.Types type =
                 net.minecraft.world.level.levelgen.Heightmap.Types.valueOf(heightMap);
-        return current.getChunk(x >> 4, z >> 4).getHeight(type, x & 15, z & 15);
+        return read(
+                "block read",
+                x,
+                z,
+                chunk -> chunk.getHeight(type, x & 15, z & 15),
+                () -> current.getChunk(x >> 4, z >> 4).getHeight(type, x & 15, z & 15));
     }
 
     @Override

@@ -71,7 +71,10 @@ public final class BlockBridgeGameTests {
     }
 
     private static ServerPlayer mockPlayer(GameTestHelper helper) {
-        UUID id = UUID.randomUUID();
+        return mockPlayer(helper, UUID.randomUUID());
+    }
+
+    private static ServerPlayer mockPlayer(GameTestHelper helper, UUID id) {
         CommonListenerCookie cookie =
                 CommonListenerCookie.createInitial(
                         new GameProfile(id, "eris-b-" + id.toString().substring(0, 8)), false);
@@ -600,6 +603,276 @@ public final class BlockBridgeGameTests {
             require(helper, !player.openWorkstation("minecraft:nothing", "x"), "unknown menu");
         } finally {
             removePlayer(helper, game);
+        }
+        helper.succeed();
+    }
+
+    /** What a mock player's connection was sent since the last call, bundles unwrapped. */
+    private static java.util.List<net.minecraft.network.protocol.Packet<?>> sent(
+            ServerPlayer player) {
+        java.util.List<net.minecraft.network.protocol.Packet<?>> out = new java.util.ArrayList<>();
+        EmbeddedChannel channel = (EmbeddedChannel) player.connection.getConnection().channel();
+        // The channel's event loop only runs its queued writes when told to.
+        channel.runPendingTasks();
+        channel.flush();
+        Object packet;
+        while ((packet = channel.readOutbound()) != null) {
+            if (packet instanceof net.minecraft.network.protocol.game.ClientboundBundlePacket b) {
+                b.subPackets().forEach(out::add);
+            } else if (packet instanceof net.minecraft.network.protocol.Packet<?> p) {
+                out.add(p);
+            }
+        }
+        return out;
+    }
+
+    private static boolean added(
+            java.util.List<net.minecraft.network.protocol.Packet<?>> packets, ServerPlayer target) {
+        return packets.stream()
+                .anyMatch(p ->
+                        p
+                                        instanceof
+                                        net.minecraft.network.protocol.game
+                                                        .ClientboundAddEntityPacket
+                                                add
+                                && add.getId() == target.getId());
+    }
+
+    /**
+     * A hidden player stays unpaired: the tracker is asked to pair it again (what the game does
+     * when the viewer comes back into range) and the Mixin refuses; a rejoin of the target keeps it
+     * hidden and removes the tab entry the game sent; show pairs it again. The tracking events
+     * follow the game's own pairing and unpairing.
+     */
+    @GameTest(template = "empty")
+    public static void aHiddenPlayerStaysHiddenUntilShown(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        ServerPlayer viewer = mockPlayer(helper);
+        UUID targetId = UUID.randomUUID();
+        ServerPlayer target = mockPlayer(helper, targetId);
+        // Let the game send the viewer its chunks first: only then does it pair entities.
+        helper.runAfterDelay(60, () -> hiddenPlayerBody(helper, bridge, viewer, target, targetId));
+    }
+
+    private static void hiddenPlayerBody(
+            GameTestHelper helper,
+            ErisGameBridge bridge,
+            ServerPlayer viewer,
+            ServerPlayer target,
+            UUID targetId) {
+        AtomicInteger stops = new AtomicInteger();
+        AtomicInteger starts = new AtomicInteger();
+        java.util.function.Consumer<
+                        net.neoforged.neoforge.event.entity.player.PlayerEvent.StopTracking>
+                stopListener = e -> stops.incrementAndGet();
+        java.util.function.Consumer<
+                        net.neoforged.neoforge.event.entity.player.PlayerEvent.StartTracking>
+                startListener = e -> starts.incrementAndGet();
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(stopListener);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(startListener);
+        ServerPlayer again = null;
+        try {
+            PlayerBridge viewerBridge = bridge.wrap(viewer);
+            PlayerBridge targetBridge = bridge.wrap(target);
+            var tracked = helper.getLevel().getChunkSource().chunkMap.entityMap.get(target.getId());
+            require(helper, tracked != null, "the target is tracked");
+            // A mock player has no chunk view: give both one so the game would pair them.
+            viewer.setChunkTrackingView(
+                    net.minecraft.server.level.ChunkTrackingView.of(viewer.chunkPosition(), 4));
+            target.setChunkTrackingView(
+                    net.minecraft.server.level.ChunkTrackingView.of(target.chunkPosition(), 4));
+            tracked.updatePlayer(viewer);
+            var firstPackets = sent(viewer);
+            require(
+                    helper,
+                    added(firstPackets, target),
+                    "paired before hiding: "
+                            + firstPackets.stream()
+                                    .map(p -> p.getClass().getSimpleName())
+                                    .filter(n -> n.contains("Entit"))
+                                    .toList()
+                            + " viewer="
+                            + viewer.position()
+                            + " target="
+                            + target.position()
+                            + " ids="
+                            + viewer.getId()
+                            + "/"
+                            + target.getId());
+
+            int stopBefore = stops.get();
+            viewerBridge.setCanSee(targetBridge, false);
+            require(helper, !viewerBridge.canSee(targetBridge), "canSee says hidden");
+            require(helper, stops.get() > stopBefore, "hiding unpairs through the tracker");
+            var hide = sent(viewer);
+            require(
+                    helper,
+                    hide.stream()
+                            .anyMatch(p ->
+                                    p
+                                            instanceof
+                                            net.minecraft.network.protocol.game
+                                                    .ClientboundPlayerInfoRemovePacket),
+                    "the tab entry is removed");
+
+            // The viewer leaves range and returns: the game asks the tracker to pair again.
+            tracked.removePlayer(viewer);
+            tracked.updatePlayer(viewer);
+            require(
+                    helper,
+                    !added(sent(viewer), target),
+                    "a hidden player is not paired when the viewer returns");
+
+            // The target logs out and in again: still hidden.
+            removePlayer(helper, target);
+            sent(viewer);
+            again = mockPlayer(helper, targetId);
+            again.setChunkTrackingView(
+                    net.minecraft.server.level.ChunkTrackingView.of(again.chunkPosition(), 4));
+            var rejoin = sent(viewer);
+            helper.getLevel()
+                    .getChunkSource()
+                    .chunkMap
+                    .entityMap
+                    .get(again.getId())
+                    .updatePlayer(viewer);
+            rejoin.addAll(sent(viewer));
+            require(helper, !added(rejoin, again), "a rejoined hidden player is not paired");
+            require(
+                    helper,
+                    rejoin.stream()
+                            .anyMatch(p ->
+                                    p
+                                                    instanceof
+                                                    net.minecraft.network.protocol.game
+                                                                    .ClientboundPlayerInfoRemovePacket
+                                                            remove
+                                            && remove.profileIds().contains(targetId)),
+                    "the tab entry the game sent for the rejoin is removed again");
+            require(helper, !viewerBridge.canSee(bridge.wrap(again)), "still hidden");
+
+            int startBefore = starts.get();
+            viewerBridge.setCanSee(bridge.wrap(again), true);
+            require(helper, viewerBridge.canSee(bridge.wrap(again)), "visible again");
+            require(helper, added(sent(viewer), again), "showing pairs the player again");
+            require(helper, starts.get() > startBefore, "showing starts tracking");
+        } finally {
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(stopListener);
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(startListener);
+            if (again != null) {
+                removePlayer(helper, again);
+            } else {
+                removePlayer(helper, target);
+            }
+            removePlayer(helper, viewer);
+        }
+        require(
+                helper,
+                dev.brms.eris.mc1211.platform.MixinAudit.isApplied("ChunkMapTrackedEntityMixin"),
+                "ChunkMapTrackedEntityMixin was applied");
+        helper.succeed();
+    }
+
+    /**
+     * A WorldEdit-style scan from another thread: loaded terrain is read without waiting for the
+     * server thread, unloaded chunks cost bounded hops, nothing deadlocks, and the server keeps
+     * ticking while it runs.
+     */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    public static void anAsyncScanNeitherDeadlocksNorStarvesTheTick(GameTestHelper helper) {
+        WorldBridge world = overworld(helper);
+        BlockPos near = spot(helper, 0, 0, 0);
+        helper.getLevel().setBlock(near, Blocks.GOLD_BLOCK.defaultBlockState(), 3);
+        AtomicInteger scanned = new AtomicInteger();
+        java.util.concurrent.atomic.AtomicReference<String> failure =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicBoolean done =
+                new java.util.concurrent.atomic.AtomicBoolean();
+        Thread scan =
+                new Thread(
+                        () -> {
+                            try {
+                                // Loaded and published: a racy read.
+                                for (int i = 0; i < 2000; i++) {
+                                    String state =
+                                            world.blockState(near.getX(), near.getY(), near.getZ());
+                                    if (!state.equals("minecraft:gold_block")) {
+                                        failure.set("read " + state);
+                                        return;
+                                    }
+                                    scanned.incrementAndGet();
+                                }
+                                // Unloaded: bounded hops, several chunks.
+                                for (int chunk = 0; chunk < 3; chunk++) {
+                                    int x = near.getX() + 6400 + chunk * 16;
+                                    world.blockState(x, near.getY(), near.getZ());
+                                    world.highestBlockY(x, near.getZ(), "MOTION_BLOCKING");
+                                    scanned.incrementAndGet();
+                                }
+                            } catch (Throwable t) {
+                                failure.set(t.toString());
+                            } finally {
+                                done.set(true);
+                            }
+                        },
+                        "eris-test-scan");
+        scan.setDaemon(true);
+        scan.start();
+        long startTick = helper.getLevel().getServer().getTickCount();
+        helper.succeedWhen(() -> {
+            helper.assertTrue(done.get(), "the scan is still running");
+            helper.assertTrue(failure.get() == null, "scan failed: " + failure.get());
+            helper.assertTrue(
+                    helper.getLevel().getServer().getTickCount() > startTick + 2,
+                    "the server kept ticking");
+            helper.assertTrue(scanned.get() == 2003, "scanned " + scanned.get());
+        });
+    }
+
+    /**
+     * A door is two captured snapshots: a cancel restores both; a damaged tool keeps its damage.
+     */
+    @GameTest(template = "empty")
+    public static void aCancelledPlaceRestoresEveryCapturedSnapshot(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        ServerPlayer player = mockPlayer(helper);
+        BlockPos floor = spot(helper, 7, 0, 0);
+        BlockPos lower = floor.above();
+        helper.getLevel().setBlock(floor, Blocks.STONE.defaultBlockState(), 3);
+        helper.getLevel().setBlock(lower, Blocks.AIR.defaultBlockState(), 3);
+        helper.getLevel().setBlock(lower.above(), Blocks.AIR.defaultBlockState(), 3);
+        Subscription subscription =
+                bridge.blocks().hooks().placeBlock().subscribe((BlockPlace e) -> e.cancelled(true));
+        try {
+            UseOnContext context =
+                    new UseOnContext(
+                            player,
+                            InteractionHand.MAIN_HAND,
+                            new BlockHitResult(Vec3.atCenterOf(floor), Direction.UP, floor, false));
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.OAK_DOOR, 3));
+            player.getMainHandItem().useOn(context);
+            require(
+                    helper,
+                    helper.getLevel().getBlockState(lower).isAir()
+                            && helper.getLevel().getBlockState(lower.above()).isAir(),
+                    "both halves of the door are restored");
+            require(helper, player.getMainHandItem().getCount() == 3, "and the stack is whole");
+
+            ItemStack flint = new ItemStack(Items.FLINT_AND_STEEL);
+            flint.setDamageValue(5);
+            player.setItemInHand(InteractionHand.MAIN_HAND, flint);
+            player.getMainHandItem().useOn(context);
+            require(
+                    helper,
+                    helper.getLevel().getBlockState(lower).isAir(),
+                    "the fire was not left behind");
+            require(
+                    helper,
+                    player.getMainHandItem().getDamageValue() == 5,
+                    "the tool keeps its damage: " + player.getMainHandItem().getDamageValue());
+        } finally {
+            subscription.close();
+            removePlayer(helper, player);
         }
         helper.succeed();
     }

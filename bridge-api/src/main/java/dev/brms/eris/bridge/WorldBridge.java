@@ -183,26 +183,33 @@ public interface WorldBridge {
     int logicalHeight();
 
     /**
-     * The block state at a position in the string form of {@link BlockTypeInfo}. Loads the chunk,
-     * as Paper's {@code getBlockAt} does. Main thread only: the game offers no non-blocking chunk
-     * read from other threads, and a blocking one can deadlock the server thread (the platform
-     * fails fast with {@code Asynchronous block read!}).
+     * The block state at a position in the string form of {@link BlockTypeInfo}. Callable from any
+     * thread, with Paper's semantics (verified with {@code javap} on build 133). On the server
+     * thread it loads the chunk. Off it, a chunk that is loaded and fully published is read racily
+     * without blocking, and the read is retried once if it tears; a chunk that is not loaded costs
+     * a bounded hop to the server thread: the platform queues the read, serves a few per tick so a
+     * scan cannot starve the tick, and fails with {@code IllegalStateException("Asynchronous block
+     * read timed out")} after five seconds. It never waits without a bound. The platform logs one
+     * warning per call site that reads off the server thread.
      */
-    @MainThread
+    @AnyThread
     String blockState(int x, int y, int z);
 
     /**
-     * Whether the block at the position owns a block entity. Same loading rule as {@link
+     * Whether the block at the position owns a block entity. Same threading rules as {@link
      * #blockState}.
      */
-    @MainThread
+    @AnyThread
     boolean hasBlockEntity(int x, int y, int z);
 
     /**
-     * Writes a block state. Replacing a block that has a block entity with a different block
-     * removes the old block entity first, the guard Paper's {@code CraftBlock.setTypeAndData}
-     * performs (verified in build 133), so it never lingers. With {@code physics} the update uses
-     * the game's normal flags (3), without it flag 1042 and a client update, exactly as Paper.
+     * Writes a block state. Replacing a {@code minecraft:} block that has a block entity with a
+     * different block removes the old block entity first, the guard Paper's {@code
+     * CraftBlock.setTypeAndData} performs (verified in build 133); a mod's block entity is cleared
+     * if it is {@code Clearable} (as {@code /setblock} does) and otherwise left to the block's own
+     * {@code onRemove} and the game, so a mod's cleanup runs with its entity present (ADR-022).
+     * With {@code physics} the update uses the game's normal flags (3), without it flag 1042 and a
+     * client update, exactly as Paper.
      *
      * @return {@code false} when the position is outside the buildable height or the state is
      *     invalid
@@ -216,7 +223,7 @@ public interface WorldBridge {
      * Bukkit {@code HeightMap} name such as {@code MOTION_BLOCKING}. Loads the chunk; same
      * threading rule as {@link #blockState}.
      */
-    @MainThread
+    @AnyThread
     int highestBlockY(int x, int z, String heightMap);
 
     /**

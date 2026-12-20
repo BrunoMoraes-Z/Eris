@@ -580,12 +580,9 @@ final class McPlayer extends McLivingEntity implements PlayerBridge {
         }
     }
 
-    private final java.util.Set<java.util.UUID> hidden =
-            java.util.concurrent.ConcurrentHashMap.newKeySet();
-
     @Override
     public boolean canSee(PlayerBridge other) {
-        return !hidden.contains(other.uuid());
+        return bridge.visibility().canSee(uuid(), other.uuid());
     }
 
     @Override
@@ -596,29 +593,10 @@ final class McPlayer extends McLivingEntity implements PlayerBridge {
         if (viewer == null || target == null || viewer == target) {
             return;
         }
-        boolean changed = canSee ? hidden.remove(other.uuid()) : hidden.add(other.uuid());
-        if (!changed || viewer.connection == null) {
-            return;
-        }
         if (canSee) {
-            viewer.connection.send(
-                    net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket
-                            .createPlayerInitializing(java.util.List.of(target)));
-            // Pair the entity again for this viewer only (ChunkMap#removeEntity would drop a player
-            // target from every tracked entity and fire the chunk watch events of mods).
-            var tracked =
-                    viewer.serverLevel().getChunkSource().chunkMap.entityMap.get(target.getId());
-            if (tracked != null) {
-                tracked.removePlayer(viewer);
-                tracked.updatePlayer(viewer);
-            }
+            bridge.visibility().show(viewer, target);
         } else {
-            viewer.connection.send(
-                    new net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket(
-                            java.util.List.of(target.getUUID())));
-            viewer.connection.send(
-                    new net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket(
-                            target.getId()));
+            bridge.visibility().hide(viewer, target);
         }
     }
 

@@ -34,7 +34,7 @@ Legend: one `#` is about 10%. For the Paper API and events the bar is the measur
 | Popular mods in the automated set | 23 (Create, Mekanism, AE2, Ars Nouveau, ...) | `StressTest`, `stress-mods.tsv` |
 | New WARN/ERROR lines vs official NeoForge, ATM10 boot | 0 (official logs about 707 on its own) | `Atm10Test` |
 | Mixin conflicts | 0 | `MixinAuditTest`, `StressTest` |
-| Eris Mixins installed / verified applied | 10 / 10 (server, commands, stop, the login and kick Mixins, and the three inventory Mixins `AbstractContainerMenuMixin`, `ServerGamePacketListenerImplHeldSlotMixin` and `ServerGamePacketListenerImplCreativeMixin`); the 7 earlier ones show no conflict in the 468-mod pack, the three inventory Mixins are not yet run on ATM10 | `MixinAudit` GameTests, `Atm10Test`, `LoginPackConflictTest` |
+| Eris Mixins installed / verified applied | 11 / 11 (the entity-tracker Mixin `ChunkMapTrackedEntityMixin` for hidden players, server, commands, stop, the login and kick Mixins, and the three inventory Mixins `AbstractContainerMenuMixin`, `ServerGamePacketListenerImplHeldSlotMixin` and `ServerGamePacketListenerImplCreativeMixin`); the 7 earlier ones show no conflict in the 468-mod pack, the three inventory Mixins are not yet run on ATM10 | `MixinAudit` GameTests, `Atm10Test`, `LoginPackConflictTest` |
 | Boot time vs official, ATM10, 5 rounds | +0.8 s (budget +2 s) | `Atm10PerfTest` |
 | Idle MSPT vs official, ATM10 | +0.006 ms, within noise | `Atm10PerfTest` |
 | Allocation on idle Eris paths | 0 B/op | `benchmarks` (every build and nightly) |
