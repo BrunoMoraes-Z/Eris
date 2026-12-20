@@ -148,6 +148,20 @@ class ReflectionIndexTest {
     }
 
     @Test
+    void aMethodTypeGivesTheSameAnswerAsTheParameterArray() throws IOException {
+        ReflectionIndex.MemberView sub = index().view(Sub.class);
+        java.lang.invoke.MethodType oneInt =
+                java.lang.invoke.MethodType.methodType(void.class, int.class);
+        assertThat(sub.methodByType("m", oneInt))
+                .isEqualTo(sub.method("m", new Class<?>[] {int.class}));
+        String name = new String("nobody");
+        assertThat(sub.methodByType(name, oneInt)).isSameAs(name);
+        assertThat(sub.methodByType("m", null)).isEqualTo("m");
+        assertThat(sub.methodByType("m", java.lang.invoke.MethodType.methodType(void.class)))
+                .isEqualTo(sub.method("m", new Class<?>[0]));
+    }
+
+    @Test
     void unknownNamesAndNullArgumentsPassThroughUnchanged() throws IOException {
         ReflectionIndex.MemberView root = index().view(Root.class);
         String name = new String("nobody");

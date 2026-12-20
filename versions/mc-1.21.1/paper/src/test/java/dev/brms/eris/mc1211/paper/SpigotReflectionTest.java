@@ -146,14 +146,34 @@ class SpigotReflectionTest {
             }
         }
         assertThat(surface)
-                .containsExactly(
+                .containsExactlyInAnyOrder(
+                        "altMetafactory[Lookup, String, MethodType, Object[]]",
+                        "bind[Lookup, Object, String, MethodType]",
+                        "definedBytes[ByteBuffer]",
+                        "definedBytes[byte[], int, int]",
+                        "fieldVarHandle[Lookup, String, Class, Class, Class]",
+                        "findClass[Lookup, String]",
+                        "findGetter[Lookup, Class, String, Class]",
+                        "findSetter[Lookup, Class, String, Class]",
+                        "findSpecial[Lookup, Class, String, MethodType, Class]",
+                        "findStatic[Lookup, Class, String, MethodType]",
+                        "findStaticGetter[Lookup, Class, String, Class]",
+                        "findStaticSetter[Lookup, Class, String, Class]",
+                        "findStaticVarHandle[Lookup, Class, String, Class]",
+                        "findVarHandle[Lookup, Class, String, Class]",
+                        "findVirtual[Lookup, Class, String, MethodType]",
                         "forName[String, Class]",
                         "forName[String, boolean, ClassLoader]",
+                        "fromMethodDescriptorString[String, ClassLoader]",
                         "getDeclaredField[Class, String]",
                         "getDeclaredMethod[Class, String, Class[]]",
                         "getField[Class, String]",
                         "getMethod[Class, String, Class[]]",
-                        "loadClass[ClassLoader, String]");
+                        "getStaticFinal[Lookup, String, Class, Class]",
+                        "getStaticFinal[Lookup, String, Class]",
+                        "loadClass[ClassLoader, String]",
+                        "metafactory[Lookup, String, MethodType, MethodType, MethodHandle, MethodType]",
+                        "staticFieldVarHandle[Lookup, String, Class, Class, Class]");
         assertThat(SpigotReflection.class.getDeclaredFields())
                 .noneMatch(f -> java.lang.reflect.Modifier.isPublic(f.getModifiers()));
         assertThat(SpigotReflection.class.getDeclaredConstructors())
@@ -339,6 +359,21 @@ class SpigotReflectionTest {
         assertThat(allocated(() -> SpigotReflection.fieldName(Leaf.class, "f"), 100_000))
                 .as("known field name: a ClassValue hit and a hash read")
                 .isZero();
+        java.lang.invoke.MethodType oneInt =
+                java.lang.invoke.MethodType.methodType(void.class, int.class);
+        assertThat(
+                        allocated(
+                                () -> SpigotReflection.methodName(Base.class, "unknown", oneInt),
+                                100_000))
+                .as("unknown method name through a MethodType: no parameterArray copy")
+                .isZero();
+        String jdkOnly = "(Ljava/lang/String;I[Ljava/lang/Object;)V";
+        assertThat(SpigotReflection.mapDescriptor(jdkOnly)).isSameAs(jdkOnly);
+        assertThat(allocated(() -> SpigotReflection.mapDescriptor(jdkOnly), 100_000))
+                .as("descriptor with no game class")
+                .isZero();
+        String unknownGame = "(Lnet/minecraft/unknown/Thing;)V";
+        assertThat(SpigotReflection.mapDescriptor(unknownGame)).isSameAs(unknownGame);
         // Negative control: a known method name builds its key.
         assertThat(allocated(() -> SpigotReflection.methodName(Base.class, "m", one), 100_000))
                 .as("control: known method name")
