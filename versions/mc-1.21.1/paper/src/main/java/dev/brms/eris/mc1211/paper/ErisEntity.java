@@ -503,6 +503,16 @@ public class ErisEntity extends UnsupportedEntity {
     }
 
     @Override
+    public int getPortalCooldown() {
+        return bridge.portalCooldown();
+    }
+
+    @Override
+    public void setPortalCooldown(int cooldown) {
+        AsyncGuard.run(server, "Entity#setPortalCooldown", () -> bridge.setPortalCooldown(cooldown));
+    }
+
+    @Override
     public int getFreezeTicks() {
         return bridge.freezeTicks();
     }

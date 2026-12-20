@@ -220,6 +220,12 @@ public class ErisWorld extends UnsupportedWorld {
         return getBlockAt(location.getBlockX(), location.getBlockY(), location.getBlockZ());
     }
 
+    /** The server's {@code pvp} setting; per-world PvP changes ({@code setPVP}) are not kept. */
+    @Override
+    public boolean getPVP() {
+        return server.bridge().serverInfo().pvpAllowed();
+    }
+
     @Override
     public int getSeaLevel() {
         return bridge.seaLevel();

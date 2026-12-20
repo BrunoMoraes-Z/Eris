@@ -27,18 +27,24 @@ public final class ListenerInvokers {
         MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(owner, MethodHandles.lookup());
         MethodHandle implementation = lookup.unreflect(method);
         Class<?> eventType = method.getParameterTypes()[0];
+        // Bukkit calls a static handler method with the listener ignored, so it is bound with no
+        // receiver (some plugins register static handlers).
+        boolean isStatic = java.lang.reflect.Modifier.isStatic(method.getModifiers());
         try {
             CallSite site =
                     LambdaMetafactory.metafactory(
                             lookup,
                             "invoke",
-                            MethodType.methodType(EventInvoker.class, owner),
+                            isStatic
+                                    ? MethodType.methodType(EventInvoker.class)
+                                    : MethodType.methodType(EventInvoker.class, owner),
                             MethodType.methodType(void.class, Object.class),
                             implementation,
                             MethodType.methodType(void.class, eventType));
-            return (EventInvoker) site.getTarget().invoke(listener);
+            return (EventInvoker)
+                    (isStatic ? site.getTarget().invoke() : site.getTarget().invoke(listener));
         } catch (LambdaConversionException | LinkageError e) {
-            return viaMethodHandle(listener, implementation);
+            return viaMethodHandle(isStatic ? null : listener, implementation);
         } catch (Throwable t) {
             throw new IllegalStateException("Cannot bind listener " + method, t);
         }
@@ -46,8 +52,7 @@ public final class ListenerInvokers {
 
     private static EventInvoker viaMethodHandle(Object listener, MethodHandle implementation) {
         MethodHandle bound =
-                implementation
-                        .bindTo(listener)
+                (listener == null ? implementation : implementation.bindTo(listener))
                         .asType(MethodType.methodType(void.class, Object.class));
         return event -> {
             bound.invokeExact(event);

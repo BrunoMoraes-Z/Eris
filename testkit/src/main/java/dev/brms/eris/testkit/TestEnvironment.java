@@ -110,6 +110,16 @@ public final class TestEnvironment {
         return required("eris.test.service.essentialsspawn");
     }
 
+    /** The pinned GriefPrevention jar (black box, ADR-011 tier C). */
+    public static Path griefPreventionPlugin() {
+        return required("eris.test.service.griefprevention");
+    }
+
+    /** The pinned ChestShop jar (black box, ADR-011 tier C). */
+    public static Path chestShopPlugin() {
+        return required("eris.test.service.chestshop");
+    }
+
     /** The {@code items} fixture plugin (M3: materials, stacks, inventories). */
     public static Path itemsPlugin() {
         return required("eris.test.fixture.items");

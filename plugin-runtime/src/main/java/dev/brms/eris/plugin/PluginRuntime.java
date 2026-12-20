@@ -266,6 +266,7 @@ public final class PluginRuntime {
         try {
             PluginClassLoader loader = host.createClassLoader(plugin, pluginLayer, loaders::get);
             plugin.classLoader(loader);
+            loader.globalGroup(loaders::values);
             loaders.put(plugin.name(), loader);
             plugin.instance(host.instantiate(plugin));
         } catch (Throwable t) {

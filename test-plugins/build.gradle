@@ -42,7 +42,7 @@ def fetchServicePlugins = tasks.register('fetchServicePlugins') {
     outputs.dir(serviceCache)
     doLast {
         serviceCache.asFile.mkdirs()
-        ['vault', 'papi', 'essentials', 'essentialsspawn'].each { key ->
+        ['vault', 'papi', 'essentials', 'essentialsspawn', 'griefprevention', 'chestshop'].each { key ->
             def target = serviceJar(key)
             def expected = servicePins.getProperty("${key}.sha256")
             def sha256 = { File f ->

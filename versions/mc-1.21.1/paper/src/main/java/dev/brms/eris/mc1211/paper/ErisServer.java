@@ -450,6 +450,21 @@ public class ErisServer extends UnsupportedServer {
     // --- Server facts ---------------------------------------------------------------------
 
     @Override
+    public boolean getOnlineMode() {
+        return bridge.serverInfo().onlineMode();
+    }
+
+    @Override
+    public org.bukkit.GameMode getDefaultGameMode() {
+        return switch (bridge.serverInfo().defaultGameMode()) {
+            case CREATIVE -> org.bukkit.GameMode.CREATIVE;
+            case ADVENTURE -> org.bukkit.GameMode.ADVENTURE;
+            case SPECTATOR -> org.bukkit.GameMode.SPECTATOR;
+            case SURVIVAL -> org.bukkit.GameMode.SURVIVAL;
+        };
+    }
+
+    @Override
     public int getMaxPlayers() {
         return bridge.serverInfo().maxPlayers();
     }
