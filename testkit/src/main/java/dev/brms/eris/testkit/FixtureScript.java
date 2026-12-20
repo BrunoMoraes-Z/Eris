@@ -51,9 +51,15 @@ public record FixtureScript(
      * expectedChat} among the system chat messages. The observation is the join result plus the
      * expected texts that arrived.
      */
-    public record Join(String player, List<String> expectedChat) implements Step {
+    public record Join(String player, List<String> expectedChat, java.time.Duration timeout)
+            implements Step {
         public Join {
             expectedChat = List.copyOf(expectedChat);
+        }
+
+        /** A join that waits for the expected chat for the default step timeout. */
+        public Join(String player, List<String> expectedChat) {
+            this(player, expectedChat, null);
         }
     }
 
@@ -120,6 +126,17 @@ public record FixtureScript(
 
         public Builder join(String player, String... expectedChat) {
             steps.add(new Join(player, List.of(expectedChat)));
+            return this;
+        }
+
+        /**
+         * Joins and stays connected until every expected text arrived or {@code timeout} passed:
+         * for scenarios that act as the player for a while (the connection closes after the last
+         * expected text).
+         */
+        public Builder joinAndStay(
+                String player, java.time.Duration timeout, String... expectedChat) {
+            steps.add(new Join(player, List.of(expectedChat), timeout));
             return this;
         }
 

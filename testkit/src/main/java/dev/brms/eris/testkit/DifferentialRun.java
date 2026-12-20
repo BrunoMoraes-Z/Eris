@@ -331,7 +331,10 @@ public final class DifferentialRun {
                                                 + ": "
                                                 + result.disconnectReason()));
                 if (result.joined()) {
-                    List<String> chat = client.collectChat(join.expectedChat(), STEP_TIMEOUT);
+                    List<String> chat =
+                            client.collectChat(
+                                    join.expectedChat(),
+                                    join.timeout() == null ? STEP_TIMEOUT : join.timeout());
                     for (String expected : join.expectedChat()) {
                         boolean seen = chat.stream().anyMatch(text -> text.contains(expected));
                         String what = "chat " + join.player() + ": " + expected;

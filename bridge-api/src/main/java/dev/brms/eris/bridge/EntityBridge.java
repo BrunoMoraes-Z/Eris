@@ -116,6 +116,50 @@ public interface EntityBridge {
     @AnyThread
     CompletableFuture<Boolean> teleportAsync(TeleportRequest request);
 
+    /** Remaining ticks of fire, 0 or less when not burning (racy snapshot). */
+    @AnyThread
+    int fireTicks();
+
+    /** Sets the ticks of fire; 0 or less puts the fire out. */
+    @MainThread
+    void setFireTicks(int ticks);
+
+    /** Ticks spent freezing in powder snow (racy snapshot). */
+    @AnyThread
+    int freezeTicks();
+
+    /** Sets the freeze ticks as given (Paper does not clamp; the binding rejects negatives). */
+    @MainThread
+    void setFreezeTicks(int ticks);
+
+    /** The freeze ticks at which the entity is fully frozen (racy snapshot). */
+    @AnyThread
+    int maxFreezeTicks();
+
+    /** The distance fallen so far in blocks (racy snapshot). */
+    @AnyThread
+    float fallDistance();
+
+    /** Sets the distance fallen. */
+    @MainThread
+    void setFallDistance(float distance);
+
+    /** The height of the eyes above the feet in the entity's current pose (racy snapshot). */
+    @AnyThread
+    double eyeHeight();
+
+    /** Whether the entity is sneaking (racy snapshot). */
+    @AnyThread
+    boolean isSneaking();
+
+    /**
+     * Makes every passenger dismount.
+     *
+     * @return {@code true} when there was at least one
+     */
+    @MainThread
+    boolean ejectPassengers();
+
     /**
      * The live game object (the {@code Entity}), opaque on purpose: {@code bridge-api} must not
      * name Minecraft types. {@code null} when the entity is gone. It can be a different object on

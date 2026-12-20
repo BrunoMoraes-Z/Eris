@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.paper;
+
+import dev.brms.eris.bridge.BlockBreak;
+import dev.brms.eris.bridge.BlockBridge;
+import dev.brms.eris.bridge.BlockHooks;
+import dev.brms.eris.bridge.BlockPlace;
+import dev.brms.eris.bridge.BlockTypeInfo;
+import dev.brms.eris.bridge.HookPoint;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+
+/** A handful of block types and the state text rules of the game, without a game. */
+final class FakeBlocks implements BlockBridge {
+
+    final FakeBridge.FakeHook<BlockBreak> breakHook = new FakeBridge.FakeHook<>();
+    final FakeBridge.FakeHook<BlockPlace> placeHook = new FakeBridge.FakeHook<>();
+    private final Map<String, BlockTypeInfo> types = new LinkedHashMap<>();
+
+    FakeBlocks() {
+        add("air", Map.of(), true, false, false, false, null);
+        add("stone", Map.of(), false, true, true, false, "minecraft:stone");
+        add("dirt", Map.of(), false, true, true, false, "minecraft:dirt");
+        add("water", Map.of("level", range(0, 15)), false, false, false, false, null);
+        add(
+                "oak_log",
+                Map.of("axis", List.of("y", "x", "z")),
+                false,
+                true,
+                true,
+                false,
+                "minecraft:oak_log");
+        add(
+                "oak_slab",
+                Map.of(
+                        "type",
+                        List.of("top", "bottom", "double"),
+                        "waterlogged",
+                        List.of("true", "false")),
+                false,
+                true,
+                false,
+                false,
+                "minecraft:oak_slab");
+        add(
+                "chest",
+                Map.of(
+                        "facing",
+                        List.of("north", "south", "west", "east"),
+                        "type",
+                        List.of("single", "left", "right"),
+                        "waterlogged",
+                        List.of("true", "false")),
+                false,
+                true,
+                false,
+                true,
+                "minecraft:chest");
+        add(
+                "oak_sign",
+                Map.of("rotation", range(0, 15), "waterlogged", List.of("true", "false")),
+                false,
+                false,
+                false,
+                true,
+                "minecraft:oak_sign");
+    }
+
+    private static List<String> range(int from, int to) {
+        List<String> values = new ArrayList<>();
+        for (int i = from; i <= to; i++) {
+            values.add(Integer.toString(i));
+        }
+        return values;
+    }
+
+    private void add(
+            String path,
+            Map<String, List<String>> properties,
+            boolean air,
+            boolean solid,
+            boolean occluding,
+            boolean blockEntity,
+            String itemKey) {
+        Map<String, List<String>> sorted = new TreeMap<>(properties);
+        StringBuilder state = new StringBuilder("minecraft:" + path);
+        if (!sorted.isEmpty()) {
+            state.append('[');
+            boolean first = true;
+            for (var entry : sorted.entrySet()) {
+                state.append(first ? "" : ",")
+                        .append(entry.getKey())
+                        .append('=')
+                        .append(entry.getValue().get(0));
+                first = false;
+            }
+            state.append(']');
+        }
+        types.put(
+                "minecraft:" + path,
+                new BlockTypeInfo(
+                        "minecraft:" + path,
+                        state.toString(),
+                        sorted,
+                        air,
+                        solid,
+                        occluding,
+                        blockEntity,
+                        solid ? 1.5f : 0f,
+                        solid ? 6f : 0f,
+                        "block.minecraft." + path,
+                        itemKey));
+    }
+
+    java.util.Set<String> keys() {
+        return types.keySet();
+    }
+
+    @Override
+    public Optional<BlockTypeInfo> type(String key) {
+        return Optional.ofNullable(types.get(key));
+    }
+
+    @Override
+    public Optional<String> parseState(String text) {
+        String key = text;
+        String props = "";
+        int open = text.indexOf('[');
+        if (open >= 0) {
+            if (!text.endsWith("]")) {
+                return Optional.empty();
+            }
+            key = text.substring(0, open);
+            props = text.substring(open + 1, text.length() - 1);
+        }
+        if (!key.contains(":")) {
+            key = "minecraft:" + key;
+        }
+        BlockTypeInfo info = types.get(key);
+        if (info == null) {
+            return Optional.empty();
+        }
+        Map<String, String> values = new TreeMap<>();
+        for (String entry : info.defaultState().replaceAll("^[^\\[]*\\[?|\\]$", "").split(",")) {
+            if (!entry.isEmpty()) {
+                values.put(entry.split("=")[0], entry.split("=")[1]);
+            }
+        }
+        if (!props.isEmpty()) {
+            for (String pair : props.split(",")) {
+                String[] kv = pair.split("=", 2);
+                List<String> allowed = info.properties().get(kv[0]);
+                if (kv.length != 2 || allowed == null || !allowed.contains(kv[1])) {
+                    return Optional.empty();
+                }
+                values.put(kv[0], kv[1]);
+            }
+        }
+        if (values.isEmpty()) {
+            return Optional.of(key);
+        }
+        StringBuilder out = new StringBuilder(key).append('[');
+        boolean first = true;
+        for (var entry : values.entrySet()) {
+            out.append(first ? "" : ",")
+                    .append(entry.getKey())
+                    .append('=')
+                    .append(entry.getValue());
+            first = false;
+        }
+        return Optional.of(out.append(']').toString());
+    }
+
+    @Override
+    public BlockHooks hooks() {
+        return new BlockHooks() {
+            @Override
+            public HookPoint<BlockBreak> breakBlock() {
+                return breakHook;
+            }
+
+            @Override
+            public HookPoint<BlockPlace> placeBlock() {
+                return placeHook;
+            }
+        };
+    }
+}

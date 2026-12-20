@@ -489,4 +489,55 @@ public class ErisEntity extends UnsupportedEntity {
     public String toString() {
         return "CraftEntity{id=" + bridge.entityId() + "}";
     }
+
+    // --- Fire, freeze, fall (ADR-022) ---------------------------------------------------------
+
+    @Override
+    public int getFireTicks() {
+        return bridge.fireTicks();
+    }
+
+    @Override
+    public void setFireTicks(int ticks) {
+        AsyncGuard.run(server, "Entity#setFireTicks", () -> bridge.setFireTicks(ticks));
+    }
+
+    @Override
+    public int getFreezeTicks() {
+        return bridge.freezeTicks();
+    }
+
+    @Override
+    public int getMaxFreezeTicks() {
+        return bridge.maxFreezeTicks();
+    }
+
+    @Override
+    public void setFreezeTicks(int ticks) {
+        if (ticks < 0) {
+            throw new IllegalArgumentException("Ticks (" + ticks + ") cannot be less than 0");
+        }
+        AsyncGuard.run(server, "Entity#setFreezeTicks", () -> bridge.setFreezeTicks(ticks));
+    }
+
+    @Override
+    public boolean isFrozen() {
+        return bridge.freezeTicks() >= bridge.maxFreezeTicks();
+    }
+
+    @Override
+    public float getFallDistance() {
+        return bridge.fallDistance();
+    }
+
+    @Override
+    public void setFallDistance(float distance) {
+        AsyncGuard.run(server, "Entity#setFallDistance", () -> bridge.setFallDistance(distance));
+    }
+
+    @Override
+    public boolean eject() {
+        AsyncGuard.catchOp(server, "entity eject");
+        return bridge.ejectPassengers();
+    }
 }

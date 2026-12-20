@@ -109,6 +109,16 @@ public final class TestEnvironment {
         return required("eris.test.fixture.items");
     }
 
+    /** The {@code blocks} fixture plugin (M3 blocks half: blocks, block data, world, Player). */
+    public static Path blocksPlugin() {
+        return required("eris.test.fixture.blocks");
+    }
+
+    /** The {@code essdrive} fixture plugin: runs EssentialsX commands as the test player. */
+    public static Path essdrivePlugin() {
+        return required("eris.test.fixture.essdrive");
+    }
+
     /** The {@code services} fixture plugin (Vault economy provider and a PAPI expansion). */
     public static Path servicesFixturePlugin() {
         return required("eris.test.fixture.services");

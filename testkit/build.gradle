@@ -26,6 +26,8 @@ evaluationDependsOn(':test-plugins')
 def helloFixtureJar = project(':test-plugins').tasks.named('helloJar').flatMap { it.archiveFile }
 def lingeringFixtureJar = project(':test-plugins').tasks.named('lingeringJar').flatMap { it.archiveFile }
 def itemsFixtureJar = project(':test-plugins').tasks.named('itemsJar').flatMap { it.archiveFile }
+def blocksFixtureJar = project(':test-plugins').tasks.named('blocksJar').flatMap { it.archiveFile }
+def essdriveFixtureJar = project(':test-plugins').tasks.named('essdriveJar').flatMap { it.archiveFile }
 def worldsFixtureJar = project(':test-plugins').tasks.named('worldsJar').flatMap { it.archiveFile }
 def servicesFixtureJar = project(':test-plugins').tasks.named('servicesJar').flatMap { it.archiveFile }
 def servicePins = new Properties()
@@ -61,7 +63,9 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         systemProperty 'eris.test.jar', distributionJar.get().asFile.absolutePath
         dependsOn ':test-plugins:helloJar', ':test-plugins:lingeringJar', ':test-plugins:servicesJar', ':test-plugins:fetchServicePlugins'
         systemProperty 'eris.test.fixture.lingering', lingeringFixtureJar.get().asFile.absolutePath
-        dependsOn ':test-plugins:worldsJar', ':test-plugins:itemsJar'
+        dependsOn ':test-plugins:worldsJar', ':test-plugins:itemsJar', ':test-plugins:blocksJar', ':test-plugins:essdriveJar'
+        systemProperty 'eris.test.fixture.blocks', blocksFixtureJar.get().asFile.absolutePath
+        systemProperty 'eris.test.fixture.essdrive', essdriveFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.items', itemsFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.worlds', worldsFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.services', servicesFixtureJar.get().asFile.absolutePath

@@ -124,4 +124,171 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
     /** Resends the whole open container and the player inventory to the client. */
     @MainThread
     void updateInventory();
+
+    // --- Presentation (ADR-022) -------------------------------------------------------------
+
+    /** Shows a title; texts are legacy-formatted, times in ticks. */
+    @MainThread
+    void sendTitle(String legacyTitle, String legacySubtitle, int fadeIn, int stay, int fadeOut);
+
+    /** Hides the current title ({@code reset} false) or hides it and resets its timings. */
+    @MainThread
+    void clearTitle(boolean reset);
+
+    /**
+     * Plays a sound to this player only. {@code soundKey} is a registry key or a free-form resource
+     * location, as the game's {@code /playsound} accepts; {@code category} is the sound source name
+     * in upper case, for example {@code MASTER}. Neither may be {@code null}.
+     */
+    @MainThread
+    void playSound(LocationRecord at, String soundKey, String category, float volume, float pitch);
+
+    /** Stops sounds; a {@code null} key or category matches every sound or category. */
+    @MainThread
+    void stopSound(String soundKey, String category);
+
+    /**
+     * Sets the tab list header and footer (legacy text). Either may be {@code null}, which clears
+     * that part.
+     */
+    @MainThread
+    void setTabListHeaderFooter(String legacyHeader, String legacyFooter);
+
+    /** The tab list name set by {@link #setTabListName}, or empty for the default. */
+    @AnyThread
+    java.util.Optional<String> tabListName();
+
+    /** Sets the tab list name (legacy text) or restores the default with {@code null}. */
+    @MainThread
+    void setTabListName(String legacyName);
+
+    // --- Movement and body state ------------------------------------------------------------
+
+    /** The walking speed on Bukkit's scale, default 0.2 (racy snapshot). */
+    @AnyThread
+    float walkSpeed();
+
+    /** Sets the walking speed on Bukkit's scale. */
+    @MainThread
+    void setWalkSpeed(float speed);
+
+    /** The flying speed on Bukkit's scale, default 0.1 (racy snapshot). */
+    @AnyThread
+    float flySpeed();
+
+    /** Sets the flying speed on Bukkit's scale. */
+    @MainThread
+    void setFlySpeed(float speed);
+
+    /** Experience progress toward the next level, 0 to 1 (racy snapshot). */
+    @AnyThread
+    float exp();
+
+    /** Sets the experience progress and tells the client. */
+    @MainThread
+    void setExp(float progress);
+
+    /** The experience level (racy snapshot). */
+    @AnyThread
+    int level();
+
+    /** Sets the level and tells the client. */
+    @MainThread
+    void setLevel(int level);
+
+    /** The total experience points (racy snapshot). */
+    @AnyThread
+    int totalExperience();
+
+    /** Sets the total experience points and tells the client. */
+    @MainThread
+    void setTotalExperience(int points);
+
+    /** Sets the exhaustion level. */
+    @MainThread
+    void setExhaustion(float exhaustion);
+
+    // --- Visibility, connection, chat ---------------------------------------------------------
+
+    /** Whether this player can see another (racy snapshot); true unless hidden. */
+    @AnyThread
+    boolean canSee(PlayerBridge other);
+
+    /**
+     * Hides {@code other} from this player or shows it again: the entity and its tab list entry
+     * disappear on this client, other clients are unaffected.
+     */
+    @MainThread
+    void setCanSee(PlayerBridge other, boolean canSee);
+
+    /** The client's remote socket address, empty for a player with no network connection. */
+    @AnyThread
+    java.util.Optional<java.net.InetSocketAddress> address();
+
+    /** The client's language code in lower case with an underscore, for example {@code en_us}. */
+    @AnyThread
+    String locale();
+
+    /**
+     * Says a message as this player does (Bukkit's {@code Player#chat}): text starting with a slash
+     * runs as a command, anything else goes through the chat path including the chat hook.
+     */
+    @MainThread
+    void chat(String message);
+
+    /** Re-sends the command tree to the client. */
+    @MainThread
+    void updateCommands();
+
+    /**
+     * A statistic by the game's statistic-type key (for example {@code minecraft:custom} or {@code
+     * minecraft:mined}) and value key (for example {@code minecraft:play_time} or {@code
+     * minecraft:stone}); 0 when unknown.
+     */
+    @AnyThread
+    int statistic(String statTypeKey, String valueKey);
+
+    /** Sets a statistic; ignored when the type or value is unknown. */
+    @MainThread
+    void setStatistic(String statTypeKey, String valueKey, int value);
+
+    // --- Per-player time, weather and navigation ------------------------------------------------
+
+    /** Shows this player a time of day: fixed, or ticking on from {@code dayTime}. */
+    @MainThread
+    void setClientTime(long dayTime, boolean fixed);
+
+    /** Goes back to the world's own time. */
+    @MainThread
+    void resetClientTime();
+
+    /** Shows this player rain or clear sky regardless of the world. */
+    @MainThread
+    void setClientWeather(boolean raining);
+
+    /** Goes back to the world's own weather. */
+    @MainThread
+    void resetClientWeather();
+
+    /** Points the compass at a place. */
+    @MainThread
+    void setCompassTarget(LocationRecord target);
+
+    /** The compass target (racy snapshot). */
+    @AnyThread
+    LocationRecord compassTarget();
+
+    /** Sets the respawn point; {@code force} keeps it even when no bed is there. */
+    @MainThread
+    void setRespawnPoint(LocationRecord at, boolean force);
+
+    /**
+     * Opens a block-less workstation menu ({@code minecraft:crafting}, {@code minecraft:anvil},
+     * {@code minecraft:grindstone}, {@code minecraft:loom}, {@code minecraft:cartography_table},
+     * {@code minecraft:smithing}, {@code minecraft:stonecutter}) with a legacy title.
+     *
+     * @return {@code false} for an unknown key or when the player is dead
+     */
+    @MainThread
+    boolean openWorkstation(String menuTypeKey, String legacyTitle);
 }

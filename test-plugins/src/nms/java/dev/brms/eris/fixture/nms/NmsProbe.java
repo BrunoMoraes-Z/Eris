@@ -53,6 +53,7 @@ final class NmsProbe {
         out.append(" world=").append(step(() -> world(player)));
         out.append(" entity=").append(step(() -> entity(player)));
         out.append(" items=").append(step(() -> NmsItemsProbe.items(player)));
+        out.append(" blocks=").append(step(() -> NmsBlocksProbe.blocks(player)));
         out.append(" perm=").append(step(() -> perm(player)));
         return out.toString();
     }
