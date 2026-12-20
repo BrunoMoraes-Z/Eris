@@ -135,4 +135,21 @@ class FacadeShapeTest {
         assertThat(providers.stream().map(p -> p.type().getName()))
                 .containsExactly("dev.brms.eris.craftbukkit.CraftFacadeImpl");
     }
+
+    @Test
+    void theBlockStateListPopulatorHasThePaperShapeFaweExtends() throws Exception {
+        Class<?> populator = load("org.bukkit.craftbukkit.util.BlockStateListPopulator");
+        Class<?> dummy = load("org.bukkit.craftbukkit.util.DummyGeneratorAccess");
+
+        assertThat(Modifier.isPublic(populator.getModifiers())).isTrue();
+        assertThat(Modifier.isFinal(populator.getModifiers())).isFalse();
+        assertThat(populator.getSuperclass()).isEqualTo(dummy);
+        assertThat(dummy.getDeclaredConstructor().getModifiers() & Modifier.PROTECTED).isNotZero();
+        assertThat(populator.getConstructor(net.minecraft.world.level.LevelAccessor.class))
+                .isNotNull();
+        for (String name :
+                new String[] {"updateList", "refreshTiles", "getBlocks", "getList", "getWorld"}) {
+            assertThat(populator.getMethod(name)).as(name).isNotNull();
+        }
+    }
 }

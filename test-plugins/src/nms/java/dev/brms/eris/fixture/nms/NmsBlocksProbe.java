@@ -51,7 +51,75 @@ final class NmsBlocksProbe {
                 org.bukkit.craftbukkit.util.CraftMagicNumbers.getMaterial(
                                 net.minecraft.world.level.block.Blocks.STONE)
                         == Material.STONE;
-        return craft + "/" + live + "/" + at + "/" + toGame + "/" + fromGame + "/" + state + "/"
-                + numbers;
+        return craft
+                + "/"
+                + live
+                + "/"
+                + at
+                + "/"
+                + toGame
+                + "/"
+                + fromGame
+                + "/"
+                + state
+                + "/"
+                + numbers
+                + "/"
+                + facadeExtras(player, level, pos);
+    }
+
+    /**
+     * The N2 round 2 members: the {@code worlds} map WorldEdit reads reflectively, {@code
+     * CraftNamespacedKey}, the public {@code CraftBlock} constructor and a {@code
+     * BlockStateListPopulator} that records a write, leaves the level alone until {@code
+     * updateList}, then applies it.
+     */
+    private static boolean facadeExtras(
+            Player player,
+            net.minecraft.server.level.ServerLevel level,
+            net.minecraft.core.BlockPos pos) {
+        try {
+            java.lang.reflect.Field field =
+                    org.bukkit.craftbukkit.CraftServer.class.getDeclaredField("worlds");
+            field.setAccessible(true);
+            java.util.Map<?, ?> worlds = (java.util.Map<?, ?>) field.get(player.getServer());
+            boolean map =
+                    worlds.containsValue(player.getWorld())
+                            && worlds.containsKey(
+                                    player.getWorld().getName().toLowerCase(java.util.Locale.ROOT));
+
+            boolean key =
+                    org.bukkit.craftbukkit.util.CraftNamespacedKey.toMinecraft(
+                                            org.bukkit.NamespacedKey.minecraft("stone"))
+                                    .toString()
+                                    .equals("minecraft:stone")
+                            && org.bukkit.craftbukkit.util.CraftNamespacedKey.fromString("a:b")
+                                    .toString()
+                                    .equals("a:b");
+
+            boolean ctor = new CraftBlock(level, pos).getNMS() == level.getBlockState(pos);
+
+            net.minecraft.world.level.block.state.BlockState before = level.getBlockState(pos);
+            net.minecraft.world.level.block.state.BlockState stone =
+                    net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+            org.bukkit.craftbukkit.util.BlockStateListPopulator populator =
+                    new org.bukkit.craftbukkit.util.BlockStateListPopulator(level);
+            boolean populated = false;
+            try {
+                populator.setBlock(pos, stone, 3);
+                boolean recorded =
+                        populator.getBlockState(pos) == stone
+                                && level.getBlockState(pos) == before
+                                && populator.getList().size() == 1
+                                && populator.getBlocks().contains(pos);
+                populator.updateList();
+                populated = recorded && level.getBlockState(pos) == stone;
+            } finally {
+                CraftBlock.at(level, pos).setBlockData(CraftBlockData.fromData(before), false);
+            }
+            return map && key && ctor && populated;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }
