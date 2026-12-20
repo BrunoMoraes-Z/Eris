@@ -29,6 +29,10 @@ public final class SmokeMain {
                                 () -> new IllegalStateException("No ServerLauncher for 1.21.1"));
         launcher.launch(
                 new LaunchRequest(
-                        serverDirectory, "1.21.1", "21.1.268", serverArguments, java.util.List.of()));
+                        serverDirectory,
+                        "1.21.1",
+                        "21.1.268",
+                        serverArguments,
+                        java.util.List.of()));
     }
 }

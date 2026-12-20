@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.bridge.Tri;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.resources.ResourceLocation;
@@ -17,6 +18,12 @@ import net.neoforged.neoforge.server.permission.nodes.PermissionNode;
  * providers, mod providers, defaults), so a mod that asks {@code PermissionAPI} about a plugin node
  * sees what the plugin permission manager decided. Every other node goes to the wrapped handler
  * untouched.
+ *
+ * <p>Amendment (ADR-014, spark): the plain boolean nodes that mods registered (spark's {@code
+ * spark.profiler} is the first real one) take the same road with the MOD-first order, so a plugin
+ * permission manager that grants {@code spark.*} reaches a mod that asks {@code PermissionAPI}
+ * directly. When nobody has an opinion the node's own default resolver decides, exactly as without
+ * the handler (op level 4 for spark).
  *
  * <p>It is never selected by default: the operator sets {@code permissionHandler = "eris:bridge"}
  * in {@code neoforge-server.toml}. The handler it wraps is the one named by the system property
@@ -73,6 +80,13 @@ final class ErisBridgeHandler implements IPermissionHandler {
             return (T)
                     Boolean.valueOf(permissions.check(player.getUUID(), pluginNode).orElse(false));
         }
+        String modNode = nodes.modNodeOf(node);
+        if (modNode != null) {
+            Tri answer = permissions.check(player.getUUID(), modNode);
+            if (answer.isDefined()) {
+                return (T) Boolean.valueOf(answer.orElse(false));
+            }
+        }
         return delegate.getPermission(player, node, context);
     }
 
@@ -83,6 +97,13 @@ final class ErisBridgeHandler implements IPermissionHandler {
         String pluginNode = nodes.pluginNodeOf(node);
         if (pluginNode != null) {
             return (T) Boolean.valueOf(permissions.check(player, pluginNode).orElse(false));
+        }
+        String modNode = nodes.modNodeOf(node);
+        if (modNode != null) {
+            Tri answer = permissions.check(player, modNode);
+            if (answer.isDefined()) {
+                return (T) Boolean.valueOf(answer.orElse(false));
+            }
         }
         return delegate.getOfflinePermission(player, node, context);
     }

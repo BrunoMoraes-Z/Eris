@@ -68,10 +68,12 @@ public final class NeoForgeServerLauncher implements ServerLauncher {
     /**
      * One {@code --fml.mavenRoots} with the distinct roots and one {@code --fml.mods} with every
      * coordinate: both options are comma separated in FML 4.0.45 ({@code
-     * FMLServiceProvider.mavenRootsOption} and {@code modsOption} use {@code withValuesSeparatedBy}).
-     * With only the platform the arguments are the ones Eris always passed.
+     * FMLServiceProvider.mavenRootsOption} and {@code modsOption} use {@code
+     * withValuesSeparatedBy}). With only the platform the arguments are the ones Eris always
+     * passed.
      */
-    static void appendPlatforms(List<String> programArguments, List<LaunchRequest.PlatformEntry> entries) {
+    static void appendPlatforms(
+            List<String> programArguments, List<LaunchRequest.PlatformEntry> entries) {
         if (entries.isEmpty()) {
             return;
         }

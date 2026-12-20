@@ -27,3 +27,13 @@ type = "required"
 versionRange = "[1.21.1]"
 ordering = "NONE"
 side = "BOTH"
+
+# Only an ordering: when a spark mod is present (the bundled copy or the pack's own), Eris is
+# constructed after it, so its ServerAboutToStart listener runs after spark has registered the
+# spark API (ADR-021). Optional: nothing happens, and nothing is logged, when spark is absent.
+[[dependencies.eris]]
+modId = "spark"
+type = "optional"
+versionRange = "[1,)"
+ordering = "AFTER"
+side = "BOTH"

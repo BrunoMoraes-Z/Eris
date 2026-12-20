@@ -529,7 +529,8 @@ class BootstrapTest {
     void anExistingSparkConfigIsNeverTouched() throws IOException {
         withSpark();
         Files.createDirectories(serverDir.resolve("config/spark"));
-        Files.writeString(serverDir.resolve("config/spark/config.json"), "{\"backgroundProfiler\": true}");
+        Files.writeString(
+                serverDir.resolve("config/spark/config.json"), "{\"backgroundProfiler\": true}");
 
         run("--eris-no-banner", "nogui");
 
@@ -581,7 +582,11 @@ class BootstrapTest {
         run("--eris-no-banner", "nogui");
 
         assertThat(launcher.requests.get(0).platforms()).hasSize(1);
-        assertThat(sparkLines()).singleElement().asString().startsWith("[Eris] WARN").contains("broken.jar");
+        assertThat(sparkLines())
+                .singleElement()
+                .asString()
+                .startsWith("[Eris] WARN")
+                .contains("broken.jar");
     }
 
     @Test

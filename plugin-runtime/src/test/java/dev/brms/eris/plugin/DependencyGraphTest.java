@@ -144,4 +144,16 @@ class DependencyGraphTest {
         assertThat(names(plan)).containsExactly("A");
         assertThat(plan.rejected()).containsKey("A");
     }
+
+    @Test
+    void aProvidedNameSatisfiesARequiredDependencyWithoutAnEdge() {
+        LoadPlan plan =
+                DependencyGraph.plan(
+                        List.of(plugin("User", before("spark", true))), java.util.Set.of("spark"));
+
+        assertThat(names(plan)).containsExactly("User");
+        assertThat(plan.rejected()).isEmpty();
+        assertThat(names(DependencyGraph.plan(List.of(plugin("User", before("spark", true))))))
+                .isEmpty();
+    }
 }

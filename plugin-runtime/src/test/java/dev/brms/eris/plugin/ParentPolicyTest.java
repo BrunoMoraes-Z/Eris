@@ -50,6 +50,18 @@ class ParentPolicyTest {
     }
 
     @Test
+    void sparkApiIsSharedExactlyAsThePackageWhenAdded() {
+        ParentPolicy policy = ParentPolicy.standard().withShared(ParentPolicy.SPARK_API_PREFIXES);
+
+        assertThat(policy.shared("me.lucko.spark.api.SparkProvider")).isTrue();
+        assertThat(policy.shared("me.lucko.spark.api.statistic.StatisticWindow")).isTrue();
+        assertThat(policy.shared("me.lucko.spark.common.SparkPlatform")).isFalse();
+        assertThat(policy.shared("me.lucko.spark.bukkit.BukkitSparkPlugin")).isFalse();
+        assertThat(policy.shared("me.lucko.spark.apix.Evil")).isFalse();
+        assertThat(ParentPolicy.standard().shared("me.lucko.spark.api.Spark")).isFalse();
+    }
+
+    @Test
     void aCustomAllowListReplacesTheDefault(@TempDir Path tmp) throws Exception {
         try (PluginLayerLoader layer =
                 new PluginLayerLoader(

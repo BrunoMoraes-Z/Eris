@@ -446,6 +446,71 @@ public final class BridgeGameTests {
         helper.succeed();
     }
 
+    /**
+     * ADR-014 amendment, ADR-021: a node a mod registered and asks {@code PermissionAPI} about
+     * directly (spark's {@code spark.tps}) is answered by {@code eris:bridge} through the chain, so
+     * a plugin permission manager reaches it; with no opinion the node's own default stays in
+     * charge (op level 4 for spark), and a denial reaches an operator.
+     */
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void bridgeHandlerAnswersModNodesLikeSpark(GameTestHelper helper) {
+        PermissionsBridge permissions = bridge(helper).permissions();
+        String sparkNode = "eristestspark.tps";
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        Subscription grant = null;
+        try {
+            // A boolean node that, like spark's, is true for an operator and false otherwise.
+            PermissionNode<Boolean> mod =
+                    new PermissionNode<>(
+                            "eristestspark",
+                            "tps",
+                            PermissionTypes.BOOLEAN,
+                            (p, uuid, context) -> p != null && p.hasPermissions(4));
+            PermissionGatherEvent.Nodes nodes = new PermissionGatherEvent.Nodes();
+            nodes.addNodes(mod);
+            NeoForge.EVENT_BUS.post(nodes);
+            PermissionGatherEvent.Handler handlers = new PermissionGatherEvent.Handler();
+            NeoForge.EVENT_BUS.post(handlers);
+            IPermissionHandler handler =
+                    handlers.getAvailablePermissionHandlerFactories()
+                            .get(ResourceLocation.fromNamespaceAndPath("eris", "bridge"))
+                            .create(nodes.getNodes());
+            require(
+                    helper,
+                    permissions.node(sparkNode).orElseThrow().owner() == ProviderKind.MOD,
+                    "the mod node is mirrored as MOD-owned");
+
+            require(helper, !handler.getPermission(player, mod), "no opinion, not op: default");
+            grant = permissions.addProvider(ProviderKind.PLUGIN, answers(sparkNode, Tri.TRUE));
+            require(
+                    helper,
+                    handler.getPermission(player, mod),
+                    "plugin manager grants the mod node");
+            require(
+                    helper,
+                    handler.getOfflinePermission(UUID.randomUUID(), mod),
+                    "also for an offline subject");
+            grant.close();
+            grant = permissions.addProvider(ProviderKind.PLUGIN, answers(sparkNode, Tri.FALSE));
+            require(helper, !handler.getPermission(player, mod), "plugin manager denies");
+            grant.close();
+            grant = null;
+            require(
+                    helper,
+                    handler.getPermission(player, mod)
+                            == mod.getDefaultResolver().resolve(player, player.getUUID()),
+                    "no provider: the node's own default resolver decides");
+        } finally {
+            if (grant != null) {
+                grant.close();
+            }
+            permissions.unregisterNode(sparkNode);
+            server(helper).getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
     private static PermissionNode<Boolean> booleanNode(String mod, String name) {
         return new PermissionNode<>(mod, name, PermissionTypes.BOOLEAN, (p, u, c) -> false);
     }

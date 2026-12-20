@@ -104,14 +104,13 @@ public final class Main {
         if (loader.getResource(SPARK_RESOURCE) == null) {
             return Optional.empty();
         }
-        return Optional.of(
-                () -> {
-                    InputStream jar = loader.getResourceAsStream(SPARK_RESOURCE);
-                    if (jar == null) {
-                        throw new IOException("Missing resource " + SPARK_RESOURCE);
-                    }
-                    return jar;
-                });
+        return Optional.of(() -> {
+            InputStream jar = loader.getResourceAsStream(SPARK_RESOURCE);
+            if (jar == null) {
+                throw new IOException("Missing resource " + SPARK_RESOURCE);
+            }
+            return jar;
+        });
     }
 
     private static Iterable<ServerLauncher> launchers() {

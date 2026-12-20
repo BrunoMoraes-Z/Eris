@@ -22,6 +22,7 @@ import dev.brms.eris.bridge.ProfileProperty;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.WorldLoad;
 import dev.brms.eris.bridge.WorldUnload;
+import dev.brms.eris.plugin.BuiltIn;
 import dev.brms.eris.plugin.NmsAccess;
 import dev.brms.eris.plugin.PluginRuntime;
 import dev.brms.eris.plugin.event.EventBus;
@@ -85,6 +86,8 @@ public final class PaperBinding implements AutoCloseable {
     private final PluginRuntime runtime;
     private final List<Subscription> subscriptions =
             new java.util.concurrent.CopyOnWriteArrayList<>();
+    private SparkService sparkService;
+    private final System.Logger logger;
     private boolean loadEventFired;
     private volatile boolean hooksReady;
     private Subscription preLoginSubscription;
@@ -117,6 +120,7 @@ public final class PaperBinding implements AutoCloseable {
             System.Logger logger,
             NmsAccess nms) {
         this.pluginsDirectory = pluginsDirectory;
+        this.logger = logger;
         this.server = nms == null ? new ErisServer(bridge) : facadeServer(bridge, nms);
         JulBridge.install(server.getLogger(), logger);
         EventBus bus = new EventBus(event -> event instanceof Cancellable c && c.isCancelled());
@@ -153,6 +157,17 @@ public final class PaperBinding implements AutoCloseable {
         return facade.newServer(bridge, nms.serverHandle());
     }
 
+    /**
+     * What the server provides under plugin names (ADR-021); call before {@link #start}. Only the
+     * spark entry has an effect beyond the runtime's rules: its API goes into the services manager.
+     */
+    void builtIns(List<BuiltIn> builtIns) {
+        runtime.builtIns(builtIns);
+        if (builtIns.stream().anyMatch(b -> b.name().equals("spark"))) {
+            sparkService = new SparkService(server.getServicesManager(), logger);
+        }
+    }
+
     /** Publishes the server, subscribes the hooks, then loads and enables every plugin. */
     public void start() throws IOException {
         if (Bukkit.getServer() != null) {
@@ -161,6 +176,9 @@ public final class PaperBinding implements AutoCloseable {
         Files.createDirectories(pluginsDirectory);
         Bukkit.setServer(server);
         subscribeHooks();
+        if (sparkService != null) {
+            sparkService.register();
+        }
         runtime.loadAll(pluginsDirectory);
         runtime.enableAll();
     }
@@ -170,6 +188,10 @@ public final class PaperBinding implements AutoCloseable {
     public synchronized void close() {
         server.markStopping();
         runtime.disableAll();
+        if (sparkService != null) {
+            sparkService.unregister();
+            sparkService = null;
+        }
         hooksReady = false;
         for (Subscription s :
                 java.util.Arrays.asList(

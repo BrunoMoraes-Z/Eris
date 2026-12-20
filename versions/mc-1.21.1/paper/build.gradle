@@ -14,7 +14,23 @@ sourceSets {
     gate
 }
 
+// The spark API (MIT, me.lucko.spark.api.*) is compiled against, never packed: at run time the
+// plugin layer gets the one in the game layer, where the spark mod lives (ADR-021, ADR-007
+// amendment). Cut out of the pinned spark jar so the compile path holds the API and nothing else.
+evaluationDependsOn(':distribution')
+def sparkApiJar = tasks.register('sparkApiJar', Jar) {
+    description = 'The spark API classes of the pinned spark jar, for compilation only.'
+    dependsOn project(':distribution').tasks.named('fetchSpark')
+    from({ zipTree(project(':distribution').ext.sparkJarFile) }) {
+        include 'me/lucko/spark/api/**'
+    }
+    archiveBaseName = 'spark-api'
+    destinationDirectory = layout.buildDirectory.dir('spark-api')
+}
+ext.sparkApiJar = sparkApiJar
+
 dependencies {
+    compileOnly files(sparkApiJar)
     api project(':bridge-api')
     api project(':plugin-runtime')
     api libs.paper.api

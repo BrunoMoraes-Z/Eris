@@ -29,6 +29,14 @@ public final class ParentPolicy {
             List.of("dev.brms.eris.bridge.", "dev.brms.eris.plugin.");
 
     /**
+     * The spark API (MIT, jspecify only), served by the game layer when a spark mod is loaded
+     * (ADR-021 / ADR-007 amendment). Exactly this package: spark's implementation, relocated
+     * libraries and the Bukkit plugin stay invisible. One copy keeps {@code SparkProvider} a single
+     * class, so a plugin sees the instance spark registered.
+     */
+    public static final List<String> SPARK_API_PREFIXES = List.of("me.lucko.spark.api.");
+
+    /**
      * Minecraft and its own libraries: what a plugin that holds the NMS grant (ADR-013) sees from
      * the game layer. Never visible to a plugin without the grant.
      */

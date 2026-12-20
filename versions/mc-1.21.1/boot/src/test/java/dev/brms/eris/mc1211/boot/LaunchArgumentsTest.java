@@ -25,15 +25,15 @@ class LaunchArgumentsTest {
     void oneEntryKeepsTheOriginalForm() {
         List<String> args = new ArrayList<>();
         NeoForgeServerLauncher.appendPlatforms(args, List.of(new PlatformEntry(ROOT, "a:b:1")));
-        assertThat(args).containsExactly("--fml.mavenRoots", ROOT.toString(), "--fml.mods", "a:b:1");
+        assertThat(args)
+                .containsExactly("--fml.mavenRoots", ROOT.toString(), "--fml.mods", "a:b:1");
     }
 
     @Test
     void severalEntriesShareOneRootAndJoinCoordinatesWithCommas() {
         List<String> args = new ArrayList<>();
         NeoForgeServerLauncher.appendPlatforms(
-                args,
-                List.of(new PlatformEntry(ROOT, "a:b:1"), new PlatformEntry(ROOT, "c:d:2")));
+                args, List.of(new PlatformEntry(ROOT, "a:b:1"), new PlatformEntry(ROOT, "c:d:2")));
         assertThat(args)
                 .containsExactly("--fml.mavenRoots", ROOT.toString(), "--fml.mods", "a:b:1,c:d:2");
     }

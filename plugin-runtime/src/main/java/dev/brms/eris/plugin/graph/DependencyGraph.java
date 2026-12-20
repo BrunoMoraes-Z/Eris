@@ -34,6 +34,14 @@ public final class DependencyGraph {
 
     /** Plans the load order of {@code descriptors}. */
     public static LoadPlan plan(Collection<PluginDescriptor> descriptors) {
+        return plan(descriptors, Set.of());
+    }
+
+    /**
+     * Plans the load order of {@code descriptors}, where every name in {@code provided} counts as
+     * present for {@code depend}/{@code softdepend} without being a plugin (ADR-021).
+     */
+    public static LoadPlan plan(Collection<PluginDescriptor> descriptors, Set<String> provided) {
         Map<String, String> rejected = new LinkedHashMap<>();
         Map<String, PluginDescriptor> byName = new TreeMap<>();
         for (PluginDescriptor d : descriptors) {
@@ -49,12 +57,12 @@ public final class DependencyGraph {
                 resolve.put(d.name(), d.name());
             }
             for (PluginDescriptor d : byName.values()) {
-                for (String provided : d.provides()) {
-                    resolve.putIfAbsent(provided, d.name());
+                for (String alias : d.provides()) {
+                    resolve.putIfAbsent(alias, d.name());
                 }
             }
 
-            boolean changed = rejectMissingRequired(byName, resolve, rejected);
+            boolean changed = rejectMissingRequired(byName, resolve, provided, rejected);
             if (changed) {
                 continue;
             }
@@ -68,6 +76,7 @@ public final class DependencyGraph {
             for (PluginDescriptor d : byName.values()) {
                 for (PluginDependency dep : d.dependencies()) {
                     String target = resolve.get(dep.name());
+                    // A provided name has no node, hence no edge.
                     if (target == null || target.equals(d.name()) || dep.load() == LoadOrder.OMIT) {
                         continue;
                     }
@@ -114,11 +123,14 @@ public final class DependencyGraph {
     private static boolean rejectMissingRequired(
             Map<String, PluginDescriptor> byName,
             Map<String, String> resolve,
+            Set<String> provided,
             Map<String, String> rejected) {
         boolean changed = false;
         for (PluginDescriptor d : new ArrayList<>(byName.values())) {
             for (PluginDependency dep : d.dependencies()) {
-                if (dep.required() && !resolve.containsKey(dep.name())) {
+                if (dep.required()
+                        && !resolve.containsKey(dep.name())
+                        && !provided.contains(dep.name())) {
                     String reason =
                             rejected.containsKey(dep.name())
                                     ? "required dependency " + dep.name() + " cannot load"

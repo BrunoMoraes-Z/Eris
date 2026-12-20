@@ -245,6 +245,23 @@ final class NeoForgePermissions {
                 : null;
     }
 
+    /**
+     * The bridge name of a plain boolean node that a mod registered (MOD-owned in the registry and
+     * not one of ours), or {@code null}. Those are the nodes {@code eris:bridge} answers through
+     * the chain since the spark amendment.
+     */
+    String modNodeOf(PermissionNode<?> node) {
+        if (!PermissionTypes.BOOLEAN.equals(node.getType()) || node.getDynamics().length != 0) {
+            return null;
+        }
+        String name = node.getNodeName();
+        if (neoToPlugin.containsKey(name)) {
+            return null;
+        }
+        PermissionNodeSpec spec = permissions.node(name).orElse(null);
+        return spec != null && spec.owner() == ProviderKind.MOD ? name : null;
+    }
+
     // ---- providers -------------------------------------------------------------------------
 
     /** The MOD provider over the active permission handler. */

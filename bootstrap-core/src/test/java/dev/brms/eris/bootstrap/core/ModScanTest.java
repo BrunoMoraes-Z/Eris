@@ -100,7 +100,10 @@ class ModScanTest {
                                 "s.jar",
                                 "META-INF/neoforge.mods.toml",
                                 "[[mods]]\nmodId=\"spark\"\nversion=\"${file.jarVersion}\"\n")
-                        .jar("s.jar", "META-INF/MANIFEST.MF", "Manifest-Version: 1.0\nImplementation-Version: 9.9\n");
+                        .jar(
+                                "s.jar",
+                                "META-INF/MANIFEST.MF",
+                                "Manifest-Version: 1.0\nImplementation-Version: 9.9\n");
 
         assertThat(ModScan.find(folder, "spark"))
                 .isEqualTo(new ModScan.Result.Found("s.jar", "9.9"));
@@ -111,7 +114,8 @@ class ModScanTest {
         Folder broken = new Folder().broken("bad.jar");
         assertThat(ModScan.find(broken, "spark")).isInstanceOf(ModScan.Result.Failed.class);
 
-        Folder both = new Folder().broken("a-bad.jar").jar("z.jar", "META-INF/neoforge.mods.toml", SPARK);
+        Folder both =
+                new Folder().broken("a-bad.jar").jar("z.jar", "META-INF/neoforge.mods.toml", SPARK);
         assertThat(ModScan.find(both, "spark")).isInstanceOf(ModScan.Result.Found.class);
     }
 
@@ -122,7 +126,8 @@ class ModScanTest {
 
     @Test
     void aMalformedDescriptorDoesNotMatch() {
-        Folder folder = new Folder().jar("m.jar", "META-INF/neoforge.mods.toml", "\u0000\u0001 [[ mods");
+        Folder folder =
+                new Folder().jar("m.jar", "META-INF/neoforge.mods.toml", "\u0000\u0001 [[ mods");
 
         assertThat(ModScan.find(folder, "spark")).isInstanceOf(ModScan.Result.NotFound.class);
     }

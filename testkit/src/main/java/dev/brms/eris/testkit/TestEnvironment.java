@@ -59,6 +59,16 @@ public final class TestEnvironment {
         return required("eris.test.fixture.login");
     }
 
+    /** The {@code sparkuser} fixture plugin: {@code depend: [spark]} and reads the spark API. */
+    public static Path sparkUserPlugin() {
+        return required("eris.test.fixture.sparkuser");
+    }
+
+    /** The pinned upstream spark jar (the one the distribution embeds), {@code eris.test.spark}. */
+    public static Path sparkJar() {
+        return required("eris.test.spark");
+    }
+
     /** The NMS fixture the admin grants NMS access to ({@code eris.test.fixture.nmsGranted}). */
     public static Path nmsGrantedPlugin() {
         return required("eris.test.fixture.nmsGranted");
@@ -210,12 +220,26 @@ public final class TestEnvironment {
      */
     public static Path newServer(String name, Map<String, String> properties)
             throws IOException, InterruptedException {
+        return newServer(name, properties, false);
+    }
+
+    /**
+     * As {@link #newServer(String, Map)}; {@code spark} chooses the profile. The strict profile
+     * (default, {@code false}) writes {@code eris.toml} with {@code [spark] enabled = false}, so
+     * Eris starts like official NeoForge and every comparison stays exact; {@code true} leaves the
+     * product default, the bundled spark on (ADR-021).
+     */
+    public static Path newServer(String name, Map<String, String> properties, boolean spark)
+            throws IOException, InterruptedException {
         Path base = preparedBase();
         Path directory = workRoot().resolve("servers").resolve(name);
         deleteRecursively(directory);
         copy(base, directory);
         writeServerProperties(directory, properties);
         Files.writeString(directory.resolve("eula.txt"), "eula=true\n");
+        if (!spark) {
+            Files.writeString(directory.resolve("eris.toml"), "[spark]\nenabled = false\n");
+        }
         return directory;
     }
 

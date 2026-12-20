@@ -27,7 +27,8 @@ class ReleaseJsonTest {
 
         assertThat(ReleaseManifestJson.parse(ReleaseManifestJson.write(withSpark)))
                 .isEqualTo(withSpark);
-        assertThat(withSpark.spark().orElseThrow().coordinate()).isEqualTo("me.lucko:spark:1.10.124");
+        assertThat(withSpark.spark().orElseThrow().coordinate())
+                .isEqualTo("me.lucko:spark:1.10.124");
         assertThat(withSpark.spark().orElseThrow().relativePath())
                 .isEqualTo("me/lucko/spark/1.10.124/spark-1.10.124.jar");
         assertThat(withSpark.fingerprint()).isEqualTo(plain.fingerprint());
