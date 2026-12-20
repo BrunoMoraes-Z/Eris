@@ -30,10 +30,10 @@ public interface ChunkBridge {
 
     /**
      * The positions of the block entities of the chunk (signs, chests, a mod's machines); empty
-     * when the chunk is not loaded. Paper reads {@code Chunk#getTileEntities} from any thread, so
-     * this follows the block reads of ADR-022: on the server thread the plain read; elsewhere a
-     * racy copy of a loaded chunk (retried once if it tears), and a bounded hop to the server
-     * thread otherwise.
+     * when the chunk is not loaded (Paper loads it; known difference, ADR-022). Paper reads {@code
+     * Chunk#getTileEntities} from any thread; here the server thread reads the chunk directly and
+     * any other thread takes the bounded hop of ADR-022, because the block entity map cannot be
+     * copied safely while the game changes it.
      */
     @AnyThread
     List<BlockCoord> blockEntities();

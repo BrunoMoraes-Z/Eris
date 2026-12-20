@@ -488,6 +488,44 @@ public final class BlockBridgeGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void aNestedBreakKeepsTheOuterBreaksExperienceSetting(GameTestHelper helper) {
+        WorldBridge world = overworld(helper);
+        BlockPos outer = spot(helper, 1, 1, 7);
+        BlockPos inner = spot(helper, 5, 1, 7);
+        TestModBlocks.dropsOn = true;
+        java.util.function.Consumer<net.neoforged.neoforge.event.level.BlockDropsEvent> nested =
+                event -> {
+                    if (event.getPos().equals(outer)) {
+                        // A drop handler that breaks another block, asking for its experience.
+                        world.breakNaturally(
+                                inner.getX(), inner.getY(), inner.getZ(), null, false, true);
+                    }
+                };
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                net.neoforged.bus.api.EventPriority.HIGHEST, nested);
+        try {
+            world.setBlockState(outer.getX(), outer.getY(), outer.getZ(), "erismod:machine", true);
+            world.setBlockState(inner.getX(), inner.getY(), inner.getZ(), "erismod:machine", true);
+            // The first no-experience break installs the guard; the nested break runs inside it.
+            world.breakNaturally(outer.getX(), outer.getY(), outer.getZ(), null, false, false);
+            var outerDrops = collectDrops(helper, outer);
+            var innerDrops = collectDrops(helper, inner);
+            require(
+                    helper,
+                    !outerDrops.containsKey("experience"),
+                    "the outer break asked for no experience: " + outerDrops);
+            require(
+                    helper,
+                    java.lang.Integer.valueOf(7).equals(innerDrops.get("experience")),
+                    "the nested break asked for it: " + innerDrops);
+        } finally {
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(nested);
+            TestModBlocks.dropsOn = false;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void aChunkListsItsBlockEntityPositions(GameTestHelper helper) {
         WorldBridge world = overworld(helper);
         BlockPos chest = spot(helper, 3, 1, 3);

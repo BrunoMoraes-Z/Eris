@@ -730,15 +730,19 @@ final class McWorld implements WorldBridge {
                     }
                     return positions;
                 };
-        return read(
-                "tile entity read",
-                chunkX << 4,
-                chunkZ << 4,
-                copy,
+        java.util.function.Supplier<List<dev.brms.eris.bridge.BlockCoord>> onServerThread =
                 () -> {
                     LevelChunk chunk = current.getChunkSource().getChunkNow(chunkX, chunkZ);
                     return chunk == null ? List.of() : copy.apply(chunk);
-                });
+                };
+        if (server.isSameThread()) {
+            return onServerThread.get();
+        }
+        // The block entity map is a plain HashMap: a copy taken while the server thread resizes
+        // it can silently miss entries, so off the server thread the read always takes the
+        // bounded hop (ADR-022) instead of the racy copy used for single block reads.
+        bridge.asyncReads().warnOnce("tile entity read");
+        return bridge.asyncReads().hop(onServerThread);
     }
 
     @Override
@@ -778,17 +782,24 @@ final class McWorld implements WorldBridge {
             // NeoForge BlockDropsEvent mods listen to (it also carries the experience), and the
             // block's spawnAfterBreak. The block is removed afterwards, so its block entity is
             // still there while the loot rolls.
+            // Saved and restored, so a nested break (a drop handler that breaks another block)
+            // leaves the outer break's setting intact.
+            ServerLevel outerLevel = noExperienceLevel;
+            BlockPos outerAt = noExperienceAt;
             if (!dropExperience) {
                 installExperienceGuard();
                 noExperienceLevel = current;
                 noExperienceAt = pos;
+            } else {
+                noExperienceLevel = null;
+                noExperienceAt = null;
             }
             try {
                 net.minecraft.world.level.block.Block.dropResources(
                         state, current, pos, entity, null, stack);
             } finally {
-                noExperienceLevel = null;
-                noExperienceAt = null;
+                noExperienceLevel = outerLevel;
+                noExperienceAt = outerAt;
             }
         }
         // The rest of ServerLevel#destroyBlock: the effect (not for fire), the block gone with its
