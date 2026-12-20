@@ -217,3 +217,44 @@ Landed (command hook, A.8 complete, `versions/mc-1.21.1/platform`, package `...p
 - Cost of `canUse` on the GameTest server (3M iterations, JIT warm): stock requirement 2.9 ns and 0 B/op, Eris node with no provider 3.5 ns and 0 B/op, Eris node with a provider that has no opinion 31.6 ns and 0 B/op (`checkExplicit` is hand-rolled to avoid the closures of `PermissionOrder.resolveExplicit`). Provider answers are not cached (decision point 7). A real provider (FTB Ranks) adds its own cost per node per `sendCommands`; measure it on ATM10.
 
 Not landed: the Paper registrar for `LifecycleEvents.COMMANDS` (open item `removeCommand`), the `CommandEvent` deny-only complement (deferred), the `eris.toml` key.
+
+## Amendment B (2026-12-20): same-name command policy
+
+**Decision of the project owner (2026-12-20).** A plugin command whose label collides with an existing root command follows the origin of that command: a **vanilla** command (registered by Minecraft itself) yields to the plugin, as on Paper; a **mod** command (anything registered after Minecraft, NeoForge's own commands included) keeps its name for the sake of mod stability, and the plugin command stays reachable as `plugin:label`. Both defaults can be switched in `config/eris/commands.toml`. This replaces the old rule that vanilla and mods always win (ARCHITECTURE 8.2, which logged `Plugin command /x was not registered`). It is a refinement of the command hook of A.8, not a change of the permission model, so it is recorded here and not as a new ADR; the architect decides whether it needs its own number.
+
+### B.1 What Paper does (verified with `javap` on `paper-1.21.1.jar` build 133 and its API jar)
+
+- `CraftServer.setVanillaCommands` is an empty method: vanilla commands are not in the Bukkit command map but in the Brigadier dispatcher, and the Bukkit map is a view of that dispatcher (`BukkitBrigForwardingMap`).
+- `Commands.<init>` ends by adding, for every root child, a `minecraft:<name>` literal that copies the command and requirement of the end of the redirect chain and redirects to it. Vanilla requirements without a permission check get `minecraft.command.<name>`.
+- `SimpleCommandMap.register(label, command, isAlias, prefix)` always puts `prefix:label`, and takes the bare label unless an existing entry is not `canBeOverriden()`. `VanillaCommandWrapper.canBeOverriden()` is `true`, `Command.canBeOverriden()` is `false`: a plugin takes a vanilla label (and a plugin alias takes it too), but never another plugin's.
+- `BukkitBrigForwardingMap.put` calls `removeCommand(label)` on a root node (a method of Paper's Brigadier fork) and adds a `BukkitCommandNode`: a literal that runs the command, with one greedy `args` child whose suggestions call `Command#tabComplete`. `/minecraft:gamemode` therefore still reaches vanilla, `/essentials:gamemode` reaches the plugin, and nothing is logged.
+- Paper does not restore the vanilla command when the plugin is disabled; Eris does (below).
+- `commands.yml` aliases (`SimpleCommandMap#registerServerAliases`) are a separate mechanism and are not part of this change.
+
+### B.2 Design
+
+1. **Origin.** `CommandsMixin` gets a second `@WrapOperation` (`require = 1`) on the `EventHooks.onCommandRegister` call of `Commands.<init>` (verified in the 21.1.268 sources: the last statement before `setConsumer`). Before the call it runs `ErisRootNode.seal()`: the labels present then are Minecraft's. A listener at `RegisterCommandsEvent` HIGHEST would not be exact, because another mod may listen earlier. `OriginRegistry` also records that a mod added a node at or below a sealed label after the seal (`touch`): a vanilla label that a mod extended counts as a mod's (Occultism merging into `/debug`), so a plugin never hides subcommands a mod added. `ownerOf(label)` answers `NONE`, `VANILLA` or `MOD`; an unsealed tree (kill switch off, or a hand-built dispatcher) answers `MOD` for everything, so the safe rule applies. `OriginRegistry` did not record origins before; it recorded originals and copies only.
+2. **Overlay, not mutation.** Brigadier has no node removal and reflection on it is forbidden, so `ErisRootNode` carries a volatile immutable overlay (label to node). `getChild`, `getChildren` and `getRelevantNodes` answer from it first, and `rawChild` bypasses it; `OriginRegistry.insert` uses `rawChild`, so a mod's registration never merges into a plugin node. With an empty overlay each override is one volatile read and the stock call. The shadowed node is never touched; unregistering the plugin command drops the overlay entry (`BrigadierCommands.dropStale`) and the tree is the stock tree again, which a GameTest proves by identity and by the client tree.
+3. **Fallback names.** For an overlaid label the overlay also holds `minecraft:<label>` (`mod:<label>` when a mod's command was replaced, an opt-in) with Paper's shape: command and requirement of the end of the redirect chain, a redirect to it. Only overlaid labels get one: adding them for every vanilla command would change the tree of a server with no plugins. This is a known difference to Paper's client tree.
+4. **Permissions.** The overriding plugin node is an Eris node whose path is `<plugin>:<label>`, so the bridge asks `command.<plugin>:<label>`, the same node as its `plugin:label` way in. The `minecraft:<label>` alias asks the node of the vanilla command it leads to, `command.<label>`, and the vanilla subtree keeps `command.<label>.<sub>`. Denying one never denies the other. The plugin's own Bukkit permission is still checked by the plugin when the command runs.
+5. **Configuration.** `config/eris/commands.toml`, read once when the plugins start (never created; absent means the defaults; no `ModConfigSpec`, which would create and log a file on a server with no plugins):
+
+   ```toml
+   plugin-overrides-vanilla = true   # Paper's behaviour
+   plugin-overrides-mod = false      # mod stability first
+   ```
+
+   A value that is not a boolean, or a file that does not parse, gives the default for that key and one warning. The `[commands]` table of a future `eris.toml` is the intended home once that loader exists.
+6. **Logging.** An override of a vanilla command logs nothing, as on Paper. A refused collision (mod, or vanilla with the switch off) logs one INFO line per label and run naming the owner and the `plugin:label` way in, instead of the old WARN. An opt-in override of a mod command logs one INFO line.
+7. **Parity.** With no plugin nothing changes: the seal copies the root's label names once per `Commands` construction, the overlay is empty, no node is added. The kill switch `eris.command-nodes=false` leaves the stock dispatcher, where origin is unknown and the mod rule applies to everything.
+
+### B.3 Known gaps
+
+- **Visibility.** The overlay node is visible to every sender while the plugin command is registered; Paper's `BukkitCommandNode` hides it from senders without the Bukkit permission. Vanilla's op-level requirement no longer hides `/gamemode` from a non-op in the client tree. Fixing it needs a permission query on `CommandHandler` in `bridge-api` (an additive default method), which goes through `eris-architect`.
+- **Argument completion.** The greedy `args` child has no `suggests`, so only the label completes; `CommandHandler` has no completion method either. Same `bridge-api` change.
+- **Bukkit side.** `ErisServer#dispatchCommand` goes straight to the `SimpleCommandMap`, so `Bukkit.dispatchCommand(sender, "gamemode x")` reaches the plugin even when a mod owns the name on the Brigadier side. A client-typed line follows the rule above. Aligning the two is a `versions/*/paper` change.
+- **`commands.yml` aliases** are not implemented.
+
+### B.4 Tests
+
+`SameNameOverlayTest` and `CommandPolicyTest` (unit); `SameNameCommandGameTests` (live server): origin seal by the Mixin, plugin beats vanilla through the Brigadier path (`dispatcher.execute`, the line a client sends), `/minecraft:gamemode` really runs vanilla, the namespaced way in, label completion, the client tree with and without the plugin, restore by identity on unregistration, separate permission nodes, a redirect (`xp`), mod beats plugin, both config switches through the real file, and the new dispatcher after `/reload`. System test: `EssentialsDifferentialTest#aClientTypedGamemodeReachesEssentialsOnPaperAndOnEris` sends a `chat_command` packet.

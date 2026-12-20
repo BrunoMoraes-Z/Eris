@@ -114,7 +114,8 @@ public final class OriginRegistry {
         }
         @SuppressWarnings("unchecked")
         CommandNode<CommandSourceStack> parentNode = (CommandNode<CommandSourceStack>) parent;
-        // The raw child: an overlay node (ErisRootNode) must never look like an existing child, or a
+        // The raw child: an overlay node (ErisRootNode) must never look like an existing child, or
+        // a
         // mod's registration would merge into a plugin command instead of the node it shadows.
         CommandNode<CommandSourceStack> existing =
                 parent instanceof ErisRootNode eris
@@ -162,9 +163,9 @@ public final class OriginRegistry {
     }
 
     /**
-     * Converts the stock subtree {@code stock} to Eris nodes under the given path without
-     * inserting it anywhere, for the overlay of {@link ErisRootNode}. The result is not a child of
-     * any parent, so it never takes part in a merge, and {@link #sync} skips it.
+     * Converts the stock subtree {@code stock} to Eris nodes under the given path without inserting
+     * it anywhere, for the overlay of {@link ErisRootNode}. The result is not a child of any
+     * parent, so it never takes part in a merge, and {@link #sync} skips it.
      */
     public synchronized CommandNode<CommandSourceStack> convertDetached(
             CommandNode<CommandSourceStack> stock, String path) {

@@ -12,7 +12,6 @@ import dev.brms.eris.bridge.CommandSenderBridge;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.command.CommandPolicy;
 import dev.brms.eris.mc1211.platform.command.ErisRootNode;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -56,7 +55,9 @@ final class BrigadierCommands implements CommandBridge {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("eris");
 
-    /** {@code namespace} is the plugin's name as {@code plugin:label} spells it; null if unknown. */
+    /**
+     * {@code namespace} is the plugin's name as {@code plugin:label} spells it; null if unknown.
+     */
     private record Registration(CommandHandler handler, String namespace) {}
 
     /** A plugin node shown in place of a command that is still registered underneath. */

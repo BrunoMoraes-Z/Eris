@@ -48,10 +48,10 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.server.command.CommandHelper;
 
 /**
- * Same-name command policy on the live server (ADR-014, Amendment B): a plugin command wins
- * against a vanilla one and loses against a mod's, both switchable, the namespaced ways in stay,
- * and unregistering brings the shadowed command back. Every test is one synchronous body on the
- * server thread, so the tests of a batch cannot interleave on the shared dispatcher.
+ * Same-name command policy on the live server (ADR-014, Amendment B): a plugin command wins against
+ * a vanilla one and loses against a mod's, both switchable, the namespaced ways in stay, and
+ * unregistering brings the shadowed command back. Every test is one synchronous body on the server
+ * thread, so the tests of a batch cannot interleave on the shared dispatcher.
  */
 @SuppressWarnings("try")
 @GameTestHolder(ErisPlatform.MOD_ID)
@@ -149,12 +149,11 @@ public final class SameNameCommandGameTests {
                 dispatcher.parse(input, source).getContext();
         while (context != null) {
             context.getNodes()
-                    .forEach(
-                            parsed -> {
-                                if (parsed.getNode() instanceof ErisNode eris) {
-                                    nodes.add(eris.permissionNode());
-                                }
-                            });
+                    .forEach(parsed -> {
+                        if (parsed.getNode() instanceof ErisNode eris) {
+                            nodes.add(eris.permissionNode());
+                        }
+                    });
             context = context.getChild();
         }
         return nodes;
@@ -188,7 +187,8 @@ public final class SameNameCommandGameTests {
                 source,
                 context -> 0,
                 suggestion ->
-                        (com.mojang.brigadier.suggestion.SuggestionProvider<SharedSuggestionProvider>)
+                        (com.mojang.brigadier.suggestion.SuggestionProvider<
+                                        SharedSuggestionProvider>)
                                 (com.mojang.brigadier.suggestion.SuggestionProvider<?>) suggestion);
         return result;
     }
@@ -313,10 +313,7 @@ public final class SameNameCommandGameTests {
                     helper,
                     player.gameMode.getGameModeForPlayer() == GameType.SURVIVAL,
                     "vanilla gamemode did not run a second time");
-            require(
-                    helper,
-                    seen.size() == 2,
-                    "the vanilla way in reached the plugin: " + seen);
+            require(helper, seen.size() == 2, "the vanilla way in reached the plugin: " + seen);
 
             // Completion of the label.
             require(
@@ -356,7 +353,10 @@ public final class SameNameCommandGameTests {
                 helper,
                 dispatcher.getRoot().getChild("gamemode") == vanilla,
                 "vanilla gamemode did not come back");
-        require(helper, root.overlay().isEmpty(), "overlay left behind: " + root.overlay().keySet());
+        require(
+                helper,
+                root.overlay().isEmpty(),
+                "overlay left behind: " + root.overlay().keySet());
         require(
                 helper,
                 childNames(clientTree(dispatcher, op)).equals(treeBefore),
@@ -371,8 +371,7 @@ public final class SameNameCommandGameTests {
         dispatcher.execute("gamemode creative", op);
         require(
                 helper,
-                seen.isEmpty()
-                        && player.gameMode.getGameModeForPlayer() == GameType.CREATIVE,
+                seen.isEmpty() && player.gameMode.getGameModeForPlayer() == GameType.CREATIVE,
                 "vanilla did not run after the plugin was gone: " + seen);
         dispatcher.execute("gamemode survival", op);
         helper.succeed();
@@ -389,12 +388,16 @@ public final class SameNameCommandGameTests {
         ServerPlayer player = player(helper);
         CommandSourceStack op = opSource(player);
         ErisGameBridge bridge = bridge(helper);
-        Subscription registration = registerRecording(bridge, "gamemode", "essentialsb", new ArrayList<>());
+        Subscription registration =
+                registerRecording(bridge, "gamemode", "essentialsb", new ArrayList<>());
         try {
             require(
                     helper,
                     walkedNodes(dispatcher, op, "gamemode creative")
-                            .equals(List.of("command.essentialsb:gamemode", "command.essentialsb:gamemode.args")),
+                            .equals(
+                                    List.of(
+                                            "command.essentialsb:gamemode",
+                                            "command.essentialsb:gamemode.args")),
                     "plugin command nodes: " + walkedNodes(dispatcher, op, "gamemode creative"));
             try (Subscription denyPlugin = provider("command.essentialsb:gamemode", Tri.FALSE)) {
                 require(
@@ -439,11 +442,15 @@ public final class SameNameCommandGameTests {
         ServerPlayer player = player(helper);
         CommandSourceStack op = opSource(player);
         ErisGameBridge bridge = bridge(helper);
-        Subscription registration = registerRecording(bridge, "xp", "essentialsc", new ArrayList<>());
+        Subscription registration =
+                registerRecording(bridge, "xp", "essentialsc", new ArrayList<>());
         try {
             require(
                     helper,
-                    usable(dispatcher, op, "minecraft:xp add " + player.getGameProfile().getName() + " 1"),
+                    usable(
+                            dispatcher,
+                            op,
+                            "minecraft:xp add " + player.getGameProfile().getName() + " 1"),
                     "/minecraft:xp is not usable");
             require(
                     helper,
@@ -453,13 +460,18 @@ public final class SameNameCommandGameTests {
             registration.close();
             bridge.close();
         }
-        require(helper, usable(dispatcher, op, "xp query " + player.getGameProfile().getName() + " points"), "vanilla /xp did not return");
+        require(
+                helper,
+                usable(dispatcher, op, "xp query " + player.getGameProfile().getName() + " points"),
+                "vanilla /xp did not return");
         helper.succeed();
     }
 
     // ---- mod beats plugin -------------------------------------------------------------------
 
-    /** The default for a mod command: the mod keeps the name, the plugin keeps its namespaced one. */
+    /**
+     * The default for a mod command: the mod keeps the name, the plugin keeps its namespaced one.
+     */
     @GameTest(template = "empty")
     public static void modBeatsPluginByDefault(GameTestHelper helper)
             throws CommandSyntaxException {
@@ -511,7 +523,8 @@ public final class SameNameCommandGameTests {
                     helper,
                     walkedNodes(dispatcher, op, "gamemode creative")
                             .contains("command.gamemode.gamemode"),
-                    "/gamemode is not vanilla: " + walkedNodes(dispatcher, op, "gamemode creative"));
+                    "/gamemode is not vanilla: "
+                            + walkedNodes(dispatcher, op, "gamemode creative"));
             require(
                     helper,
                     usable(dispatcher, op, "essentialse:gamemode creative")
@@ -528,7 +541,9 @@ public final class SameNameCommandGameTests {
         helper.succeed();
     }
 
-    /** {@code plugin-overrides-mod = true}: the plugin takes the name, the mod stays as mod:name. */
+    /**
+     * {@code plugin-overrides-mod = true}: the plugin takes the name, the mod stays as mod:name.
+     */
     @GameTest(template = "empty")
     public static void pluginCanBeatAModByConfig(GameTestHelper helper)
             throws IOException, CommandSyntaxException {
@@ -545,7 +560,10 @@ public final class SameNameCommandGameTests {
         try {
             registration = registerRecording(bridge, "eristestmod", "essentialsf", seen);
             dispatcher.execute("eristestmod now", console(helper, replies));
-            require(helper, seen.equals(List.of("eristestmod|now")), "the plugin did not win: " + seen);
+            require(
+                    helper,
+                    seen.equals(List.of("eristestmod|now")),
+                    "the plugin did not win: " + seen);
             require(
                     helper,
                     dispatcher.execute("mod:eristestmod", console(helper, replies)) == 7,
@@ -581,7 +599,8 @@ public final class SameNameCommandGameTests {
             throws CommandSyntaxException {
         MinecraftServer server = server(helper);
         ErisCommandDispatcher fresh = new ErisCommandDispatcher();
-        fresh.register(Commands.literal("gamemode").then(Commands.literal("survival").executes(c -> 1)));
+        fresh.register(
+                Commands.literal("gamemode").then(Commands.literal("survival").executes(c -> 1)));
         ErisCommandDispatcher.sealVanilla(fresh);
         List<String> seen = new ArrayList<>();
         List<String> replies = new ArrayList<>();

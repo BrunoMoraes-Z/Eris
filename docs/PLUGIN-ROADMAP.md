@@ -33,7 +33,7 @@ The earlier figure (91 of 1008 stub methods, 9.0%) counted only seven stubbed in
 |---|---|---|
 | Plugin lifecycle (`plugin.yml`, `paper-plugin.yml`, bootstrap/loader, load/enable/disable, depend/softdepend/loadbefore graph, failure boundary) | Works | ARCHITECTURE 9.3, F4a-c; ATM10 soak with hello plugin |
 | Class loading, isolation, `ConfiguredPluginClassLoader` check | Works | ADR-007; `PaperPluginClassLoader` |
-| Commands (`getCommand`, `PluginCommand`, `CommandMap`, `dispatchCommand`, tab-complete wiring) | Registration and dispatch work; Brigadier-native; collision rule (`plugin:label`) | ARCHITECTURE 8.1, 9.4 |
+| Commands (`getCommand`, `PluginCommand`, `CommandMap`, `dispatchCommand`, tab-complete wiring) | Registration and dispatch work; Brigadier-native; same-name policy (ADR-014 Amendment B): plugin beats vanilla as on Paper, mod beats plugin, both switchable in `config/eris/commands.toml`; `plugin:label` and `minecraft:label` always reach the shadowed side. Open: argument tab completion and permission-gated tree visibility (need a `CommandHandler` addition), `commands.yml` aliases | ARCHITECTURE 8.1, 9.4 |
 | Scheduler (sync, async, delayed, repeating, `BukkitTask`) | 31/35; ticks on `ServerTickEvent.Pre` | `ErisScheduler` |
 | Events: bus, priorities, `ignoreCancelled`, registration class lookup | Works for the 3 fired events | `ErisPluginManager`, `PaperBinding` |
 | Events actually fired | `PlayerJoinEvent`, `PlayerQuitEvent`, `AsyncPlayerChatEvent` only | `PaperBinding` |

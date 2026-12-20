@@ -29,10 +29,10 @@ import net.minecraft.commands.CommandSourceStack;
  *       hides the subcommands a mod added to it.
  *   <li>An overlay: a view that shows a plugin node in place of a root child, plus extra labels
  *       such as {@code minecraft:gamemode}. Brigadier cannot remove a node and reflection on it is
- *       not allowed, so the overlaid node is never touched: {@link #getChild}, {@link
- *       #getChildren} and {@link #getRelevantNodes} answer from the overlay first, and dropping the
- *       overlay brings the original back intact. With an empty overlay each of them is one
- *       volatile read and the stock call.
+ *       not allowed, so the overlaid node is never touched: {@link #getChild}, {@link #getChildren}
+ *       and {@link #getRelevantNodes} answer from the overlay first, and dropping the overlay
+ *       brings the original back intact. With an empty overlay each of them is one volatile read
+ *       and the stock call.
  * </ul>
  */
 public final class ErisRootNode extends RootCommandNode<CommandSourceStack> implements ErisNode {
@@ -128,7 +128,8 @@ public final class ErisRootNode extends RootCommandNode<CommandSourceStack> impl
      * an extra child. The map is copied; pass an empty map to restore the plain tree.
      */
     public void publishOverlay(Map<String, CommandNode<CommandSourceStack>> next) {
-        overlay = next.isEmpty() ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(next));
+        overlay =
+                next.isEmpty() ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(next));
     }
 
     /** The current overlay (immutable). */
@@ -149,10 +150,10 @@ public final class ErisRootNode extends RootCommandNode<CommandSourceStack> impl
 
     /**
      * The overlay node for a label that stands for the vanilla or mod command {@code target}: Paper
-     * registers {@code minecraft:<name>} for every vanilla command the same way (verified in
-     * Paper 1.21.1 {@code Commands.<init>}): the command and the requirement come from the end of
-     * the redirect chain, and the node redirects there. The permission node is the one of the
-     * target, so a rank that gates the vanilla command still gates this way in.
+     * registers {@code minecraft:<name>} for every vanilla command the same way (verified in Paper
+     * 1.21.1 {@code Commands.<init>}): the command and the requirement come from the end of the
+     * redirect chain, and the node redirects there. The permission node is the one of the target,
+     * so a rank that gates the vanilla command still gates this way in.
      */
     public ErisLiteralNode alias(String name, CommandNode<CommandSourceStack> target) {
         CommandNode<CommandSourceStack> end = target;

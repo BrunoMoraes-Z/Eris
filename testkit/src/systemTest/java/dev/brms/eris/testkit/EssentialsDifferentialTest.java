@@ -3,6 +3,7 @@
 package dev.brms.eris.testkit;
 
 import dev.brms.eris.testkit.DifferentialRun.Result;
+import dev.brms.eris.testkit.FixtureScript.ClientCommand;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -29,6 +30,43 @@ class EssentialsDifferentialTest {
     @Test
     void essentialsBehavesTheSameOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(ESSENTIALS);
+        System.out.println(result.markdown());
+
+        result.requireMatch();
+    }
+
+    /**
+     * Same-name command policy (ADR-014, Amendment B): a line typed by a client, which goes through
+     * the server's own command dispatcher and not through {@code Server#dispatchCommand}, reaches
+     * EssentialsX for {@code /gamemode} on both servers, and the vanilla command stays reachable as
+     * {@code /minecraft:gamemode}. The expected texts are EssentialsX's own, so a server where
+     * vanilla won cannot match them.
+     */
+    static final FixtureScript ESSENTIALS_SAME_NAME =
+            FixtureScript.named("essentials-same-name")
+                    .plugin(TestEnvironment.essentialsPlugin())
+                    .awaitConsole("essentials enabled", ".*Using superperms-based permissions.*")
+                    // Seeded, not `op ErisBot`: for a name that never joined, vanilla's `op` stores
+                    // a random UUID while Paper stores the offline one the login uses, which would
+                    // leave the bot without permission on Eris for a reason that is not under test.
+                    .file(
+                            "ops.json",
+                            "[{\"uuid\":\"a87a44e5-d170-3038-b424-538cfcc89e98\","
+                                    + "\"name\":\"ErisBot\",\"level\":4,"
+                                    + "\"bypassesPlayerLimit\":false}]")
+                    .joinThenCommands(
+                            "ErisBot",
+                            ClientCommand.of(
+                                    "gamemode creative", "Set game mode creative for ErisBot"),
+                            ClientCommand.of(
+                                    "minecraft:gamemode survival",
+                                    "commands.gamemode.success.self"))
+                    .stop()
+                    .build();
+
+    @Test
+    void aClientTypedGamemodeReachesEssentialsOnPaperAndOnEris() throws Exception {
+        Result result = DifferentialRun.both(ESSENTIALS_SAME_NAME);
         System.out.println(result.markdown());
 
         result.requireMatch();

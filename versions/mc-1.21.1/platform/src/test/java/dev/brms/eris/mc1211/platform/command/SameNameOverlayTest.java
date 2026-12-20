@@ -46,7 +46,8 @@ class SameNameOverlayTest {
                 literal("gamemode")
                         .requires(source -> true)
                         .then(literal("survival").executes(RUN)));
-        var experience = dispatcher.register(literal("experience").then(literal("add").executes(RUN)));
+        var experience =
+                dispatcher.register(literal("experience").then(literal("add").executes(RUN)));
         dispatcher.register(literal("xp").redirect(experience));
         dispatcher.register(literal("list").executes(RUN));
         ErisCommandDispatcher.sealVanilla(dispatcher);
@@ -76,7 +77,8 @@ class SameNameOverlayTest {
         assertThat(root.ownerOf("gamemode")).isEqualTo(ErisRootNode.Owner.VANILLA);
         assertThat(root.ownerOf("modcommand")).isEqualTo(ErisRootNode.Owner.MOD);
         assertThat(root.ownerOf("absent")).isEqualTo(ErisRootNode.Owner.NONE);
-        assertThat(root.vanillaLabels()).containsExactlyInAnyOrder("gamemode", "experience", "xp", "list");
+        assertThat(root.vanillaLabels())
+                .containsExactlyInAnyOrder("gamemode", "experience", "xp", "list");
     }
 
     @Test
@@ -131,7 +133,13 @@ class SameNameOverlayTest {
         // The plugin node takes the whole line; vanilla's subcommand only exists behind the alias.
         assertThat(parses(dispatcher, "gamemode creative")).isTrue();
         assertThat(parses(dispatcher, "gamemode survival")).isTrue();
-        assertThat(dispatcher.parse("gamemode survival", null).getContext().getNodes().get(0).getNode())
+        assertThat(
+                        dispatcher
+                                .parse("gamemode survival", null)
+                                .getContext()
+                                .getNodes()
+                                .get(0)
+                                .getNode())
                 .isSameAs(plugin);
         assertThat(parses(dispatcher, "minecraft:gamemode survival")).isTrue();
         assertThat(parses(dispatcher, "minecraft:gamemode creative")).isFalse();
@@ -165,7 +173,8 @@ class SameNameOverlayTest {
         ErisCommandDispatcher dispatcher = vanilla();
         ErisRootNode root = dispatcher.getRoot();
         CommandNode<CommandSourceStack> plugin = pluginNode(root, "gamemode", "EssentialsX");
-        CommandNode<CommandSourceStack> alias = root.alias("minecraft:gamemode", root.rawChild("gamemode"));
+        CommandNode<CommandSourceStack> alias =
+                root.alias("minecraft:gamemode", root.rawChild("gamemode"));
 
         assertThat(((ErisNode) plugin).permissionNode()).isEqualTo("command.essentialsx:gamemode");
         assertThat(((ErisNode) plugin.getChild("args")).permissionNode())

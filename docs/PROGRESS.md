@@ -153,7 +153,7 @@ Known differences and open items:
 |---|---|---|
 | Vault 1.7.3 | M1 | Done: 0 differences in 33 steps (`ServicesDifferentialTest`) |
 | PlaceholderAPI 2.11.7 | M1 | Done: 0 differences in 33 steps (`ServicesDifferentialTest`) |
-| EssentialsX + Spawn | M3 | Enables and a player joins with 0 differences against Paper (`EssentialsDifferentialTest`, 4 steps, no grant needed); commands not usable yet: 92 unsupported calls on implemented types plus the block API (call-site report in PLUGIN-ROADMAP) |
+| EssentialsX + Spawn | M3 | Enables and a player joins with 0 differences against Paper (`EssentialsDifferentialTest`, 4 steps, no grant needed). A client-typed `/gamemode creative` reaches EssentialsX and `/minecraft:gamemode survival` reaches vanilla on both servers with 0 differences (`aClientTypedGamemodeReachesEssentialsOnPaperAndOnEris`, 5 steps; the bot is op'd through a seeded `ops.json`). Most other commands are not usable yet: 92 unsupported calls on implemented types plus the block API (call-site report in PLUGIN-ROADMAP); `Player#getAddress` still throws on the join task |
 | GriefPrevention | M4 | Not started |
 | ChestShop | M4 | Not started |
 | WorldEdit | M4 (generic path), N2 (fast adapter) | Not started |
@@ -191,6 +191,7 @@ Done:
 - [x] Thread-safe checks from any thread.
 
 - [x] Bukkit permissions, attachments, `plugin.yml` nodes and Vault-style providers (M1).
+- [x] Same-name command policy (ADR-014 Amendment B): a plugin command takes a vanilla name as on Paper (`/gamemode` reaches EssentialsX, `/minecraft:gamemode` stays vanilla, vanilla comes back untouched when the plugin is disabled), a mod command keeps its name, both switchable in `config/eris/commands.toml`; 9 unit tests, 3 policy tests, 8 GameTests, one differential against Paper.
 - [x] A `command.<path>` node for every vanilla, mod and plugin command, with grant and deny: dispatcher substitution and conversion on every insertion into the command tree (ADR-014 A.8), client tree resend, census in `/eris status`; 39 GameTests. A `PermissionAPI` handler can grant commands but not deny them (use the Eris provider API to deny).
 
 Missing:
