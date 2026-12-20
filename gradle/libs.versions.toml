@@ -3,6 +3,8 @@ junit = "5.14.5"
 assertj = "3.27.7"
 archunit = "1.5.1"
 slf4j = "2.0.19"
+# The slf4j-api the plugin layer holds (paper-api 1.21.1 depends on 2.0.9); its no-op provider must match.
+slf4j-layer = "2.0.9"
 snakeyaml = "2.2"
 # The version paper-api 1.21.1 itself depends on, so the plugin layer holds one copy (ADR-024).
 asm = "9.7.1"
@@ -36,6 +38,7 @@ mysql-connector-j = { module = "com.mysql:mysql-connector-j", version.ref = "mys
 protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobuf" }
 paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper-api" }
 slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }
+slf4j-nop-layer = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j-layer" }
 jmh-core = { module = "org.openjdk.jmh:jmh-core", version.ref = "jmh" }
 jmh-generator-annprocess = { module = "org.openjdk.jmh:jmh-generator-annprocess", version.ref = "jmh" }
 # Gradle plugins consumed by build-logic (the plugin marker is not needed: build-logic applies them by id).

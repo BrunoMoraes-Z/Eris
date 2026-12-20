@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.paper.library;
 
 import dev.brms.eris.plugin.loader.LibraryConfig;
+import dev.brms.eris.plugin.loader.LibraryCoordinates;
 import dev.brms.eris.plugin.loader.LibraryResolutionException;
 import java.net.URI;
 import java.nio.file.Path;
@@ -73,6 +74,19 @@ public final class MavenResolver {
     public List<Path> resolve(
             List<Dependency> dependencies, List<RemoteRepository> repositories, String source)
             throws LibraryResolutionException {
+        for (Dependency dependency : dependencies) {
+            try {
+                var artifact = dependency.getArtifact();
+                LibraryCoordinates.requireSafe(
+                        artifact.getGroupId(),
+                        artifact.getArtifactId(),
+                        artifact.getVersion(),
+                        artifact.getClassifier(),
+                        artifact.getExtension());
+            } catch (IllegalArgumentException e) {
+                throw new LibraryResolutionException("Error resolving libraries", e);
+            }
+        }
         List<RemoteRepository> repos = applyPolicy(repositories);
         DefaultRepositorySystemSession session = session(source);
         List<RemoteRepository> resolutionRepositories =
@@ -101,12 +115,40 @@ public final class MavenResolver {
                                 e);
             }
             throw new LibraryResolutionException("Error resolving libraries", cause);
+        } catch (IllegalArgumentException e) {
+            // CheckedLocalRepositoryManager refused a coordinate (for instance from a POM).
+            throw new LibraryResolutionException("Error resolving libraries", e);
         }
         List<Path> jars = new ArrayList<>();
+        Path root = result.getArtifactResults().isEmpty() ? null : realRoot();
         for (ArtifactResult artifact : result.getArtifactResults()) {
-            jars.add(artifact.getArtifact().getFile().toPath());
+            Path file = artifact.getArtifact().getFile().toPath();
+            // Second line of defence: whatever the resolver composed, the file must be in the
+            // cache.
+            try {
+                if (!file.toRealPath().startsWith(root)) {
+                    throw new LibraryResolutionException(
+                            "Error resolving libraries",
+                            new java.io.IOException(
+                                    "The resolved file "
+                                            + file
+                                            + " is outside "
+                                            + config.directory()));
+                }
+            } catch (java.io.IOException e) {
+                throw new LibraryResolutionException("Error resolving libraries", e);
+            }
+            jars.add(file);
         }
         return jars;
+    }
+
+    private Path realRoot() throws LibraryResolutionException {
+        try {
+            return config.directory().toRealPath();
+        } catch (java.io.IOException e) {
+            throw new LibraryResolutionException("Error resolving libraries", e);
+        }
     }
 
     private DefaultRepositorySystemSession session(String source) {
@@ -114,8 +156,9 @@ public final class MavenResolver {
         session.setSystemProperties(System.getProperties());
         session.setChecksumPolicy("fail");
         session.setLocalRepositoryManager(
-                system.newLocalRepositoryManager(
-                        session, new LocalRepository(config.directory().toFile())));
+                new CheckedLocalRepositoryManager(
+                        system.newLocalRepositoryManager(
+                                session, new LocalRepository(config.directory().toFile()))));
         // The transport reads these two; the resolver's own defaults are 10 s and 30 minutes.
         session.setConfigProperty(
                 "aether.connector.connectTimeout", config.connectTimeoutSeconds() * 1000);

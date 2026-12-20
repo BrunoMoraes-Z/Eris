@@ -113,4 +113,74 @@ class PluginLoaderRunnerTest {
 
         assertThat(paths).containsExactly(Path.of("second-was-loaded.jar"));
     }
+
+    private static Path jarOf(Path dir, String name, String source) throws IOException {
+        Path sources = Files.createDirectories(dir.resolve("src2"));
+        Path classes = Files.createDirectories(dir.resolve("classes2"));
+        Path file = write(sources, name, source);
+        assertThat(
+                        ToolProvider.getSystemJavaCompiler()
+                                .run(
+                                        null,
+                                        null,
+                                        null,
+                                        "-d",
+                                        classes.toString(),
+                                        "-cp",
+                                        System.getProperty("java.class.path"),
+                                        file.toString()))
+                .isZero();
+        Path jar = dir.resolve(name + ".jar");
+        try (OutputStream out = Files.newOutputStream(jar);
+                JarOutputStream zip = new JarOutputStream(out);
+                var compiled = Files.walk(classes)) {
+            for (Path c : compiled.filter(Files::isRegularFile).toList()) {
+                zip.putNextEntry(new JarEntry(classes.relativize(c).toString().replace('\\', '/')));
+                zip.write(Files.readAllBytes(c));
+                zip.closeEntry();
+            }
+        }
+        return jar;
+    }
+
+    @Test
+    void aLoaderThatThrowsFailsTheRunWithItsOwnException(@TempDir Path tmp) throws Exception {
+        Path jar =
+                jarOf(
+                        tmp,
+                        "Boom",
+                        """
+                        package fixture;
+                        public final class Boom implements io.papermc.paper.plugin.loader.PluginLoader {
+                            public void classloader(io.papermc.paper.plugin.loader.PluginClasspathBuilder b) {
+                                throw new IllegalStateException("loader exploded");
+                            }
+                        }
+                        """);
+        PluginMeta meta = new PluginDescriptionFile("P", "1", "fixture.Main");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        PluginLoaderRunner.run(
+                                "fixture.Boom",
+                                jar,
+                                getClass().getClassLoader(),
+                                PluginLoaderRunner.context(meta, tmp, jar)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("loader exploded");
+    }
+
+    @Test
+    void aClassThatIsNotAPluginLoaderIsRefused(@TempDir Path tmp) throws Exception {
+        Path jar = jarOf(tmp, "NotALoader", "package fixture; public final class NotALoader {}");
+        PluginMeta meta = new PluginDescriptionFile("P", "1", "fixture.Main");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        PluginLoaderRunner.run(
+                                "fixture.NotALoader",
+                                jar,
+                                getClass().getClassLoader(),
+                                PluginLoaderRunner.context(meta, tmp, jar)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("does not implement");
+    }
 }

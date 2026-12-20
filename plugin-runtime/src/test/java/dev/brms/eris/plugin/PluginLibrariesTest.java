@@ -170,6 +170,37 @@ class PluginLibrariesTest {
     }
 
     @Test
+    void aCoordinateThatCouldLeaveTheCacheRejectsThePlugin() {
+        for (String bad :
+                List.of(
+                        "..:b:1",
+                        "a:..:1",
+                        "a:b:../../x",
+                        "a:b:jar:../c:1",
+                        "a/b:c:1",
+                        "a:b\\c:1")) {
+            assertThatThrownBy(() ->
+                            DescriptorParser.parse(
+                                    DescriptorFormat.BUKKIT,
+                                    yaml(
+                                            "name: P\nmain: p.Main\nversion: 1\nlibraries: ['"
+                                                    + bad.replace("\\", "\\\\")
+                                                    + "']\n")))
+                    .as(bad)
+                    .isInstanceOf(DescriptorException.class)
+                    .hasMessageContaining("refused");
+        }
+        // A groupId that is a single dot is legal.
+        assertThat(
+                        org.assertj.core.api.Assertions.catchThrowable(() ->
+                                DescriptorParser.parse(
+                                        DescriptorFormat.BUKKIT,
+                                        yaml(
+                                                "name: P\nmain: p.Main\nversion: 1\nlibraries: ['.:b:1']\n"))))
+                .isNull();
+    }
+
+    @Test
     void paperPluginYmlHasNoLibrariesKey() throws Exception {
         PluginDescriptor d =
                 DescriptorParser.parse(

@@ -72,26 +72,44 @@ final class LazyDriver implements Driver {
         return registered;
     }
 
-    /** Removes the shims (binding close), so a restarted server does not keep the old layer. */
+    /**
+     * Removes the shims and the real drivers they loaded (binding close), so a restarted server
+     * does not keep the old layer reachable through {@code DriverManager}.
+     */
     static void deregister(List<Driver> shims) {
         for (Driver shim : shims) {
-            try {
-                DriverManager.deregisterDriver(shim);
-            } catch (SQLException e) {
-                // Nothing left to do.
+            Driver loaded = shim instanceof LazyDriver lazy ? lazy.real : null;
+            for (Driver driver :
+                    loaded == null ? new Driver[] {shim} : new Driver[] {shim, loaded}) {
+                try {
+                    DriverManager.deregisterDriver(driver);
+                } catch (SQLException e) {
+                    // Nothing left to do.
+                }
             }
         }
     }
 
-    private Driver real() throws SQLException {
+    /**
+     * The real driver, loaded once. Initialising its class registers an instance with {@code
+     * DriverManager} (both drivers do); that one is used, so there is a single instance and closing
+     * the binding can deregister it. Only a driver that did not register itself gets a new
+     * instance.
+     */
+    private synchronized Driver real() throws SQLException {
         Driver driver = real;
         if (driver == null) {
             try {
-                driver =
-                        (Driver)
-                                Class.forName(spec.driverClass(), true, layer)
-                                        .getDeclaredConstructor()
-                                        .newInstance();
+                Class<?> type = Class.forName(spec.driverClass(), true, layer);
+                for (Driver registered : java.util.Collections.list(DriverManager.getDrivers())) {
+                    if (registered.getClass() == type) {
+                        driver = registered;
+                        break;
+                    }
+                }
+                if (driver == null) {
+                    driver = (Driver) type.getDeclaredConstructor().newInstance();
+                }
             } catch (ReflectiveOperationException | LinkageError e) {
                 throw new SQLException("The driver " + spec.driverClass() + " cannot be loaded", e);
             }

@@ -71,6 +71,7 @@ The jars below are layer jars (data files of the plugin layer, hashes in `layer.
 | httpcore | `httpcore-4.4.16.jar` | 4.4.16 | Maven Central | `6c9b3dd142a09dc468e23ad39aad6f75a0f2b85125104469f026e52a474e464f` | Apache-2.0 |
 | commons-codec | `commons-codec-1.16.0.jar` | 1.16.0 | Maven Central | `56595fb20b0b85bc91d0d503dad50bb7f1b9afc0eed5dffa6cbb25929000484d` | Apache-2.0 |
 | jcl-over-slf4j | `jcl-over-slf4j-1.7.36.jar` | 1.7.36 | Maven Central | `ab57ca8fd223772c17365d121f59e94ecbf0ae59d08c03a3cb5b81071c019195` | MIT (SLF4J; the jar carries no licence file) |
+| slf4j-nop | `slf4j-nop-2.0.9.jar` | 2.0.9 | Maven Central (same version as the layer's slf4j-api; Paper has a log4j binding instead) | `5612367b12bac3eacf4e6ff4e06ce5ba1c83c4d8d6d5e2ea5f924635717a6d83` | MIT |
 | `MavenLibraryResolver` replacement | `io/papermc/paper/plugin/loader/library/impl/MavenLibraryResolver.class` in `eris-paper-binding-*.jar` | Paper 1.21.1 build 133 | PaperMC/Paper `paper-api` `io/papermc/paper/plugin/loader/library/impl/MavenLibraryResolver.java` @ `3cb8529` (ver/1.21.1) | built from `versions/mc-1.21.1/paper/src/shadow/java` | GPL-3.0 (ADR-011 tier B; modified for Eris; provenance header in the file) |
 
 The other jars of the resolver chain (maven-resolver-api, -spi, -util, -impl, -named-locks, maven-resolver-provider and the Maven model jars) were already in the layer as dependencies of paper-api.

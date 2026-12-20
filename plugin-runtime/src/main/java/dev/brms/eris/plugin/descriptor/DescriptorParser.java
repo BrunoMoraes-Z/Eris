@@ -191,6 +191,12 @@ public final class DescriptorParser {
                                 + coordinate
                                 + "' is not groupId:artifactId[:extension[:classifier]]:version");
             }
+            try {
+                dev.brms.eris.plugin.loader.LibraryCoordinates.requireSafeCoordinate(coordinate);
+            } catch (IllegalArgumentException e) {
+                throw new DescriptorException(
+                        "library '" + coordinate + "' is refused: " + e.getMessage());
+            }
             out.add(coordinate);
         }
         return out;

@@ -251,9 +251,7 @@ class ErisRulesTest {
                         ArchitectureCheck.violations(
                                 ArchitectureProfile.PAPER_BINDING, List.of(allowed)))
                 .isEmpty();
-        assertThat(
-                        ArchitectureCheck.violations(
-                                ArchitectureProfile.PAPER_BINDING, List.of(stray)))
+        assertThat(ArchitectureCheck.violations(ArchitectureProfile.PAPER_BINDING, List.of(stray)))
                 .isNotEmpty();
         assertThat(ArchitectureCheck.violations(ArchitectureProfile.CORE, List.of(allowed)))
                 .isNotEmpty();

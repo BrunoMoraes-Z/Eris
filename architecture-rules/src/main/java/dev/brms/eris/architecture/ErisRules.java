@@ -179,9 +179,9 @@ public final class ErisRules {
 
     /**
      * The Paper binding's classes live under {@code dev.brms.eris}, except the Eris replacements of
-     * Paper API classes that must keep their Paper name to be the ones plugins get (ADR-026,
-     * {@code MavenLibraryResolver}). The exemption is one package, so every other rule still
-     * applies to those classes.
+     * Paper API classes that must keep their Paper name to be the ones plugins get (ADR-026, {@code
+     * MavenLibraryResolver}). The exemption is one package, so every other rule still applies to
+     * those classes.
      */
     public static ArchRule classesUnderRootOrPaperLoaderLibraryPackage() {
         return classes()

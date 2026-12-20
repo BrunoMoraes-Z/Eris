@@ -135,6 +135,9 @@ class PluginLibrariesBootTest {
         assertThat(loaded(classLog, "org.eclipse.aether.")).as("resolver classes").isPositive();
         assertThat(loaded(classLog, "com.mysql.")).as("mysql classes").isZero();
         assertThat(loaded(classLog, "org.sqlite.")).as("sqlite classes").isZero();
+        // The layer's slf4j has a no-op provider: no "no provider" notice, not even for the
+        // resolver.
+        assertThat(slf4jNotices(boot)).as("slf4j notices with libraries").isZero();
         // From the cache: no repository was asked, so no download line.
         assertThat(boot.lines()).noneMatch(line -> line.contains("Downloading "));
         System.out.println(

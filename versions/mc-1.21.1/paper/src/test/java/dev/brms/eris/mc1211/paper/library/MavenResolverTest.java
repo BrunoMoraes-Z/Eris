@@ -311,6 +311,99 @@ class MavenResolverTest {
         }
     }
 
+    // ---- path traversal (ADR-026, hardening beyond Paper) --------------------------------------
+
+    @Test
+    void aDeclaredCoordinateThatLeavesTheCacheIsRefusedBeforeAnyRequest() {
+        for (String bad :
+                List.of(
+                        "..:evil:1.0",
+                        "a:..:1.0",
+                        "a:b:../../1.0",
+                        "a:b:jar:../x:1.0",
+                        "a/b:evil:1.0",
+                        "a:b\\c:1.0",
+                        "a:b:1.0\u0000")) {
+            assertThatThrownBy(() -> resolver(config()).resolve(libs(bad), fixtureRepo(), "x"))
+                    .as(bad)
+                    .isInstanceOf(LibraryResolutionException.class)
+                    .satisfies(e -> assertThat(chain(e)).contains("Unsafe"));
+        }
+        assertThat(repository.requests()).isEmpty();
+    }
+
+    @Test
+    void aGroupIdThatIsJustADotStaysLegal() throws Exception {
+        // Not an artifact the repository has: the point is that it is not refused as unsafe.
+        assertThatThrownBy(
+                        () -> resolver(config()).resolve(libs(".:nothing:1.0"), fixtureRepo(), "x"))
+                .isInstanceOf(LibraryResolutionException.class)
+                .satisfies(e -> assertThat(chain(e)).doesNotContain("Unsafe"));
+    }
+
+    /**
+     * A POM names the dependency; whichever part is hostile, the artifact must not be written
+     * outside the cache. Maven's model validation already drops a dependency whose groupId or
+     * artifactId has an illegal character (variant 0: the dependency is dropped, nothing is written
+     * outside); version, classifier and type are not validated by it, and those reach {@link
+     * CheckedLocalRepositoryManager}.
+     */
+    @Test
+    void aTransitiveDependencyFromAPomThatLeavesTheCacheIsRefused() throws Exception {
+        List<String> hostile =
+                List.of(
+                        "<groupId>x</groupId><artifactId>../../../../../escape</artifactId><version>1.0</version>",
+                        "<groupId>..</groupId><artifactId>escape</artifactId><version>1.0</version>",
+                        "<groupId>x</groupId><artifactId>y</artifactId><version>1.0/../../../../../../escape</version>",
+                        "<groupId>x</groupId><artifactId>y</artifactId><version>1.0</version><classifier>../../../../escape</classifier>",
+                        "<groupId>x</groupId><artifactId>y</artifactId><version>1.0</version><type>../../../../escape</type>");
+        for (int i = 0; i < hostile.size(); i++) {
+            Path served = tmp.resolve("served" + i);
+            Path dir = Files.createDirectories(served.resolve("dev/brms/eris/test/evil/1.0"));
+            Files.write(dir.resolve("evil-1.0.jar"), new byte[] {1, 2, 3});
+            Files.writeString(
+                    dir.resolve("evil-1.0.pom"),
+                    "<project><modelVersion>4.0.0</modelVersion>"
+                            + "<groupId>dev.brms.eris.test</groupId><artifactId>evil</artifactId><version>1.0</version>"
+                            + "<dependencies><dependency>"
+                            + hostile.get(i)
+                            + "</dependency></dependencies></project>");
+            for (String name : List.of("evil-1.0.jar", "evil-1.0.pom")) {
+                byte[] digest =
+                        java.security.MessageDigest.getInstance("SHA-1")
+                                .digest(Files.readAllBytes(dir.resolve(name)));
+                Files.writeString(
+                        dir.resolve(name + ".sha1"), java.util.HexFormat.of().formatHex(digest));
+            }
+            Path cache = tmp.resolve("cache" + i);
+            try (TestRepository evil = new TestRepository(served)) {
+                String outcome;
+                try {
+                    List<Path> jars =
+                            resolver(new LibraryConfig(cache, "", 10, 30, false, true))
+                                    .resolve(
+                                            libs("dev.brms.eris.test:evil:1.0"),
+                                            List.of(
+                                                    new RemoteRepository.Builder(
+                                                                    "evil", "default", evil.url())
+                                                            .build()),
+                                            "x");
+                    outcome = "resolved " + names(jars);
+                } catch (LibraryResolutionException e) {
+                    outcome = "refused: " + chain(e);
+                }
+                if (i > 0) {
+                    assertThat(outcome).as("variant " + i).startsWith("refused").contains("Unsafe");
+                }
+            }
+            try (var files = Files.walk(tmp)) {
+                assertThat(files.filter(p -> p.toString().contains("escape")))
+                        .as("variant " + i)
+                        .isEmpty();
+            }
+        }
+    }
+
     private static String chain(Throwable t) {
         StringBuilder text = new StringBuilder();
         for (Throwable c = t; c != null; c = c.getCause()) {

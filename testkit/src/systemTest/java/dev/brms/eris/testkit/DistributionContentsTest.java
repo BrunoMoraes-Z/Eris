@@ -136,6 +136,12 @@ class DistributionContentsTest {
         }
         // The binding jar is first: its MavenLibraryResolver must win over paper-api's.
         assertThat(index.lines().findFirst().orElseThrow()).contains("eris-paper-binding-");
+        // The layer's slf4j has a no-op provider, so the first plugin that touches slf4j (the Maven
+        // Resolver) does not make it print the "no provider" notice (ADR-026).
+        assertThat(index)
+                .contains(
+                        "5612367b12bac3eacf4e6ff4e06ce5ba1c83c4d8d6d5e2ea5f924635717a6d83  slf4j-nop-2.0.9.jar");
+        assertThat(layer).containsKey("slf4j-nop-2.0.9.jar");
         // Postgres is not shipped, as on Paper.
         assertThat(layer.keySet()).noneMatch(name -> name.contains("postgresql"));
         // The MySQL jar still carries the licence texts and its driver service entry.

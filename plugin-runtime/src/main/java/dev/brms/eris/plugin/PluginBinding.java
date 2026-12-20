@@ -4,6 +4,7 @@ package dev.brms.eris.plugin;
 
 import dev.brms.eris.bridge.GameBridge;
 import dev.brms.eris.plugin.descriptor.LoadStage;
+import dev.brms.eris.plugin.loader.LibraryConfig;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -82,7 +83,7 @@ public interface PluginBinding extends AutoCloseable {
      * @param config the operator's settings, or the defaults when {@code
      *     config/eris/libraries.toml} is absent
      */
-    default void libraries(dev.brms.eris.plugin.loader.LibraryConfig config) {}
+    default void libraries(LibraryConfig config) {}
 
     /**
      * Enables the plugins {@link #start} loaded that belong to {@code stage}. The platform calls

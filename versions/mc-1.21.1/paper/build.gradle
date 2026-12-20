@@ -41,6 +41,10 @@ dependencies {
     // class path as well. Unmodified separate jars, never merged into Eris classes: GPL-2.0-only with the
     // Universal FOSS Exception, owner-confirmed (ADR-026 decision 6, docs/THIRD-PARTY.md). Postgres is
     // not shipped, as on Paper.
+    // The layer has slf4j-api and no provider: the first plugin that touches slf4j (the Maven Resolver
+    // does) made it print its three-line "no provider" notice. A no-op provider says nothing; the
+    // behaviour is the same, the plugin's slf4j output was dropped before as well (ADR-007 known gap).
+    runtimeOnly libs.slf4j.nop.layer
     runtimeOnly libs.mysql.connector.j
     runtimeOnly libs.protobuf.java
     // The resolver chain Paper has in libraries.list but not in paper-api: plugin libraries and the
