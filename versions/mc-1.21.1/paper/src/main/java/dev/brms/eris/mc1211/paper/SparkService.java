@@ -27,8 +27,17 @@ final class SparkService {
     /**
      * The owner the services manager needs: {@code unregisterAll(plugin)} of any other plugin
      * compares against every registration's plugin, so it can never be null. spark is not a plugin
-     * here (as on Paper), so this is a minimal stand-in that only answers its name and state.
+     * here (as on Paper), so this is a stand-in that answers what code walking the registrations
+     * asks of a provider's plugin: its name, description and meta, logger, server, data folder and
+     * state. Everything else returns null or zero.
      */
+    private static final org.bukkit.plugin.PluginDescriptionFile DESCRIPTION =
+            new org.bukkit.plugin.PluginDescriptionFile(
+                    "spark", "built-in", "me.lucko.spark.bukkit.BukkitSparkPlugin");
+
+    private static final java.util.logging.Logger LOGGER =
+            java.util.logging.Logger.getLogger("spark");
+
     private static final Plugin OWNER =
             (Plugin)
                     Proxy.newProxyInstance(
@@ -37,6 +46,11 @@ final class SparkService {
                             (proxy, method, args) ->
                                     switch (method.getName()) {
                                         case "getName" -> "spark";
+                                        case "getDescription", "getPluginMeta" -> DESCRIPTION;
+                                        case "getLogger" -> LOGGER;
+                                        case "getServer" -> org.bukkit.Bukkit.getServer();
+                                        case "getDataFolder" -> new java.io.File("config", "spark");
+                                        case "isNaggable" -> Boolean.FALSE;
                                         case "isEnabled" -> Boolean.TRUE;
                                         case "equals" -> proxy == args[0];
                                         case "hashCode" -> System.identityHashCode(proxy);

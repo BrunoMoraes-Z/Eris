@@ -51,7 +51,7 @@ class ParentPolicyTest {
 
     @Test
     void sparkApiIsSharedExactlyAsThePackageWhenAdded() {
-        ParentPolicy policy = ParentPolicy.standard().withShared(ParentPolicy.SPARK_API_PREFIXES);
+        ParentPolicy policy = ParentPolicy.standard().withShared(List.of("me.lucko.spark.api."));
 
         assertThat(policy.shared("me.lucko.spark.api.SparkProvider")).isTrue();
         assertThat(policy.shared("me.lucko.spark.api.statistic.StatisticWindow")).isTrue();

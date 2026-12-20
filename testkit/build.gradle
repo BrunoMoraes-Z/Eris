@@ -33,8 +33,14 @@ rootProject.file('test-plugins/service-plugins.properties').withInputStream { se
 def serviceCache = rootProject.layout.projectDirectory.dir('local/cache/service-plugins')
 
 def sparkUserFixtureJar = project(':test-plugins').tasks.named('sparkuserJar').flatMap { it.archiveFile }
-evaluationDependsOn(':distribution')
-def sparkJarFile = project(':distribution').ext.sparkJarFile
+configurations.create('sparkJarFiles') {
+    canBeConsumed = false
+    canBeResolved = true
+}
+dependencies {
+    sparkJarFiles project(path: ':third-party:spark', configuration: 'sparkJar')
+}
+def sparkJarFile = configurations.sparkJarFiles.singleFile
 def loginFixtureJar = project(':test-plugins').tasks.named('loginJar').flatMap { it.archiveFile }
 def nmsGrantedJar = project(':test-plugins').tasks.named('nmsGrantedJar').flatMap { it.archiveFile }
 def nmsUngrantedJar = project(':test-plugins').tasks.named('nmsUngrantedJar').flatMap { it.archiveFile }
@@ -64,7 +70,7 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         systemProperty 'eris.test.service.essentials', serviceCache.file(servicePins.getProperty('essentials.file')).asFile.absolutePath
         systemProperty 'eris.test.service.essentialsspawn', serviceCache.file(servicePins.getProperty('essentialsspawn.file')).asFile.absolutePath
         systemProperty 'eris.test.fixture.hello', helloFixtureJar.get().asFile.absolutePath
-        dependsOn ':test-plugins:sparkuserJar', ':distribution:fetchSpark'
+        dependsOn ':test-plugins:sparkuserJar', ':third-party:spark:fetchSpark'
         systemProperty 'eris.test.fixture.sparkuser', sparkUserFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.spark', sparkJarFile.absolutePath
         dependsOn ':test-plugins:loginJar'

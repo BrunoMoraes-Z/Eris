@@ -511,6 +511,65 @@ public final class BridgeGameTests {
         helper.succeed();
     }
 
+    /**
+     * Real spark node names (ADR-014 Amendment B, ADR-021): a plugin permission manager granting
+     * {@code spark.profiler} reaches the node through {@code eris:bridge} for a non-operator, a
+     * denial reaches an operator, and the other spark node is untouched. The silent-handler rule (a
+     * value equal to the node default is no opinion) is covered by {@code NodeAnswersTest}: the
+     * active handler cannot be switched inside a GameTest server.
+     */
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void pluginManagerGrantsRealSparkNodes(GameTestHelper helper) {
+        PermissionsBridge permissions = bridge(helper).permissions();
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        Subscription grant = null;
+        try {
+            PermissionNode<Boolean> profiler =
+                    new PermissionNode<>(
+                            "spark",
+                            "profiler",
+                            PermissionTypes.BOOLEAN,
+                            (p, uuid, context) -> p != null && p.hasPermissions(4));
+            PermissionNode<Boolean> tps =
+                    new PermissionNode<>(
+                            "spark",
+                            "tps",
+                            PermissionTypes.BOOLEAN,
+                            (p, uuid, context) -> p != null && p.hasPermissions(4));
+            PermissionGatherEvent.Nodes nodes = new PermissionGatherEvent.Nodes();
+            nodes.addNodes(profiler, tps);
+            NeoForge.EVENT_BUS.post(nodes);
+            PermissionGatherEvent.Handler handlers = new PermissionGatherEvent.Handler();
+            NeoForge.EVENT_BUS.post(handlers);
+            IPermissionHandler handler =
+                    handlers.getAvailablePermissionHandlerFactories()
+                            .get(ResourceLocation.fromNamespaceAndPath("eris", "bridge"))
+                            .create(nodes.getNodes());
+
+            require(helper, !handler.getPermission(player, profiler), "silent: default false");
+            grant =
+                    permissions.addProvider(
+                            ProviderKind.PLUGIN, answers("spark.profiler", Tri.TRUE));
+            require(
+                    helper,
+                    handler.getPermission(player, profiler),
+                    "grant reaches spark.profiler");
+            require(helper, !handler.getPermission(player, tps), "spark.tps is untouched");
+            grant.close();
+            grant = permissions.addProvider(ProviderKind.PLUGIN, answers("spark.tps", Tri.FALSE));
+            require(helper, !handler.getPermission(player, tps), "a denial is an answer");
+        } finally {
+            if (grant != null) {
+                grant.close();
+            }
+            permissions.unregisterNode("spark.profiler");
+            permissions.unregisterNode("spark.tps");
+            server(helper).getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
     private static PermissionNode<Boolean> booleanNode(String mod, String name) {
         return new PermissionNode<>(mod, name, PermissionTypes.BOOLEAN, (p, u, c) -> false);
     }

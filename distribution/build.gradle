@@ -20,6 +20,11 @@ def bootProject = findProject(":versions:mc-${minecraft}:boot")
 def platformProject = findProject(":versions:mc-${minecraft}:platform")
 
 configurations {
+    // The pinned spark jar from :third-party:spark.
+    sparkJar {
+        canBeConsumed = false
+        canBeResolved = true
+    }
     // Only the platform's own jar (not its dependencies); it is packed as a resource, not merged.
     platformJar {
         canBeConsumed = false
@@ -28,6 +33,7 @@ configurations {
 }
 
 dependencies {
+    sparkJar project(path: ':third-party:spark', configuration: 'sparkJar')
     if (platformProject != null) {
         platformJar project(path: platformProject.path, configuration: 'runtimeElements')
     }
@@ -42,38 +48,7 @@ dependencies {
 // eris-spark.jar. The pins are the single source of truth: the bootstrap checks the same hash.
 def releaseJson = new groovy.json.JsonSlurper().parse(releaseFile)
 def sparkPin = releaseJson.spark
-def sparkCache = rootProject.layout.projectDirectory.dir('local/cache/spark')
-def fetchSpark = tasks.register('fetchSpark') {
-    group = 'build'
-    description = 'Downloads the pinned spark jar and verifies its SHA-256 and size.'
-    inputs.file(releaseFile)
-    def target = sparkCache.file("spark-${sparkPin.version}-neoforge.jar").asFile
-    outputs.file(target)
-    doLast {
-        def sha256 = { File f ->
-            def digest = java.security.MessageDigest.getInstance('SHA-256')
-            f.withInputStream { s -> byte[] buffer = new byte[65536]; int n; while ((n = s.read(buffer)) > 0) { digest.update(buffer, 0, n) } }
-            digest.digest().collect { String.format('%02x', it & 0xff) }.join()
-        }
-        if (target.isFile() && sha256(target) == sparkPin.sha256) {
-            return
-        }
-        target.parentFile.mkdirs()
-        def temp = new File(target.parentFile, target.name + '.part')
-        def connection = new URL(sparkPin.url).openConnection()
-        connection.setRequestProperty('User-Agent', 'eris-build (distribution packaging)')
-        connection.connectTimeout = 30000
-        connection.readTimeout = 120000
-        connection.inputStream.withStream { input -> temp.withOutputStream { out -> out << input } }
-        def actual = sha256(temp)
-        if (actual != sparkPin.sha256 || temp.length() != sparkPin.size) {
-            def size = temp.length()
-            temp.delete()
-            throw new GradleException("spark jar from ${sparkPin.url} does not match the pin in release.json: expected ${sparkPin.sha256} (${sparkPin.size} bytes), got ${actual} (${size} bytes)")
-        }
-        java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-    }
-}
+
 // Release step: GPL-3.0 section 6 asks for the corresponding source of every binary we convey. This
 // downloads the upstream archive of the pinned commit into build/release; attach the zip and its
 // .sha256 to each Eris release (docs/THIRD-PARTY.md). Not part of `build`: it needs the network.
@@ -104,9 +79,6 @@ tasks.register('sparkSourceArchive') {
         println "Wrote ${target} (sha256 ${digest})"
     }
 }
-
-ext.sparkJarFile = sparkCache.file("spark-${sparkPin.version}-neoforge.jar").asFile
-ext.fetchSpark = fetchSpark
 
 // eris-platform.jar plus eris-platform.properties (version, sha256), read by the bootstrap.
 def platformResources = tasks.register('platformResources') {
@@ -148,8 +120,7 @@ jar {
     if (platformProject != null) {
         from(platformResources)
     }
-    dependsOn fetchSpark
-    from(sparkJarFile) {
+    from(configurations.sparkJar) {
         rename { 'eris-spark.jar' }
     }
     from('src/notices/THIRD-PARTY-NOTICES')

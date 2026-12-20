@@ -368,19 +368,9 @@ final class NeoForgePermissions {
                             ? PermissionAPI.getPermission(player, permissionNode)
                             : PermissionAPI.getOfflinePermission(subject, permissionNode);
         }
-        if (value == null) {
-            return Tri.UNDEFINED;
-        }
-        if (pluginToNeo.containsKey(node.toLowerCase(Locale.ROOT))) {
-            // A PermissionAPI handler cannot say "no opinion": it returns the node's default
-            // resolver value. For a node Eris registered, that value is not an answer (ADR-014,
-            // Amendment A.1.1); only a different value is an explicit grant or denial.
-            Boolean fallback = permissionNode.getDefaultResolver().resolve(player, subject);
-            if (value.equals(fallback)) {
-                return Tri.UNDEFINED;
-            }
-        }
-        return Tri.of(value);
+        // See NodeAnswers.explicit: silence of a handler (the default value) is no opinion.
+        return NodeAnswers.explicit(
+                value, permissionNode.getDefaultResolver().resolve(player, subject));
     }
 
     private Tri defaultAnswer(UUID subject, String node) {

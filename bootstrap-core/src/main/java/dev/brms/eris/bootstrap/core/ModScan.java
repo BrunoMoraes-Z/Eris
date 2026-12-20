@@ -6,16 +6,32 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Finds out, by content and not by file name, whether a mod id is already provided by a jar in
- * {@code mods/} (ADR-021 step-aside rule). Pure logic over the {@link ModsFolder} port.
+ * {@code mods/} (ADR-021 step-aside rule), including a jar nested through JarInJar. Pure logic over
+ * the {@link ModsFolder} port.
+ *
+ * <p>Fail-safe: anything unexpected (an unreadable jar, an oversized entry, a hostile archive, any
+ * {@link Error}) makes the scan {@link Result.Failed}, which the caller turns into "no bundled
+ * copy"; nothing escapes as an exception. TOML is read line by line without a parser; multi-line
+ * strings are skipped as a whole, so their content can never pose as a header or a key.
  */
 public final class ModScan {
 
     /** The descriptor names FML 21.1 reads, newest first. */
     static final List<String> DESCRIPTORS =
             List.of("META-INF/neoforge.mods.toml", "META-INF/mods.toml");
+
+    /** Nested jars are followed this deep (a jar in a jar in a jar is not looked at). */
+    private static final int MAX_DEPTH = 2;
+
+    /** At most this many nested jars are opened per level. */
+    private static final int MAX_NESTED = 64;
+
+    private static final Pattern NESTED_PATH = Pattern.compile("\"path\"\\s*:\\s*\"([^\"]+)\"");
 
     private ModScan() {}
 
@@ -42,8 +58,8 @@ public final class ModScan {
         List<String> names;
         try {
             names = folder.jarNames();
-        } catch (IOException e) {
-            return new Result.Failed("mods/", e.toString());
+        } catch (IOException | RuntimeException | Error e) {
+            return new Result.Failed("mods/", String.valueOf(e));
         }
         Result.Failed failure = null;
         for (String name : names) {
@@ -52,9 +68,9 @@ public final class ModScan {
                 if (version.isPresent()) {
                     return new Result.Found(name, version.get());
                 }
-            } catch (IOException | RuntimeException e) {
+            } catch (IOException | RuntimeException | Error e) {
                 if (failure == null) {
-                    failure = new Result.Failed(name, e.toString());
+                    failure = new Result.Failed(name, String.valueOf(e));
                 }
             }
         }
@@ -63,8 +79,41 @@ public final class ModScan {
 
     private static Optional<String> versionOf(ModsFolder folder, String jar, String modId)
             throws IOException {
+        Optional<String> own = versionIn(folder, jar, List.of(), modId);
+        return own.isPresent() ? own : nestedVersion(folder, jar, List.of(), modId);
+    }
+
+    /** JarInJar: {@code META-INF/jarjar/metadata.json} lists the nested jars by entry path. */
+    private static Optional<String> nestedVersion(
+            ModsFolder folder, String jar, List<String> path, String modId) throws IOException {
+        if (path.size() >= MAX_DEPTH) {
+            return Optional.empty();
+        }
+        Optional<String> metadata = folder.readText(jar, path, "META-INF/jarjar/metadata.json");
+        if (metadata.isEmpty()) {
+            return Optional.empty();
+        }
+        Matcher paths = NESTED_PATH.matcher(metadata.get());
+        int opened = 0;
+        while (paths.find() && opened++ < MAX_NESTED) {
+            List<String> inner = new ArrayList<>(path);
+            inner.add(paths.group(1));
+            Optional<String> version = versionIn(folder, jar, inner, modId);
+            if (version.isPresent()) {
+                return Optional.of(version.get() + " nested as " + String.join("!", inner));
+            }
+            version = nestedVersion(folder, jar, inner, modId);
+            if (version.isPresent()) {
+                return version;
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> versionIn(
+            ModsFolder folder, String jar, List<String> path, String modId) throws IOException {
         for (String descriptor : DESCRIPTORS) {
-            Optional<String> toml = folder.readText(jar, descriptor);
+            Optional<String> toml = folder.readText(jar, path, descriptor);
             if (toml.isEmpty()) {
                 continue;
             }
@@ -72,7 +121,7 @@ public final class ModScan {
                 if (entry.modId().equals(modId)) {
                     String version = entry.version();
                     if (version == null || version.startsWith("${")) {
-                        version = manifestVersion(folder, jar).orElse("unknown");
+                        version = manifestVersion(folder, jar, path).orElse("unknown");
                     }
                     return Optional.of(version);
                 }
@@ -81,9 +130,9 @@ public final class ModScan {
         return Optional.empty();
     }
 
-    private static Optional<String> manifestVersion(ModsFolder folder, String jar)
-            throws IOException {
-        Optional<String> manifest = folder.readText(jar, "META-INF/MANIFEST.MF");
+    private static Optional<String> manifestVersion(
+            ModsFolder folder, String jar, List<String> path) throws IOException {
+        Optional<String> manifest = folder.readText(jar, path, "META-INF/MANIFEST.MF");
         if (manifest.isEmpty()) {
             return Optional.empty();
         }
@@ -101,10 +150,19 @@ public final class ModScan {
         boolean inMods = false;
         String modId = null;
         String version = null;
+        String open = null; // the delimiter of a multi-line string that is still open
         for (String raw : toml.split("\\R")) {
-            String line = TomlLines.stripComment(raw).strip();
-            if (line.isEmpty()) {
+            if (open != null) {
+                // Inside a multi-line string nothing is a header or a key.
+                if (raw.contains(open)) {
+                    open = null;
+                }
                 continue;
+            }
+            String line = TomlLines.stripComment(raw).strip();
+            open = opening(line);
+            if (line.isEmpty() || open != null) {
+                continue; // a key whose value opens a multi-line string is never modId or version
             }
             if (line.startsWith("[")) {
                 if (inMods && modId != null) {
@@ -130,5 +188,16 @@ public final class ModScan {
             entries.add(new ModEntry(modId, version));
         }
         return entries;
+    }
+
+    /** The delimiter of a multi-line string that this line opens and does not close, or null. */
+    private static String opening(String line) {
+        for (String delimiter : new String[] {"\"\"\"", "'''"}) {
+            int first = line.indexOf(delimiter);
+            if (first >= 0 && line.indexOf(delimiter, first + 3) < 0) {
+                return delimiter;
+            }
+        }
+        return null;
     }
 }

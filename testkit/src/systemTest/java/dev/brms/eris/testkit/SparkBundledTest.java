@@ -135,18 +135,50 @@ class SparkBundledTest {
         assertThat(dir.resolve("config/spark")).doesNotExist();
     }
 
-    /** Every ERROR/FATAL and every WARN that mentions spark or Eris (the rest is vanilla noise). */
+    /**
+     * Every ERROR/FATAL and every WARN logged by spark or Eris themselves. Matched on the logger
+     * name, never on message text: vanilla WARNs quote the server path, which may contain "spark".
+     */
     private static List<LogEntry> problems(Boot boot) {
         return boot.entries().stream()
                 .filter(e ->
                         e.level().equals("ERROR")
                                 || e.level().equals("FATAL")
                                 || (e.level().equals("WARN")
-                                        && (e.message()
+                                        && (e.logger().startsWith("eris")
+                                                || e.logger()
                                                         .toLowerCase(java.util.Locale.ROOT)
-                                                        .contains("spark")
-                                                || e.message().contains("Eris")
-                                                || e.logger().startsWith("eris"))))
+                                                        .startsWith("spark")
+                                                || e.logger()
+                                                        .toLowerCase(java.util.Locale.ROOT)
+                                                        .contains("/spark"))))
                 .toList();
+    }
+
+    /**
+     * The shipped default (no {@code eris.toml}, bundled spark, plugins) five boots in a row. Eris
+     * is constructed after spark only because of the {@code AFTER} ordering dependency; this
+     * repeats the boot to catch a race in that order (a plugin would see an empty SparkProvider).
+     */
+    @Test
+    void bundledSparkWithPluginsBootsFiveTimesInARow() throws Exception {
+        Path dir = TestEnvironment.newServer("sb-repeat", Map.of(), true);
+        assertThat(dir.resolve("eris.toml"))
+                .as("the shipped default has no eris.toml")
+                .doesNotExist();
+        TestEnvironment.warmUp(dir, LaunchMode.ERIS, Boots.READY_TIMEOUT);
+        Path plugins = Files.createDirectories(dir.resolve("plugins"));
+        Files.copy(TestEnvironment.sparkUserPlugin(), plugins.resolve("sparkuser.jar"));
+        for (int i = 0; i < 5; i++) {
+            Boot boot = Boots.boot(dir, LaunchMode.ERIS, "sb-repeat-" + i, List.of(), List.of());
+            assertThat(boot.exitCode()).as("boot " + i).isZero();
+            assertThat(boot.lines())
+                    .as("boot " + i)
+                    .anyMatch(l -> l.contains("SPARKUSER service=true same=true tps=true"));
+            assertThat(problems(boot)).as("boot " + i + " problems").isEmpty();
+        }
+        assertThat(dir.resolve("config/spark/config.json"))
+                .content()
+                .contains("\"backgroundProfiler\": false");
     }
 }

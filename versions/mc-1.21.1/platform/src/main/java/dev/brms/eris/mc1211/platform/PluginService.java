@@ -217,7 +217,8 @@ public final class PluginService {
                     "spark",
                     "me.lucko.spark.bukkit.BukkitSparkPlugin",
                     "The spark plugin will not be loaded as this server bundles the spark"
-                            + " profiler.");
+                            + " profiler.",
+                    List.of("me.lucko.spark.api."));
 
     private static boolean sparkLoaded() {
         ModList mods = ModList.get();
@@ -243,7 +244,7 @@ public final class PluginService {
         // (ADR-021, ADR-007 amendment). With no spark mod none of this applies.
         Set<BuiltIn> builtIns = sparkLoaded() ? Set.of(SPARK) : Set.of();
         if (!builtIns.isEmpty()) {
-            policy = policy.withShared(ParentPolicy.SPARK_API_PREFIXES);
+            policy = policy.withShared(SPARK.sharedPrefixes());
         }
         if (!grants.isEmpty()) {
             // One copy of Guava, Gson, fastutil, Brigadier and JOML for the Paper API and

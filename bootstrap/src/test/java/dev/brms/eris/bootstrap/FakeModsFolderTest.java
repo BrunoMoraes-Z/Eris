@@ -17,11 +17,20 @@ class FakeModsFolderTest extends ModsFolderContract {
         }
 
         @Override
-        public Optional<String> readText(String jarName, String entry) throws IOException {
+        public Optional<String> readText(String jarName, List<String> nested, String entry)
+                throws IOException {
             if (jarName.equals("c.jar")) {
                 throw new IOException("zip END header not found");
             }
-            return jarName.equals("a.jar") && entry.equals("META-INF/neoforge.mods.toml")
+            if (jarName.equals("a.jar") && nested.equals(List.of("in.jar"))) {
+                return entry.equals("x") ? Optional.of("nested") : Optional.empty();
+            }
+            if (jarName.equals("B.JAR") && entry.equals("big")) {
+                throw new IOException("big is larger than the cap");
+            }
+            return jarName.equals("a.jar")
+                            && nested.isEmpty()
+                            && entry.equals("META-INF/neoforge.mods.toml")
                     ? Optional.of("hello")
                     : Optional.empty();
         }

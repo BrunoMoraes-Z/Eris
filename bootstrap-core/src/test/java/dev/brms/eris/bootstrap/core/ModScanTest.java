@@ -13,7 +13,10 @@ import org.junit.jupiter.api.Test;
 
 class ModScanTest {
 
-    /** In-memory folder: jar name to entry name to text; a null jar map simulates a bad zip. */
+    /**
+     * In-memory folder: jar name (a nested jar is {@code outer!inner}) to entry name to text; a
+     * null map simulates a bad zip, a text longer than the cap an oversized entry.
+     */
     private static final class Folder implements ModsFolder {
         final Map<String, Map<String, String>> jars = new TreeMap<>();
 
@@ -29,16 +32,25 @@ class ModScanTest {
 
         @Override
         public List<String> jarNames() {
-            return List.copyOf(jars.keySet());
+            return jars.keySet().stream().filter(n -> !n.contains("!")).toList();
         }
 
         @Override
-        public Optional<String> readText(String jarName, String entry) throws IOException {
-            Map<String, String> content = jars.get(jarName);
+        public Optional<String> readText(String jarName, List<String> nested, String entry)
+                throws IOException {
+            String key = jarName + (nested.isEmpty() ? "" : "!" + String.join("!", nested));
+            if (!jars.containsKey(key)) {
+                return Optional.empty();
+            }
+            Map<String, String> content = jars.get(key);
             if (content == null) {
                 throw new IOException("zip END header not found");
             }
-            return Optional.ofNullable(content.get(entry));
+            String text = content.get(entry);
+            if (text != null && text.length() > MAX_ENTRY_BYTES) {
+                throw new IOException(entry + " is larger than " + MAX_ENTRY_BYTES + " bytes");
+            }
+            return Optional.ofNullable(text);
         }
     }
 
@@ -130,5 +142,103 @@ class ModScanTest {
                 new Folder().jar("m.jar", "META-INF/neoforge.mods.toml", "\u0000\u0001 [[ mods");
 
         assertThat(ModScan.find(folder, "spark")).isInstanceOf(ModScan.Result.NotFound.class);
+    }
+
+    @Test
+    void aSparkNestedThroughJarInJarIsFound() {
+        Folder folder =
+                new Folder()
+                        .jar(
+                                "bigmod.jar",
+                                "META-INF/jarjar/metadata.json",
+                                "{\"jars\":[{\"identifier\":{\"group\":\"me.lucko\",\"artifact\":\"spark\"},"
+                                        + "\"path\":\"META-INF/jarjar/spark.jar\"}]}")
+                        .jar(
+                                "bigmod.jar",
+                                "META-INF/neoforge.mods.toml",
+                                "[[mods]]\nmodId=\"bigmod\"\n")
+                        .jar(
+                                "bigmod.jar!META-INF/jarjar/spark.jar",
+                                "META-INF/neoforge.mods.toml",
+                                SPARK);
+
+        assertThat(ModScan.find(folder, "spark"))
+                .isEqualTo(
+                        new ModScan.Result.Found(
+                                "bigmod.jar", "1.10.124 nested as META-INF/jarjar/spark.jar"));
+    }
+
+    @Test
+    void aJarInJarTwoLevelsDeepIsFollowedAndAnotherIdIsNotFound() {
+        Folder folder =
+                new Folder()
+                        .jar(
+                                "m.jar",
+                                "META-INF/jarjar/metadata.json",
+                                "{\"jars\":[{\"path\":\"a.jar\"}]}")
+                        .jar(
+                                "m.jar!a.jar",
+                                "META-INF/neoforge.mods.toml",
+                                "[[mods]]\nmodId=\"a\"\n")
+                        .jar(
+                                "m.jar!a.jar",
+                                "META-INF/jarjar/metadata.json",
+                                "{\"jars\":[{\"path\":\"b.jar\"}]}")
+                        .jar("m.jar!a.jar!b.jar", "META-INF/neoforge.mods.toml", SPARK);
+
+        assertThat(ModScan.find(folder, "spark")).isInstanceOf(ModScan.Result.Found.class);
+        assertThat(ModScan.find(folder, "other")).isInstanceOf(ModScan.Result.NotFound.class);
+    }
+
+    @Test
+    void anOversizedDescriptorFailsTheScanInsteadOfCrashing() {
+        Folder folder =
+                new Folder()
+                        .jar(
+                                "huge.jar",
+                                "META-INF/neoforge.mods.toml",
+                                "#".repeat(ModsFolder.MAX_ENTRY_BYTES + 1));
+
+        assertThat(ModScan.find(folder, "spark")).isInstanceOf(ModScan.Result.Failed.class);
+    }
+
+    @Test
+    void anErrorFromThePortNeverEscapes() {
+        ModsFolder exploding =
+                new ModsFolder() {
+                    @Override
+                    public List<String> jarNames() {
+                        return List.of("a.jar");
+                    }
+
+                    @Override
+                    public Optional<String> readText(
+                            String jar, List<String> nested, String entry) {
+                        throw new OutOfMemoryError("boom");
+                    }
+                };
+
+        assertThat(ModScan.find(exploding, "spark")).isInstanceOf(ModScan.Result.Failed.class);
+    }
+
+    @Test
+    void multiLineStringsCannotFakeAModsTableOrAModId() {
+        String toml =
+                "[[mods]]\nmodId=\"real\"\ndescription='''\n[[mods]]\nmodId=\"spark\"\n'''\n"
+                        + "[[dependencies.real]]\nnotes=\"\"\"\nmodId = 'spark'\n\"\"\"\nmodId=\"dep\"\n";
+        Folder folder = new Folder().jar("x.jar", "META-INF/neoforge.mods.toml", toml);
+
+        assertThat(ModScan.find(folder, "spark")).isInstanceOf(ModScan.Result.NotFound.class);
+        assertThat(ModScan.modEntries(toml))
+                .extracting(ModScan.ModEntry::modId)
+                .containsExactly("real");
+    }
+
+    @Test
+    void aRealModIdAfterAMultiLineStringIsStillFound() {
+        String toml = "[[mods]]\ndescription=\"\"\"\nsome\ntext\n\"\"\"\nmodId=\"spark\"\n";
+        Folder folder = new Folder().jar("x.jar", "META-INF/neoforge.mods.toml", toml);
+
+        assertThat(ModScan.find(folder, "spark")).isInstanceOf(ModScan.Result.Found.class);
     }
 }
