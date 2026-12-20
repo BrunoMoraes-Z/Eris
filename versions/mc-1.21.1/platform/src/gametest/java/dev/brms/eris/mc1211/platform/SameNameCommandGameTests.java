@@ -452,6 +452,98 @@ public final class SameNameCommandGameTests {
         helper.succeed();
     }
 
+    /**
+     * The overlay and the mod-owned node rule together (ADR-014 Amendments B and C): with a plugin
+     * shadowing {@code /gamemode}, the {@code PermissionAPI} gather keeps the vanilla subtree and
+     * registers the plugin node as a MOD-owned command node, {@code eris:bridge} still answers a
+     * spark node for a plugin manager, a plugin provider answers the plugin's own node, and a
+     * mod-owned vanilla node answers {@code /minecraft:gamemode}.
+     */
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void overlayAndModOwnedNodesWorkTogether(GameTestHelper helper) {
+        CommandDispatcher<CommandSourceStack> dispatcher = dispatcher(helper);
+        ErisGameBridge bridge = bridge(helper);
+        dev.brms.eris.bridge.PermissionsBridge permissions = bridge.permissions();
+        ServerPlayer player = player(helper);
+        CommandSourceStack nonOp = player.createCommandSourceStack().withPermission(0);
+        Subscription registration =
+                registerRecording(bridge, "gamemode", "essentialsh", new ArrayList<>());
+        List<Subscription> grants = new ArrayList<>();
+        try {
+            // The gather event sees the overlay: vanilla subtree and plugin node both registered.
+            net.neoforged.neoforge.server.permission.events.PermissionGatherEvent.Nodes nodes =
+                    new net.neoforged.neoforge.server.permission.events.PermissionGatherEvent
+                            .Nodes();
+            net.neoforged.neoforge.server.permission.nodes.PermissionNode<Boolean> profiler =
+                    new net.neoforged.neoforge.server.permission.nodes.PermissionNode<>(
+                            "spark",
+                            "profiler",
+                            net.neoforged.neoforge.server.permission.nodes.PermissionTypes.BOOLEAN,
+                            (p, uuid, context) -> p != null && p.hasPermissions(4));
+            nodes.addNodes(profiler);
+            NeoForge.EVENT_BUS.post(nodes);
+            require(
+                    helper,
+                    permissions.node("command.gamemode.gamemode").isPresent()
+                            && permissions.node("command.gamemode").isPresent(),
+                    "the shadowed vanilla subtree is missing from the registry");
+            require(
+                    helper,
+                    permissions
+                            .node("command.essentialsh:gamemode")
+                            .map(spec -> spec.owner() == dev.brms.eris.bridge.ProviderKind.MOD)
+                            .orElse(false),
+                    "the plugin node is not a MOD-owned command node like every other");
+            net.neoforged.neoforge.server.permission.events.PermissionGatherEvent.Handler handlers =
+                    new net.neoforged.neoforge.server.permission.events.PermissionGatherEvent
+                            .Handler();
+            NeoForge.EVENT_BUS.post(handlers);
+            net.neoforged.neoforge.server.permission.handler.IPermissionHandler handler =
+                    handlers.getAvailablePermissionHandlerFactories()
+                            .get(
+                                    net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                                            "eris", "bridge"))
+                            .create(nodes.getNodes());
+
+            // spark still answers for a plugin manager while the override is active.
+            require(helper, !handler.getPermission(player, profiler), "spark silent: default");
+            grants.add(
+                    permissions.addProvider(
+                            dev.brms.eris.bridge.ProviderKind.PLUGIN,
+                            (subject, node) ->
+                                    node.equals("spark.profiler") ? Tri.TRUE : Tri.UNDEFINED));
+            require(helper, handler.getPermission(player, profiler), "spark grant lost");
+
+            // The plugin's own node is asked of the plugin providers (not registered, so PLUGIN
+            // order); the mod-owned vanilla node behind the alias is asked of the mod providers.
+            require(
+                    helper,
+                    usable(dispatcher, nonOp, "gamemode creative"),
+                    "the plugin command is not usable by default");
+            require(
+                    helper,
+                    !usable(dispatcher, nonOp, "minecraft:gamemode creative"),
+                    "vanilla gamemode usable by a non-op");
+            grants.add(provider("command.essentialsh:gamemode", Tri.FALSE));
+            grants.add(provider("command.gamemode", Tri.TRUE));
+            require(
+                    helper,
+                    !usable(dispatcher, nonOp, "gamemode creative"),
+                    "a deny of the plugin node did not apply");
+            require(
+                    helper,
+                    usable(dispatcher, nonOp, "minecraft:gamemode creative"),
+                    "a grant of command.gamemode did not reach the alias");
+        } finally {
+            grants.forEach(Subscription::close);
+            registration.close();
+            permissions.unregisterNode("spark.profiler");
+            bridge.close();
+        }
+        helper.succeed();
+    }
+
     private static Subscription provider(String node, Tri answer) {
         return ErisPermissions.get()
                 .addProvider((subject, asked) -> asked.equals(node) ? answer : Tri.UNDEFINED);
