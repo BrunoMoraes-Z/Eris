@@ -370,7 +370,20 @@ public final class WorldBridgeGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 1200)
+    /**
+     * Gives a future that a worker thread completes real time instead of game ticks. A GameTest
+     * server ticks as fast as it can, so a tick budget (1200 ticks used to be 60 s of game time)
+     * ran out in about a second of wall time on a cold or busy machine while the destination chunk
+     * was still being generated. Each poll that finds the future pending parks for a millisecond,
+     * so the 20000-tick budget is a wall-clock budget of tens of seconds.
+     */
+    private static void awaitWallClock(CompletableFuture<?> future) {
+        if (!future.isDone()) {
+            java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L);
+        }
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 20000)
     public static void entityTeleportsAcrossDimensionsAsync(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         Optional<WorldBridge> nether = bridge.worlds().byKey(NETHER);
@@ -383,6 +396,7 @@ public final class WorldBridgeGameTests {
                 entity.teleportAsync(TeleportRequest.of(inNether, TeleportReason.PLUGIN));
         require(helper, !done.isDone(), "teleportAsync waits for the destination chunk");
         helper.succeedWhen(() -> {
+            awaitWallClock(done);
             require(helper, done.isDone(), "teleportAsync pending");
             require(helper, done.join(), "teleportAsync moved the pig");
             // The game built a new object in the nether; the wrapper follows the UUID.
@@ -595,7 +609,7 @@ public final class WorldBridgeGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 1200)
+    @GameTest(template = "empty", timeoutTicks = 20000)
     public static void playerChangedWorldHookFiresAfterTheMove(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         Optional<WorldBridge> nether = bridge.worlds().byKey(NETHER);
@@ -610,6 +624,7 @@ public final class WorldBridgeGameTests {
                                 new LocationRecord(NETHER, 8.5, 70, 8.5, 0, 0),
                                 TeleportReason.PLUGIN));
         helper.succeedWhen(() -> {
+            awaitWallClock(moved);
             require(helper, moved.isDone(), "teleport pending");
             try {
                 require(helper, moved.join(), "the player moved");
