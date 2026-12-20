@@ -622,7 +622,14 @@ public final class PaperBinding implements AutoCloseable {
         var gameplay = server.bridge().blocks().gameplay();
         follow(
                 org.bukkit.event.player.PlayerInteractEvent.class,
-                () -> gameplay.interact().subscribe(gameplayEvents::onInteract));
+                () ->
+                        gameplay.interact()
+                                .subscribe(
+                                        gameplayEvents::onInteract,
+                                        () ->
+                                                manager.hasCancelAwareListeners(
+                                                        org.bukkit.event.player.PlayerInteractEvent
+                                                                .class)));
         followAny(
                 org.bukkit.event.player.PlayerInteractEntityEvent.class,
                 () ->

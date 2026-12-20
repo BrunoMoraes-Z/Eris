@@ -539,18 +539,16 @@ final class FakeBridge implements GameBridge {
             return !entries.isEmpty();
         }
 
-        /** Delivers {@code event} to every subscriber, as for an event no mod cancelled. */
-        void fire(E event) {
-            entries.forEach(e -> e.handler().accept(event));
-        }
-
         /**
-         * Delivers a mod-vetoed payload the way the platform does: only when some subscriber asks
-         * for cancelled events, and then to every subscriber.
+         * Delivers {@code event} as {@code SimpleHookPoint.fire} does: a vetoed payload reaches
+         * only the subscribers whose supplier answers true.
          */
-        void fireVetoed(E event) {
-            if (wantsCancelled()) {
-                fire(event);
+        void fire(E event) {
+            boolean vetoed = event instanceof dev.brms.eris.bridge.Vetoable v && v.vetoed();
+            for (Entry<E> entry : entries) {
+                if (!vetoed || entry.wantsCancelled().getAsBoolean()) {
+                    entry.handler().accept(event);
+                }
             }
         }
     }

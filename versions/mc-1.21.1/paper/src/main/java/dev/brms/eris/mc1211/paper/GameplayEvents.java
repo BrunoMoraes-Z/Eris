@@ -81,7 +81,7 @@ final class GameplayEvents {
     // --- Interact ---------------------------------------------------------------------------
 
     void onInteract(PlayerInteract hook) {
-        if (!manager.hasListeners(PlayerInteractEvent.class)) {
+        if (!manager.wants(PlayerInteractEvent.class, hook.vetoed())) {
             return;
         }
         Player player = server.objects().player(hook.player());
@@ -110,7 +110,10 @@ final class GameplayEvents {
                         clicked,
                         hook.face().map(GameplayEvents::face).orElse(BlockFace.SELF),
                         hook.offHand() ? EquipmentSlot.OFF_HAND : EquipmentSlot.HAND);
-        manager.callEvent(event);
+        manager.dispatch(event, hook.vetoed());
+        if (hook.vetoed()) {
+            return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
+        }
         hook.useBlock(event.useInteractedBlock() != Event.Result.DENY);
         hook.useItem(event.useItemInHand() != Event.Result.DENY);
     }

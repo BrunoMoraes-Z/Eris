@@ -111,7 +111,7 @@ class VetoedEventsTest {
         listen("second", EventPriority.NORMAL, false, false);
         BlockBreak hook = payload(true);
 
-        bridge.blocks.breakHook.fireVetoed(hook);
+        bridge.blocks.breakHook.fire(hook);
 
         assertThat(log)
                 .containsExactly(
@@ -125,7 +125,7 @@ class VetoedEventsTest {
         listen("aware", EventPriority.NORMAL, false, true);
         listen("ignoring", EventPriority.HIGH, true, true);
 
-        bridge.blocks.breakHook.fireVetoed(payload(true));
+        bridge.blocks.breakHook.fire(payload(true));
 
         assertThat(log).containsExactly("aware:true", "aware-after:true");
     }
@@ -183,7 +183,7 @@ class VetoedEventsTest {
         behaviour.put("thrower", false);
         listen("after", EventPriority.NORMAL, false, false);
 
-        bridge.blocks.breakHook.fireVetoed(payload(true));
+        bridge.blocks.breakHook.fire(payload(true));
 
         assertThat(log).startsWith("after:true");
     }
