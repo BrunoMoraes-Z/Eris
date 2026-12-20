@@ -268,6 +268,32 @@ final class McItems implements ItemBridge {
         }
     }
 
+    @Override
+    public Object nativeHandle(ItemSnapshot stack) {
+        bridge.requireMainThread("item native copy");
+        return codec.toStack(stack);
+    }
+
+    @Override
+    public ItemSnapshot snapshotOfHandle(Object nativeStack) {
+        bridge.requireMainThread("item snapshot");
+        return codec.snapshot((ItemStack) nativeStack);
+    }
+
+    @Override
+    public boolean applyToHandle(Object nativeStack, ItemSnapshot stack) {
+        bridge.requireMainThread("item native write");
+        ItemStack target = (ItemStack) nativeStack;
+        ItemStack desired = codec.toStack(stack);
+        if (desired.isEmpty() || target.isEmpty() || target.getItem() != desired.getItem()) {
+            return false;
+        }
+        target.setCount(desired.getCount());
+        ((net.minecraft.core.component.PatchedDataComponentMap) target.getComponents())
+                .restorePatch(desired.getComponentsPatch());
+        return true;
+    }
+
     @SuppressWarnings("unused")
     private static Item unused() {
         return Items.AIR;

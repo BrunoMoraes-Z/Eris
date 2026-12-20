@@ -230,6 +230,21 @@ final class FakeItems implements ItemBridge {
         };
     }
 
+    @Override
+    public Object nativeHandle(ItemSnapshot stack) {
+        return stack;
+    }
+
+    @Override
+    public ItemSnapshot snapshotOfHandle(Object nativeStack) {
+        return (ItemSnapshot) nativeStack;
+    }
+
+    @Override
+    public boolean applyToHandle(Object nativeStack, ItemSnapshot stack) {
+        return false;
+    }
+
     final List<ItemSnapshot> dropped = new ArrayList<>();
 
     @Override

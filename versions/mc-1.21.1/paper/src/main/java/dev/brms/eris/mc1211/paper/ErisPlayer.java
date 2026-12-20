@@ -485,7 +485,7 @@ public class ErisPlayer extends UnsupportedPlayer {
     public org.bukkit.inventory.PlayerInventory getInventory() {
         ErisPlayerInventory view = inventory;
         if (view == null) {
-            view = inventory = new ErisPlayerInventory(server, bridge.inventory(), this);
+            view = inventory = server.objects().playerInventory(bridge.inventory(), this);
         }
         return view;
     }

@@ -194,7 +194,7 @@ final class ErisObjects {
                         .filter(org.bukkit.inventory.InventoryHolder.class::isInstance)
                         .map(org.bukkit.inventory.InventoryHolder.class::cast)
                         .orElse(null);
-        ErisInventory created = new ErisInventory(server, bridgeInventory, holder) {};
+        ErisInventory created = newInventory(bridgeInventory, holder);
         ErisInventory raced = known.putIfAbsent(bridgeInventory, created);
         return raced != null ? raced : created;
     }
@@ -208,6 +208,23 @@ final class ErisObjects {
         }
         ErisInventory top = inventory(open.top().get());
         return new ErisInventoryView(server, player, top, bottom, false, open.legacyTitle());
+    }
+
+    private ErisInventory newInventory(
+            dev.brms.eris.bridge.InventoryBridge made,
+            org.bukkit.inventory.InventoryHolder holder) {
+        return facade == null
+                ? new ErisInventory(server, made, holder) {}
+                : facade.newInventory(server, made, holder);
+    }
+
+    /** A player's inventory wrapper. */
+    ErisPlayerInventory playerInventory(
+            dev.brms.eris.bridge.InventoryBridge made,
+            org.bukkit.inventory.InventoryHolder holder) {
+        return facade == null
+                ? new ErisPlayerInventory(server, made, holder) {}
+                : facade.newPlayerInventory(server, made, holder);
     }
 
     /** Keeps a plugin-made inventory (and so its holder) reachable while a player has it open. */
@@ -224,7 +241,7 @@ final class ErisObjects {
     ErisInventory createInventory(
             org.bukkit.inventory.InventoryHolder holder, int size, String title) {
         dev.brms.eris.bridge.InventoryBridge made = bridge.items().createContainer(size);
-        ErisInventory inventory = new ErisInventory(server, made, holder) {};
+        ErisInventory inventory = newInventory(made, holder);
         inventory.title(title);
         known.put(made, inventory);
         return inventory;
@@ -249,7 +266,7 @@ final class ErisObjects {
             throw Unsupported.method(
                     "Server#createInventory(InventoryHolder, InventoryType." + type + ")");
         }
-        ErisInventory inventory = new ErisInventory(server, made, holder) {};
+        ErisInventory inventory = newInventory(made, holder);
         inventory.title(title == null ? type.getDefaultTitle() : title);
         known.put(made, inventory);
         return inventory;

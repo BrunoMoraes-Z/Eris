@@ -46,7 +46,7 @@ public final class ErisItems {
     }
 
     @SuppressWarnings("deprecation")
-    Material materialOf(String key) {
+    public Material materialOf(String key) {
         if (ItemSnapshot.EMPTY_KEY.equals(key)) {
             return Material.AIR;
         }
@@ -55,7 +55,7 @@ public final class ErisItems {
     }
 
     @SuppressWarnings("deprecation")
-    String keyOf(Material material) {
+    public String keyOf(Material material) {
         return MaterialMapping.keyOf(material);
     }
 

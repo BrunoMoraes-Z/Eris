@@ -85,6 +85,11 @@ public final class NmsGameTests {
                             || granted.contains("world=minecraft:overworld/true/false"),
                     "world: " + granted);
             require(helper, granted.contains("entity=true/true/20.0/true"), "entity: " + granted);
+            // M3 (N2): CraftItemStack, mirror, CraftInventoryPlayer and CraftMagicNumbers.
+            require(
+                    helper,
+                    granted.contains("items=true/true/true/true/true/true"),
+                    "items: " + granted);
             // The test server is not a dedicated server: getServer() is a ClassCastException, as
             // casting a non-dedicated server must be. The dedicated case is a system test.
             require(

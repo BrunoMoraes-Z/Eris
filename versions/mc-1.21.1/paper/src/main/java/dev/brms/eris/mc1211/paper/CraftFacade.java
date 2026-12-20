@@ -78,4 +78,20 @@ public interface CraftFacade {
     default Entity newItemEntity(ErisServer server, EntityBridge entity) {
         return new ErisItemEntity(server, entity);
     }
+
+    /** A container wrapper (ADR-020); the facade's {@code CraftInventory} overrides it. */
+    default ErisInventory newInventory(
+            ErisServer server,
+            dev.brms.eris.bridge.InventoryBridge inventory,
+            org.bukkit.inventory.InventoryHolder holder) {
+        return new ErisInventory(server, inventory, holder) {};
+    }
+
+    /** A player inventory wrapper; the facade's {@code CraftInventoryPlayer} overrides it. */
+    default ErisPlayerInventory newPlayerInventory(
+            ErisServer server,
+            dev.brms.eris.bridge.InventoryBridge inventory,
+            org.bukkit.inventory.InventoryHolder holder) {
+        return new ErisPlayerInventory(server, inventory, holder) {};
+    }
 }

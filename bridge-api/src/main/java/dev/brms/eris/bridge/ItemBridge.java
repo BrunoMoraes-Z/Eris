@@ -107,4 +107,24 @@ public interface ItemBridge {
     /** Sets the pickup delay in ticks. */
     @MainThread
     void setPickupDelay(EntityBridge itemEntity, int ticks);
+
+    /**
+     * A fresh game stack ({@code net.minecraft.world.item.ItemStack}) for a snapshot, as an opaque
+     * object. Only {@code versions/*}{@code /platform} and {@code versions/*}{@code /craftbukkit}
+     * may call it (ADR-012, G3; the name is covered by the {@code nativeHandle} rule).
+     */
+    @MainThread
+    Object nativeHandle(ItemSnapshot stack);
+
+    /** The snapshot of a game stack handed over as an opaque object; same callers as above. */
+    @MainThread
+    ItemSnapshot snapshotOfHandle(Object nativeStack);
+
+    /**
+     * Writes a snapshot onto a live game stack in place, for {@code CraftItemStack.asCraftMirror}.
+     *
+     * @return {@code false} when the item type differs (a game stack cannot change its item)
+     */
+    @MainThread
+    boolean applyToHandle(Object nativeStack, ItemSnapshot stack);
 }

@@ -10,6 +10,9 @@ import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.mc1211.paper.CraftFacade;
 import dev.brms.eris.mc1211.paper.ErisChunk;
+import dev.brms.eris.mc1211.paper.ErisInventory;
+import dev.brms.eris.mc1211.paper.ErisItemStack;
+import dev.brms.eris.mc1211.paper.ErisPlayerInventory;
 import dev.brms.eris.mc1211.paper.ErisServer;
 import dev.brms.eris.mc1211.paper.ErisWorld;
 import net.minecraft.server.MinecraftServer;
@@ -67,5 +70,34 @@ public final class CraftFacadeImpl implements CraftFacade {
     @Override
     public Entity newItemEntity(ErisServer server, EntityBridge entity) {
         return new org.bukkit.craftbukkit.entity.CraftItem((CraftServer) server, entity);
+    }
+
+    @Override
+    public ErisItemStack newItemStack(
+            ErisServer server, dev.brms.eris.bridge.ItemSnapshot snapshot) {
+        return new org.bukkit.craftbukkit.inventory.CraftItemStack((CraftServer) server, snapshot);
+    }
+
+    @Override
+    public ErisItemStack newItemStackMirror(
+            ErisServer server, dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
+        return new org.bukkit.craftbukkit.inventory.CraftItemStack(
+                (CraftServer) server, inventory, slot);
+    }
+
+    @Override
+    public ErisInventory newInventory(
+            ErisServer server,
+            dev.brms.eris.bridge.InventoryBridge inventory,
+            org.bukkit.inventory.InventoryHolder holder) {
+        return new org.bukkit.craftbukkit.inventory.CraftInventory(server, inventory, holder);
+    }
+
+    @Override
+    public ErisPlayerInventory newPlayerInventory(
+            ErisServer server,
+            dev.brms.eris.bridge.InventoryBridge inventory,
+            org.bukkit.inventory.InventoryHolder holder) {
+        return new org.bukkit.craftbukkit.inventory.CraftInventoryPlayer(server, inventory, holder);
     }
 }

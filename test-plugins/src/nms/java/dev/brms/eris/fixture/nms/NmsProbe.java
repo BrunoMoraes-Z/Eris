@@ -52,6 +52,7 @@ final class NmsProbe {
         out.append(" server=").append(step(() -> server()));
         out.append(" world=").append(step(() -> world(player)));
         out.append(" entity=").append(step(() -> entity(player)));
+        out.append(" items=").append(step(() -> items(player)));
         out.append(" perm=").append(step(() -> perm(player)));
         return out.toString();
     }
@@ -128,6 +129,42 @@ final class NmsProbe {
                 + player.getHealth()
                 + "/"
                 + (player.getLocation().getWorld() == player.getWorld());
+    }
+
+    /**
+     * M3 (N2): {@code CraftItemStack} conversions, a mirror of a live game stack, the player's
+     * {@code CraftInventoryPlayer} and {@code CraftMagicNumbers}.
+     */
+    @SuppressWarnings("deprecation")
+    private static String items(Player player) {
+        org.bukkit.inventory.ItemStack bukkit =
+                new org.bukkit.inventory.ItemStack(org.bukkit.Material.DIAMOND_SWORD, 2);
+        bukkit.editMeta(meta -> meta.setDisplayName("Probe"));
+        net.minecraft.world.item.ItemStack nms =
+                org.bukkit.craftbukkit.inventory.CraftItemStack.asNMSCopy(bukkit);
+        boolean type = nms.is(net.minecraft.world.item.Items.DIAMOND_SWORD) && nms.getCount() == 2;
+        boolean name = nms.getHoverName().getString().equals("Probe");
+        org.bukkit.inventory.ItemStack back =
+                org.bukkit.craftbukkit.inventory.CraftItemStack.asBukkitCopy(nms);
+        boolean same = back.equals(bukkit);
+        org.bukkit.craftbukkit.inventory.CraftItemStack mirror =
+                org.bukkit.craftbukkit.inventory.CraftItemStack.asCraftMirror(nms);
+        mirror.setAmount(5);
+        boolean mirrored = nms.getCount() == 5;
+        net.minecraft.world.entity.player.Inventory handle =
+                ((org.bukkit.craftbukkit.inventory.CraftInventoryPlayer) player.getInventory())
+                        .getInventory();
+        boolean inventory = handle == ((CraftPlayer) player).getHandle().getInventory();
+        boolean numbers =
+                org.bukkit.craftbukkit.util.CraftMagicNumbers.getItem(org.bukkit.Material.DIAMOND)
+                                == net.minecraft.world.item.Items.DIAMOND
+                        && org.bukkit.craftbukkit.util.CraftMagicNumbers.getMaterial(
+                                        net.minecraft.world.item.Items.DIAMOND)
+                                == org.bukkit.Material.DIAMOND
+                        && org.bukkit.craftbukkit.util.CraftMagicNumbers.getBlock(
+                                        org.bukkit.Material.STONE)
+                                == net.minecraft.world.level.block.Blocks.STONE;
+        return type + "/" + name + "/" + same + "/" + mirrored + "/" + inventory + "/" + numbers;
     }
 
     private static String perm(Player player) throws ReflectiveOperationException {

@@ -39,7 +39,7 @@ import org.bukkit.material.MaterialData;
 public class ErisItemStack extends ItemStack {
 
     /** Where the snapshot lives. */
-    interface Cell {
+    public interface Cell {
         ItemSnapshot get();
 
         void set(ItemSnapshot snapshot);
@@ -90,6 +90,12 @@ public class ErisItemStack extends ItemStack {
         super();
         this.server = server;
         this.cell = new Own(snapshot);
+    }
+
+    protected ErisItemStack(ErisServer server, Cell cell) {
+        super();
+        this.server = server;
+        this.cell = cell;
     }
 
     protected ErisItemStack(ErisServer server, InventoryBridge inventory, int slot) {
