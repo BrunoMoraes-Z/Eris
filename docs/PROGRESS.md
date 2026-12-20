@@ -283,7 +283,8 @@ Missing:
 - [x] CI on Windows and Linux; nightly system tests, performance budget and allocation gate.
 - [x] Paper-vs-Eris differential test harness with a pinned Paper build.
 - [x] Coverage report generated in every build.
-- [ ] `eris.toml` configuration loader.
+- [ ] `eris.toml` configuration loader (the bootstrap reads `[spark] enabled`; the rest is not read yet).
+- [x] Bundled spark profiler (ADR-021): embedded and hash-pinned, steps aside for a spark mod in `mods/`, plugin API gate, `depend: [spark]`, permissions through `eris:bridge` (`SparkBundledTest`, `ParityTest`, bridge GameTest).
 - [x] Shutdown with plugins that leave threads running: Eris ends the JVM after `/stop` as Paper does (`PluginShutdownTest`).
 
 ## Updating this file

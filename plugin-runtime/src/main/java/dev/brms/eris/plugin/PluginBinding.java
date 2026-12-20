@@ -6,6 +6,7 @@ import dev.brms.eris.bridge.GameBridge;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The service the plugin layer provides to the platform (ADR-007). The platform discovers it with
@@ -46,6 +47,29 @@ public interface PluginBinding extends AutoCloseable {
             NmsAccess nms)
             throws IOException {
         start(bridge, pluginLayer, pluginsDirectory, logger);
+    }
+
+    /**
+     * Like {@link #start(GameBridge, ClassLoader, Path, System.Logger, NmsAccess)}, telling the
+     * binding what the server provides under plugin names (ADR-021). The default ignores {@code
+     * builtIns}, so a binding that does not know them keeps working.
+     *
+     * @param nms the facade access, or null when no plugin holds the NMS grant
+     * @param builtIns what the game layer provides itself; empty for none
+     */
+    default void start(
+            GameBridge bridge,
+            ClassLoader pluginLayer,
+            Path pluginsDirectory,
+            System.Logger logger,
+            NmsAccess nms,
+            Set<BuiltIn> builtIns)
+            throws IOException {
+        if (nms == null) {
+            start(bridge, pluginLayer, pluginsDirectory, logger);
+        } else {
+            start(bridge, pluginLayer, pluginsDirectory, logger, nms);
+        }
     }
 
     /** Every plugin the runtime knows about, in load order, including failed ones. */

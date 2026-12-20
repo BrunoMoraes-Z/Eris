@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /** Reads and writes the release data file ({@code versions/<mc>/release.json}). */
 public final class ReleaseManifestJson {
@@ -41,7 +42,8 @@ public final class ReleaseManifestJson {
                     component("minecraft-server", Json.object(root.get("serverJar"), "serverJar")),
                     component(
                             "neoforge-installer", Json.object(root.get("installer"), "installer")),
-                    roots);
+                    roots,
+                    bundled(root));
         } catch (IllegalArgumentException | ArithmeticException e) {
             if (e instanceof JsonException json) {
                 throw json;
@@ -59,6 +61,7 @@ public final class ReleaseManifestJson {
         root.put("serverJar", component(release.serverJar()));
         root.put("installer", component(release.installer()));
         root.put("trackedRoots", release.trackedRoots());
+        release.spark().ifPresent(spark -> root.put("spark", bundled(spark)));
         return Json.write(root);
     }
 
@@ -77,6 +80,35 @@ public final class ReleaseManifestJson {
         json.put("size", component.size());
         json.put("sha1", component.checksum().hex());
         json.put("path", component.relativePath());
+        return json;
+    }
+
+    private static Optional<BundledMod> bundled(Map<String, Object> root) {
+        if (!root.containsKey("spark")) {
+            return Optional.empty();
+        }
+        Map<String, Object> json = Json.object(root.get("spark"), "spark");
+        return Optional.of(
+                new BundledMod(
+                        "spark",
+                        Json.string(json, "version"),
+                        Json.string(json, "group"),
+                        Json.string(json, "artifact"),
+                        URI.create(Json.string(json, "url")),
+                        Json.number(json, "size"),
+                        Checksum.sha256(Json.string(json, "sha256")),
+                        Json.string(json, "sourceCommit")));
+    }
+
+    private static Map<String, Object> bundled(BundledMod mod) {
+        Map<String, Object> json = new LinkedHashMap<>();
+        json.put("version", mod.version());
+        json.put("group", mod.mavenGroup());
+        json.put("artifact", mod.mavenArtifact());
+        json.put("url", mod.source().toString());
+        json.put("size", mod.size());
+        json.put("sha256", mod.sha256().hex());
+        json.put("sourceCommit", mod.sourceCommit());
         return json;
     }
 }

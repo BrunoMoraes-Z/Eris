@@ -16,9 +16,22 @@ import java.util.regex.Pattern;
  * @param missing keys present in the official log and not in the Eris log
  * @param newProblems WARN/ERROR/FATAL keys in the Eris log that the official log lacks
  * @param platformLinesSeen how many of the allow-listed platform lines were found and removed
+ * @param sparkLinesSeen how many spark discovery lines were set aside, both boots together
  */
 public record ParityComparison(
-        List<String> extra, List<String> missing, List<String> newProblems, int platformLinesSeen) {
+        List<String> extra,
+        List<String> missing,
+        List<String> newProblems,
+        int platformLinesSeen,
+        int sparkLinesSeen) {
+
+    public ParityComparison(
+            List<String> extra,
+            List<String> missing,
+            List<String> newProblems,
+            int platformLinesSeen) {
+        this(extra, missing, newProblems, platformLinesSeen, 0);
+    }
 
     /** The platform's discovery line in the SCAN log. */
     static final Pattern DISCOVERY =
@@ -26,6 +39,16 @@ public record ParityComparison(
                     "INFO \\[loading\\.moddiscovery\\.ModDiscoverer/SCAN\\] Found mod file"
                             + " \"eris-platform-[^\"]+\\.jar\" \\[locator: maven libs, reader: mod"
                             + " manifest\\]");
+
+    /**
+     * The discovery line of a spark jar. The official side finds it in {@code mods/} ({@code
+     * locator: {mods folder locator ...}}), the Eris side in the bundled Maven root ({@code
+     * locator: maven libs}); everything else about the jar is compared (ADR-021 profile b).
+     */
+    static final Pattern SPARK_DISCOVERY =
+            Pattern.compile(
+                    "INFO \\[loading\\.moddiscovery\\.ModDiscoverer/SCAN\\] Found mod file"
+                            + " \"spark-[^\"]+\\.jar\" .*");
 
     /** The platform's one "loaded" line. */
     static final Pattern LOADED =
@@ -62,9 +85,29 @@ public record ParityComparison(
             List<LogEntry> eris,
             boolean platformExpected,
             LogNormalizer.Profile profile) {
-        Map<String, Integer> officialKeys = counts(official, false, new int[1], profile);
+        return compare(official, eris, platformExpected, profile, false);
+    }
+
+    /**
+     * The spark-on profile (ADR-021): the official boot has the same pinned spark jar in {@code
+     * mods/}, the Eris boot has it bundled. Only the spark discovery line, which differs in its
+     * locator, is set aside on both sides (each side must show exactly one: see {@link
+     * #sparkLinesSeen()}); every other line must be equal.
+     *
+     * @param sparkOfficialMods whether to set the spark discovery lines aside
+     */
+    public static ParityComparison compare(
+            List<LogEntry> official,
+            List<LogEntry> eris,
+            boolean platformExpected,
+            LogNormalizer.Profile profile,
+            boolean sparkOfficialMods) {
+        int[] sparkSeen = new int[1];
+        Map<String, Integer> officialKeys =
+                counts(official, false, new int[1], profile, sparkOfficialMods ? sparkSeen : null);
         int[] seen = new int[1];
-        Map<String, Integer> erisKeys = counts(eris, platformExpected, seen, profile);
+        Map<String, Integer> erisKeys =
+                counts(eris, platformExpected, seen, profile, sparkOfficialMods ? sparkSeen : null);
 
         List<String> extra = new ArrayList<>();
         List<String> newProblems = new ArrayList<>();
@@ -84,7 +127,7 @@ public record ParityComparison(
                 missing.add(key);
             }
         });
-        return new ParityComparison(extra, missing, newProblems, seen[0]);
+        return new ParityComparison(extra, missing, newProblems, seen[0], sparkSeen[0]);
     }
 
     private static boolean isProblem(String key) {
@@ -95,7 +138,8 @@ public record ParityComparison(
             List<LogEntry> entries,
             boolean stripPlatform,
             int[] seen,
-            LogNormalizer.Profile profile) {
+            LogNormalizer.Profile profile,
+            int[] sparkSeen) {
         Map<String, Integer> counts = new TreeMap<>();
         for (LogEntry entry : entries) {
             if (entry.level().equals("RAW")) {
@@ -122,6 +166,10 @@ public record ParityComparison(
             }
             String key = LogNormalizer.key(effective, profile);
             if (key.isEmpty()) {
+                continue;
+            }
+            if (sparkSeen != null && SPARK_DISCOVERY.matcher(key).matches()) {
+                sparkSeen[0]++;
                 continue;
             }
             if (stripPlatform

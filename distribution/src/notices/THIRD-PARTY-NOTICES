@@ -1,0 +1,46 @@
+Eris third-party notices
+========================
+
+Eris itself is licensed under the GNU General Public License, version 3 only
+(see LICENSE in the Eris repository).
+
+This jar carries the following third-party binary, unmodified, as the separate
+file eris-spark.jar. Eris starts it as an ordinary NeoForge mod next to the
+Eris platform; it is not linked into Eris classes.
+
+spark (profiler and performance monitor)
+----------------------------------------
+  File:            eris-spark.jar (spark-1.10.124-neoforge.jar, as published)
+  Version:         1.10.124 (NeoForge build for Minecraft 1.21.1)
+  Copyright:       Copyright (c) lucko (Luck) <luck@lucko.me>
+                   Copyright (c) contributors
+                   (the file header of spark's HEADER.txt at the source commit)
+  Licence:         GNU General Public License, version 3 or (at your option)
+                   any later version; the spark-api module is MIT licensed.
+  Project:         https://spark.lucko.me/  https://github.com/lucko/spark
+  Download:        https://modrinth.com/mod/spark/version/1.10.124-neoforge
+  SHA-256:         647e8a81afbe414dba1df4ba15fd06c5d32d4cb544e68828405e8e074c2e16db
+  Source commit:   509aa7ac42023a536bc173bbe3ce75ef600c71c1 (lucko/spark,
+                   "Fix standalone attach on Windows"; 124 commits after v1.10)
+
+Corresponding source (GPL-3.0 section 6): every Eris release attaches the
+source archive of that commit, spark-509aa7ac42023a536bc173bbe3ce75ef600c71c1-source.zip,
+as a release asset next to the Eris jar. The same archive is available from
+https://github.com/lucko/spark/archive/509aa7ac42023a536bc173bbe3ce75ef600c71c1.zip
+
+The spark jar itself shades other components, relocated under me.lucko.spark.lib.*,
+whose coordinates are those declared in spark-common/build.gradle at the source
+commit: tools.profiler:async-profiler:3.0 (with its native libraries),
+org.ow2.asm:asm:9.7, net.bytebuddy:byte-buddy-agent:1.14.17,
+com.google.protobuf:protobuf-javalite:4.28.2, me.lucko:bytesocks-java-client (with
+Java-WebSocket) and net.kyori adventure components. Each is distributed under its own
+licence (to our knowledge Apache-2.0, BSD-3-Clause or MIT); the licence texts and
+notices of these components are NOT included in this jar, because spark's jar carries
+none and the Eris project has not verified what each upstream requires to travel
+with a binary. See the project's THIRD-PARTY.md for the open item.
+
+The full text of the GNU General Public License, version 3, is at
+https://www.gnu.org/licenses/gpl-3.0.txt
+
+Eris does not contain Mojang code. Minecraft and NeoForge are downloaded at first
+start from their official servers.

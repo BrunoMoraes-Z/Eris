@@ -13,7 +13,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
-/** The shipped jar agrees with itself about the platform version. */
+/** The shipped jar agrees with itself about the platform version and carries the pinned spark. */
 class DistributionContentsTest {
 
     @Test
@@ -45,6 +45,37 @@ class DistributionContentsTest {
             assertThat(version.group(1)).isEqualTo(props.getProperty("version"));
             assertThat(jar.getManifest().getMainAttributes().getValue("Implementation-Version"))
                     .isEqualTo(props.getProperty("version"));
+        }
+    }
+
+    @Test
+    void theEmbeddedSparkIsThePinnedUpstreamJar() throws Exception {
+        try (JarFile jar = new JarFile(TestEnvironment.erisJar().toFile())) {
+            byte[] spark;
+            try (var in = jar.getInputStream(jar.getEntry("eris-spark.jar"))) {
+                spark = in.readAllBytes();
+            }
+            String hex =
+                    java.util.HexFormat.of()
+                            .formatHex(
+                                    java.security.MessageDigest.getInstance("SHA-256")
+                                            .digest(spark));
+            String release;
+            try (var in = jar.getInputStream(jar.getEntry("eris-release.json"))) {
+                release = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            }
+            assertThat(release).contains("\"sha256\": \"" + hex + "\"");
+            assertThat(hex)
+                    .isEqualTo("647e8a81afbe414dba1df4ba15fd06c5d32d4cb544e68828405e8e074c2e16db");
+            assertThat(spark).hasSize(3642581);
+            assertThat(jar.getEntry("THIRD-PARTY-NOTICES")).isNotNull();
+            assertThat(
+                            new String(
+                                    jar.getInputStream(jar.getEntry("THIRD-PARTY-NOTICES"))
+                                            .readAllBytes(),
+                                    StandardCharsets.UTF_8))
+                    .contains("509aa7ac42023a536bc173bbe3ce75ef600c71c1")
+                    .contains(hex);
         }
     }
 }

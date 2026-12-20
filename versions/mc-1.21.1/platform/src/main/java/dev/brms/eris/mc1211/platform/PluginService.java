@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform;
 
 import dev.brms.eris.mc1211.platform.bridge.ErisGameBridge;
+import dev.brms.eris.plugin.BuiltIn;
 import dev.brms.eris.plugin.LoadedPlugin;
 import dev.brms.eris.plugin.NmsAccess;
 import dev.brms.eris.plugin.PluginBinding;
@@ -18,9 +19,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.ServiceLoader;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.dedicated.DedicatedServer;
+import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
@@ -208,6 +211,20 @@ public final class PluginService {
         }
     }
 
+    /** The spark profiler as seen by plugins (ADR-021); the log line follows Paper's wording. */
+    private static final BuiltIn SPARK =
+            new BuiltIn(
+                    "spark",
+                    "me.lucko.spark.bukkit.BukkitSparkPlugin",
+                    "The spark plugin will not be loaded as this server bundles the spark"
+                            + " profiler.",
+                    List.of("me.lucko.spark.api."));
+
+    private static boolean sparkLoaded() {
+        ModList mods = ModList.get();
+        return mods != null && mods.isLoaded("spark");
+    }
+
     private static PluginService start(MinecraftServer server, Path root, Path plugins)
             throws IOException {
         List<Path> jars =
@@ -222,6 +239,13 @@ public final class PluginService {
                 NmsGrants.load(root.resolve("config").resolve("eris").resolve(GRANTS_FILE));
         AtomicReference<ParentPolicy.Overlay> facadeOverlay = new AtomicReference<>();
         ParentPolicy policy = ParentPolicy.standard();
+        // A spark mod (the bundled copy or the pack's own) is the one instance: its API is served
+        // by the game layer, so SparkProvider is a single class, and the spark plugin is refused
+        // (ADR-021, ADR-007 amendment). With no spark mod none of this applies.
+        Set<BuiltIn> builtIns = sparkLoaded() ? Set.of(SPARK) : Set.of();
+        if (!builtIns.isEmpty()) {
+            policy = policy.withShared(SPARK.sharedPrefixes());
+        }
         if (!grants.isEmpty()) {
             // One copy of Guava, Gson, fastutil, Brigadier and JOML for the Paper API and
             // Minecraft.
@@ -265,10 +289,10 @@ public final class PluginService {
                                     () -> new IOException("The plugin layer has no PluginBinding"));
             System.Logger logger = new Slf4jSystemLogger("eris");
             bridge = new ErisGameBridge(server, logger);
-            if (nms == null) {
+            if (nms == null && builtIns.isEmpty()) {
                 binding.start(bridge, layer, plugins, logger);
             } else {
-                binding.start(bridge, layer, plugins, logger, nms);
+                binding.start(bridge, layer, plugins, logger, nms, builtIns);
             }
             PluginService service = new PluginService(layer, facade, binding, bridge);
             int enabled = 0;

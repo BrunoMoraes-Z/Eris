@@ -103,6 +103,13 @@ final class Boots {
         return dir;
     }
 
+    /** A prepared directory for Eris with the product default, the bundled spark on (ADR-021). */
+    static Path preparedSpark(String name) throws IOException, InterruptedException {
+        Path dir = TestEnvironment.newServer(name, Map.of(), true);
+        TestEnvironment.warmUp(dir, LaunchMode.ERIS, READY_TIMEOUT);
+        return dir;
+    }
+
     /**
      * Boots the same runtime in every mode, each in its own directory warmed up in that mode, so
      * that no mode inherits world data written by another. Commands are sent in Eris mode only.

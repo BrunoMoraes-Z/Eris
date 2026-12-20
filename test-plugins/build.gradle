@@ -99,6 +99,31 @@ def serviceFixtureJars = configurations.create('serviceFixtureJars') {
 }
 artifacts.add('serviceFixtureJars', servicesJar)
 
+// ---- spark fixture (ADR-021) ------------------------------------------------------------------
+// Compiled against the spark API cut out of the pinned spark jar from :third-party:spark. A plain compile
+// task, like the services fixture: the spark API is a compile-only jar that source sets must not see.
+def sparkApi = configurations.create('sparkApiClasspath') {
+    canBeConsumed = false
+    canBeResolved = true
+}
+dependencies {
+    sparkApiClasspath project(path: ':third-party:spark', configuration: 'sparkApi')
+}
+def compileSparkUser = tasks.register('compileSparkUser', JavaCompile) {
+    description = 'Compiles the sparkuser fixture against the spark API.'
+    source = fileTree('src/sparkuser/java')
+    classpath = configurations.compileClasspath + sparkApi
+    destinationDirectory = layout.buildDirectory.dir('classes/java/sparkuser')
+    javaCompiler = javaToolchains.compilerFor(java.toolchain)
+}
+tasks.register('sparkuserJar', Jar) {
+    archiveBaseName = 'eris-fixture-sparkuser'
+    from compileSparkUser
+    from('src/sparkuser/resources')
+    exclude 'previous-compilation-data.bin'
+    destinationDirectory = layout.buildDirectory.dir('fixtures')
+}
+
 // ---- N1 fixture: CraftPlayer / ServerPlayer (ADR-012, ADR-013) -------------------------------
 // Compiled against the facade and Minecraft, which PAPER_FIXTURE forbids for source sets, so like
 // the services fixture it is a plain compile task: invisible to `architectureCheck`. One class

@@ -7,6 +7,7 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.jar.Attributes;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
@@ -20,6 +21,37 @@ import javax.tools.ToolProvider;
 final class TestJars {
 
     private TestJars() {}
+
+    /** A zip file with binary entries. */
+    static void zip(Path file, Map<String, byte[]> entries) throws IOException {
+        Files.write(file, zipBytes(entries));
+    }
+
+    static byte[] zipBytes(String entry, String text) throws IOException {
+        return zipBytes(Map.of(entry, text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
+    static byte[] zipBytes(Map<String, byte[]> entries) throws IOException {
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream out = new java.util.zip.ZipOutputStream(bytes)) {
+            for (Map.Entry<String, byte[]> e : entries.entrySet()) {
+                out.putNextEntry(new ZipEntry(e.getKey()));
+                out.write(e.getValue());
+                out.closeEntry();
+            }
+        }
+        return bytes.toByteArray();
+    }
+
+    /** A zip file with one text entry. */
+    static void zip(Path file, String entry, String text) throws IOException {
+        try (java.util.zip.ZipOutputStream out =
+                new java.util.zip.ZipOutputStream(Files.newOutputStream(file))) {
+            out.putNextEntry(new ZipEntry(entry));
+            out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            out.closeEntry();
+        }
+    }
 
     /**
      * An "installer" that mimics the real one's command line: it requires {@code --installServer

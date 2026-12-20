@@ -14,7 +14,11 @@ sourceSets {
     gate
 }
 
+// The spark API (MIT, me.lucko.spark.api.*) is compiled against, never packed: at run time the
+// plugin layer gets the one in the game layer, where the spark mod lives (ADR-021, ADR-007
+// amendment). The classes come from :third-party:spark, cut out of the pinned jar.
 dependencies {
+    compileOnly project(path: ':third-party:spark', configuration: 'sparkApi')
     api project(':bridge-api')
     api project(':plugin-runtime')
     api libs.paper.api

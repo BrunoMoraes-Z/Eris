@@ -248,4 +248,74 @@ class PluginRuntimeTest {
         assertThat(state("Core")).isEqualTo(PluginState.DISABLED);
         assertThat(loader.getResource("paper-plugin.yml")).isNull(); // URLClassLoader closed
     }
+
+    private static final BuiltIn SPARK =
+            new BuiltIn("spark", "me.lucko.spark.bukkit.BukkitSparkPlugin", "refused spark");
+
+    private void sparkPlugin() throws IOException {
+        try (OutputStream out = Files.newOutputStream(plugins.resolve("spark.jar"));
+                ZipOutputStream zip = new ZipOutputStream(out)) {
+            zip.putNextEntry(new ZipEntry("plugin.yml"));
+            zip.write(
+                    "name: spark\nmain: me.lucko.spark.bukkit.BukkitSparkPlugin\nversion: '1'\n"
+                            .getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+    }
+
+    @Test
+    void theSparkPluginIsRefusedWhenSparkIsBuiltIn() throws Exception {
+        sparkPlugin();
+        jar("User", serverDep("spark", "BEFORE", true));
+        runtime.builtIns(List.of(SPARK));
+
+        runtime.loadAll(plugins);
+        runtime.enableAll();
+
+        assertThat(runtime.plugin("spark")).isEmpty();
+        assertThat(state("User")).isEqualTo(PluginState.ENABLED);
+        assertThat(log).containsExactly("load User", "enable User");
+    }
+
+    @Test
+    void aPluginNamedSparkWithAnotherMainClassIsNotRefused() throws Exception {
+        jar("spark", "");
+        runtime.builtIns(List.of(SPARK));
+
+        runtime.loadAll(plugins);
+
+        assertThat(runtime.plugin("spark")).isPresent();
+    }
+
+    @Test
+    void withoutABuiltInTheSparkPluginLoadsAndDependOnSparkWithoutItFails() throws Exception {
+        sparkPlugin();
+        jar("User", serverDep("spark", "BEFORE", true));
+
+        runtime.loadAll(plugins);
+        runtime.enableAll();
+
+        assertThat(runtime.plugin("spark")).isPresent();
+        assertThat(state("User")).isEqualTo(PluginState.ENABLED);
+    }
+
+    @Test
+    void dependOnABuiltInNameWorksWithoutAnyPlugin() throws Exception {
+        jar("User", serverDep("spark", "BEFORE", true));
+        runtime.builtIns(List.of(SPARK));
+
+        runtime.loadAll(plugins);
+        runtime.enableAll();
+
+        assertThat(state("User")).isEqualTo(PluginState.ENABLED);
+    }
+
+    @Test
+    void dependOnSparkFailsCleanlyWhenNothingProvidesIt() throws Exception {
+        jar("User", serverDep("spark", "BEFORE", true));
+
+        runtime.loadAll(plugins);
+
+        assertThat(runtime.plugin("User")).isEmpty();
+    }
 }

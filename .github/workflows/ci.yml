@@ -22,6 +22,12 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v6
+      # The pinned spark jar (ADR-021). Its SHA-256 and size are recomputed on use by
+      # :third-party:spark:fetchSpark, so a stale or poisoned cache entry cannot be used.
+      - uses: actions/cache@v6
+        with:
+          path: local/cache/spark
+          key: spark-${{ hashFiles('versions/mc-1.21.1/release.json') }}
       - name: Build
         shell: bash
         run: ./gradlew build

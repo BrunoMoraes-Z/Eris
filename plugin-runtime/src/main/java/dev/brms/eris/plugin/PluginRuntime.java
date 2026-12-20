@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 
 /**
  * Discovers, loads, enables and disables plugins. It owns the load order, the per-plugin class
@@ -52,6 +53,8 @@ public final class PluginRuntime {
     // Owner of runtime housekeeping tasks. Not a plugin boundary: a tripped plugin must still be
     // disabled, and its own boundary skips every task it owns.
     private final FailureBoundary system;
+    // What the server provides under plugin names (ADR-021); set before loadAll.
+    private volatile List<BuiltIn> builtIns = List.of();
 
     /**
      * @param host the binding
@@ -75,6 +78,20 @@ public final class PluginRuntime {
         this.onMainThread = onMainThread;
         this.logger = logger;
         this.system = FailureBoundary.withDefaults("eris-runtime", logger, b -> {});
+    }
+
+    /** Declares what the server provides itself; call before {@link #loadAll}. */
+    public void builtIns(List<BuiltIn> builtIns) {
+        this.builtIns = List.copyOf(builtIns);
+    }
+
+    private boolean builtIn(String name) {
+        for (BuiltIn builtIn : builtIns) {
+            if (builtIn.name().equals(name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** All known plugins in load order, including failed ones. */
@@ -105,6 +122,11 @@ public final class PluginRuntime {
         for (Path jar : candidates) {
             try {
                 PluginDescriptor descriptor = DescriptorParser.readJar(jar, host.yaml());
+                BuiltIn refused = refusedBy(descriptor);
+                if (refused != null) {
+                    logger.log(System.Logger.Level.INFO, refused.refusal());
+                    continue;
+                }
                 if (jars.putIfAbsent(descriptor.name(), jar) == null) {
                     descriptors.add(descriptor);
                 } else {
@@ -123,7 +145,10 @@ public final class PluginRuntime {
             }
         }
 
-        LoadPlan plan = DependencyGraph.plan(descriptors);
+        LoadPlan plan =
+                DependencyGraph.plan(
+                        descriptors,
+                        builtIns.stream().map(BuiltIn::name).collect(Collectors.toSet()));
         plan.rejected()
                 .forEach((name, reason) ->
                         logger.log(
@@ -158,6 +183,9 @@ public final class PluginRuntime {
         }
         for (PluginDependency dependency : plugin.descriptor().dependencies()) {
             if (!mustBeReady(dependency)) {
+                continue;
+            }
+            if (builtIn(dependency.name())) {
                 continue;
             }
             LoadedPlugin other = plugins.get(dependency.name());
@@ -224,7 +252,7 @@ public final class PluginRuntime {
 
     private boolean load(LoadedPlugin plugin) {
         for (PluginDependency dependency : plugin.descriptor().dependencies()) {
-            if (mustBeReady(dependency)) {
+            if (mustBeReady(dependency) && !builtIn(dependency.name())) {
                 LoadedPlugin other = plugins.get(dependency.name());
                 if (other == null) {
                     other = providerOf(dependency.name());
@@ -262,6 +290,16 @@ public final class PluginRuntime {
      */
     private static boolean mustBeReady(PluginDependency dependency) {
         return dependency.required() && dependency.load() == LoadOrder.BEFORE;
+    }
+
+    private BuiltIn refusedBy(PluginDescriptor descriptor) {
+        for (BuiltIn builtIn : builtIns) {
+            if (builtIn.name().equals(descriptor.name())
+                    && builtIn.refusedMain().equals(descriptor.main())) {
+                return builtIn;
+            }
+        }
+        return null;
     }
 
     private LoadedPlugin providerOf(String name) {
