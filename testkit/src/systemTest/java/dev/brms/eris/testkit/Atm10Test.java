@@ -54,24 +54,12 @@ class Atm10Test {
      */
     private static final int ERIS_COMMAND_NODES = 4;
 
-    private static final Pattern COMMAND_NODES = Pattern.compile("Loaded (\\d+) command nodes");
-
-    private static List<LogEntry> withoutErisCommands(List<LogEntry> entries) {
-        return entries.stream()
-                .map(entry -> {
-                    java.util.regex.Matcher m = COMMAND_NODES.matcher(entry.message());
-                    if (!entry.logger().equals("FTB Ranks/") || !m.find()) {
-                        return entry;
-                    }
-                    int count = Integer.parseInt(m.group(1)) - ERIS_COMMAND_NODES;
-                    return new LogEntry(
-                            entry.level(),
-                            entry.thread(),
-                            entry.logger(),
-                            "Loaded " + count + " command nodes",
-                            entry.continuation());
-                })
-                .toList();
+    /**
+     * The Eris log with its four {@code /eris} nodes removed from FTB Ranks' count and the Twilight
+     * Forest game-rule race tolerated ({@link FtbRanksNodes}).
+     */
+    private static List<LogEntry> withoutErisCommands(List<LogEntry> entries, int reference) {
+        return FtbRanksNodes.canonical(entries, ERIS_COMMAND_NODES, reference);
     }
 
     private static boolean allowed(List<Allowed> list, String key) {
@@ -125,16 +113,17 @@ class Atm10Test {
             Files.deleteIfExists(jar);
         }
 
+        int nodes = FtbRanksNodes.count(official.bootEntries()).orElseThrow();
         ParityComparison boot =
                 ParityComparison.compare(
                         official.bootEntries(),
-                        withoutErisCommands(eris.bootEntries()),
+                        withoutErisCommands(eris.bootEntries(), nodes),
                         true,
                         LogNormalizer.Profile.MODPACK);
         ParityComparison pluginBoot =
                 ParityComparison.compare(
-                        withoutErisCommands(eris.bootEntries()),
-                        withoutErisCommands(plugin.bootEntries()),
+                        withoutErisCommands(eris.bootEntries(), nodes),
+                        withoutErisCommands(plugin.bootEntries(), nodes),
                         false,
                         LogNormalizer.Profile.MODPACK);
         List<String> erisAfter = problems(eris.afterBootEntries());

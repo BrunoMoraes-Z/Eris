@@ -102,7 +102,13 @@ class Atm10PluginsTest {
                 .anyMatch(line -> line.contains("Eris enabled 3 of 3 plugin(s)"));
 
         // The plugins do not change what FTB Ranks counts: it runs before plugins enable.
-        assertThat(nodes(withPlugins)).as("FTB Ranks command nodes").isEqualTo(nodes(plain));
+        assertThat(
+                        FtbRanksNodes.canonical(
+                                nodes(withPlugins), 0, Math.max(nodes(plain), nodes(withPlugins))))
+                .as("FTB Ranks command nodes (Twilight Forest game-rule race tolerated)")
+                .isEqualTo(
+                        FtbRanksNodes.canonical(
+                                nodes(plain), 0, Math.max(nodes(plain), nodes(withPlugins))));
 
         // Mixins (platform, login, kick, stop) coexist with the pack.
         assertThat(
@@ -123,10 +129,15 @@ class Atm10PluginsTest {
         assertThat(withPlugins.join().disconnectReason())
                 .isEqualTo(plain.join().disconnectReason());
 
+        // Twilight Forest's game-rule race moves FTB Ranks' count by two on either run.
+        int reference =
+                Math.max(
+                        FtbRanksNodes.count(plain.bootEntries()).orElseThrow(),
+                        FtbRanksNodes.count(withPlugins.bootEntries()).orElseThrow());
         ParityComparison boot =
                 ParityComparison.compare(
-                        plain.bootEntries(),
-                        withPlugins.bootEntries(),
+                        FtbRanksNodes.canonical(plain.bootEntries(), 0, reference),
+                        FtbRanksNodes.canonical(withPlugins.bootEntries(), 0, reference),
                         false,
                         LogNormalizer.Profile.MODPACK);
         assertThat(boot.newProblems()).as("new WARN/ERROR at boot with plugins").isEmpty();

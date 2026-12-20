@@ -220,7 +220,11 @@ public record PerfBudget(
                 erisBoot,
                 bootDelta(),
                 bootAllowed(),
-                bootInconclusive() ? " (NOT JUDGED: noise +/-" + String.format(Locale.ROOT, "%.1f", bootNoise()) + " s)" : "",
+                bootInconclusive()
+                        ? " (NOT JUDGED: noise +/-"
+                                + String.format(Locale.ROOT, "%.1f", bootNoise())
+                                + " s)"
+                        : "",
                 officialMspt,
                 erisMspt,
                 msptDelta(),

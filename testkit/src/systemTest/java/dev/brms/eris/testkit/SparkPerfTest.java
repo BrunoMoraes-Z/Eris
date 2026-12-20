@@ -100,7 +100,8 @@ class SparkPerfTest {
         System.out.println(budget.toMarkdown());
         assertThat(budget.failures()).as("performance budget (ARCHITECTURE section 10)").isEmpty();
         org.junit.jupiter.api.Assumptions.assumeTrue(
-                budget.inconclusiveReasons().isEmpty(), () -> String.join("; ", budget.inconclusiveReasons()));
+                budget.inconclusiveReasons().isEmpty(),
+                () -> String.join("; ", budget.inconclusiveReasons()));
     }
 
     private static Run measure(Path dir, Variant variant, int index) throws Exception {
