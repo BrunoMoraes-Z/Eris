@@ -642,6 +642,84 @@ class BootstrapTest {
                 .toList();
     }
 
+    // --- Paper mappings pin (ADR-017) ---
+
+    private static final URI PAPER_URI = URI.create("https://paper.invalid/paper.jar");
+
+    private void withPaperMappings() throws IOException {
+        byte[] jar = TestJars.zipBytes("META-INF/mappings/reobf.tiny", "tiny 2 0 a b\n");
+        downloader.serve(PAPER_URI, jar);
+        release =
+                new ReleaseManifest(
+                        release.minecraft(),
+                        release.neoForge(),
+                        release.javaMajor(),
+                        release.serverJar(),
+                        release.installer(),
+                        release.trackedRoots(),
+                        Optional.empty(),
+                        Optional.of(
+                                new dev.brms.eris.bootstrap.core.PinnedEntry(
+                                        new PinnedComponent(
+                                                "paper-mappings-source",
+                                                PAPER_URI,
+                                                jar.length,
+                                                Checksum.sha256(sha256(jar)),
+                                                ".eris/mappings/paper.jar"),
+                                        "META-INF/mappings/reobf.tiny",
+                                        Checksum.sha256(
+                                                sha256(
+                                                        "tiny 2 0 a b\n"
+                                                                .getBytes(
+                                                                        StandardCharsets
+                                                                                .UTF_8))))));
+    }
+
+    private static String sha256(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
+    void aPinnedPaperMappingsEntryChangesNeitherPrepareNorTheLock() throws IOException {
+        String plainFingerprint = release.fingerprint();
+        withPaperMappings();
+
+        run("--eris-prepare-only", "--eris-no-banner");
+
+        assertThat(downloader.requests()).containsExactlyInAnyOrder(SERVER_URI, INSTALLER_URI);
+        assertThat(LockJson.parse(Files.readString(serverDir.resolve(".eris/lock.json"))).release())
+                .isEqualTo(plainFingerprint);
+        assertThat(serverDir.resolve(".eris/mappings")).doesNotExist();
+        assertThat(erisLines()).noneMatch(line -> line.contains("WARN"));
+
+        downloader.requests(); // A second boot with the prepared runtime stays off the network.
+        int before = downloader.requests().size();
+        run("--eris-no-banner");
+        assertThat(downloader.requests()).hasSize(before);
+        assertThat(serverDir.resolve(".eris/mappings")).doesNotExist();
+    }
+
+    @Test
+    void theMappingsProviderIsEmptyWithoutAPinAndLazyWithOne() throws IOException {
+        assertThat(bootstrap(downloader, installer, List.of(launcher)).mappingsProvider())
+                .isEmpty();
+        withPaperMappings();
+
+        PaperMappingsProvider provider =
+                bootstrap(downloader, installer, List.of(launcher))
+                        .mappingsProvider()
+                        .orElseThrow();
+
+        assertThat(downloader.requests()).isEmpty();
+        assertThat(serverDir.resolve(".eris")).doesNotExist();
+        assertThat(provider.reobfTiny()).isPresent();
+        assertThat(downloader.requests()).containsExactly(PAPER_URI);
+    }
+
     // --- helpers ---
 
     private Path platformFile() {

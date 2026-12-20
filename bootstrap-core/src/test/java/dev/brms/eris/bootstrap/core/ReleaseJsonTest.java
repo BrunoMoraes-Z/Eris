@@ -36,6 +36,36 @@ class ReleaseJsonTest {
     }
 
     @Test
+    void paperMappingsRoundTripAndStayOutOfThePlan() {
+        ReleaseManifest plain = Fixtures.release();
+        ReleaseManifest withMappings = Fixtures.releaseWithPaperMappings();
+
+        assertThat(ReleaseManifestJson.parse(ReleaseManifestJson.write(withMappings)))
+                .isEqualTo(withMappings);
+        assertThat(withMappings.paperMappings().orElseThrow().entry())
+                .isEqualTo("META-INF/mappings/reobf.tiny");
+        assertThat(withMappings.fingerprint()).isEqualTo(plain.fingerprint());
+        assertThat(withMappings.components()).isEqualTo(plain.components());
+        assertThat(PreparePlanner.plan(withMappings, PrepareState.fresh()).steps())
+                .isEqualTo(PreparePlanner.plan(plain, PrepareState.fresh()).steps());
+        assertThat(ReleaseManifestJson.write(plain)).doesNotContain("paperMappings");
+    }
+
+    @Test
+    void aPinnedEntryMustStayInsideItsArchive() {
+        PinnedComponent archive =
+                Fixtures.releaseWithPaperMappings().paperMappings().orElseThrow().archive();
+
+        assertThatThrownBy(() ->
+                        new PinnedEntry(
+                                archive, "../reobf.tiny", Checksum.sha256(Fixtures.SHA256_C)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() ->
+                        new PinnedEntry(archive, "/reobf.tiny", Checksum.sha256(Fixtures.SHA256_C)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void releaseWithBadHashIsRejectedWithAJsonException() {
         String text = ReleaseManifestJson.write(Fixtures.release()).replace("a".repeat(40), "zz");
 

@@ -61,6 +61,28 @@ final class Fixtures {
                                 "509aa7ac42023a536bc173bbe3ce75ef600c71c1")));
     }
 
+    static ReleaseManifest releaseWithPaperMappings() {
+        ReleaseManifest base = release();
+        return new ReleaseManifest(
+                base.minecraft(),
+                base.neoForge(),
+                base.javaMajor(),
+                base.serverJar(),
+                base.installer(),
+                base.trackedRoots(),
+                Optional.empty(),
+                Optional.of(
+                        new PinnedEntry(
+                                new PinnedComponent(
+                                        "paper-mappings-source",
+                                        URI.create("https://example.invalid/paper.jar"),
+                                        4321,
+                                        Checksum.sha256(SHA256_C),
+                                        ".eris/mappings/paper.jar"),
+                                "META-INF/mappings/reobf.tiny",
+                                Checksum.sha256("d".repeat(64)))));
+    }
+
     static Lock lockFor(ReleaseManifest release) {
         return new Lock(
                 release.fingerprint(),
