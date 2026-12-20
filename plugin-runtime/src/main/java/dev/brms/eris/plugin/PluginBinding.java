@@ -5,6 +5,7 @@ package dev.brms.eris.plugin;
 import dev.brms.eris.bridge.GameBridge;
 import java.io.IOException;
 import java.nio.file.Path;
+import dev.brms.eris.plugin.descriptor.LoadStage;
 import java.util.List;
 import java.util.Set;
 
@@ -73,13 +74,15 @@ public interface PluginBinding extends AutoCloseable {
     }
 
     /**
-     * Enables the plugins {@link #start} loaded. The platform calls {@code start} when the server
-     * is about to start, before any world exists, and this once the worlds are loaded, as Paper
-     * enables its {@code POSTWORLD} plugins (the default): {@code Bukkit.getWorlds()} is complete
-     * in {@code onEnable}, which plugins such as GriefPrevention read to decide where they work. A
-     * binding that enables inside {@code start} keeps the default and does nothing here.
+     * Enables the plugins {@link #start} loaded that belong to {@code stage}. The platform calls
+     * {@code start} when the server is about to start, before any world exists, then {@code
+     * enable(STARTUP)} at once and {@code enable(POSTWORLD)} once the worlds are loaded, as Paper
+     * enables its plugins ({@code load: POSTWORLD} is the default): {@code Bukkit.getWorlds()} is
+     * complete in a POSTWORLD {@code onEnable}, which plugins such as GriefPrevention read to
+     * decide where they work, and empty in a STARTUP one. A binding that enables inside {@code
+     * start} keeps the default and does nothing here.
      */
-    default void enable() {}
+    default void enable(LoadStage stage) {}
 
     /** Every plugin the runtime knows about, in load order, including failed ones. */
     List<LoadedPlugin> plugins();

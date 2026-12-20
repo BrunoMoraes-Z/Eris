@@ -171,7 +171,8 @@ public final class PaperBinding implements AutoCloseable {
     /** Publishes the server, subscribes the hooks, then loads and enables every plugin. */
     public void start() throws IOException {
         load();
-        enable();
+        enable(dev.brms.eris.plugin.descriptor.LoadStage.STARTUP);
+        enable(dev.brms.eris.plugin.descriptor.LoadStage.POSTWORLD);
     }
 
     /**
@@ -191,9 +192,9 @@ public final class PaperBinding implements AutoCloseable {
         runtime.loadAll(pluginsDirectory);
     }
 
-    /** Enables every loaded plugin in dependency order. */
-    public void enable() {
-        runtime.enableAll();
+    /** Enables the loaded plugins of one stage in dependency order. */
+    public void enable(dev.brms.eris.plugin.descriptor.LoadStage stage) {
+        runtime.enableStage(stage);
     }
 
     /** Disables every plugin, drops the hooks and stops the schedulers. */

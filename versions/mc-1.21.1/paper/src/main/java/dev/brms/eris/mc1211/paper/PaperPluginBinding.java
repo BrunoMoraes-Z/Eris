@@ -58,10 +58,10 @@ public final class PaperPluginBinding implements PluginBinding {
     }
 
     @Override
-    public void enable() {
+    public void enable(dev.brms.eris.plugin.descriptor.LoadStage stage) {
         PaperBinding current = binding;
         if (current != null) {
-            current.enable();
+            current.enable(stage);
         }
     }
 

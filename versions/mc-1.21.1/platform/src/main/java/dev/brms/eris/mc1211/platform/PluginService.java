@@ -130,7 +130,7 @@ public final class PluginService {
         ClassLoader previous = thread.getContextClassLoader();
         thread.setContextClassLoader(service.layer);
         try {
-            service.binding.enable();
+            service.binding.enable(dev.brms.eris.plugin.descriptor.LoadStage.POSTWORLD);
             int enabled = 0;
             List<LoadedPlugin> all = service.binding.plugins();
             for (LoadedPlugin plugin : all) {
@@ -326,6 +326,8 @@ public final class PluginService {
                 binding.start(bridge, layer, plugins, logger, nms, builtIns);
             }
             PluginService service = new PluginService(layer, facade, binding, bridge);
+            // STARTUP plugins enable now, with no world (Paper: before the worlds load).
+            binding.enable(dev.brms.eris.plugin.descriptor.LoadStage.STARTUP);
             for (LoadedPlugin plugin : binding.plugins()) {
                 if (nms != null && grants.granted(plugin.name())) {
                     LOGGER.info(
