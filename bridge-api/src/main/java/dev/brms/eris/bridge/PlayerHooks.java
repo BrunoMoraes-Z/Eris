@@ -40,4 +40,11 @@ public interface PlayerHooks {
     /** Before the game disconnects a player in the world; may cancel the kick. */
     @AnyThread
     HookPoint<PlayerKick> kick();
+
+    /**
+     * A player's movement packet crossed {@link MoveThreshold}; may be cancelled or redirected
+     * (ADR-030). Main thread.
+     */
+    @AnyThread
+    HookPoint<PlayerMove> move();
 }
