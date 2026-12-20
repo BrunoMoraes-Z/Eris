@@ -11,7 +11,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -137,8 +136,8 @@ public final class PaperMappingsProvider {
             out.println(
                     "[Eris] ERROR: the Spigot plugin mappings are unavailable: " + e.getMessage());
             return Optional.empty();
-        } catch (IOException | UncheckedIOException e) {
-            out.println("[Eris] ERROR: the Spigot plugin mappings are unavailable: " + e);
+        } catch (IOException | RuntimeException e) {
+            out.println("[Eris] ERROR: the Spigot plugin mappings are unavailable: " + reason(e));
             return Optional.empty();
         }
     }
@@ -168,8 +167,9 @@ public final class PaperMappingsProvider {
     }
 
     private Optional<Path> fromLocalJar(String configured) {
-        Path jar = server.root().resolve(configured).normalize();
+        Path jar = null;
         try {
+            jar = server.root().resolve(configured).normalize();
             if (!Files.isRegularFile(jar)) {
                 throw new IOException("no such file");
             }
@@ -201,9 +201,9 @@ public final class PaperMappingsProvider {
         } catch (IOException | RuntimeException e) {
             out.println(
                     "[Eris] Cannot use "
-                            + jar
+                            + (jar != null ? jar : configured)
                             + " as the Paper jar ("
-                            + e.getMessage()
+                            + reason(e)
                             + "); using the automatic download instead.");
         }
         return Optional.empty();
@@ -224,7 +224,7 @@ public final class PaperMappingsProvider {
                                     + archive.checksum().hex()
                                     + ")"));
             return Optional.of(extracted);
-        } catch (ErisException | IOException | UncheckedIOException e) {
+        } catch (IOException | RuntimeException e) {
             primaryReason = reason(e);
         }
         if (pin.launcher().isEmpty()) {
@@ -250,7 +250,7 @@ public final class PaperMappingsProvider {
                                     + launcher.checksum().hex()
                                     + ", patched locally by running it once)"));
             return Optional.of(extracted);
-        } catch (ErisException | IOException | UncheckedIOException e) {
+        } catch (IOException | RuntimeException e) {
             out.println(
                     "[Eris] ERROR: the Spigot plugin mappings are unavailable: "
                             + primaryReason
@@ -426,10 +426,15 @@ public final class PaperMappingsProvider {
         if (!Files.isDirectory(dir)) {
             return;
         }
-        Path keep =
-                settings.remapSpigotPaperJar()
-                        .map(c -> server.root().resolve(c).normalize())
-                        .orElse(null);
+        Path keep = null;
+        try {
+            keep =
+                    settings.remapSpigotPaperJar()
+                            .map(c -> server.root().resolve(c).normalize())
+                            .orElse(null);
+        } catch (java.nio.file.InvalidPathException e) {
+            // An unusable configured path cannot name a file to keep.
+        }
         try (var children = Files.list(dir)) {
             for (Path child : (Iterable<Path>) children::iterator) {
                 String name = child.getFileName().toString();

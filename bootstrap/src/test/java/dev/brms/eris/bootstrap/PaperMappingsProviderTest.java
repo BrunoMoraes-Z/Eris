@@ -508,6 +508,65 @@ class PaperMappingsProviderTest {
     }
 
     @Test
+    void anInvalidConfiguredPathFallsBackToTheDownloadAndNeverThrows() {
+        // NUL is an invalid path character on every platform.
+        assertThat(withLocal("a\0b.jar").reobfTiny().orElseThrow()).hasBinaryContent(TINY);
+
+        assertThat(lines())
+                .anyMatch(l -> l.contains("Cannot use") && l.contains("automatic download"));
+        assertThat(lines()).noneMatch(l -> l.contains("null"));
+        assertThat(downloader.requests()).containsExactly(BUNDLE_URI);
+    }
+
+    @Test
+    void aRuntimeExceptionFromTheDownloaderStillFallsBackToTheLauncher() throws IOException {
+        ArtifactDownloader flaky =
+                (source, target, maxBytes) -> {
+                    if (source.equals(BUNDLE_URI)) {
+                        throw new IllegalStateException("transport blew up");
+                    }
+                    downloader.download(source, target, maxBytes);
+                };
+
+        assertThat(providerWith(flaky).reobfTiny().orElseThrow()).hasBinaryContent(TINY);
+
+        assertThat(runner.runs()).hasSize(1);
+        assertThat(lines()).anyMatch(l -> l.contains("INFO") && l.contains("transport blew up"));
+        assertMappingsDirHoldsOnlyTheResult();
+    }
+
+    @Test
+    void bothSourcesThrowingRuntimeExceptionsGiveOneErrorAndNoException() throws IOException {
+        ArtifactDownloader broken =
+                (source, target, maxBytes) -> {
+                    throw new IllegalStateException(
+                            source.equals(BUNDLE_URI) ? "bundle broke" : "launcher broke");
+                };
+
+        assertThat(providerWith(broken).reobfTiny()).isEmpty();
+
+        assertThat(errors()).hasSize(1);
+        assertThat(errors().get(0)).contains("bundle broke").contains("fallback: launcher broke");
+        assertMappingsDirEmpty();
+    }
+
+    private PaperMappingsProvider providerWith(ArtifactDownloader custom) {
+        return new PaperMappingsProvider(
+                new ServerDirectory(serverDir),
+                custom,
+                pin,
+                new PinnedComponent(
+                        "minecraft-server",
+                        URI.create("https://mojang.invalid/server.jar"),
+                        MOJANG.length,
+                        Checksum.sha1("a".repeat(40)),
+                        "minecraft_server.jar"),
+                ErisSettings.defaults(),
+                new PrintStream(console, true, StandardCharsets.UTF_8),
+                runner);
+    }
+
+    @Test
     void aLocalJarWithAnotherEntryHashFallsBackToTheDownload() throws IOException {
         Path local = serverDir.resolve("my-paper.jar");
         Files.write(
