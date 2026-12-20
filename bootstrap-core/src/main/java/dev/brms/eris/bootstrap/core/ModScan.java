@@ -62,12 +62,16 @@ public final class ModScan {
             return new Result.Failed("mods/", String.valueOf(e));
         }
         Result.Failed failure = null;
+        Budget budget = new Budget();
         for (String name : names) {
             try {
-                Optional<String> version = versionOf(folder, name, modId);
+                Optional<String> version = versionOf(folder, name, List.of(), modId, budget);
                 if (version.isPresent()) {
                     return new Result.Found(name, version.get());
                 }
+            } catch (BudgetExceeded e) {
+                // Stop at once: more scanning is exactly the work that must be bounded.
+                return new Result.Failed(name, e.getMessage());
             } catch (IOException | RuntimeException | Error e) {
                 if (failure == null) {
                     failure = new Result.Failed(name, String.valueOf(e));
@@ -77,32 +81,86 @@ public final class ModScan {
         return failure != null ? failure : new Result.NotFound();
     }
 
-    private static Optional<String> versionOf(ModsFolder folder, String jar, String modId)
-            throws IOException {
-        Optional<String> own = versionIn(folder, jar, List.of(), modId);
-        return own.isPresent() ? own : nestedVersion(folder, jar, List.of(), modId);
+    /** Total bytes inflated from nested jars in one scan. */
+    static final long MAX_NESTED_BYTES = 256L * 1024 * 1024;
+
+    /** Nested jars opened in one scan. */
+    static final int MAX_NESTED_JARS = 128;
+
+    /** The work done so far by one scan; exceeding it fails the scan, never hangs the boot. */
+    private static final class Budget {
+        long bytes;
+        int jars;
+
+        void open() throws IOException {
+            if (++jars > MAX_NESTED_JARS) {
+                throw new BudgetExceeded("more than " + MAX_NESTED_JARS + " nested jars");
+            }
+        }
+
+        void charge(long read) throws IOException {
+            bytes += read;
+            if (bytes > MAX_NESTED_BYTES) {
+                throw new BudgetExceeded("more than " + MAX_NESTED_BYTES + " nested bytes");
+            }
+        }
     }
 
-    /** JarInJar: {@code META-INF/jarjar/metadata.json} lists the nested jars by entry path. */
-    private static Optional<String> nestedVersion(
-            ModsFolder folder, String jar, List<String> path, String modId) throws IOException {
-        if (path.size() >= MAX_DEPTH) {
+    private static final class BudgetExceeded extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        BudgetExceeded(String message) {
+            super("nested jar budget exceeded: " + message);
+        }
+    }
+
+    private static final List<String> WANTED =
+            List.of(
+                    DESCRIPTORS.get(0),
+                    DESCRIPTORS.get(1),
+                    "META-INF/MANIFEST.MF",
+                    "META-INF/jarjar/metadata.json");
+
+    /**
+     * One pass over the jar (or nested jar at {@code path}): its descriptors, manifest and JarInJar
+     * metadata are read together, then each nested jar is visited once.
+     */
+    private static Optional<String> versionOf(
+            ModsFolder folder, String jar, List<String> path, String modId, Budget budget)
+            throws IOException {
+        if (!path.isEmpty()) {
+            budget.open();
+        }
+        ModsFolder.Read read = folder.readTexts(jar, path, WANTED);
+        budget.charge(read.nestedBytes());
+        for (String descriptor : DESCRIPTORS) {
+            String toml = read.texts().get(descriptor);
+            if (toml == null) {
+                continue;
+            }
+            for (ModEntry entry : modEntries(toml)) {
+                if (entry.modId().equals(modId)) {
+                    String version = entry.version();
+                    if (version == null || version.startsWith("${")) {
+                        version = manifestVersion(read.texts().get("META-INF/MANIFEST.MF"));
+                    }
+                    return Optional.of(
+                            path.isEmpty()
+                                    ? version
+                                    : version + " nested as " + String.join("!", path));
+                }
+            }
+        }
+        String metadata = read.texts().get("META-INF/jarjar/metadata.json");
+        if (metadata == null || path.size() >= MAX_DEPTH) {
             return Optional.empty();
         }
-        Optional<String> metadata = folder.readText(jar, path, "META-INF/jarjar/metadata.json");
-        if (metadata.isEmpty()) {
-            return Optional.empty();
-        }
-        Matcher paths = NESTED_PATH.matcher(metadata.get());
-        int opened = 0;
-        while (paths.find() && opened++ < MAX_NESTED) {
+        Matcher paths = NESTED_PATH.matcher(metadata);
+        int visited = 0;
+        while (paths.find() && visited++ < MAX_NESTED) {
             List<String> inner = new ArrayList<>(path);
             inner.add(paths.group(1));
-            Optional<String> version = versionIn(folder, jar, inner, modId);
-            if (version.isPresent()) {
-                return Optional.of(version.get() + " nested as " + String.join("!", inner));
-            }
-            version = nestedVersion(folder, jar, inner, modId);
+            Optional<String> version = versionOf(folder, jar, inner, modId, budget);
             if (version.isPresent()) {
                 return version;
             }
@@ -110,38 +168,15 @@ public final class ModScan {
         return Optional.empty();
     }
 
-    private static Optional<String> versionIn(
-            ModsFolder folder, String jar, List<String> path, String modId) throws IOException {
-        for (String descriptor : DESCRIPTORS) {
-            Optional<String> toml = folder.readText(jar, path, descriptor);
-            if (toml.isEmpty()) {
-                continue;
-            }
-            for (ModEntry entry : modEntries(toml.get())) {
-                if (entry.modId().equals(modId)) {
-                    String version = entry.version();
-                    if (version == null || version.startsWith("${")) {
-                        version = manifestVersion(folder, jar, path).orElse("unknown");
-                    }
-                    return Optional.of(version);
+    private static String manifestVersion(String manifest) {
+        if (manifest != null) {
+            for (String line : manifest.split("\\R")) {
+                if (line.startsWith("Implementation-Version:")) {
+                    return line.substring("Implementation-Version:".length()).strip();
                 }
             }
         }
-        return Optional.empty();
-    }
-
-    private static Optional<String> manifestVersion(
-            ModsFolder folder, String jar, List<String> path) throws IOException {
-        Optional<String> manifest = folder.readText(jar, path, "META-INF/MANIFEST.MF");
-        if (manifest.isEmpty()) {
-            return Optional.empty();
-        }
-        for (String line : manifest.get().split("\\R")) {
-            if (line.startsWith("Implementation-Version:")) {
-                return Optional.of(line.substring("Implementation-Version:".length()).strip());
-            }
-        }
-        return Optional.empty();
+        return "unknown";
     }
 
     /** The {@code [[mods]]} entries of a {@code neoforge.mods.toml} text. */

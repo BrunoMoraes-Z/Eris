@@ -39,6 +39,34 @@ public interface ModsFolder {
      */
     Optional<String> readText(String jarName, List<String> nested, String entry) throws IOException;
 
+    /**
+     * The texts of several entries of one jar (or nested jar), read in a single pass over it.
+     *
+     * @param texts the entries that exist, by name
+     * @param nestedBytes bytes inflated from nested jars to answer (0 for a top-level jar); the
+     *     scan budgets on it
+     */
+    record Read(java.util.Map<String, String> texts, long nestedBytes) {}
+
+    /**
+     * Reads {@code entries} of the (nested) jar at once. The default asks {@link #readText} for
+     * each entry and charges the size of the texts; the directory implementation inflates a nested
+     * jar only once for all of them.
+     */
+    default Read readTexts(String jarName, List<String> nested, List<String> entries)
+            throws IOException {
+        java.util.Map<String, String> texts = new java.util.LinkedHashMap<>();
+        long bytes = 0;
+        for (String entry : entries) {
+            Optional<String> text = readText(jarName, nested, entry);
+            if (text.isPresent()) {
+                texts.put(entry, text.get());
+                bytes += text.get().length();
+            }
+        }
+        return new Read(texts, nested.isEmpty() ? 0 : bytes);
+    }
+
     /** As {@link #readText(String, List, String)} for the jar itself. */
     default Optional<String> readText(String jarName, String entry) throws IOException {
         return readText(jarName, List.of(), entry);

@@ -241,4 +241,87 @@ class ModScanTest {
 
         assertThat(ModScan.find(folder, "spark")).isInstanceOf(ModScan.Result.Found.class);
     }
+
+    /**
+     * A hostile jar: every nested jar lists 64 more, each reported as 64 MiB inflated. The scan
+     * must stop at its budget (256 MiB, 128 jars) and not walk the 64 x 64 tree.
+     */
+    @Test
+    void aJarInJarBombExceedsTheBudgetAndFailsQuickly() {
+        int[] reads = {0};
+        ModsFolder bomb =
+                new ModsFolder() {
+                    @Override
+                    public List<String> jarNames() {
+                        return List.of("bomb.jar");
+                    }
+
+                    @Override
+                    public Optional<String> readText(
+                            String jar, List<String> nested, String entry) {
+                        return Optional.empty();
+                    }
+
+                    @Override
+                    public Read readTexts(String jar, List<String> nested, List<String> entries) {
+                        reads[0]++;
+                        StringBuilder meta = new StringBuilder("{\"jars\":[");
+                        for (int i = 0; i < 64; i++) {
+                            meta.append(i > 0 ? "," : "")
+                                    .append("{\"path\":\"n")
+                                    .append(i)
+                                    .append(".jar\"}");
+                        }
+                        meta.append("]}");
+                        return new Read(
+                                Map.of("META-INF/jarjar/metadata.json", meta.toString()),
+                                nested.isEmpty() ? 0 : 64L * 1024 * 1024);
+                    }
+                };
+
+        long start = System.nanoTime();
+        ModScan.Result result = ModScan.find(bomb, "spark");
+        long millis = (System.nanoTime() - start) / 1_000_000;
+
+        assertThat(result).isInstanceOf(ModScan.Result.Failed.class);
+        assertThat(((ModScan.Result.Failed) result).reason()).contains("budget");
+        assertThat(reads[0]).as("jars opened before giving up").isLessThanOrEqualTo(6);
+        assertThat(millis).as("time bound").isLessThan(1000);
+    }
+
+    @Test
+    void theJarCountBudgetAlsoStopsAWideTree() {
+        int[] reads = {0};
+        ModsFolder wide =
+                new ModsFolder() {
+                    @Override
+                    public List<String> jarNames() {
+                        return List.of("a.jar", "b.jar", "c.jar");
+                    }
+
+                    @Override
+                    public Optional<String> readText(
+                            String jar, List<String> nested, String entry) {
+                        return Optional.empty();
+                    }
+
+                    @Override
+                    public Read readTexts(String jar, List<String> nested, List<String> entries) {
+                        reads[0]++;
+                        StringBuilder meta = new StringBuilder("{\"jars\":[");
+                        for (int i = 0; i < 64; i++) {
+                            meta.append(i > 0 ? "," : "")
+                                    .append("{\"path\":\"n")
+                                    .append(i)
+                                    .append(".jar\"}");
+                        }
+                        meta.append("]}");
+                        return new Read(
+                                Map.of("META-INF/jarjar/metadata.json", meta.toString()), 0);
+                    }
+                };
+
+        assertThat(ModScan.find(wide, "spark")).isInstanceOf(ModScan.Result.Failed.class);
+        assertThat(reads[0]).isLessThanOrEqualTo(ModScan.MAX_NESTED_JARS + 3);
+    }
 }

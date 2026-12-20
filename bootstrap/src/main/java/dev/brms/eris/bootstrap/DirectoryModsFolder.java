@@ -9,8 +9,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -47,41 +49,67 @@ final class DirectoryModsFolder implements ModsFolder {
     @Override
     public Optional<String> readText(String jarName, List<String> nested, String entry)
             throws IOException {
+        return Optional.ofNullable(readTexts(jarName, nested, List.of(entry)).texts().get(entry));
+    }
+
+    @Override
+    public Read readTexts(String jarName, List<String> nested, List<String> entries)
+            throws IOException {
+        Map<String, String> texts = new LinkedHashMap<>();
         try (ZipFile zip = new ZipFile(directory.resolve(jarName).toFile())) {
             if (nested.isEmpty()) {
-                ZipEntry found = zip.getEntry(entry);
-                if (found == null || found.isDirectory()) {
-                    return Optional.empty();
+                for (String entry : entries) {
+                    ZipEntry found = zip.getEntry(entry);
+                    if (found != null && !found.isDirectory()) {
+                        try (InputStream in = zip.getInputStream(found)) {
+                            texts.put(entry, text(in, entry));
+                        }
+                    }
                 }
-                try (InputStream in = zip.getInputStream(found)) {
-                    return Optional.of(text(in, entry));
-                }
+                return new Read(texts, 0);
             }
             ZipEntry first = zip.getEntry(nested.get(0));
             if (first == null || first.isDirectory()) {
-                return Optional.empty();
+                return new Read(texts, 0);
             }
+            long[] bytes = new long[1];
             try (InputStream in = zip.getInputStream(first)) {
-                return readNested(in, nested, 1, entry);
+                collect(in, nested, 1, entries, texts, bytes);
             }
+            return new Read(texts, bytes[0]);
         }
     }
 
-    /** Opens the nested jar {@code nested[index - 1]} from {@code in} and goes one level deeper. */
-    private static Optional<String> readNested(
-            InputStream in, List<String> nested, int index, String entry) throws IOException {
+    /**
+     * Inflates the nested jar {@code nested[index - 1]} from {@code in} once (counted in {@code
+     * bytes}) and either goes one level deeper or collects every wanted entry in one pass.
+     */
+    private static void collect(
+            InputStream in,
+            List<String> nested,
+            int index,
+            List<String> entries,
+            Map<String, String> texts,
+            long[] bytes)
+            throws IOException {
         byte[] jar = bounded(in, ModsFolder.MAX_NESTED_JAR_BYTES, nested.get(index - 1));
+        bytes[0] += jar.length;
         try (ZipInputStream zip = new ZipInputStream(new java.io.ByteArrayInputStream(jar))) {
-            String wanted = index < nested.size() ? nested.get(index) : entry;
+            boolean deeper = index < nested.size();
             ZipEntry current;
             while ((current = zip.getNextEntry()) != null) {
-                if (!current.isDirectory() && current.getName().equals(wanted)) {
-                    return index < nested.size()
-                            ? readNested(zip, nested, index + 1, entry)
-                            : Optional.of(text(zip, entry));
+                if (current.isDirectory()) {
+                    continue;
+                }
+                if (deeper) {
+                    if (current.getName().equals(nested.get(index))) {
+                        collect(zip, nested, index + 1, entries, texts, bytes);
+                        return;
+                    }
+                } else if (entries.contains(current.getName())) {
+                    texts.put(current.getName(), text(zip, current.getName()));
                 }
             }
-            return Optional.empty();
         }
     }
 
