@@ -2,18 +2,18 @@
 
 Where Eris stands against each compatibility target, and what is left to reach it. Every number below comes from a test or a generated report named next to it, never from an estimate. When a value is not measured yet, the table says so.
 
-Last update: 2026-12-20, `main`. "In review" means implemented and tested on a branch that has not been merged yet; "after M0" columns keep the previous milestone for comparison. Detailed plans: [PLUGIN-ROADMAP](PLUGIN-ROADMAP.md) (Paper, CraftBukkit, NMS) and [ARCHITECTURE §16](ARCHITECTURE.md) (phases).
+Last update: 2026-12-20, the M3 blocks branch on top of `main`. "In review" means implemented and tested on a branch that has not been merged yet; "after M0" columns keep the previous milestone for comparison. Detailed plans: [PLUGIN-ROADMAP](PLUGIN-ROADMAP.md) (Paper, CraftBukkit, NMS) and [ARCHITECTURE §16](ARCHITECTURE.md) (phases).
 
 ## Summary
 
 | Target | Goal | Current stage | Progress |
 |---|---|---|---|
 | [NeoForge mods](#neoforge-mods) | Any NeoForge 1.21.1 mod or modpack runs exactly as on official NeoForge | Stage 1 done; parity verified up to the 468-mod ATM10 pack | `[########--]` |
-| [Paper API](#paper-api) | The whole public Paper 1.21.1 API behaves as on Paper | M0, M1, M2 done; M3 items and inventories done (blocks not started) | `[#---------]` 10.1% |
-| [Paper events](#paper-events) | Every Paper event fires when the game does the matching action | 29 of 402 fire (8 added by M3: inventory open/close/click/drag/creative, item drop/pickup, held slot) | `[#---------]` 7.2% |
-| [Target plugins](#target-plugins) | 9 real plugins match Paper in a differential test | 2 of 9 match Paper (Vault, PlaceholderAPI); EssentialsX enables and a player joins with 0 differences (no grant needed), its commands wait for the block half of M3 | `[##--------]` |
+| [Paper API](#paper-api) | The whole public Paper 1.21.1 API behaves as on Paper | M0, M1, M2 done; M3 done on the blocks branch: items, inventories, blocks, block data, world functions, Player basics | `[##--------]` 15.4% |
+| [Paper events](#paper-events) | Every Paper event fires when the game does the matching action | 31 of 402 fire (M3: inventory open/close/click/drag/creative, item drop/pickup, held slot; blocks half: block break and block place, cancellable) | `[#---------]` 7.7% |
+| [Target plugins](#target-plugins) | 9 real plugins match Paper in a differential test | 3 of 9 match Paper (Vault, PlaceholderAPI, EssentialsX for the M3 command list: 22 scripted commands with 0 differences; `/tpa`, `/nick`, `/balance`, `/pay` not yet driven) | `[###-------]` |
 | [Permissions](#permissions) | Plugins and any mod manage each other's permissions, commands included | Bridge, mod API, Bukkit side and per-command nodes done; ATM10 census taken | `[########--]` |
-| [CraftBukkit](#craftbukkit-layer) | Plugins that cast to `Craft*` classes work | N1 done for servers, players, worlds, chunks and entities; N2 started: `CraftItemStack`, `CraftInventory`, `CraftInventoryPlayer`, `CraftItem`, `CraftMagicNumbers` (statics); no block classes yet | `[#---------]` |
+| [CraftBukkit](#craftbukkit-layer) | Plugins that cast to `Craft*` classes work | N1 done for servers, players, worlds, chunks and entities; N2 started: `CraftItemStack`, `CraftInventory`, `CraftInventoryPlayer`, `CraftItem`, `CraftMagicNumbers`, and on the blocks branch `CraftBlock`, `CraftBlockState`, `CraftBlockData` | `[#---------]` |
 | [NMS](#nms) | Plugins that use `net.minecraft` directly work | N1 done: per-plugin grant, `getHandle()` returns `ServerPlayer`; Guava/Gson spike done | `[##--------]` |
 | [Packets](#packets) | ProtocolLib-style packet access without breaking mod networking | Not started | `[----------]` |
 | [Minecraft 26.1](#minecraft-261) | Same feature set on 26.1 | Not started (phase F7) | `[----------]` |
@@ -63,13 +63,13 @@ Missing:
 
 **Goal:** the public Paper 1.21.1 API (`org.bukkit`, `io.papermc.paper`, `com.destroystokyo.paper`) behaves as on Paper.
 
-**Current stage:** M0, M1 and M2 done; M3 items, inventories and registries done (blocks, `Block`, `BlockState` not started); M4–M6 to do. Measured by `./gradlew :versions:mc-1.21.1:paperCoverageReport` (reports in `versions/mc-1.21.1/paper/build/reports/paper-binding/`).
+**Current stage:** M0, M1 and M2 done; M3 done on the blocks branch (items, inventories, registries, `Block`, `BlockState`, `BlockData`, world block functions, border, Player basics, block break/place events); M4–M6 to do. Measured by `./gradlew :versions:mc-1.21.1:paperCoverageReport` (reports in `versions/mc-1.21.1/paper/build/reports/paper-binding/`).
 
-| Measure | After M0 | after M1 | after M2 | M3 items branch |
-|---|---|---|---|
-| Abstract methods implemented | 93 / 4696 (2.0%) | 200 / 4696 (4.3%) | 310 / 4696 (6.6%) | 475 / 4696 (10.1%) |
-| API types with any implementation | 6 / 721 | 8 / 721 | 12 / 721 | 22 / 721 |
-| API types a plugin can reach through implemented calls | 16 / 721 | 25 / 721 | 171 / 721 | 194 / 721 |
+| Measure | After M0 | after M1 | after M2 | M3 items branch | M3 blocks branch |
+|---|---|---|---|---|---|
+| Abstract methods implemented | 93 / 4696 (2.0%) | 200 / 4696 (4.3%) | 310 / 4696 (6.6%) | 475 / 4696 (10.1%) | 724 / 4696 (15.4%) |
+| API types with any implementation | 6 / 721 | 8 / 721 | 12 / 721 | 22 / 721 | 27 / 721 |
+| API types a plugin can reach through implemented calls | 16 / 721 | 25 / 721 | 171 / 721 | 194 / 721 | 199 / 721 |
 
 By area, abstract methods declared there and implemented (after M0 → `main` → M2 branch; the M2 column groups by package, so its totals differ slightly from the older columns' hand grouping):
 
@@ -78,7 +78,7 @@ By area, abstract methods declared there and implemented (after M0 → `main` �
 | Entities (`entity`) | 198 | 1597 | 1 → 2 → 45 |
 | Core (`Server`, `World`, `Bukkit`, `OfflinePlayer`, ...) | 33 | 765 | 20 → 71 → 114 |
 | Inventories and items (`inventory`) | 88 | 637 | 0 → 114 (M3 branch; by package) |
-| Blocks (`block`) | 169 | 603 | 0 |
+| Blocks (`block`) | 169 | 603 | 0 → measured in the report (`Block`, `BlockState`, `BlockData`, `BlockType`) |
 | Plugins (`plugin`) | 34 | 164 | 17 → 27 |
 | Scoreboards | 8 | 115 | 0 |
 | Configuration | 6 | 80 | 0 |
@@ -94,7 +94,7 @@ Milestones (details in PLUGIN-ROADMAP §3):
 - [x] **M0** Full-API coverage metric, `Unsupported*` stubs, guard-rails.
 - [x] **M1** Service plugins: permissions, offline players, profiles, server info, services, messaging, metadata, Paper schedulers. Closing items done: `AsyncPlayerPreLoginEvent` (off the server thread, on a platform login pool), `PlayerLoginEvent` (main thread, with the game's ban/whitelist/full verdict pre-set and overridable) and `PlayerKickEvent` (cancellable, reason and leave message editable), each with a Mixin audited by a GameTest and a 0-difference differential against Paper build 133 (`LoginDifferentialTest`, 30 steps). Open items of the three events: see "Login events" below.
 - [x] **M2** Worlds, chunks, entities, locations, teleport (merged 2026-12-19). Paper side: `World`, `Chunk`, `Entity`, `LivingEntity`, `Player` members, `Server#getWorld(s)` in Paper's order (overworld, nether, end, then mod dimensions), locations, teleport (sync and async) with `PlayerTeleportEvent`/`EntityTeleportEvent`, the thread rules of ADR-009, `getFullTime` as the unbounded day counter, and the ten events below; `WorldsDifferentialTest` matches Paper with 0 differences. Platform side: `WorldDirectory`/`WorldBridge`, `ChunkBridge`, `EntityBridge`/`LivingEntityBridge`, async chunk loading with the `generate=false` disk check, cross-dimension teleport, the off-thread snapshot mirror, hooks from NeoForge events (subscribed only while a plugin listens). A vanilla stop-loop spin seen only with plugins is bounded by `ServerStopMixin` (active only while plugins run). Open: EssentialsX differential (needs M3 `Material`/`ItemStack`), cancellable death and unload, spawn reasons, death drops and experience, `TimeSkipEvent` on `setFullTime`.
-- [ ] **M3** Blocks, items, inventories, item meta. Items half done (merged 2026-12-20): materials with the placeholder policy for modded items, `ItemStack`/`ItemMeta`/`ItemFactory`, registries and tags, `PlayerInventory`/`Inventory`/`InventoryView`/`Bukkit.createInventory`, six events, `CraftItemStack` and friends, a lossless round trip of mod components, 0-difference differentials for a vanilla items scenario (37 steps) and for EssentialsX enabling (4 steps, no NMS grant). Blocks (`Block`, `BlockState`, `BlockData`, `getBlockAt`) not started. Details: PLUGIN-ROADMAP "M3 items and inventories, status", ADR-020.
+- [x] **M3** Blocks, items, inventories, item meta (blocks half on its branch, 2026-12-20, ADR-022; items half merged 2026-12-20): materials with the placeholder policy for modded items, `ItemStack`/`ItemMeta`/`ItemFactory`, registries and tags, `PlayerInventory`/`Inventory`/`InventoryView`/`Bukkit.createInventory`, six events, `CraftItemStack` and friends, a lossless round trip of mod components, 0-difference differentials for a vanilla items scenario (37 steps) and for EssentialsX enabling (4 steps, no NMS grant). Blocks half: `Block`, `BlockState` (block data only), `BlockData` by key and string state, `Material#isBlock/isSolid/isOccluding`, `World#getBlockAt/getHighestBlockYAt/getSeaLevel/getWorldBorder/isChunkGenerated/spawnEntity/strikeLightning/createExplosion`, the Player basics of the call-site report (title, sound, tab list, effects, equipment, speeds, exp, fire/freeze, hide/show, chat, `spigot()`, statistics, client time and weather, workstation menus), cancellable `BlockBreakEvent` and `BlockPlaceEvent`, the `co.aikar.timings` classes (already in the API jar, harmless), `CraftBlock`/`CraftBlockState`/`CraftBlockData`; 0-difference differentials for a 33-step blocks scenario and 22 EssentialsX commands. Details: PLUGIN-ROADMAP "M3 blocks half, status", ADR-020, ADR-022.
 - [ ] **M4** Block and entity events with cancellation.
 - [ ] **M5** Scoreboards, boss bars, persistent data, skins.
 - [ ] **M6** Remaining event families, recipes, loot, world generation hooks.
@@ -111,7 +111,7 @@ Known gaps already measured: outgoing plugin messages are dropped; region and en
 |---|---|---|---|
 | Entity | 124 | 0 | 0 | 6 (spawn, creature spawn, death, player death, teleport; M3: pickup item) |
 | Player | 117 | 3 (join, quit, chat) | 6 (+ async pre-login, login, kick) | 11 (+ teleport, changed world, respawn; M3: drop item, held item) |
-| Block | 61 | 0 | 0 | 0 |
+| Block | 61 | 0 | 0 | 2 (break, place; blocks branch) |
 | Inventory | 25 | 0 | 0 | 5 (open, close, click, drag, creative; M3 branch) |
 | Server | 20 | 0 | 5 (plugin enable/disable, server load, service register/unregister) | 5 |
 | World | 19 | 0 | 0 | 2 (load, unload) |
@@ -147,13 +147,13 @@ Known differences and open items:
 
 **Goal:** each plugin behaves exactly as on Paper. A plugin counts as done when a differential test (pinned Paper 1.21.1 build 133 vs Eris, same jars) shows no difference.
 
-**Current stage:** 2 of 9 match Paper.
+**Current stage:** 3 of 9 match Paper.
 
 | Plugin | Needs | Status |
 |---|---|---|
 | Vault 1.7.3 | M1 | Done: 0 differences in 33 steps (`ServicesDifferentialTest`) |
 | PlaceholderAPI 2.11.7 | M1 | Done: 0 differences in 33 steps (`ServicesDifferentialTest`) |
-| EssentialsX + Spawn | M3 | Enables and a player joins with 0 differences against Paper (`EssentialsDifferentialTest`, 4 steps, no grant needed); commands not usable yet: 92 unsupported calls on implemented types plus the block API (call-site report in PLUGIN-ROADMAP) |
+| EssentialsX + Spawn | M3 | Done for the M3 list: enables with 0 differences (4 steps) and the bot runs `/sethome`, `/home`, `/tppos`, `/tp x y z`, `/back`, `/setspawn`, `/spawn`, `/heal`, `/feed`, `/fly`, `/gamemode`, `/time`, `/weather`, `/kit`, `/msg` with 0 differences against Paper build 133 (`EssentialsDifferentialTest`, 29 steps, no grant needed). The call-site report shows 2 unsupported calls left on implemented types (`Entity#setLastDamageCause`, `World#generateTree`). Not driven yet: `/tpa`, `/nick`, `/balance`, `/pay`, `/invsee`, signs |
 | GriefPrevention | M4 | Not started |
 | ChestShop | M4 | Not started |
 | WorldEdit | M4 (generic path), N2 (fast adapter) | Not started |
@@ -209,7 +209,7 @@ Missing:
 | Measure | Value | Source |
 |---|---|---|
 | CraftBukkit top-level classes in Paper 1.21.1 | 784 (block 305, entity 174, inventory 106, util 41, root 29, legacy 27, others 102) | pinned Paper build 133 jar |
-| Implemented in Eris | 7 present, 6 functional, of 784: `CraftServer`, `CraftWorld`, `CraftChunk`, `CraftEntity`, `CraftLivingEntity`, `CraftPlayer` functional; `CraftHumanEntity` is the abstract link that holds `perm` (before: 5 present, 2 functional). Two generated internal bases, `CraftLivingEntityBase` and `CraftPlayerBase`, are not Paper classes | `FacadeShapeTest`, `NmsGameTests`, `NmsFacadeTest` |
+| Implemented in Eris | 15 present, 14 functional, of 784 (blocks branch adds `CraftBlock`, `CraftBlockState`, `CraftBlockData`; the numbers in the rest of this row are from before M3): `CraftServer`, `CraftWorld`, `CraftChunk`, `CraftEntity`, `CraftLivingEntity`, `CraftPlayer` functional; `CraftHumanEntity` is the abstract link that holds `perm` (before: 5 present, 2 functional). Two generated internal bases, `CraftLivingEntityBase` and `CraftPlayerBase`, are not Paper classes | `FacadeShapeTest`, `NmsGameTests`, `NmsFacadeTest` |
 | Members implemented | `CraftServer#getServer/getHandle`, `CraftWorld#getHandle` (`ServerLevel`), `CraftChunk#getHandle(ChunkStatus)`, `CraftEntity#getHandle/getHandleRaw`, the covariant `getHandle()` chain down to `CraftPlayer#getHandle` (`ServerPlayer`), `CraftHumanEntity#perm`, and every `LivingEntity` and `Player` member of the binding by forwarding | same, plus `NmsGameTests.craftEntitiesOfMobsAndWorlds` |
 | Classes plugins actually need | not measured; first list comes from target-plugin call sites (N1/N2) | PLUGIN-ROADMAP §4.1 |
 | Cost with no granted plugin | 0: no facade loader, no extraction (`.eris/runtime/craftbukkit` absent), no log line; `PluginService` checks one optional file | `PluginAcceptanceTest` |
@@ -224,7 +224,7 @@ Missing:
 - [ ] **N1** Real LuckPerms jar differential; the login events it needs now fire, what remains is a facade-only grant tier (so LuckPerms does not need full NMS) and the run itself. Mod commands see LuckPerms answers through the bridge cache, refreshed on `recalculatePermissions` and join.
 - [ ] `CraftPlayer#getHandle()` off the main thread returns the last handle seen on the main thread (Paper returns the current one); stale after a respawn until the next main-thread call.
 - [ ] **N1** acceptance item not run: `MixinAuditTest` on ATM10 with a grant (N1 added no Mixin; ATM10 does not fit the 1 GB test heap).
-- [ ] **N2** `CraftItemStack`, `CraftMagicNumbers`, `CraftBlockData`, `CraftBlockState`, `CraftChunk`, driven by WorldEdit, SkinsRestorer and EssentialsX call sites.
+- [ ] **N2** `CraftItemStack`, `CraftMagicNumbers`, `CraftBlockData`, `CraftBlockState`, `CraftBlock` done for the members of `getNMS/getPosition/getHandle`, `getState/fromData/createData/newData` (checked with a granted plugin in `NmsGameTests`); `CraftChunk` block members, tile-entity states (`CraftSign`, `CraftChest`, ...) and the rest of the 784 not started; driven by WorldEdit, SkinsRestorer and EssentialsX call sites.
 - [ ] Call-site report of which `Craft*` members the target plugins use, to turn the 784 into a measurable target.
 
 ---
