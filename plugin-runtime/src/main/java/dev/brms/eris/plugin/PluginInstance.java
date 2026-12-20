@@ -12,9 +12,9 @@ public interface PluginInstance {
     void enable() throws Exception;
 
     /**
-     * Releases what the binding registered while the plugin loaded (commands) when the plugin
-     * fails before or during enable, without running {@code onDisable}. Idempotent; the default
-     * does nothing.
+     * Releases what the binding registered while the plugin loaded (commands) when the plugin fails
+     * before or during enable, without running {@code onDisable}. Idempotent; the default does
+     * nothing.
      */
     default void discard() throws Exception {}
 

@@ -170,21 +170,19 @@ class FiredEventsTest {
                             player,
                             dev.brms.eris.bridge.PlayerInteract.Kind.RIGHT_CLICK_BLOCK,
                             world,
-                            0,
-                            62,
-                            0,
-                            "up",
+                            Optional.of(new dev.brms.eris.bridge.BlockCoord(0, 62, 0)),
+                            Optional.of(dev.brms.eris.bridge.BlockSide.UP),
                             false,
                             dropped.stack));
             bridge.blocks.interactEntityHook.fire(
                     new dev.brms.eris.bridge.EntityInteract(
-                            player, zombie, false, null, dropped.stack));
+                            player, zombie, false, Optional.empty(), dropped.stack));
             bridge.blocks.interactEntityHook.fire(
                     new dev.brms.eris.bridge.EntityInteract(
                             player,
                             zombie,
                             false,
-                            new dev.brms.eris.bridge.Vec3d(0, 1, 0),
+                            Optional.of(new dev.brms.eris.bridge.Vec3d(0, 1, 0)),
                             dropped.stack));
             bridge.blocks.damageHook.fire(
                     new dev.brms.eris.bridge.EntityDamage(
@@ -204,7 +202,8 @@ class FiredEventsTest {
                             0,
                             Optional.of(zombie),
                             new java.util.ArrayList<>(
-                                    java.util.List.of(new dev.brms.eris.bridge.BlockPos(0, 62, 0))),
+                                    java.util.List.of(
+                                            new dev.brms.eris.bridge.BlockCoord(0, 62, 0))),
                             1.0F));
             bridge.blocks.explosionHook.fire(
                     new dev.brms.eris.bridge.ExplosionBlocks(
@@ -214,16 +213,25 @@ class FiredEventsTest {
                             0,
                             Optional.empty(),
                             new java.util.ArrayList<>(
-                                    java.util.List.of(new dev.brms.eris.bridge.BlockPos(0, 62, 0))),
+                                    java.util.List.of(
+                                            new dev.brms.eris.bridge.BlockCoord(0, 62, 0))),
                             1.0F));
             for (boolean extending : new boolean[] {true, false}) {
                 bridge.blocks.pistonHook.fire(
                         new dev.brms.eris.bridge.PistonMove(
-                                world, 0, 62, 0, "up", extending, java.util.List.of()));
+                                world,
+                                new dev.brms.eris.bridge.BlockCoord(0, 62, 0),
+                                dev.brms.eris.bridge.BlockSide.UP,
+                                extending,
+                                java.util.List.of()));
             }
             bridge.blocks.signHook.fire(
                     new dev.brms.eris.bridge.SignEdit(
-                            player, world, 0, 62, 0, true, java.util.List.of("a", "b", "c", "d")));
+                            player,
+                            world,
+                            new dev.brms.eris.bridge.BlockCoord(0, 62, 0),
+                            true,
+                            java.util.List.of("a", "b", "c", "d")));
 
             bridge.quit.fire(new PlayerQuit(player));
             bridge.tick(1);

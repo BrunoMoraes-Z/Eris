@@ -529,17 +529,17 @@ final class McWorld implements WorldBridge {
     }
 
     @Override
-    public int light(int x, int y, int z, int kind) {
-        bridge.requireMainThread("block light");
+    public int light(int x, int y, int z, dev.brms.eris.bridge.LightKind kind) {
         ServerLevel current = level;
         BlockPos pos = new BlockPos(x, y, z);
         if (current == null || loadedChunk(current, pos) == null) {
             return 0;
         }
+        // Racy read of a loaded chunk, as Paper's (unguarded) light reads are.
         return switch (kind) {
-            case 0 -> current.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, pos);
-            case 1 -> current.getBrightness(net.minecraft.world.level.LightLayer.SKY, pos);
-            default -> current.getMaxLocalRawBrightness(pos);
+            case BLOCK -> current.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, pos);
+            case SKY -> current.getBrightness(net.minecraft.world.level.LightLayer.SKY, pos);
+            case COMBINED -> current.getMaxLocalRawBrightness(pos);
         };
     }
 
@@ -549,7 +549,6 @@ final class McWorld implements WorldBridge {
 
     @Override
     public Optional<dev.brms.eris.bridge.SignText> sign(int x, int y, int z) {
-        bridge.requireMainThread("sign read");
         ServerLevel current = level;
         if (current == null) {
             return Optional.empty();
@@ -618,7 +617,6 @@ final class McWorld implements WorldBridge {
     @Override
     public Optional<dev.brms.eris.bridge.InventoryBridge> blockInventory(
             int x, int y, int z, boolean combined) {
-        bridge.requireMainThread("block inventory");
         ServerLevel current = level;
         if (current == null) {
             return Optional.empty();

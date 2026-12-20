@@ -2,7 +2,8 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
-import dev.brms.eris.bridge.BlockPos;
+import dev.brms.eris.bridge.BlockCoord;
+import dev.brms.eris.bridge.BlockSide;
 import dev.brms.eris.bridge.EntityDamage;
 import dev.brms.eris.bridge.EntityInteract;
 import dev.brms.eris.bridge.ExplosionBlocks;
@@ -245,8 +246,15 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
         return level.dimension().location().toString();
     }
 
-    private static String face(Direction direction) {
-        return direction == null ? "self" : direction.getName();
+    private static BlockSide side(Direction direction) {
+        return switch (direction) {
+            case DOWN -> BlockSide.DOWN;
+            case UP -> BlockSide.UP;
+            case NORTH -> BlockSide.NORTH;
+            case SOUTH -> BlockSide.SOUTH;
+            case WEST -> BlockSide.WEST;
+            case EAST -> BlockSide.EAST;
+        };
     }
 
     private ItemSnapshot item(ServerPlayer player, InteractionHand hand) {
@@ -268,10 +276,9 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                         bridge.wrap(player),
                         kind,
                         worldKey(level),
-                        pos == null ? 0 : pos.getX(),
-                        pos == null ? 0 : pos.getY(),
-                        pos == null ? 0 : pos.getZ(),
-                        face(face),
+                        Optional.ofNullable(pos)
+                                .map(p -> new BlockCoord(p.getX(), p.getY(), p.getZ())),
+                        Optional.ofNullable(face).map(ErisGameplayHooks::side),
                         hand == InteractionHand.OFF_HAND,
                         item(player, hand));
         interact.fire(payload);
@@ -385,7 +392,7 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                         bridge.wrap(player),
                         bridge.entity(target),
                         event.getHand() == InteractionHand.OFF_HAND,
-                        at,
+                        Optional.ofNullable(at),
                         item(player, event.getHand()));
         interactEntity.fire(payload);
         return payload.cancelled();
@@ -463,9 +470,9 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
             }
             var explosionObject = event.getExplosion();
             List<net.minecraft.core.BlockPos> toBlow = explosionObject.getToBlow();
-            List<BlockPos> blocks = new ArrayList<>(toBlow.size());
+            List<BlockCoord> blocks = new ArrayList<>(toBlow.size());
             for (net.minecraft.core.BlockPos pos : toBlow) {
-                blocks.add(new BlockPos(pos.getX(), pos.getY(), pos.getZ()));
+                blocks.add(new BlockCoord(pos.getX(), pos.getY(), pos.getZ()));
             }
             var center = explosionObject.center();
             Entity source = explosionObject.getDirectSourceEntity();
@@ -489,7 +496,7 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
             }
             if (payload.blocks().size() != toBlow.size()) {
                 Set<Long> kept = new HashSet<>();
-                for (BlockPos pos : payload.blocks()) {
+                for (BlockCoord pos : payload.blocks()) {
                     kept.add(net.minecraft.core.BlockPos.asLong(pos.x(), pos.y(), pos.z()));
                 }
                 toBlow.removeIf(pos -> !kept.contains(pos.asLong()));
@@ -511,7 +518,7 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
             }
             boolean extending = event.getPistonMoveType().isExtend;
             net.minecraft.core.BlockPos pos = event.getPos();
-            List<BlockPos> moved = new ArrayList<>();
+            List<BlockCoord> moved = new ArrayList<>();
             // The same resolver the piston uses; it only reads. A retracting piston moves blocks
             // only when it is the vanilla sticky piston (a mod's sticky piston reports none).
             PistonStructureResolver resolver =
@@ -521,17 +528,15 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                             .is(net.minecraft.world.level.block.Blocks.STICKY_PISTON)) {
                 if (resolver.resolve()) {
                     for (net.minecraft.core.BlockPos moving : resolver.getToPush()) {
-                        moved.add(new BlockPos(moving.getX(), moving.getY(), moving.getZ()));
+                        moved.add(new BlockCoord(moving.getX(), moving.getY(), moving.getZ()));
                     }
                 }
             }
             PistonMove payload =
                     new PistonMove(
                             worldKey(level),
-                            pos.getX(),
-                            pos.getY(),
-                            pos.getZ(),
-                            event.getDirection().getName(),
+                            new BlockCoord(pos.getX(), pos.getY(), pos.getZ()),
+                            side(event.getDirection()),
                             extending,
                             moved);
             piston.fire(payload);
@@ -559,16 +564,14 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                     new SignEdit(
                             bridge.wrap(player),
                             worldKey(player.serverLevel()),
-                            pos.getX(),
-                            pos.getY(),
-                            pos.getZ(),
+                            new BlockCoord(pos.getX(), pos.getY(), pos.getZ()),
                             front,
                             lines);
             sign.fire(payload);
             if (payload.cancelled()) {
                 return List.of();
             }
-            return payload.linesJson();
+            return payload.linesJson().orElse(null);
         } catch (Throwable t) {
             failed("sign", t);
             return null;

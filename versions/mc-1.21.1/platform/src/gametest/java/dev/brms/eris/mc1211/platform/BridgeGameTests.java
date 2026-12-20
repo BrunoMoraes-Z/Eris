@@ -741,8 +741,9 @@ public final class BridgeGameTests {
     }
 
     /**
-     * A plugin registers a permission in onEnable, after PermissionAPI gathered its nodes (it cannot
-     * gather again): a MOD provider is told through onNodeRegistered and check answers correctly.
+     * A plugin registers a permission in onEnable, after PermissionAPI gathered its nodes (it
+     * cannot gather again): a MOD provider is told through onNodeRegistered and check answers
+     * correctly.
      */
     @GameTest(template = "empty")
     public static void aNodeRegisteredAfterTheGatherReachesModProviders(GameTestHelper helper) {

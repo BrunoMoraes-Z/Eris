@@ -397,7 +397,10 @@ final class McPlayer extends McLivingEntity implements PlayerBridge {
 
     @Override
     public void sendBlockChange(String worldKey, int x, int y, int z, String state) {
-        bridge.requireMainThread("player block change");
+        if (!bridge.server().isSameThread()) {
+            bridge.server().execute(() -> sendBlockChange(worldKey, x, y, z, state));
+            return;
+        }
         ServerPlayer player = current();
         var parsed = bridge.mcBlocks().state(state);
         if (player == null

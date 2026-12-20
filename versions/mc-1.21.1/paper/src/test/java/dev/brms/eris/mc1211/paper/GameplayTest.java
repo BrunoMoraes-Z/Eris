@@ -4,7 +4,8 @@ package dev.brms.eris.mc1211.paper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import dev.brms.eris.bridge.BlockPos;
+import dev.brms.eris.bridge.BlockCoord;
+import dev.brms.eris.bridge.BlockSide;
 import dev.brms.eris.bridge.EntityDamage;
 import dev.brms.eris.bridge.EntityInteract;
 import dev.brms.eris.bridge.ExplosionBlocks;
@@ -140,10 +141,8 @@ class GameplayTest {
                         player,
                         PlayerInteract.Kind.RIGHT_CLICK_BLOCK,
                         WORLD,
-                        1,
-                        62,
-                        1,
-                        "north",
+                        Optional.of(new BlockCoord(1, 62, 1)),
+                        Optional.of(BlockSide.NORTH),
                         false,
                         stone());
         bridge.blocks.interactHook.fire(denied);
@@ -163,10 +162,8 @@ class GameplayTest {
                         player,
                         PlayerInteract.Kind.RIGHT_CLICK_AIR,
                         WORLD,
-                        0,
-                        0,
-                        0,
-                        "self",
+                        Optional.empty(),
+                        Optional.empty(),
                         true,
                         ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
         bridge.blocks.interactHook.fire(allowed);
@@ -188,9 +185,10 @@ class GameplayTest {
                         new dev.brms.eris.bridge.LocationRecord(WORLD, 1, 65, 1, 0, 0));
         seen.clear();
         cancel = true;
-        EntityInteract plain = new EntityInteract(player, zombie, false, null, stone());
+        EntityInteract plain = new EntityInteract(player, zombie, false, Optional.empty(), stone());
         bridge.blocks.interactEntityHook.fire(plain);
-        EntityInteract at = new EntityInteract(player, zombie, true, new Vec3d(0, 1, 0), stone());
+        EntityInteract at =
+                new EntityInteract(player, zombie, true, Optional.of(new Vec3d(0, 1, 0)), stone());
         bridge.blocks.interactEntityHook.fire(at);
         cancel = false;
 
@@ -254,7 +252,8 @@ class GameplayTest {
                         63,
                         0,
                         Optional.of(zombie),
-                        new ArrayList<>(List.of(new BlockPos(0, 62, 0), new BlockPos(1, 62, 0))),
+                        new ArrayList<>(
+                                List.of(new BlockCoord(0, 62, 0), new BlockCoord(1, 62, 0))),
                         0.25F);
         // A plugin that removes one block: install a one-shot listener through the event itself.
         Bukkit.getPluginManager()
@@ -267,7 +266,7 @@ class GameplayTest {
         bridge.blocks.explosionHook.fire(fromEntity);
 
         assertThat(seen.get(0)).isInstanceOf(EntityExplodeEvent.class);
-        assertThat(fromEntity.blocks()).containsExactly(new BlockPos(1, 62, 0));
+        assertThat(fromEntity.blocks()).containsExactly(new BlockCoord(1, 62, 0));
 
         ExplosionBlocks fromBlock =
                 new ExplosionBlocks(
@@ -276,7 +275,7 @@ class GameplayTest {
                         63,
                         0,
                         Optional.empty(),
-                        new ArrayList<>(List.of(new BlockPos(0, 62, 0))),
+                        new ArrayList<>(List.of(new BlockCoord(0, 62, 0))),
                         0.25F);
         cancel = true;
         bridge.blocks.explosionHook.fire(fromBlock);
@@ -290,9 +289,15 @@ class GameplayTest {
         seen.clear();
         cancel = true;
         PistonMove extend =
-                new PistonMove(WORLD, 0, 63, 0, "up", true, List.of(new BlockPos(0, 64, 0)));
+                new PistonMove(
+                        WORLD,
+                        new BlockCoord(0, 63, 0),
+                        BlockSide.UP,
+                        true,
+                        List.of(new BlockCoord(0, 64, 0)));
         bridge.blocks.pistonHook.fire(extend);
-        PistonMove retract = new PistonMove(WORLD, 0, 63, 0, "up", false, List.of());
+        PistonMove retract =
+                new PistonMove(WORLD, new BlockCoord(0, 63, 0), BlockSide.UP, false, List.of());
         bridge.blocks.pistonHook.fire(retract);
         cancel = false;
 
@@ -311,16 +316,22 @@ class GameplayTest {
         cancelSign = false;
         SignEdit edit =
                 new SignEdit(
-                        player, WORLD, 5, 64, 5, true, List.of("shop", "1", "B 5:S 3", "stone"));
+                        player,
+                        WORLD,
+                        new BlockCoord(5, 64, 5),
+                        true,
+                        List.of("shop", "1", "B 5:S 3", "stone"));
         bridge.blocks.signHook.fire(edit);
         assertThat(((SignChangeEvent) seen.get(0)).getSide()).isEqualTo(Side.FRONT);
         assertThat(edit.cancelled()).isFalse();
-        assertThat(edit.linesJson()).isNotNull();
-        assertThat(edit.linesJson().get(0)).contains("[Shop]");
-        assertThat(edit.linesJson().get(1)).contains("1");
+        assertThat(edit.linesJson()).isPresent();
+        assertThat(edit.linesJson().get().get(0)).contains("[Shop]");
+        assertThat(edit.linesJson().get().get(1)).contains("1");
 
         cancelSign = true;
-        SignEdit refused = new SignEdit(player, WORLD, 5, 64, 5, true, List.of("a", "b", "c", "d"));
+        SignEdit refused =
+                new SignEdit(
+                        player, WORLD, new BlockCoord(5, 64, 5), true, List.of("a", "b", "c", "d"));
         bridge.blocks.signHook.fire(refused);
         cancelSign = false;
         assertThat(refused.cancelled()).isTrue();

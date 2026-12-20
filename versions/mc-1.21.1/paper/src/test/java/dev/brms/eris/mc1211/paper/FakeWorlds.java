@@ -142,9 +142,8 @@ final class FakeWorlds implements WorldDirectory {
         }
 
         @Override
-        public int light(int x, int y, int z, int kind) {
-            game.requireMain("block light");
-            return kind == 1 ? 15 : 0;
+        public int light(int x, int y, int z, dev.brms.eris.bridge.LightKind kind) {
+            return kind == dev.brms.eris.bridge.LightKind.SKY ? 15 : 0;
         }
 
         /** Sign texts by position, and container block inventories by position. */

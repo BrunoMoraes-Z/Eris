@@ -132,8 +132,8 @@ public final class GameplayBridgeGameTests {
             require(
                     helper,
                     last[0].kind() == PlayerInteract.Kind.RIGHT_CLICK_BLOCK
-                            && last[0].y() == machine.getY()
-                            && last[0].face().equals("up")
+                            && last[0].block().get().y() == machine.getY()
+                            && last[0].face().get() == dev.brms.eris.bridge.BlockSide.UP
                             && !last[0].offHand()
                             && last[0].item().count() == 4,
                     "payload: " + last[0].kind() + " " + last[0].face());
@@ -416,7 +416,7 @@ public final class GameplayBridgeGameTests {
                         require(
                                 helper,
                                 last[0].extending()
-                                        && last[0].direction().equals("up")
+                                        && last[0].direction() == dev.brms.eris.bridge.BlockSide.UP
                                         && last[0].moved().size() == 1
                                         && last[0].moved().get(0).y() == stone.getY(),
                                 "payload lists the block it would push: " + last[0].moved());
@@ -579,7 +579,9 @@ public final class GameplayBridgeGameTests {
             var method =
                     net.minecraft.server.network.ServerGamePacketListenerImpl.class
                             .getDeclaredMethod(
-                                    "updateSignText", ServerboundSignUpdatePacket.class, List.class);
+                                    "updateSignText",
+                                    ServerboundSignUpdatePacket.class,
+                                    List.class);
             method.setAccessible(true);
             method.invoke(
                     player.connection,
@@ -594,6 +596,39 @@ public final class GameplayBridgeGameTests {
                     seen[0] != null && seen[0].get(0).isEmpty() && seen[0].get(1).equals("ok"),
                     "a filtering client's plugin sees the filtered text: " + seen[0]);
         } finally {
+            subscription.close();
+            removePlayer(helper, player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aHookIsSkippedWhenAModAlreadyCancelledTheEvent(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        ServerPlayer player = mockPlayer(helper);
+        BlockPos pos = spot(helper, 12, 0, 0);
+        helper.getLevel().setBlock(pos, Blocks.STONE.defaultBlockState(), 3);
+        AtomicInteger fired = new AtomicInteger();
+        Subscription subscription =
+                bridge.blocks()
+                        .gameplay()
+                        .interact()
+                        .subscribe((PlayerInteract event) -> fired.incrementAndGet());
+        java.util.function.Consumer<
+                        net.neoforged.neoforge.event.entity.player.PlayerInteractEvent
+                                .RightClickBlock>
+                modVeto = event -> event.setCanceled(true);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                net.neoforged.bus.api.EventPriority.HIGH,
+                false,
+                net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock
+                        .class,
+                modVeto);
+        try {
+            rightClick(player, pos, new ItemStack(Items.OAK_LOG, 1));
+            require(helper, fired.get() == 0, "a cancel by a mod keeps the plugin hook silent");
+        } finally {
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(modVeto);
             subscription.close();
             removePlayer(helper, player);
         }

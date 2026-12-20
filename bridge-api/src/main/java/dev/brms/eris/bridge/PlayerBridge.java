@@ -134,9 +134,11 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
     /**
      * Shows this player one block as {@code state} (the string form of {@link BlockTypeInfo})
      * without changing the world: a client-side fake block, as Bukkit's {@code
-     * Player#sendBlockChange}. Ignored when the player is not in {@code worldKey}.
+     * Player#sendBlockChange}. Ignored when the player is not in {@code worldKey}. From another
+     * thread the packet is queued to the server thread (ADR-009), as Paper's unguarded call is
+     * racy.
      */
-    @MainThread
+    @AnyThread
     void sendBlockChange(String worldKey, int x, int y, int z, String state);
 
     /** Hides the current title ({@code reset} false) or hides it and resets its timings. */

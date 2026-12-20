@@ -9,8 +9,11 @@ import java.util.Optional;
  * An explosion computed its affected blocks and is about to destroy them, fired on the main thread
  * (NeoForge {@code ExplosionEvent.Detonate}, so any mod's explosion is covered). A plugin removes
  * entries from {@link #blocks()} to spare blocks (the platform writes the list back), may cancel
- * the whole detonation and may change the drop {@code yield}. {@code source} is the exploding
- * entity (creeper, TNT entity, a mod's projectile), empty for a block or bare explosion.
+ * the whole detonation. {@code source} is the exploding entity (creeper, TNT entity, a mod's
+ * projectile), empty for a block or bare explosion (Bukkit: entity source is {@code
+ * EntityExplodeEvent}, none is {@code BlockExplodeEvent}). The drop {@code yield} is read-only:
+ * NeoForge's event cannot change it. A cancel spares the blocks but, as in CraftBukkit, the
+ * explosion still damages entities. Main-thread confined: not retained.
  */
 public final class ExplosionBlocks {
 
@@ -19,8 +22,8 @@ public final class ExplosionBlocks {
     private final double y;
     private final double z;
     private final Optional<EntityBridge> source;
-    private final List<BlockPos> blocks;
-    private float yield;
+    private final List<BlockCoord> blocks;
+    private final float yield;
     private boolean cancelled;
 
     public ExplosionBlocks(
@@ -29,7 +32,7 @@ public final class ExplosionBlocks {
             double y,
             double z,
             Optional<EntityBridge> source,
-            List<BlockPos> blocks,
+            List<BlockCoord> blocks,
             float yield) {
         this.worldKey = worldKey;
         this.x = x;
@@ -61,17 +64,13 @@ public final class ExplosionBlocks {
     }
 
     /** The blocks that will be destroyed; mutable, removals are honoured. */
-    public List<BlockPos> blocks() {
+    public List<BlockCoord> blocks() {
         return blocks;
     }
 
     /** The fraction of destroyed blocks that drops items (1 / radius in vanilla). */
     public float yield() {
         return yield;
-    }
-
-    public void yield(float yield) {
-        this.yield = yield;
     }
 
     public boolean cancelled() {

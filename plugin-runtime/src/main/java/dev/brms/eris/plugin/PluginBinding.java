@@ -3,9 +3,9 @@
 package dev.brms.eris.plugin;
 
 import dev.brms.eris.bridge.GameBridge;
+import dev.brms.eris.plugin.descriptor.LoadStage;
 import java.io.IOException;
 import java.nio.file.Path;
-import dev.brms.eris.plugin.descriptor.LoadStage;
 import java.util.List;
 import java.util.Set;
 

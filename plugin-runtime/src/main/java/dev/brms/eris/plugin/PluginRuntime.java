@@ -179,8 +179,8 @@ public final class PluginRuntime {
      * Enables the loaded plugins of one stage, in load order. A plugin is a {@code STARTUP} plugin
      * when it says {@code load: STARTUP}, and also when a {@code STARTUP} plugin depends on it
      * (hard or soft, loaded before it): the dependency is promoted so it is enabled first rather
-     * than the dependent failing, and the promotion is logged. A plugin enabled at {@code
-     * STARTUP} sees no world in {@code onEnable}: {@code Bukkit.getWorlds()} is empty then.
+     * than the dependent failing, and the promotion is logged. A plugin enabled at {@code STARTUP}
+     * sees no world in {@code onEnable}: {@code Bukkit.getWorlds()} is empty then.
      */
     public void enableStage(LoadStage stage) {
         Set<String> startup = startupPlugins();

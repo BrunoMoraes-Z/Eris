@@ -31,10 +31,7 @@ public final class ParentPolicy {
      * filter) acts on the real log, and no second logger context exists in the layer.
      */
     public static final List<String> DEFAULT_SHARED_PREFIXES =
-            List.of(
-                    "dev.brms.eris.bridge.",
-                    "dev.brms.eris.plugin.",
-                    "org.apache.logging.log4j.");
+            List.of("dev.brms.eris.bridge.", "dev.brms.eris.plugin.", "org.apache.logging.log4j.");
 
     /**
      * Minecraft and its own libraries: what a plugin that holds the NMS grant (ADR-013) sees from

@@ -175,19 +175,17 @@ public interface WorldBridge {
     // --- Blocks (ADR-022) -------------------------------------------------------------------
 
     /**
-     * A light value at a position, 0 to 15: {@code kind} 0 is the block light, 1 the sky light
-     * (both {@code LevelReader#getBrightness}), 2 the brightest of the two with the sky dimmed by
-     * the time of day ({@code getMaxLocalRawBrightness}, what {@code Block#getLightLevel} reads).
-     * Main thread only; 0 for an unloaded chunk.
+     * A light value at a position, 0 to 15 (see {@link LightKind}); 0 for an unloaded chunk. Served
+     * like {@link #blockState}: a racy read of a loaded chunk from any thread.
      */
-    @MainThread
-    int light(int x, int y, int z, int kind);
+    @AnyThread
+    int light(int x, int y, int z, LightKind kind);
 
     /**
-     * The text of the sign at the position, or empty when the block has no sign block entity. Main
-     * thread only (M4: ChestShop and GriefPrevention read signs).
+     * The text of the sign at the position, or empty when the block has no sign block entity. A
+     * racy read of a loaded chunk from any thread, like {@link #blockState} (ADR-022).
      */
-    @MainThread
+    @AnyThread
     Optional<SignText> sign(int x, int y, int z);
 
     /**
@@ -201,10 +199,12 @@ public interface WorldBridge {
      * The inventory of the container block at the position, or empty when the block has none (a
      * chest, barrel, shulker box, hopper, a mod's machine that exposes a {@code Container}). With
      * {@code combined} a double chest answers one inventory of both halves, as Bukkit's {@code
-     * Chest#getInventory} does; without it only this half, as {@code getBlockInventory} does. Main
-     * thread only.
+     * Chest#getInventory} does; without it only this half, as {@code getBlockInventory} does.
+     * Finding the container is a racy read of a loaded chunk from any thread; reading or writing
+     * the stacks of the returned inventory stays main-thread only, as for every {@link
+     * InventoryBridge}.
      */
-    @MainThread
+    @AnyThread
     Optional<InventoryBridge> blockInventory(int x, int y, int z, boolean combined);
 
     /** The sea level, 63 in the overworld (immutable). */

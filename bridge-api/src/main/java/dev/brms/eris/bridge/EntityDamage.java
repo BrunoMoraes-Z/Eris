@@ -11,6 +11,8 @@ import java.util.Optional;
  * written back as the incoming amount. Fired for every living victim (players, mobs, mod creatures)
  * and every source (mod damage sources included); {@code damager} is the direct entity (the arrow,
  * not its shooter) and {@code causing} the responsible one (the shooter).
+ *
+ * <p>Main-thread confined: a handler must not retain the instance.
  */
 public final class EntityDamage {
 

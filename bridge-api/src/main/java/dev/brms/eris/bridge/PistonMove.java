@@ -13,26 +13,20 @@ import java.util.List;
 public final class PistonMove {
 
     private final String worldKey;
-    private final int x;
-    private final int y;
-    private final int z;
-    private final String direction;
+    private final BlockCoord position;
+    private final BlockSide direction;
     private final boolean extending;
-    private final List<BlockPos> moved;
+    private final List<BlockCoord> moved;
     private boolean cancelled;
 
     public PistonMove(
             String worldKey,
-            int x,
-            int y,
-            int z,
-            String direction,
+            BlockCoord position,
+            BlockSide direction,
             boolean extending,
-            List<BlockPos> moved) {
+            List<BlockCoord> moved) {
         this.worldKey = worldKey;
-        this.x = x;
-        this.y = y;
-        this.z = z;
+        this.position = position;
         this.direction = direction;
         this.extending = extending;
         this.moved = moved;
@@ -42,20 +36,13 @@ public final class PistonMove {
         return worldKey;
     }
 
-    public int x() {
-        return x;
+    /** The piston block. */
+    public BlockCoord position() {
+        return position;
     }
 
-    public int y() {
-        return y;
-    }
-
-    public int z() {
-        return z;
-    }
-
-    /** The direction the piston faces, lower case. */
-    public String direction() {
+    /** The side the piston faces. */
+    public BlockSide direction() {
         return direction;
     }
 
@@ -63,7 +50,7 @@ public final class PistonMove {
         return extending;
     }
 
-    public List<BlockPos> moved() {
+    public List<BlockCoord> moved() {
         return moved;
     }
 

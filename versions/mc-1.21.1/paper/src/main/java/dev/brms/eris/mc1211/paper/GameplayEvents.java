@@ -2,7 +2,8 @@
 
 package dev.brms.eris.mc1211.paper;
 
-import dev.brms.eris.bridge.BlockPos;
+import dev.brms.eris.bridge.BlockCoord;
+import dev.brms.eris.bridge.BlockSide;
 import dev.brms.eris.bridge.EntityDamage;
 import dev.brms.eris.bridge.EntityInteract;
 import dev.brms.eris.bridge.ExplosionBlocks;
@@ -12,7 +13,6 @@ import dev.brms.eris.bridge.SignEdit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
@@ -45,11 +45,12 @@ import org.bukkit.util.Vector;
  *
  * <p>Known differences from Paper: {@code PlayerInteractEvent} carries no {@code clickedPosition};
  * {@code LEFT_CLICK_AIR} and {@code PHYSICAL} are not fired; the damage events carry the incoming
- * amount as the only modifier (no armor, resistance or absorption breakdown) and {@code
- * EntityDamageByBlockEvent} is not fired (block damage arrives as an {@code EntityDamageEvent});
- * the explosion yield cannot be changed by a plugin and a cancelled explosion still damages
- * entities (as in CraftBukkit); piston events fire when the piston is told to move, before the game
- * resolves the structure again.
+ * amount as the only modifier (no armor, resistance or absorption breakdown; Bukkit's {@code
+ * DamageModifier} values other than {@code BASE} are computed by the API from the base, not taken
+ * from the game) and {@code EntityDamageByBlockEvent} is not fired (block damage arrives as an
+ * {@code EntityDamageEvent}); the explosion yield cannot be changed by a plugin and a cancelled
+ * explosion still damages entities (as in CraftBukkit); piston events fire when the piston is told
+ * to move, before the game resolves the structure again.
  */
 final class GameplayEvents {
 
@@ -66,15 +67,14 @@ final class GameplayEvents {
         return world == null ? null : world.getBlockAt(x, y, z);
     }
 
-    private static BlockFace face(String name) {
-        return switch (name) {
-            case "up" -> BlockFace.UP;
-            case "down" -> BlockFace.DOWN;
-            case "north" -> BlockFace.NORTH;
-            case "south" -> BlockFace.SOUTH;
-            case "east" -> BlockFace.EAST;
-            case "west" -> BlockFace.WEST;
-            default -> BlockFace.SELF;
+    private static BlockFace face(BlockSide side) {
+        return switch (side) {
+            case UP -> BlockFace.UP;
+            case DOWN -> BlockFace.DOWN;
+            case NORTH -> BlockFace.NORTH;
+            case SOUTH -> BlockFace.SOUTH;
+            case EAST -> BlockFace.EAST;
+            case WEST -> BlockFace.WEST;
         };
     }
 
@@ -91,10 +91,14 @@ final class GameplayEvents {
                     case RIGHT_CLICK_BLOCK -> Action.RIGHT_CLICK_BLOCK;
                     case RIGHT_CLICK_AIR -> Action.RIGHT_CLICK_AIR;
                 };
-        boolean onBlock = hook.kind() != PlayerInteract.Kind.RIGHT_CLICK_AIR;
-        Block clicked = onBlock ? block(hook.worldKey(), hook.x(), hook.y(), hook.z()) : null;
-        if (onBlock && clicked == null) {
-            return;
+        boolean onBlock = hook.block().isPresent();
+        Block clicked = null;
+        if (onBlock) {
+            BlockCoord at = hook.block().get();
+            clicked = block(hook.worldKey(), at.x(), at.y(), at.z());
+            if (clicked == null) {
+                return;
+            }
         }
         org.bukkit.inventory.ItemStack item =
                 hook.item().isEmpty() ? null : server.items().stack(hook.item());
@@ -104,7 +108,7 @@ final class GameplayEvents {
                         action,
                         item,
                         clicked,
-                        onBlock ? face(hook.face()) : BlockFace.SELF,
+                        hook.face().map(GameplayEvents::face).orElse(BlockFace.SELF),
                         hook.offHand() ? EquipmentSlot.OFF_HAND : EquipmentSlot.HAND);
         manager.callEvent(event);
         hook.useBlock(event.useInteractedBlock() != Event.Result.DENY);
@@ -114,7 +118,7 @@ final class GameplayEvents {
     void onInteractEntity(EntityInteract hook) {
         // The "at entity" event has a handler list of its own, as in Bukkit.
         if (!manager.hasListeners(
-                hook.at() == null
+                hook.at().isEmpty()
                         ? PlayerInteractEntityEvent.class
                         : PlayerInteractAtEntityEvent.class)) {
             return;
@@ -123,12 +127,15 @@ final class GameplayEvents {
         Entity target = server.objects().entity(hook.target());
         EquipmentSlot hand = hook.offHand() ? EquipmentSlot.OFF_HAND : EquipmentSlot.HAND;
         PlayerInteractEntityEvent event =
-                hook.at() == null
+                hook.at().isEmpty()
                         ? new PlayerInteractEntityEvent(player, target, hand)
                         : new PlayerInteractAtEntityEvent(
                                 player,
                                 target,
-                                new Vector(hook.at().x(), hook.at().y(), hook.at().z()),
+                                new Vector(
+                                        hook.at().get().x(),
+                                        hook.at().get().y(),
+                                        hook.at().get().z()),
                                 hand);
         manager.callEvent(event);
         hook.cancelled(event.isCancelled());
@@ -219,7 +226,7 @@ final class GameplayEvents {
             return;
         }
         List<Block> blocks = new ArrayList<>(hook.blocks().size());
-        for (BlockPos pos : hook.blocks()) {
+        for (BlockCoord pos : hook.blocks()) {
             blocks.add(world.getBlockAt(pos.x(), pos.y(), pos.z()));
         }
         Location center = new Location(world, hook.x(), hook.y(), hook.z());
@@ -278,12 +285,13 @@ final class GameplayEvents {
         if (world == null) {
             return;
         }
-        Block piston = world.getBlockAt(hook.x(), hook.y(), hook.z());
+        Block piston =
+                world.getBlockAt(hook.position().x(), hook.position().y(), hook.position().z());
         List<Block> moved = new ArrayList<>(hook.moved().size());
-        for (BlockPos pos : hook.moved()) {
+        for (BlockCoord pos : hook.moved()) {
             moved.add(world.getBlockAt(pos.x(), pos.y(), pos.z()));
         }
-        BlockFace direction = face(hook.direction().toLowerCase(Locale.ROOT));
+        BlockFace direction = face(hook.direction());
         org.bukkit.event.block.BlockPistonEvent event =
                 hook.extending()
                         ? new BlockPistonExtendEvent(piston, moved, direction)
@@ -298,7 +306,12 @@ final class GameplayEvents {
         if (!manager.hasListeners(SignChangeEvent.class)) {
             return;
         }
-        Block block = block(hook.worldKey(), hook.x(), hook.y(), hook.z());
+        Block block =
+                block(
+                        hook.worldKey(),
+                        hook.position().x(),
+                        hook.position().y(),
+                        hook.position().z());
         if (block == null) {
             return;
         }
@@ -324,7 +337,9 @@ final class GameplayEvents {
                 out.add(json);
                 changed |= !json.equals(gson.serialize(Component.text(hook.lines().get(i))));
             }
-            hook.linesJson(changed ? out : null);
+            if (changed) {
+                hook.linesJson(out);
+            }
         }
     }
 }

@@ -144,17 +144,17 @@ public class ErisBlock extends UnsupportedBlock {
 
     @Override
     public byte getLightLevel() {
-        return (byte) bridge().light(x, y, z, 2);
+        return (byte) bridge().light(x, y, z, dev.brms.eris.bridge.LightKind.COMBINED);
     }
 
     @Override
     public byte getLightFromSky() {
-        return (byte) bridge().light(x, y, z, 1);
+        return (byte) bridge().light(x, y, z, dev.brms.eris.bridge.LightKind.SKY);
     }
 
     @Override
     public byte getLightFromBlocks() {
-        return (byte) bridge().light(x, y, z, 0);
+        return (byte) bridge().light(x, y, z, dev.brms.eris.bridge.LightKind.BLOCK);
     }
 
     @Override

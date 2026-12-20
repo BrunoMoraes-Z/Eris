@@ -3,6 +3,7 @@
 package dev.brms.eris.bridge;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * A player finished editing a sign, fired on the main thread before the text is stored. {@code
@@ -10,14 +11,14 @@ import java.util.List;
  * #linesJson(List)}, four text components in the game's JSON text form (as {@code PlayerKick}'s
  * reason is), so colours and styles survive; cancelling leaves the sign as it was and tells the
  * client to redraw it. Real players only.
+ *
+ * <p>Main-thread confined: a handler must not retain the instance.
  */
 public final class SignEdit {
 
     private final PlayerBridge player;
     private final String worldKey;
-    private final int x;
-    private final int y;
-    private final int z;
+    private final BlockCoord position;
     private final boolean front;
     private final List<String> lines;
     private List<String> linesJson;
@@ -26,16 +27,15 @@ public final class SignEdit {
     public SignEdit(
             PlayerBridge player,
             String worldKey,
-            int x,
-            int y,
-            int z,
+            BlockCoord position,
             boolean front,
             List<String> lines) {
+        if (lines.size() != 4) {
+            throw new IllegalArgumentException("A sign has four lines, got " + lines.size());
+        }
         this.player = player;
         this.worldKey = worldKey;
-        this.x = x;
-        this.y = y;
-        this.z = z;
+        this.position = position;
         this.front = front;
         this.lines = List.copyOf(lines);
     }
@@ -48,16 +48,8 @@ public final class SignEdit {
         return worldKey;
     }
 
-    public int x() {
-        return x;
-    }
-
-    public int y() {
-        return y;
-    }
-
-    public int z() {
-        return z;
+    public BlockCoord position() {
+        return position;
     }
 
     /** Whether the front side is edited. */
@@ -70,16 +62,16 @@ public final class SignEdit {
         return lines;
     }
 
-    /** The replacement lines as JSON text components, or {@code null} when unchanged. */
-    public List<String> linesJson() {
-        return linesJson;
+    /** The replacement lines as JSON text components; empty when the plugin left them alone. */
+    public Optional<List<String>> linesJson() {
+        return Optional.ofNullable(linesJson);
     }
 
     public void linesJson(List<String> linesJson) {
-        if (linesJson != null && linesJson.size() != 4) {
+        if (linesJson.size() != 4) {
             throw new IllegalArgumentException("A sign has four lines, got " + linesJson.size());
         }
-        this.linesJson = linesJson == null ? null : List.copyOf(linesJson);
+        this.linesJson = List.copyOf(linesJson);
     }
 
     public boolean cancelled() {

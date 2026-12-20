@@ -39,17 +39,19 @@ class GhostCommandsTest {
                         System.getLogger("eris-test"))) {
             binding.start();
 
-            assertThat(binding.runtime().plugins().stream()
-                            .filter(p -> p.name().equals("GhostLoad"))
-                            .findFirst()
-                            .orElseThrow()
-                            .state())
+            assertThat(
+                            binding.runtime().plugins().stream()
+                                    .filter(p -> p.name().equals("GhostLoad"))
+                                    .findFirst()
+                                    .orElseThrow()
+                                    .state())
                     .isEqualTo(PluginState.FAILED);
-            assertThat(binding.runtime().plugins().stream()
-                            .filter(p -> p.name().equals("GhostDep"))
-                            .findFirst()
-                            .orElseThrow()
-                            .state())
+            assertThat(
+                            binding.runtime().plugins().stream()
+                                    .filter(p -> p.name().equals("GhostDep"))
+                                    .findFirst()
+                                    .orElseThrow()
+                                    .state())
                     .isEqualTo(PluginState.FAILED);
             assertThat(bridge.commands).doesNotContainKeys("ghostload", "ghostdep");
             assertThat(Bukkit.getCommandMap().getCommand("ghostload")).isNull();
