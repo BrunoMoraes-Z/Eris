@@ -29,7 +29,7 @@ final class FakeBlocks implements BlockBridge {
         add("water", Map.of("level", range(0, 15)), false, false, false, false, null);
         add(
                 "oak_log",
-                Map.of("axis", List.of("x", "y", "z")),
+                Map.of("axis", List.of("y", "x", "z")),
                 false,
                 true,
                 true,
@@ -115,6 +115,10 @@ final class FakeBlocks implements BlockBridge {
                         solid ? 6f : 0f,
                         "block.minecraft." + path,
                         itemKey));
+    }
+
+    java.util.Set<String> keys() {
+        return types.keySet();
     }
 
     @Override

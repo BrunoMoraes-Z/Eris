@@ -1,0 +1,487 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.paper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import dev.brms.eris.bridge.BlockBreak;
+import dev.brms.eris.bridge.BlockPlace;
+import dev.brms.eris.bridge.ItemSnapshot;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * The block half of M3 and the Player basics against a fake bridge (ADR-022): blocks, states, block
+ * data, the world functions EssentialsX's safe teleport needs, the block events with cancel, and
+ * the Player members of the blocker list.
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@SuppressWarnings({"deprecation", "removal"})
+class BlocksTest {
+
+    private final FakeBridge bridge = new FakeBridge();
+    private PaperBinding binding;
+    private Plugin plugin;
+    private final List<Event> seen = new ArrayList<>();
+    private final Listener listener = new Listener() {};
+    private boolean cancelBreaks;
+    private boolean cancelPlaces;
+    private int expToSet = -1;
+    private boolean dropsOff;
+
+    @BeforeAll
+    void start(@TempDir Path tmp) throws IOException {
+        Path plugins = tmp.resolve("plugins");
+        Files.createDirectories(plugins);
+        Files.copy(
+                PaperBindingEndToEndTest.fixtureJar("hello"),
+                plugins.resolve("hello.jar"),
+                StandardCopyOption.REPLACE_EXISTING);
+        binding =
+                new PaperBinding(
+                        bridge,
+                        getClass().getClassLoader(),
+                        plugins,
+                        System.getLogger("eris-test"));
+        binding.start();
+        plugin = Bukkit.getPluginManager().getPlugin("Hello");
+        Bukkit.getPluginManager()
+                .registerEvent(
+                        BlockBreakEvent.class,
+                        listener,
+                        EventPriority.NORMAL,
+                        (l, event) -> {
+                            BlockBreakEvent e = (BlockBreakEvent) event;
+                            seen.add(e);
+                            e.setCancelled(cancelBreaks);
+                            if (expToSet >= 0) {
+                                e.setExpToDrop(expToSet);
+                            }
+                            e.setDropItems(!dropsOff);
+                        },
+                        plugin);
+        Bukkit.getPluginManager()
+                .registerEvent(
+                        BlockPlaceEvent.class,
+                        listener,
+                        EventPriority.NORMAL,
+                        (l, event) -> {
+                            seen.add(event);
+                            ((BlockPlaceEvent) event).setCancelled(cancelPlaces);
+                        },
+                        plugin);
+    }
+
+    @AfterAll
+    void stop() {
+        binding.close();
+    }
+
+    private FakeBridge.FakePlayer fake(String name) {
+        return bridge.online.stream()
+                .filter(p -> p.name().equals(name))
+                .findFirst()
+                .orElseGet(() -> bridge.connect(name));
+    }
+
+    private Player player(String name) {
+        return Bukkit.getPlayer(fake(name).uuid());
+    }
+
+    private World overworld() {
+        return Bukkit.getWorld("world");
+    }
+
+    // --- blocks --------------------------------------------------------------------------------
+
+    @Test
+    void readsAndWritesBlocks() {
+        Block block = overworld().getBlockAt(5, 70, 5);
+        assertThat(block.getType()).isEqualTo(Material.AIR);
+        assertThat(block.isEmpty()).isTrue();
+        assertThat(overworld().getBlockAt(5, 62, 5).getType()).isEqualTo(Material.STONE);
+        assertThat(overworld().getBlockAt(5, 62, 5).isSolid()).isTrue();
+
+        block.setType(Material.OAK_LOG);
+        assertThat(block.getType()).isEqualTo(Material.OAK_LOG);
+        assertThat(block.getBlockData().getAsString()).isEqualTo("minecraft:oak_log[axis=y]");
+        assertThat(block.getRelative(org.bukkit.block.BlockFace.DOWN).getY()).isEqualTo(69);
+        assertThat(block.getLocation()).isEqualTo(new Location(overworld(), 5, 70, 5));
+        assertThat(block.getState().getType()).isEqualTo(Material.OAK_LOG);
+        assertThat(overworld().getBlockAt(new Location(overworld(), 5.9, 70.2, 5.1)))
+                .isEqualTo(block);
+        block.setType(Material.AIR);
+        assertThat(block.getType()).isEqualTo(Material.AIR);
+    }
+
+    @Test
+    void aStateSnapshotWritesBackOnlyWhenTheBlockStillMatches() {
+        Block block = overworld().getBlockAt(6, 70, 6);
+        block.setType(Material.DIRT);
+        var state = block.getState();
+        state.setType(Material.STONE);
+        block.setType(Material.OAK_LOG);
+        assertThat(state.update()).isFalse();
+        assertThat(block.getType()).isEqualTo(Material.OAK_LOG);
+        assertThat(state.update(true)).isTrue();
+        assertThat(block.getType()).isEqualTo(Material.STONE);
+        block.setType(Material.AIR);
+    }
+
+    @Test
+    void replacingABlockEntityBlockDropsTheEntity() {
+        FakeWorlds.FakeWorld world = bridge.worlds.world("minecraft:overworld");
+        Block chest = overworld().getBlockAt(7, 70, 7);
+        chest.setType(Material.CHEST);
+        assertThat(world.blockEntities).contains("7,70,7");
+        chest.setType(Material.STONE);
+        assertThat(world.blockEntities).doesNotContain("7,70,7");
+        chest.setType(Material.AIR);
+    }
+
+    @Test
+    void blockDataByKeyAndString() {
+        BlockData log = Bukkit.createBlockData("minecraft:oak_log[axis=x]");
+        assertThat(log.getMaterial()).isEqualTo(Material.OAK_LOG);
+        assertThat(log.getAsString()).isEqualTo("minecraft:oak_log[axis=x]");
+        assertThat(log.getAsString(true)).isEqualTo("minecraft:oak_log[axis=x]");
+        BlockData plain = Material.OAK_LOG.createBlockData();
+        assertThat(plain.getAsString()).isEqualTo("minecraft:oak_log[axis=y]");
+        assertThat(log.matches(plain)).isFalse();
+        assertThat(Bukkit.createBlockData("oak_log").matches(plain)).isTrue();
+        assertThat(plain.merge(log).getAsString()).isEqualTo("minecraft:oak_log[axis=x]");
+        assertThat(Bukkit.createBlockData("minecraft:oak_log[axis=x]").merge(plain)).isNotNull();
+        assertThat(log.clone()).isEqualTo(log);
+        assertThatThrownBy(() -> Bukkit.createBlockData("minecraft:oak_log[axis=q]"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Bukkit.createBlockData("minecraft:nothing"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Material.DIAMOND.createBlockData())
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void materialFactsForBlocks() {
+        assertThat(Material.STONE.isBlock()).isTrue();
+        assertThat(Material.STONE.isSolid()).isTrue();
+        assertThat(Material.STONE.isOccluding()).isTrue();
+        assertThat(Material.AIR.isAir()).isTrue();
+        assertThat(Material.AIR.isSolid()).isFalse();
+        assertThat(Material.WATER.isSolid()).isFalse();
+        assertThat(Material.OAK_SLAB.isSolid()).isTrue();
+        assertThat(Material.OAK_SLAB.isOccluding()).isFalse();
+        assertThat(Material.DIAMOND.isBlock()).isFalse();
+        assertThat(Material.DIAMOND.isSolid()).isFalse();
+    }
+
+    // --- world ---------------------------------------------------------------------------------
+
+    @Test
+    void worldBlockFunctions() {
+        World world = overworld();
+        assertThat(world.getSeaLevel()).isEqualTo(63);
+        assertThat(world.getLogicalHeight()).isEqualTo(384);
+        assertThat(world.getHighestBlockYAt(0, 0)).isEqualTo(62);
+        assertThat(world.getHighestBlockAt(0, 0).getType()).isEqualTo(Material.STONE);
+        world.getBlockAt(9, 90, 9).setType(Material.DIRT);
+        assertThat(world.getHighestBlockYAt(new Location(world, 9, 0, 9))).isEqualTo(90);
+        world.getBlockAt(9, 90, 9).setType(Material.AIR);
+        assertThat(world.isChunkGenerated(100, 100)).isFalse();
+    }
+
+    @Test
+    void worldBorderReadAndWrite() {
+        var border = overworld().getWorldBorder();
+        border.setSize(100);
+        border.setCenter(10, -10);
+        border.setDamageBuffer(2);
+        assertThat(border.getSize()).isEqualTo(100);
+        assertThat(border.getCenter()).isEqualTo(new Location(overworld(), 10, 0, -10));
+        assertThat(border.getDamageBuffer()).isEqualTo(2);
+        assertThat(border.isInside(new Location(overworld(), 50, 64, -10))).isTrue();
+        assertThat(border.isInside(new Location(overworld(), 70, 64, -10))).isFalse();
+        border.setSize(0.1);
+        assertThat(border.getSize()).isEqualTo(1.0);
+        assertThatThrownBy(() -> border.setCenter(1e9, 0))
+                .isInstanceOf(IllegalArgumentException.class);
+        border.reset();
+        assertThat(border.getSize()).isEqualTo(5.9999968E7);
+    }
+
+    @Test
+    void spawnLightningAndExplosions() {
+        World world = overworld();
+        var zombie =
+                world.spawnEntity(
+                        new Location(world, 1, 70, 1), org.bukkit.entity.EntityType.ZOMBIE);
+        assertThat(zombie).isInstanceOf(org.bukkit.entity.LivingEntity.class);
+        assertThat(zombie.getType()).isEqualTo(org.bukkit.entity.EntityType.ZOMBIE);
+        assertThat(world.strikeLightning(new Location(world, 2, 70, 2))).isNotNull();
+        assertThat(world.strikeLightningEffect(new Location(world, 2, 70, 2)).isEffect()).isTrue();
+        assertThat(world.createExplosion(new Location(world, 3, 70, 3), 4f)).isTrue();
+        assertThat(bridge.worlds.world("minecraft:overworld").explosions)
+                .contains("4.0,false,true,false");
+        world.setWeatherDuration(100);
+        world.setThunderDuration(200);
+        assertThat(world.getWeatherDuration()).isEqualTo(100);
+        assertThat(world.getThunderDuration()).isEqualTo(200);
+    }
+
+    // --- block events --------------------------------------------------------------------------
+
+    @Test
+    void blockBreakEventCancelsExpAndDrops() {
+        FakeBridge.FakePlayer fake = fake("Breaker");
+        player("Breaker");
+        seen.clear();
+        BlockBreak hook =
+                new BlockBreak(fake, "minecraft:overworld", 4, 62, 4, "minecraft:stone", 3);
+        bridge.blocks.breakHook.fire(hook);
+        assertThat(seen).hasSize(1);
+        assertThat(((BlockBreakEvent) seen.get(0)).getBlock().getY()).isEqualTo(62);
+        assertThat(hook.cancelled()).isFalse();
+        assertThat(hook.exp()).isEqualTo(3);
+
+        expToSet = 9;
+        dropsOff = true;
+        hook = new BlockBreak(fake, "minecraft:overworld", 4, 62, 4, "minecraft:stone", 3);
+        bridge.blocks.breakHook.fire(hook);
+        assertThat(hook.exp()).isEqualTo(9);
+        assertThat(hook.dropItems()).isFalse();
+        expToSet = -1;
+        dropsOff = false;
+
+        cancelBreaks = true;
+        hook = new BlockBreak(fake, "minecraft:overworld", 4, 62, 4, "minecraft:stone", 3);
+        bridge.blocks.breakHook.fire(hook);
+        assertThat(hook.cancelled()).isTrue();
+        cancelBreaks = false;
+    }
+
+    @Test
+    void blockPlaceEventCarriesStateAndCancels() {
+        FakeBridge.FakePlayer fake = fake("Placer");
+        player("Placer");
+        seen.clear();
+        ItemSnapshot item = ItemSnapshot.of("minecraft:stone", 64);
+        BlockPlace hook =
+                new BlockPlace(
+                        fake,
+                        "minecraft:overworld",
+                        4,
+                        63,
+                        4,
+                        "minecraft:stone",
+                        "minecraft:air",
+                        4,
+                        62,
+                        4,
+                        item,
+                        false);
+        bridge.blocks.placeHook.fire(hook);
+        BlockPlaceEvent event = (BlockPlaceEvent) seen.get(0);
+        assertThat(event.getBlockAgainst().getY()).isEqualTo(62);
+        assertThat(event.getBlockReplacedState().getType()).isEqualTo(Material.AIR);
+        assertThat(event.getItemInHand().getAmount()).isEqualTo(64);
+        assertThat(event.getHand()).isEqualTo(org.bukkit.inventory.EquipmentSlot.HAND);
+        assertThat(hook.cancelled()).isFalse();
+
+        cancelPlaces = true;
+        hook =
+                new BlockPlace(
+                        fake,
+                        "minecraft:overworld",
+                        4,
+                        63,
+                        4,
+                        "minecraft:stone",
+                        "minecraft:air",
+                        4,
+                        62,
+                        4,
+                        item,
+                        true);
+        bridge.blocks.placeHook.fire(hook);
+        assertThat(hook.cancelled()).isTrue();
+        cancelPlaces = false;
+    }
+
+    // --- Player basics -------------------------------------------------------------------------
+
+    @Test
+    void presentationCallsReachTheBridge() {
+        FakeBridge.FakePlayer fake = fake("Presenter");
+        Player player = player("Presenter");
+        player.sendTitle("Hello", "World", 5, 40, 10);
+        player.resetTitle();
+        player.hideTitle();
+        assertThat(fake.titles).containsExactly("Hello|World|5,40,10", "reset", "hide");
+        player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_PLAYER_LEVELUP, 1f, 2f);
+        player.playSound(
+                player.getLocation(), "custom.sound", org.bukkit.SoundCategory.MUSIC, 0.5f, 1f);
+        player.stopSound("custom.sound");
+        assertThat(fake.sounds)
+                .containsExactly(
+                        "minecraft:entity.player.levelup|MASTER|1.0|2.0",
+                        "custom.sound|MUSIC|0.5|1.0",
+                        "stop custom.sound|null");
+        player.setPlayerListHeader("head");
+        player.setPlayerListFooter("foot");
+        assertThat(fake.tabHeader).isEqualTo("head");
+        assertThat(fake.tabFooter).isEqualTo("foot");
+        player.setPlayerListName("Nick");
+        assertThat(player.getPlayerListName()).isEqualTo("Nick");
+        player.setPlayerListName(null);
+        assertThat(player.getPlayerListName()).isEqualTo("Presenter");
+    }
+
+    @Test
+    void bodyStateCallsReachTheBridge() {
+        FakeBridge.FakePlayer fake = fake("Body");
+        Player player = player("Body");
+        player.setWalkSpeed(0.4f);
+        player.setFlySpeed(0.3f);
+        assertThat(player.getWalkSpeed()).isEqualTo(0.4f);
+        assertThat(player.getFlySpeed()).isEqualTo(0.3f);
+        assertThatThrownBy(() -> player.setWalkSpeed(2f))
+                .isInstanceOf(IllegalArgumentException.class);
+        player.setExp(0.5f);
+        player.setLevel(12);
+        player.setTotalExperience(300);
+        assertThat(player.getExp()).isEqualTo(0.5f);
+        assertThat(player.getLevel()).isEqualTo(12);
+        assertThat(player.getTotalExperience()).isEqualTo(300);
+        assertThatThrownBy(() -> player.setExp(2f)).isInstanceOf(IllegalArgumentException.class);
+        player.setFireTicks(80);
+        player.setFreezeTicks(20);
+        player.setFallDistance(3f);
+        assertThat(player.getFireTicks()).isEqualTo(80);
+        assertThat(player.getFreezeTicks()).isEqualTo(20);
+        assertThat(player.getMaxFreezeTicks()).isEqualTo(140);
+        assertThat(player.getFallDistance()).isEqualTo(3f);
+        assertThatThrownBy(() -> player.setFreezeTicks(-1))
+                .isInstanceOf(IllegalArgumentException.class);
+        fake.sneaking = true;
+        assertThat(player.isSneaking()).isTrue();
+        assertThat(player.getEyeLocation().getY()).isEqualTo(player.getLocation().getY() + 1.62);
+        assertThat(player.getAddress().getPort()).isEqualTo(25565);
+        assertThat(player.getLocale()).isEqualTo("en_us");
+        player.setRemainingAir(100);
+        assertThat(player.getRemainingAir()).isEqualTo(100);
+        player.damage(4);
+        player.damage(2, player);
+        assertThat(fake.damage).containsExactly("4.0|none", "2.0|minecraft:player");
+    }
+
+    @Test
+    void hidePlayerChatCommandsAndStatistics() {
+        FakeBridge.FakePlayer viewer = fake("Viewer");
+        Player player = player("Viewer");
+        Player other = player("Other");
+        assertThat(player.canSee(other)).isTrue();
+        player.hidePlayer(other);
+        assertThat(player.canSee(other)).isFalse();
+        player.showPlayer(other);
+        assertThat(player.canSee(other)).isTrue();
+        player.chat("hello");
+        player.updateCommands();
+        assertThat(viewer.chats).containsExactly("hello");
+        assertThat(viewer.commandUpdates).isEqualTo(1);
+        viewer.stats.put("minecraft:custom/minecraft:play_time", 1200);
+        assertThat(player.getStatistic(org.bukkit.Statistic.PLAY_ONE_MINUTE)).isEqualTo(1200);
+        player.setStatistic(org.bukkit.Statistic.LEAVE_GAME, 3);
+        assertThat(player.getStatistic(org.bukkit.Statistic.LEAVE_GAME)).isEqualTo(3);
+        player.setGameMode(GameMode.CREATIVE);
+        assertThat(player.getGameMode()).isEqualTo(GameMode.CREATIVE);
+    }
+
+    @Test
+    void clientTimeWeatherAndWorkstations() {
+        FakeBridge.FakePlayer fake = fake("Client");
+        Player player = player("Client");
+        player.setPlayerTime(6000, false);
+        assertThat(fake.clientTime)
+                .isEqualTo(overworld().getFullTime() - overworld().getFullTime() % 24000 + 6000);
+        assertThat(fake.clientTimeFixed).isTrue();
+        assertThat(player.isPlayerTimeRelative()).isFalse();
+        assertThat(player.getPlayerTimeOffset()).isEqualTo(6000);
+        player.resetPlayerTime();
+        assertThat(fake.clientTime).isNull();
+        assertThat(player.isPlayerTimeRelative()).isTrue();
+        player.setPlayerWeather(org.bukkit.WeatherType.DOWNFALL);
+        assertThat(fake.clientWeather).isTrue();
+        assertThat(player.getPlayerWeather()).isEqualTo(org.bukkit.WeatherType.DOWNFALL);
+        player.resetPlayerWeather();
+        assertThat(fake.clientWeather).isNull();
+        player.setCompassTarget(new Location(overworld(), 8, 64, 8));
+        assertThat(player.getCompassTarget().getBlockX()).isEqualTo(8);
+        assertThat(player.openWorkbench(new Location(overworld(), 0, 70, 0), false)).isNull();
+        player.openWorkbench(null, true);
+        player.openAnvil(null, true);
+        assertThat(fake.workstations)
+                .containsExactly("minecraft:crafting|Crafting", "minecraft:anvil|Repair");
+    }
+
+    @Test
+    void effectsAndEquipment() {
+        Player player = player("Gear");
+        assertThat(PotionEffectType.SPEED).isNotNull();
+        assertThat(PotionEffectType.SPEED.getKey().asString()).isEqualTo("minecraft:speed");
+        assertThat(player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 200, 1)))
+                .isTrue();
+        assertThat(player.hasPotionEffect(PotionEffectType.SPEED)).isTrue();
+        PotionEffect effect = player.getPotionEffect(PotionEffectType.SPEED);
+        assertThat(effect.getDuration()).isEqualTo(200);
+        assertThat(effect.getAmplifier()).isEqualTo(1);
+        assertThat(player.getActivePotionEffects()).hasSize(1);
+        player.removePotionEffect(PotionEffectType.SPEED);
+        assertThat(player.getActivePotionEffects()).isEmpty();
+
+        var equipment = player.getEquipment();
+        equipment.setHelmet(new org.bukkit.inventory.ItemStack(Material.DIAMOND));
+        assertThat(equipment.getHelmet().getType()).isEqualTo(Material.DIAMOND);
+        assertThat(equipment.getChestplate().getType()).isEqualTo(Material.AIR);
+        equipment.setBootsDropChance(0f);
+        assertThat(equipment.getBootsDropChance()).isEqualTo(0f);
+        equipment.clear();
+        assertThat(equipment.getHelmet().getType()).isEqualTo(Material.AIR);
+    }
+
+    @Test
+    void timingsApiIsHarmless() {
+        co.aikar.timings.Timing timing = co.aikar.timings.Timings.of(plugin, "probe");
+        timing.startTiming();
+        timing.stopTiming();
+        try (co.aikar.timings.Timing scoped =
+                co.aikar.timings.Timings.of(plugin, "scoped").startTiming()) {
+            assertThat(scoped).isNotNull();
+        }
+        assertThat(co.aikar.timings.Timings.isTimingsEnabled()).isFalse();
+    }
+}

@@ -111,7 +111,11 @@ public class ErisServer extends UnsupportedServer {
 
     @Override
     public org.bukkit.block.data.BlockData createBlockData(org.bukkit.Material material) {
-        return material.createBlockData();
+        org.bukkit.block.BlockType type = material == null ? null : material.asBlockType();
+        if (type == null) {
+            throw new IllegalArgumentException("Cannot get data for not block " + material);
+        }
+        return type.createBlockData();
     }
 
     @Override
@@ -125,7 +129,11 @@ public class ErisServer extends UnsupportedServer {
         if (material == null) {
             return createBlockData(data);
         }
-        return material.createBlockData(data);
+        org.bukkit.block.BlockType type = material.asBlockType();
+        if (type == null) {
+            throw new IllegalArgumentException("Cannot get data for not block " + material);
+        }
+        return data == null ? type.createBlockData() : type.createBlockData(data);
     }
 
     /** Items, stacks and enchantments (ADR-020). */
