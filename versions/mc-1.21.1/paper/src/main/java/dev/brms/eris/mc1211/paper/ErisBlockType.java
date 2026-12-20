@@ -6,14 +6,18 @@ import dev.brms.eris.mc1211.paper.generated.UnsupportedBlockType;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 
-/** A block of the registry by key (ADR-020); identity and translation only, until M3's blocks. */
+/**
+ * A block of the registry by key (ADR-020, ADR-022): identity and the facts of its default state.
+ */
 @SuppressWarnings({"cast", "deprecation", "rawtypes", "removal", "unchecked"})
 final class ErisBlockType extends UnsupportedBlockType implements org.bukkit.block.BlockType.Typed {
 
+    private final ErisServer server;
     private final String key;
     private final NamespacedKey namespacedKey;
 
     ErisBlockType(ErisServer server, String key) {
+        this.server = server;
         this.key = key;
         this.namespacedKey = NamespacedKey.fromString(key);
     }
@@ -30,7 +34,7 @@ final class ErisBlockType extends UnsupportedBlockType implements org.bukkit.blo
 
     @Override
     public Class getBlockDataClass() {
-        throw Unsupported.method("BlockType.Typed#getBlockDataClass()");
+        return org.bukkit.block.data.BlockData.class;
     }
 
     @Override
@@ -40,12 +44,51 @@ final class ErisBlockType extends UnsupportedBlockType implements org.bukkit.blo
 
     @Override
     public org.bukkit.block.data.BlockData createBlockData() {
-        throw Unsupported.method("BlockType.Typed#createBlockData()");
+        return server.blocks().defaultData(key);
     }
 
     @Override
     public org.bukkit.block.data.BlockData createBlockData(String data) {
-        throw Unsupported.method("BlockType.Typed#createBlockData(String)");
+        return server.blocks().parse(data == null || data.isEmpty() ? key : data);
+    }
+
+    private dev.brms.eris.bridge.BlockTypeInfo info() {
+        return server.blocks().info(key).orElseThrow();
+    }
+
+    @Override
+    public boolean isSolid() {
+        return info().solid();
+    }
+
+    @Override
+    public boolean isOccluding() {
+        return info().occluding();
+    }
+
+    @Override
+    public float getHardness() {
+        return info().hardness();
+    }
+
+    @Override
+    public float getBlastResistance() {
+        return info().blastResistance();
+    }
+
+    @Override
+    public boolean hasItemType() {
+        return info().itemKey() != null;
+    }
+
+    @Override
+    public String getTranslationKey() {
+        return info().translationKey();
+    }
+
+    @Override
+    public boolean isEnabledByFeature(org.bukkit.World world) {
+        return true;
     }
 
     @Override

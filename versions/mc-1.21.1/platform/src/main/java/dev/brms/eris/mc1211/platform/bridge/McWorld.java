@@ -421,6 +421,304 @@ final class McWorld implements WorldBridge {
         return bridge.chunkLoads().load(this, chunkX, chunkZ, generate, urgent);
     }
 
+    // --- Blocks (ADR-022) -------------------------------------------------------------------
+
+    private volatile McBorder border;
+
+    @Override
+    @SuppressWarnings("deprecation") // Level#getSeaLevel is what Paper reads (build 133)
+    public int seaLevel() {
+        ServerLevel current = level;
+        return current == null ? 63 : current.getSeaLevel();
+    }
+
+    @Override
+    public int logicalHeight() {
+        ServerLevel current = level;
+        return current == null ? maxHeight - minHeight : current.dimensionType().logicalHeight();
+    }
+
+    /**
+     * The chunk at a position when it is loaded and fully published, read without blocking from any
+     * thread: the holder comes from the game's volatile visible-chunk map and its full-chunk future
+     * is polled, never joined. {@code ServerChunkCache#getChunkNow} answers null off the server
+     * thread, which is why it is not used.
+     */
+    private net.minecraft.world.level.chunk.LevelChunk publishedChunk(int blockX, int blockZ) {
+        ServerLevel current = level;
+        if (current == null) {
+            return null;
+        }
+        var holder =
+                current.getChunkSource()
+                        .chunkMap
+                        .getVisibleChunkIfPresent(
+                                net.minecraft.world.level.ChunkPos.asLong(
+                                        blockX >> 4, blockZ >> 4));
+        if (holder == null) {
+            return null;
+        }
+        return holder.getFullChunkFuture()
+                .getNow(net.minecraft.server.level.ChunkHolder.UNLOADED_LEVEL_CHUNK)
+                .orElse(null);
+    }
+
+    /**
+     * Paper's rules for a read from any thread (build 133): on the server thread the plain read;
+     * elsewhere a loaded chunk is read racily (retried once when it tears), an unloaded one costs a
+     * bounded hop to the server thread.
+     */
+    private <T> T read(
+            String operation,
+            int x,
+            int z,
+            java.util.function.Function<net.minecraft.world.level.chunk.LevelChunk, T> loaded,
+            java.util.function.Supplier<T> onServerThread) {
+        if (server.isSameThread()) {
+            return onServerThread.get();
+        }
+        bridge.asyncReads().warnOnce(operation);
+        net.minecraft.world.level.chunk.LevelChunk chunk = publishedChunk(x, z);
+        if (chunk != null) {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                try {
+                    return loaded.apply(chunk);
+                } catch (RuntimeException torn) {
+                    // A palette read raced a writer: look again, then take the slow path.
+                }
+            }
+        }
+        return bridge.asyncReads().hop(onServerThread);
+    }
+
+    @Override
+    public String blockState(int x, int y, int z) {
+        ServerLevel current = level;
+        if (current == null) {
+            return "minecraft:air";
+        }
+        BlockPos pos = new BlockPos(x, y, z);
+        return read(
+                "block read",
+                x,
+                z,
+                chunk -> McBlocks.format(chunk.getBlockState(pos)),
+                () -> McBlocks.format(current.getBlockState(pos)));
+    }
+
+    @Override
+    public boolean hasBlockEntity(int x, int y, int z) {
+        ServerLevel current = level;
+        if (current == null) {
+            return false;
+        }
+        BlockPos pos = new BlockPos(x, y, z);
+        return read(
+                "block read",
+                x,
+                z,
+                chunk ->
+                        chunk.getBlockEntity(
+                                        pos,
+                                        net.minecraft.world.level.chunk.LevelChunk
+                                                .EntityCreationType.CHECK)
+                                != null,
+                () ->
+                        current.getBlockState(pos).hasBlockEntity()
+                                && current.getBlockEntity(pos) != null);
+    }
+
+    @Override
+    public boolean setBlockState(int x, int y, int z, String state, boolean physics) {
+        bridge.requireMainThread("block change");
+        ServerLevel current = level;
+        if (current == null) {
+            return false;
+        }
+        var parsed = bridge.mcBlocks().state(state);
+        if (parsed.isEmpty()) {
+            return false;
+        }
+        BlockPos pos = new BlockPos(x, y, z);
+        if (current.isOutsideBuildHeight(pos)) {
+            return false;
+        }
+        net.minecraft.world.level.block.state.BlockState next = parsed.get();
+        net.minecraft.world.level.block.state.BlockState old = current.getBlockState(pos);
+        // The guard of Paper's CraftBlock.setTypeAndData (build 133): a block entity of another
+        // block never lingers under the new block. Only for vanilla blocks: a mod's block runs its
+        // own cleanup (onRemove: network detach, multiblock notify) with its block entity still in
+        // place, and the game removes the entity right after (ADR-022, mod stability first).
+        if (old.hasBlockEntity()
+                && next.getBlock() != old.getBlock()
+                && "minecraft"
+                        .equals(
+                                net.minecraft.core.registries.BuiltInRegistries.BLOCK
+                                        .getKey(old.getBlock())
+                                        .getNamespace())) {
+            current.removeBlockEntity(pos);
+        } else if (old.hasBlockEntity()
+                && next.getBlock() != old.getBlock()
+                && current.getBlockEntity(pos) instanceof net.minecraft.world.Clearable clearable) {
+            // As /setblock: a mod's container is emptied first so a replace does not spill it. A
+            // mod that drops its contents in onRemove still does (documented in ADR-022).
+            clearable.clearContent();
+        }
+        if (physics) {
+            return current.setBlock(pos, next, 3);
+        }
+        boolean changed = current.setBlock(pos, next, 1042);
+        if (changed) {
+            current.sendBlockUpdated(pos, old, next, 3);
+        }
+        return changed;
+    }
+
+    @Override
+    public int highestBlockY(int x, int z, String heightMap) {
+        ServerLevel current = level;
+        if (current == null) {
+            return minHeight - 1;
+        }
+        net.minecraft.world.level.levelgen.Heightmap.Types type =
+                net.minecraft.world.level.levelgen.Heightmap.Types.valueOf(heightMap);
+        return read(
+                "block read",
+                x,
+                z,
+                chunk -> chunk.getHeight(type, x & 15, z & 15),
+                () -> current.getChunk(x >> 4, z >> 4).getHeight(type, x & 15, z & 15));
+    }
+
+    @Override
+    public boolean isChunkGenerated(int chunkX, int chunkZ) {
+        bridge.requireMainThread("chunk generated check");
+        return isChunkLoaded(chunkX, chunkZ) || chunk(chunkX, chunkZ, false).isPresent();
+    }
+
+    @Override
+    public dev.brms.eris.bridge.WorldBorderBridge border() {
+        McBorder existing = border;
+        if (existing == null) {
+            existing = border = new McBorder(bridge, this);
+        }
+        return existing;
+    }
+
+    private net.minecraft.world.level.storage.ServerLevelData levelData() {
+        ServerLevel current = level;
+        return current != null
+                        && current.getLevelData()
+                                instanceof net.minecraft.world.level.storage.ServerLevelData data
+                ? data
+                : null;
+    }
+
+    @Override
+    public void setRainTime(int ticks) {
+        bridge.requireMainThread("world weather");
+        var data = levelData();
+        if (data != null) {
+            data.setRainTime(ticks);
+        }
+    }
+
+    @Override
+    public void setThunderTime(int ticks) {
+        bridge.requireMainThread("world weather");
+        var data = levelData();
+        if (data != null) {
+            data.setThunderTime(ticks);
+        }
+    }
+
+    @Override
+    public int rainTime() {
+        var data = levelData();
+        return data == null ? 0 : data.getRainTime();
+    }
+
+    @Override
+    public int thunderTime() {
+        var data = levelData();
+        return data == null ? 0 : data.getThunderTime();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation") // Mob#finalizeSpawn: the spawn path Paper uses
+    public Optional<EntityBridge> spawnEntity(LocationRecord at, String entityTypeKey) {
+        bridge.requireMainThread("entity spawn");
+        ServerLevel current = level;
+        var id = net.minecraft.resources.ResourceLocation.tryParse(entityTypeKey);
+        if (current == null || id == null) {
+            return Optional.empty();
+        }
+        var type = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getOptional(id);
+        if (type.isEmpty()
+                || type.get() == net.minecraft.world.entity.EntityType.PLAYER
+                || !type.get().canSummon()) {
+            return Optional.empty();
+        }
+        Entity entity = type.get().create(current);
+        if (entity == null) {
+            return Optional.empty();
+        }
+        entity.moveTo(at.x(), at.y(), at.z(), at.yaw(), at.pitch());
+        if (entity instanceof net.minecraft.world.entity.Mob mob) {
+            mob.finalizeSpawn(
+                    current,
+                    current.getCurrentDifficultyAt(entity.blockPosition()),
+                    net.minecraft.world.entity.MobSpawnType.COMMAND,
+                    null);
+        }
+        current.addFreshEntityWithPassengers(entity);
+        // addFreshEntityWithPassengers is void: a mod that cancelled the join leaves it removed.
+        return entity.isRemoved() ? Optional.empty() : Optional.of(bridge.entity(entity));
+    }
+
+    @Override
+    public Optional<EntityBridge> strikeLightning(LocationRecord at, boolean effectOnly) {
+        bridge.requireMainThread("lightning strike");
+        ServerLevel current = level;
+        if (current == null) {
+            return Optional.empty();
+        }
+        var bolt = net.minecraft.world.entity.EntityType.LIGHTNING_BOLT.create(current);
+        if (bolt == null) {
+            return Optional.empty();
+        }
+        bolt.moveTo(at.x(), at.y(), at.z());
+        bolt.setVisualOnly(effectOnly);
+        return current.addFreshEntity(bolt) ? Optional.of(bridge.entity(bolt)) : Optional.empty();
+    }
+
+    @Override
+    public boolean explode(
+            LocationRecord at,
+            float power,
+            boolean fire,
+            boolean breakBlocks,
+            EntityBridge source) {
+        bridge.requireMainThread("explosion");
+        ServerLevel current = level;
+        if (current == null) {
+            return false;
+        }
+        Entity sourceEntity = null;
+        if (source != null && source.nativeHandle() instanceof Entity found) {
+            sourceEntity = found;
+        }
+        net.minecraft.world.level.Level.ExplosionInteraction interaction =
+                !breakBlocks
+                        ? net.minecraft.world.level.Level.ExplosionInteraction.NONE
+                        // Paper's STANDARD always destroys; vanilla's nearest is TNT, which
+                        // destroys
+                        // without decay unless the tnt_explosion_drop_decay rule is on.
+                        : net.minecraft.world.level.Level.ExplosionInteraction.TNT;
+        current.explode(sourceEntity, at.x(), at.y(), at.z(), power, fire, interaction);
+        return true;
+    }
+
     @Override
     public Object nativeHandle() {
         return level;

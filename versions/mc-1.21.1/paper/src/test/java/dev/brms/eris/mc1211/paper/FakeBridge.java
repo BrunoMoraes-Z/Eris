@@ -52,6 +52,7 @@ import java.util.function.Consumer;
 /** A game bridge with no game behind it: records messages, runs ticks and fires hooks on demand. */
 final class FakeBridge implements GameBridge {
 
+    final FakeBlocks blocks = new FakeBlocks();
     final FakeItems items = new FakeItems(this);
     final FakeItems.FakeInventoryHooks inventoryHooks = new FakeItems.FakeInventoryHooks();
 
@@ -189,6 +190,232 @@ final class FakeBridge implements GameBridge {
         public Optional<LocationRecord> respawnPoint() {
             game.requireMain("player respawn point");
             return Optional.ofNullable(bed);
+        }
+
+        // Presentation records for the Player basics (ADR-022).
+        final List<String> titles = new CopyOnWriteArrayList<>();
+        final List<String> sounds = new CopyOnWriteArrayList<>();
+        volatile String tabHeader;
+        volatile String tabFooter;
+        volatile String tabName;
+        volatile float walkSpeed = 0.2f;
+        volatile float flySpeed = 0.1f;
+        volatile float exp;
+        volatile int level;
+        volatile int totalExperience;
+        volatile float exhaustion;
+        final java.util.Set<UUID> hidden = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        volatile java.net.InetSocketAddress address =
+                new java.net.InetSocketAddress("127.0.0.1", 25565);
+        volatile String locale = "en_us";
+        final List<String> chats = new CopyOnWriteArrayList<>();
+        final Map<String, Integer> stats = new ConcurrentHashMap<>();
+        volatile Long clientTime;
+        volatile boolean clientTimeFixed;
+        volatile Boolean clientWeather;
+        volatile LocationRecord compass;
+        final List<String> workstations = new CopyOnWriteArrayList<>();
+        volatile int commandUpdates;
+
+        @Override
+        public void sendTitle(String title, String subtitle, int fadeIn, int stay, int fadeOut) {
+            game.requireMain("player title");
+            titles.add(title + "|" + subtitle + "|" + fadeIn + "," + stay + "," + fadeOut);
+        }
+
+        @Override
+        public void clearTitle(boolean reset) {
+            game.requireMain("player title");
+            titles.add(reset ? "reset" : "hide");
+        }
+
+        @Override
+        public void playSound(
+                LocationRecord at, String soundKey, String category, float volume, float pitch) {
+            game.requireMain("player sound");
+            sounds.add(soundKey + "|" + category + "|" + volume + "|" + pitch);
+        }
+
+        @Override
+        public void stopSound(String soundKey, String category) {
+            game.requireMain("player sound");
+            sounds.add("stop " + soundKey + "|" + category);
+        }
+
+        @Override
+        public void setTabListHeaderFooter(String header, String footer) {
+            game.requireMain("player tab list");
+            tabHeader = header;
+            tabFooter = footer;
+        }
+
+        @Override
+        public Optional<String> tabListName() {
+            return Optional.ofNullable(tabName);
+        }
+
+        @Override
+        public void setTabListName(String name) {
+            game.requireMain("player tab list");
+            tabName = name;
+        }
+
+        @Override
+        public float walkSpeed() {
+            return walkSpeed;
+        }
+
+        @Override
+        public void setWalkSpeed(float speed) {
+            game.requireMain("player walk speed");
+            walkSpeed = speed;
+        }
+
+        @Override
+        public float flySpeed() {
+            return flySpeed;
+        }
+
+        @Override
+        public void setFlySpeed(float speed) {
+            game.requireMain("player fly speed");
+            flySpeed = speed;
+        }
+
+        @Override
+        public float exp() {
+            return exp;
+        }
+
+        @Override
+        public void setExp(float progress) {
+            game.requireMain("player experience");
+            exp = progress;
+        }
+
+        @Override
+        public int level() {
+            return level;
+        }
+
+        @Override
+        public void setLevel(int level) {
+            game.requireMain("player experience");
+            this.level = level;
+        }
+
+        @Override
+        public int totalExperience() {
+            return totalExperience;
+        }
+
+        @Override
+        public void setTotalExperience(int points) {
+            game.requireMain("player experience");
+            totalExperience = points;
+        }
+
+        @Override
+        public void setExhaustion(float exhaustion) {
+            game.requireMain("player exhaustion");
+            this.exhaustion = exhaustion;
+        }
+
+        @Override
+        public boolean canSee(PlayerBridge other) {
+            return !hidden.contains(other.uuid());
+        }
+
+        @Override
+        public void setCanSee(PlayerBridge other, boolean canSee) {
+            game.requireMain("player visibility");
+            if (canSee) {
+                hidden.remove(other.uuid());
+            } else {
+                hidden.add(other.uuid());
+            }
+        }
+
+        @Override
+        public Optional<java.net.InetSocketAddress> address() {
+            return Optional.ofNullable(address);
+        }
+
+        @Override
+        public String locale() {
+            return locale;
+        }
+
+        @Override
+        public void chat(String message) {
+            game.requireMain("player chat");
+            chats.add(message);
+        }
+
+        @Override
+        public void updateCommands() {
+            game.requireMain("player commands");
+            commandUpdates++;
+        }
+
+        @Override
+        public int statistic(String statTypeKey, String valueKey) {
+            return stats.getOrDefault(statTypeKey + "/" + valueKey, 0);
+        }
+
+        @Override
+        public void setStatistic(String statTypeKey, String valueKey, int value) {
+            game.requireMain("player statistic");
+            stats.put(statTypeKey + "/" + valueKey, value);
+        }
+
+        @Override
+        public void setClientTime(long dayTime, boolean fixed) {
+            game.requireMain("player time");
+            clientTime = dayTime;
+            clientTimeFixed = fixed;
+        }
+
+        @Override
+        public void resetClientTime() {
+            game.requireMain("player time");
+            clientTime = null;
+        }
+
+        @Override
+        public void setClientWeather(boolean raining) {
+            game.requireMain("player weather");
+            clientWeather = raining;
+        }
+
+        @Override
+        public void resetClientWeather() {
+            game.requireMain("player weather");
+            clientWeather = null;
+        }
+
+        @Override
+        public void setCompassTarget(LocationRecord target) {
+            game.requireMain("player compass");
+            compass = target;
+        }
+
+        @Override
+        public LocationRecord compassTarget() {
+            return compass != null ? compass : location();
+        }
+
+        @Override
+        public void setRespawnPoint(LocationRecord at, boolean force) {
+            game.requireMain("player respawn point");
+            bed = at;
+        }
+
+        @Override
+        public boolean openWorkstation(String menuTypeKey, String legacyTitle) {
+            game.requireMain("player open workstation");
+            workstations.add(menuTypeKey + "|" + legacyTitle);
+            return true;
         }
 
         private FakeItems.FakeInventory inventory;
@@ -533,6 +760,11 @@ final class FakeBridge implements GameBridge {
                 return entityTeleport;
             }
         };
+    }
+
+    @Override
+    public dev.brms.eris.bridge.BlockBridge blocks() {
+        return blocks;
     }
 
     @Override

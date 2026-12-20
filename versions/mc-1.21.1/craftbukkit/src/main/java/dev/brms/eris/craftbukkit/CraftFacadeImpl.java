@@ -86,6 +86,21 @@ public final class CraftFacadeImpl implements CraftFacade {
     }
 
     @Override
+    public dev.brms.eris.mc1211.paper.ErisBlockData newBlockData(
+            ErisServer server, String state, java.util.Set<String> explicit) {
+        return new org.bukkit.craftbukkit.block.data.CraftBlockData(server, state, explicit);
+    }
+
+    @Override
+    public dev.brms.eris.mc1211.paper.ErisBlockState newBlockState(
+            dev.brms.eris.mc1211.paper.ErisBlock block,
+            dev.brms.eris.mc1211.paper.ErisBlockData data,
+            boolean placed) {
+        return new org.bukkit.craftbukkit.block.CraftBlockState(
+                (org.bukkit.craftbukkit.block.CraftBlock) block, data, placed);
+    }
+
+    @Override
     public ErisInventory newInventory(
             ErisServer server,
             dev.brms.eris.bridge.InventoryBridge inventory,

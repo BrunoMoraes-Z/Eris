@@ -13,11 +13,11 @@ java -Xmx8G -jar eris-1.21.1-<version>.jar nogui
 | Target | Status | Progress |
 |---|---|---|
 | NeoForge mods | Parity with official NeoForge verified on the real ATM10 pack (468 mods, soak, real player); heavy multi-player load not yet covered | `[########--]` |
-| Paper API | 475 of 4696 abstract methods (10.1%); M0, M1 and M2 done, M3 items and inventories done (blocks not started) | `[#---------]` |
-| Paper events | 29 of 402 events fire (async pre-login, login, join, quit, kick, chat, plugin enable/disable, server load, service register/unregister; world load/unload, entity spawn/death/teleport, player teleport/changed world/respawn; inventory open/close/click/drag/creative, item drop/pickup, held item) | `[#---------]` |
-| Target plugins | 2 of 9 match Paper (Vault, PlaceholderAPI); EssentialsX enables and a player joins with 0 differences, commands wait for blocks | `[##--------]` |
+| Paper API | 724 of 4696 abstract methods (15.4%); M0, M1, M2 and M3 done (items, inventories, blocks, block data, Player basics) | `[##--------]` |
+| Paper events | 31 of 402 events fire (block break and place with cancel; async pre-login, login, join, quit, kick, chat, plugin enable/disable, server load, service register/unregister; world load/unload, entity spawn/death/teleport, player teleport/changed world/respawn; inventory open/close/click/drag/creative, item drop/pickup, held item) | `[#---------]` |
+| Target plugins | 2 of 9 match Paper (Vault, PlaceholderAPI); EssentialsX matches for the M3 command list (`/sethome`, `/home`, `/spawn`, `/setspawn`, `/back`, `/tp`, `/heal`, `/feed`, `/fly`, `/gamemode`, `/time`, `/weather`, `/kit`, `/msg` run through the dispatcher; vanilla names stay vanilla when typed) | `[##--------]` |
 | Permissions | Plugins and mods manage each other's permissions, any permission mod can plug in; every command node (mod and plugin) checked through the bridge | `[########--]` |
-| CraftBukkit | 12 of 784 `Craft*` classes present, 11 functional (`CraftServer`, `CraftWorld`, `CraftChunk`, `CraftEntity`, `CraftLivingEntity`, `CraftPlayer`, `CraftItem`, `CraftItemStack`, `CraftInventory`, `CraftInventoryPlayer`, `CraftMagicNumbers`) | `[#---------]` |
+| CraftBukkit | 15 of 784 `Craft*` classes present, 14 functional (`CraftBlock`, `CraftBlockState`, `CraftBlockData`, `CraftServer`, `CraftWorld`, `CraftChunk`, `CraftEntity`, `CraftLivingEntity`, `CraftPlayer`, `CraftItem`, `CraftItemStack`, `CraftInventory`, `CraftInventoryPlayer`, `CraftMagicNumbers`) | `[#---------]` |
 | NMS | Per-plugin NMS access granted by the admin (`config/eris/nms-plugins.txt`); no remapping yet | `[##--------]` |
 | Packets | Not started | `[----------]` |
 | Minecraft 26.1 | Not started | `[----------]` |

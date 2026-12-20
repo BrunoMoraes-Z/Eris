@@ -359,4 +359,450 @@ final class McPlayer extends McLivingEntity implements PlayerBridge {
             player.containerMenu.sendAllDataToRemote();
         }
     }
+
+    // --- Presentation and body state (ADR-022) ------------------------------------------------
+
+    @Override
+    public void sendTitle(
+            String legacyTitle, String legacySubtitle, int fadeIn, int stay, int fadeOut) {
+        bridge.requireMainThread("player title");
+        ServerPlayer player = current();
+        if (player == null || player.connection == null) {
+            return;
+        }
+        player.connection.send(
+                new net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket(
+                        fadeIn, stay, fadeOut));
+        if (legacySubtitle != null) {
+            player.connection.send(
+                    new net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket(
+                            Texts.legacy(legacySubtitle)));
+        }
+        if (legacyTitle != null) {
+            player.connection.send(
+                    new net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket(
+                            Texts.legacy(legacyTitle)));
+        }
+    }
+
+    @Override
+    public void clearTitle(boolean reset) {
+        bridge.requireMainThread("player title");
+        ServerPlayer player = current();
+        if (player != null && player.connection != null) {
+            player.connection.send(
+                    new net.minecraft.network.protocol.game.ClientboundClearTitlesPacket(reset));
+        }
+    }
+
+    @Override
+    public void playSound(
+            LocationRecord at, String soundKey, String category, float volume, float pitch) {
+        bridge.requireMainThread("player sound");
+        ServerPlayer player = current();
+        net.minecraft.resources.ResourceLocation id =
+                net.minecraft.resources.ResourceLocation.tryParse(soundKey);
+        if (player == null || player.connection == null || id == null) {
+            return;
+        }
+        net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> sound =
+                net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT
+                        .getHolder(id)
+                        .map(h -> (net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent>) h)
+                        .orElseGet(() ->
+                                net.minecraft.core.Holder.direct(
+                                        net.minecraft.sounds.SoundEvent.createVariableRangeEvent(
+                                                id)));
+        player.connection.send(
+                new net.minecraft.network.protocol.game.ClientboundSoundPacket(
+                        sound,
+                        net.minecraft.sounds.SoundSource.valueOf(category),
+                        at.x(),
+                        at.y(),
+                        at.z(),
+                        volume,
+                        pitch,
+                        player.getRandom().nextLong()));
+    }
+
+    @Override
+    public void stopSound(String soundKey, String category) {
+        bridge.requireMainThread("player sound");
+        ServerPlayer player = current();
+        if (player != null && player.connection != null) {
+            player.connection.send(
+                    new net.minecraft.network.protocol.game.ClientboundStopSoundPacket(
+                            soundKey == null
+                                    ? null
+                                    : net.minecraft.resources.ResourceLocation.tryParse(soundKey),
+                            category == null
+                                    ? null
+                                    : net.minecraft.sounds.SoundSource.valueOf(category)));
+        }
+    }
+
+    @Override
+    public void setTabListHeaderFooter(String legacyHeader, String legacyFooter) {
+        bridge.requireMainThread("player tab list");
+        ServerPlayer player = current();
+        if (player != null) {
+            player.setTabListHeaderFooter(
+                    legacyHeader == null
+                            ? net.minecraft.network.chat.Component.empty()
+                            : Texts.legacy(legacyHeader),
+                    legacyFooter == null
+                            ? net.minecraft.network.chat.Component.empty()
+                            : Texts.legacy(legacyFooter));
+        }
+    }
+
+    private String tabName;
+
+    @Override
+    public Optional<String> tabListName() {
+        return Optional.ofNullable(tabName);
+    }
+
+    @Override
+    public void setTabListName(String legacyName) {
+        bridge.requireMainThread("player tab list");
+        ServerPlayer player = current();
+        if (player != null) {
+            tabName = legacyName;
+            bridge.clientStates()
+                    .setTabName(player, legacyName == null ? null : Texts.legacy(legacyName));
+        }
+    }
+
+    @Override
+    public float walkSpeed() {
+        ServerPlayer player = current();
+        return player == null ? 0.2f : player.getAbilities().getWalkingSpeed() * 2f;
+    }
+
+    @Override
+    public void setWalkSpeed(float speed) {
+        bridge.requireMainThread("player walk speed");
+        ServerPlayer player = current();
+        if (player != null) {
+            // As CraftPlayer#setWalkSpeed (build 133): the ability and the movement attribute.
+            player.getAbilities().setWalkingSpeed(speed / 2f);
+            sendAbilities(player);
+            var attribute =
+                    player.getAttribute(
+                            net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+            if (attribute != null) {
+                attribute.setBaseValue(player.getAbilities().getWalkingSpeed());
+            }
+        }
+    }
+
+    @Override
+    public float flySpeed() {
+        ServerPlayer player = current();
+        return player == null ? 0.1f : player.getAbilities().getFlyingSpeed() * 2f;
+    }
+
+    @Override
+    public void setFlySpeed(float speed) {
+        bridge.requireMainThread("player fly speed");
+        ServerPlayer player = current();
+        if (player != null) {
+            player.getAbilities().setFlyingSpeed(speed / 2f);
+            sendAbilities(player);
+        }
+    }
+
+    private static void sendExperience(ServerPlayer player) {
+        if (player.connection != null) {
+            player.connection.send(
+                    new net.minecraft.network.protocol.game.ClientboundSetExperiencePacket(
+                            player.experienceProgress,
+                            player.totalExperience,
+                            player.experienceLevel));
+        }
+    }
+
+    @Override
+    public float exp() {
+        ServerPlayer player = current();
+        return player == null ? 0 : player.experienceProgress;
+    }
+
+    @Override
+    public void setExp(float progress) {
+        bridge.requireMainThread("player experience");
+        ServerPlayer player = current();
+        if (player != null) {
+            player.experienceProgress = progress;
+            sendExperience(player);
+        }
+    }
+
+    @Override
+    public int level() {
+        ServerPlayer player = current();
+        return player == null ? 0 : player.experienceLevel;
+    }
+
+    @Override
+    public void setLevel(int level) {
+        bridge.requireMainThread("player experience");
+        ServerPlayer player = current();
+        if (player != null) {
+            player.experienceLevel = level;
+            sendExperience(player);
+        }
+    }
+
+    @Override
+    public int totalExperience() {
+        ServerPlayer player = current();
+        return player == null ? 0 : player.totalExperience;
+    }
+
+    @Override
+    public void setTotalExperience(int points) {
+        bridge.requireMainThread("player experience");
+        ServerPlayer player = current();
+        if (player != null) {
+            player.totalExperience = points;
+            sendExperience(player);
+        }
+    }
+
+    @Override
+    public void setExhaustion(float exhaustion) {
+        bridge.requireMainThread("player exhaustion");
+        ServerPlayer player = current();
+        if (player != null) {
+            player.getFoodData().setExhaustion(exhaustion);
+        }
+    }
+
+    @Override
+    public boolean canSee(PlayerBridge other) {
+        return bridge.visibility().canSee(uuid(), other.uuid());
+    }
+
+    @Override
+    public void setCanSee(PlayerBridge other, boolean canSee) {
+        bridge.requireMainThread("player visibility");
+        ServerPlayer viewer = current();
+        ServerPlayer target = other instanceof McPlayer mc ? mc.current() : null;
+        if (viewer == null || target == null || viewer == target) {
+            return;
+        }
+        if (canSee) {
+            bridge.visibility().show(viewer, target);
+        } else {
+            bridge.visibility().hide(viewer, target);
+        }
+    }
+
+    @Override
+    public Optional<java.net.InetSocketAddress> address() {
+        ServerPlayer player = current();
+        if (player != null
+                && player.connection != null
+                && player.connection.getRemoteAddress() instanceof java.net.InetSocketAddress ip) {
+            return Optional.of(ip);
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public String locale() {
+        ServerPlayer player = current();
+        return player == null ? "en_us" : player.clientInformation().language();
+    }
+
+    @Override
+    public void chat(String message) {
+        bridge.requireMainThread("player chat");
+        ServerPlayer player = current();
+        if (player == null || message.isEmpty()) {
+            return;
+        }
+        if (message.startsWith("/")) {
+            server.getCommands()
+                    .performPrefixedCommand(
+                            player.createCommandSourceStack(), message.substring(1));
+            return;
+        }
+        // The decorator chain carries NeoForge's ServerChatEvent, which the chat hook rides on.
+        net.minecraft.network.chat.Component decorated =
+                server.getChatDecorator()
+                        .decorate(player, net.minecraft.network.chat.Component.literal(message));
+        if (decorated == null) {
+            return;
+        }
+        server.getPlayerList()
+                .broadcastChatMessage(
+                        net.minecraft.network.chat.PlayerChatMessage.system(message)
+                                .withUnsignedContent(decorated),
+                        player,
+                        net.minecraft.network.chat.ChatType.bind(
+                                net.minecraft.network.chat.ChatType.CHAT, player));
+    }
+
+    @Override
+    public void updateCommands() {
+        bridge.requireMainThread("player commands");
+        ServerPlayer player = current();
+        if (player != null) {
+            server.getCommands().sendCommands(player);
+        }
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static net.minecraft.stats.Stat<?> stat(String typeKey, String valueKey) {
+        var typeId = net.minecraft.resources.ResourceLocation.tryParse(typeKey);
+        var valueId = net.minecraft.resources.ResourceLocation.tryParse(valueKey);
+        if (typeId == null || valueId == null) {
+            return null;
+        }
+        var type = net.minecraft.core.registries.BuiltInRegistries.STAT_TYPE.getOptional(typeId);
+        if (type.isEmpty()) {
+            return null;
+        }
+        net.minecraft.stats.StatType raw = type.get();
+        var value = raw.getRegistry().getOptional(valueId);
+        return value.isEmpty() ? null : raw.get(value.get());
+    }
+
+    @Override
+    public int statistic(String statTypeKey, String valueKey) {
+        ServerPlayer player = current();
+        net.minecraft.stats.Stat<?> stat = stat(statTypeKey, valueKey);
+        return player == null || stat == null ? 0 : player.getStats().getValue(stat);
+    }
+
+    @Override
+    public void setStatistic(String statTypeKey, String valueKey, int value) {
+        bridge.requireMainThread("player statistic");
+        ServerPlayer player = current();
+        net.minecraft.stats.Stat<?> stat = stat(statTypeKey, valueKey);
+        if (player != null && stat != null) {
+            player.getStats().setValue(player, stat, value);
+        }
+    }
+
+    @Override
+    public void setClientTime(long dayTime, boolean fixed) {
+        bridge.requireMainThread("player time");
+        ServerPlayer player = current();
+        if (player != null && player.connection != null) {
+            bridge.clientStates().setTime(player, dayTime, fixed);
+        }
+    }
+
+    @Override
+    public void resetClientTime() {
+        bridge.requireMainThread("player time");
+        ServerPlayer player = current();
+        if (player != null && player.connection != null) {
+            bridge.clientStates().resetTime(player);
+        }
+    }
+
+    @Override
+    public void setClientWeather(boolean raining) {
+        bridge.requireMainThread("player weather");
+        ServerPlayer player = current();
+        if (player != null && player.connection != null) {
+            bridge.clientStates().setWeather(player, raining);
+        }
+    }
+
+    @Override
+    public void resetClientWeather() {
+        bridge.requireMainThread("player weather");
+        ServerPlayer player = current();
+        if (player != null && player.connection != null) {
+            bridge.clientStates().resetWeather(player);
+        }
+    }
+
+    private volatile LocationRecord compass;
+
+    @Override
+    public void setCompassTarget(LocationRecord target) {
+        bridge.requireMainThread("player compass");
+        ServerPlayer player = current();
+        if (player != null) {
+            compass = target;
+            if (player.connection != null) {
+                player.connection.send(
+                        new net.minecraft.network.protocol.game
+                                .ClientboundSetDefaultSpawnPositionPacket(
+                                BlockPos.containing(target.x(), target.y(), target.z()),
+                                target.yaw()));
+            }
+        }
+    }
+
+    @Override
+    public LocationRecord compassTarget() {
+        LocationRecord target = compass;
+        if (target != null) {
+            return target;
+        }
+        ServerPlayer player = current();
+        BlockPos spawn = player == null ? BlockPos.ZERO : player.serverLevel().getSharedSpawnPos();
+        return new LocationRecord(
+                player == null
+                        ? "minecraft:overworld"
+                        : player.level().dimension().location().toString(),
+                spawn.getX(),
+                spawn.getY(),
+                spawn.getZ(),
+                0,
+                0);
+    }
+
+    @Override
+    public void setRespawnPoint(LocationRecord at, boolean force) {
+        bridge.requireMainThread("player respawn point");
+        ServerPlayer player = current();
+        if (player == null) {
+            return;
+        }
+        if (at == null) {
+            player.setRespawnPosition(null, null, 0f, false, false);
+            return;
+        }
+        Optional<ServerLevel> level = bridge.levelOf(at.worldKey());
+        if (level.isPresent()) {
+            player.setRespawnPosition(
+                    level.get().dimension(),
+                    BlockPos.containing(at.x(), at.y(), at.z()),
+                    at.yaw(),
+                    force,
+                    false);
+        }
+    }
+
+    @Override
+    public boolean openWorkstation(String menuTypeKey, String legacyTitle) {
+        bridge.requireMainThread("player open workstation");
+        ServerPlayer player = current();
+        if (player == null || !player.isAlive()) {
+            return false;
+        }
+        var provider = McMenus.workstation(menuTypeKey, Texts.legacy(legacyTitle));
+        if (provider == null) {
+            return false;
+        }
+        openTitle = legacyTitle;
+        pendingTitle = legacyTitle;
+        boolean opened;
+        try {
+            opened = player.openMenu(provider).isPresent();
+        } finally {
+            pendingTitle = null;
+        }
+        titledMenu = opened ? player.containerMenu : null;
+        return opened;
+    }
 }

@@ -27,6 +27,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | 019 | PDC and Bukkit data storage format in world data | Reserved, not written |
 | [020](020-items-and-inventories.md) | Items, inventories and the Material strategy (M3) | Accepted (amended after the architect review) |
 | [021](021-bundled-spark.md) | Bundled spark profiler (replaces `/timings`) | Accepted |
+| [022](022-blocks-and-player-state.md) | Blocks, block events and player state (M3 block half) | Draft, awaiting review |
 
 ## Template
 

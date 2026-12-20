@@ -223,6 +223,7 @@ public final class PaperBinding implements AutoCloseable {
                 EntityTeleportEvent.class,
                 PlayerTeleportEvent.class);
         inventoryEvents = new InventoryEvents(server, manager);
+        blockEvents = new BlockEvents(server, manager);
         manager.onRegistration(this::listenerRegistered);
         hooksReady = true;
         refreshLoginHooks();
@@ -392,6 +393,7 @@ public final class PaperBinding implements AutoCloseable {
     }
 
     private InventoryEvents inventoryEvents;
+    private BlockEvents blockEvents;
     private final java.util.Map<Class<?>, Subscription> inventorySubscriptions =
             new java.util.HashMap<>();
 
@@ -429,6 +431,13 @@ public final class PaperBinding implements AutoCloseable {
         follow(
                 org.bukkit.event.player.PlayerItemHeldEvent.class,
                 () -> hooks.heldChange().subscribe(inventoryEvents::onHeld));
+        var blockHooks = server.bridge().blocks().hooks();
+        follow(
+                org.bukkit.event.block.BlockBreakEvent.class,
+                () -> blockHooks.breakBlock().subscribe(blockEvents::onBreak));
+        follow(
+                org.bukkit.event.block.BlockPlaceEvent.class,
+                () -> blockHooks.placeBlock().subscribe(blockEvents::onPlace));
     }
 
     private void follow(Class<?> event, Supplier<Subscription> open) {
@@ -450,7 +459,9 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.inventory.InventoryCreativeEvent.class,
                     org.bukkit.event.player.PlayerDropItemEvent.class,
                     org.bukkit.event.entity.EntityPickupItemEvent.class,
-                    org.bukkit.event.player.PlayerItemHeldEvent.class);
+                    org.bukkit.event.player.PlayerItemHeldEvent.class,
+                    org.bukkit.event.block.BlockBreakEvent.class,
+                    org.bukkit.event.block.BlockPlaceEvent.class);
 
     private void listenerRegistered(Class<?> registration) {
         if (INVENTORY_EVENTS.contains(registration)) {

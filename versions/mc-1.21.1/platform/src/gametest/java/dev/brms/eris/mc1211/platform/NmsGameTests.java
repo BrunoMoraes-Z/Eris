@@ -90,6 +90,11 @@ public final class NmsGameTests {
                     helper,
                     granted.contains("items=true/true/true/true/true/true/true"),
                     "items: " + granted);
+            // M3 blocks half (N2): CraftBlock, CraftBlockData, CraftBlockState, CraftMagicNumbers.
+            require(
+                    helper,
+                    granted.contains("blocks=true/true/true/true/true/true/true"),
+                    "blocks: " + granted);
             // The test server is not a dedicated server: getServer() is a ClassCastException, as
             // casting a non-dedicated server must be. The dedicated case is a system test.
             require(

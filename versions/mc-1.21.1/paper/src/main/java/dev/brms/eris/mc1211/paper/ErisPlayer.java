@@ -37,7 +37,12 @@ import org.bukkit.plugin.messaging.StandardMessenger;
  * loader; the constructor is protected and nothing here is meant for plugins. Plugins reach a
  * player only through {@code org.bukkit.entity.Player}.
  */
-@SuppressWarnings({"unchecked", "this-escape"}) // erased stubs; subclasses are the facade
+@SuppressWarnings({
+    "unchecked",
+    "this-escape",
+    "deprecation",
+    "removal"
+}) // erased stubs; subclasses are the facade
 public class ErisPlayer extends UnsupportedPlayer {
 
     private final ErisServer server;
@@ -557,5 +562,544 @@ public class ErisPlayer extends UnsupportedPlayer {
     @Override
     public void updateInventory() {
         bridge.updateInventory();
+    }
+
+    /**
+     * A player's equipment is its inventory in Paper ({@code CraftInventoryPlayer} implements
+     * {@code EntityEquipment}): an empty slot reads {@code null}, the drop chance is 1 and cannot
+     * be set. Here the same behaviour sits on the equipment view.
+     */
+    @Override
+    public org.bukkit.inventory.EntityEquipment getEquipment() {
+        return new ErisEntityEquipment(server, this, bridge, true);
+    }
+
+    // --- Presentation and body state (ADR-022) --------------------------------------------------
+
+    private static String legacy(net.md_5.bungee.api.chat.BaseComponent[] components) {
+        return components == null
+                ? null
+                : net.md_5.bungee.api.chat.BaseComponent.toLegacyText(components);
+    }
+
+    @Override
+    public void sendTitle(com.destroystokyo.paper.Title title) {
+        sendTitleNow(
+                legacy(title.getTitle()),
+                legacy(title.getSubtitle()),
+                title.getFadeIn(),
+                title.getStay(),
+                title.getFadeOut());
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void sendTitle(String title, String subtitle) {
+        sendTitle(title, subtitle, 10, 70, 20);
+    }
+
+    @Override
+    public void sendTitle(String title, String subtitle, int fadeIn, int stay, int fadeOut) {
+        sendTitleNow(title, subtitle, fadeIn, stay, fadeOut);
+    }
+
+    private void sendTitleNow(String title, String subtitle, int fadeIn, int stay, int fadeOut) {
+        AsyncGuard.run(
+                server,
+                "Player#sendTitle",
+                () -> bridge.sendTitle(title, subtitle, fadeIn, stay, fadeOut));
+    }
+
+    @Override
+    public void hideTitle() {
+        AsyncGuard.run(server, "Player#hideTitle", () -> bridge.clearTitle(false));
+    }
+
+    @Override
+    public void resetTitle() {
+        AsyncGuard.run(server, "Player#resetTitle", () -> bridge.clearTitle(true));
+    }
+
+    private void play(
+            Location at, String key, org.bukkit.SoundCategory category, float volume, float pitch) {
+        if (at == null || key == null) {
+            return;
+        }
+        dev.brms.eris.bridge.LocationRecord where = server.objects().record(at);
+        AsyncGuard.run(
+                server,
+                "Player#playSound",
+                () -> bridge.playSound(where, key, category.name(), volume, pitch));
+    }
+
+    @Override
+    public void playSound(Location location, org.bukkit.Sound sound, float volume, float pitch) {
+        playSound(location, sound, org.bukkit.SoundCategory.MASTER, volume, pitch);
+    }
+
+    @Override
+    public void playSound(
+            Location location,
+            org.bukkit.Sound sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch) {
+        if (sound != null) {
+            play(location, sound.getKey().asString(), category, volume, pitch);
+        }
+    }
+
+    @Override
+    public void playSound(Location location, String sound, float volume, float pitch) {
+        play(location, sound, org.bukkit.SoundCategory.MASTER, volume, pitch);
+    }
+
+    @Override
+    public void playSound(
+            Location location,
+            String sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch) {
+        play(location, sound, category, volume, pitch);
+    }
+
+    @Override
+    public void stopSound(String sound) {
+        AsyncGuard.run(server, "Player#stopSound", () -> bridge.stopSound(sound, null));
+    }
+
+    @Override
+    public void stopSound(String sound, org.bukkit.SoundCategory category) {
+        String name = category == null ? null : category.name();
+        AsyncGuard.run(server, "Player#stopSound", () -> bridge.stopSound(sound, name));
+    }
+
+    private volatile String tabHeader;
+    private volatile String tabFooter;
+
+    @Override
+    public String getPlayerListHeader() {
+        return tabHeader;
+    }
+
+    @Override
+    public String getPlayerListFooter() {
+        return tabFooter;
+    }
+
+    @Override
+    public void setPlayerListHeader(String header) {
+        setPlayerListHeaderFooter(header, tabFooter);
+    }
+
+    @Override
+    public void setPlayerListFooter(String footer) {
+        setPlayerListHeaderFooter(tabHeader, footer);
+    }
+
+    @Override
+    public void setPlayerListHeaderFooter(String header, String footer) {
+        this.tabHeader = header;
+        this.tabFooter = footer;
+        AsyncGuard.run(
+                server,
+                "Player#setPlayerListHeaderFooter",
+                () -> bridge.setTabListHeaderFooter(header, footer));
+    }
+
+    @Override
+    public String getPlayerListName() {
+        return bridge.tabListName().orElse(getName());
+    }
+
+    @Override
+    public void setPlayerListName(String name) {
+        AsyncGuard.run(server, "Player#setPlayerListName", () -> bridge.setTabListName(name));
+    }
+
+    private static void validateSpeed(float value) {
+        if (value > 1f || value < -1f) {
+            throw new IllegalArgumentException("Speed must be between -1 and 1");
+        }
+    }
+
+    @Override
+    public float getWalkSpeed() {
+        return bridge.walkSpeed();
+    }
+
+    @Override
+    public void setWalkSpeed(float value) {
+        validateSpeed(value);
+        AsyncGuard.run(server, "Player#setWalkSpeed", () -> bridge.setWalkSpeed(value));
+    }
+
+    @Override
+    public float getFlySpeed() {
+        return bridge.flySpeed();
+    }
+
+    @Override
+    public void setFlySpeed(float value) {
+        validateSpeed(value);
+        AsyncGuard.run(server, "Player#setFlySpeed", () -> bridge.setFlySpeed(value));
+    }
+
+    @Override
+    public float getExp() {
+        return bridge.exp();
+    }
+
+    @Override
+    public void setExp(float exp) {
+        if (exp < 0 || exp > 1) {
+            throw new IllegalArgumentException(
+                    "Experience progress must be between 0.0 and 1.0 (" + exp + ")");
+        }
+        AsyncGuard.run(server, "Player#setExp", () -> bridge.setExp(exp));
+    }
+
+    @Override
+    public int getLevel() {
+        return bridge.level();
+    }
+
+    @Override
+    public void setLevel(int level) {
+        if (level < 0) {
+            throw new IllegalArgumentException(
+                    "Experience level must not be negative (" + level + ")");
+        }
+        AsyncGuard.run(server, "Player#setLevel", () -> bridge.setLevel(level));
+    }
+
+    @Override
+    public int getTotalExperience() {
+        return bridge.totalExperience();
+    }
+
+    @Override
+    public void setTotalExperience(int exp) {
+        if (exp < 0) {
+            throw new IllegalArgumentException(
+                    "Total experience points must not be negative (" + exp + ")");
+        }
+        AsyncGuard.run(server, "Player#setTotalExperience", () -> bridge.setTotalExperience(exp));
+    }
+
+    @Override
+    public void setExhaustion(float value) {
+        AsyncGuard.run(server, "Player#setExhaustion", () -> bridge.setExhaustion(value));
+    }
+
+    @Override
+    public boolean isSneaking() {
+        return entityBridge().isSneaking();
+    }
+
+    @Override
+    public void hidePlayer(Player player) {
+        setSeen(player, false);
+    }
+
+    @Override
+    public void hidePlayer(Plugin plugin, Player player) {
+        setSeen(player, false);
+    }
+
+    @Override
+    public void showPlayer(Player player) {
+        setSeen(player, true);
+    }
+
+    @Override
+    public void showPlayer(Plugin plugin, Player player) {
+        setSeen(player, true);
+    }
+
+    private void setSeen(Player other, boolean seen) {
+        if (other == null) {
+            throw new IllegalArgumentException("player");
+        }
+        if (other.equals(this) || !(other instanceof ErisPlayer target)) {
+            return;
+        }
+        AsyncGuard.run(server, "Player#hidePlayer", () -> bridge.setCanSee(target.bridge(), seen));
+    }
+
+    @Override
+    public boolean canSee(Player other) {
+        return !(other instanceof ErisPlayer target) || bridge.canSee(target.bridge());
+    }
+
+    @Override
+    public java.net.InetSocketAddress getAddress() {
+        return bridge.address().orElse(null);
+    }
+
+    @Override
+    public String getLocale() {
+        return bridge.locale();
+    }
+
+    @Override
+    public void chat(String message) {
+        if (message == null) {
+            throw new IllegalArgumentException("message");
+        }
+        AsyncGuard.run(server, "Player#chat", () -> bridge.chat(message));
+    }
+
+    @Override
+    public void updateCommands() {
+        AsyncGuard.run(server, "Player#updateCommands", bridge::updateCommands);
+    }
+
+    // Per-player time and weather: Paper keeps an offset and a relative flag on the player.
+    private volatile long timeOffset;
+    private volatile boolean timeRelative = true;
+    private volatile org.bukkit.WeatherType playerWeather;
+
+    @Override
+    public void setPlayerTime(long time, boolean relative) {
+        this.timeOffset = time;
+        this.timeRelative = relative;
+        AsyncGuard.run(
+                server,
+                "Player#setPlayerTime",
+                () -> {
+                    long day = getWorld().getFullTime();
+                    if (relative) {
+                        bridge.setClientTime(day + time, false);
+                    } else {
+                        bridge.setClientTime(day - day % 24000L + time, true);
+                    }
+                });
+    }
+
+    @Override
+    public long getPlayerTime() {
+        long day = getWorld().getFullTime();
+        return timeRelative ? day + timeOffset : day - day % 24000L + timeOffset;
+    }
+
+    @Override
+    public long getPlayerTimeOffset() {
+        return timeOffset;
+    }
+
+    @Override
+    public boolean isPlayerTimeRelative() {
+        return timeRelative;
+    }
+
+    @Override
+    public void resetPlayerTime() {
+        this.timeOffset = 0;
+        this.timeRelative = true;
+        AsyncGuard.run(server, "Player#resetPlayerTime", bridge::resetClientTime);
+    }
+
+    @Override
+    public void setPlayerWeather(org.bukkit.WeatherType type) {
+        this.playerWeather = type;
+        AsyncGuard.run(
+                server,
+                "Player#setPlayerWeather",
+                () -> bridge.setClientWeather(type == org.bukkit.WeatherType.DOWNFALL));
+    }
+
+    @Override
+    public org.bukkit.WeatherType getPlayerWeather() {
+        return playerWeather;
+    }
+
+    @Override
+    public void resetPlayerWeather() {
+        this.playerWeather = null;
+        AsyncGuard.run(server, "Player#resetPlayerWeather", bridge::resetClientWeather);
+    }
+
+    @Override
+    public void setCompassTarget(Location location) {
+        if (location == null) {
+            throw new IllegalArgumentException("Location cannot be null");
+        }
+        dev.brms.eris.bridge.LocationRecord target = server.objects().record(location);
+        AsyncGuard.run(server, "Player#setCompassTarget", () -> bridge.setCompassTarget(target));
+    }
+
+    @Override
+    public Location getCompassTarget() {
+        return server.objects().location(bridge.compassTarget());
+    }
+
+    @Override
+    public void setBedSpawnLocation(Location location) {
+        setBedSpawnLocation(location, false);
+    }
+
+    @Override
+    public void setBedSpawnLocation(Location location, boolean force) {
+        dev.brms.eris.bridge.LocationRecord at =
+                location == null ? null : server.objects().record(location);
+        AsyncGuard.run(
+                server, "Player#setBedSpawnLocation", () -> bridge.setRespawnPoint(at, force));
+    }
+
+    @Override
+    public Location getPotentialBedLocation() {
+        return getBedSpawnLocation();
+    }
+
+    private volatile boolean sleepingIgnored;
+
+    @Override
+    public boolean isSleepingIgnored() {
+        return sleepingIgnored;
+    }
+
+    @Override
+    public void setSleepingIgnored(boolean isSleeping) {
+        // Kept for the plugin; the game's sleep percentage does not consult it (known difference).
+        this.sleepingIgnored = isSleeping;
+    }
+
+    private org.bukkit.inventory.InventoryView workstation(
+            String menu, String title, Location at, boolean force, org.bukkit.Material block) {
+        Location where = at == null ? getLocation() : at;
+        if (!force && where.getBlock().getType() != block) {
+            return null;
+        }
+        AsyncGuard.catchOp(server, "player open workstation");
+        return bridge.openWorkstation(menu, title) ? getOpenInventory() : null;
+    }
+
+    @Override
+    public org.bukkit.inventory.InventoryView openWorkbench(Location location, boolean force) {
+        return workstation(
+                "minecraft:crafting",
+                "Crafting",
+                location,
+                force,
+                org.bukkit.Material.CRAFTING_TABLE);
+    }
+
+    @Override
+    public org.bukkit.inventory.InventoryView openAnvil(Location location, boolean force) {
+        return workstation("minecraft:anvil", "Repair", location, force, org.bukkit.Material.ANVIL);
+    }
+
+    @Override
+    public org.bukkit.inventory.InventoryView openGrindstone(Location location, boolean force) {
+        return workstation(
+                "minecraft:grindstone",
+                "Repair & Disenchant",
+                location,
+                force,
+                org.bukkit.Material.GRINDSTONE);
+    }
+
+    @Override
+    public org.bukkit.inventory.InventoryView openLoom(Location location, boolean force) {
+        return workstation("minecraft:loom", "Loom", location, force, org.bukkit.Material.LOOM);
+    }
+
+    @Override
+    public org.bukkit.inventory.InventoryView openCartographyTable(
+            Location location, boolean force) {
+        return workstation(
+                "minecraft:cartography_table",
+                "Cartography Table",
+                location,
+                force,
+                org.bukkit.Material.CARTOGRAPHY_TABLE);
+    }
+
+    @Override
+    public org.bukkit.inventory.InventoryView openSmithingTable(Location location, boolean force) {
+        return workstation(
+                "minecraft:smithing",
+                "Upgrade Gear",
+                location,
+                force,
+                org.bukkit.Material.SMITHING_TABLE);
+    }
+
+    @Override
+    public org.bukkit.inventory.InventoryView openStonecutter(Location location, boolean force) {
+        return workstation(
+                "minecraft:stonecutter",
+                "Stonecutter",
+                location,
+                force,
+                org.bukkit.Material.STONECUTTER);
+    }
+
+    // --- Statistics -----------------------------------------------------------------------------
+
+    private static String statisticKey(org.bukkit.Statistic statistic) {
+        return switch (statistic) {
+            case PLAY_ONE_MINUTE -> "minecraft:play_time";
+            default -> "minecraft:" + statistic.name().toLowerCase(java.util.Locale.ROOT);
+        };
+    }
+
+    @Override
+    public int getStatistic(org.bukkit.Statistic statistic) {
+        if (statistic.getType() != org.bukkit.Statistic.Type.UNTYPED) {
+            throw new IllegalArgumentException(
+                    "Must supply additional paramater for this statistic");
+        }
+        return bridge.statistic("minecraft:custom", statisticKey(statistic));
+    }
+
+    @Override
+    public void setStatistic(org.bukkit.Statistic statistic, int newValue) {
+        if (statistic.getType() != org.bukkit.Statistic.Type.UNTYPED) {
+            throw new IllegalArgumentException(
+                    "Must supply additional paramater for this statistic");
+        }
+        if (newValue < 0) {
+            throw new IllegalArgumentException("Value must be greater than or equal to 0");
+        }
+        AsyncGuard.run(
+                server,
+                "Player#setStatistic",
+                () -> bridge.setStatistic("minecraft:custom", statisticKey(statistic), newValue));
+    }
+
+    // --- Spigot ----------------------------------------------------------------------------------
+
+    private final Player.Spigot spigot =
+            new Player.Spigot() {
+                @Override
+                public void sendMessage(net.md_5.bungee.api.chat.BaseComponent component) {
+                    sendMessage(new net.md_5.bungee.api.chat.BaseComponent[] {component});
+                }
+
+                @Override
+                public void sendMessage(net.md_5.bungee.api.chat.BaseComponent... components) {
+                    String json = net.md_5.bungee.chat.ComponentSerializer.toString(components);
+                    AsyncGuard.run(server, "Player#sendMessage", () -> bridge.sendComponent(json));
+                }
+
+                @Override
+                public void sendMessage(
+                        net.md_5.bungee.api.ChatMessageType position,
+                        net.md_5.bungee.api.chat.BaseComponent... components) {
+                    sendMessage(components);
+                }
+
+                @Override
+                public java.net.InetSocketAddress getRawAddress() {
+                    return bridge.address().orElse(null);
+                }
+            };
+
+    @Override
+    public Player.Spigot spigot() {
+        return spigot;
     }
 }

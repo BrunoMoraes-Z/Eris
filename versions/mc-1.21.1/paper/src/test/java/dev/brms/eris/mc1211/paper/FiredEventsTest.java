@@ -144,6 +144,25 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.ItemPickup(player, dropped, dropped.stack));
             bridge.inventoryHooks.held.fire(new dev.brms.eris.bridge.HeldSlotChange(player, 0, 1));
 
+            // M3 blocks half: the block hooks.
+            bridge.blocks.breakHook.fire(
+                    new dev.brms.eris.bridge.BlockBreak(
+                            player, "minecraft:overworld", 0, 62, 0, "minecraft:stone", 0));
+            bridge.blocks.placeHook.fire(
+                    new dev.brms.eris.bridge.BlockPlace(
+                            player,
+                            "minecraft:overworld",
+                            0,
+                            63,
+                            0,
+                            "minecraft:stone",
+                            "minecraft:air",
+                            0,
+                            62,
+                            0,
+                            dropped.stack,
+                            false));
+
             bridge.quit.fire(new PlayerQuit(player));
             bridge.tick(1);
             Bukkit.getServicesManager().register(String.class, "x", plugin, ServicePriority.Normal);

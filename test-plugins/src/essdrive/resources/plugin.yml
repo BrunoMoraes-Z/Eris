@@ -1,0 +1,6 @@
+name: EssDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.essdrive.EssDrivePlugin
+api-version: '1.21'
+softdepend: [Essentials, EssentialsSpawn]
+description: Eris fixture (M3) that runs EssentialsX commands as the test player and reports the outcome.

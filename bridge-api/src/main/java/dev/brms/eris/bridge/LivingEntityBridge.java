@@ -19,4 +19,61 @@ public interface LivingEntityBridge extends EntityBridge {
      */
     @MainThread
     void setHealth(double health);
+
+    /** The effects active now, vanilla and modded (racy snapshot). */
+    @AnyThread
+    java.util.List<EffectInfo> effects();
+
+    /**
+     * Applies an effect, replacing a weaker one of the same type the way Bukkit's {@code force}
+     * flag does.
+     *
+     * @return {@code false} when the key is not an effect or the entity refuses it
+     */
+    @MainThread
+    boolean addEffect(EffectInfo effect);
+
+    /** Removes an effect by key; {@code false} when it was not active. */
+    @MainThread
+    boolean removeEffect(String key);
+
+    /**
+     * The stack in an equipment slot; never {@code null}: an empty slot is the empty snapshot, and
+     * the binding maps that to Paper's per-entity behaviour (a player's inventory answers {@code
+     * null}, a mob's equipment an air stack). Main thread only on purpose: reading a slot encodes
+     * data components with registry-aware codecs and the game offers no safe racy read of them.
+     */
+    @MainThread
+    ItemSnapshot equipment(EquipmentSlotKind slot);
+
+    /** Puts a stack into an equipment slot (an empty snapshot clears it). */
+    @MainThread
+    void setEquipment(EquipmentSlotKind slot, ItemSnapshot stack);
+
+    /** The chance that the stack in the slot drops on death, 0 to 1 (1 for players). */
+    @AnyThread
+    float dropChance(EquipmentSlotKind slot);
+
+    /** Sets the drop chance of a slot; ignored for players. */
+    @MainThread
+    void setDropChance(EquipmentSlotKind slot, float chance);
+
+    /** The air supply left in ticks (racy snapshot). */
+    @AnyThread
+    int remainingAir();
+
+    /** Sets the air supply. */
+    @MainThread
+    void setRemainingAir(int ticks);
+
+    /** The air supply when full. */
+    @AnyThread
+    int maximumAir();
+
+    /**
+     * Hurts the entity with generic damage attributed to {@code source} (or none when {@code null})
+     * through the game's own damage path, so armour, mods and the death hook see it.
+     */
+    @MainThread
+    void damage(double amount, EntityBridge source);
 }

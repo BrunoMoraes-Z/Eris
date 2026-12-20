@@ -34,6 +34,7 @@ public final class ErisRegistryAccess extends UnsupportedRegistryAccess {
                     Map.entry(org.bukkit.enchantments.Enchantment.class, ItemBridge.ENCHANTMENTS),
                     Map.entry(org.bukkit.inventory.MenuType.class, ItemBridge.MENUS),
                     Map.entry(org.bukkit.damage.DamageType.class, "minecraft:damage_type"),
+                    Map.entry(org.bukkit.potion.PotionEffectType.class, "minecraft:mob_effect"),
                     Map.entry(
                             org.bukkit.block.banner.PatternType.class, "minecraft:banner_pattern"),
                     Map.entry(org.bukkit.entity.Cat.Type.class, "minecraft:cat_variant"),
@@ -61,6 +62,7 @@ public final class ErisRegistryAccess extends UnsupportedRegistryAccess {
                     Map.entry(RegistryKey.ENCHANTMENT, org.bukkit.enchantments.Enchantment.class),
                     Map.entry(RegistryKey.MENU, org.bukkit.inventory.MenuType.class),
                     Map.entry(RegistryKey.DAMAGE_TYPE, org.bukkit.damage.DamageType.class),
+                    Map.entry(RegistryKey.MOB_EFFECT, org.bukkit.potion.PotionEffectType.class),
                     Map.entry(
                             RegistryKey.BANNER_PATTERN, org.bukkit.block.banner.PatternType.class),
                     Map.entry(RegistryKey.CAT_VARIANT, org.bukkit.entity.Cat.Type.class),
@@ -115,6 +117,8 @@ public final class ErisRegistryAccess extends UnsupportedRegistryAccess {
             factory = key -> server.items().enchantment(key);
         } else if (type == org.bukkit.inventory.MenuType.class) {
             factory = ErisMenuType::new;
+        } else if (type == org.bukkit.potion.PotionEffectType.class) {
+            factory = key -> new ErisPotionEffectType(key);
         } else if (type == org.bukkit.damage.DamageType.class) {
             factory = key -> new ErisDamageType(org.bukkit.NamespacedKey.fromString(key));
         } else if (type.isInterface()) {
