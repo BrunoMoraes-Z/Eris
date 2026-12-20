@@ -251,6 +251,26 @@ public interface WorldBridge {
     boolean setBlockState(int x, int y, int z, String state, boolean physics);
 
     /**
+     * Breaks the block the way Bukkit's {@code Block#breakNaturally} does: the block's own drop
+     * logic runs once (its loot table with the block entity, so a mod's machine drops what its loot
+     * table and {@code BlockDropsEvent} listeners say, exactly as a player break), then the block
+     * is removed. Nothing here is a player action: no break event of the game is fired and the
+     * block's {@code playerWillDestroy} does not run.
+     *
+     * @param tool the tool the drops are computed with, or {@code null} for "regardless of the
+     *     tool": the block's {@code requiresCorrectToolForDrops} flag is then not applied and the
+     *     loot is rolled with an empty hand. With a tool, a block that needs the correct tool and
+     *     is not mined by it drops nothing but is still removed
+     * @param triggerEffect play the block-break particles and sound (level event 2001)
+     * @param dropExperience drop the experience of the block (ores)
+     * @return whether the block dropped its items; {@code false} for air, for a position outside
+     *     the buildable height, and when the tool is not the correct one
+     */
+    @MainThread
+    boolean breakNaturally(
+            int x, int y, int z, ItemSnapshot tool, boolean triggerEffect, boolean dropExperience);
+
+    /**
      * The Y of the highest block of a height map at a column, as {@code LevelChunk#getHeight}
      * answers (the Y of that block itself, one below the first free one). {@code heightMap} is a
      * Bukkit {@code HeightMap} name such as {@code MOTION_BLOCKING}. Loads the chunk; same

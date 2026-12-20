@@ -211,6 +211,25 @@ class ThreadContractTest {
         }
         assertThat(ChunkBridge.class.getMethod("entities").isAnnotationPresent(AnyThread.class))
                 .isTrue();
+        // Paper reads the tile entities of a chunk from any thread, as it reads blocks (ADR-022).
+        assertThat(
+                        ChunkBridge.class
+                                .getMethod("blockEntities")
+                                .isAnnotationPresent(AnyThread.class))
+                .isTrue();
+        // Breaking a block is a write.
+        assertThat(
+                        WorldBridge.class
+                                .getMethod(
+                                        "breakNaturally",
+                                        int.class,
+                                        int.class,
+                                        int.class,
+                                        ItemSnapshot.class,
+                                        boolean.class,
+                                        boolean.class)
+                                .isAnnotationPresent(MainThread.class))
+                .isTrue();
         assertThat(EntityBridge.class.getMethod("passengers").isAnnotationPresent(AnyThread.class))
                 .isTrue();
     }
