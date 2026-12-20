@@ -18,12 +18,33 @@ import java.util.regex.Pattern;
  * <p>Adding a plugin scenario (Vault, PlaceholderAPI, ...) is a few lines: the jars plus the steps.
  */
 public record FixtureScript(
-        String name, List<Path> plugins, List<Step> steps, Map<String, String> files) {
+        String name,
+        List<Path> plugins,
+        List<Step> steps,
+        Map<String, String> files,
+        List<Prepare> prepares) {
 
     public FixtureScript {
         plugins = List.copyOf(plugins);
         steps = List.copyOf(steps);
         files = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(files));
+        prepares = List.copyOf(prepares);
+    }
+
+    /** A script with seeded text files and no other preparation. */
+    public FixtureScript(
+            String name, List<Path> plugins, List<Step> steps, Map<String, String> files) {
+        this(name, plugins, steps, files, List.of());
+    }
+
+    /**
+     * Work done on the server directory after the warm-up boot and before the server starts, which
+     * can differ per server: a Maven repository seeded into Paper's {@code libraries} and Eris's
+     * {@code .eris/plugin-libraries}, a file that holds a port.
+     */
+    @FunctionalInterface
+    public interface Prepare {
+        void apply(DifferentialRun.Target target, Path serverDirectory) throws java.io.IOException;
     }
 
     /** A script that installs plugins only. */
@@ -118,6 +139,7 @@ public record FixtureScript(
         private final List<Path> plugins = new ArrayList<>();
         private final List<Step> steps = new ArrayList<>();
         private final Map<String, String> files = new LinkedHashMap<>();
+        private final List<Prepare> prepares = new ArrayList<>();
 
         private Builder(String name) {
             this.name = name;
@@ -134,6 +156,12 @@ public record FixtureScript(
          */
         public Builder file(String relativePath, String content) {
             files.put(relativePath, content);
+            return this;
+        }
+
+        /** Runs {@code prepare} on the server directory before the server starts. */
+        public Builder prepare(Prepare prepare) {
+            prepares.add(prepare);
             return this;
         }
 
@@ -189,7 +217,7 @@ public record FixtureScript(
         }
 
         public FixtureScript build() {
-            return new FixtureScript(name, plugins, steps, files);
+            return new FixtureScript(name, plugins, steps, files, prepares);
         }
     }
 }

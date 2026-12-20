@@ -227,6 +227,9 @@ public final class DifferentialRun {
             Files.createDirectories(seeded.getParent());
             Files.writeString(seeded, file.getValue());
         }
+        for (FixtureScript.Prepare prepare : script.prepares()) {
+            prepare.apply(target, directory);
+        }
         List<Observation> observations = new ArrayList<>();
         int exit = -1;
         try (ServerProcess server = ServerProcess.start(directory, command, "differential")) {

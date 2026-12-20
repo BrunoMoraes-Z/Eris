@@ -9,7 +9,7 @@ dependencies {
 }
 
 // One jar per fixture, selected by source set so each carries only its own descriptor and classes.
-def fixtures = ['hello', 'failing', 'flaky', 'papermain', 'perms', 'lingering', 'login', 'worlds', 'items', 'blocks', 'essdrive', 'protdrive', 'ghostload', 'ghostdep', 'papersolo', 'libuser', 'loaderuser', 'loaderfail']
+def fixtures = ['hello', 'failing', 'flaky', 'papermain', 'perms', 'lingering', 'login', 'worlds', 'items', 'blocks', 'essdrive', 'protdrive', 'ghostload', 'ghostdep', 'papersolo', 'libuser', 'loaderuser', 'loaderfail', 'driveruser', 'driverlib']
 def fixtureJars = configurations.create('fixtureJars') {
     canBeConsumed = true
     canBeResolved = false
@@ -155,6 +155,9 @@ def nmsFixtureJars = configurations.create('nmsFixtureJars') {
     artifacts.add('nmsFixtureJars', jarTask)
 }
 
+// DriverLib is DriverUser's code with a descriptor that declares a library.
+sourceSets.getByName('driverlib').java.srcDir('src/driveruser/java')
+
 // ---- ADR-026 fixtures: libraries and the local Maven repository -----------------------------
 // Four tiny libraries, jarred and published into a Maven-layout directory (pom, jar and the sha1
 // the resolver's `fail` checksum policy demands) that the testkit serves on 127.0.0.1. Nothing
@@ -168,6 +171,7 @@ def fixtureLibraries = [
         fixturelibdep  : [artifact: 'fixture-lib-dep', publish: true],
         fixturelib     : [artifact: 'fixture-lib', publish: true, dependsOn: ['fixture-lib-dep']],
         fixturebad     : [artifact: 'fixture-bad', publish: true, badChecksum: true],
+        fixturedriver  : [artifact: 'fixture-driver', publish: true],
         fixturebundled : [artifact: 'bundled', publish: false],
 ]
 // A copy of a class the server already has (org.bukkit.util.NumberConversions), put into fixture-lib to

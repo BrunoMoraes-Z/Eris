@@ -44,6 +44,17 @@ dependencies {
     sparkJarFiles project(path: ':third-party:spark', configuration: 'sparkJar')
 }
 def sparkJarFile = configurations.sparkJarFiles.singleFile
+def libUserFixtureJar = project(':test-plugins').tasks.named('libuserJar').flatMap { it.archiveFile }
+def loaderUserFixtureJar = project(':test-plugins').tasks.named('loaderuserJar').flatMap { it.archiveFile }
+def loaderFailFixtureJar = project(':test-plugins').tasks.named('loaderfailJar').flatMap { it.archiveFile }
+def driverLibFixtureJar = project(':test-plugins').tasks.named('driverlibJar').flatMap { it.archiveFile }
+configurations.create('fixtureRepoFiles') {
+    canBeConsumed = false
+    canBeResolved = true
+}
+dependencies {
+    fixtureRepoFiles project(path: ':test-plugins', configuration: 'fixtureRepoElements')
+}
 def loginFixtureJar = project(':test-plugins').tasks.named('loginJar').flatMap { it.archiveFile }
 def nmsGrantedJar = project(':test-plugins').tasks.named('nmsGrantedJar').flatMap { it.archiveFile }
 def nmsUngrantedJar = project(':test-plugins').tasks.named('nmsUngrantedJar').flatMap { it.archiveFile }
@@ -81,6 +92,12 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         dependsOn ':test-plugins:sparkuserJar', ':third-party:spark:fetchSpark'
         systemProperty 'eris.test.fixture.sparkuser', sparkUserFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.spark', sparkJarFile.absolutePath
+        dependsOn ':test-plugins:driverlibJar', ':test-plugins:libuserJar', ':test-plugins:loaderuserJar', ':test-plugins:loaderfailJar', configurations.fixtureRepoFiles
+        systemProperty 'eris.test.fixture.libuser', libUserFixtureJar.get().asFile.absolutePath
+        systemProperty 'eris.test.fixture.driverlib', driverLibFixtureJar.get().asFile.absolutePath
+        systemProperty 'eris.test.fixture.loaderuser', loaderUserFixtureJar.get().asFile.absolutePath
+        systemProperty 'eris.test.fixture.loaderfail', loaderFailFixtureJar.get().asFile.absolutePath
+        systemProperty 'eris.test.fixture.repo', configurations.fixtureRepoFiles.singleFile.absolutePath
         dependsOn ':test-plugins:loginJar'
         systemProperty 'eris.test.fixture.login', loginFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:nmsGrantedJar', ':test-plugins:nmsUngrantedJar'

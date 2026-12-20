@@ -140,6 +140,34 @@ public final class TestEnvironment {
         return required("eris.test.fixture.protdrive");
     }
 
+    /** The {@code libuser} fixture: {@code plugin.yml} with {@code libraries:} (ADR-026). */
+    public static Path libUserPlugin() {
+        return required("eris.test.fixture.libuser");
+    }
+
+    /**
+     * The {@code loaderuser} fixture: a {@code paper-plugin.yml} loader adding a Maven and a jar
+     * library.
+     */
+    public static Path loaderUserPlugin() {
+        return required("eris.test.fixture.loaderuser");
+    }
+
+    /** The {@code driverlib} fixture: JDBC drivers as a plugin sees them, with a library driver. */
+    public static Path driverLibPlugin() {
+        return required("eris.test.fixture.driverlib");
+    }
+
+    /** The {@code loaderfail} fixture: a loader whose library fails its checksum. */
+    public static Path loaderFailPlugin() {
+        return required("eris.test.fixture.loaderfail");
+    }
+
+    /** The Maven-layout directory of the fixture libraries ({@code eris.test.fixture.repo}). */
+    public static Path fixtureRepository() {
+        return required("eris.test.fixture.repo");
+    }
+
     /** The {@code services} fixture plugin (Vault economy provider and a PAPI expansion). */
     public static Path servicesFixturePlugin() {
         return required("eris.test.fixture.services");

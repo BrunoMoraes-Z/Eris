@@ -1,0 +1,7 @@
+name: DriverLib
+version: 1.0.0
+main: dev.brms.eris.fixture.driveruser.DriverUserPlugin
+api-version: '1.21'
+description: Like DriverUser, with a JDBC driver declared in libraries (ADR-026).
+libraries:
+  - dev.brms.eris.test:fixture-driver:1.0

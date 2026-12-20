@@ -1,0 +1,5 @@
+name: DriverUser
+version: 1.0.0
+main: dev.brms.eris.fixture.driveruser.DriverUserPlugin
+api-version: '1.21'
+description: Eris fixture that reports which JDBC drivers a plugin can use (ADR-026).
