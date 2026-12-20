@@ -185,7 +185,7 @@ public final class NmsGameTests {
                     plain != null
                             && plain.getClass()
                                     .getName()
-                                    .equals("org.bukkit.craftbukkit.entity.CraftEntity"),
+                                    .equals("org.bukkit.craftbukkit.entity.CraftItem"),
                     "item class " + (plain == null ? null : plain.getClass().getName()));
             require(
                     helper,

@@ -35,7 +35,7 @@ public final class ErisItems {
         this.server = server;
     }
 
-    ItemBridge bridge() {
+    public ItemBridge bridge() {
         return server.bridge().items();
     }
 
@@ -78,7 +78,7 @@ public final class ErisItems {
     }
 
     /** A detached Bukkit stack over a snapshot. */
-    ErisItemStack stack(ItemSnapshot snapshot) {
+    public ErisItemStack stack(ItemSnapshot snapshot) {
         return server.objects().itemStack(snapshot);
     }
 
@@ -88,7 +88,7 @@ public final class ErisItems {
     }
 
     /** The snapshot of any Bukkit stack; null becomes the empty snapshot. */
-    ItemSnapshot snapshotOf(ItemStack stack) {
+    public ItemSnapshot snapshotOf(ItemStack stack) {
         if (stack == null) {
             return ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0);
         }

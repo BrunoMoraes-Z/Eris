@@ -143,7 +143,9 @@ final class ErisObjects {
 
     private Entity create(EntityBridge entity) {
         if ("minecraft:item".equals(entity.typeKey())) {
-            return new ErisItemEntity(server, entity);
+            return facade == null
+                    ? new ErisItemEntity(server, entity)
+                    : facade.newItemEntity(server, entity);
         }
         if (entity instanceof LivingEntityBridge living) {
             return facade == null

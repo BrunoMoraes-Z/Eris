@@ -73,4 +73,9 @@ public interface CraftFacade {
             ErisServer server, dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
         return new ErisItemStack(server, inventory, slot) {};
     }
+
+    /** A dropped item entity (ADR-020); the facade's {@code CraftItem} overrides it. */
+    default Entity newItemEntity(ErisServer server, EntityBridge entity) {
+        return new ErisItemEntity(server, entity);
+    }
 }

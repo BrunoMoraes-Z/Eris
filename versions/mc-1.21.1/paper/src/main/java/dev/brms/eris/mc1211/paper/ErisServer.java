@@ -104,7 +104,7 @@ public class ErisServer extends UnsupportedServer {
     }
 
     /** Items, stacks and enchantments (ADR-020). */
-    ErisItems items() {
+    public ErisItems items() {
         return items;
     }
 

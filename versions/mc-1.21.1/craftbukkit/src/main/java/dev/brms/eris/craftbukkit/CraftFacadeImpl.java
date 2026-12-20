@@ -63,4 +63,9 @@ public final class CraftFacadeImpl implements CraftFacade {
     public LivingEntity newLivingEntity(ErisServer server, LivingEntityBridge entity) {
         return new CraftLivingEntity((CraftServer) server, entity);
     }
+
+    @Override
+    public Entity newItemEntity(ErisServer server, EntityBridge entity) {
+        return new org.bukkit.craftbukkit.entity.CraftItem((CraftServer) server, entity);
+    }
 }
