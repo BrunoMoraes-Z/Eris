@@ -128,7 +128,7 @@ final class BrigadierCommands implements CommandBridge {
             }
         }
         for (String label : labels) {
-            live.put(label, registration);
+            live.putIfAbsent(label, registration);
         }
         onServerThread(() -> {
             for (String label : labels) {
@@ -360,7 +360,7 @@ final class BrigadierCommands implements CommandBridge {
             String label) {
         var builder =
                 Commands.literal(label)
-                        .requires(source -> live.containsKey(label))
+                        .requires(source -> visible(label, source))
                         .executes(context -> run(label, "", context))
                         .then(
                                 Commands.argument("args", StringArgumentType.greedyString())
@@ -371,6 +371,24 @@ final class BrigadierCommands implements CommandBridge {
                                                                 context, "args"),
                                                         context)));
         return builder;
+    }
+
+    /**
+     * Whether the plugin command is registered and its plugin lets the source see it (Paper's
+     * {@code BukkitCommandNode} requirement is {@code Command#testPermissionSilent}). Called from
+     * {@code canUse}, so on the server thread while the tree is built or a line is parsed; a plugin
+     * that throws leaves the command visible.
+     */
+    private boolean visible(String label, CommandSourceStack source) {
+        Registration registration = live.get(label);
+        if (registration == null) {
+            return false;
+        }
+        try {
+            return registration.handler().testPermissionSilent(senders.apply(source));
+        } catch (RuntimeException e) {
+            return true;
+        }
     }
 
     private int run(String label, String args, CommandContext<CommandSourceStack> context) {

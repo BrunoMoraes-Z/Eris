@@ -255,7 +255,8 @@ spark checks `PermissionAPI.getPermission` directly for its `spark.*` nodes, so 
 
 ### C.3 Known gaps
 
-- **Visibility.** The overlay node is visible to every sender while the plugin command is registered; Paper's `BukkitCommandNode` hides it from senders without the Bukkit permission. Vanilla's op-level requirement no longer hides `/gamemode` from a non-op in the client tree. Fixing it needs a permission query on `CommandHandler` in `bridge-api` (an additive default method), which goes through `eris-architect`.
+- **Visibility (resolved).** `CommandHandler#testPermissionSilent(CommandSenderBridge)` (default method, `true`; a `bridge-api` addition awaiting `eris-architect` review) is ANDed into the requirement of every plugin command node, shadowing or not, and the Paper binding answers it from `Command#testPermissionSilent`, as Paper's `BukkitCommandNode` does (javap-verified). A non-op no longer sees `/gamemode` in the sent tree and cannot parse it; a plugin that throws leaves the command visible. A provider grant on the node still wins, as for every Eris node.
+- **Plugin against plugin.** `CommandBridge#register` now keeps the first registration of a label (it replaced the previous one), as Paper does; the later plugin's `plugin:label` still works.
 - **Argument completion.** The greedy `args` child has no `suggests`, so only the label completes; `CommandHandler` has no completion method either. Same `bridge-api` change.
 - **Bukkit side.** `ErisServer#dispatchCommand` goes straight to the `SimpleCommandMap`, so `Bukkit.dispatchCommand(sender, "gamemode x")` reaches the plugin even when a mod owns the name on the Brigadier side. A client-typed line follows the rule above. Aligning the two is a `versions/*/paper` change.
 - **`commands.yml` aliases** are not implemented.

@@ -544,6 +544,112 @@ public final class SameNameCommandGameTests {
         helper.succeed();
     }
 
+    /** A handler that shows the command only to the player named {@code viewer}. */
+    private static dev.brms.eris.bridge.CommandHandler visibleTo(String viewer, List<String> seen) {
+        return new dev.brms.eris.bridge.CommandHandler() {
+            @Override
+            public boolean execute(
+                    dev.brms.eris.bridge.CommandSenderBridge sender, String label, String[] args) {
+                seen.add(label + "|" + String.join(" ", args));
+                return true;
+            }
+
+            @Override
+            public boolean testPermissionSilent(dev.brms.eris.bridge.CommandSenderBridge sender) {
+                return sender.name().equals(viewer);
+            }
+        };
+    }
+
+    private static ServerPlayer named(GameTestHelper helper, String name) {
+        return FakePlayerFactory.get(
+                helper.getLevel(), new GameProfile(UUID.nameUUIDFromBytes(name.getBytes()), name));
+    }
+
+    /**
+     * The plugin's silent permission test decides who sees the command in the tree and who can
+     * parse it, as Paper's {@code BukkitCommandNode} requirement does, for a shadowing node and a
+     * plain one alike.
+     */
+    @GameTest(template = "empty")
+    public static void pluginPermissionHidesTheCommandFromTheTree(GameTestHelper helper) {
+        CommandDispatcher<CommandSourceStack> dispatcher = dispatcher(helper);
+        ServerPlayer op = named(helper, "eris-viewer");
+        ServerPlayer other = named(helper, "eris-other");
+        CommandSourceStack opSource = op.createCommandSourceStack().withPermission(4);
+        CommandSourceStack otherSource = other.createCommandSourceStack().withPermission(4);
+        List<String> seen = new ArrayList<>();
+        ErisGameBridge bridge = bridge(helper);
+        List<Subscription> registrations = new ArrayList<>();
+        try {
+            registrations.add(
+                    bridge.commands()
+                            .register(
+                                    "gamemode",
+                                    List.of("essentialsi:gamemode"),
+                                    visibleTo("eris-viewer", seen)));
+            registrations.add(
+                    bridge.commands()
+                            .register(
+                                    "erisvisible",
+                                    List.of("essentialsi:erisvisible"),
+                                    visibleTo("eris-viewer", seen)));
+            RootCommandNode<SharedSuggestionProvider> seenBy = clientTree(dispatcher, opSource);
+            RootCommandNode<SharedSuggestionProvider> hiddenFrom =
+                    clientTree(dispatcher, otherSource);
+            for (String label : List.of("gamemode", "erisvisible")) {
+                require(helper, seenBy.getChild(label) != null, "the viewer does not see " + label);
+                require(
+                        helper,
+                        hiddenFrom.getChild(label) == null,
+                        "another player sees /" + label);
+            }
+            require(
+                    helper,
+                    hiddenFrom.getChild("essentialsi:gamemode") == null
+                            && seenBy.getChild("essentialsi:gamemode") != null,
+                    "the namespaced way in ignores the plugin's test");
+            require(
+                    helper,
+                    usable(dispatcher, opSource, "gamemode creative")
+                            && !usable(dispatcher, otherSource, "gamemode creative"),
+                    "parse ignores the plugin's test");
+        } finally {
+            registrations.forEach(Subscription::close);
+            bridge.close();
+        }
+        helper.succeed();
+    }
+
+    /** Two plugins with the same label: the first keeps it, as on Paper. */
+    @GameTest(template = "empty")
+    public static void theFirstPluginKeepsALabel(GameTestHelper helper)
+            throws CommandSyntaxException {
+        CommandDispatcher<CommandSourceStack> dispatcher = dispatcher(helper);
+        List<String> first = new ArrayList<>();
+        List<String> second = new ArrayList<>();
+        List<String> replies = new ArrayList<>();
+        ErisGameBridge bridge = bridge(helper);
+        Subscription one = registerRecording(bridge, "erisdup", "plugina", first);
+        Subscription two = registerRecording(bridge, "erisdup", "pluginb", second);
+        try {
+            dispatcher.execute("erisdup x", console(helper, replies));
+            dispatcher.execute("pluginb:erisdup y", console(helper, replies));
+            require(
+                    helper,
+                    first.equals(List.of("erisdup|x"))
+                            && second.equals(List.of("pluginb:erisdup|y")),
+                    "first " + first + " second " + second);
+            two.close();
+            dispatcher.execute("erisdup z", console(helper, replies));
+            require(helper, first.size() == 2, "the first plugin lost its label: " + first);
+        } finally {
+            one.close();
+            bridge.close();
+        }
+        helper.succeed();
+    }
+
     private static Subscription provider(String node, Tri answer) {
         return ErisPermissions.get()
                 .addProvider((subject, asked) -> asked.equals(node) ? answer : Tri.UNDEFINED);
