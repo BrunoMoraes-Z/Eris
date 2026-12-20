@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Assumptions;
 final class Atm10Pack {
 
     static final String PROPERTY = "eris.test.atm10";
-    static final int PORT = 25577;
+    static final int PORT = TestEnvironment.PORT;
 
     /** The first boot of 468 mods generates configs and a world: it is allowed to be slow. */
     static final Duration WARM_UP_TIMEOUT = Duration.ofMinutes(25);

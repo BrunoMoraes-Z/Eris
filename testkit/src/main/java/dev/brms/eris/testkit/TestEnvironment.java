@@ -28,6 +28,12 @@ public final class TestEnvironment {
             Set.of("world", "logs", "crash-reports", "test-logs");
     private static Path preparedBase;
 
+    /**
+     * The server port of this test JVM: {@code eris.test.port} if set, otherwise a free loopback
+     * port chosen once per JVM, so test runs in parallel worktrees never fight over one fixed port.
+     */
+    public static final int PORT = defaultPort();
+
     private TestEnvironment() {}
 
     /** The distribution jar under test ({@code eris.test.jar}). */
@@ -160,6 +166,19 @@ public final class TestEnvironment {
         return new ArrayList<>(List.of("-Xms" + heap, "-Xmx" + heap));
     }
 
+    /** {@code eris.test.port} if set, otherwise {@link #freePort()}. */
+    private static int defaultPort() {
+        String configured = System.getProperty("eris.test.port");
+        if (configured != null && !configured.isBlank()) {
+            return Integer.parseInt(configured.trim());
+        }
+        try {
+            return freePort();
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException("No free port for the test servers", e);
+        }
+    }
+
     /**
      * A free TCP port on the loopback interface, chosen by the OS. Never 25565, so a test server
      * cannot collide with (or be joined by) a real one running on the machine.
@@ -258,7 +277,7 @@ public final class TestEnvironment {
             throws IOException {
         Map<String, String> all = new LinkedHashMap<>();
         all.put("online-mode", "false");
-        all.put("server-port", "25577");
+        all.put("server-port", Integer.toString(PORT));
         all.put("level-seed", "eris-test");
         all.put("view-distance", "6");
         all.put("simulation-distance", "4");

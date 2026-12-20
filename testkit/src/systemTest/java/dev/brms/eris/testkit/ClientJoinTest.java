@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
  */
 class ClientJoinTest {
 
-    private static final int PORT = 25577;
+    private static final int PORT = TestEnvironment.PORT;
 
     /**
      * The status of the server, retried for a few seconds. {@code MinecraftServer#runServer} builds

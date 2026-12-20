@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
  */
 class LoginPackConflictTest {
 
-    private static final int PORT = 25577;
+    private static final int PORT = TestEnvironment.PORT;
     private static final List<String> MODS = List.of("cupboard-", "connectivity-", "unrestricted-");
 
     @Test
