@@ -101,6 +101,15 @@ public class ErisEntity extends UnsupportedEntity {
 
     @Override
     public EntityType getType() {
+        return typeOf(bridge.typeKey());
+    }
+
+    /**
+     * The Bukkit constant of an entity type key; an entity type without one (a mod's) is UNKNOWN,
+     * as in Paper. Built without {@code Registry}, whose class initialisation needs the plugin
+     * layer's services and fails outside a plugin call.
+     */
+    static EntityType typeOf(String key) {
         Map<String, EntityType> map = types;
         if (map == null) {
             map = new HashMap<>();
@@ -113,8 +122,7 @@ public class ErisEntity extends UnsupportedEntity {
             }
             types = map;
         }
-        // Paper: an entity type without a Bukkit constant (a mod's) is UNKNOWN.
-        return map.getOrDefault(bridge.typeKey(), EntityType.UNKNOWN);
+        return map.getOrDefault(key, EntityType.UNKNOWN);
     }
 
     @Override

@@ -18,7 +18,6 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
-import org.bukkit.Registry;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.entity.Animals;
@@ -173,9 +172,8 @@ final class ErisObjects {
      * The API class of the entity's type, or null for an entity the API does not know (a mod's).
      */
     private static Class<? extends Entity> apiClass(EntityBridge entity) {
-        org.bukkit.NamespacedKey key = org.bukkit.NamespacedKey.fromString(entity.typeKey());
-        EntityType type = key == null ? null : Registry.ENTITY_TYPE.get(key);
-        return type == null || type == EntityType.UNKNOWN ? null : type.getEntityClass();
+        EntityType type = ErisEntity.typeOf(entity.typeKey());
+        return type == EntityType.UNKNOWN ? null : type.getEntityClass();
     }
 
     /** The living wrapper that implements the sub-interfaces of the entity's API class. */
