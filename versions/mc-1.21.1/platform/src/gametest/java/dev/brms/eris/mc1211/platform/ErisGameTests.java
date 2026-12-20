@@ -49,6 +49,15 @@ public final class ErisGameTests {
         helper.succeed();
     }
 
+    /** The stop-loop Mixin (bounded unload drain) was applied by Mixin. */
+    @GameTest(template = "empty")
+    public static void serverStopMixinApplied(GameTestHelper helper) {
+        if (!MixinAudit.isApplied("ServerStopMixin")) {
+            helper.fail("ServerStopMixin was not applied: " + MixinAudit.describe());
+        }
+        helper.succeed();
+    }
+
     /** With no plugins the brand stays NeoForge's (ARCHITECTURE 8.2) and the Mixin is a no-op. */
     @GameTest(template = "empty")
     public static void brandStaysNeoForge(GameTestHelper helper) {
