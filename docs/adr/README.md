@@ -22,7 +22,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [014](014-permission-bridge.md) | Bidirectional permission bridge | Accepted (requirement); algorithm pending spike |
 | [015](015-modded-content-and-world-naming.md) | Modded items/blocks and world naming | Accepted |
 | [016](016-fake-player-and-machine-event-policy.md) | Plugin control over fake-player and machine events | Accepted (requirement); API proposed |
-| 017 | Plugin bytecode remapper (Spigot-mapped plugins), optional and late | Reserved, not written |
+| [017](017-spigot-mapped-plugin-remapper.md) | Spigot-mapped plugin remapper (L1): licences, per-jar stage, cache | Accepted |
 | 018 | Packet access and Netty pipeline policy | Reserved, not written |
 | 019 | PDC and Bukkit data storage format in world data | Reserved, not written |
 | [020](020-items-and-inventories.md) | Items, inventories and the Material strategy (M3) | Accepted (amended after the architect review) |
@@ -33,6 +33,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [025](025-entity-owner-tamed-shooter-contract.md) | Entity owner, tamed state and projectile shooter | Accepted (shooterBlock deferred) |
 | [026](026-plugin-libraries.md) | Plugin libraries (`libraries:`, paper `loader:`) and JDBC drivers (MySQL, SQLite as on Paper) | Accepted |
 | [027](027-mob-target-leash-and-dispenser-source.md) | Mob target, leash and the dispenser block source and `BlockDispenseEvent` (settles ADR-025 decisions 5 and 6) | Accepted |
+| [028](028-mod-veto-and-plugin-event-precedence.md) | Mod veto and plugin event precedence: cancelled events reach plugins, sticky mod veto, one LOW bridge listener, re-entrancy guard | Accepted |
 
 ## Template
 

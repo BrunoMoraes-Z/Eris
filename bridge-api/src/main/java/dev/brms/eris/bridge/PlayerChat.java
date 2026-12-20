@@ -21,11 +21,23 @@ public final class PlayerChat {
 
     private final PlayerBridge player;
     private String message;
+    private final boolean vetoed;
     private boolean cancelled;
 
-    public PlayerChat(PlayerBridge player, String message) {
+    /**
+     * Creates the payload for an event a mod cancelled when {@code vetoed} is true (ADR-028). A
+     * vetoed payload starts cancelled; the platform discards whatever the plugins do to it.
+     */
+    public PlayerChat(PlayerBridge player, String message, boolean vetoed) {
         this.player = player;
         this.message = message;
+        this.vetoed = vetoed;
+        this.cancelled = vetoed;
+    }
+
+    /** Creates the payload for an event no mod cancelled ({@code vetoed = false}). */
+    public PlayerChat(PlayerBridge player, String message) {
+        this(player, message, false);
     }
 
     public PlayerBridge player() {
@@ -38,6 +50,16 @@ public final class PlayerChat {
 
     public void message(String message) {
         this.message = message;
+    }
+
+    /**
+     * Whether a mod cancelled the NeoForge event before the bridge ran (ADR-028). When true the
+     * game action stays cancelled whatever a plugin writes to this payload: the platform applies
+     * nothing. Set at construction, so it is safe to read from the main thread only like the rest
+     * of the payload.
+     */
+    public boolean vetoed() {
+        return vetoed;
     }
 
     public boolean cancelled() {

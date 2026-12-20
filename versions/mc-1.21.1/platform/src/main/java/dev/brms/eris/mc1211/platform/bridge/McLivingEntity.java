@@ -198,23 +198,60 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
         living.hurt(reason, (float) amount);
     }
 
-    // ADR-027 track 2: real implementation (Mob#getTarget).
     @Override
     public final java.util.Optional<LivingEntityBridge> target() {
-        return java.util.Optional.empty();
+        if (!(living() instanceof Mob mob)) {
+            return java.util.Optional.empty();
+        }
+        LivingEntity target;
+        try {
+            // Virtual: Zoglin reads its brain. Off the server thread that memory is a plain map,
+            // so a racy read that fails answers "no target" (ADR-009 rule 1).
+            target = mob.getTarget();
+        } catch (RuntimeException e) {
+            if (server.isSameThread()) {
+                throw e;
+            }
+            return java.util.Optional.empty();
+        }
+        return target == null
+                ? java.util.Optional.empty()
+                : java.util.Optional.of(bridge.living(target));
     }
 
-    // ADR-027 track 2
     @Override
-    public final void setTarget(LivingEntityBridge target) {}
+    public final void setTarget(LivingEntityBridge target) {
+        bridge.requireMainThread("mob target");
+        LivingEntity newTarget = null;
+        if (target != null) {
+            if (!(target instanceof McEntity wrapper)) {
+                throw new IllegalArgumentException("Not a platform entity: " + target);
+            }
+            if (!(wrapper.handle() instanceof LivingEntity living)) {
+                // Collected, or not a living entity: nothing a Mob could hold.
+                return;
+            }
+            newTarget = living;
+        }
+        // The handle even when the mob was removed, as CraftMob#setTarget writes to its handle.
+        if (handle() instanceof Mob mob && mob.getTarget() != newTarget) {
+            // The public game method: a mod may veto or redirect it with LivingChangeTargetEvent
+            // and the result is whatever getTarget answers afterwards (ADR-027 section 0). No
+            // liveness, removal or world check, as CraftMob#setTarget.
+            mob.setTarget(newTarget);
+        }
+    }
 
-    // ADR-027 track 2
     @Override
     public final boolean hasAi() {
-        return false;
+        return living() instanceof Mob mob && !mob.isNoAi();
     }
 
-    // ADR-027 track 2
     @Override
-    public final void setAi(boolean ai) {}
+    public final void setAi(boolean ai) {
+        bridge.requireMainThread("mob AI");
+        if (handle() instanceof Mob mob) {
+            mob.setNoAi(!ai);
+        }
+    }
 }

@@ -1,0 +1,6 @@
+name: WeDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.wedrive.WeDrivePlugin
+api-version: '1.21'
+softdepend: [WorldEdit]
+description: Eris fixture (M4) that drives WorldEdit commands as the test player and reports the outcome.

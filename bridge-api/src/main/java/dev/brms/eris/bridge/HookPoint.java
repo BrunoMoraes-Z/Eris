@@ -2,6 +2,7 @@
 
 package dev.brms.eris.bridge;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
@@ -14,11 +15,32 @@ import java.util.function.Consumer;
 public interface HookPoint<E> {
 
     /**
-     * Subscribes a handler. Handlers run on the thread that fires the hook: the main thread, unless
-     * the hook point's own documentation says otherwise.
+     * Subscribes a handler that is never called for an event a mod already cancelled. Defined as
+     * {@code subscribe(handler, () -> false)} (ADR-028). Handlers run on the thread that fires the
+     * hook: the main thread, unless the hook point's own documentation says otherwise.
      */
     @AnyThread
-    Subscription subscribe(Consumer<? super E> handler);
+    default Subscription subscribe(Consumer<? super E> handler) {
+        return subscribe(handler, () -> false);
+    }
+
+    /**
+     * Subscribes a handler that is also called for events a mod already cancelled (payloads whose
+     * {@code vetoed()} is true) while {@code wantsCancelled} answers true. The supplier is polled
+     * once per event on the thread that fires the hook, so it must be a cheap volatile read that
+     * allocates nothing and never throws. The subscription may be made and closed from any thread;
+     * handlers run on the firing thread (ADR-028).
+     */
+    @AnyThread
+    Subscription subscribe(Consumer<? super E> handler, BooleanSupplier wantsCancelled);
+
+    /**
+     * True while at least one subscriber's {@code wantsCancelled} supplier answers true. The
+     * platform checks it before building a payload for an event a mod already cancelled. One
+     * volatile read and one pass over the supplier array, no allocation (ADR-028).
+     */
+    @AnyThread
+    boolean wantsCancelled();
 
     /**
      * Whether at least one handler is subscribed. Implementations answer with a single volatile

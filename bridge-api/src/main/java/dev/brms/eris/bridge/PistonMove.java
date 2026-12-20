@@ -17,19 +17,37 @@ public final class PistonMove {
     private final BlockSide direction;
     private final boolean extending;
     private final List<BlockCoord> moved;
+    private final boolean vetoed;
     private boolean cancelled;
 
+    /**
+     * Creates the payload for an event a mod cancelled when {@code vetoed} is true (ADR-028). A
+     * vetoed payload starts cancelled; the platform discards whatever the plugins do to it.
+     */
+    public PistonMove(
+            String worldKey,
+            BlockCoord position,
+            BlockSide direction,
+            boolean extending,
+            List<BlockCoord> moved,
+            boolean vetoed) {
+        this.worldKey = worldKey;
+        this.position = position;
+        this.direction = direction;
+        this.extending = extending;
+        this.moved = moved;
+        this.vetoed = vetoed;
+        this.cancelled = vetoed;
+    }
+
+    /** Creates the payload for an event no mod cancelled ({@code vetoed = false}). */
     public PistonMove(
             String worldKey,
             BlockCoord position,
             BlockSide direction,
             boolean extending,
             List<BlockCoord> moved) {
-        this.worldKey = worldKey;
-        this.position = position;
-        this.direction = direction;
-        this.extending = extending;
-        this.moved = moved;
+        this(worldKey, position, direction, extending, moved, false);
     }
 
     public String worldKey() {
@@ -52,6 +70,16 @@ public final class PistonMove {
 
     public List<BlockCoord> moved() {
         return moved;
+    }
+
+    /**
+     * Whether a mod cancelled the NeoForge event before the bridge ran (ADR-028). When true the
+     * game action stays cancelled whatever a plugin writes to this payload: the platform applies
+     * nothing. Set at construction, so it is safe to read from the main thread only like the rest
+     * of the payload.
+     */
+    public boolean vetoed() {
+        return vetoed;
     }
 
     public boolean cancelled() {

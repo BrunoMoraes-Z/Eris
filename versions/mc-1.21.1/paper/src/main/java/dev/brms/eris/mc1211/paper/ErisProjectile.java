@@ -13,9 +13,8 @@ import org.bukkit.projectiles.ProjectileSource;
  * shooter's UUID (ADR-025). {@code getShooter} resolves the shooter UUID to the live entity and
  * answers it when it is a living entity, otherwise {@code null}, which is what Paper's {@code
  * refreshProjectileSource} leaves for an unknown or non-living shooter (checked with {@code javap}
- * on build 133). Known difference: a projectile fired by a dispenser has no {@code
- * BlockProjectileSource} (deferred, ADR-025 decision 6); its shooter is {@code null}, as Paper
- * answers for an unknown one.
+ * on build 133). A projectile fired by a dispenser answers an {@link ErisBlockProjectileSource}
+ * (ADR-027).
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "cast"})
 final class ErisProjectile extends UnsupportedProjectile {
@@ -44,7 +43,14 @@ final class ErisProjectile extends UnsupportedProjectile {
         }
         UUID shooter = bridge.shooterUuid().orElse(null);
         if (shooter == null) {
-            return null;
+            // A projectile a dispenser fired has no owner, only the dispenser block (ADR-027).
+            ProjectileSource block =
+                    bridge.shooterBlock()
+                            .<ProjectileSource>map(
+                                    ref -> new ErisBlockProjectileSource(server, ref))
+                            .orElse(null);
+            source = block;
+            return block;
         }
         Entity resolved = server.objects().entityByUuid(shooter);
         if (resolved instanceof ProjectileSource living) {

@@ -62,6 +62,14 @@ final class ErisPluginManager extends UnsupportedPluginManager {
                     return findRegistrationClass(type.asSubclass(Event.class));
                 }
             };
+
+    // Spigot's SimplePluginManager keeps its command map in a private field of this name and a
+    // number of plugins read it by reflection on servers where PaperLib reports "not Paper"
+    // (WorldEdit's CommandRegistration, ACF-style libraries). The field is the same map the
+    // server hands out through Server#getCommandMap; nothing in Eris reads it.
+    @SuppressWarnings({"unused", "FieldCanBeLocal"})
+    private final org.bukkit.command.SimpleCommandMap commandMap;
+
     private volatile PluginRuntime runtime;
     private volatile java.util.function.Consumer<Class<?>> registrationListener = type -> {};
 
@@ -69,6 +77,7 @@ final class ErisPluginManager extends UnsupportedPluginManager {
         this.server = server;
         this.bus = bus;
         this.logger = server.getLogger();
+        this.commandMap = server.simpleCommandMap();
     }
 
     void attach(PluginRuntime runtime) {
@@ -88,7 +97,40 @@ final class ErisPluginManager extends UnsupportedPluginManager {
 
     @Override
     public Plugin getPlugin(String name) {
-        return runtime.plugin(name).map(ErisPluginManager::bukkitPlugin).orElse(null);
+        LoadedPlugin found = lookup(name);
+        return found == null ? null : bukkitPlugin(found);
+    }
+
+    /**
+     * Paper's lookup: the name with spaces as underscores, case-insensitive, and then the names a
+     * plugin lists under {@code provides} (PaperPluginInstanceManager#loadPlugin registers each
+     * with putIfAbsent, so a real plugin of that name wins). A plugin that provides WorldEdit is
+     * what {@code getPlugin("WorldEdit")} returns.
+     */
+    private LoadedPlugin lookup(String name) {
+        if (name == null) {
+            return null;
+        }
+        LoadedPlugin exact = runtime.plugin(name).orElse(null);
+        if (exact != null) {
+            return exact;
+        }
+        String wanted = name.replace(' ', '_').toLowerCase(java.util.Locale.ROOT);
+        LoadedPlugin provider = null;
+        for (LoadedPlugin loaded : runtime.plugins()) {
+            if (loaded.name().replace(' ', '_').toLowerCase(java.util.Locale.ROOT).equals(wanted)) {
+                return loaded;
+            }
+            if (provider == null) {
+                for (String provided : loaded.descriptor().provides()) {
+                    if (provided.toLowerCase(java.util.Locale.ROOT).equals(wanted)) {
+                        provider = loaded;
+                        break;
+                    }
+                }
+            }
+        }
+        return provider;
     }
 
     @Override
@@ -105,7 +147,8 @@ final class ErisPluginManager extends UnsupportedPluginManager {
 
     @Override
     public boolean isPluginEnabled(String name) {
-        return runtime.plugin(name).map(p -> p.state() == PluginState.ENABLED).orElse(false);
+        LoadedPlugin found = lookup(name);
+        return found != null && found.state() == PluginState.ENABLED;
     }
 
     @Override
