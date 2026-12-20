@@ -7,7 +7,7 @@ package dev.brms.eris.bridge;
  * thread before the game applies it. Cancelling makes the platform reset the selection to {@code
  * previous} and resend it.
  */
-public final class HeldSlotChange {
+public final class HeldSlotChange implements Vetoable {
 
     private final PlayerBridge player;
     private final int previous;
@@ -50,6 +50,7 @@ public final class HeldSlotChange {
      * nothing. Set at construction, so it is safe to read from the main thread only like the rest
      * of the payload.
      */
+    @Override
     public boolean vetoed() {
         return vetoed;
     }

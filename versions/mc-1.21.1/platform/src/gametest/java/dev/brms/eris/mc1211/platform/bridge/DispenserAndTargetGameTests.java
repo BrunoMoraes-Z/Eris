@@ -308,12 +308,17 @@ public final class DispenserAndTargetGameTests {
         return ((DispenserBlockEntity) helper.getLevel().getBlockEntity(pos)).getItem(0);
     }
 
+    // Everything a dispense spawns appears within a block and a half of the dispenser in the same
+    // tick (it is synchronous); a wider box also sees arrows and drops of a neighbouring test
+    // structure that runs in the same batch, which made these assertions flaky.
+    private static final double REACH = 1.5;
+
     private static List<Projectile> projectiles(GameTestHelper helper, BlockPos pos) {
-        return helper.getLevel().getEntitiesOfClass(Projectile.class, new AABB(pos).inflate(4));
+        return helper.getLevel().getEntitiesOfClass(Projectile.class, new AABB(pos).inflate(REACH));
     }
 
     private static List<ItemEntity> items(GameTestHelper helper, BlockPos pos) {
-        return helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(4));
+        return helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(REACH));
     }
 
     private static void discardAround(GameTestHelper helper, BlockPos pos) {

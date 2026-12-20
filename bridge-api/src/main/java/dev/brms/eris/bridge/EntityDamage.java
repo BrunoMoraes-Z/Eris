@@ -14,7 +14,7 @@ import java.util.Optional;
  *
  * <p>Main-thread confined: a handler must not retain the instance.
  */
-public final class EntityDamage {
+public final class EntityDamage implements Vetoable {
 
     private final LivingEntityBridge victim;
     private final String damageTypeKey;
@@ -85,6 +85,7 @@ public final class EntityDamage {
      * nothing. Set at construction, so it is safe to read from the main thread only like the rest
      * of the payload.
      */
+    @Override
     public boolean vetoed() {
         return vetoed;
     }

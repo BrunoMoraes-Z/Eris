@@ -152,6 +152,11 @@ Today the platform skips fake players (`FakePlayer`) for player-initiated Paper 
 | 21 | block dispense (ADR-027) | `DispenserMixin` | none: Mixin order unchanged, no NeoForge event; own depth flag |
 | 22 | join, quit, changed world, login, pre-login, kick | various | none: not cancellable, or not from NeoForge events |
 
+## Implementation notes
+
+- **Vetoed delivery in `SimpleHookPoint.fire` (track A2).** `HookPoint` promises that a plain `subscribe(handler)` never receives a vetoed payload, so `fire` must know the veto. Chosen: a marker interface `Vetoable { boolean vetoed(); }` implemented by the 17 payloads of section 5 plus `PlayerInteract`; `fire(E)` does `event instanceof Vetoable v && v.vetoed()` once per call and, for a vetoed payload, skips every handler whose `wantsCancelled` supplier does not read true (a throwing supplier counts as false). Rejected: a `fire(payload, vetoed)` overload, because it lets the call site pass a flag that disagrees with the payload (a silent plain-handler leak) and forces every platform call site to change; with `Vetoable` the `fire(E)` signature is unchanged, the payload stays the single source of truth, and the non-vetoed fast path is one `instanceof` with no allocation. The suppliers are read per handler on the firing thread, so a handler whose plugin unregistered its last cancel-aware listener mid-flight simply stops receiving vetoed payloads.
+- **`PlayerInteract` veto (track A2).** It gains `vetoed()` and a trailing-`boolean vetoed` constructor overload (the old constructor means `false`). Agreed reading: for rows 9 and 10 the veto is the NeoForge event's cancel flag only. A `useBlock`/`useItem` of `FALSE` written by a mod (`setUseBlock(DENY)`, `setUseItem(DENY)`) is not a veto: the event is not cancelled, so the payload is built normally with `vetoed=false`, and the platform keeps applying the plugin's `useBlock`/`useItem` on top as today. `PlayerInteract` has no `cancelled` field; the binding derives the Bukkit event's cancel state from `vetoed()`.
+
 ## Consequences
 
 - Plugins that log or react to cancelled events now see mod-cancelled ones, as on Paper.

@@ -7,7 +7,7 @@ package dev.brms.eris.bridge;
  * not included), fired on the main thread. NeoForge: {@code ItemTossEvent}; cancelling returns the
  * stack to the player as NeoForge does.
  */
-public final class ItemDrop {
+public final class ItemDrop implements Vetoable {
 
     private final PlayerBridge player;
     private final EntityBridge itemEntity;
@@ -52,6 +52,7 @@ public final class ItemDrop {
      * nothing. Set at construction, so it is safe to read from the main thread only like the rest
      * of the payload.
      */
+    @Override
     public boolean vetoed() {
         return vetoed;
     }
