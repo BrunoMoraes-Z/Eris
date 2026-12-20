@@ -49,8 +49,7 @@ class SparkBundledTest {
         Files.copy(TestEnvironment.sparkUserPlugin(), plugins.resolve("sparkuser.jar"));
         fakeSparkPlugin(plugins);
 
-        Boot boot =
-                Boots.boot(dir, LaunchMode.ERIS, "sb-bundled", List.of(), List.of(SPARK_TPS));
+        Boot boot = Boots.boot(dir, LaunchMode.ERIS, "sb-bundled", List.of(), List.of(SPARK_TPS));
 
         assertThat(boot.exitCode()).isZero();
         assertThat(boot.answers().get(0)).contains("TPS from last");

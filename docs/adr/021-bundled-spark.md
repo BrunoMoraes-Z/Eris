@@ -1,6 +1,6 @@
 # ADR-021: Bundled spark profiler
 
-- Status: **accepted** (user, 2026-12-20; not yet implemented). The user approved every recommendation in "Needs the user": the copy in `mods/` wins and the bundled copy steps aside; bundled spark on by default with the background profiler seeded off; the parity sentence amended as in section "Parity"; corresponding source attached to each Eris release (the user owns the legal confirmation); plugin frames unattributed in profiles for the first release.
+- Status: **implemented** (accepted by the user 2026-12-20; implemented 2026-12-20, see "Implementation status" at the end). The user approved every recommendation in "Needs the user": the copy in `mods/` wins and the bundled copy steps aside; bundled spark on by default with the background profiler seeded off; the parity sentence amended as in section "Parity"; corresponding source attached to each Eris release (the user owns the legal confirmation); plugin frames unattributed in profiles for the first release.
 - Date: 2026-12-19
 - Relates to: ADR-001 (GPL-3.0), ADR-002 (in-process boot, `--fml.*` arguments), ADR-007 (plugin class gate), ADR-011 (third-party policy), ADR-014 (permission bridge), ARCHITECTURE sections 4, 7.4, 10
 - Number: 017-019 are reserved in the index (017 is cited by ADR-011 as the remapper), and 020 is ADR-020 (items and inventories), so this ADR takes 021.
@@ -139,6 +139,20 @@ For 1.21.1 the choice is moot today: 1.10.124 is the newest spark that exists fo
 - The boot path gains a read-only scan of `mods/`; its failure mode is "no bundled spark", never a failed boot.
 - `/spark` exists on every server with the switch on; names such as `spark` become reserved for plugin command registration (the existing "plugin never overrides a mod command" rule of ARCHITECTURE section 9.4 already handles the clash).
 - Mixin and class-loading rules are untouched: spark is an ordinary mod from FML's point of view; the Eris platform adds no code that references spark classes.
+
+## Implementation status (2026-12-20)
+
+Verified at the source while implementing:
+
+- **Jar.** The jar downloaded from the Modrinth CDN matches the full sha512 of `api.modrinth.com/v2/version/v5qtqRQi` (`f86ce34f...b5ed4`), sha1, size 3 642 581 and SHA-256 `647e8a81...16db`; the build repeats the SHA-256 and size check against `release.json` on every download.
+- **Source commit confirmed.** The jar's `version="1.10.124"` is a literal in `neoforge.mods.toml` (no placeholder). spark derives the patch number from `git describe --tags` (`build.gradle` `determinePatchVersion`: the count after the tag). `gh api repos/lucko/spark/compare/v1.10...509aa7ac` gives `ahead_by: 124` and `...d885e27` gives 125, so 1.10.124 is exactly `509aa7ac42023a536bc173bbe3ce75ef600c71c1`. The inference by timestamps is replaced by this.
+- **FML arguments.** `FMLServiceProvider` (branch `1.21.1`): `--fml.mods` and `--fml.mavenRoots` both use `withValuesSeparatedBy(",")`, and `ModsFolderLocator` takes files whose lower-cased name ends in `.jar`, sorted by lower-cased name. Eris passes one `--fml.mavenRoots` (distinct roots) and one `--fml.mods a,b`; with the platform alone the arguments are unchanged. `.mods.toml` is scanned as well as `neoforge.mods.toml`.
+- **Listener order.** spark registers its API in a `ServerAboutToStartEvent` listener and `PluginService` enables plugins on the same event at the same priority; with the default order (`eris` before `spark`) a plugin would see an empty `SparkProvider`. The platform's `neoforge.mods.toml` therefore declares an optional ordering-only dependency on `spark` (`ordering = "AFTER"`), so Eris is constructed after it when spark is present and is not affected when it is absent. Tested by `SparkBundledTest` (`SPARKUSER service=true same=true`).
+- **Port change.** `LaunchRequest.platform` (`Optional<PlatformEntry>`) became `platforms` (`List<PlatformEntry>`); `ReleaseManifest` gained a separate optional `spark` entry (`BundledMod`) that is deliberately not part of `components()` or `fingerprint()` (an existing lock stays valid). New ports: `ModsFolder` (fake and directory implementations, one contract suite).
+- **Scope of the refusal.** The spark plugin is refused and `depend: [spark]` is satisfied only when a spark mod is loaded (`ModList.isLoaded("spark")` at plugin start): with `[spark] enabled = false` and no spark in `mods/`, the Bukkit spark plugin loads as any other plugin. There is no `Plugin` object for spark: `getPlugin("spark")` is null, as on Paper where the bundled spark is not a plugin. The `Spark` service is registered with a stand-in owner (a `Plugin` proxy named `spark`), because `SimpleServicesManager.unregisterAll` dereferences every registration's plugin.
+- **Test profile.** The test harness writes `eris.toml` with `[spark] enabled = false` into every server it creates unless asked otherwise (`TestEnvironment.newServer(name, props, true)`), so the existing comparisons stay strict (profile a); `ParityTest.bundledSparkMatchesOfficialNeoForgeWithTheSameJarInMods` is profile (b).
+
+Not done, as decided: plugin frames stay unattributed in profiles; the nightly Modrinth check is not added.
 
 ## Needs the user
 
