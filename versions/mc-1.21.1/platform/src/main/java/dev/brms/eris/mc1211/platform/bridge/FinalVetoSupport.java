@@ -75,7 +75,7 @@ public final class FinalVetoSupport {
             if (current != planned) {
                 if (current <= 0.0F) {
                     // A mod that zeroes the amount is vetoing the hit: the plugin cannot revive it.
-                    FinalVerdicts.modVeto(event.getClass(), "damage amount set to " + current);
+                    FinalVerdicts.modVeto(event.getClass(), "damage amount set to zero or less");
                 } else {
                     damage.setAmount(planned);
                     FinalVerdicts.valueUndone(event.getClass());

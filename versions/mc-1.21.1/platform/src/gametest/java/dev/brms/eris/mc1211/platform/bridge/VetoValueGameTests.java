@@ -467,30 +467,63 @@ public final class VetoValueGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void aModBeforeTheBridgeLosesToThePluginText(GameTestHelper helper) {
+    public static void aCensorBeforeTheBridgeIsSeenByThePlugins(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         ServerPlayer player = mockPlayer(helper);
+        List<String> seen = new ArrayList<>();
         try (Fine ignored = new Fine()) {
+            Subscription plain =
+                    bridge.hooks()
+                            .chat()
+                            .subscribe((PlayerChat event) -> seen.add(event.message()));
+            try {
+                require(helper, "hello".equals(send(player)), "no mod: the text is untouched");
+                require(
+                        helper,
+                        seen.equals(List.of("hello")),
+                        "no mod: the plugin sees the raw text");
+            } finally {
+                plain.close();
+            }
+            seen.clear();
             Runnable mod =
                     listen(
                             EventPriority.HIGH,
                             ServerChatEvent.class,
                             event -> event.setMessage(Component.literal("censored")));
             try {
-                // No plugin edit: the earlier mod's text is the message.
-                Subscription idle = bridge.hooks().chat().subscribe((PlayerChat event) -> {});
+                // A plugin that does not edit: the censor's text is the message and the plugin
+                // saw it.
+                Subscription idle =
+                        bridge.hooks()
+                                .chat()
+                                .subscribe((PlayerChat event) -> seen.add(event.message()));
                 try {
-                    require(helper, "censored".equals(send(player)), "the mod's text stands");
+                    require(helper, "censored".equals(send(player)), "the censor's text stands");
+                    require(
+                            helper,
+                            seen.equals(List.of("censored")),
+                            "the plugin saw the censored text: " + seen);
                     require(helper, FinalVerdicts.pending == 0, "nothing was recorded");
                 } finally {
                     idle.close();
                 }
-                // The plugin edits the raw text it is given, as before this amendment.
-                Subscription plugin = chatPlugin(bridge, "from plugin");
+                // A plugin that edits: its text is final, even against a LOWEST mod that would
+                // restore the censor's.
+                Runnable restore =
+                        listen(
+                                EventPriority.LOWEST,
+                                ServerChatEvent.class,
+                                event -> event.setMessage(Component.literal("censored")));
+                Subscription plugin = chatPlugin(bridge, "censored, then edited");
                 try {
-                    require(helper, "from plugin".equals(send(player)), "the plugin edit applies");
+                    require(
+                            helper,
+                            "censored, then edited".equals(send(player)),
+                            "the plugin edit applies and stays");
                 } finally {
                     plugin.close();
+                    restore.run();
                 }
             } finally {
                 mod.run();

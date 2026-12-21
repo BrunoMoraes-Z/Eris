@@ -397,18 +397,19 @@ public final class ErisConfigTemplate {
                         "blocks",
                         ErisConfigDefaults.VETO_VALUES_BLOCKS,
                         "blocks = false",
-                        "The drops of a broken block and the experience of a break. true: when a",
-                        "plugin removes or replaces a drop, a mod that listens later cannot bring it",
-                        "back (drops a mod adds stay). false: a later mod change to these stands."));
+                        "The experience a block break gives. true: when a plugin changes it, a mod",
+                        "that listens later cannot change it back. false: the mod's amount stands.",
+                        "Changes to the items a break drops are not covered by this key yet."));
         keys.add(
                 bool(
                         values,
                         "interact",
                         ErisConfigDefaults.VETO_VALUES_INTERACT,
                         "interact = false",
-                        "A plugin that allows a click on a block or with an item. true: a mod that",
-                        "listens later and only resets the answer to default cannot undo the allow.",
-                        "A mod that explicitly denies still wins. false: the mod's reset stands."));
+                        "A plugin that allows a click on a block or with an item. Reserved: it has no",
+                        "effect yet, because a plugin's allow cannot be told apart from no change.",
+                        "Once it works, true will keep the allow against a mod that only resets the",
+                        "answer to default (an explicit deny by a mod will still win)."));
         keys.add(
                 bool(
                         values,
@@ -439,7 +440,8 @@ public final class ErisConfigTemplate {
                         "The text of a chat message a plugin changed. true: a mod that listens later",
                         "(a chat format, translation or moderation mod at the lowest priority)",
                         "cannot change it back. A moderation mod that must censor should run before",
-                        "the plugins, or this key should be false. false: the mod's text stands."));
+                        "the plugins: they then see the censored text and a plugin edit starts from",
+                        "it. Set this key to false if a mod must have the last word on the text."));
         keys.add(
                 bool(
                         values,

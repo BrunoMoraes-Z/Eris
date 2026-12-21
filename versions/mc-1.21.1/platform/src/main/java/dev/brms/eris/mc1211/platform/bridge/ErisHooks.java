@@ -348,7 +348,9 @@ final class ErisHooks implements PlayerHooks {
         if (mod ? !chat.wantsCancelled() : !chat.hasSubscribers()) {
             return;
         }
-        String raw = event.getRawText();
+        // The text as it stands now, so a mod that ran before the bridge (a censor at HIGH) is seen
+        // by the plugins; with no such mod it is the raw text the player typed (ADR-031 A.2 V2).
+        String raw = event.getMessage().getString();
         PlayerChat message = new PlayerChat(bridge.wrap(event.getPlayer()), raw, mod);
         chat.fire(message);
         if (mod) {
