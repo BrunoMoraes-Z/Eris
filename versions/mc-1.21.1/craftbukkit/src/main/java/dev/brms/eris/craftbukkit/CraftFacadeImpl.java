@@ -9,6 +9,7 @@ import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.mc1211.paper.CraftFacade;
+import dev.brms.eris.mc1211.paper.EntityShape;
 import dev.brms.eris.mc1211.paper.ErisChunk;
 import dev.brms.eris.mc1211.paper.ErisInventory;
 import dev.brms.eris.mc1211.paper.ErisItemStack;
@@ -19,9 +20,15 @@ import net.minecraft.server.MinecraftServer;
 import org.bukkit.craftbukkit.CraftChunk;
 import org.bukkit.craftbukkit.CraftServer;
 import org.bukkit.craftbukkit.CraftWorld;
+import org.bukkit.craftbukkit.entity.CraftAnimals;
+import org.bukkit.craftbukkit.entity.CraftCreature;
 import org.bukkit.craftbukkit.entity.CraftEntity;
 import org.bukkit.craftbukkit.entity.CraftLivingEntity;
+import org.bukkit.craftbukkit.entity.CraftMob;
+import org.bukkit.craftbukkit.entity.CraftMonster;
 import org.bukkit.craftbukkit.entity.CraftPlayer;
+import org.bukkit.craftbukkit.entity.CraftProjectile;
+import org.bukkit.craftbukkit.entity.CraftTameable;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -58,13 +65,25 @@ public final class CraftFacadeImpl implements CraftFacade {
     }
 
     @Override
-    public Entity newEntity(ErisServer server, EntityBridge entity) {
-        return new CraftEntity((CraftServer) server, entity);
+    public Entity newEntity(ErisServer server, EntityBridge entity, EntityShape shape) {
+        CraftServer craft = (CraftServer) server;
+        return shape == EntityShape.PROJECTILE
+                ? new CraftProjectile(craft, entity)
+                : new CraftEntity(craft, entity);
     }
 
     @Override
-    public LivingEntity newLivingEntity(ErisServer server, LivingEntityBridge entity) {
-        return new CraftLivingEntity((CraftServer) server, entity);
+    public LivingEntity newLivingEntity(
+            ErisServer server, LivingEntityBridge entity, EntityShape shape) {
+        CraftServer craft = (CraftServer) server;
+        return switch (shape) {
+            case TAMEABLE -> new CraftTameable(craft, entity);
+            case ANIMALS -> new CraftAnimals(craft, entity);
+            case MONSTER -> new CraftMonster(craft, entity);
+            case CREATURE -> new CraftCreature(craft, entity);
+            case MOB -> new CraftMob(craft, entity);
+            default -> new CraftLivingEntity(craft, entity);
+        };
     }
 
     @Override

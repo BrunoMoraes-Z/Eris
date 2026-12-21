@@ -42,6 +42,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [034](034-dispatch-command-and-join-quit-messages.md) | `Server#dispatchCommand` for vanilla and mod commands (owner query, sender mapping) and the join and quit message write-back | Accepted |
 | [035](035-live-profile-write-and-paper-identity.md) | `PlayerBridge#setProfileProperties` for `Player#setPlayerProfile` (Paper's refresh sequence, mod-safety) and the Paper identity probe (stay non-Paper; per-plugin list only when needed) | Accepted |
 | [036](036-automatic-nms-grant-and-paper-identity.md) | Automatic NMS grant and Paper identity: six `[plugins]` keys, deny and force lists, a curated sha256-matched database, a conservative bytecode scan (grant only), a facade-only tier; supersedes ADR-013 decision 4, amends ADR-017 and ADR-035 item 2 | Accepted |
+| [037](037-plugin-messaging-bridge.md) | Plugin messaging bridge (`Player#sendPluginMessage`, `PluginMessageEvent` source, BungeeCord/Velocity channels) over NeoForge payloads, never shadowing a mod channel; `PluginMessagingBridge` in `bridge-api` | Accepted |
 
 ## Template
 

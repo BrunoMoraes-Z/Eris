@@ -76,7 +76,13 @@ class NmsFacadeTest {
                 .contains("brigadier=ok")
                 // A dedicated server: getServer() and getHandle() work as on Paper.
                 .contains("server=DedicatedServer/DedicatedPlayerList")
-                .contains("perm=PermissibleBase/false/true/false/true");
+                .contains("perm=PermissibleBase/false/true/false/true")
+                // The facade keeps the Bukkit interfaces of the entity shape (ADR-025 decision 3,
+                // ADR-036 item 7): A Animals, M Monster, T Tameable, C Creature, B Mob, P
+                // Projectile, L CraftLivingEntity, H working getHandle, S one wrapper per entity.
+                .contains(
+                        "shapes=cow:A--CB-LHS,zombie:-M-CB-LHS,wolf:A-TCB-LHS,"
+                                + "villager:---CB-LHS,slime:----B-LHS,arrow:-----P-HS");
         assertThat(ungranted)
                 .contains("ERR(NoClassDefFoundError")
                 .contains("plugin NmsUngranted has no NMS access")

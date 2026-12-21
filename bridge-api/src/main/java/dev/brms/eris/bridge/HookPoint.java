@@ -50,4 +50,15 @@ public interface HookPoint<E> {
      */
     @AnyThread
     boolean hasSubscribers();
+
+    /**
+     * A hook point that never has a subscriber and ignores every subscription. It is the default of
+     * hook points added after the first release of an interface, so an older implementation keeps
+     * compiling and simply never fires them (ADR-031 Amendment B). Stateless and shared.
+     */
+    @SuppressWarnings("unchecked")
+    @AnyThread
+    static <E> HookPoint<E> none() {
+        return (HookPoint<E>) NoHookPoint.INSTANCE;
+    }
 }

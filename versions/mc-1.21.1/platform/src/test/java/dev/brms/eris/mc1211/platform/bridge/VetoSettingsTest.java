@@ -69,8 +69,41 @@ class VetoSettingsTest {
         assertThat(allOn()).isTrue();
     }
 
+    @Test
+    void eachValueKeySwitchesOnlyItsOwnValueAndNoCancelKey() throws IOException {
+        load("[plugins.veto.values]\ndamage = false\nchat = false\n");
+
+        assertThat(VetoSettings.valueDamage).isFalse();
+        assertThat(VetoSettings.valueChat).isFalse();
+        assertThat(VetoSettings.valueBlocks).isTrue();
+        assertThat(VetoSettings.valueInteract).isTrue();
+        assertThat(VetoSettings.valueEntities).isTrue();
+        assertThat(VetoSettings.valueWorld).isTrue();
+        // The cancel key of the same name is independent.
+        assertThat(VetoSettings.chat).isTrue();
+        assertThat(VetoSettings.entities).isTrue();
+
+        load("[plugins.veto]\nchat = false\n");
+        assertThat(VetoSettings.chat).isFalse();
+        assertThat(VetoSettings.valueChat).isTrue();
+    }
+
+    @Test
+    void aMalformedValueKeyFallsBackToItsDefault() throws IOException {
+        load("[plugins.veto.values]\ndamage = \"no\"\nworld = false\n");
+
+        assertThat(VetoSettings.valueDamage).isTrue();
+        assertThat(VetoSettings.valueWorld).isFalse();
+    }
+
     private static boolean allOn() {
-        return VetoSettings.blocks
+        return VetoSettings.valueBlocks
+                && VetoSettings.valueInteract
+                && VetoSettings.valueEntities
+                && VetoSettings.valueDamage
+                && VetoSettings.valueChat
+                && VetoSettings.valueWorld
+                && VetoSettings.blocks
                 && VetoSettings.interact
                 && VetoSettings.entities
                 && VetoSettings.inventory

@@ -224,27 +224,19 @@ final class ErisObjects {
                     : facade.newItemEntity(server, entity);
         }
         if (entity instanceof LivingEntityBridge living) {
-            return facade == null ? livingOf(living) : facade.newLivingEntity(server, living);
+            return facade == null
+                    ? livingOf(living)
+                    : facade.newLivingEntity(server, living, shapeOf(living));
         }
-        if (facade == null && shapeOf(entity) == Shape.PROJECTILE) {
+        if (facade == null && shapeOf(entity) == EntityShape.PROJECTILE) {
             return new ErisProjectile(server, entity);
         }
-        return facade == null ? new ErisEntity(server, entity) : facade.newEntity(server, entity);
+        return facade == null
+                ? new ErisEntity(server, entity)
+                : facade.newEntity(server, entity, shapeOf(entity));
     }
 
-    /** The interface chain an entity wrapper offers (ADR-025 decision 3). */
-    enum Shape {
-        PLAIN,
-        LIVING,
-        MOB,
-        CREATURE,
-        MONSTER,
-        ANIMALS,
-        TAMEABLE,
-        PROJECTILE
-    }
-
-    private static Shape shapeOf(EntityBridge entity) {
+    private static EntityShape shapeOf(EntityBridge entity) {
         return shapeOf(
                 entity.typeKey(),
                 entity.category(),
@@ -257,7 +249,7 @@ final class ErisObjects {
      * EntityType} gives it (the API class); category and tameable flag decide only for keys the API
      * does not know (a mod's). A test asserts the two derivations agree for every vanilla type.
      */
-    static Shape shapeOf(
+    static EntityShape shapeOf(
             String typeKey,
             dev.brms.eris.bridge.EntityCategory category,
             boolean tameable,
@@ -269,47 +261,47 @@ final class ErisObjects {
         return fromCategory(category, tameable, living);
     }
 
-    static Shape fromApi(Class<? extends Entity> type, boolean living) {
+    static EntityShape fromApi(Class<? extends Entity> type, boolean living) {
         if (Projectile.class.isAssignableFrom(type)) {
-            return Shape.PROJECTILE;
+            return EntityShape.PROJECTILE;
         }
         if (Tameable.class.isAssignableFrom(type)) {
-            return Shape.TAMEABLE;
+            return EntityShape.TAMEABLE;
         }
         if (Animals.class.isAssignableFrom(type)) {
-            return Shape.ANIMALS;
+            return EntityShape.ANIMALS;
         }
         if (Monster.class.isAssignableFrom(type)) {
-            return Shape.MONSTER;
+            return EntityShape.MONSTER;
         }
         if (Creature.class.isAssignableFrom(type)) {
-            return Shape.CREATURE;
+            return EntityShape.CREATURE;
         }
         if (Mob.class.isAssignableFrom(type)) {
-            return Shape.MOB;
+            return EntityShape.MOB;
         }
-        return living ? Shape.LIVING : Shape.PLAIN;
+        return living ? EntityShape.LIVING : EntityShape.PLAIN;
     }
 
-    static Shape fromCategory(
+    static EntityShape fromCategory(
             dev.brms.eris.bridge.EntityCategory category, boolean tameable, boolean living) {
         // An if chain, not a switch: a switch on the enum would add a synthetic class to this one.
         if (category == dev.brms.eris.bridge.EntityCategory.ANIMAL) {
-            return tameable ? Shape.TAMEABLE : Shape.ANIMALS;
+            return tameable ? EntityShape.TAMEABLE : EntityShape.ANIMALS;
         }
         if (category == dev.brms.eris.bridge.EntityCategory.MONSTER) {
-            return Shape.MONSTER;
+            return EntityShape.MONSTER;
         }
         if (category == dev.brms.eris.bridge.EntityCategory.CREATURE) {
-            return Shape.CREATURE;
+            return EntityShape.CREATURE;
         }
         if (category == dev.brms.eris.bridge.EntityCategory.MOB) {
-            return Shape.MOB;
+            return EntityShape.MOB;
         }
         if (category == dev.brms.eris.bridge.EntityCategory.PROJECTILE) {
-            return Shape.PROJECTILE;
+            return EntityShape.PROJECTILE;
         }
-        return living ? Shape.LIVING : Shape.PLAIN;
+        return living ? EntityShape.LIVING : EntityShape.PLAIN;
     }
 
     /**
@@ -317,14 +309,25 @@ final class ErisObjects {
      * for a vanilla type, the bridge's category and tameable flag for a mod's.
      */
     private ErisLivingEntity livingOf(LivingEntityBridge living) {
-        return switch (shapeOf(living)) {
-            case TAMEABLE -> new ErisTameable(server, living);
-            case ANIMALS -> new ErisAnimals(server, living);
-            case MONSTER -> new ErisMonster(server, living);
-            case CREATURE -> new ErisCreature(server, living);
-            case MOB -> new ErisMob(server, living);
-            default -> new ErisLivingEntity(server, living);
-        };
+        // An if chain, not a switch: a switch on the enum shares one synthetic class with the other
+        // enum switches of this one, and that class would initialise InventoryType.
+        EntityShape shape = shapeOf(living);
+        if (shape == EntityShape.TAMEABLE) {
+            return new ErisTameable(server, living);
+        }
+        if (shape == EntityShape.ANIMALS) {
+            return new ErisAnimals(server, living);
+        }
+        if (shape == EntityShape.MONSTER) {
+            return new ErisMonster(server, living);
+        }
+        if (shape == EntityShape.CREATURE) {
+            return new ErisCreature(server, living);
+        }
+        if (shape == EntityShape.MOB) {
+            return new ErisMob(server, living);
+        }
+        return new ErisLivingEntity(server, living);
     }
 
     /**

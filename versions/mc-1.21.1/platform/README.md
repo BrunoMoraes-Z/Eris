@@ -76,7 +76,15 @@ the ADR table. With no verdict recorded the whole cost is one `int` read (`Final
 | `FinalVetoEntitySectionMixin` | `PersistentEntitySectionManager#addEntity` | the inline `EntityJoinLevelEvent` post |
 
 `[plugins.veto]` of `eris.toml` (`VetoSettings`, read once when the plugins start) switches a group
-off; movement has no switch. Mob target (row 20) has no bridged plugin event, so there is nothing
+off; movement has no switch. A value a plugin edited is final too (ADR-031 Amendment A): the
+bridge listener records it in the preallocated value slots of `FinalVerdicts` only when it differs
+from the value the plugin was given, and the same wraps re-apply it before the cancel bits (damage
+amount, chat text, explosion blocks, non-player teleport destination, break experience). A mod's
+zeroed damage amount keeps its veto and `LivingDamageEvent.Pre` and reduction modifiers keep the
+last word on the amount. `[plugins.veto.values]` (`blocks`, `interact`, `entities`, `damage`,
+`chat`, `world`, default true) switches each value off independently of the cancel keys. Drop
+contents and a plugin `ALLOW` of an interaction are not covered yet: their bridge-api payloads do
+not carry the data (see the ADR-031 track report). Mob target (row 20) has no bridged plugin event, so there is nothing
 to wrap. A cancelled item toss gives the stack back to the player when a plugin cancelled it,
 whatever the switch says. A mod that fires an event itself, without the hook method, is bridged but
 not final.

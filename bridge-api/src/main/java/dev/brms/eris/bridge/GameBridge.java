@@ -97,4 +97,13 @@ public interface GameBridge {
     default MappingsProvider mappings() {
         return java.util.Optional::empty;
     }
+
+    /**
+     * The plugin-messaging channel (ADR-037). The default never delivers anything, so a bridge
+     * without a payload bridge (tests, other platforms) keeps compiling.
+     */
+    @AnyThread
+    default PluginMessagingBridge pluginMessaging() {
+        return PluginMessagingBridge.none();
+    }
 }

@@ -10,13 +10,13 @@ import dev.brms.eris.mc1211.paper.generated.UnsupportedMob;
  * these types with {@code instanceof} (GriefPrevention protects livestock by {@code Animals}); the
  * members they add to the entity chain throw a clear {@link UnsupportedOperationException} until
  * the bridge carries them. Picked by {@link ErisObjects} from the API's class of the entity type,
- * so a mod's entity (no API class) stays a plain living entity. Known difference: under the
- * CraftBukkit facade an entity keeps the facade's class.
+ * so a mod's entity (no API class) stays a plain living entity. Under the CraftBukkit facade the
+ * facade's class owns one of these and forwards to it.
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "cast"})
-final class ErisMob extends UnsupportedMob {
+public class ErisMob extends UnsupportedMob {
 
-    ErisMob(ErisServer server, LivingEntityBridge bridge) {
+    public ErisMob(ErisServer server, LivingEntityBridge bridge) {
         super(server, bridge);
     }
 

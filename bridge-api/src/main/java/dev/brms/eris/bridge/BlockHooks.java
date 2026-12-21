@@ -26,4 +26,15 @@ public interface BlockHooks {
      */
     @AnyThread
     HookPoint<BlockDispense> dispense();
+
+    /**
+     * The items a player's break is about to spawn (ADR-031 Amendment B). NeoForge: {@code
+     * BlockDropsEvent}, fired at the drop site of the same break; Bukkit: {@code
+     * BlockDropItemEvent}. Main thread, real players only. Default: a hook point that never fires,
+     * so an implementation written before this method existed keeps compiling.
+     */
+    @AnyThread
+    default HookPoint<BlockDropItems> dropItems() {
+        return HookPoint.none();
+    }
 }

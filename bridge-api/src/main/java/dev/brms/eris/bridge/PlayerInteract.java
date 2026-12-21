@@ -30,8 +30,8 @@ public final class PlayerInteract implements Vetoable {
     private final boolean offHand;
     private final ItemSnapshot item;
     private final boolean vetoed;
-    private boolean useBlock = true;
-    private boolean useItem = true;
+    private Tri useBlock = Tri.UNDEFINED;
+    private Tri useItem = Tri.UNDEFINED;
 
     public PlayerInteract(
             PlayerBridge player,
@@ -107,19 +107,46 @@ public final class PlayerInteract implements Vetoable {
         return vetoed;
     }
 
-    public boolean useBlock() {
+    /**
+     * The outcome for the clicked block as Bukkit's {@code Event.Result}: {@code UNDEFINED} is
+     * DEFAULT, {@code TRUE} is ALLOW, {@code FALSE} is DENY (ADR-031 Amendment B). The platform
+     * seeds it from the NeoForge event before firing, so a deny a mod wrote is visible and a plugin
+     * ALLOW over it is not applied.
+     */
+    public Tri useBlockResult() {
         return useBlock;
     }
 
-    public void useBlock(boolean useBlock) {
-        this.useBlock = useBlock;
+    public void useBlockResult(Tri result) {
+        this.useBlock = result;
     }
 
-    public boolean useItem() {
+    /** The outcome for the held item, same encoding as {@link #useBlockResult()}. */
+    public Tri useItemResult() {
         return useItem;
     }
 
+    public void useItemResult(Tri result) {
+        this.useItem = result;
+    }
+
+    /** Whether the clicked block may react: everything except an explicit deny. */
+    public boolean useBlock() {
+        return useBlock != Tri.FALSE;
+    }
+
+    /** Shorthand for {@link #useBlockResult(Tri)} with {@link Tri#of(boolean)}. */
+    public void useBlock(boolean useBlock) {
+        this.useBlock = Tri.of(useBlock);
+    }
+
+    /** Whether the held item may act: everything except an explicit deny. */
+    public boolean useItem() {
+        return useItem != Tri.FALSE;
+    }
+
+    /** Shorthand for {@link #useItemResult(Tri)} with {@link Tri#of(boolean)}. */
     public void useItem(boolean useItem) {
-        this.useItem = useItem;
+        this.useItem = Tri.of(useItem);
     }
 }

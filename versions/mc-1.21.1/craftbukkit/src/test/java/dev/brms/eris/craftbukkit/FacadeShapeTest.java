@@ -116,6 +116,49 @@ class FacadeShapeTest {
                 .isAssignableFrom(load("org.bukkit.craftbukkit.CraftChunk"));
     }
 
+    /** ADR-025 decision 3 under the facade: the Craft classes keep the interfaces of the shapes. */
+    @Test
+    void theShapeClassesKeepTheBukkitInterfacesAndTheCraftEntityChain() throws Exception {
+        String pkg = "org.bukkit.craftbukkit.entity.";
+        Class<?> craftEntity = load(pkg + "CraftEntity");
+        Class<?> living = load(pkg + "CraftLivingEntity");
+        Class<?> mob = load(pkg + "CraftMob");
+        Class<?> creature = load(pkg + "CraftCreature");
+        Class<?> monster = load(pkg + "CraftMonster");
+        Class<?> animals = load(pkg + "CraftAnimals");
+        Class<?> tameable = load(pkg + "CraftTameable");
+        Class<?> projectile = load(pkg + "CraftProjectile");
+
+        assertThat(living).isAssignableFrom(mob);
+        assertThat(mob).isAssignableFrom(creature);
+        assertThat(creature).isAssignableFrom(monster);
+        assertThat(creature).isAssignableFrom(animals);
+        assertThat(animals).isAssignableFrom(tameable);
+        assertThat(craftEntity).isAssignableFrom(projectile);
+        assertThat(living.isAssignableFrom(projectile)).isFalse();
+        assertThat(org.bukkit.entity.Mob.class).isAssignableFrom(mob);
+        assertThat(org.bukkit.entity.Creature.class).isAssignableFrom(creature);
+        assertThat(org.bukkit.entity.Monster.class).isAssignableFrom(monster);
+        assertThat(org.bukkit.entity.Animals.class).isAssignableFrom(animals);
+        assertThat(org.bukkit.entity.Tameable.class).isAssignableFrom(tameable);
+        assertThat(org.bukkit.entity.Projectile.class).isAssignableFrom(projectile);
+        // A monster is not an animal and a plain living entity is neither.
+        assertThat(org.bukkit.entity.Animals.class.isAssignableFrom(monster)).isFalse();
+        assertThat(org.bukkit.entity.Monster.class.isAssignableFrom(animals)).isFalse();
+        assertThat(org.bukkit.entity.Mob.class.isAssignableFrom(living)).isFalse();
+        for (Class<?> type :
+                new Class<?>[] {mob, creature, monster, animals, tameable, projectile}) {
+            assertThat(Modifier.isPublic(type.getModifiers())).as(type.getName()).isTrue();
+        }
+        // getHandle() stays on every class: the living chain returns the LivingEntity.
+        assertThat(living.getMethod("getHandle").getReturnType())
+                .isEqualTo(net.minecraft.world.entity.LivingEntity.class);
+        assertThat(mob.getMethod("getHandle").getReturnType())
+                .isEqualTo(net.minecraft.world.entity.LivingEntity.class);
+        assertThat(projectile.getMethod("getHandle").getReturnType())
+                .isEqualTo(net.minecraft.world.entity.Entity.class);
+    }
+
     @Test
     void humanEntityDeclaresThePermFieldLuckPermsReflectsOn() throws Exception {
         Field perm =

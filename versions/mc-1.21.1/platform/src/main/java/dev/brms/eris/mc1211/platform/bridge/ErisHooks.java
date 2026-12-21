@@ -348,7 +348,9 @@ final class ErisHooks implements PlayerHooks {
         if (mod ? !chat.wantsCancelled() : !chat.hasSubscribers()) {
             return;
         }
-        String raw = event.getRawText();
+        // The text as it stands now, so a mod that ran before the bridge (a censor at HIGH) is seen
+        // by the plugins; with no such mod it is the raw text the player typed (ADR-031 A.2 V2).
+        String raw = event.getMessage().getString();
         PlayerChat message = new PlayerChat(bridge.wrap(event.getPlayer()), raw, mod);
         chat.fire(message);
         if (mod) {
@@ -363,7 +365,13 @@ final class ErisHooks implements PlayerHooks {
             }
         } else if (!raw.equals(message.message())) {
             // Only a rewrite replaces the text, so decoration other mods applied survives.
-            event.setMessage(Component.literal(message.message()));
+            Component text = Component.literal(message.message());
+            event.setMessage(text);
+            // ADR-031 A.1 (V2): the same reference is what the wrap compares with. The ring
+            // ignores a record made off the server thread.
+            if (VetoSettings.valueChat) {
+                FinalVerdicts.recordValue(event, FinalVerdicts.SET_TEXT, text);
+            }
         }
     }
 

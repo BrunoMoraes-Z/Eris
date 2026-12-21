@@ -65,7 +65,8 @@ final class ErisBlockHooks
     private PendingDrops pending;
 
     /** The outcome of a plugin break, valid for the position and the tick of that break only. */
-    private record PendingDrops(String worldKey, long pos, long tick, int exp, boolean dropItems) {}
+    private record PendingDrops(
+            String worldKey, long pos, long tick, int exp, boolean dropItems, boolean expEdited) {}
 
     ErisBlockHooks(ErisGameBridge bridge, System.Logger logger) {
         this.bridge = bridge;
@@ -281,7 +282,8 @@ final class ErisBlockHooks
                                 pos.asLong(),
                                 level.getServer().getTickCount(),
                                 payload.exp(),
-                                payload.dropItems());
+                                payload.dropItems(),
+                                payload.exp() != exp);
             }
         } catch (Throwable t) {
             failed("onBreak", t);
@@ -323,6 +325,10 @@ final class ErisBlockHooks
                 }
             }
             event.setDroppedExperience(outcome.exp());
+            // ADR-031 A.1 (V7): only an experience amount the plugin changed is final.
+            if (outcome.expEdited() && outcome.dropItems() && VetoSettings.valueBlocks) {
+                FinalVerdicts.recordInt(event, FinalVerdicts.SET_XP, outcome.exp());
+            }
         } catch (Throwable t) {
             failed("onDrops", t);
         }
