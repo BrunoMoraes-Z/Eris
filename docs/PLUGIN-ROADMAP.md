@@ -309,6 +309,37 @@ User decision 7: follow Paper's direction (Mojang-mapped runtime, reobfuscated p
 - Eris plan: (1) no Eris-owned pipeline hook; (2) NMS grant gives access to the real channel with a documented warning; (3) a supported, safe subset via an Eris `PacketBridge` (observe/modify a whitelisted set of vanilla clientbound packets by wrapping at `Connection#send`, a hot path, so Mixin with `hasSubscribers()` gating) that does not let plugins touch custom payloads from mods; ProtocolLib compatibility is then evaluated against (2).
 - Must check before the ADR: how NeoForge 21.1 pipeline handler names differ from vanilla (`neoforge:...` handlers) and whether ProtocolLib's injection handles them. Route: `mc-internals-investigator`.
 
+### 5.3a ProtocolLib 5.3.0 call-site report and T0 results (ADR-018, track N3-b, 2026-12-21)
+
+Jar `ProtocolLib.jar` 5.3.0, sha256 `a91028876b974f870e1ac90cb433a1a4cb06930a39f2c0edc50d6165e26e940d`. **Method.** `javap -c -p` over the 542 non-ByteBuddy classes, plus the source tag. ProtocolLib has **no `Methodref` into `org.bukkit.craftbukkit.*`** (the constant-pool scan finds only `ldc` strings): it resolves CraftBukkit classes by name through `MinecraftReflection.getCraftBukkitClass("<relative name>")` against the package of `Bukkit.getServer().getClass()` and then picks members with `FuzzyReflection` contracts. The descriptors below are therefore **fuzzy shapes read from source**, not exact descriptors. Eris serves `Bukkit.getServer()` as `org.bukkit.craftbukkit.CraftServer` when the facade is on, so the package resolves.
+
+| CraftBukkit class (relative name) | Member or contract ProtocolLib applies | Caller | In the facade |
+|---|---|---|---|
+| `CraftServer` | non-static method returning a subtype of `MinecraftServer` (`getServer()`) | `MinecraftRegistryAccess` | yes (`DedicatedServer getServer()`) |
+| `entity.CraftPlayer` | `getHandle()` | `BukkitUnwrapper`, `WrappedRemoteChatSessionData`, `MinecraftReflection#getEntityPlayerClass` | yes |
+| `entity.CraftEntity` | `getHandle` by name (version probe) | `MinecraftReflection#getMinecraftPackage` (pre-1.17 only) | yes |
+| `CraftWorld` | `getHandle()` returning `ServerLevel`; and a **field of type `CraftWorld` on `net.minecraft.world.level.Level`** | `BukkitConverters` | `getHandle` yes; the `Level` field **no** (Paper adds `public final CraftWorld world` to `Level`; the facade adds no field to a game class, ADR-012 M5). Caught by ProtocolLib (`printStackTrace`); only world converters are lost |
+| `inventory.CraftItemStack` | static `asNMSCopy`, `asCraftMirror` (and `asBukkitCopy` by contract) | `MinecraftReflection`, `BukkitConverters`, `MinecraftGenerator` | yes, but see blocker B2 |
+| `util.CraftMagicNumbers` | static `Material <- Block`, `Block <- Material`, `getBlock(Material)` | `BukkitConverters`, `WrappedBlockData` | `getBlock(Material)`, `getMaterial(Block)` yes |
+| `block.data.CraftBlockData` | non-static no-argument method returning `BlockState` | `WrappedBlockData`, `WrappedParticle` | yes (`getState`) |
+| `util.CraftChatMessage` | static `fromString(String, boolean)` bound by name, initializer of `WrappedChatComponent` | `WrappedChatComponent` | **added in N3-b** (`fromString` x3) |
+| `CraftParticle`, `CraftSound`, `potion.CraftPotionEffectType`, `advancement.CraftAdvancement`, `inventory.CraftMerchantRecipe` | `getCraftBukkitClass` only on the particle, sound, effect, advancement and trade converters | `WrappedParticle`, `BukkitConverters` | **no** (off the chat and PlayerInfo path; each fails the evidence rule until a target plugin needs its converter) |
+
+No `io.papermc.paper.adventure`/`PaperAdventure` class is looked up by name; the only Paper names are the Folia probes (`io.papermc.paper.threadedregions.*`), which are absent on Eris as on non-Folia Paper.
+
+**T0 access spike (fixture `nettyspike`, `NettyAccessSpikeTest`, run on Eris with the NMS grant): all four steps pass.**
+- `sun.misc.Unsafe` (module `jdk.unsupported`, boot loader) and `theUnsafe.setAccessible`; `MethodHandles.Lookup.IMPL_LOOKUP` through `staticFieldBase/Offset` works.
+- `Connection.channel` is reachable by the public path (`ServerCommonPacketListenerImpl#getConnection()` then `Connection#channel()`); the private field also opens with `setAccessible`. `IdDispatchCodec.byId` (a `List`, 124 entries in PLAY) opens with `setAccessible`.
+- The final `ServerConnectionListener.channels` is written both through `IMPL_LOOKUP.findSetter` (ProtocolLib's way) and through `Field.set` after `setAccessible`; the original list was restored and verified.
+- A subclass of `FriendlyByteBuf` defined at run time in the plugin loader works through `IMPL_LOOKUP`'s `ClassLoader#defineClass` and through `MethodHandles.lookup().defineClass`.
+- PLAY pipeline of a vanilla client on Eris: `timeout, splitter, decompress, FlowControlHandler#0, decoder, prepender, compress, encoder, neoforge:vanilla_filter, unbundler, hackfix, packet_handler`.
+
+**ProtocolLib 5.3.0 on Eris with the grant (exploration, `ProtocolLibEnableTest`, disabled until B2):**
+1. `NoClassDefFoundError: org/apache/commons/lang/Validate` at `onLoad`: the plugin layer lacked commons-lang 2.6, which Paper keeps on its class path. Fixed (layer jar `commons-lang-2.6.jar`, THIRD-PARTY row).
+2. With that fixed (and the N3-a accessor) ProtocolLib enables, wraps `ServerConnectionListener.channels` and injects every connection.
+3. **Blocker B2:** the first inbound packet initialises `PacketContainer` on a Netty thread; `MinecraftGenerator.<clinit>` calls `CraftItemStack.asNMSCopy` there, which reaches `McItems#nativeHandle`, whose `requireMainThread` throws `IllegalStateException("Asynchronous item native copy!")`. The initializer fails, Netty's `exceptionCaught` disconnects, and the client sees an immediate EOF. Paper's `asNMSCopy` has no thread check. With the two guards in `McItems#nativeHandle` and `#snapshotOfHandle` removed (experiment, reverted) the client joins and ProtocolLib keeps running. The decision belongs to `eris-architect` (ADR-009 versus the facade's NMS-copy methods).
+4. Remaining noise after B2: the missing `Level.world` field (above) and the "Failed to find NMS class: WorldType" debug warning (a pre-1.16 class name, harmless).
+
 ### 5.4 Risks to mod stability
 
 | Risk | Mitigation |
