@@ -8,6 +8,7 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.tree.CommandNode;
 import dev.brms.eris.bridge.CommandBridge;
 import dev.brms.eris.bridge.CommandHandler;
+import dev.brms.eris.bridge.CommandOwner;
 import dev.brms.eris.bridge.CommandSenderBridge;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.command.CommandPolicy;
@@ -20,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
@@ -139,6 +141,131 @@ final class BrigadierCommands implements CommandBridge {
             }
             onServerThread(this::refreshAndResend);
         };
+    }
+
+    // ---- dispatch (ADR-034) ----------------------------------------------------------------
+
+    private static final String MINECRAFT_PREFIX = "minecraft:";
+
+    /**
+     * Paper's order: null checks, the thread check, the label lookup (an unknown label is false
+     * even for a sender that could not be mapped), then the sender mapping and the run. The line
+     * goes through {@code performPrefixedCommand}, so ADR-023 shadowing and ADR-014 permissions
+     * apply exactly as for a typed line; the {@code performCommand} fallback of Paper is never
+     * called (it would only print "Unknown command").
+     */
+    @Override
+    public boolean dispatch(CommandSenderBridge sender, String commandLine) {
+        Objects.requireNonNull(sender, "sender");
+        Objects.requireNonNull(commandLine, "commandLine");
+        if (!server.isSameThread()) {
+            throw new IllegalStateException(
+                    "Asynchronous Command Dispatched Async: " + commandLine + "!");
+        }
+        int space = commandLine.indexOf(' ');
+        String label =
+                (space < 0 ? commandLine : commandLine.substring(0, space))
+                        .toLowerCase(Locale.ROOT);
+        CommandOwner owner = ownerOf(label);
+        if (owner == CommandOwner.NONE) {
+            return false;
+        }
+        CommandSourceStack source = SenderSources.stackOf(sender);
+        String line = label + (space < 0 ? "" : commandLine.substring(space));
+        if (owner == CommandOwner.VANILLA
+                && label.startsWith(MINECRAFT_PREFIX)
+                && server.getCommands().getDispatcher().getRoot().getChild(label) == null) {
+            // minecraft:<label> is a node of the tree only while a plugin shadows <label>; the
+            // vanilla command itself is the bare label then.
+            line = label.substring(MINECRAFT_PREFIX.length()) + line.substring(label.length());
+        }
+        try {
+            server.getCommands().performPrefixedCommand(source, line);
+        } catch (VirtualMachineError e) {
+            throw e;
+        } catch (Throwable t) {
+            // The game reports a failing command itself; this is a listener of CommandEvent or a
+            // mod's hook that threw. Never reaches the caller (ADR-034 decision 2).
+            LOGGER.error("Command '{}' threw while being dispatched; isolated", line, t);
+        }
+        return true;
+    }
+
+    @Override
+    public CommandOwner ownerOf(String label) {
+        String name = label.toLowerCase(Locale.ROOT);
+        CommandDispatcher<CommandSourceStack> dispatcher = server.getCommands().getDispatcher();
+        if (!(dispatcher.getRoot() instanceof ErisRootNode root)) {
+            return dispatcher.getRoot().getChild(name) == null
+                    ? CommandOwner.NONE
+                    : CommandOwner.MOD;
+        }
+        synchronized (lock) {
+            Installed state = installed.get(dispatcher);
+            if (state != null && state.labels.contains(name)) {
+                // Ours: a plugin node (raw child or overlay). Once unregistered the node stays in
+                // the tree with a false requirement, and the label belongs to nobody.
+                return live.containsKey(name) ? CommandOwner.PLUGIN : CommandOwner.NONE;
+            }
+            if (state != null) {
+                for (Overlaid overlaid : state.overlaid.values()) {
+                    if (name.equals(overlaid.aliasName()) && overlaid.alias() != null) {
+                        // minecraft:<label> and mod:<label> stand for the command they shadow.
+                        return fromRoot(root.ownerOf(overlaid.node().getName()));
+                    }
+                }
+            }
+        }
+        CommandOwner direct = fromRoot(root.ownerOf(name));
+        if (direct != CommandOwner.NONE) {
+            return direct;
+        }
+        if (name.startsWith(MINECRAFT_PREFIX)) {
+            String bare = name.substring(MINECRAFT_PREFIX.length());
+            if (root.vanillaLabels().contains(bare)
+                    && root.ownerOf(bare) == ErisRootNode.Owner.VANILLA) {
+                return CommandOwner.VANILLA;
+            }
+        }
+        return CommandOwner.NONE;
+    }
+
+    private static CommandOwner fromRoot(ErisRootNode.Owner owner) {
+        return switch (owner) {
+            case NONE -> CommandOwner.NONE;
+            case VANILLA -> CommandOwner.VANILLA;
+            case MOD -> CommandOwner.MOD;
+        };
+    }
+
+    @Override
+    public Set<String> rootLabels() {
+        CommandDispatcher<CommandSourceStack> dispatcher = server.getCommands().getDispatcher();
+        Set<String> labels = new HashSet<>();
+        Iterable<CommandNode<CommandSourceStack>> children =
+                dispatcher.getRoot() instanceof ErisRootNode root
+                        ? root.allChildren()
+                        : dispatcher.getRoot().getChildren();
+        for (CommandNode<CommandSourceStack> child : children) {
+            if (ownerOf(child.getName()) != CommandOwner.NONE) {
+                labels.add(child.getName());
+            }
+        }
+        if (dispatcher.getRoot() instanceof ErisRootNode root) {
+            for (String vanilla : root.vanillaLabels()) {
+                if (root.ownerOf(vanilla) == ErisRootNode.Owner.VANILLA) {
+                    labels.add(MINECRAFT_PREFIX + vanilla);
+                }
+            }
+        }
+        return Set.copyOf(labels);
+    }
+
+    @Override
+    public CommandSenderBridge proxied(CommandSenderBridge caller, CommandSenderBridge callee) {
+        Objects.requireNonNull(caller, "caller");
+        Objects.requireNonNull(callee, "callee");
+        return new McProxiedSender(caller, callee);
     }
 
     void close() {

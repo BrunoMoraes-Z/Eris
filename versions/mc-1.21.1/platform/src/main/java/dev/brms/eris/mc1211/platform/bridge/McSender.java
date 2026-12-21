@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.CommandSenderBridge;
+import dev.brms.eris.bridge.SenderKind;
 import net.minecraft.commands.CommandSourceStack;
 
 /**
@@ -10,7 +11,7 @@ import net.minecraft.commands.CommandSourceStack;
  * lives as long as one command invocation and replies through the source itself, so a reply goes
  * back to whoever ran the command.
  */
-final class McSender implements CommandSenderBridge {
+final class McSender implements CommandSenderBridge, StackSender {
 
     private final CommandSourceStack source;
 
@@ -37,5 +38,20 @@ final class McSender implements CommandSenderBridge {
     @Override
     public boolean hasPermission(String permission) {
         return source.hasPermission(McPlayer.OP_LEVEL);
+    }
+
+    @Override
+    public SenderKind kind() {
+        return SenderSources.kindOf(source);
+    }
+
+    @Override
+    public CommandSourceStack commandSource() {
+        // Only the kinds the platform knows run commands; a stack from a test harness or another
+        // mod's source is OTHER and stays unmapped (Paper's behaviour for an unknown sender).
+        if (kind() == SenderKind.OTHER) {
+            throw new IllegalArgumentException("Unsupported sender: " + name());
+        }
+        return source;
     }
 }
