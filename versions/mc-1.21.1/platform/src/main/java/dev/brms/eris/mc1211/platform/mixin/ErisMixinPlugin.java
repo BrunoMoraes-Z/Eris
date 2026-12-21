@@ -23,7 +23,21 @@ public final class ErisMixinPlugin implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         // The order probes exist only for the GameTests.
-        return !mixinClassName.contains("OrderProbe") || Boolean.getBoolean("eris.test.mixinProbe");
+        if (mixinClassName.contains("OrderProbe") && !Boolean.getBoolean("eris.test.mixinProbe")) {
+            return false;
+        }
+        // Test-only (the stability track): a comma-separated list of Mixin simple names left out
+        // of a run, so the cost of one injection is measured against the same game without it.
+        String skipped = System.getProperty("eris.test.skipMixins");
+        if (skipped != null && !skipped.isBlank()) {
+            String simple = mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1);
+            for (String name : skipped.split(",")) {
+                if (name.trim().equals(simple)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     @Override
@@ -48,5 +62,7 @@ public final class ErisMixinPlugin implements IMixinConfigPlugin {
             String mixinClassName,
             IMixinInfo mixinInfo) {
         MixinAudit.applied(targetClassName, mixinClassName);
+        // The wraps are applied after this call, to the same node: keep it to inspect them later.
+        MixinAudit.watch(targetClassName, mixinClassName, targetClass);
     }
 }

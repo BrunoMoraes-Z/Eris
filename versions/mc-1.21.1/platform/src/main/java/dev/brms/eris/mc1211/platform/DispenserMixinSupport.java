@@ -2,7 +2,6 @@
 
 package dev.brms.eris.mc1211.platform;
 
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.brms.eris.mc1211.platform.mixin.DefaultDispenseItemBehaviorAccess;
 import net.minecraft.core.Direction;
 import net.minecraft.core.dispenser.BlockSource;
@@ -65,22 +64,39 @@ public final class DispenserMixinSupport {
         }
     }
 
+    /** Holder so the sentinel is built on first use, after the item registry exists. */
+    private static final class Sentinel {
+        static final ItemStack RUN_SCOPED = new ItemStack(net.minecraft.world.item.Items.AIR);
+    }
+
     /**
-     * The wrapped {@code DispenseItemBehavior#dispense} of a dispenser or dropper: posts the event,
-     * then runs, skips or redirects the behaviour as ADR-027 section 6 says.
+     * The answer of {@link #dispense} that means "run the original behaviour now, with the scope
+     * entered; the caller leaves it with {@link #exitScope()} afterwards". Compare by identity.
+     */
+    public static ItemStack runScoped() {
+        return Sentinel.RUN_SCOPED;
+    }
+
+    /** Leaves the scope entered by a {@link #runScoped()} answer. */
+    public static void exitScope() {
+        DispenseScope.exit();
+    }
+
+    /**
+     * The decision for a wrapped {@code DispenseItemBehavior#dispense} of a dispenser or dropper:
+     * posts the event, then skips or redirects the behaviour as ADR-027 section 6 says. It does not
+     * take the {@code Operation} (that would make it escape: this method is never inlined), so it
+     * answers with the stack to return, {@code null} when the caller must run the original as it
+     * is, or {@link #runScoped()} when the caller must run it inside the entered scope.
      */
     public static ItemStack dispense(
-            Handler handler,
-            DispenseItemBehavior behavior,
-            BlockSource source,
-            ItemStack stack,
-            Operation<ItemStack> original) {
+            Handler handler, DispenseItemBehavior behavior, BlockSource source, ItemStack stack) {
         if (DispenseScope.active()) {
-            return original.call(behavior, source, stack);
+            return null;
         }
         Verdict verdict = handler.fire(source, stack);
         if (verdict == null) {
-            return original.call(behavior, source, stack);
+            return null;
         }
         if (verdict.cancelled()) {
             // Paper's cancelled execute still goes through playSound and playAnimation of the
@@ -123,11 +139,7 @@ public final class DispenserMixinSupport {
         }
         boolean projectile = behavior instanceof ProjectileDispenseBehavior;
         DispenseScope.enter(projectile ? edited : null, projectile ? verdict.velocity() : null);
-        try {
-            return original.call(behavior, source, stack);
-        } finally {
-            DispenseScope.exit();
-        }
+        return runScoped();
     }
 
     private static void playCancelled(DispenseItemBehavior behavior, BlockSource source) {

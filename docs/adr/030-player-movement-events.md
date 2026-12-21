@@ -124,6 +124,34 @@ Targets, proposed here and to be confirmed or tightened by the first JMH run (`:
 | Subscriber present, above threshold, one no-op handler | <= 300 ns | <= 200 B/op (payload plus two records, comparable to Paper's three `Location`s plus event) |
 | Teleport gates G1/G2 inactive | <= 3 ns | 0 B/op |
 
+### Measured (stability track)
+
+`MoveHookBenchmark`, JMH 1.37 with `-prof gc`, 3 forks x (5 warm-up + 8 measured) 1 s iterations, AMD Ryzen 7 7800X3D, Java 21; score and the 99.9% confidence half-width over the 24 samples. The hook cost is the difference to the baseline row (the same host method without the injection).
+
+| Case | Baseline | With hook | Cost over baseline | Allocation | Budget |
+|---|---|---|---|---|---|
+| Hook inactive | 1.599 +- 0.171 ns | 1.965 +- 0.168 ns | +0.37 ns | 0.00002 B/op | <= 3 ns, 0 B: met |
+| Subscriber, below threshold | 1.599 ns | 5.488 +- 0.266 ns | +3.9 ns | 0.0001 B/op | <= 15 ns, 0 B: met |
+| Above threshold, one handler that keeps the payload | 1.599 ns | 23.340 +- 2.108 ns | +21.7 ns | 128 B/op | <= 300 ns, <= 200 B: met |
+| Teleport gate (G1/G2) inactive | 2.651 +- 0.059 ns | 2.617 +- 0.039 ns | -0.03 ns (noise) | 0.00002 B/op | <= 3 ns, 0 B: met |
+
+(Second run, after the fix below; the first run read +1.35 ns, +4.3 ns, 152 B/op and +0.26 ns on a busier machine, same conclusions.)
+
+**Finding fixed by this track: the slow path must not receive the `CallbackInfo`.** `eris$moveSlow` is 349 bytes and C2 never inlines it, so passing it the `CallbackInfo` made the object escape on every call once the hook was active: 24 B per packet with a subscriber and the packet below the threshold (budget: 0 B). It showed as `IdlePathsAllocationTest` failing with `[24.0 x 5]` in a unit-test JVM, where the replica's smaller slow path ("too big" in the C2 inlining log at that call frequency) was not inlined either; the JMH run had hidden it because its hotter profile inlined the 186-byte replica. The Mixin now has `eris$moveSlow(packet)` return whether to cancel and the shell calls `ci.cancel()` itself, so only the rarely taken branch touches the object; the replica has the same shape and `@CompilerControl(DONT_INLINE)`. Not covered: a veto that is taken often enough to be in C2's profile keeps `cancel()` out of line and brings the 24 B back until recompilation; the other cancellable shells (`eris$hidden`, `eris$click`, held slot, sign, creative) pass `ci` to their slow paths the same way and pay 24 B per call only while a plugin makes them active.
+
+The above-threshold handler stores the payload in a field. A handler that discards it lets C2 delete the allocation (11 ns, 0 B/op), which is not what the binding does (it hands the payload to the event bus), so that variant is not the budget case. The inactive and below-threshold rows are in `:benchmarks:allocationGate` and `IdlePathsAllocationTest`.
+
+The benchmark replicates the generated shape (`CallbackInfo` field for field, a shell that reads a volatile switch, an `Operation` lambda for the `@WrapMethod`), checked against the class the Mixin processor exported for 21.1.268 (`-Dmixin.debug.export=true`). It proves the shape is free; it cannot prove escape analysis succeeds inside the 1486-byte `handleMovePlayer`, so the same question was measured in place with `./gradlew :versions:mc-1.21.1:platform:runAllocationGameTestServer` (`NoPluginAllocationGameTests`, its own namespace so it runs alone in a fresh JVM and a fresh world; `ERIS-ALLOC-CALL` is the allocation of each single call, 100 000 calls, mode; the comparison run leaves the Mixins out with `-Peris.gametest.skipMixins`). Six pairs, alternating order, in that run:
+
+- `AbstractContainerMenu#clicked`: 56 B/call with and without the Mixin in 6 of 6 pairs.
+- `ChunkMap$TrackedEntity#updatePlayer`: 416 B/call without in 6 of 6 and with in 5 of 6; the sixth "with" run read 392 (vanilla's own allocation also moves in 24 B steps with the JIT's decisions). Never above the vanilla figure.
+- `handleMovePlayer`: 3.9 to 4.4 KB per call, bimodal (about 3.9 KB or 4.3 KB) with or without the Mixin (with: 3880, 3912, 4248, 4248, 4344, 4376; without: 3880, 3880, 3912, 4296, 4344, 4360). A 24 B `CallbackInfo` is not resolvable by counting bytes, so two other observations settle it. (1) C2's inlining log: in the tier-4 compile `CallbackInfo::<init>` and the shell `handler$...$eris$move` are inlined, the shell is reduced to the `PlatformHooks$Hook::active` read and `eris$moveSlow` does not appear (never taken, pruned). (2) JFR allocation samples (`jdk.ObjectAllocationSample`, throttle off, stack traces), four runs: of 479 to 1081 samples with `handleMovePlayer` in the stack per run, the `CallbackInfo` ones are 5 in total, all among the first 30 samples of a run (the interpreter and C1 phase, before C2), and none in the 3 300 or so samples after it. At 24 B in about 4 KB a per-call allocation would have been about 20 samples.
+
+Two cautions that belong with these numbers.
+
+- **Measure in a clean JVM.** In the shared GameTest JVM the same `updatePlayer` read 440 B/call (one `CallbackInfo` more) in every run after the first on a reused world, with the Mixin and not without it. The reason is not the Mixin: a hide test of another batch installs the tracker handler for the rest of the JVM, so the slow path `eris$hiddenSlow` is hot, C2 compiles `updatePlayer` with it inlined, and the `CallbackInfo` then escapes into the non-inlined `cancel()` and is allocated on every call even after the handler is cleared (the inlining log of that run shows `Visibility::hidden` inlined with a 15 020-call profile). A server without plugins never installs a handler, so it never pays this; a server whose plugin hid a player and later unloaded does pay 24 B per `updatePlayer` call until the method is recompiled. This is a property of Mixin's cancellable `@Inject`, not a defect of the shell, and it is the reason the measurement has its own JVM.
+- Do not compare runs on a world that earlier runs used: the vanilla `handleMovePlayer` figure grew from 6.2 KB to 9.6 KB over ten runs on one world directory, with or without the Mixin.
+
 The `benchmarks` module imports no Minecraft: it exercises `SimpleHookPoint`, `MoveThreshold` and payload construction from primitives; the Mixin itself is measured by the stability track with the ATM10 pack (tick time with 0, 1 and 50 simulated movers against official NeoForge). The allocation gate gains the two idle cases. A regression above 2x the first accepted baseline blocks the merge.
 
 ## Consequences

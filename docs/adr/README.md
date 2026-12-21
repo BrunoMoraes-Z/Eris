@@ -39,6 +39,8 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [031](031-plugin-cancel-is-final.md) | A plugin cancel is final against mods for every bridged event; per-domain switches in `[plugins.veto]`; amends ADR-028 decision 3 | Accepted |
 | [032](032-single-eris-config-file.md) | One commented `eris.toml` in the server root for every Eris setting, a `[bukkit]` table, no `bukkit.yml`; migration of `config/eris/*`; Amendment A: served Bukkit/Spigot/Paper config views, aliases, permission nodes | Accepted |
 | [033](033-custom-world-generators-and-bukkit-yml-worlds.md) | Custom world generators; `bukkit.yml` `worlds` section is read-write and authoritative (the one exception to eris.toml) | Proposed |
+| [034](034-dispatch-command-and-join-quit-messages.md) | `Server#dispatchCommand` for vanilla and mod commands (owner query, sender mapping) and the join and quit message write-back | Accepted |
+| [035](035-live-profile-write-and-paper-identity.md) | `PlayerBridge#setProfileProperties` for `Player#setPlayerProfile` (Paper's refresh sequence, mod-safety) and the Paper identity probe (stay non-Paper; per-plugin list only when needed) | Accepted |
 
 ## Template
 

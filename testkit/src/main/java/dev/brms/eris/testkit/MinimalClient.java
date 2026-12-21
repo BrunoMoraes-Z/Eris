@@ -44,6 +44,15 @@ public final class MinimalClient implements AutoCloseable {
     // Serverbound chat_command (unsigned), protocol 767 (minecraft-data pc/1.21.1/protocol.json).
     private static final int PLAY_CHAT_COMMAND = 0x04;
 
+    // Protocol 767 play ids for movement (minecraft-data pc/1.21.1/protocol.json): the server's
+    // position packet, the client's confirmation of it, and the client's position packet.
+    private static final int PLAY_POSITION_CLIENTBOUND = 0x40;
+    private static final int PLAY_TELEPORT_CONFIRM = 0x00;
+    private static final int PLAY_POSITION_SERVERBOUND = 0x1A;
+
+    /** The distance of one movement packet; vanilla walking is about 0.22 blocks per tick. */
+    private static final double STEP = 0.2;
+
     /** Disconnect (play), protocol 767. */
     private static final int PLAY_DISCONNECT = 0x1D;
 
@@ -275,6 +284,218 @@ public final class MinimalClient implements AutoCloseable {
             // The window is over; the caller judges what was received.
         }
         return packets;
+    }
+
+    /**
+     * After {@link #join}: reads play packets for the whole {@code window} (keep-alives answered)
+     * and returns every system chat text received, in order. Unlike {@link #collectChat} it does
+     * not stop early, so it can show that a line did not come.
+     */
+    public List<String> listen(Duration window) throws IOException, DataFormatException {
+        long deadline = System.nanoTime() + window.toNanos();
+        List<String> chat = new ArrayList<>();
+        try {
+            while (true) {
+                long remaining = (deadline - System.nanoTime()) / 1_000_000;
+                if (remaining <= 0) {
+                    break;
+                }
+                socket.setSoTimeout((int) Math.max(50, remaining));
+                Packet packet = read();
+                if (packet.id() == PLAY_KEEP_ALIVE_CLIENTBOUND) {
+                    send(PLAY_KEEP_ALIVE_SERVERBOUND, packet.data());
+                } else if (packet.id() == PLAY_SYSTEM_CHAT) {
+                    chat.add(
+                            NbtText.read(
+                                    new DataInputStream(new ByteArrayInputStream(packet.data()))));
+                }
+            }
+        } catch (java.net.SocketTimeoutException e) {
+            // The window is over.
+        }
+        return chat;
+    }
+
+    /** A walk the client performs when a cue text arrives: to the block-centre {@code (x, z)}. */
+    public record Walk(double x, double z, String doneCommand) {}
+
+    /** Where the server last put this client. */
+    public record Position(double x, double y, double z) {}
+
+    private double posX;
+    private double posY;
+    private double posZ;
+    private boolean positioned;
+
+    /** The position the server last told this client, or null before the first position packet. */
+    public Position position() {
+        return positioned ? new Position(posX, posY, posZ) : null;
+    }
+
+    /**
+     * Like {@link #collectChat}, and a client that moves (ADR-030): every position packet of the
+     * server is confirmed (the server drops movement packets until it is) and tracked, and a chat
+     * text for which {@code cues} returns a {@link Walk} makes the client walk there in {@link
+     * #STEP}-block packets, one per game tick, then send the walk's chat command. A position packet
+     * that arrives during the walk (the server put the player back) is confirmed and ends the walk,
+     * as a vanilla client would stop at a wall.
+     */
+    public List<String> play(
+            java.util.Collection<String> expected,
+            Duration timeout,
+            java.util.function.Function<String, Walk> cues)
+            throws IOException, DataFormatException, InterruptedException {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        List<String> chat = new ArrayList<>();
+        try {
+            while (!expected.stream()
+                    .allMatch(text -> chat.stream().anyMatch(c -> c.contains(text)))) {
+                long remaining = (deadline - System.nanoTime()) / 1_000_000;
+                if (remaining <= 0) {
+                    break;
+                }
+                socket.setSoTimeout((int) Math.max(50, remaining));
+                Packet packet = read();
+                String text = handlePlay(packet);
+                if (text != null) {
+                    chat.add(text);
+                    Walk walk = cues.apply(text);
+                    if (walk != null) {
+                        walk(walk, chat);
+                    }
+                }
+            }
+        } catch (java.net.SocketTimeoutException e) {
+            // The window is over; the caller judges what was received.
+        }
+        return chat;
+    }
+
+    /** Answers keep-alives, confirms position packets; returns the text of a system chat. */
+    private String handlePlay(Packet packet) throws IOException, DataFormatException {
+        switch (packet.id()) {
+            case PLAY_KEEP_ALIVE_CLIENTBOUND -> send(PLAY_KEEP_ALIVE_SERVERBOUND, packet.data());
+            case PLAY_SYSTEM_CHAT -> {
+                return NbtText.read(new DataInputStream(new ByteArrayInputStream(packet.data())));
+            }
+            case PLAY_POSITION_CLIENTBOUND -> {
+                DataInputStream data = new DataInputStream(new ByteArrayInputStream(packet.data()));
+                double x = data.readDouble();
+                double y = data.readDouble();
+                double z = data.readDouble();
+                data.readFloat(); // yaw
+                data.readFloat(); // pitch
+                int flags = data.readUnsignedByte();
+                int teleportId = readVarInt(data);
+                // A set flag bit makes the coordinate relative (X, Y, Z are bits 0 to 2).
+                posX = (flags & 1) != 0 ? posX + x : x;
+                posY = (flags & 2) != 0 ? posY + y : y;
+                posZ = (flags & 4) != 0 ? posZ + z : z;
+                positioned = true;
+                ByteArrayOutputStream confirm = new ByteArrayOutputStream();
+                writeVarInt(new DataOutputStream(confirm), teleportId);
+                send(PLAY_TELEPORT_CONFIRM, confirm.toByteArray());
+                positionPackets++;
+            }
+            default -> {}
+        }
+        return null;
+    }
+
+    private int positionPackets;
+
+    private void walk(Walk walk, List<String> chat)
+            throws IOException, DataFormatException, InterruptedException {
+        // Packets still on their way (the push-back of the previous walk) are read first, so a
+        // late position packet cannot end this walk before it starts.
+        drain(chat);
+        int before = positionPackets;
+        double dx = walk.x() - posX;
+        double dz = walk.z() - posZ;
+        int steps = (int) Math.ceil(Math.hypot(dx, dz) / STEP);
+        double startX = posX;
+        double startZ = posZ;
+        double y = posY;
+        double x = posX;
+        double z = posZ;
+        for (int i = 1; i <= steps && positionPackets == before; i++) {
+            x = startX + dx * i / steps;
+            z = startZ + dz * i / steps;
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream data = new DataOutputStream(bytes);
+            data.writeDouble(x);
+            data.writeDouble(y);
+            data.writeDouble(z);
+            data.writeByte(1); // on ground
+            send(PLAY_POSITION_SERVERBOUND, bytes.toByteArray());
+            // This client's own state follows what it sent, until the server says otherwise.
+            posX = x;
+            posZ = z;
+            Thread.sleep(50);
+            while (in.available() > 0) {
+                String text = handlePlay(read());
+                if (text != null) {
+                    chat.add(text);
+                }
+            }
+        }
+        // Let the server finish the last tick, and read what it sent, before the cue's answer.
+        drain(chat);
+        if (walk.doneCommand() != null) {
+            sendChatCommand(walk.doneCommand());
+        }
+    }
+
+    /**
+     * After {@link #join}: reads play packets for {@code window} (keep-alives answered, position
+     * packets confirmed), so the join teleport and the chunks settle before the first step.
+     */
+    public void idle(Duration window)
+            throws IOException, DataFormatException, InterruptedException {
+        long deadline = System.nanoTime() + window.toNanos();
+        try {
+            while (true) {
+                long remaining = (deadline - System.nanoTime()) / 1_000_000;
+                if (remaining <= 0) {
+                    return;
+                }
+                socket.setSoTimeout((int) Math.max(50, remaining));
+                handlePlay(read());
+            }
+        } catch (java.net.SocketTimeoutException e) {
+            // The window is over.
+        }
+    }
+
+    /**
+     * After {@link #join}: walks to the block centre {@code (x, z)} with movement packets, at the
+     * height the server last gave. Returns the number of position packets the server sent during
+     * the walk: zero when it accepted every step.
+     */
+    public int walkTo(double x, double z)
+            throws IOException, DataFormatException, InterruptedException {
+        int before = positionPackets;
+        walk(new Walk(x, z, null), new ArrayList<>());
+        return positionPackets - before;
+    }
+
+    /** The number of position packets the server has sent (the join teleport counts). */
+    public int positionPackets() {
+        return positionPackets;
+    }
+
+    /** Reads what the server sent for a quarter of a second, confirming positions. */
+    private void drain(List<String> chat)
+            throws IOException, DataFormatException, InterruptedException {
+        for (int i = 0; i < 5; i++) {
+            Thread.sleep(50);
+            while (in.available() > 0) {
+                String text = handlePlay(read());
+                if (text != null) {
+                    chat.add(text);
+                }
+            }
+        }
     }
 
     /**

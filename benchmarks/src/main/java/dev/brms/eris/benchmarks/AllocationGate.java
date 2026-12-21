@@ -63,7 +63,14 @@ public final class AllocationGate {
                     "FailureBoundaryBenchmark.invoke",
                     "FailureBoundaryBenchmark.invokeWithContextLoader",
                     "FailureBoundaryBenchmark.run",
-                    "SchedulerBenchmark.idleTick");
+                    "SchedulerBenchmark.idleTick",
+                    // ADR-030: every case a server without plugins, or with a subscriber below
+                    // the threshold, takes. aboveThreshold allocates by design and stays out.
+                    "MoveHookBenchmark.baselineMove",
+                    "MoveHookBenchmark.inactiveMove",
+                    "MoveHookBenchmark.belowThreshold",
+                    "MoveHookBenchmark.baselineTeleport",
+                    "MoveHookBenchmark.inactiveTeleport");
 
     private static final String KEY_SUFFIX = "gc.alloc.rate.norm";
 
@@ -89,6 +96,9 @@ public final class AllocationGate {
                         .include(shortName + "EventBusBenchmark\\.(hasListeners|post.*)")
                         .include(shortName + "FailureBoundaryBenchmark\\..*")
                         .include(shortName + "SchedulerBenchmark\\.idleTick")
+                        .include(
+                                shortName
+                                        + "MoveHookBenchmark\\.(baseline.*|inactive.*|belowThreshold)")
                         .include(shortName + "AllocationControl\\..*")
                         // The idle configuration: nobody subscribed, nobody listening.
                         // `subscribers` exists only

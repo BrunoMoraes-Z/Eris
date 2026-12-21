@@ -98,6 +98,8 @@ public final class LoginGameTests {
         // Mixin applies on class load; the configuration listener is not loaded before a client
         // reaches that phase.
         Class.forName("net.minecraft.server.network.ServerConfigurationPacketListenerImpl");
+        // The login listener is only loaded by the first login of a test; do not depend on order.
+        Class.forName("net.minecraft.server.network.ServerLoginPacketListenerImpl");
         for (String mixin :
                 List.of(
                         "ServerLoginPacketListenerImplMixin",
@@ -158,7 +160,9 @@ public final class LoginGameTests {
      * a network thread), a slow handler does not make the hello packet wait, and a refusal
      * disconnects with the plugin's message instead of letting the login go on.
      */
-    @GameTest(template = "empty", timeoutTicks = 200)
+    // The allowed handler sleeps 300 ms of wall-clock time; the test server ticks as fast as it
+    // can, so 200 ticks may be less than that. The timeout is only a safety net.
+    @GameTest(template = "empty", timeoutTicks = 20000)
     public static void preLoginRunsOffThreadWithoutBlockingAndCanRefuse(GameTestHelper helper) {
         if (!offlineLogins(helper)) {
             helper.fail("The test server must run offline for the login tests");

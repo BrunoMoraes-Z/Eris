@@ -19,6 +19,7 @@
     "OrderProbeMenuMixin",
     "OrderProbeTeleportHighMixin",
     "OrderProbeTeleportLowMixin",
+    "PlayerListJoinMixin",
     "PlayerListMoveMixin",
     "ProjectileDispenseBehaviorMixin",
     "ServerCommonPacketListenerImplMixin",
@@ -29,6 +30,9 @@
     "ServerGamePacketListenerImplMoveMixin",
     "ServerGamePacketListenerImplSignMixin",
     "ServerLoginPacketListenerImplMixin",
+    "FinalVetoCommonHooksMixin",
+    "FinalVetoEntitySectionMixin",
+    "FinalVetoEventHooksMixin",
     "ServerPlayerMoveMixin",
     "ServerStopMixin"
   ],

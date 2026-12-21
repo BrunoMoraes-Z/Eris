@@ -72,17 +72,37 @@ public record FixtureScript(
      * expectedChat} among the system chat messages. The observation is the join result plus the
      * expected texts that arrived.
      */
-    public record Join(String player, List<String> expectedChat, java.time.Duration timeout)
+    public record Join(
+            String player, List<String> expectedChat, java.time.Duration timeout, boolean walking)
             implements Step {
         public Join {
             expectedChat = List.copyOf(expectedChat);
         }
 
+        public Join(String player, List<String> expectedChat, java.time.Duration timeout) {
+            this(player, expectedChat, timeout, false);
+        }
+
         /** A join that waits for the expected chat for the default step timeout. */
         public Join(String player, List<String> expectedChat) {
-            this(player, expectedChat, null);
+            this(player, expectedChat, null, false);
         }
     }
+
+    /**
+     * The other cue of a walking client: a system chat text {@code console <command>} makes the
+     * harness type {@code command} on the server console (a real vanilla command, which {@code
+     * Server#dispatchCommand} cannot reach on Eris).
+     */
+    public static final Pattern CONSOLE_CUE = Pattern.compile("^wg: console (.+?)\\s*$");
+
+    /**
+     * The chat cue of a walking client (ADR-030): a system chat text {@code walk <x> <z> <command>}
+     * makes the client walk to the block centre {@code (x, z)} with real movement packets and then
+     * send {@code /<command>}. The fixture sends the cue and waits for the command.
+     */
+    public static final Pattern WALK_CUE =
+            Pattern.compile("^wg: walk (-?\\d+(?:\\.\\d+)?) (-?\\d+(?:\\.\\d+)?) (\\S+)\\s*$");
 
     /**
      * Tries to join as {@code player} and expects the server to refuse. The observation is the
@@ -96,6 +116,14 @@ public record FixtureScript(
      * join, the console answer and the reason the player was shown.
      */
     public record JoinThenKick(String player, String command, Pattern answer) implements Step {}
+
+    /**
+     * A {@code watcher} joins and stays; then {@code joiner} joins and leaves while the watcher
+     * keeps listening. The observations are every system chat line the joiner heard on joining,
+     * every line the watcher heard when it joined itself, when the joiner joined, and after the
+     * joiner left, each in order. Keep-alives are answered; nothing else is filtered.
+     */
+    public record JoinWatched(String watcher, String joiner) implements Step {}
 
     /** One line a client types, and the chat texts that must come back after it. */
     public record ClientCommand(String line, List<String> expectedChat) {
@@ -212,8 +240,23 @@ public record FixtureScript(
             return this;
         }
 
+        /**
+         * {@link #joinAndStay} with a client that confirms teleports and walks on a {@link
+         * #WALK_CUE}, sending real movement packets.
+         */
+        public Builder joinAndWalk(
+                String player, java.time.Duration timeout, String... expectedChat) {
+            steps.add(new Join(player, List.of(expectedChat), timeout, true));
+            return this;
+        }
+
         public Builder joinThenKick(String player, String command, String answerRegex) {
             steps.add(new JoinThenKick(player, command, Pattern.compile(answerRegex)));
+            return this;
+        }
+
+        public Builder joinWatched(String watcher, String joiner) {
+            steps.add(new JoinWatched(watcher, joiner));
             return this;
         }
 

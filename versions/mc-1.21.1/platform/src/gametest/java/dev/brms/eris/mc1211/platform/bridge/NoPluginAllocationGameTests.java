@@ -3,8 +3,8 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import com.mojang.authlib.GameProfile;
-import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
+import dev.brms.eris.mc1211.platform.PluginService;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.lang.management.ManagementFactory;
 import java.util.UUID;
@@ -24,30 +24,68 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * {@code @Inject} makes Mixin build a {@code CallbackInfo} before the handler runs; the handlers
  * are therefore a tiny shell that C2 inlines, so the object never escapes and is scalar-replaced.
  *
- * <p>The game's own code allocates too, so the numbers are compared with the same call made with
- * the Mixin removed from the config (measured on 21.1.268, 50k calls after 300k warm-up, smallest
- * of five rounds):
+ * <p>The game's own code allocates too, so each call is measured one at a time ({@code
+ * ERIS-ALLOC-CALL}: the allocation of every single call, 100 000 calls, the most frequent value)
+ * and compared with the same game with the Mixin left out of the run ({@code
+ * -Peris.gametest.skipMixins=<simple Mixin name>}, test-only). The result of the stability track
+ * (ADR-030, which has the full numbers), six alternating pairs on 21.1.268:
  *
  * <ul>
- *   <li>{@code AbstractContainerMenu#clicked}: 56 B/call with and without the Mixin, so the
- *       injection adds 0 B. The test fails above {@link #CLICK_BUDGET_BYTES}, which sits below 56 +
- *       one {@code CallbackInfo} (24 B).
- *   <li>{@code handleMovePlayer}: about 11 to 12 KB/call of vanilla allocation that varies by about
- *       1 KB between runs with the JIT, with or without the Mixin (11.7 KB without, 10.3 to 12.3 KB
- *       with it), so 24 B cannot be resolved here. The number is printed ({@code ERIS-ALLOC}) and
- *       not asserted; the JMH run of track 4 must settle it.
+ *   <li>{@code AbstractContainerMenu#clicked}: 56 B/call with and without the Mixin in every run:
+ *       the injection adds 0 B. The test fails above {@link #CLICK_BUDGET_BYTES}.
+ *   <li>{@code ChunkMap$TrackedEntity#updatePlayer}: 416 B/call with and without (one "with" run
+ *       read 392; never above vanilla).
+ *   <li>{@code handleMovePlayer}: 3.9 to 4.4 KB per call, bimodal with or without the Mixin, so 24
+ *       B is not resolvable by counting bytes. The evidence that the {@code CallbackInfo} does not
+ *       survive is the C2 inlining log ({@code PrintInlining}: the constructor and the shell are
+ *       inlined, {@code eris$moveSlow} is pruned) and JFR allocation samples (none with a {@code
+ *       CallbackInfo} after the warm-up in about 3 300 samples). The number is printed and not
+ *       asserted.
  * </ul>
+ *
+ * <p>They run alone in a fresh JVM and world ({@code ./gradlew
+ * :versions:mc-1.21.1:platform:runAllocationGameTestServer}), not with the other GameTests: those
+ * switch hooks on (a hidden player installs the tracker handler for the rest of the JVM, the move
+ * tests turn the move gate on), and C2 keeps code compiled with that profile after the hooks are
+ * off. Then the {@code CallbackInfo} escapes into the slow path and every call pays one more 24 B:
+ * {@code updatePlayer} read 440 B/call instead of 416 in the shared JVM with the Mixin unchanged. A
+ * server without plugins never installs a handler, so it never pays this.
+ *
+ * <p>Do not run these measurements on a world that other runs have used: the vanilla figure grows
+ * with the player data the earlier runs left behind (6.2 KB to 9.6 KB over ten runs), which would
+ * look like an Eris effect.
  */
-@GameTestHolder(ErisPlatform.MOD_ID)
+@GameTestHolder(NoPluginAllocationGameTests.NAMESPACE)
 @PrefixGameTestTemplate(false)
 public final class NoPluginAllocationGameTests {
+
+    /**
+     * Its own namespace, so the default GameTest run (namespace {@code eris}) does not load these:
+     * they run through {@code runAllocationGameTestServer} (see the class comment).
+     */
+    static final String NAMESPACE = "eris_alloc";
 
     /** The game's own 56 B/call plus less than one CallbackInfo (24 B). */
     static final long CLICK_BUDGET_BYTES = 72;
 
+    /** Vanilla 416 B/call plus less than one CallbackInfo (24 B). */
+    static final long UPDATE_PLAYER_BUDGET_BYTES = 432;
+
+    /**
+     * ADR-031 hot sites: the event the NeoForge hook method itself allocates, measured with and
+     * without the wrap Mixins on 21.1.268 (damage 32, pickup 32, right-click item 48 B/call). The
+     * wrap must add nothing, so the budget is exactly that: an escaping {@code Operation} would add
+     * 16 B or more.
+     */
+    static final long DAMAGE_BUDGET_BYTES = 32;
+
+    static final long PICKUP_BUDGET_BYTES = 32;
+    static final long RIGHT_CLICK_ITEM_BUDGET_BYTES = 48;
+
     private static final int WARM_UP = 300_000;
     private static final int MEASURED = 50_000;
     private static final int ROUNDS = 5;
+    private static final int PER_CALL_SAMPLES = 100_000;
 
     private NoPluginAllocationGameTests() {}
 
@@ -70,6 +108,98 @@ public final class NoPluginAllocationGameTests {
         return best;
     }
 
+    /**
+     * The allocation of every single call, from {@code getCurrentThreadAllocatedBytes} (exact, it
+     * includes the used part of the TLAB), minus the same measurement around an empty call. The
+     * game's own allocation of an identical call is deterministic once compiled, so the most
+     * frequent value (the mode) resolves a few bytes where the average over a long loop (1 KB of
+     * JIT and rehash noise) cannot. Returns {@code {min, median, mode, modeShare%, p90}}.
+     */
+    private static long[] perCall(Runnable call) {
+        com.sun.management.ThreadMXBean bean =
+                (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        for (int i = 0; i < WARM_UP; i++) {
+            call.run();
+        }
+        long[] empty = deltas(bean, () -> {});
+        long[] real = deltas(bean, call);
+        long floor = mode(empty)[0];
+        long[] sorted = real.clone();
+        java.util.Arrays.sort(sorted);
+        long[] mode = mode(real);
+        return new long[] {
+            sorted[0] - floor,
+            sorted[sorted.length / 2] - floor,
+            mode[0] - floor,
+            mode[1] * 100 / real.length,
+            sorted[sorted.length * 9 / 10] - floor
+        };
+    }
+
+    private static long[] deltas(com.sun.management.ThreadMXBean bean, Runnable call) {
+        long[] out = new long[PER_CALL_SAMPLES];
+        for (int i = 0; i < out.length; i++) {
+            long before = bean.getCurrentThreadAllocatedBytes();
+            call.run();
+            out[i] = bean.getCurrentThreadAllocatedBytes() - before;
+        }
+        return out;
+    }
+
+    /** {@code {value, count}} of the most frequent value. */
+    private static long[] mode(long[] values) {
+        java.util.HashMap<Long, Integer> counts = new java.util.HashMap<>();
+        long best = 0;
+        int bestCount = -1;
+        for (long v : values) {
+            int c = counts.merge(v, 1, Integer::sum);
+            if (c > bestCount || (c == bestCount && v < best)) {
+                best = v;
+                bestCount = c;
+            }
+        }
+        return new long[] {best, bestCount};
+    }
+
+    private static String describe(long[] stats) {
+        return "min="
+                + stats[0]
+                + " median="
+                + stats[1]
+                + " mode="
+                + stats[2]
+                + " ("
+                + stats[3]
+                + "% of calls) p90="
+                + stats[4];
+    }
+
+    /**
+     * Switches every plugin-facing handler off for a measurement and returns what puts them back.
+     * The GameTests share one bridge and some of them leave handlers installed (a hidden player
+     * leaves the tracker handler for the rest of the run), so which handlers are live depends on
+     * the order the batches ran in. Measured before this existed: {@code updatePlayer} read 416
+     * B/call when the batch ran first and 440 B/call (one {@code CallbackInfo}, the active path: it
+     * escapes into {@code eris$hiddenSlow}) when it ran after the hide test, with the Mixin
+     * unchanged. The handlers are restored so later tests see what their predecessors left.
+     */
+    private static Runnable suspendPlugins() {
+        var tracker = dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler();
+        var inventory = dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler();
+        boolean move = PlatformHooks.MOVE.active();
+        boolean teleport = PlatformHooks.TELEPORT.active();
+        dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler(null);
+        dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(null);
+        PlatformHooks.MOVE.setActive(false);
+        PlatformHooks.TELEPORT.setActive(false);
+        return () -> {
+            dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler(tracker);
+            dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(inventory);
+            PlatformHooks.MOVE.setActive(move);
+            PlatformHooks.TELEPORT.setActive(teleport);
+        };
+    }
+
     private static ServerPlayer player(GameTestHelper helper) {
         UUID id = UUID.randomUUID();
         CommonListenerCookie cookie =
@@ -89,9 +219,7 @@ public final class NoPluginAllocationGameTests {
 
     @GameTest(template = "empty", batch = "eris_alloc")
     public static void movePacketAllocatesNothingWithoutPlugins(GameTestHelper helper) {
-        if (PlatformHooks.MOVE.active() || PlatformHooks.TELEPORT.active()) {
-            helper.fail("a gate is on: the measurement needs no plugin");
-        }
+        Runnable restore = suspendPlugins();
         ServerPlayer player = player(helper);
         try {
             // The client confirms the join teleport so packets are processed.
@@ -104,6 +232,267 @@ public final class NoPluginAllocationGameTests {
             ServerboundMovePlayerPacket packet = new ServerboundMovePlayerPacket.Pos(x, y, z, true);
             long bytes = bytesPerCall(() -> player.connection.handleMovePlayer(packet));
             System.out.println("ERIS-ALLOC handleMovePlayer bytes/call=" + bytes);
+            System.out.println(
+                    "ERIS-ALLOC-CALL handleMovePlayer "
+                            + describe(perCall(() -> player.connection.handleMovePlayer(packet))));
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void containerClickAllocatesNothingWithoutPlugins(GameTestHelper helper) {
+        Runnable restore = suspendPlugins();
+        ServerPlayer player = player(helper);
+        try {
+            long bytes =
+                    bytesPerCall(
+                            () -> player.containerMenu.clicked(0, 0, ClickType.PICKUP, player));
+            System.out.println("ERIS-ALLOC clicked bytes/call=" + bytes);
+            System.out.println(
+                    "ERIS-ALLOC-CALL clicked "
+                            + describe(
+                                    perCall(() ->
+                                            player.containerMenu.clicked(
+                                                    0, 0, ClickType.PICKUP, player))));
+            if (bytes > CLICK_BUDGET_BYTES) {
+                helper.fail("clicked allocates " + bytes + " B/call, budget " + CLICK_BUDGET_BYTES);
+            }
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void trackerUpdateAllocatesNothingWithoutPlugins(GameTestHelper helper)
+            throws ReflectiveOperationException {
+        Runnable restore = suspendPlugins();
+        ServerPlayer viewer = player(helper);
+        ServerPlayer other = player(helper);
+        try {
+            // Reflection on game classes is fine in a test; the Mixin target is a private inner
+            // class of ChunkMap.
+            net.minecraft.server.level.ChunkMap map = helper.getLevel().getChunkSource().chunkMap;
+            java.lang.reflect.Field field =
+                    net.minecraft.server.level.ChunkMap.class.getDeclaredField("entityMap");
+            field.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            it.unimi.dsi.fastutil.ints.Int2ObjectMap<Object> tracked =
+                    (it.unimi.dsi.fastutil.ints.Int2ObjectMap<Object>) field.get(map);
+            Object entry = tracked.get(other.getId());
+            if (entry == null) {
+                helper.fail("no tracker entry for the second player");
+                return;
+            }
+            java.lang.reflect.Method update =
+                    entry.getClass().getDeclaredMethod("updatePlayer", ServerPlayer.class);
+            update.setAccessible(true);
+            java.lang.invoke.MethodHandle handle =
+                    java.lang.invoke.MethodHandles.lookup().unreflect(update);
+            Runnable call =
+                    () -> {
+                        try {
+                            handle.invoke(entry, viewer);
+                        } catch (Throwable t) {
+                            throw new IllegalStateException(t);
+                        }
+                    };
+            System.out.println("ERIS-ALLOC updatePlayer bytes/call=" + bytesPerCall(call));
+            System.out.println("ERIS-ALLOC-CALL updatePlayer " + describe(perCall(call)));
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(other);
+            helper.getLevel().getServer().getPlayerList().remove(viewer);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    /** A subscriber that never cancels, for the active-hook measurements. */
+    private static final dev.brms.eris.mc1211.platform.TrackerMixinSupport.Handler NO_HIDE =
+            (viewer, entity) -> false;
+
+    private static final dev.brms.eris.mc1211.platform.InventoryMixinSupport.Handler NO_CANCEL =
+            new dev.brms.eris.mc1211.platform.InventoryMixinSupport.Handler() {
+                @Override
+                public boolean click(
+                        ServerPlayer player,
+                        net.minecraft.world.inventory.AbstractContainerMenu menu,
+                        int slot,
+                        int button,
+                        ClickType type) {
+                    return false;
+                }
+
+                @Override
+                public boolean held(ServerPlayer player, int next) {
+                    return false;
+                }
+
+                @Override
+                public boolean drag(
+                        ServerPlayer player,
+                        net.minecraft.world.inventory.AbstractContainerMenu menu,
+                        java.util.List<net.minecraft.world.inventory.Slot> slots,
+                        int dragType) {
+                    return false;
+                }
+
+                @Override
+                public boolean creative(
+                        ServerPlayer player, int slot, net.minecraft.world.item.ItemStack stack) {
+                    return false;
+                }
+            };
+
+    /**
+     * The click with a subscriber that cancels nothing: the slow path runs on every call, and the
+     * {@code CallbackInfo} must not escape into it (it did before the slow path returned a boolean:
+     * +24 B per call). The same budget as without a subscriber.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void containerClickWithIdleSubscriberAddsNoAllocation(GameTestHelper helper) {
+        Runnable restore = suspendPlugins();
+        dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(NO_CANCEL);
+        ServerPlayer player = player(helper);
+        try {
+            Runnable call = () -> player.containerMenu.clicked(0, 0, ClickType.PICKUP, player);
+            long bytes = bytesPerCall(call);
+            System.out.println("ERIS-ALLOC clicked(subscriber) bytes/call=" + bytes);
+            System.out.println("ERIS-ALLOC-CALL clicked(subscriber) " + describe(perCall(call)));
+            if (bytes > CLICK_BUDGET_BYTES) {
+                helper.fail(
+                        "clicked with a subscriber allocates "
+                                + bytes
+                                + " B/call, budget "
+                                + CLICK_BUDGET_BYTES);
+            }
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * {@code updatePlayer} with a handler that hides nobody: vanilla is 416 B/call; the budget
+     * allows less than one {@code CallbackInfo} on top.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void trackerUpdateWithIdleSubscriberAddsNoAllocation(GameTestHelper helper)
+            throws ReflectiveOperationException {
+        Runnable restore = suspendPlugins();
+        dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler(NO_HIDE);
+        ServerPlayer viewer = player(helper);
+        ServerPlayer other = player(helper);
+        try {
+            net.minecraft.server.level.ChunkMap map = helper.getLevel().getChunkSource().chunkMap;
+            java.lang.reflect.Field field =
+                    net.minecraft.server.level.ChunkMap.class.getDeclaredField("entityMap");
+            field.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            it.unimi.dsi.fastutil.ints.Int2ObjectMap<Object> tracked =
+                    (it.unimi.dsi.fastutil.ints.Int2ObjectMap<Object>) field.get(map);
+            Object entry = tracked.get(other.getId());
+            if (entry == null) {
+                helper.fail("no tracker entry for the second player");
+                return;
+            }
+            java.lang.reflect.Method update =
+                    entry.getClass().getDeclaredMethod("updatePlayer", ServerPlayer.class);
+            update.setAccessible(true);
+            java.lang.invoke.MethodHandle handle =
+                    java.lang.invoke.MethodHandles.lookup().unreflect(update);
+            Runnable call =
+                    () -> {
+                        try {
+                            handle.invoke(entry, viewer);
+                        } catch (Throwable t) {
+                            throw new IllegalStateException(t);
+                        }
+                    };
+            long bytes = bytesPerCall(call);
+            System.out.println("ERIS-ALLOC updatePlayer(subscriber) bytes/call=" + bytes);
+            System.out.println(
+                    "ERIS-ALLOC-CALL updatePlayer(subscriber) " + describe(perCall(call)));
+            if (bytes > UPDATE_PLAYER_BUDGET_BYTES) {
+                helper.fail(
+                        "updatePlayer with a subscriber allocates "
+                                + bytes
+                                + " B/call, budget "
+                                + UPDATE_PLAYER_BUDGET_BYTES);
+            }
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(other);
+            helper.getLevel().getServer().getPlayerList().remove(viewer);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    private static void requireBudget(GameTestHelper helper, String name, long bytes, long budget) {
+        System.out.println("ERIS-ALLOC " + name + " bytes/call=" + bytes);
+        if (bytes > budget) {
+            helper.fail(name + " allocates " + bytes + " B/call, budget " + budget);
+        }
+    }
+
+    private static void requireNoVerdict(GameTestHelper helper) {
+        if (FinalVerdicts.pending != 0) {
+            FinalVerdicts.reset();
+        }
+        if (PluginService.bridge() != null
+                && (PluginService.bridge().blocks().gameplay().damage().hasSubscribers()
+                        || PluginService.bridge().inventoryHooks().pickup().hasSubscribers()
+                        || PluginService.bridge()
+                                .blocks()
+                                .gameplay()
+                                .interact()
+                                .hasSubscribers())) {
+            helper.fail("a plugin listens: the measurement needs none");
+        }
+    }
+
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void damageHookAddsNoAllocationWithoutPlugins(GameTestHelper helper) {
+        requireNoVerdict(helper);
+        var pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG, 2, 2, 2);
+        var source = helper.getLevel().damageSources().generic();
+        var container =
+                new net.neoforged.neoforge.common.damagesource.DamageContainer(source, 1.0F);
+        requireBudget(
+                helper,
+                "onEntityIncomingDamage",
+                bytesPerCall(() ->
+                        net.neoforged.neoforge.common.CommonHooks.onEntityIncomingDamage(
+                                pig, container)),
+                DAMAGE_BUDGET_BYTES);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void pickupHookAddsNoAllocationWithoutPlugins(GameTestHelper helper) {
+        requireNoVerdict(helper);
+        ServerPlayer player = player(helper);
+        try {
+            var item =
+                    new net.minecraft.world.entity.item.ItemEntity(
+                            helper.getLevel(),
+                            player.getX(),
+                            player.getY(),
+                            player.getZ(),
+                            new net.minecraft.world.item.ItemStack(
+                                    net.minecraft.world.item.Items.APPLE));
+            requireBudget(
+                    helper,
+                    "fireItemPickupPre",
+                    bytesPerCall(() ->
+                            net.neoforged.neoforge.event.EventHooks.fireItemPickupPre(
+                                    item, player)),
+                    PICKUP_BUDGET_BYTES);
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(player);
         }
@@ -111,16 +500,17 @@ public final class NoPluginAllocationGameTests {
     }
 
     @GameTest(template = "empty", batch = "eris_alloc")
-    public static void containerClickAllocatesNothingWithoutPlugins(GameTestHelper helper) {
+    public static void rightClickItemHookAddsNoAllocationWithoutPlugins(GameTestHelper helper) {
+        requireNoVerdict(helper);
         ServerPlayer player = player(helper);
         try {
-            long bytes =
-                    bytesPerCall(
-                            () -> player.containerMenu.clicked(0, 0, ClickType.PICKUP, player));
-            System.out.println("ERIS-ALLOC clicked bytes/call=" + bytes);
-            if (bytes > CLICK_BUDGET_BYTES) {
-                helper.fail("clicked allocates " + bytes + " B/call, budget " + CLICK_BUDGET_BYTES);
-            }
+            requireBudget(
+                    helper,
+                    "onItemRightClick",
+                    bytesPerCall(() ->
+                            net.neoforged.neoforge.common.CommonHooks.onItemRightClick(
+                                    player, net.minecraft.world.InteractionHand.MAIN_HAND)),
+                    RIGHT_CLICK_ITEM_BUDGET_BYTES);
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(player);
         }

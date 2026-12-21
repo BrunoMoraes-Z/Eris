@@ -10,6 +10,7 @@ import dev.brms.eris.testkit.FixtureScript.Join;
 import dev.brms.eris.testkit.FixtureScript.JoinRefused;
 import dev.brms.eris.testkit.FixtureScript.JoinThenCommands;
 import dev.brms.eris.testkit.FixtureScript.JoinThenKick;
+import dev.brms.eris.testkit.FixtureScript.JoinWatched;
 import dev.brms.eris.testkit.FixtureScript.Step;
 import dev.brms.eris.testkit.FixtureScript.Stop;
 import java.io.IOException;
@@ -285,10 +286,11 @@ public final class DifferentialRun {
                                 "command " + console.command(),
                                 "command " + console.command() + ": "));
             }
-            case Join join -> join(join, port);
+            case Join join -> join(join, server, port);
             case JoinRefused refused -> joinRefused(refused, port);
             case JoinThenKick kick -> joinThenKick(kick, server, port);
             case JoinThenCommands commands -> joinThenCommands(commands, port);
+            case JoinWatched watched -> joinWatched(watched, port);
             case AwaitFile file -> List.of(awaitFile(file, directory));
             case Client client -> client(client, port);
             case Stop stop -> List.of();
@@ -319,7 +321,7 @@ public final class DifferentialRun {
         }
     }
 
-    private static List<Observation> join(Join join, int port)
+    private static List<Observation> join(Join join, ServerProcess server, int port)
             throws IOException, InterruptedException {
         List<Observation> observations = new ArrayList<>();
         IOException last = null;
@@ -338,15 +340,40 @@ public final class DifferentialRun {
                                                 + ": "
                                                 + result.disconnectReason()));
                 if (result.joined()) {
+                    Duration window = join.timeout() == null ? STEP_TIMEOUT : join.timeout();
                     List<String> chat =
-                            client.collectChat(
-                                    join.expectedChat(),
-                                    join.timeout() == null ? STEP_TIMEOUT : join.timeout());
+                            join.walking()
+                                    ? client.play(
+                                            join.expectedChat(), window, text -> cue(text, server))
+                                    : client.collectChat(join.expectedChat(), window);
                     for (String expected : join.expectedChat()) {
                         boolean seen = chat.stream().anyMatch(text -> text.contains(expected));
                         String what = "chat " + join.player() + ": " + expected;
                         observations.add(
                                 seen ? Observation.observed(what) : Observation.missing(what));
+                    }
+                    if (join.walking()) {
+                        // What the plugins told the real player while it walked, in order: the
+                        // fixture's own cues are not part of it.
+                        chat.stream()
+                                .filter(text -> !text.startsWith("wg: "))
+                                // Counted apart below, so that a difference in it cannot shift
+                                // the rows that follow.
+                                .filter(text -> !text.startsWith("<multiplayer.player.joined"))
+                                .forEach(text ->
+                                        observations.add(
+                                                Observation.observed(
+                                                        "heard by "
+                                                                + join.player()
+                                                                + ": "
+                                                                + text)));
+                        long joined =
+                                chat.stream()
+                                        .filter(text ->
+                                                text.startsWith("<multiplayer.player.joined"))
+                                        .count();
+                        observations.add(
+                                Observation.observed("console: wg: join message heard=" + joined));
                     }
                 }
                 return observations;
@@ -368,6 +395,26 @@ public final class DifferentialRun {
             observations.add(Observation.missing(step.label() + " failed with " + e));
         }
         return observations;
+    }
+
+    /** The walk a chat text asks for, or null (see {@link FixtureScript#WALK_CUE}). */
+    private static MinimalClient.Walk cue(String text, ServerProcess server) {
+        Matcher console = FixtureScript.CONSOLE_CUE.matcher(text);
+        if (console.find()) {
+            try {
+                server.send(console.group(1));
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+            return null;
+        }
+        Matcher matcher = FixtureScript.WALK_CUE.matcher(text);
+        return matcher.find()
+                ? new MinimalClient.Walk(
+                        Double.parseDouble(matcher.group(1)),
+                        Double.parseDouble(matcher.group(2)),
+                        matcher.group(3))
+                : null;
     }
 
     private static List<Observation> joinThenKick(JoinThenKick step, ServerProcess server, int port)
@@ -406,6 +453,63 @@ public final class DifferentialRun {
             }
         }
         throw last;
+    }
+
+    /** How long a client listens for a line that may never come (a nulled message). */
+    private static final Duration QUIET = Duration.ofSeconds(3);
+
+    private static List<Observation> joinWatched(JoinWatched step, int port)
+            throws IOException, InterruptedException {
+        IOException last = null;
+        for (int attempt = 0; attempt < 20; attempt++) {
+            try (MinimalClient watcher =
+                    MinimalClient.connect("127.0.0.1", port, Duration.ofSeconds(20))) {
+                MinimalClient.JoinResult first = watcher.join("127.0.0.1", port, step.watcher());
+                if (!first.joined()) {
+                    return List.of(
+                            Observation.refused(
+                                    "join " + step.watcher() + ": " + first.disconnectReason()));
+                }
+                List<Observation> observations = new ArrayList<>();
+                observations.add(Observation.observed("join " + step.watcher() + ": joined"));
+                heard(
+                        observations,
+                        step.watcher() + " heard on its own join",
+                        watcher.listen(QUIET));
+                try (MinimalClient joiner =
+                        MinimalClient.connect("127.0.0.1", port, Duration.ofSeconds(20))) {
+                    MinimalClient.JoinResult second = joiner.join("127.0.0.1", port, step.joiner());
+                    if (!second.joined()) {
+                        observations.add(
+                                Observation.refused(
+                                        "join "
+                                                + step.joiner()
+                                                + ": "
+                                                + second.disconnectReason()));
+                        return observations;
+                    }
+                    observations.add(Observation.observed("join " + step.joiner() + ": joined"));
+                    heard(observations, step.joiner() + " heard on joining", joiner.listen(QUIET));
+                    heard(
+                            observations,
+                            step.watcher() + " heard while " + step.joiner() + " joined",
+                            watcher.listen(QUIET));
+                }
+                heard(
+                        observations,
+                        step.watcher() + " heard after " + step.joiner() + " left",
+                        watcher.listen(QUIET));
+                return observations;
+            } catch (IOException | java.util.zip.DataFormatException e) {
+                last = e instanceof IOException io ? io : new IOException(e);
+                Thread.sleep(250);
+            }
+        }
+        throw last;
+    }
+
+    private static void heard(List<Observation> observations, String who, List<String> chat) {
+        observations.add(Observation.observed(who + ": " + (chat.isEmpty() ? "(nothing)" : chat)));
     }
 
     private static List<Observation> joinThenCommands(JoinThenCommands step, int port)

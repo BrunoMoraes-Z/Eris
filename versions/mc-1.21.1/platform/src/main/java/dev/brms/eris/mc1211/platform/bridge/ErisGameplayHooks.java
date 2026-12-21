@@ -308,6 +308,13 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
         }
     }
 
+    /** ADR-031: a plugin's deny of an interaction survives every later mod listener. */
+    private static void recordInteract(PlayerInteractEvent event, int bits) {
+        if (VetoSettings.interact) {
+            FinalVerdicts.record(event, bits);
+        }
+    }
+
     private boolean interactable(PlayerInteractEvent event, boolean mod) {
         // ADR-028: vetoed is the cancel flag only, never useBlock/useItem.
         return (mod ? interact.wantsCancelled() : interact.hasSubscribers())
@@ -331,13 +338,18 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                     (useBlock, useItem) -> {
                         if (!useBlock && !useItem) {
                             event.setCanceled(true);
+                            recordInteract(event, FinalVerdicts.CANCEL);
                         } else {
+                            int bits = 0;
                             if (!useBlock) {
                                 event.setUseBlock(TriState.FALSE);
+                                bits |= FinalVerdicts.USE_BLOCK_DENIED;
                             }
                             if (!useItem) {
                                 event.setUseItem(TriState.FALSE);
+                                bits |= FinalVerdicts.USE_ITEM_DENIED;
                             }
+                            recordInteract(event, bits);
                         }
                     });
         } catch (Throwable t) {
@@ -361,13 +373,18 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                     (useBlock, useItem) -> {
                         if (!useBlock && !useItem) {
                             event.setCanceled(true);
+                            recordInteract(event, FinalVerdicts.CANCEL);
                         } else {
+                            int bits = 0;
                             if (!useBlock) {
                                 event.setUseBlock(TriState.FALSE);
+                                bits |= FinalVerdicts.USE_BLOCK_DENIED;
                             }
                             if (!useItem) {
                                 event.setUseItem(TriState.FALSE);
+                                bits |= FinalVerdicts.USE_ITEM_DENIED;
                             }
+                            recordInteract(event, bits);
                         }
                     });
         } catch (Throwable t) {
@@ -392,6 +409,7 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                         // denied) or denying the item stops it.
                         if (!useItem) {
                             event.setCanceled(true);
+                            recordInteract(event, FinalVerdicts.CANCEL);
                         }
                     });
         } catch (Throwable t) {
@@ -434,6 +452,7 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
         try {
             if (fireEntityInteract(event, event.getTarget(), null, event.isCanceled())) {
                 event.setCanceled(true);
+                recordInteract(event, FinalVerdicts.CANCEL);
             }
         } catch (Throwable t) {
             failed("onEntityInteract", t);
@@ -449,6 +468,7 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                     new Vec3d(local.x, local.y, local.z),
                     event.isCanceled())) {
                 event.setCanceled(true);
+                recordInteract(event, FinalVerdicts.CANCEL);
             }
         } catch (Throwable t) {
             failed("onEntityInteractSpecific", t);
@@ -495,6 +515,9 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
             }
             if (payload.cancelled()) {
                 event.setCanceled(true);
+                if (VetoSettings.entities) {
+                    FinalVerdicts.record(event, FinalVerdicts.CANCEL);
+                }
             } else if (payload.amount() != event.getAmount()) {
                 event.setAmount((float) payload.amount());
             }
@@ -540,6 +563,9 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
             explosion.fire(payload);
             if (payload.cancelled()) {
                 toBlow.clear();
+                if (VetoSettings.world) {
+                    FinalVerdicts.record(event, FinalVerdicts.CLEAR_BLOCKS);
+                }
                 return;
             }
             if (payload.blocks().size() != toBlow.size()) {
@@ -594,6 +620,9 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
             piston.fire(payload);
             if (!mod && payload.cancelled()) {
                 event.setCanceled(true);
+                if (VetoSettings.blocks) {
+                    FinalVerdicts.record(event, FinalVerdicts.CANCEL);
+                }
             }
         } catch (Throwable t) {
             failed("onPiston", t);

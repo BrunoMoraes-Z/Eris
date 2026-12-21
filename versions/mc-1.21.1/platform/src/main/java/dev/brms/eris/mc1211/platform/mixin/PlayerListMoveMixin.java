@@ -36,7 +36,17 @@ abstract class PlayerListMoveMixin {
             float yaw,
             float pitch,
             Operation<Void> original) {
-        eris$exempt(listener, x, y, z, yaw, pitch, original);
+        // The Operation stays in this shell: a slow path that is not inlined would make it escape.
+        if (!PlatformHooks.TELEPORT.active()) {
+            original.call(listener, x, y, z, yaw, pitch);
+            return;
+        }
+        boolean begun = MoveSupport.beginExempt(listener.getPlayer());
+        try {
+            original.call(listener, x, y, z, yaw, pitch);
+        } finally {
+            MoveSupport.endExempt(begun);
+        }
     }
 
     @WrapOperation(
@@ -55,17 +65,7 @@ abstract class PlayerListMoveMixin {
             float yaw,
             float pitch,
             Operation<Void> original) {
-        eris$exempt(listener, x, y, z, yaw, pitch, original);
-    }
-
-    private static void eris$exempt(
-            ServerGamePacketListenerImpl listener,
-            double x,
-            double y,
-            double z,
-            float yaw,
-            float pitch,
-            Operation<Void> original) {
+        // The Operation stays in this shell: a slow path that is not inlined would make it escape.
         if (!PlatformHooks.TELEPORT.active()) {
             original.call(listener, x, y, z, yaw, pitch);
             return;

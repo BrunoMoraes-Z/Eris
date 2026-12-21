@@ -241,6 +241,9 @@ final class ErisEntityHooks implements EntityHooks {
         spawn.fire(payload);
         if (!mod && payload.cancelled()) {
             event.setCanceled(true);
+            if (VetoSettings.entities) {
+                FinalVerdicts.record(event, FinalVerdicts.CANCEL);
+            }
         }
     }
 
@@ -322,6 +325,9 @@ final class ErisEntityHooks implements EntityHooks {
         }
         if (payload.cancelled()) {
             event.setCanceled(true);
+            if (VetoSettings.entities) {
+                FinalVerdicts.record(event, FinalVerdicts.CANCEL);
+            }
             return;
         }
         LocationRecord result = payload.to();

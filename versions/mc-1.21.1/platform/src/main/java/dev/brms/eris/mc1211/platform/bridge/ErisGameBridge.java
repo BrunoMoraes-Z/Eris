@@ -114,6 +114,9 @@ public final class ErisGameBridge implements GameBridge {
     /** Removes every NeoForge listener this bridge registered. */
     public void close() {
         BridgeReentry.reset();
+        FinalVerdicts.logSummary();
+        // Slots, count and counters: nothing may keep an event, level or entity after stop.
+        FinalVerdicts.reset();
         dev.brms.eris.mc1211.platform.MoveSupport.release(moveGate);
         hooks.close();
         commands.close();
@@ -277,7 +280,7 @@ public final class ErisGameBridge implements GameBridge {
     }
 
     /** The bridge sender for a command source: the player, the console or the source itself. */
-    CommandSenderBridge sender(CommandSourceStack source) {
+    public CommandSenderBridge sender(CommandSourceStack source) {
         if (source.getEntity() instanceof ServerPlayer player) {
             return wrap(player);
         }

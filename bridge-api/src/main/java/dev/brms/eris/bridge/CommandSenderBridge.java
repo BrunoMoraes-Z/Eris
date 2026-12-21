@@ -32,4 +32,11 @@ public interface CommandSenderBridge {
     /** Whether the sender holds {@code permission}. Operators hold every permission. */
     @MainThread
     boolean hasPermission(String permission);
+
+    /** What this sender is; {@link SenderKind#OTHER} by default (ADR-034). */
+    @AnyThread
+    default SenderKind kind() {
+        // ADR-034 track 2
+        return SenderKind.OTHER;
+    }
 }

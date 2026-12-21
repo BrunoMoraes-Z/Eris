@@ -170,7 +170,9 @@ public final class VetoGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void aModAfterTheBridgeKeepsTheLastWord(GameTestHelper helper) {
+    public static void aModAfterTheBridgeCannotUndoAPluginCancel(GameTestHelper helper) {
+        // ADR-031 reverses ADR-028 decision 3: the plugin's cancel is final. The switch-off case
+        // (the old "mods keep the last word") is FinalVetoGameTests.
         ErisGameBridge bridge = bridge(helper);
         ServerPlayer player = mockPlayer(helper);
         BlockPos pos = spot(helper, 12, 1);
@@ -191,8 +193,8 @@ public final class VetoGameTests {
         try {
             boolean broken = player.gameMode.destroyBlock(pos);
             require(helper, fired.get() == 1, "the plugin ran: " + fired.get());
-            require(helper, broken, "the LOWEST mod's un-cancel made the break happen");
-            require(helper, helper.getLevel().getBlockState(pos).isAir(), "the block is gone");
+            require(helper, !broken, "the plugin's cancel survived the LOWEST mod");
+            require(helper, helper.getLevel().getBlockState(pos).is(Blocks.STONE), "block stays");
         } finally {
             subscription.close();
             NeoForge.EVENT_BUS.unregister(mod);
