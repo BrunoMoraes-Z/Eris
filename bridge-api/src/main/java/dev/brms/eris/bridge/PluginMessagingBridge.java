@@ -26,6 +26,19 @@ public interface PluginMessagingBridge {
     void updateIncomingChannels(Set<String> channels);
 
     /**
+     * Whether the platform owns {@code channel} (a mod registered it with NeoForge, or it is built
+     * in or in the {@code minecraft} namespace) and therefore never serves it to plugins (ADR-037
+     * decision 4, amendment A). The binding asks this when a plugin registers an incoming or
+     * outgoing channel, so it can log one WARN naming the plugin, and leaves the channel out of
+     * {@link #updateIncomingChannels}. Mod registrations are complete before any plugin loads.
+     * Default {@code false} (nothing is owned when nothing is served).
+     */
+    @AnyThread
+    default boolean isReserved(String channel) {
+        return false;
+    }
+
+    /**
      * A plugin message from a client, fired for a channel in the incoming set only. Fires on the
      * main thread (ADR-037 decision 3); the payload's byte array must not be modified.
      */
