@@ -144,7 +144,10 @@ final class ServerAliases {
         }
         String label = name.toLowerCase(Locale.ROOT);
         if (commands.isEmpty()) {
-            known.remove(label);
+            // Paper removes the label; Eris removes only an alias, never another plugin's command.
+            if (known.get(label) instanceof FormattedCommandAlias) {
+                known.remove(label);
+            }
             return;
         }
         Command existing = known.get(label);

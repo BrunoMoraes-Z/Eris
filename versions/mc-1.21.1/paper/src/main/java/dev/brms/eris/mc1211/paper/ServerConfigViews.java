@@ -75,9 +75,9 @@ final class ServerConfigViews {
     private final Logger logger;
     private final Object lock = new Object();
     private final Set<String> informed = new HashSet<>();
-    private YamlConfiguration bukkit;
-    private YamlConfiguration spigot;
-    private YamlConfiguration paper;
+    private ConfigView bukkit;
+    private ConfigView spigot;
+    private ConfigView paper;
 
     ServerConfigViews(ServerSettings settings, Supplier<List<String>> worldNames, Logger logger) {
         this.settings = Objects.requireNonNull(settings, "settings");
@@ -89,6 +89,8 @@ final class ServerConfigViews {
         synchronized (lock) {
             if (bukkit == null) {
                 bukkit = build(View.BUKKIT);
+            } else {
+                refresh(bukkit);
             }
             return bukkit;
         }
@@ -99,6 +101,8 @@ final class ServerConfigViews {
         synchronized (lock) {
             if (spigot == null) {
                 spigot = build(View.SPIGOT);
+            } else {
+                refresh(spigot);
             }
             return spigot;
         }
@@ -108,6 +112,8 @@ final class ServerConfigViews {
         synchronized (lock) {
             if (paper == null) {
                 paper = build(View.PAPER);
+            } else {
+                refresh(paper);
             }
             return paper;
         }
@@ -136,19 +142,12 @@ final class ServerConfigViews {
         };
     }
 
-    private YamlConfiguration build(View view) {
+    private ConfigView build(View view) {
         ConfigView yaml = new ConfigView(view);
         switch (view) {
             case BUKKIT -> load(yaml, "bukkit.yml");
             case SPIGOT -> {
                 load(yaml, "spigot.yml");
-                ConfigurationSection defaults =
-                        yaml.getConfigurationSection("world-settings.default");
-                if (defaults != null) {
-                    for (String world : worldNames.get()) {
-                        copy(defaults, yaml.createSection("world-settings." + world));
-                    }
-                }
             }
             case PAPER -> {
                 load(yaml, "paper-global.yml");
@@ -156,22 +155,73 @@ final class ServerConfigViews {
                 YamlConfiguration worldDefaults = new YamlConfiguration();
                 load(worldDefaults, "paper-world-defaults.yml");
                 worlds.set(DEFAULTS, worldDefaults);
-                for (String world : worldNames.get()) {
-                    // Paper loads each world's own paper-world.yml here; on a fresh server that
-                    // file holds the version only (verified with javap on createLegacyObject).
-                    ConfigurationSection section = worlds.createSection(world);
-                    section.set("_version", worldDefaults.get("_version"));
-                }
             }
         }
         ErisConfigFile config = settings.config();
         for (Mapping mapping : MAPPINGS) {
             String path = path(mapping, view);
             if (path != null) {
-                yaml.set(path, viewValue(mapping, tomlValue(config, mapping)));
+                Object value = viewValue(mapping, tomlValue(config, mapping));
+                yaml.set(path, value);
+                yaml.baseline.put(path, normalise(mapping, value));
             }
         }
+        yaml.synced = config;
+        addWorlds(yaml);
         return yaml;
+    }
+
+    /**
+     * Adds a section for every world that is loaded now and has none yet. Paper loads each world's
+     * own paper-world.yml under {@code __________WORLDS__________}; on a fresh server that file
+     * holds the version only (javap on createLegacyObject). The spigot view copies its {@code
+     * world-settings.default}.
+     */
+    private void addWorlds(ConfigView yaml) {
+        for (String world : worldNames.get()) {
+            if (!yaml.worlds.add(world)) {
+                continue;
+            }
+            if (yaml.view == View.SPIGOT) {
+                ConfigurationSection defaults =
+                        yaml.getConfigurationSection("world-settings.default");
+                if (defaults != null && !yaml.contains("world-settings." + world)) {
+                    copy(defaults, yaml.createSection("world-settings." + world));
+                }
+            } else if (yaml.view == View.PAPER) {
+                ConfigurationSection worlds = yaml.getConfigurationSection(WORLDS);
+                if (worlds != null && !worlds.contains(world)) {
+                    ConfigurationSection section = worlds.createSection(world);
+                    Object version = yaml.get(WORLDS + "." + DEFAULTS + "._version");
+                    section.set("_version", version);
+                }
+            }
+        }
+    }
+
+    /**
+     * Brings the view up to date after an external edit of {@code eris.toml} or a world load: the
+     * keys the plugin has not changed since the baseline take the file's value, the plugin's own
+     * unsaved edits stay.
+     */
+    private void refresh(ConfigView yaml) {
+        ErisConfigFile config = settings.config();
+        if (config != yaml.synced) {
+            for (Mapping mapping : MAPPINGS) {
+                String path = path(mapping, yaml.view);
+                if (path == null || !yaml.contains(path)) {
+                    continue;
+                }
+                Object current = normalise(mapping, yaml.get(path));
+                if (current != null && current.equals(yaml.baseline.get(path))) {
+                    Object fresh = viewValue(mapping, tomlValue(config, mapping));
+                    yaml.set(path, fresh);
+                    yaml.baseline.put(path, normalise(mapping, fresh));
+                }
+            }
+            yaml.synced = config;
+        }
+        addWorlds(yaml);
     }
 
     private static void copy(ConfigurationSection from, ConfigurationSection to) {
@@ -232,6 +282,14 @@ final class ServerConfigViews {
 
         private final View view;
 
+        /** The mapped values as loaded or last saved, in {@link #normalise} form, by view path. */
+        final java.util.Map<String, Object> baseline = new java.util.HashMap<>();
+
+        /** The parsed file the view was last brought in line with. */
+        ErisConfigFile synced;
+
+        final Set<String> worlds = new HashSet<>();
+
         ConfigView(View view) {
             this.view = view;
         }
@@ -245,28 +303,34 @@ final class ServerConfigViews {
 
         @Override
         public void save(File file) {
-            persist(view, this);
+            persist(this);
         }
 
         @Override
         public void save(String file) {
-            persist(view, this);
+            persist(this);
         }
     }
 
-    /** Persists the mapped keys that differ from {@code eris.toml}; never throws. */
-    private void persist(View view, YamlConfiguration yaml) {
+    /**
+     * Persists the mapped keys the plugin changed since the baseline (the values loaded or last
+     * saved), never the ones it did not touch, so a stale view cannot overwrite an edit the owner
+     * made to {@code eris.toml}. Never throws.
+     */
+    private void persist(ConfigView yaml) {
         try {
             synchronized (lock) {
-                ErisConfigFile current = settings.config();
+                // Untouched keys first take the owner's current values; only real edits remain.
+                refresh(yaml);
                 List<Edit> edits = new ArrayList<>();
+                List<String> paths = new ArrayList<>();
+                List<Object> values = new ArrayList<>();
                 for (Mapping mapping : MAPPINGS) {
-                    String path = path(mapping, view);
+                    String path = path(mapping, yaml.view);
                     if (path == null || !yaml.contains(path)) {
                         continue;
                     }
                     Object now = yaml.get(path);
-                    Object expected = viewValue(mapping, tomlValue(current, mapping));
                     Object normalised = normalise(mapping, now);
                     if (normalised == null) {
                         warnOnce(
@@ -282,7 +346,7 @@ final class ServerConfigViews {
                                                 : now.getClass().getSimpleName()));
                         continue;
                     }
-                    if (normalised.equals(expected)) {
+                    if (normalised.equals(yaml.baseline.get(path))) {
                         continue;
                     }
                     if (!mapping.writeBack()) {
@@ -296,9 +360,15 @@ final class ServerConfigViews {
                     }
                     edits.add(
                             new Edit(mapping.table(), mapping.key(), toValue(mapping, normalised)));
+                    paths.add(path);
+                    values.add(normalised);
                 }
                 if (!edits.isEmpty()) {
-                    if (settings.file() == null || !ErisConfigFile.apply(settings.file(), edits)) {
+                    if (settings.file() != null && ErisConfigFile.apply(settings.file(), edits)) {
+                        for (int i = 0; i < paths.size(); i++) {
+                            yaml.baseline.put(paths.get(i), values.get(i));
+                        }
+                    } else {
                         logger.log(
                                 Level.WARNING,
                                 "[Eris] Could not write eris.toml; the changes stay in memory");

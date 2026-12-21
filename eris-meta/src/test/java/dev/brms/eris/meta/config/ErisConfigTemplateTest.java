@@ -80,6 +80,70 @@ class ErisConfigTemplateTest {
     }
 
     @Test
+    void theRegistryHoldsExactlyTheKeysOfTheAdr() {
+        // Pinned by name: removing or renaming a key of ADR-032 fails here.
+        assertThat(ErisConfigTemplate.KEYS.stream().map(k -> k.table() + "." + k.key()).toList())
+                .containsExactlyInAnyOrder(
+                        "spark.enabled",
+                        "plugins.remap-spigot",
+                        "plugins.remap-spigot-paper-jar",
+                        "plugins.reflection-remap",
+                        "plugins.legacy-api-rewrite",
+                        "plugins.nms-plugins",
+                        "commands.plugin-overrides-vanilla",
+                        "commands.plugin-overrides-mod",
+                        "commands.ignore-vanilla-permissions",
+                        "commands.command-block-overrides",
+                        "libraries.offline",
+                        "libraries.allow-insecure",
+                        "libraries.mirror",
+                        "libraries.connect-timeout-seconds",
+                        "libraries.request-timeout-seconds",
+                        "bukkit.allow-end",
+                        "bukkit.connection-throttle",
+                        "bukkit.shutdown-message",
+                        "bukkit.deprecated-verbose",
+                        "bukkit.update-folder",
+                        "bukkit.minimum-api",
+                        "bukkit.spawn-limits.monsters",
+                        "bukkit.spawn-limits.animals",
+                        "bukkit.spawn-limits.water-animals",
+                        "bukkit.spawn-limits.water-ambient",
+                        "bukkit.spawn-limits.water-underground-creature",
+                        "bukkit.spawn-limits.axolotls",
+                        "bukkit.spawn-limits.ambient",
+                        "bukkit.ticks-per.animal-spawns",
+                        "bukkit.ticks-per.monster-spawns",
+                        "bukkit.ticks-per.water-spawns",
+                        "bukkit.ticks-per.water-ambient-spawns",
+                        "bukkit.ticks-per.water-underground-creature-spawns",
+                        "bukkit.ticks-per.axolotl-spawns",
+                        "bukkit.ticks-per.ambient-spawns",
+                        "bukkit.ticks-per.autosave",
+                        "proxy.bungeecord",
+                        "proxy.velocity.enabled",
+                        "proxy.velocity.online-mode",
+                        "proxy.velocity.secret",
+                        "messages.no-permission",
+                        "spigot.restart-script",
+                        "spigot.messages.unknown-command",
+                        "spigot.messages.whitelist",
+                        "spigot.messages.server-full",
+                        "spigot.messages.outdated-client",
+                        "spigot.messages.outdated-server",
+                        "spigot.messages.restart",
+                        "spigot.commands.send-namespaced",
+                        "spigot.commands.replace-commands",
+                        "permissions.load-before-plugins",
+                        "spigot.attribute.max-absorption",
+                        "spigot.attribute.max-health",
+                        "spigot.attribute.movement-speed",
+                        "spigot.attribute.attack-damage",
+                        "bukkit.spawn-radius");
+        assertThat(ErisConfigTemplate.KEYS).hasSize(56);
+    }
+
+    @Test
     void theCommentCheckFailsOnAKeyOrATableWithoutOne() {
         assertThat(withoutComment("# t\n[a]\n# k\nk = 1\nj = 2\n")).containsExactly("a.j");
         assertThat(withoutComment("[a]\n# k\nk = 1\n")).containsExactly("[a]");

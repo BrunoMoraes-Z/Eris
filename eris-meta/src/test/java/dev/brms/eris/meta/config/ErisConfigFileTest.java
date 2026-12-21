@@ -352,7 +352,17 @@ class ErisConfigFileTest {
         ErisConfigFile config = ErisConfigFile.parse(text);
         assertThat(config.getInt("bukkit", "spawn-radius", -1)).isEqualTo(32);
         assertThat(config.problems()).isEmpty();
-        assertThat(text).contains("# spawn-radius = 16\n").contains("\nspawn-radius = 32\n");
+        // Inserted once, inside its own table (after the last key, before the next header), and
+        // the documented commented example is still there.
+        assertThat(text).contains("# spawn-radius = 16\n");
+        assertThat(text.split("\nspawn-radius = 32\n", -1)).hasSize(2);
+        assertThat(text.indexOf("\nspawn-radius = 32\n"))
+                .isGreaterThan(text.indexOf("\n[bukkit]\n"))
+                .isLessThan(text.indexOf("\n[bukkit.spawn-limits]\n"));
+        assertThat(
+                        ErisConfigFile.parse(text).entries().stream()
+                                .filter(e -> e.key().equals("spawn-radius")))
+                .hasSize(1);
     }
 
     @Test

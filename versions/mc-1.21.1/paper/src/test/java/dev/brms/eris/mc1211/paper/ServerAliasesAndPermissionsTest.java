@@ -156,6 +156,31 @@ class ServerAliasesAndPermissionsTest {
     }
 
     @Test
+    void anAliasWithNoTargetRemovesOnlyAnAliasNeverAPluginCommand() throws IOException {
+        Command other =
+                new Command("keep") {
+                    @Override
+                    public boolean execute(
+                            org.bukkit.command.CommandSender sender, String label, String[] args) {
+                        return true;
+                    }
+                };
+        server.simpleCommandMap().register("other", other);
+        write("[commands.aliases]\nkeep = []\nicanhasbukkit = []\n");
+        server.simpleCommandMap()
+                .getKnownCommands()
+                .put(
+                        "icanhasbukkit",
+                        new FormattedCommandAlias("icanhasbukkit", new String[] {"version"}));
+
+        server.aliases().register();
+
+        var known = server.simpleCommandMap().getKnownCommands();
+        assertThat(known.get("keep")).isSameAs(other);
+        assertThat(known).doesNotContainKey("icanhasbukkit");
+    }
+
+    @Test
     void reloadReadsOnlyTheAliasesAndRegistersThemAgain() throws IOException {
         write("[commands.aliases]\none = [\"version\"]\n");
         server.aliases().register();

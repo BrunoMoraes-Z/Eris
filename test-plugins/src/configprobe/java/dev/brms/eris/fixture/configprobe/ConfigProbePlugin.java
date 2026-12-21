@@ -66,7 +66,9 @@ public final class ConfigProbePlugin extends JavaPlugin {
         YamlConfiguration bukkit = Bukkit.spigot().getBukkitConfig();
         say(
                 "C07",
-                "throttle="
+                "end="
+                        + bukkit.getBoolean("settings.allow-end")
+                        + " throttle="
                         + bukkit.getInt("settings.connection-throttle")
                         + " verbose="
                         + bukkit.getString("settings.deprecated-verbose")
@@ -126,6 +128,16 @@ public final class ConfigProbePlugin extends JavaPlugin {
                         + Bukkit.getCommandAliases().keySet()
                         + " icanhasbukkit="
                         + String.join("|", Bukkit.getCommandAliases().get("icanhasbukkit")));
+        // reloadCommandAliases: re-reads the aliases and registers them again.
+        boolean reloaded = Bukkit.reloadCommandAliases();
+        say(
+                "C14",
+                "reload="
+                        + reloaded
+                        + " aliases="
+                        + Bukkit.getCommandAliases().keySet()
+                        + " vv="
+                        + (Bukkit.getCommandMap().getCommand("vv") != null));
         try {
             Bukkit.getSpawnLimit(SpawnCategory.MISC);
             say("C13", "no exception");

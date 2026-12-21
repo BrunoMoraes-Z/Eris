@@ -32,12 +32,13 @@ class ServerConfigViewsTest {
 
     private Path toml;
     private ErisServer server;
+    private FakeBridge bridge;
 
     @BeforeEach
     void start() throws IOException {
         Path plugins = Files.createDirectories(root.resolve("plugins"));
         toml = root.resolve("eris.toml");
-        FakeBridge bridge = new FakeBridge();
+        bridge = new FakeBridge();
         bridge.serverInfo.pluginsFolder = plugins;
         server = new ErisServer(bridge);
     }
@@ -308,6 +309,72 @@ class ServerConfigViewsTest {
         // The served value follows at once.
         assertThat(server.spigot().getConfig().getDouble("settings.attribute.maxHealth.max"))
                 .isEqualTo(4096.0);
+    }
+
+    @Test
+    void aStaleViewNeverOverwritesTheOwnersEditsButThePluginsOwnChangeIsSaved() throws IOException {
+        write(ErisConfigTemplate.defaultText());
+        YamlConfiguration bukkit = server.spigot().getBukkitConfig();
+        assertThat(bukkit.getInt("settings.connection-throttle")).isEqualTo(4000);
+
+        // The owner edits eris.toml while the server runs.
+        write(
+                Files.readString(toml)
+                        .replace("connection-throttle = 4000", "connection-throttle = 9")
+                        .replace("allow-end = true", "allow-end = false"));
+        // The plugin changes a different key and saves the stale view.
+        bukkit.set("spawn-limits.monsters", 12);
+        bukkit.save("bukkit.yml");
+
+        ErisConfigFile config = ErisConfigFile.parse(Files.readString(toml));
+        assertThat(config.getInt("bukkit", "connection-throttle", -1)).isEqualTo(9);
+        assertThat(config.getBoolean("bukkit", "allow-end", true)).isFalse();
+        assertThat(config.getInt("bukkit.spawn-limits", "monsters", -1)).isEqualTo(12);
+        // The view caught up with the owner's values and kept the plugin's.
+        assertThat(bukkit.getInt("settings.connection-throttle")).isEqualTo(9);
+        assertThat(server.spigot().getBukkitConfig().getBoolean("settings.allow-end")).isFalse();
+        assertThat(bukkit.getInt("spawn-limits.monsters")).isEqualTo(12);
+    }
+
+    @Test
+    void anUnsavedPluginEditSurvivesAnExternalChangeAndIsWrittenOnTheNextSave() throws IOException {
+        write(ErisConfigTemplate.defaultText());
+        YamlConfiguration bukkit = server.spigot().getBukkitConfig();
+        bukkit.set("settings.shutdown-message", "Mine");
+
+        write(
+                Files.readString(toml)
+                        .replace("update-folder = \"update\"", "update-folder = \"u2\""));
+
+        assertThat(server.spigot().getBukkitConfig().getString("settings.update-folder"))
+                .isEqualTo("u2");
+        assertThat(bukkit.getString("settings.shutdown-message")).isEqualTo("Mine");
+        bukkit.save("bukkit.yml");
+        assertThat(server.getShutdownMessage()).isEqualTo("Mine");
+        assertThat(server.getUpdateFolder()).isEqualTo("u2");
+    }
+
+    @Test
+    void aWorldLoadedAfterTheFirstBuildGetsItsSections() {
+        YamlConfiguration spigot = server.spigot().getSpigotConfig();
+        YamlConfiguration paper = server.spigot().getPaperConfig();
+        assertThat(spigot.contains("world-settings.late_world")).isFalse();
+
+        bridge.worlds.add("test:late", "late_world", dev.brms.eris.bridge.WorldEnvironment.NORMAL);
+
+        assertThat(
+                        server.spigot()
+                                .getSpigotConfig()
+                                .isConfigurationSection("world-settings.late_world"))
+                .isTrue();
+        assertThat(spigot.getDouble("world-settings.late_world.hunger.regen-exhaustion"))
+                .isEqualTo(6.0);
+        assertThat(
+                        server.spigot()
+                                .getPaperConfig()
+                                .isConfigurationSection("__________WORLDS__________.late_world"))
+                .isTrue();
+        assertThat(paper.getInt("__________WORLDS__________.late_world._version")).isEqualTo(31);
     }
 
     @Test
