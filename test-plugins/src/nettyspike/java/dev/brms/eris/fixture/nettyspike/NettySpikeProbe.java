@@ -95,21 +95,39 @@ final class NettySpikeProbe {
 
     // ---- Connection.channel, the pipeline and IdDispatchCodec.byId -----------------------------
 
+    /** Which route reached the connection and the channel: "public" or "setAccessible". */
+    private static String path = "?";
+
     private static Connection connection(Player player) throws Exception {
         ServerPlayer handle = ((CraftPlayer) player).getHandle();
-        // ServerCommonPacketListenerImpl#connection is protected final: read it the hard way.
+        try {
+            Connection connection = handle.connection.getConnection();
+            path = "public";
+            return connection;
+        } catch (Throwable t) {
+            // fall through to the protected field
+        }
         Class<?> owner = handle.connection.getClass();
         while (owner != null && !owner.getSimpleName().equals("ServerCommonPacketListenerImpl")) {
             owner = owner.getSuperclass();
         }
         Field field = owner.getDeclaredField("connection");
         field.setAccessible(true);
+        path = "setAccessible";
         return (Connection) field.get(handle.connection);
     }
 
     private static Channel channelOf(Connection connection) throws Exception {
+        try {
+            Channel channel = connection.channel();
+            path += "+public";
+            return channel;
+        } catch (Throwable t) {
+            // fall through to the private field
+        }
         Field field = Connection.class.getDeclaredField("channel");
         field.setAccessible(true);
+        path += "+setAccessible";
         return (Channel) field.get(connection);
     }
 
@@ -117,7 +135,7 @@ final class NettySpikeProbe {
         Connection connection = connection(player);
         Channel channel = channelOf(connection);
         Field field = Connection.class.getDeclaredField("channel");
-        return "ok(" + channel.getClass().getSimpleName() + ",same=" + (channel == connection.channel())
+        return "ok(path=" + path + "," + channel.getClass().getSimpleName() + ",same=" + (channel == connection.channel())
                 + ",mods=" + java.lang.reflect.Modifier.toString(field.getModifiers()) + ")";
     }
 

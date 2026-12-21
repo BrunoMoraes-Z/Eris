@@ -19,6 +19,28 @@ public final class NettySpikePlugin extends JavaPlugin implements Listener {
     public void onEnable() {
         getServer().getPluginManager().registerEvents(this, this);
         getServer().getConsoleSender().sendMessage(getName() + ": enabled");
+        org.bukkit.plugin.Plugin protocolLib = getServer().getPluginManager().getPlugin("ProtocolLib");
+        if (protocolLib != null) {
+            // Initialises ProtocolLib's packet container the way its first packet does, and reports
+            // the full failure (a failing initializer otherwise only drops the connection).
+            Thread worker = new Thread(() -> {
+            try {
+                Class.forName(
+                        "com.comphenix.protocol.events.PacketContainer",
+                        true,
+                        protocolLib.getClass().getClassLoader());
+                getLogger().info("PacketContainer initialised");
+            } catch (Throwable t) {
+                getLogger().log(java.util.logging.Level.SEVERE, "PacketContainer failed", t);
+            }
+            }, "spike-netty-like");
+            worker.start();
+            try {
+                worker.join();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
     }
 
     @EventHandler

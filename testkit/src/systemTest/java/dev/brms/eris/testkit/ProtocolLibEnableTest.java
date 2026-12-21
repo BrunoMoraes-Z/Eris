@@ -26,7 +26,8 @@ class ProtocolLibEnableTest {
         Path dir = Boots.prepared("protocollib", LaunchMode.ERIS, false);
         Path plugins = Files.createDirectories(dir.resolve("plugins"));
         Files.copy(TestEnvironment.protocolLibPlugin(), plugins.resolve("ProtocolLib.jar"));
-        ErisTomlFixture.grantNms(dir, "ProtocolLib");
+        Files.copy(TestEnvironment.nettySpikePlugin(), plugins.resolve("nettyspike.jar"));
+        ErisTomlFixture.grantNms(dir, "ProtocolLib", "NettySpike");
         // Verbose and offline: no updater, no metrics (no network), every warning with a stack trace.
         Path config = Files.createDirectories(plugins.resolve("ProtocolLib")).resolve("config.yml");
         Files.writeString(
@@ -51,7 +52,7 @@ class ProtocolLibEnableTest {
                                 dir,
                                 LaunchMode.ERIS,
                                 "protocollib",
-                                List.of("-Dlog4j2.configurationFile=" + log4j.toAbsolutePath())))) {
+                                List.of("-Dlog4j2.configurationFile=" + log4j.toUri())))) {
             server.awaitDone(Boots.READY_TIMEOUT);
             try (MinimalClient client =
                     MinimalClient.connect("127.0.0.1", PORT, Duration.ofSeconds(20))) {
