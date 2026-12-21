@@ -87,10 +87,13 @@ class CommandDispatchTest {
         // Upper case and repeated or leading spaces: the label is lower-cased, words collapse.
         assertThat(server.dispatchCommand(console, "  TP   a    b ")).isTrue();
         assertThat(lastLine()).isEqualTo("tp a b");
-        // No slash stripping: "/tp" is an unknown label, and an empty line is false.
+        // No slash stripping: "/tp" is an unknown label.
         assertThat(server.dispatchCommand(console, "/tp a b")).isFalse();
-        assertThat(server.dispatchCommand(console, "")).isFalse();
-        assertThat(server.dispatchCommand(console, "   ")).isFalse();
+        // A blank line: Paper's fallback reads word 0 of an empty array (observed on build 133).
+        assertThatThrownBy(() -> server.dispatchCommand(console, ""))
+                .isInstanceOf(ArrayIndexOutOfBoundsException.class);
+        assertThatThrownBy(() -> server.dispatchCommand(console, "   "))
+                .isInstanceOf(ArrayIndexOutOfBoundsException.class);
         assertThat(bridge.dispatched).hasSize(1);
     }
 

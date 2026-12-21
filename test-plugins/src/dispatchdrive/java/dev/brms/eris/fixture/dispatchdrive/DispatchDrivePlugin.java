@@ -56,7 +56,12 @@ public final class DispatchDrivePlugin extends JavaPlugin implements Listener {
                                     Bukkit.dispatchCommand(
                                             console,
                                             "/give " + bot.getName() + " minecraft:diamond 1");
-                            boolean empty = Bukkit.dispatchCommand(console, "");
+                            String empty;
+                            try {
+                                empty = String.valueOf(Bukkit.dispatchCommand(console, ""));
+                            } catch (RuntimeException e) {
+                                empty = e.getClass().getSimpleName();
+                            }
                             say("ran=" + tp + "/" + give + "/" + unknown);
                             say("shape spaced=" + spaced + " slash=" + slash + " empty=" + empty);
                             Bukkit.getScheduler()

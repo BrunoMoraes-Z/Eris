@@ -407,6 +407,7 @@ public class ErisServer extends UnsupportedServer {
         }
         // SimpleCommandMap#dispatch: StringUtils.split(line, ' ') drops empty words, the label is
         // lower-cased with Locale.ROOT and a leading slash is not stripped ("/tp" is unknown).
+        // A blank line throws on Paper (see below); the exception is matched.
         java.util.List<String> words = new java.util.ArrayList<>();
         for (String word : commandLine.split(" ")) {
             if (!word.isEmpty()) {
@@ -414,8 +415,10 @@ public class ErisServer extends UnsupportedServer {
             }
         }
         if (words.isEmpty()) {
-            requireMappable(sender); // Paper's fallback builds the listener first
-            return false;
+            // Paper's fallback builds the listener first, then reads word 0 of the empty split and
+            // fails with the JDK's own exception (observed on build 133 with "" as the line).
+            requireMappable(sender);
+            throw new ArrayIndexOutOfBoundsException("Index 0 out of bounds for length 0");
         }
         String label = words.get(0).toLowerCase(java.util.Locale.ROOT);
         dev.brms.eris.bridge.CommandOwner owner = bridge.commands().ownerOf(label);
