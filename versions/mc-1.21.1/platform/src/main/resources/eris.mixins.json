@@ -10,6 +10,7 @@
     "CommandsMixin",
     "DefaultDispenseItemBehaviorAccess",
     "DispenserMixin",
+    "EntityAccess",
     "MinecraftServerMixin",
     "OrderProbeHeldMixin",
     "OrderProbeMenuMixin",

@@ -156,6 +156,10 @@ public final class LevelEventGameTests {
 
     @GameTest(template = "empty")
     public static void glideAndSwimFlagsRoundTrip(GameTestHelper helper) {
+        require(
+                helper,
+                dev.brms.eris.mc1211.platform.MixinAudit.isApplied("EntityAccess"),
+                "EntityAccess applied");
         ServerPlayer player = mockPlayer(helper, 0, 100, 0);
         try {
             LivingEntityBridge living = wrapped(helper, player);

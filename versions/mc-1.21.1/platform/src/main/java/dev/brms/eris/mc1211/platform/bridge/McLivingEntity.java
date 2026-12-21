@@ -7,6 +7,7 @@ import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EquipmentSlotKind;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LivingEntityBridge;
+import dev.brms.eris.mc1211.platform.mixin.EntityAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffect;
@@ -24,14 +25,15 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
         // Flag 7 is Entity.FLAG_FALL_FLYING; read the flag itself, as Paper does, not the
         // overridable
         // isFallFlying(). Racy snapshot off the server thread (ADR-022 Amendment C).
-        return entity instanceof LivingEntity living && living.getSharedFlag(FLAG_FALL_FLYING);
+        return entity instanceof LivingEntity living
+                && ((EntityAccess) living).eris$getSharedFlag(FLAG_FALL_FLYING);
     }
 
     @Override
     public void setGliding(boolean gliding) {
         bridge.requireMainThread("entity state change");
         if (live() instanceof LivingEntity living) {
-            living.setSharedFlag(FLAG_FALL_FLYING, gliding);
+            ((EntityAccess) living).eris$setSharedFlag(FLAG_FALL_FLYING, gliding);
         }
     }
 
