@@ -318,7 +318,7 @@ public final class BlockBridgeGameTests {
         for (var orb :
                 helper.getLevel()
                         .getEntitiesOfClass(net.minecraft.world.entity.ExperienceOrb.class, box)) {
-            drops.merge("experience", orb.getValue(), Integer::sum);
+            drops.merge("experience", ExperienceOrbs.total(orb), Integer::sum);
             orb.discard();
         }
         return drops;

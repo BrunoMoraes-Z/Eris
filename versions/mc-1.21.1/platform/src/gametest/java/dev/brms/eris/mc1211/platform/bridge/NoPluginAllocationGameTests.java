@@ -82,17 +82,13 @@ public final class NoPluginAllocationGameTests {
     static final long PICKUP_BUDGET_BYTES = 32;
     static final long RIGHT_CLICK_ITEM_BUDGET_BYTES = 48;
 
-    /**
-     * A creative {@code setBlock} plus {@code destroyBlock}, per call, with the ADR-031 Amendment B
-     * wrap left out of the run: 1704 B on 21.1.268; with the wrap the same call read 1704 B and, in
-     * one earlier run, 1680 B, so the wrap adds nothing.
-     */
-    static final long DESTROY_BLOCK_BUDGET_BYTES = 1704;
-
     private static final int WARM_UP = 300_000;
     private static final int MEASURED = 50_000;
     private static final int ROUNDS = 5;
     private static final int PER_CALL_SAMPLES = 100_000;
+
+    /** A static field, so the control allocation escapes and C2 keeps it. */
+    private static volatile Object sink;
 
     private NoPluginAllocationGameTests() {}
 
@@ -166,6 +162,70 @@ public final class NoPluginAllocationGameTests {
             }
         }
         return new long[] {best, bestCount};
+    }
+
+    /**
+     * Allocation samples (JFR {@code jdk.ObjectAllocationSample}) of {@code call}: returns a
+     * description of the first sampled allocation that is Eris's or the injection framework's (a
+     * {@code CallbackInfo}, an {@code Operation}, any frame in {@code dev.brms.eris} other than
+     * this test, a method whose name contains {@code eris$}, as Mixin renames the handler to {@code
+     * modifyReturnValue$zbd000$eris$destroyBlock}), or null when there is none. An object C2
+     * scalar-replaces is never sampled, which is the point: the byte count of the game's own call
+     * moves by 16 to 80 B between JVMs and hides a 16 B object, the sampled class does not.
+     */
+    private static String erisAllocation(Runnable call) {
+        java.nio.file.Path file = null;
+        try (jdk.jfr.Recording recording = new jdk.jfr.Recording()) {
+            recording
+                    .enable("jdk.ObjectAllocationSample")
+                    .withStackTrace()
+                    .with("throttle", "20000/s");
+            recording.start();
+            for (int i = 0; i < 200_000; i++) {
+                call.run();
+            }
+            recording.stop();
+            file = java.nio.file.Files.createTempFile("eris-alloc", ".jfr");
+            recording.dump(file);
+            int samples = 0;
+            for (jdk.jfr.consumer.RecordedEvent event :
+                    jdk.jfr.consumer.RecordingFile.readAllEvents(file)) {
+                if (!"jdk.ObjectAllocationSample".equals(event.getEventType().getName())) {
+                    continue;
+                }
+                samples++;
+                String type = event.getClass("objectClass").getName();
+                if (type.contains("CallbackInfo")
+                        || type.contains("Operation")
+                        || type.contains("llamalad7")
+                        || type.contains("dev.brms")) {
+                    return "sampled " + type;
+                }
+                jdk.jfr.consumer.RecordedStackTrace trace = event.getStackTrace();
+                if (trace == null) {
+                    continue;
+                }
+                for (jdk.jfr.consumer.RecordedFrame frame : trace.getFrames()) {
+                    String method = frame.getMethod().getName();
+                    String owner = frame.getMethod().getType().getName();
+                    if (method.contains("eris$")
+                            || owner.endsWith("BlockDropMixinSupport")
+                            || owner.contains(".platform.mixin.")) {
+                        return "sampled " + type + " under " + owner + "#" + method;
+                    }
+                }
+            }
+            System.out.println("ERIS-ALLOC-JFR samples=" + samples + " none from Eris");
+            return samples < 100
+                    ? "only " + samples + " allocation samples: the check is vacuous"
+                    : null;
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        } finally {
+            if (file != null) {
+                file.toFile().delete();
+            }
+        }
     }
 
     private static String describe(long[] stats) {
@@ -548,15 +608,25 @@ public final class NoPluginAllocationGameTests {
                         helper.getLevel().setBlock(pos, dirt, 2);
                         player.gameMode.destroyBlock(pos);
                     };
+            // The number is printed, not asserted: the game's own allocation of this call is
+            // 1680 to 1784 B depending on the JIT outcome of the JVM (five values over 40 runs; the
+            // call alone, with the Mixin left out of the run, read 1680 to 1720), so no byte budget
+            // can separate Eris's
+            // share. What is asserted is who allocates.
             System.out.println("ERIS-ALLOC destroyBlock bytes/call=" + bytesPerCall(call));
-            long[] stats = perCall(call);
-            System.out.println("ERIS-ALLOC-CALL destroyBlock " + describe(stats));
-            if (stats[2] > DESTROY_BLOCK_BUDGET_BYTES) {
-                helper.fail(
-                        "destroyBlock allocates "
-                                + stats[2]
-                                + " B/call, budget "
-                                + DESTROY_BLOCK_BUDGET_BYTES);
+            System.out.println("ERIS-ALLOC-CALL destroyBlock " + describe(perCall(call)));
+            String culprit = erisAllocation(call);
+            if (culprit != null) {
+                helper.fail("destroyBlock: Eris allocates on the no-plugin path: " + culprit);
+            }
+            // Control: a handler that allocates must be caught, or the check above proves nothing.
+            dev.brms.eris.mc1211.platform.BlockDropMixinSupport.handler(
+                    (blockPos, broken) -> sink = new long[8]);
+            String control = erisAllocation(call);
+            dev.brms.eris.mc1211.platform.BlockDropMixinSupport.handler(null);
+            System.out.println("ERIS-ALLOC-JFR control: " + control);
+            if (control == null) {
+                helper.fail("destroyBlock: the allocation check missed a handler that allocates");
             }
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(player);

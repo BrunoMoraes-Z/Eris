@@ -180,14 +180,50 @@ public final class BlockDropItemsGameTests {
         return out;
     }
 
+    /**
+     * The experience of the orbs around {@code pos}, merged orbs counted ({@link ExperienceOrbs}).
+     */
     private static int orbValue(GameTestHelper helper, BlockPos pos) {
         int total = 0;
         for (ExperienceOrb orb :
                 helper.getLevel()
                         .getEntitiesOfClass(ExperienceOrb.class, new AABB(pos).inflate(4))) {
-            total += orb.getValue();
+            total += ExperienceOrbs.total(orb);
         }
         return total;
+    }
+
+    /**
+     * Proves the cause: awarding 2 experience pops two orbs of 1, and one time in forty the second
+     * merges into the first. The sum of {@code getValue()} is then 1, the real total still 2.
+     */
+    @GameTest(template = "empty", batch = "eris_drops")
+    public static void experienceOrbsMergeSoTheTotalIsValueTimesCount(GameTestHelper helper) {
+        BlockPos pos = spot(helper, 22, 2);
+        net.minecraft.world.phys.Vec3 at = Vec3.atCenterOf(pos);
+        int merged = 0;
+        int trials = 2000;
+        for (int i = 0; i < trials; i++) {
+            clearArea(helper, pos);
+            ExperienceOrb.award(helper.getLevel(), at, 2);
+            int naive = 0;
+            for (ExperienceOrb orb :
+                    helper.getLevel()
+                            .getEntitiesOfClass(ExperienceOrb.class, new AABB(pos).inflate(4))) {
+                naive += orb.getValue();
+            }
+            if (naive != 2) {
+                merged++;
+            }
+            require(
+                    helper,
+                    orbValue(helper, pos) == 2,
+                    "the real total is 2: " + orbValue(helper, pos));
+        }
+        clearArea(helper, pos);
+        System.out.println(
+                "ERIS-ORB-MERGE awards whose getValue() sum lost an orb: " + merged + "/" + trials);
+        helper.succeed();
     }
 
     private static int silverfish(GameTestHelper helper, BlockPos pos) {
