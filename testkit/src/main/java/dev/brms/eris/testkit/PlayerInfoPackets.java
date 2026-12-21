@@ -33,8 +33,10 @@ final class PlayerInfoPackets {
      *
      * @param properties the properties of an add-player action, empty when the entry had none
      * @param added whether the entry carried the add-player action
+     * @param displayName the flattened tab-list display name, or null when the update carried none
      */
-    record Entry(UUID id, boolean added, String name, List<Property> properties) {}
+    record Entry(
+            UUID id, boolean added, String name, List<Property> properties, String displayName) {}
 
     /** Reads {@code Player Info Update}. */
     static List<Entry> update(byte[] data) throws IOException {
@@ -47,6 +49,7 @@ final class PlayerInfoPackets {
             boolean added = false;
             String name = null;
             List<Property> properties = new ArrayList<>();
+            String displayName = null;
             if ((actions & 1) != 0) {
                 added = true;
                 name = string(in);
@@ -73,9 +76,9 @@ final class PlayerInfoPackets {
                 varInt(in); // latency
             }
             if ((actions & 32) != 0 && in.readBoolean()) {
-                NbtText.read(in); // display name
+                displayName = NbtText.read(in);
             }
-            entries.add(new Entry(id, added, name, properties));
+            entries.add(new Entry(id, added, name, properties, displayName));
         }
         return entries;
     }

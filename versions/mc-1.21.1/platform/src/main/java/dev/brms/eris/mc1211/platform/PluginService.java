@@ -155,6 +155,7 @@ public final class PluginService {
     }
 
     static void onStopping(ServerStoppingEvent event) {
+        NegotiationGuard.disarm();
         PluginService service = running;
         if (service != null) {
             running = null;
@@ -282,6 +283,15 @@ public final class PluginService {
         return mods != null && mods.isLoaded("spark");
     }
 
+    /** The enabled plugins that hold the NMS grant, in load order. */
+    private static List<String> enabledGranted(NmsGrants grants) {
+        return plugins().stream()
+                .filter(plugin -> plugin.state() == dev.brms.eris.plugin.PluginState.ENABLED)
+                .map(LoadedPlugin::name)
+                .filter(grants::granted)
+                .toList();
+    }
+
     /** {@code [plugins] nms-plugins} of {@code eris.toml}; empty when absent or unreadable. */
     private static List<String> grantedPlugins(Path root) {
         try {
@@ -398,6 +408,10 @@ public final class PluginService {
                 binding.start(bridge, layer, plugins, logger, nms, builtIns);
             }
             PluginService service = new PluginService(layer, facade, binding, bridge);
+            if (nms != null) {
+                // ADR-018 D2: a plugin with the grant can reach the pipeline.
+                NegotiationGuard.arm(() -> enabledGranted(grants));
+            }
             // STARTUP plugins enable now, with no world (Paper: before the worlds load).
             binding.enable(dev.brms.eris.plugin.descriptor.LoadStage.STARTUP);
             for (LoadedPlugin plugin : binding.plugins()) {

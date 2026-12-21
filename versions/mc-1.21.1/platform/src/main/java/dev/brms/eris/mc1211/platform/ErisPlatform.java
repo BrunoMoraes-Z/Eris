@@ -29,6 +29,11 @@ public final class ErisPlatform {
 
     public ErisPlatform(IEventBus modBus) {
         modBus.addListener(this::onCommonSetup);
+        // ADR-018 D2: detect a stalled CONFIGURATION phase; every hook returns at once unless
+        // plugins with the NMS grant run.
+        modBus.addListener(NegotiationGuard::onRegisterConfigurationTasks);
+        NeoForge.EVENT_BUS.addListener(NegotiationGuard::onPlayerLoggedIn);
+        NeoForge.EVENT_BUS.addListener(NegotiationGuard::onServerTick);
         NeoForge.EVENT_BUS.addListener(this::onRegisterCommands);
         // LOWEST: after every mod registered its commands; converts nothing, only resyncs
         // (A.8.7.4).

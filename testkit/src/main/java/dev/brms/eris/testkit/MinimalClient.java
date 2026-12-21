@@ -106,9 +106,68 @@ public final class MinimalClient implements AutoCloseable {
         return readString(new DataInputStream(new ByteArrayInputStream(response.data())));
     }
 
+    /**
+     * How the client behaves in the configuration phase.
+     *
+     * @param commonNegotiation announce {@code c:version} and {@code c:register} in a {@code
+     *     minecraft:register} payload and answer the server's two payloads the way NeoForge's own
+     *     client does (the version list {@code [1]} and an empty set of play channels); this is the
+     *     part of NeoForge's mod negotiation that does not need a mod
+     * @param silentOn a payload channel the client never answers (a negotiation that cannot end),
+     *     or null; the connection stays alive, because keep-alives and pings are still answered
+     * @param giveUp how long the configuration phase may last before the client gives up and
+     *     returns a not-joined result, or null for the socket timeout only
+     * @param channels plugin-message channels announced in {@code minecraft:register} besides the
+     *     two common ones (a server only sends a plugin message on a channel the client registered)
+     */
+    public record Behaviour(
+            boolean commonNegotiation, String silentOn, Duration giveUp, List<String> channels) {
+
+        public Behaviour {
+            channels = List.copyOf(channels);
+        }
+
+        public Behaviour(boolean commonNegotiation, String silentOn, Duration giveUp) {
+            this(commonNegotiation, silentOn, giveUp, List.of());
+        }
+
+        /** Like {@link #COMMON}, and registers these plugin-message channels too. */
+        public static Behaviour registering(String... channels) {
+            return new Behaviour(true, null, null, List.of(channels));
+        }
+
+        /** A vanilla client: answers nothing but keep-alives, pings and known packs. */
+        public static final Behaviour VANILLA = new Behaviour(false, null, null);
+
+        /** A client that takes part in {@code c:version} and {@code c:register}. */
+        public static final Behaviour COMMON = new Behaviour(true, null, null);
+
+        /**
+         * Like {@link #COMMON}, but never answers {@code channel}, and gives up after {@code
+         * giveUp}.
+         */
+        public static Behaviour silentOn(String channel, Duration giveUp) {
+            return new Behaviour(true, channel, giveUp);
+        }
+
+        /** Like {@link #COMMON}, but gives up after {@code giveUp}. */
+        public static Behaviour commonGivingUp(Duration giveUp) {
+            return new Behaviour(true, null, giveUp);
+        }
+    }
+
+    private Behaviour behaviour = Behaviour.VANILLA;
+
     /** Logs in as {@code name} and follows the configuration phase until the first play packet. */
     public JoinResult join(String host, int port, String name)
             throws IOException, DataFormatException {
+        return join(host, port, name, Behaviour.VANILLA);
+    }
+
+    /** Like {@link #join(String, int, String)} with the given configuration-phase behaviour. */
+    public JoinResult join(String host, int port, String name, Behaviour behaviour)
+            throws IOException, DataFormatException {
+        this.behaviour = behaviour;
         List<String> trace = new ArrayList<>();
         List<String> channels = new ArrayList<>();
         handshake(host, port, 2);
@@ -138,6 +197,16 @@ public final class MinimalClient implements AutoCloseable {
                 }
                 case 0x02 -> {
                     send(0x03, new byte[0]); // Login Acknowledged
+                    if (behaviour.commonNegotiation()) {
+                        // Before the server's ping is answered, as NeoForge's client does: the
+                        // server decides which tasks to run from what the client listed here.
+                        List<String> announced =
+                                new ArrayList<>(List.of("c:version", "c:register"));
+                        announced.addAll(behaviour.channels());
+                        sendPayload(
+                                "minecraft:register",
+                                registerBody(announced.toArray(String[]::new)));
+                    }
                     return configuration(trace, channels);
                 }
                 case 0x03 -> compressionThreshold = varInt(packet.data(), 0);
@@ -156,14 +225,37 @@ public final class MinimalClient implements AutoCloseable {
 
     private JoinResult configuration(List<String> trace, List<String> channels)
             throws IOException, DataFormatException {
+        long deadline =
+                behaviour.giveUp() == null
+                        ? Long.MAX_VALUE
+                        : System.nanoTime() + behaviour.giveUp().toNanos();
         while (true) {
-            Packet packet = read();
+            Packet packet;
+            if (deadline != Long.MAX_VALUE) {
+                long remaining = (deadline - System.nanoTime()) / 1_000_000;
+                if (remaining <= 0) {
+                    return stalled(trace, channels);
+                }
+                socket.setSoTimeout((int) Math.max(50, remaining));
+            }
+            try {
+                packet = read();
+            } catch (java.net.SocketTimeoutException e) {
+                if (deadline == Long.MAX_VALUE) {
+                    throw e;
+                }
+                return stalled(trace, channels);
+            }
             trace.add("config 0x" + Integer.toHexString(packet.id()));
             switch (packet.id()) {
                 case 0x01 -> {
                     DataInputStream data =
                             new DataInputStream(new ByteArrayInputStream(packet.data()));
-                    channels.add(readString(data));
+                    String channel = readString(data);
+                    channels.add(channel);
+                    if (behaviour.commonNegotiation() && !channel.equals(behaviour.silentOn())) {
+                        answerCommon(channel);
+                    }
                 }
                 case 0x02 -> {
                     // Disconnect (configuration): the reason is a network-NBT component.
@@ -186,6 +278,53 @@ public final class MinimalClient implements AutoCloseable {
                 }
             }
         }
+    }
+
+    /** NeoForge's replies to the two common payloads (see {@code NetworkRegistry}). */
+    private void answerCommon(String channel) throws IOException {
+        if (channel.equals("c:version")) {
+            ByteArrayOutputStream body = new ByteArrayOutputStream();
+            DataOutputStream data = new DataOutputStream(body);
+            writeVarInt(data, 1); // one version
+            writeVarInt(data, 1); // version 1
+            sendPayload("c:version", body.toByteArray());
+        } else if (channel.equals("c:register")) {
+            ByteArrayOutputStream body = new ByteArrayOutputStream();
+            DataOutputStream data = new DataOutputStream(body);
+            writeVarInt(data, 1); // declared version
+            writeString(data, "play");
+            writeVarInt(data, 0); // no play channels
+            sendPayload("c:register", body.toByteArray());
+        }
+    }
+
+    private JoinResult stalled(List<String> trace, List<String> channels) {
+        return new JoinResult(
+                false,
+                "stalled: the configuration phase did not finish within "
+                        + behaviour.giveUp().toSeconds()
+                        + " s",
+                trace,
+                channels);
+    }
+
+    /** A serverbound custom payload of the configuration phase (id 0x02). */
+    private void sendPayload(String channel, byte[] body) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream data = new DataOutputStream(bytes);
+        writeString(data, channel);
+        data.write(body);
+        send(0x02, bytes.toByteArray());
+    }
+
+    /** The body of {@code minecraft:register}: the channel ids, each followed by a NUL byte. */
+    private static byte[] registerBody(String... channels) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        for (String channel : channels) {
+            bytes.writeBytes(channel.getBytes(StandardCharsets.UTF_8));
+            bytes.write(0);
+        }
+        return bytes.toByteArray();
     }
 
     private JoinResult play(List<String> trace, List<String> channels)

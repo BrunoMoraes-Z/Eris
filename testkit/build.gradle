@@ -64,6 +64,7 @@ def joinMsgFixtureJar = project(':test-plugins').tasks.named('joinmsgJar').flatM
 def dispatchDriveFixtureJar = project(':test-plugins').tasks.named('dispatchdriveJar').flatMap { it.archiveFile }
 def reflectFixtureJar = project(':test-plugins').tasks.named('reflectJar').flatMap { it.archiveFile }
 def nettySpikeJar = project(':test-plugins').tasks.named('nettyspikeJar').flatMap { it.archiveFile }
+def plibProbeJar = project(':test-plugins').tasks.named('plibprobeJar').flatMap { it.archiveFile }
 def nmsGrantedJar = project(':test-plugins').tasks.named('nmsGrantedJar').flatMap { it.archiveFile }
 def nmsUngrantedJar = project(':test-plugins').tasks.named('nmsUngrantedJar').flatMap { it.archiveFile }
 
@@ -123,6 +124,8 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         systemProperty 'eris.test.fixture.reflect', reflectFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:nmsGrantedJar', ':test-plugins:nmsUngrantedJar', ':test-plugins:nettyspikeJar'
         systemProperty 'eris.test.fixture.nettyspike', nettySpikeJar.get().asFile.absolutePath
+        dependsOn ':test-plugins:plibprobeJar'
+        systemProperty 'eris.test.fixture.plibprobe', plibProbeJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.nmsGranted', nmsGrantedJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.nmsUngranted', nmsUngrantedJar.get().asFile.absolutePath
         systemProperty 'eris.test.work', workRoot.asFile.absolutePath
