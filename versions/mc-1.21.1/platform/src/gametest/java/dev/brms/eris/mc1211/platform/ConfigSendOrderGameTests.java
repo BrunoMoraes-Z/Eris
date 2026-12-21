@@ -379,6 +379,16 @@ public final class ConfigSendOrderGameTests {
         helper.succeed();
     }
 
+    /** ARCHITECTURE 8.3: the Mixin applied (its target loads in the game layer). */
+    @GameTest(template = "empty", batch = "eris_config_send_unarmed")
+    public static void configSendOrderMixinIsApplied(GameTestHelper helper) {
+        require(
+                helper,
+                MixinAudit.isApplied("ConfigSendOrderMixin"),
+                "ConfigSendOrderMixin was not applied");
+        helper.succeed();
+    }
+
     /** A payload NeoForge has no channel for. */
     private record Unregistered() implements CustomPacketPayload {
         private static final Type<Unregistered> TYPE =

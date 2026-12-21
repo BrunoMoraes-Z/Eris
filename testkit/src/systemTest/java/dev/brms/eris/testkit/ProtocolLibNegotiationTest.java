@@ -200,7 +200,8 @@ class ProtocolLibNegotiationTest {
      * not, and not the same way twice: a run showed the three payloads before the ping behind it,
      * another showed all seven payloads after the registry data with {@code c:version} first. See
      * {@code docs/PLUGIN-ROADMAP.md} 5.3b. Fixed by the send queue of ADR-018 Amendment C.2 ({@code
-     * ConfigSendOrderMixin}); it must pass in every run.
+     * ConfigSendOrderMixin}), which fixes the send half. The test is disabled for the inbound half
+     * (a listener that also watches the client's payloads), ADR-018 Amendment D.
      */
     @org.junit.jupiter.api.Disabled(
             "G3, inbound half: the listener also sees the client's configuration payloads, ProtocolLib"

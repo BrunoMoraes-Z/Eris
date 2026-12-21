@@ -93,6 +93,8 @@ public final class ConfigSendQueue {
     }
 
     private void send(Entry entry) {
+        // The drop paths below never call PacketSendListener#onFailure: vanilla does not either
+        // for a send on a closed channel, so the omission is deliberate and matches it.
         if (discarded || !connection.isConnected()) {
             return; // the connection closed before the drain: nothing to say
         }
