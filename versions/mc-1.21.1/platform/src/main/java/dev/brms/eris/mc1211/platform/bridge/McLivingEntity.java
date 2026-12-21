@@ -19,24 +19,37 @@ import net.minecraft.world.entity.Mob;
 /** A living entity: the entity members plus health, with the same thread contract. */
 class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
-    public boolean isGliding() { // platform track
-        return false;
+    public boolean isGliding() {
+        Entity entity = live();
+        // Flag 7 is Entity.FLAG_FALL_FLYING; read the flag itself, as Paper does, not the
+        // overridable
+        // isFallFlying(). Racy snapshot off the server thread (ADR-022 Amendment C).
+        return entity instanceof LivingEntity living && living.getSharedFlag(FLAG_FALL_FLYING);
     }
 
     @Override
-    public void setGliding(boolean gliding) { // platform track
-        //
+    public void setGliding(boolean gliding) {
+        bridge.requireMainThread("entity state change");
+        if (live() instanceof LivingEntity living) {
+            living.setSharedFlag(FLAG_FALL_FLYING, gliding);
+        }
     }
 
     @Override
-    public boolean isSwimming() { // platform track
-        return false;
+    public boolean isSwimming() {
+        return live() instanceof LivingEntity living && living.isSwimming();
     }
 
     @Override
-    public void setSwimming(boolean swimming) { // platform track
-        //
+    public void setSwimming(boolean swimming) {
+        bridge.requireMainThread("entity state change");
+        if (live() instanceof LivingEntity living) {
+            living.setSwimming(swimming);
+        }
     }
+
+    /** {@code Entity.FLAG_FALL_FLYING}, which is protected in the game. */
+    private static final int FLAG_FALL_FLYING = 7;
 
     McLivingEntity(ErisGameBridge bridge, LivingEntity entity) {
         super(bridge, entity);

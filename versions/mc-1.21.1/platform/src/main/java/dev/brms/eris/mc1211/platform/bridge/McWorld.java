@@ -17,6 +17,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -40,9 +41,24 @@ import net.minecraft.world.level.chunk.LevelChunk;
  */
 final class McWorld implements WorldBridge {
     @Override
-    public void playLevelEvent(
-            LocationRecord at, int eventId, int data, int radius) { // platform track
-        //
+    public void playLevelEvent(LocationRecord at, int eventId, int data, int radius) {
+        bridge.requireMainThread("level event");
+        ServerLevel current = level;
+        if (current == null) {
+            return;
+        }
+        // Not Level#levelEvent: its radius is fixed and it can exclude a player (ADR-022 Amendment
+        // C).
+        ClientboundLevelEventPacket packet =
+                new ClientboundLevelEventPacket(
+                        eventId, BlockPos.containing(at.x(), at.y(), at.z()), data, false);
+        double limit = (double) radius * radius;
+        for (ServerPlayer player : current.players()) {
+            if (player.connection != null
+                    && player.distanceToSqr(at.x(), at.y(), at.z()) <= limit) {
+                player.connection.send(packet);
+            }
+        }
     }
 
     /** How long an off-thread request keeps the entity mirror alive, in ticks. */
