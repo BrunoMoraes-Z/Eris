@@ -508,8 +508,12 @@ public final class ProfileRefreshGameTests {
         helper.succeed();
     }
 
-    /** The marker is cleared when the hook throws; the write already done stays. */
-    @GameTest(template = "empty")
+    /**
+     * The marker is cleared when the hook throws; the write already done stays. Own batch: the hook
+     * failure is logged, and a test that watches the log for hook failures
+     * (LoginGameTests#quittingDoesNotFailTheQuitHook) must not run at the same time.
+     */
+    @GameTest(template = "empty", batch = "eris_throwing_join_hook")
     public static void theJoiningMarkerIsClearedAfterAThrowingHook(GameTestHelper helper) {
         List<ServerPlayer> joined = new ArrayList<>();
         try {

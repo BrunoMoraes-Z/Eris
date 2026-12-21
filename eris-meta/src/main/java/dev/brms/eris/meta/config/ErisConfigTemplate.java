@@ -142,6 +142,17 @@ public final class ErisConfigTemplate {
                         "# A cancel made by a mod is never undone by a plugin, whatever these say.",
                         "# Player movement and teleports are always final and have no key here."));
         out.put(
+                ErisConfigDefaults.PLUGINS_VETO_VALUES,
+                List.of(
+                        "# [plugins.veto.values] Whether a value a plugin edited is final, so that a mod",
+                        "# listening after the plugin cannot change it back. This is the value twin of",
+                        "# [plugins.veto]: it covers edits (a damage amount, a chat text, the drops of a",
+                        "# block, the blocks of an explosion), not cancels. Each key covers one group of",
+                        "# events and is independent of the key of the same name in [plugins.veto].",
+                        "# Only a value the plugin really changed is kept; a plugin that left it alone",
+                        "# never overrides a mod. A mod's own veto (cancelled event, damage set to 0, an",
+                        "# explicit deny) is never overridden by a plugin edit, whatever these say."));
+        out.put(
                 ErisConfigDefaults.COMMANDS,
                 List.of(
                         "# [commands] What happens when a plugin command has the same name as a command",
@@ -211,6 +222,7 @@ public final class ErisConfigTemplate {
                     ErisConfigDefaults.SPARK,
                     ErisConfigDefaults.PLUGINS,
                     ErisConfigDefaults.PLUGINS_VETO,
+                    ErisConfigDefaults.PLUGINS_VETO_VALUES,
                     ErisConfigDefaults.COMMANDS,
                     ErisConfigDefaults.LIBRARIES,
                     ErisConfigDefaults.BUKKIT,
@@ -367,7 +379,8 @@ public final class ErisConfigTemplate {
                         "chat = false",
                         "Chat messages. true: a message a plugin cancelled stays cancelled even if a",
                         "mod that listens later would let it through. false: that mod can undo it.",
-                        "Only the cancel is final; a plugin's edit of the text is not."));
+                        "Only the cancel is covered here; a plugin's edit of the text is the chat key",
+                        "of [plugins.veto.values]."));
         keys.add(
                 bool(
                         veto,
@@ -376,6 +389,66 @@ public final class ErisConfigTemplate {
                         "world = false",
                         "Explosions. true: when a plugin removes blocks from the list an explosion",
                         "destroys, a mod that listens later cannot add them back. false: it can."));
+
+        String values = ErisConfigDefaults.PLUGINS_VETO_VALUES;
+        keys.add(
+                bool(
+                        values,
+                        "blocks",
+                        ErisConfigDefaults.VETO_VALUES_BLOCKS,
+                        "blocks = false",
+                        "The drops of a broken block and the experience of a break. true: when a",
+                        "plugin removes or replaces a drop, a mod that listens later cannot bring it",
+                        "back (drops a mod adds stay). false: a later mod change to these stands."));
+        keys.add(
+                bool(
+                        values,
+                        "interact",
+                        ErisConfigDefaults.VETO_VALUES_INTERACT,
+                        "interact = false",
+                        "A plugin that allows a click on a block or with an item. true: a mod that",
+                        "listens later and only resets the answer to default cannot undo the allow.",
+                        "A mod that explicitly denies still wins. false: the mod's reset stands."));
+        keys.add(
+                bool(
+                        values,
+                        "entities",
+                        ErisConfigDefaults.VETO_VALUES_ENTITIES,
+                        "entities = false",
+                        "Where a mob or other non-player entity teleports to. true: a destination a",
+                        "plugin changed cannot be changed back by a mod that listens later. false:",
+                        "the mod's destination stands."));
+        keys.add(
+                bool(
+                        values,
+                        "damage",
+                        ErisConfigDefaults.VETO_VALUES_DAMAGE,
+                        "damage = false",
+                        "The damage amount a plugin set. true: a mod that listens later at the lowest",
+                        "priority and rescales or caps the damage (difficulty, boss-cap or damage",
+                        "scaling mods) loses to the plugin's amount, but only when the plugin changed",
+                        "it. A mod that sets the damage to 0 keeps its veto, and armour, enchantment",
+                        "and LivingDamageEvent.Pre mods still apply on top. false: the mod's amount",
+                        "stands. Turn it off if such a mod must have the last word on damage."));
+        keys.add(
+                bool(
+                        values,
+                        "chat",
+                        ErisConfigDefaults.VETO_VALUES_CHAT,
+                        "chat = false",
+                        "The text of a chat message a plugin changed. true: a mod that listens later",
+                        "(a chat format, translation or moderation mod at the lowest priority)",
+                        "cannot change it back. A moderation mod that must censor should run before",
+                        "the plugins, or this key should be false. false: the mod's text stands."));
+        keys.add(
+                bool(
+                        values,
+                        "world",
+                        ErisConfigDefaults.VETO_VALUES_WORLD,
+                        "world = false",
+                        "The list of blocks an explosion destroys. true: blocks a plugin removed from",
+                        "the list (a protection plugin) cannot be added back by a mod that listens",
+                        "later. false: a mod can add them back."));
 
         keys.add(
                 bool(

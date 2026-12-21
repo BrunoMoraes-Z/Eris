@@ -363,7 +363,13 @@ final class ErisHooks implements PlayerHooks {
             }
         } else if (!raw.equals(message.message())) {
             // Only a rewrite replaces the text, so decoration other mods applied survives.
-            event.setMessage(Component.literal(message.message()));
+            Component text = Component.literal(message.message());
+            event.setMessage(text);
+            // ADR-031 A.1 (V2): the same reference is what the wrap compares with. The ring
+            // ignores a record made off the server thread.
+            if (VetoSettings.valueChat) {
+                FinalVerdicts.recordValue(event, FinalVerdicts.SET_TEXT, text);
+            }
         }
     }
 

@@ -18,6 +18,7 @@ public final class ErisConfigDefaults {
     public static final String SPARK = "spark";
     public static final String PLUGINS = "plugins";
     public static final String PLUGINS_VETO = "plugins.veto";
+    public static final String PLUGINS_VETO_VALUES = "plugins.veto.values";
     public static final String COMMANDS = "commands";
     public static final String LIBRARIES = "libraries";
     public static final String BUKKIT = "bukkit";
@@ -56,6 +57,17 @@ public final class ErisConfigDefaults {
     public static final boolean VETO_INVENTORY = true;
     public static final boolean VETO_CHAT = true;
     public static final boolean VETO_WORLD = true;
+
+    // ---- [plugins.veto.values] -----------------------------------------------------------
+    // Read by the platform's VetoSettings (ADR-031 Amendment A): whether a value a plugin edited
+    // (damage amount, chat text, drops, explosion blocks, ...) is final against a later mod.
+
+    public static final boolean VETO_VALUES_BLOCKS = true;
+    public static final boolean VETO_VALUES_INTERACT = true;
+    public static final boolean VETO_VALUES_ENTITIES = true;
+    public static final boolean VETO_VALUES_DAMAGE = true;
+    public static final boolean VETO_VALUES_CHAT = true;
+    public static final boolean VETO_VALUES_WORLD = true;
 
     // ---- [commands] ----------------------------------------------------------------------
 

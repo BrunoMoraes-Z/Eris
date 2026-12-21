@@ -63,6 +63,7 @@ class ErisConfigTemplateTest {
                         "spark",
                         "plugins",
                         "plugins.veto",
+                        "plugins.veto.values",
                         "commands",
                         "libraries",
                         "bukkit",
@@ -98,6 +99,12 @@ class ErisConfigTemplateTest {
                         "plugins.veto.inventory",
                         "plugins.veto.chat",
                         "plugins.veto.world",
+                        "plugins.veto.values.blocks",
+                        "plugins.veto.values.interact",
+                        "plugins.veto.values.entities",
+                        "plugins.veto.values.damage",
+                        "plugins.veto.values.chat",
+                        "plugins.veto.values.world",
                         "commands.plugin-overrides-vanilla",
                         "commands.plugin-overrides-mod",
                         "commands.ignore-vanilla-permissions",
@@ -148,7 +155,7 @@ class ErisConfigTemplateTest {
                         "spigot.attribute.movement-speed",
                         "spigot.attribute.attack-damage",
                         "bukkit.spawn-radius");
-        assertThat(ErisConfigTemplate.KEYS).hasSize(63);
+        assertThat(ErisConfigTemplate.KEYS).hasSize(69);
     }
 
     @Test
@@ -228,6 +235,15 @@ class ErisConfigTemplateTest {
         assertThat(c.getBoolean(veto, "inventory")).contains(ErisConfigDefaults.VETO_INVENTORY);
         assertThat(c.getBoolean(veto, "chat")).contains(ErisConfigDefaults.VETO_CHAT);
         assertThat(c.getBoolean(veto, "world")).contains(ErisConfigDefaults.VETO_WORLD);
+        String values = ErisConfigDefaults.PLUGINS_VETO_VALUES;
+        assertThat(c.getBoolean(values, "blocks")).contains(ErisConfigDefaults.VETO_VALUES_BLOCKS);
+        assertThat(c.getBoolean(values, "interact"))
+                .contains(ErisConfigDefaults.VETO_VALUES_INTERACT);
+        assertThat(c.getBoolean(values, "entities"))
+                .contains(ErisConfigDefaults.VETO_VALUES_ENTITIES);
+        assertThat(c.getBoolean(values, "damage")).contains(ErisConfigDefaults.VETO_VALUES_DAMAGE);
+        assertThat(c.getBoolean(values, "chat")).contains(ErisConfigDefaults.VETO_VALUES_CHAT);
+        assertThat(c.getBoolean(values, "world")).contains(ErisConfigDefaults.VETO_VALUES_WORLD);
     }
 
     @Test

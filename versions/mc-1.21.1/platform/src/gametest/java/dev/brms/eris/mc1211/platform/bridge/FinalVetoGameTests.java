@@ -701,62 +701,6 @@ public final class FinalVetoGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void aDamageAmountEditIsNotFinal(GameTestHelper helper) {
-        ErisGameBridge bridge = bridge(helper);
-        var pig = helper.spawn(EntityType.PIG, 3, 2, 3);
-        pig.setHealth(pig.getMaxHealth());
-        Runnable mod =
-                listen(
-                        EventPriority.LOWEST,
-                        LivingIncomingDamageEvent.class,
-                        event -> event.setAmount(2.0F));
-        Subscription plugin =
-                bridge.blocks()
-                        .gameplay()
-                        .damage()
-                        .subscribe((EntityDamage event) -> event.amount(8.0));
-        try {
-            float before = pig.getHealth();
-            pig.hurt(helper.getLevel().damageSources().generic(), 1.0F);
-            require(
-                    helper,
-                    Math.abs((before - pig.getHealth()) - 2.0F) < 0.01F,
-                    "the mod's later amount took effect: lost " + (before - pig.getHealth()));
-        } finally {
-            plugin.close();
-            mod.run();
-        }
-        helper.succeed();
-    }
-
-    @GameTest(template = "empty")
-    public static void aChatEditIsNotFinal(GameTestHelper helper) {
-        ErisGameBridge bridge = bridge(helper);
-        Recorded recorded = mockPlayer(helper);
-        Runnable mod =
-                listen(
-                        EventPriority.LOWEST,
-                        ServerChatEvent.class,
-                        event -> event.setMessage(Component.literal("from the mod")));
-        Subscription plugin =
-                bridge.hooks().chat().subscribe((PlayerChat event) -> event.message("from plugin"));
-        try {
-            Component result =
-                    CommonHooks.onServerChatSubmittedEvent(
-                            recorded.player(), "hello", Component.literal("hello"));
-            require(
-                    helper,
-                    result != null && result.getString().equals("from the mod"),
-                    "the mod's later text took effect: " + result);
-        } finally {
-            plugin.close();
-            mod.run();
-            remove(helper, recorded);
-        }
-        helper.succeed();
-    }
-
-    @GameTest(template = "empty")
     public static void pistonCancelIsFinal(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         BlockPos pos = spot(helper, 8, 2);

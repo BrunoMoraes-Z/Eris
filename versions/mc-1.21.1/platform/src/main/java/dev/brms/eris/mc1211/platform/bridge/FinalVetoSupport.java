@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
@@ -15,7 +16,10 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.bus.api.Event;
 import net.neoforged.bus.api.ICancellableEvent;
 import net.neoforged.neoforge.common.util.TriState;
+import net.neoforged.neoforge.event.ServerChatEvent;
+import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
 import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockDropsEvent;
@@ -44,10 +48,56 @@ public final class FinalVetoSupport {
 
     private FinalVetoSupport() {}
 
-    /** The rows whose only job is to cancel again: spawn, teleport, chat, damage and piston. */
+    /**
+     * The rows whose job is to cancel again (spawn, teleport, chat, damage, piston) and, for the
+     * three value rows among them (damage amount, chat text, teleport destination), to re-apply the
+     * plugin's edit first (ADR-031 Amendment A). The value bits never cancel anything.
+     */
     public static void cancel(Event event) {
-        if (FinalVerdicts.take(event) != 0) {
+        int bits = FinalVerdicts.take(event);
+        if (bits == 0) {
+            return;
+        }
+        if ((bits & FinalVerdicts.VALUES) != 0) {
+            reapplyValue(event, bits);
+        }
+        if ((bits & FinalVerdicts.CANCEL) != 0) {
             reassert(event);
+        }
+    }
+
+    private static void reapplyValue(Event event, int bits) {
+        if ((bits & FinalVerdicts.SET_AMOUNT) != 0
+                && event instanceof LivingIncomingDamageEvent damage
+                && !damage.isCanceled()) {
+            float planned = FinalVerdicts.takenAmount;
+            float current = damage.getAmount();
+            if (current != planned) {
+                if (current <= 0.0F) {
+                    // A mod that zeroes the amount is vetoing the hit: the plugin cannot revive it.
+                    FinalVerdicts.modVeto(event.getClass(), "damage amount set to " + current);
+                } else {
+                    damage.setAmount(planned);
+                    FinalVerdicts.valueUndone(event.getClass());
+                }
+            }
+        } else if ((bits & FinalVerdicts.SET_TEXT) != 0
+                && event instanceof ServerChatEvent chat
+                && !chat.isCanceled()
+                && FinalVerdicts.takenValue instanceof Component planned
+                && chat.getMessage() != planned) {
+            chat.setMessage(planned);
+            FinalVerdicts.valueUndone(event.getClass());
+        } else if ((bits & FinalVerdicts.SET_TARGET) != 0
+                && event instanceof EntityTeleportEvent teleport
+                && !teleport.isCanceled()
+                && (teleport.getTargetX() != FinalVerdicts.takenX
+                        || teleport.getTargetY() != FinalVerdicts.takenY
+                        || teleport.getTargetZ() != FinalVerdicts.takenZ)) {
+            teleport.setTargetX(FinalVerdicts.takenX);
+            teleport.setTargetY(FinalVerdicts.takenY);
+            teleport.setTargetZ(FinalVerdicts.takenZ);
+            FinalVerdicts.valueUndone(event.getClass());
         }
     }
 
@@ -70,13 +120,25 @@ public final class FinalVetoSupport {
         }
     }
 
-    /** Row 2, block drops: cancelled and, when a plugin cleared them, still empty. */
+    /**
+     * Row 2, block drops: cancelled and, when a plugin cleared them, still empty; the experience a
+     * plugin set stays unless a mod cancelled the drops (V7).
+     */
     public static void blockDrops(Event event) {
         int bits = FinalVerdicts.take(event);
         if (bits == 0) {
             return;
         }
-        reassert(event);
+        if ((bits & FinalVerdicts.SET_XP) != 0
+                && event instanceof BlockDropsEvent drops
+                && !drops.isCanceled()
+                && drops.getDroppedExperience() != FinalVerdicts.takenInt) {
+            drops.setDroppedExperience(FinalVerdicts.takenInt);
+            FinalVerdicts.valueUndone(event.getClass());
+        }
+        if ((bits & FinalVerdicts.CANCEL) != 0) {
+            reassert(event);
+        }
         if ((bits & FinalVerdicts.CLEAR_DROPS) != 0 && event instanceof BlockDropsEvent drops) {
             drops.getDrops().clear();
         }
@@ -197,9 +259,27 @@ public final class FinalVetoSupport {
         return null;
     }
 
-    /** Row 12, explosion: the list stays empty when a plugin emptied it. */
+    /**
+     * Row 12, explosion: the blocks a plugin removed stay removed (V4) and the list stays empty
+     * when a plugin emptied it.
+     */
     public static void explosion(Event event) {
         int bits = FinalVerdicts.take(event);
+        if ((bits & FinalVerdicts.SET_BLOCKS) != 0
+                && FinalVerdicts.takenValue instanceof long[] removed
+                && event instanceof ExplosionEvent.Detonate detonate) {
+            var blocks = detonate.getAffectedBlocks();
+            boolean changed = false;
+            for (int i = blocks.size() - 1; i >= 0; i--) {
+                if (java.util.Arrays.binarySearch(removed, blocks.get(i).asLong()) >= 0) {
+                    blocks.remove(i);
+                    changed = true;
+                }
+            }
+            if (changed) {
+                FinalVerdicts.valueUndone(event.getClass());
+            }
+        }
         if ((bits & FinalVerdicts.CLEAR_BLOCKS) != 0
                 && event instanceof ExplosionEvent.Detonate detonate) {
             var blocks = detonate.getAffectedBlocks();
