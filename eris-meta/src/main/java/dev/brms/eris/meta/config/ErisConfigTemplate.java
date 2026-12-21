@@ -56,6 +56,13 @@ public final class ErisConfigTemplate {
                     List.of(
                             "# [plugins] How Eris loads Paper and Bukkit plugins from the plugins/ folder.",
                             "# None of these settings does anything while plugins/ has no plugin jar."),
+                    ErisConfigDefaults.PLUGINS_VETO,
+                    List.of(
+                            "# [plugins.veto] Whether a plugin's cancel is final, so that a mod listening",
+                            "# after the plugin cannot undo it. This is what makes protection plugins",
+                            "# (claims, regions) hold against mods. Each key covers one group of events.",
+                            "# A cancel made by a mod is never undone by a plugin, whatever these say.",
+                            "# Player movement and teleports are always final and have no key here."),
                     ErisConfigDefaults.COMMANDS,
                     List.of(
                             "# [commands] What happens when a plugin command has the same name as a command",
@@ -74,6 +81,7 @@ public final class ErisConfigTemplate {
             List.of(
                     ErisConfigDefaults.SPARK,
                     ErisConfigDefaults.PLUGINS,
+                    ErisConfigDefaults.PLUGINS_VETO,
                     ErisConfigDefaults.COMMANDS,
                     ErisConfigDefaults.LIBRARIES,
                     ErisConfigDefaults.BUKKIT);
@@ -154,6 +162,62 @@ public final class ErisConfigTemplate {
                                 "Allowed: any plugin names, for example [\"WorldEdit\", \"Citizens\"]",
                                 "Default: [] (empty list)",
                                 "Example: nms-plugins = [\"Citizens\"]")));
+
+        String veto = ErisConfigDefaults.PLUGINS_VETO;
+        keys.add(
+                bool(
+                        veto,
+                        "blocks",
+                        ErisConfigDefaults.VETO_BLOCKS,
+                        "blocks = false",
+                        "Block events: breaking a block, the items it drops, placing a block and",
+                        "pistons moving. true: when a plugin cancels one of these, a mod that listens",
+                        "later cannot undo it. false: such a mod can undo the plugin's cancel."));
+        keys.add(
+                bool(
+                        veto,
+                        "interact",
+                        ErisConfigDefaults.VETO_INTERACT,
+                        "interact = false",
+                        "Right and left clicks on blocks, clicks with an item and clicks on entities",
+                        "(opening a chest, pressing a button, using a bucket). true: when a plugin",
+                        "denies one of these, a mod that listens later cannot undo it. false: it can."));
+        keys.add(
+                bool(
+                        veto,
+                        "entities",
+                        ErisConfigDefaults.VETO_ENTITIES,
+                        "entities = false",
+                        "Entity events: an entity spawning, a mob or other non-player entity",
+                        "teleporting, damage to an entity and a mob choosing a target. true: when a",
+                        "plugin cancels one of these, a mod that listens later cannot undo it.",
+                        "false: it can. Player movement is not covered here and is always final."));
+        keys.add(
+                bool(
+                        veto,
+                        "inventory",
+                        ErisConfigDefaults.VETO_INVENTORY,
+                        "inventory = false",
+                        "A player dropping an item (toss) and picking one up. true: when a plugin",
+                        "cancels one of these, a mod that listens later cannot undo it. false: it",
+                        "can. A cancelled drop gives the item back to the player."));
+        keys.add(
+                bool(
+                        veto,
+                        "chat",
+                        ErisConfigDefaults.VETO_CHAT,
+                        "chat = false",
+                        "Chat messages. true: a message a plugin cancelled stays cancelled even if a",
+                        "mod that listens later would let it through. false: that mod can undo it.",
+                        "Only the cancel is final; a plugin's edit of the text is not."));
+        keys.add(
+                bool(
+                        veto,
+                        "world",
+                        ErisConfigDefaults.VETO_WORLD,
+                        "world = false",
+                        "Explosions. true: when a plugin removes blocks from the list an explosion",
+                        "destroys, a mod that listens later cannot add them back. false: it can."));
 
         keys.add(
                 bool(

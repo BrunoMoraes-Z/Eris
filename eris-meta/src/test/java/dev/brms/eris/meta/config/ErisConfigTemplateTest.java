@@ -43,9 +43,10 @@ class ErisConfigTemplateTest {
 
         assertThat(withoutComment(text)).isEmpty();
         // Not vacuous: the file has every documented key that is not commented out, and the tables.
-        assertThat(config.entries()).hasSize(13);
+        assertThat(config.entries()).hasSize(19);
         assertThat(config.tableLines().keySet())
-                .containsExactly("spark", "plugins", "commands", "libraries", "bukkit");
+                .containsExactly(
+                        "spark", "plugins", "plugins.veto", "commands", "libraries", "bukkit");
     }
 
     @Test
@@ -116,6 +117,13 @@ class ErisConfigTemplateTest {
                 .isEqualTo(ErisConfigDefaults.LIBRARIES_CONNECT_TIMEOUT_SECONDS);
         assertThat(c.getInt("libraries", "request-timeout-seconds", -1))
                 .isEqualTo(ErisConfigDefaults.LIBRARIES_REQUEST_TIMEOUT_SECONDS);
+        String veto = ErisConfigDefaults.PLUGINS_VETO;
+        assertThat(c.getBoolean(veto, "blocks")).contains(ErisConfigDefaults.VETO_BLOCKS);
+        assertThat(c.getBoolean(veto, "interact")).contains(ErisConfigDefaults.VETO_INTERACT);
+        assertThat(c.getBoolean(veto, "entities")).contains(ErisConfigDefaults.VETO_ENTITIES);
+        assertThat(c.getBoolean(veto, "inventory")).contains(ErisConfigDefaults.VETO_INVENTORY);
+        assertThat(c.getBoolean(veto, "chat")).contains(ErisConfigDefaults.VETO_CHAT);
+        assertThat(c.getBoolean(veto, "world")).contains(ErisConfigDefaults.VETO_WORLD);
     }
 
     @Test
@@ -125,7 +133,14 @@ class ErisConfigTemplateTest {
         assertThat(ErisConfigDefaults.LIBRARIES_REQUEST_TIMEOUT_SECONDS).isEqualTo(180);
         assertThat(ErisConfigDefaults.PLUGIN_OVERRIDES_VANILLA).isTrue();
         assertThat(ErisConfigDefaults.PLUGIN_OVERRIDES_MOD).isFalse();
-        assertThat(ErisConfigTemplate.defaultText()).doesNotContain("veto");
+        assertThat(ErisConfigDefaults.VETO_BLOCKS).isTrue();
+        assertThat(ErisConfigDefaults.VETO_INTERACT).isTrue();
+        assertThat(ErisConfigDefaults.VETO_ENTITIES).isTrue();
+        assertThat(ErisConfigDefaults.VETO_INVENTORY).isTrue();
+        assertThat(ErisConfigDefaults.VETO_CHAT).isTrue();
+        assertThat(ErisConfigDefaults.VETO_WORLD).isTrue();
+        // ADR-031 question 1: movement has no switch.
+        assertThat(ErisConfigTemplate.defaultText()).doesNotContain("\nmovement");
     }
 
     @Test
