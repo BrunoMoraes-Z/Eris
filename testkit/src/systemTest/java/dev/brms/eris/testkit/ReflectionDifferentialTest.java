@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.brms.eris.testkit.DifferentialRun.Observed;
 import dev.brms.eris.testkit.DifferentialRun.Target;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -192,19 +191,14 @@ class ReflectionDifferentialTest {
                                 // The pinned download is the Paperclip launcher, which does not
                                 // hold reobf.tiny (the patched jar does), so Eris reads the file
                                 // from the local patched jar (ADR-017 decision 3).
-                                Path toml = directory.resolve("eris.toml");
-                                Files.writeString(
-                                        toml,
-                                        Files.readString(toml)
-                                                + "\n[plugins]\nremap-spigot-paper-jar = '"
-                                                + paperJar.toString().replace('\\', '/')
-                                                + "'\n");
-                                Path config =
-                                        Files.createDirectories(
-                                                directory.resolve("config").resolve("eris"));
-                                Files.writeString(
-                                        config.resolve("nms-plugins.txt"),
-                                        "# reflection differential\nReflectFixture\n");
+                                ErisTomlFixture.put(
+                                        directory,
+                                        "plugins",
+                                        "remap-spigot-paper-jar = "
+                                                + ErisTomlFixture.string(
+                                                        paperJar.toString().replace('\\', '/')),
+                                        "nms-plugins = "
+                                                + ErisTomlFixture.stringList("ReflectFixture"));
                             }
                         });
         for (String id : PROBES.keySet()) {

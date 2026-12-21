@@ -3,6 +3,8 @@
 package dev.brms.eris.mc1211.platform;
 
 import dev.brms.eris.mc1211.platform.bridge.ErisGameBridge;
+import dev.brms.eris.meta.config.ErisConfigDefaults;
+import dev.brms.eris.meta.config.ErisConfigFile;
 import dev.brms.eris.plugin.BuiltIn;
 import dev.brms.eris.plugin.LoadedPlugin;
 import dev.brms.eris.plugin.NmsAccess;
@@ -49,7 +51,7 @@ public final class PluginService {
     private static final String FACADE_INDEX = "facade.sha256";
 
     /** The admin allow-list of plugins that may see Minecraft (ADR-013). */
-    private static final String GRANTS_FILE = "nms-plugins.txt";
+    private static final String GRANTS_SOURCE = "[plugins] nms-plugins of eris.toml";
 
     private static volatile PluginService running;
     // Set once plugins were started on this JVM; unlike `running` it survives ServerStopping.
@@ -277,6 +279,19 @@ public final class PluginService {
         return mods != null && mods.isLoaded("spark");
     }
 
+    /** {@code [plugins] nms-plugins} of {@code eris.toml}; empty when absent or unreadable. */
+    private static List<String> grantedPlugins(Path root) {
+        try {
+            return ErisConfigFile.read(root.resolve(ErisConfigFile.FILE_NAME))
+                    .getStringList(
+                            ErisConfigDefaults.PLUGINS,
+                            "nms-plugins",
+                            ErisConfigDefaults.NMS_PLUGINS);
+        } catch (IOException | RuntimeException unreadable) {
+            return ErisConfigDefaults.NMS_PLUGINS;
+        }
+    }
+
     private static PluginService start(MinecraftServer server, Path root, Path plugins)
             throws IOException {
         List<Path> jars =
@@ -287,8 +302,7 @@ public final class PluginService {
         ClassLoader gameLayer = PluginService.class.getClassLoader();
         // The CraftBukkit facade exists only when the admin granted at least one plugin NMS access
         // (ADR-012, ADR-013): without grants nothing below is extracted, loaded or logged.
-        NmsGrants grants =
-                NmsGrants.load(root.resolve("config").resolve("eris").resolve(GRANTS_FILE));
+        NmsGrants grants = NmsGrants.parse(grantedPlugins(root));
         AtomicReference<ParentPolicy.Overlay> facadeOverlay = new AtomicReference<>();
         ParentPolicy policy = ParentPolicy.standard();
         // A spark mod (the bundled copy or the pack's own) is the one instance: its API is served
@@ -311,11 +325,11 @@ public final class PluginService {
         NmsAccess nms = null;
         if (!grants.isEmpty()) {
             LOGGER.warn(
-                    "The CraftBukkit facade is on (config/eris/{}): entities lose the Animals,"
+                    "The CraftBukkit facade is on ({}): entities lose the Animals,"
                             + " Monster, Creature and Mob interfaces, so plugins that branch on"
                             + " them (GriefPrevention's livestock rule) do not see them until the"
                             + " facade has its own entity classes",
-                    GRANTS_FILE);
+                    GRANTS_SOURCE);
             try {
                 List<Path> facadeJars =
                         LayerFiles.extract(
@@ -349,7 +363,7 @@ public final class PluginService {
             // this method is not reached, and a plugin without libraries never opens the directory.
             binding.libraries(
                     LibrarySettings.load(
-                            root.resolve("config").resolve("eris").resolve(LibrarySettings.FILE),
+                            root.resolve(ErisConfigFile.FILE_NAME),
                             root.resolve(".eris").resolve("plugin-libraries"),
                             LOGGER));
             System.Logger logger = new Slf4jSystemLogger("eris");
@@ -368,7 +382,7 @@ public final class PluginService {
                             "Eris granted plugin {} access to Minecraft and the CraftBukkit facade"
                                     + " ({})",
                             plugin.name(),
-                            "config/eris/" + GRANTS_FILE);
+                            GRANTS_SOURCE);
                 }
             }
             return service;

@@ -19,11 +19,11 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Opt-in (needs the ATM10 extraction of {@link Atm10Pack}): the 468-mod pack with the fixture
- * plugins, one of them granted NMS access ({@code config/eris/nms-plugins.txt}), against the same
- * pack without plugins. It checks that the plugin machinery, the command-node conversion and the
- * login Mixins coexist with the pack: every plugin enables, FTB Ranks sees the same command nodes
- * with and without plugins, no WARN or ERROR appears that the plain Eris run did not log, and the
- * server stops with exit code 0 (the stop Mixin is active only with plugins).
+ * plugins, one of them granted NMS access ({@code [plugins] nms-plugins} in {@code eris.toml}),
+ * against the same pack without plugins. It checks that the plugin machinery, the command-node
+ * conversion and the login Mixins coexist with the pack: every plugin enables, FTB Ranks sees the
+ * same command nodes with and without plugins, no WARN or ERROR appears that the plain Eris run did
+ * not log, and the server stops with exit code 0 (the stop Mixin is active only with plugins).
  */
 class Atm10PluginsTest {
 
@@ -51,8 +51,6 @@ class Atm10PluginsTest {
                         List.of(STATUS));
 
         Path plugins = Files.createDirectories(dir.resolve("plugins"));
-        Path config = Files.createDirectories(dir.resolve("config").resolve("eris"));
-        Path grant = config.resolve("nms-plugins.txt");
         List<Path> jars =
                 List.of(
                         plugins.resolve("hello.jar"),
@@ -64,7 +62,10 @@ class Atm10PluginsTest {
                 TestEnvironment.nmsGrantedPlugin(),
                 jars.get(2),
                 StandardCopyOption.REPLACE_EXISTING);
-        Files.writeString(grant, "# Atm10PluginsTest\nNmsGranted\n");
+        // The pack directory is shared: put eris.toml back the way it was once the run is over.
+        Path erisToml = dir.resolve("eris.toml");
+        byte[] erisTomlBefore = Files.isRegularFile(erisToml) ? Files.readAllBytes(erisToml) : null;
+        ErisTomlFixture.grantNms(dir, "NmsGranted");
         Run withPlugins;
         try {
             withPlugins =
@@ -79,7 +80,11 @@ class Atm10PluginsTest {
             for (Path jar : jars) {
                 Files.deleteIfExists(jar);
             }
-            Files.deleteIfExists(grant);
+            if (erisTomlBefore == null) {
+                Files.deleteIfExists(erisToml);
+            } else {
+                Files.write(erisToml, erisTomlBefore);
+            }
         }
 
         System.out.println("ATM10 plain /eris status: " + plain.answers().get(0));

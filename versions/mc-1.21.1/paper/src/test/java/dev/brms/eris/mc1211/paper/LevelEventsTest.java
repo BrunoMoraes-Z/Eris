@@ -18,7 +18,6 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.BlockFace;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -93,10 +92,16 @@ class LevelEventsTest {
         Bukkit.getServer().setSpawnRadius(3);
 
         assertThat(Bukkit.getServer().getSpawnRadius()).isEqualTo(9);
-        YamlConfiguration yaml =
-                YamlConfiguration.loadConfiguration(
-                        plugins.toAbsolutePath().getParent().resolve("bukkit.yml").toFile());
-        assertThat(yaml.getInt("settings.spawn-radius")).isEqualTo(3);
+        dev.brms.eris.meta.config.ErisConfigFile file;
+        try {
+            file =
+                    dev.brms.eris.meta.config.ErisConfigFile.read(
+                            plugins.toAbsolutePath().getParent().resolve("eris.toml"));
+        } catch (java.io.IOException e) {
+            throw new AssertionError(e);
+        }
+        assertThat(file.getInt("bukkit", "spawn-radius", -1)).isEqualTo(3);
+        assertThat(plugins.toAbsolutePath().getParent().resolve("bukkit.yml")).doesNotExist();
     }
 
     // --- Pose flags ---------------------------------------------------------------------------

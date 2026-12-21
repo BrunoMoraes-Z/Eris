@@ -21,7 +21,7 @@ public final class CraftServer {
                         + member
                         + " reaches Minecraft: the plugin has no NMS access. Eris exposes only the"
                         + " class name to plugins without it; the server admin lists the plugin in"
-                        + " config/eris/nms-plugins.txt to grant the CraftBukkit facade");
+                        + " nms-plugins in the [plugins] table of eris.toml to grant the CraftBukkit facade");
     }
 
     /** What a cast plugin would call first; always fails without the grant. */

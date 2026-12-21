@@ -31,6 +31,10 @@ dependencies {
     compileOnly project(path: ':third-party:spark', configuration: 'sparkApi')
     api project(':bridge-api')
     api project(':plugin-runtime')
+    // ErisConfigFile, the one reader and writer of eris.toml (ADR-032). Unlike the two projects
+    // above it is NOT shared through the layer's parent (the gate serves only dev.brms.eris.bridge
+    // and dev.brms.eris.plugin), so the layer carries its own copy: see layerLibraries below.
+    implementation project(':eris-meta')
     api libs.paper.api
     // The legacy API rewriter (ADR-024). Same version as paper-api's own dependency.
     implementation libs.asm
@@ -208,13 +212,14 @@ tasks.named('check') {
 // ---- Plugin layer packaging (ADR-007) -------------------------------------------------------
 // The binding jar plus every third-party jar of its runtime class path, except the game-layer
 // projects (bridge-api, plugin-runtime): those classes are shared through the layer's parent, and a
-// second copy would give GameBridge two identities. The platform embeds this directory as data
+// second copy would give GameBridge two identities. eris-meta is the one project packed: its classes
+// are stateless utilities (ErisConfigFile), the gate does not serve them, and a copy is harmless. The platform embeds this directory as data
 // files; it never sees paper-api on its own class path.
 def layerDir = layout.buildDirectory.dir('plugin-layer')
 def layerLibraries = configurations.runtimeClasspath.incoming.artifactView {
     // log4j is the server's own (ADR-007 amendment): served by the game layer, never packed here.
     componentFilter { id ->
-        !(id instanceof ProjectComponentIdentifier) &&
+        (!(id instanceof ProjectComponentIdentifier) || id.projectPath == ':eris-meta') &&
                 !(id instanceof ModuleComponentIdentifier && id.group == 'org.apache.logging.log4j')
     }
 }.files

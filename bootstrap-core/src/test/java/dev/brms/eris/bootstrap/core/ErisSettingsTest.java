@@ -5,6 +5,7 @@ package dev.brms.eris.bootstrap.core;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.brms.eris.meta.config.ErisConfigTemplate;
 import org.junit.jupiter.api.Test;
 
 class ErisSettingsTest {
@@ -68,5 +69,18 @@ class ErisSettingsTest {
                 .hasMessageContaining("[plugins] remap-spigot");
         assertThatThrownBy(() -> ErisSettings.parse("[plugins]\nremap-spigot-paper-jar = true\n"))
                 .isInstanceOf(ErisException.UsageError.class);
+    }
+
+    @Test
+    void theCommentedDefaultFileReadsAsTheDefaults() {
+        assertThat(ErisSettings.parse(ErisConfigTemplate.defaultText()))
+                .isEqualTo(ErisSettings.defaults());
+    }
+
+    @Test
+    void theErrorNamesTheKeyAndTheValue() {
+        assertThatThrownBy(() -> ErisSettings.parse("[spark]\nenabled = maybe\n"))
+                .isInstanceOf(ErisException.UsageError.class)
+                .hasMessage("eris.toml: [spark] enabled must be true or false, got maybe");
     }
 }

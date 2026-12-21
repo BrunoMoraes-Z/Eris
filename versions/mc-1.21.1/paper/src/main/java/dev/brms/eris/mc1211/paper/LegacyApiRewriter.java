@@ -57,33 +57,10 @@ public final class LegacyApiRewriter implements PluginClassTransformer {
         if (Boolean.getBoolean(PAPER_SWITCH)) {
             return false;
         }
-        java.nio.file.Path root = pluginsDirectory.toAbsolutePath().getParent();
-        if (root == null) {
-            return true;
-        }
-        java.nio.file.Path file = root.resolve("eris.toml");
-        if (!java.nio.file.Files.isRegularFile(file)) {
-            return true;
-        }
-        try {
-            String table = "";
-            for (String raw : java.nio.file.Files.readAllLines(file)) {
-                String line = raw.strip();
-                int hash = line.indexOf('#');
-                if (hash >= 0) {
-                    line = line.substring(0, hash).strip();
-                }
-                if (line.startsWith("[")) {
-                    table = line.replaceAll("^\\[+\\s*|\\s*\\]+$", "");
-                } else if (table.equals("plugins") && line.startsWith("legacy-api-rewrite")) {
-                    int eq = line.indexOf('=');
-                    return eq < 0 || !line.substring(eq + 1).strip().equals("false");
-                }
-            }
-        } catch (java.io.IOException | RuntimeException unreadable) {
-            // An unreadable file is the default: on.
-        }
-        return true;
+        return PluginsConfig.flag(
+                pluginsDirectory,
+                "legacy-api-rewrite",
+                dev.brms.eris.meta.config.ErisConfigDefaults.LEGACY_API_REWRITE);
     }
 
     /**

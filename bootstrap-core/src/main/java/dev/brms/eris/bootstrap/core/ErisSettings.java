@@ -2,11 +2,13 @@
 
 package dev.brms.eris.bootstrap.core;
 
+import dev.brms.eris.meta.config.ErisConfigDefaults;
+import dev.brms.eris.meta.config.ErisConfigFile;
 import java.util.Optional;
 
 /**
- * The bootstrap's view of {@code eris.toml}. Only the keys the bootstrap needs are read; the
- * platform reads the others. A missing file means the defaults and is never created.
+ * The bootstrap's view of {@code eris.toml} (ADR-032). Only the keys the bootstrap needs are read;
+ * the platform and the Paper binding read the others. A missing file means the defaults.
  *
  * @param sparkEnabled {@code [spark] enabled}: offer the bundled spark profiler (ADR-021)
  * @param remapSpigot {@code [plugins] remap-spigot}: remap Spigot-mapped plugins, which needs the
@@ -24,66 +26,44 @@ public record ErisSettings(
 
     /** Settings with the Spigot remapper at its defaults. */
     public ErisSettings(boolean sparkEnabled) {
-        this(sparkEnabled, true, Optional.empty());
+        this(sparkEnabled, ErisConfigDefaults.REMAP_SPIGOT, Optional.empty());
     }
 
     /** The settings of a server without {@code eris.toml}. */
     public static ErisSettings defaults() {
-        return new ErisSettings(true, true, Optional.empty());
+        return new ErisSettings(
+                ErisConfigDefaults.SPARK_ENABLED,
+                ErisConfigDefaults.REMAP_SPIGOT,
+                Optional.of(ErisConfigDefaults.REMAP_SPIGOT_PAPER_JAR));
+    }
+
+    /**
+     * Reads the bootstrap's keys from the text of {@code eris.toml}. Other tables and keys are
+     * ignored; comments and blank lines are skipped.
+     *
+     * @throws ErisException.UsageError if a key is present but has the wrong type
+     */
+    public static ErisSettings parse(String toml) {
+        return from(ErisConfigFile.parse(toml));
     }
 
     /**
      * Reads {@code [spark] enabled}, {@code [plugins] remap-spigot} and {@code [plugins]
-     * remap-spigot-paper-jar} from the text of {@code eris.toml}. Other tables and keys are
-     * ignored; comments and blank lines are skipped.
+     * remap-spigot-paper-jar}.
      *
      * @throws ErisException.UsageError if a boolean key is present but is not a boolean, or the jar
      *     path is not a string
      */
-    public static ErisSettings parse(String toml) {
-        boolean spark = defaults().sparkEnabled();
-        boolean remap = defaults().remapSpigot();
-        Optional<String> paperJar = Optional.empty();
-        String table = "";
-        for (String raw : toml.split("\\R")) {
-            String line = TomlLines.stripComment(raw).strip();
-            if (line.isEmpty()) {
-                continue;
-            }
-            if (line.startsWith("[")) {
-                table = line.replaceAll("^\\[+\\s*|\\s*\\]+$", "");
-                continue;
-            }
-            int eq = line.indexOf('=');
-            if (eq < 0) {
-                continue;
-            }
-            String key = line.substring(0, eq).strip();
-            String value = line.substring(eq + 1).strip();
-            if (table.equals("spark") && key.equals("enabled")) {
-                spark = bool("[spark] enabled", value);
-            } else if (table.equals("plugins") && key.equals("remap-spigot")) {
-                remap = bool("[plugins] remap-spigot", value);
-            } else if (table.equals("plugins") && key.equals("remap-spigot-paper-jar")) {
-                String path = TomlLines.stringValue(value);
-                if (path == null) {
-                    throw new ErisException.UsageError(
-                            "eris.toml: [plugins] remap-spigot-paper-jar must be a string, got "
-                                    + value);
-                }
-                paperJar = Optional.of(path);
-            }
+    public static ErisSettings from(ErisConfigFile config) {
+        try {
+            return new ErisSettings(
+                    config.getBoolean(ErisConfigDefaults.SPARK, "enabled")
+                            .orElse(ErisConfigDefaults.SPARK_ENABLED),
+                    config.getBoolean(ErisConfigDefaults.PLUGINS, "remap-spigot")
+                            .orElse(ErisConfigDefaults.REMAP_SPIGOT),
+                    config.getString(ErisConfigDefaults.PLUGINS, "remap-spigot-paper-jar"));
+        } catch (ErisConfigFile.TypeMismatch e) {
+            throw new ErisException.UsageError("eris.toml: " + e.getMessage());
         }
-        return new ErisSettings(spark, remap, paperJar);
-    }
-
-    private static boolean bool(String key, String value) {
-        return switch (value) {
-            case "true" -> true;
-            case "false" -> false;
-            default ->
-                    throw new ErisException.UsageError(
-                            "eris.toml: " + key + " must be true or false, got " + value);
-        };
     }
 }

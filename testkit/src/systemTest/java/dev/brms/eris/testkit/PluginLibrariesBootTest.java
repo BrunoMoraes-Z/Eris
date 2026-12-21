@@ -159,15 +159,11 @@ class PluginLibrariesBootTest {
                     FixtureScript.named("libwatchdog")
                             .plugin(TestEnvironment.libUserPlugin())
                             .prepare((target, directory) ->
-                                    Files.writeString(
-                                            Files.createDirectories(
-                                                            directory
-                                                                    .resolve("config")
-                                                                    .resolve("eris"))
-                                                    .resolve("libraries.toml"),
-                                            "mirror = \""
-                                                    + slow.url()
-                                                    + "\"\nrequest-timeout-seconds = 180\n"))
+                                    ErisTomlFixture.put(
+                                            directory,
+                                            "libraries",
+                                            "mirror = " + ErisTomlFixture.string(slow.url()),
+                                            "request-timeout-seconds = 180"))
                             .awaitConsole("count", "Loading 1 libraries\\.\\.\\. please wait")
                             .awaitConsole("enabled", "LibUser enable: describe=fixture-lib 1\\.0")
                             .stop()

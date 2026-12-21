@@ -205,7 +205,10 @@ public final class PaperBinding implements AutoCloseable {
     void mappings(dev.brms.eris.bridge.MappingsProvider provider) {
         if (provider == null
                 || nms == null
-                || !ErisToml.pluginsFlag(pluginsDirectory, "remap-spigot", true)) {
+                || !PluginsConfig.flag(
+                        pluginsDirectory,
+                        "remap-spigot",
+                        dev.brms.eris.meta.config.ErisConfigDefaults.REMAP_SPIGOT)) {
             return;
         }
         Path root = pluginsDirectory.toAbsolutePath().getParent();

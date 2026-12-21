@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.meta.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class ErisConfigTemplateTest {
+
+    /**
+     * The keys and tables of {@code text} that do not have a comment line directly above them. A
+     * blank line between the comment and the key does not count.
+     */
+    static List<String> withoutComment(String text) {
+        ErisConfigFile config = ErisConfigFile.parse(text);
+        List<String> lines = List.of(text.split("\n", -1));
+        List<String> missing = new ArrayList<>();
+        for (ErisConfigFile.Entry entry : config.entries()) {
+            if (entry.line() < 2 || !lines.get(entry.line() - 2).startsWith("#")) {
+                missing.add(entry.table() + "." + entry.key());
+            }
+        }
+        config.tableLines()
+                .forEach((table, line) -> {
+                    if (line < 2 || !lines.get(line - 2).startsWith("#")) {
+                        missing.add("[" + table + "]");
+                    }
+                });
+        return missing;
+    }
+
+    @Test
+    void everyKeyAndEveryTableOfTheDefaultFileHasACommentDirectlyAbove() {
+        String text = ErisConfigTemplate.defaultText();
+        ErisConfigFile config = ErisConfigFile.parse(text);
+
+        assertThat(withoutComment(text)).isEmpty();
+        // Not vacuous: the file has every documented key that is not commented out, and the tables.
+        assertThat(config.entries()).hasSize(19);
+        assertThat(config.tableLines().keySet())
+                .containsExactly(
+                        "spark", "plugins", "plugins.veto", "commands", "libraries", "bukkit");
+    }
+
+    @Test
+    void theCommentCheckFailsOnAKeyOrATableWithoutOne() {
+        assertThat(withoutComment("# t\n[a]\n# k\nk = 1\nj = 2\n")).containsExactly("a.j");
+        assertThat(withoutComment("[a]\n# k\nk = 1\n")).containsExactly("[a]");
+        assertThat(withoutComment("# t\n[a]\n# k\n\nk = 1\n")).containsExactly("a.k");
+    }
+
+    @Test
+    void everyKeyCommentSaysTypeAllowedValuesDefaultAndAnExample() {
+        for (ErisConfigTemplate.KeyDoc key : ErisConfigTemplate.KEYS) {
+            String comment = String.join("\n", key.comment());
+            assertThat(comment).as(key.table() + "." + key.key()).contains("Type: ");
+            assertThat(comment).as(key.table() + "." + key.key()).contains("Allowed: ");
+            assertThat(comment).as(key.table() + "." + key.key()).contains("Default: ");
+            assertThat(comment).as(key.table() + "." + key.key()).contains("Example: ");
+        }
+    }
+
+    @Test
+    void theDefaultFileIsCleanAndFitsTheLineLength() {
+        String text = ErisConfigTemplate.defaultText();
+        ErisConfigFile config = ErisConfigFile.parse(text);
+
+        assertThat(config.problems()).isEmpty();
+        assertThat(config.unknownKeys()).isEmpty();
+        assertThat(text.lines())
+                .allSatisfy(line -> assertThat(line.length()).isLessThanOrEqualTo(100));
+        assertThat(text).endsWith("\n").doesNotContain("\r");
+    }
+
+    @Test
+    void theSpawnRadiusKeyIsCommentedOutAndIsNotAKey() {
+        String text = ErisConfigTemplate.defaultText();
+        ErisConfigFile config = ErisConfigFile.parse(text);
+
+        assertThat(config.contains("bukkit", "spawn-radius")).isFalse();
+        assertThat(text).contains("\n# spawn-radius = 16\n");
+    }
+
+    @Test
+    void theDefaultsOnDiskAreTheDefaultsInCode() {
+        ErisConfigFile c = ErisConfigFile.parse(ErisConfigTemplate.defaultText());
+
+        assertThat(c.getBoolean("spark", "enabled")).contains(ErisConfigDefaults.SPARK_ENABLED);
+        assertThat(c.getBoolean("plugins", "remap-spigot"))
+                .contains(ErisConfigDefaults.REMAP_SPIGOT);
+        assertThat(c.getString("plugins", "remap-spigot-paper-jar"))
+                .contains(ErisConfigDefaults.REMAP_SPIGOT_PAPER_JAR);
+        assertThat(c.getBoolean("plugins", "reflection-remap"))
+                .contains(ErisConfigDefaults.REFLECTION_REMAP);
+        assertThat(c.getBoolean("plugins", "legacy-api-rewrite"))
+                .contains(ErisConfigDefaults.LEGACY_API_REWRITE);
+        assertThat(c.getStringList("plugins", "nms-plugins"))
+                .contains(ErisConfigDefaults.NMS_PLUGINS);
+        assertThat(c.getBoolean("plugins.veto", "blocks")).contains(ErisConfigDefaults.VETO_BLOCKS);
+        assertThat(c.getBoolean("plugins.veto", "interact"))
+                .contains(ErisConfigDefaults.VETO_INTERACT);
+        assertThat(c.getBoolean("plugins.veto", "entities"))
+                .contains(ErisConfigDefaults.VETO_ENTITIES);
+        assertThat(c.getBoolean("plugins.veto", "inventory"))
+                .contains(ErisConfigDefaults.VETO_INVENTORY);
+        assertThat(c.getBoolean("plugins.veto", "chat")).contains(ErisConfigDefaults.VETO_CHAT);
+        assertThat(c.getBoolean("plugins.veto", "world")).contains(ErisConfigDefaults.VETO_WORLD);
+        assertThat(c.getBoolean("commands", "plugin-overrides-vanilla"))
+                .contains(ErisConfigDefaults.PLUGIN_OVERRIDES_VANILLA);
+        assertThat(c.getBoolean("commands", "plugin-overrides-mod"))
+                .contains(ErisConfigDefaults.PLUGIN_OVERRIDES_MOD);
+        assertThat(c.getBoolean("libraries", "offline"))
+                .contains(ErisConfigDefaults.LIBRARIES_OFFLINE);
+        assertThat(c.getBoolean("libraries", "allow-insecure"))
+                .contains(ErisConfigDefaults.LIBRARIES_ALLOW_INSECURE);
+        assertThat(c.getString("libraries", "mirror"))
+                .contains(ErisConfigDefaults.LIBRARIES_MIRROR);
+        assertThat(c.getInt("libraries", "connect-timeout-seconds", -1))
+                .isEqualTo(ErisConfigDefaults.LIBRARIES_CONNECT_TIMEOUT_SECONDS);
+        assertThat(c.getInt("libraries", "request-timeout-seconds", -1))
+                .isEqualTo(ErisConfigDefaults.LIBRARIES_REQUEST_TIMEOUT_SECONDS);
+    }
+
+    @Test
+    void theAdrDefaultsAreWhatTheAdrSays() {
+        assertThat(ErisConfigDefaults.LIBRARIES_ALLOW_INSECURE).isTrue();
+        assertThat(ErisConfigDefaults.LIBRARIES_CONNECT_TIMEOUT_SECONDS).isEqualTo(10);
+        assertThat(ErisConfigDefaults.LIBRARIES_REQUEST_TIMEOUT_SECONDS).isEqualTo(180);
+        assertThat(ErisConfigDefaults.PLUGIN_OVERRIDES_VANILLA).isTrue();
+        assertThat(ErisConfigDefaults.PLUGIN_OVERRIDES_MOD).isFalse();
+        assertThat(ErisConfigDefaults.VETO_BLOCKS).isTrue();
+    }
+
+    @Test
+    void writeIfAbsentCreatesTheFileOnceAndNeverOverwrites(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve("eris.toml");
+
+        assertThat(ErisConfigTemplate.writeIfAbsent(file)).isTrue();
+        assertThat(Files.readString(file)).isEqualTo(ErisConfigTemplate.defaultText());
+        Files.writeString(file, "[spark]\nenabled = false\n");
+
+        assertThat(ErisConfigTemplate.writeIfAbsent(file)).isFalse();
+        assertThat(Files.readString(file)).isEqualTo("[spark]\nenabled = false\n");
+        try (var files = Files.list(dir)) {
+            assertThat(files.count()).isEqualTo(1);
+        }
+    }
+}

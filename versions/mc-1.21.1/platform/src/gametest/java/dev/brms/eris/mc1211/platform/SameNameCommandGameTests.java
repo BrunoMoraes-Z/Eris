@@ -17,8 +17,9 @@ import dev.brms.eris.mc1211.platform.bridge.ErisGameBridge;
 import dev.brms.eris.mc1211.platform.command.ErisCommandDispatcher;
 import dev.brms.eris.mc1211.platform.command.ErisNode;
 import dev.brms.eris.mc1211.platform.command.ErisRootNode;
+import dev.brms.eris.meta.config.ErisConfigDefaults;
+import dev.brms.eris.meta.config.ErisConfigFile;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -204,11 +205,7 @@ public final class SameNameCommandGameTests {
     }
 
     private static Path policyFile(GameTestHelper helper) {
-        return server(helper)
-                .getServerDirectory()
-                .resolve("config")
-                .resolve("eris")
-                .resolve("commands.toml");
+        return server(helper).getServerDirectory().resolve(ErisConfigFile.FILE_NAME);
     }
 
     private static Subscription registerRecording(
@@ -753,8 +750,14 @@ public final class SameNameCommandGameTests {
     @GameTest(template = "empty")
     public static void vanillaCanKeepItsNameByConfig(GameTestHelper helper) throws IOException {
         Path file = policyFile(helper);
-        Files.createDirectories(file.getParent());
-        Files.writeString(file, "plugin-overrides-vanilla = false\n");
+        require(
+                helper,
+                ErisConfigFile.set(
+                        file,
+                        ErisConfigDefaults.COMMANDS,
+                        "plugin-overrides-vanilla",
+                        ErisConfigFile.Value.ofBoolean(false)),
+                "eris.toml could not be written");
         CommandDispatcher<CommandSourceStack> dispatcher = dispatcher(helper);
         ErisRootNode root = root(helper);
         ServerPlayer player = player(helper);
@@ -782,7 +785,16 @@ public final class SameNameCommandGameTests {
                 registration.close();
             }
             bridge.close();
-            Files.deleteIfExists(file);
+            ErisConfigFile.set(
+                    file,
+                    ErisConfigDefaults.COMMANDS,
+                    "plugin-overrides-vanilla",
+                    ErisConfigFile.Value.ofBoolean(ErisConfigDefaults.PLUGIN_OVERRIDES_VANILLA));
+            ErisConfigFile.set(
+                    file,
+                    ErisConfigDefaults.COMMANDS,
+                    "plugin-overrides-mod",
+                    ErisConfigFile.Value.ofBoolean(ErisConfigDefaults.PLUGIN_OVERRIDES_MOD));
         }
         helper.succeed();
     }
@@ -794,8 +806,14 @@ public final class SameNameCommandGameTests {
     public static void pluginCanBeatAModByConfig(GameTestHelper helper)
             throws IOException, CommandSyntaxException {
         Path file = policyFile(helper);
-        Files.createDirectories(file.getParent());
-        Files.writeString(file, "plugin-overrides-mod = true\n");
+        require(
+                helper,
+                ErisConfigFile.set(
+                        file,
+                        ErisConfigDefaults.COMMANDS,
+                        "plugin-overrides-mod",
+                        ErisConfigFile.Value.ofBoolean(true)),
+                "eris.toml could not be written");
         CommandDispatcher<CommandSourceStack> dispatcher = dispatcher(helper);
         ErisRootNode root = root(helper);
         CommandNode<CommandSourceStack> modNode = root.rawChild("eristestmod");
@@ -829,7 +847,16 @@ public final class SameNameCommandGameTests {
                 registration.close();
             }
             bridge.close();
-            Files.deleteIfExists(file);
+            ErisConfigFile.set(
+                    file,
+                    ErisConfigDefaults.COMMANDS,
+                    "plugin-overrides-vanilla",
+                    ErisConfigFile.Value.ofBoolean(ErisConfigDefaults.PLUGIN_OVERRIDES_VANILLA));
+            ErisConfigFile.set(
+                    file,
+                    ErisConfigDefaults.COMMANDS,
+                    "plugin-overrides-mod",
+                    ErisConfigFile.Value.ofBoolean(ErisConfigDefaults.PLUGIN_OVERRIDES_MOD));
         }
         helper.succeed();
     }

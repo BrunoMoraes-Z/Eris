@@ -27,8 +27,7 @@ class NmsFacadeTest {
         Path plugins = Files.createDirectories(dir.resolve("plugins"));
         Files.copy(TestEnvironment.nmsGrantedPlugin(), plugins.resolve("nms-granted.jar"));
         Files.copy(TestEnvironment.nmsUngrantedPlugin(), plugins.resolve("nms-ungranted.jar"));
-        Path config = Files.createDirectories(dir.resolve("config").resolve("eris"));
-        Files.writeString(config.resolve("nms-plugins.txt"), "# N1 system test\nNmsGranted\n");
+        ErisTomlFixture.grantNms(dir, "NmsGranted");
 
         List<String> chat;
         List<String> lpChat;
@@ -79,7 +78,8 @@ class NmsFacadeTest {
         assertThat(ungranted)
                 .contains("ERR(NoClassDefFoundError")
                 .contains("plugin NmsUngranted has no NMS access")
-                .contains("config/eris/nms-plugins.txt")
+                .contains("nms-plugins")
+                .contains("eris.toml")
                 .doesNotContain("=ok");
         String lpGranted =
                 lpChat.stream()
@@ -99,6 +99,9 @@ class NmsFacadeTest {
         assertThat(
                         LogParser.parse(log).stream()
                                 .filter(e -> e.level().equals("WARN") || e.level().equals("ERROR"))
+                                // Eris's own one-time notice that the grant turned the facade on.
+                                .filter(e ->
+                                        !e.message().startsWith("The CraftBukkit facade is on"))
                                 .map(e -> e.level() + " " + e.logger())
                                 .distinct()
                                 .toList())
