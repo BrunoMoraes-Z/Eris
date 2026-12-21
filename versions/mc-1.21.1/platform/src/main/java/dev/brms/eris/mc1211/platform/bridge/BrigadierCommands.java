@@ -10,6 +10,7 @@ import dev.brms.eris.bridge.CommandBridge;
 import dev.brms.eris.bridge.CommandHandler;
 import dev.brms.eris.bridge.CommandOwner;
 import dev.brms.eris.bridge.CommandSenderBridge;
+import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.command.CommandPolicy;
 import dev.brms.eris.mc1211.platform.command.ErisRootNode;
@@ -31,6 +32,8 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.vehicle.MinecartCommandBlock;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
@@ -189,6 +192,34 @@ final class BrigadierCommands implements CommandBridge {
             LOGGER.error("Command '{}' threw while being dispatched; isolated", line, t);
         }
         return true;
+    }
+
+    /**
+     * ADR-034 Amendment B. A player is its own sender (the same object the join path holds); any
+     * other entity gets a new {@link McSender} over a stack built now, so position, level and
+     * permission level are current. {@code createCommandSourceStack()} has no removed-entity check
+     * in 1.21.1, so a removed, dead or unloaded entity still works, at its last position.
+     */
+    @Override
+    public CommandSenderBridge senderOf(EntityBridge entity) {
+        Objects.requireNonNull(entity, "entity");
+        if (!server.isSameThread()) {
+            throw new IllegalStateException("Asynchronous command sender creation!");
+        }
+        if (entity instanceof McPlayer player) {
+            return player;
+        }
+        if (!(entity instanceof McEntity mapped) || mapped.handle() == null) {
+            throw new IllegalArgumentException(
+                    "Unsupported entity: " + entity.uuid() + " is not backed by a game entity");
+        }
+        Entity handle = mapped.handle();
+        if (handle instanceof MinecartCommandBlock cart) {
+            // Paper's getListener maps a command minecart through its command block, whose
+            // stack has the block as source and the minecart as executor.
+            return senders.apply(cart.getCommandBlock().createCommandSourceStack());
+        }
+        return senders.apply(handle.createCommandSourceStack());
     }
 
     @Override
