@@ -9,8 +9,8 @@ import java.util.regex.Pattern;
 
 /**
  * A plugin version as ADR-036 Amendment A2 reads it: a numeric core {@code \d+(\.\d+){0,3}},
- * optionally followed by {@code +build} metadata, which is ignored. Anything else after the core
- * (a suffix, letters) is not comparable. Segments compare numerically, missing ones as 0.
+ * optionally followed by {@code +build} metadata, which is ignored. Anything else after the core (a
+ * suffix, letters) is not comparable. Segments compare numerically, missing ones as 0.
  */
 record CompatVersion(long[] segments) implements Comparable<CompatVersion> {
 

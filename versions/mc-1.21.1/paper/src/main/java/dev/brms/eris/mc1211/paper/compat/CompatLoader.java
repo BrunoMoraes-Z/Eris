@@ -84,7 +84,8 @@ public final class CompatLoader {
                     new CompatPolicy.PluginIdentity(
                             descriptor.name(), descriptor.main(), descriptor.version(), sha);
             PluginCompat decision =
-                    CompatPolicy.decide(settings, descriptor.name(), jar, identity, database, scanner);
+                    CompatPolicy.decide(
+                            settings, descriptor.name(), jar, identity, database, scanner);
             decideNanos += System.nanoTime() - t1;
             decisions.add(decision);
             report(decision, identity, database, log);
@@ -126,16 +127,15 @@ public final class CompatLoader {
                                     : ""));
         } else if (match == null && database != null) {
             database.whyNotMatched(plugin)
-                    .ifPresent(
-                            why ->
-                                    log.log(
-                                            System.Logger.Level.INFO,
-                                            "Plugin "
-                                                    + plugin.name()
-                                                    + " is a known plugin, unknown build ("
-                                                    + why
-                                                    + "): it is not in the compatibility"
-                                                    + " database, so the scan decides"));
+                    .ifPresent(why ->
+                            log.log(
+                                    System.Logger.Level.INFO,
+                                    "Plugin "
+                                            + plugin.name()
+                                            + " is a known plugin, unknown build ("
+                                            + why
+                                            + "): it is not in the compatibility"
+                                            + " database, so the scan decides"));
         }
     }
 

@@ -47,13 +47,25 @@ class CompatPolicyTest {
     }
 
     private static CompatPolicy.Database db(Verdict.Nms nms, boolean identity) {
-        return id -> Optional.of(new Match(new Verdict(nms, identity, false, "entry"), false, "1", "1", false));
+        return id ->
+                Optional.of(
+                        new Match(
+                                new Verdict(nms, identity, false, "entry"),
+                                false,
+                                "1",
+                                "1",
+                                false));
     }
 
     private static CompatPolicy.Database assumed(Verdict.Nms nms, boolean identity) {
         return id ->
                 Optional.of(
-                        new Match(new Verdict(nms, identity, false, "entry"), true, "1.0", "1.1", identity));
+                        new Match(
+                                new Verdict(nms, identity, false, "entry"),
+                                true,
+                                "1.0",
+                                "1.1",
+                                identity));
     }
 
     private static final CompatPolicy.Database EMPTY = id -> Optional.empty();
@@ -87,8 +99,7 @@ class CompatPolicyTest {
     @Test
     void databaseOffIsFinalAndTheScanNeverRuns() {
         PluginCompat c =
-                CompatPolicy.decide(
-                        auto(), "P", JAR, ID, db(Verdict.Nms.OFF, false), grantingScan);
+                CompatPolicy.decide(auto(), "P", JAR, ID, db(Verdict.Nms.OFF, false), grantingScan);
         assertThat(c.nms()).isFalse();
         assertThat(c.nmsSource()).isEqualTo(Source.DATABASE);
         assertThat(scans).hasValue(0);
@@ -123,7 +134,8 @@ class CompatPolicyTest {
     @Test
     void anAssumedMatchCarriesNmsButNeverIdentity() {
         PluginCompat c =
-                CompatPolicy.decide(auto(), "P", JAR, ID, assumed(Verdict.Nms.ON, true), grantingScan);
+                CompatPolicy.decide(
+                        auto(), "P", JAR, ID, assumed(Verdict.Nms.ON, true), grantingScan);
         assertThat(c.nms()).isTrue();
         assertThat(c.identity()).isFalse();
         assertThat(c.identitySource()).isEqualTo(Source.DATABASE);
@@ -133,7 +145,8 @@ class CompatPolicyTest {
     @Test
     void anAssumedOffIsFinalAndTheScanNeverRuns() {
         PluginCompat c =
-                CompatPolicy.decide(auto(), "P", JAR, ID, assumed(Verdict.Nms.OFF, false), grantingScan);
+                CompatPolicy.decide(
+                        auto(), "P", JAR, ID, assumed(Verdict.Nms.OFF, false), grantingScan);
         assertThat(c.nms()).isFalse();
         assertThat(c.nmsSource()).isEqualTo(Source.DATABASE);
         assertThat(scans).hasValue(0);
@@ -172,7 +185,7 @@ class CompatPolicyTest {
                         auto(),
                         "P",
                         JAR,
-                        "aa",
+                        ID,
                         EMPTY,
                         (jar, sha) -> {
                             throw new java.io.IOException("boom");

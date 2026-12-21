@@ -4,7 +4,6 @@ package dev.brms.eris.mc1211.platform;
 
 import dev.brms.eris.mc1211.platform.bridge.ErisGameBridge;
 import dev.brms.eris.mc1211.platform.bridge.VetoSettings;
-import dev.brms.eris.meta.config.ErisConfigDefaults;
 import dev.brms.eris.meta.config.ErisConfigFile;
 import dev.brms.eris.meta.config.PluginGrantSettings;
 import dev.brms.eris.plugin.BuiltIn;
@@ -285,7 +284,9 @@ public final class PluginService {
         return mods != null && mods.isLoaded("spark");
     }
 
-    /** The six {@code [plugins]} keys of ADR-036; an absent or unreadable file gives the defaults. */
+    /**
+     * The six {@code [plugins]} keys of ADR-036; an absent or unreadable file gives the defaults.
+     */
     private static CompatSettings compatSettings(Path root) {
         ErisConfigFile config;
         try {

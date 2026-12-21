@@ -16,7 +16,8 @@ class CompatMatchingTest {
     private static final String SHA = "a".repeat(64);
     private static final String MAIN = "me.lucko.luckperms.Main";
 
-    private static String entry(String tested, String extra, String sha, String nms, String identity) {
+    private static String entry(
+            String tested, String extra, String sha, String nms, String identity) {
         return "[[plugin]]\nsha256 = \""
                 + sha
                 + "\"\nname = \"LuckPerms\"\nmain = \""
@@ -39,7 +40,8 @@ class CompatMatchingTest {
         return CompatDatabase.parse(String.join("\n", entries));
     }
 
-    private static Optional<Match> match(CompatDatabase db, String name, String main, String version) {
+    private static Optional<Match> match(
+            CompatDatabase db, String name, String main, String version) {
         return db.match(new PluginIdentity(name, main, version, "f".repeat(64)));
     }
 

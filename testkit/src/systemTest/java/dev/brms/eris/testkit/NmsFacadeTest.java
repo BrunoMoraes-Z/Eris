@@ -28,6 +28,8 @@ class NmsFacadeTest {
         Files.copy(TestEnvironment.nmsGrantedPlugin(), plugins.resolve("nms-granted.jar"));
         Files.copy(TestEnvironment.nmsUngrantedPlugin(), plugins.resolve("nms-ungranted.jar"));
         ErisTomlFixture.grantNms(dir, "NmsGranted");
+        // The fixture would be scan-granted in auto mode (ADR-036); this test needs the denial.
+        ErisTomlFixture.denyNms(dir, "NmsUngranted");
 
         List<String> chat;
         List<String> lpChat;

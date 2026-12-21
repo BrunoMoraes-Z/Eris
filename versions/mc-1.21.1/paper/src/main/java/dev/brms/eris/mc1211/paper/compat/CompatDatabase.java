@@ -158,7 +158,10 @@ public final class CompatDatabase implements CompatPolicy.Database {
         Optional<CompatVersion> tested = CompatVersion.parse(entry.tested());
         if (entry.assume() && tested.isEmpty()) {
             throw new IOException(
-                    entry.name() + ": tested '" + entry.tested() + "' is not comparable; assume must be false");
+                    entry.name()
+                            + ": tested '"
+                            + entry.tested()
+                            + "' is not comparable; assume must be false");
         }
         if (entry.until() != null) {
             Optional<CompatVersion> until = CompatVersion.parse(entry.until());
@@ -288,7 +291,8 @@ public final class CompatDatabase implements CompatPolicy.Database {
                 continue;
             }
             CompatVersion tested = CompatVersion.parse(entry.tested()).orElseThrow();
-            if (found.get().compareTo(tested) < 0 || found.get().compareTo(bound(entry, tested)) >= 0) {
+            if (found.get().compareTo(tested) < 0
+                    || found.get().compareTo(bound(entry, tested)) >= 0) {
                 continue;
             }
             if (best == null || tested.compareTo(bestTested) > 0) {
@@ -348,18 +352,18 @@ public final class CompatDatabase implements CompatPolicy.Database {
                     && found.get().compareTo(bound(entry, tested.get())) >= 0) {
                 return Optional.of(
                         "at or beyond "
-                                + (entry.until() != null ? "until " + entry.until() : "the next major"
-                                        + " of tested " + entry.tested()));
+                                + (entry.until() != null
+                                        ? "until " + entry.until()
+                                        : "the next major" + " of tested " + entry.tested()));
             }
             if (lowest == null
-                    || tested.get().compareTo(CompatVersion.parse(lowest.tested()).orElseThrow()) < 0) {
+                    || tested.get().compareTo(CompatVersion.parse(lowest.tested()).orElseThrow())
+                            < 0) {
                 lowest = entry;
             }
         }
         return Optional.of(
-                lowest == null
-                        ? "version not comparable"
-                        : "older than tested " + lowest.tested());
+                lowest == null ? "version not comparable" : "older than tested " + lowest.tested());
     }
 
     /** Whether some entry has this plugin name. */

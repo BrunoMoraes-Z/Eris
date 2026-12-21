@@ -50,7 +50,11 @@ public final class CompatPolicy {
      *     carried over (Amendment A4)
      */
     public record Match(
-            Verdict verdict, boolean assumed, String tested, String found, boolean identityDropped) {
+            Verdict verdict,
+            boolean assumed,
+            String tested,
+            String found,
+            boolean identityDropped) {
 
         /** The source token of the log line, for example {@code verified (tested 5.5.96)}. */
         public String label() {
@@ -89,8 +93,8 @@ public final class CompatPolicy {
     private CompatPolicy() {}
 
     /**
-     * @param plugin the descriptor name, main class, version and jar hash; the hash may be null only
-     *     when neither auto key is on
+     * @param plugin the descriptor name, main class, version and jar hash; the hash may be null
+     *     only when neither auto key is on
      * @param database the database, or null when it could not be read
      * @param scanner the scan
      */
@@ -103,9 +107,7 @@ public final class CompatPolicy {
             Scanner scanner) {
         String sha256 = plugin.sha256();
         Match match =
-                (database == null || sha256 == null)
-                        ? null
-                        : database.match(plugin).orElse(null);
+                (database == null || sha256 == null) ? null : database.match(plugin).orElse(null);
         Verdict entry = match == null ? null : match.verdict();
         boolean nms;
         Source nmsSource;

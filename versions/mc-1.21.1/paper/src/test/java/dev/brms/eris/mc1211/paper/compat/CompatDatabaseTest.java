@@ -66,9 +66,10 @@ class CompatDatabaseTest {
         org.junit.jupiter.api.Assumptions.assumeTrue(
                 Files.isRegularFile(jar), file + " is not in local/cache/service-plugins");
         try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(jar.toFile())) {
-            var yml = zip.getEntry("paper-plugin.yml") != null
-                    ? zip.getEntry("paper-plugin.yml")
-                    : zip.getEntry("plugin.yml");
+            var yml =
+                    zip.getEntry("paper-plugin.yml") != null
+                            ? zip.getEntry("paper-plugin.yml")
+                            : zip.getEntry("plugin.yml");
             String text = new String(zip.getInputStream(yml).readAllBytes());
             assertThat(yamlValue(text, "main")).as(file + " main").isEqualTo(entry.main());
             assertThat(yamlValue(text, "name")).as(file + " name").isEqualTo(entry.name());
@@ -93,7 +94,9 @@ class CompatDatabaseTest {
             if (!entry.assume()) {
                 continue;
             }
-            assertThat(CompatVersion.parse(entry.tested())).as(entry.name() + " tested parses").isPresent();
+            assertThat(CompatVersion.parse(entry.tested()))
+                    .as(entry.name() + " tested parses")
+                    .isPresent();
         }
     }
 
@@ -121,13 +124,25 @@ class CompatDatabaseTest {
     void theAdrVerdictsAreLoadedExactly() throws IOException {
         CompatDatabase db = CompatDatabase.load();
         Verdict skins =
-                db.match(id("SkinsRestorer", "net.skinsrestorer.bukkit.SRBukkitBootstrap", "15.12.7", "d0e39d8bb2032e53a23ef9c9fc19bc2b8d0c08a130e28a77a9754089b4a1ccc3"))
-                        .orElseThrow().verdict();
+                db.match(
+                                id(
+                                        "SkinsRestorer",
+                                        "net.skinsrestorer.bukkit.SRBukkitBootstrap",
+                                        "15.12.7",
+                                        "d0e39d8bb2032e53a23ef9c9fc19bc2b8d0c08a130e28a77a9754089b4a1ccc3"))
+                        .orElseThrow()
+                        .verdict();
         assertThat(skins.nms()).isEqualTo(Verdict.Nms.ON);
         assertThat(skins.identity()).isTrue();
         Verdict worldEdit =
-                db.match(id("WorldEdit", "com.sk89q.worldedit.bukkit.WorldEditPlugin", "7.3.9+6959-7adf70b", "75df26f120ff424e62cba3a6e41b3b4e496251d5613b3c55c5f35b96bd8fd57c"))
-                        .orElseThrow().verdict();
+                db.match(
+                                id(
+                                        "WorldEdit",
+                                        "com.sk89q.worldedit.bukkit.WorldEditPlugin",
+                                        "7.3.9+6959-7adf70b",
+                                        "75df26f120ff424e62cba3a6e41b3b4e496251d5613b3c55c5f35b96bd8fd57c"))
+                        .orElseThrow()
+                        .verdict();
         assertThat(worldEdit.nms()).isEqualTo(Verdict.Nms.OFF);
         assertThat(worldEdit.identity()).isFalse();
         assertThat(db.knowsName("griefprevention")).isTrue();
@@ -138,7 +153,8 @@ class CompatDatabaseTest {
 
     private static dev.brms.eris.plugin.compat.CompatPolicy.PluginIdentity id(
             String name, String main, String version, String sha) {
-        return new dev.brms.eris.plugin.compat.CompatPolicy.PluginIdentity(name, main, version, sha);
+        return new dev.brms.eris.plugin.compat.CompatPolicy.PluginIdentity(
+                name, main, version, sha);
     }
 
     @Test

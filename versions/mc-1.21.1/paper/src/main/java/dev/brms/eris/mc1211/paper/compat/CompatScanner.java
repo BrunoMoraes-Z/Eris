@@ -113,6 +113,9 @@ public final class CompatScanner implements CompatPolicy.Scanner {
             }
         }
         List<String> signals = new ArrayList<>(hits.full);
+        if (signals.size() > MAX_SIGNALS) {
+            signals = new ArrayList<>(signals.subList(0, MAX_SIGNALS));
+        }
         if (signals.isEmpty() && !hits.craftOnly.isEmpty()) {
             signals.add(
                     "facade-only tier not built, no grant: Class.forName(\""
