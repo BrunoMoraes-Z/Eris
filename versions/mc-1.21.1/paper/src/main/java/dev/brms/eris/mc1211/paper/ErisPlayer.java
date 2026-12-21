@@ -365,7 +365,9 @@ public class ErisPlayer extends UnsupportedPlayer {
         StandardMessenger.validatePluginMessage(server.getMessenger(), source, channel, message);
         String corrected = StandardMessenger.validateAndCorrectChannel(channel);
         // Paper sends nothing for a channel the client did not register; so does the bridge.
-        if (!bridge.sendPluginMessage(PluginMessaging.toWire(corrected), message)) {
+        String wire = PluginMessaging.toWire(corrected);
+        // A reserved channel was already warned about when the plugin registered it.
+        if (!bridge.sendPluginMessage(wire, message) && !server.pluginChannelReserved(wire)) {
             server.pluginMessageNotSent(source, corrected);
         }
     }

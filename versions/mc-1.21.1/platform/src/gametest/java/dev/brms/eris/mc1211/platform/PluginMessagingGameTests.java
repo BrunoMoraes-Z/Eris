@@ -455,6 +455,43 @@ public final class PluginMessagingGameTests {
         helper.succeed();
     }
 
+    /** D2 core: a payload a mod registered keeps NeoForge's codec, whatever a plugin says. */
+    @GameTest(template = "empty")
+    public static void aRegisteredModPayloadKeepsItsOwnCodec(GameTestHelper helper) {
+        messaging().updateIncomingChannels(Set.of(TestModPayloads.CHANNEL));
+        try {
+            var id = ResourceLocation.parse(TestModPayloads.CHANNEL);
+            var codec =
+                    NetworkRegistry.getCodec(id, ConnectionProtocol.PLAY, PacketFlow.SERVERBOUND);
+            require(helper, codec != null, "the test mod payload has no codec");
+            require(
+                    helper,
+                    !codec.getClass().getName().contains("ErisRawPayload"),
+                    "the mod payload was served by the raw codec");
+            Object decoded =
+                    codec.decode(
+                            new FriendlyByteBuf(Unpooled.wrappedBuffer(new byte[] {0, 0, 0, 7})));
+            require(
+                    helper,
+                    decoded instanceof TestModPayloads.Ping ping && ping.value() == 7,
+                    "the mod codec did not decode its own payload: " + decoded);
+            require(helper, messaging().isReserved(TestModPayloads.CHANNEL), "mod not reserved");
+        } finally {
+            messaging().updateIncomingChannels(Set.of());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void reservedChannelsAreReported(GameTestHelper helper) {
+        require(helper, messaging().isReserved("minecraft:brand"), "minecraft namespace");
+        require(helper, messaging().isReserved("neoforge:anything"), "neoforge namespace");
+        require(helper, messaging().isReserved(MOD_CHANNEL), "neoforge payload");
+        require(helper, messaging().isReserved("Not A Channel"), "an unparseable id");
+        require(helper, !messaging().isReserved(CHANNEL), "a free channel");
+        helper.succeed();
+    }
+
     // --- join ----------------------------------------------------------------------------------
 
     @GameTest(template = "empty")

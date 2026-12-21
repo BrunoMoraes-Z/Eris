@@ -125,7 +125,8 @@ final class FakeBridge implements GameBridge {
 
         @Override
         public boolean sendPluginMessage(String channel, byte[] data) {
-            if (!pluginChannels.contains(channel)) {
+            if (!pluginChannels.contains(channel)
+                    || game.pluginMessaging.reserved.contains(channel)) {
                 return false;
             }
             pluginMessages.add(channel + ":" + data.length);
@@ -577,6 +578,14 @@ final class FakeBridge implements GameBridge {
         final FakeHook<dev.brms.eris.bridge.PluginChannelChange> change = new FakeHook<>();
         volatile java.util.Set<String> incoming = java.util.Set.of();
         final List<java.util.Set<String>> updates = new CopyOnWriteArrayList<>();
+
+        /** Wire ids the fake platform owns (a mod registered them). */
+        final java.util.Set<String> reserved = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+        @Override
+        public boolean isReserved(String channel) {
+            return reserved.contains(channel);
+        }
 
         @Override
         public void updateIncomingChannels(java.util.Set<String> channels) {

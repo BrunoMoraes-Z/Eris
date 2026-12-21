@@ -73,9 +73,45 @@ final class PluginMessaging {
     static final class Messenger extends StandardMessenger {
 
         private final Runnable onIncomingChanged;
+        private final java.util.function.Predicate<String> reserved;
+        private final java.util.logging.Logger logger;
+        private final Set<String> warned = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-        Messenger(Runnable onIncomingChanged) {
+        /**
+         * @param reserved whether the platform owns a wire id (a mod registered it or it is built
+         *     in), which is never served to plugins (ADR-037 amendment A)
+         */
+        Messenger(
+                Runnable onIncomingChanged,
+                java.util.function.Predicate<String> reserved,
+                java.util.logging.Logger logger) {
             this.onIncomingChanged = onIncomingChanged;
+            this.reserved = reserved;
+            this.logger = logger;
+        }
+
+        /** One WARN per plugin and channel: the mod wins and the plugin's channel is not served. */
+        private void warnIfReserved(Plugin plugin, String channel, String direction) {
+            String wire;
+            try {
+                wire = toWire(validateAndCorrectChannel(channel));
+            } catch (IllegalArgumentException invalid) {
+                return;
+            }
+            if (reserved.test(wire)
+                    && warned.add(plugin.getName() + "|" + direction + "|" + wire)) {
+                logger.log(
+                        java.util.logging.Level.WARNING,
+                        "Plugin {0} registered the {1} channel {2}, which a mod or the game owns:"
+                                + " the mod wins and plugin messages on it are not delivered",
+                        new Object[] {plugin.getName(), direction, wire});
+            }
+        }
+
+        @Override
+        public void registerOutgoingPluginChannel(Plugin plugin, String channel) {
+            super.registerOutgoingPluginChannel(plugin, channel);
+            warnIfReserved(plugin, channel, "outgoing");
         }
 
         @Override
@@ -83,6 +119,7 @@ final class PluginMessaging {
                 Plugin plugin, String channel, PluginMessageListener listener) {
             PluginMessageListenerRegistration registration =
                     super.registerIncomingPluginChannel(plugin, channel, listener);
+            warnIfReserved(plugin, channel, "incoming");
             onIncomingChanged.run();
             return registration;
         }

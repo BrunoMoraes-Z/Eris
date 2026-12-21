@@ -41,6 +41,11 @@ final class McPluginMessaging implements PluginMessagingBridge, PluginChannels.S
         this.inbound = new SimpleHookPoint<>("plugin.message", logger);
         this.change = new SimpleHookPoint<>("plugin.channel", logger);
         this.installed = PluginChannels.install(this);
+        if (!installed) {
+            logger.log(
+                    System.Logger.Level.DEBUG,
+                    "This bridge does not serve plugin messaging: another bridge already does");
+        }
         this.changeActive =
                 new ActivatingHookPoint<>(
                         change,
@@ -72,6 +77,12 @@ final class McPluginMessaging implements PluginMessagingBridge, PluginChannels.S
             }
         }
         accepted = Set.copyOf(ids);
+    }
+
+    @Override
+    public boolean isReserved(String channel) {
+        ResourceLocation id = ResourceLocation.tryParse(channel);
+        return id == null || PluginChannels.reserved(id);
     }
 
     @Override

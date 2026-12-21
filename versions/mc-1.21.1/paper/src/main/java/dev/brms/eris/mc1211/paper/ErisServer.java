@@ -58,7 +58,8 @@ public class ErisServer extends UnsupportedServer {
     private final ErisUnsafeValues unsafe = new ErisUnsafeValues();
     private final ServicesManager services = new ErisServicesManager(this);
     private final PluginMessaging.Messenger messenger =
-            new PluginMessaging.Messenger(this::incomingChannelsChanged);
+            new PluginMessaging.Messenger(
+                    this::incomingChannelsChanged, this::pluginChannelReserved, logger);
     private final ErisPlayerMetadata playerMetadata = new ErisPlayerMetadata();
     private final MainQueue mainQueue;
     private final PlayerCache playerCache = new PlayerCache();
@@ -1242,15 +1243,21 @@ public class ErisServer extends UnsupportedServer {
     /** Tells the platform which channels plugins listen on (ADR-037); callable from any thread. */
     private void incomingChannelsChanged() {
         try {
-            bridge.pluginMessaging()
-                    .updateIncomingChannels(
-                            PluginMessaging.toWire(messenger.getIncomingChannels()));
+            // A channel a mod owns is left out (ADR-037 amendment A); the Messenger warned.
+            Set<String> wire = PluginMessaging.toWire(messenger.getIncomingChannels());
+            wire.removeIf(this::pluginChannelReserved);
+            bridge.pluginMessaging().updateIncomingChannels(wire);
         } catch (RuntimeException failure) {
             logger.log(
                     java.util.logging.Level.WARNING,
                     "Eris could not update the plugin message channels",
                     failure);
         }
+    }
+
+    /** Whether the platform owns this wire id; never true before the bridge is set. */
+    boolean pluginChannelReserved(String wireChannel) {
+        return bridge != null && bridge.pluginMessaging().isReserved(wireChannel);
     }
 
     private final Set<String> unsentMessages = java.util.concurrent.ConcurrentHashMap.newKeySet();

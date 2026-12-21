@@ -129,10 +129,10 @@ public final class PluginChannels {
             if (id == null || reserved(id)) {
                 ignored.add(channel);
                 if (WARNED.add(channel)) {
-                    LOGGER.warn(
-                            "A plugin uses the channel {}, which a mod or the game owns or which is"
-                                    + " not a valid channel id; the mod wins and plugin messages"
-                                    + " on it are not delivered",
+                    // The binding warns with the plugin's name (isReserved); the platform cannot.
+                    LOGGER.debug(
+                            "The plugin channel {} is owned by a mod or the game, or is not a valid"
+                                    + " id; it is not served",
                             channel);
                 }
                 continue;
@@ -164,11 +164,14 @@ public final class PluginChannels {
     }
 
     /**
-     * Whether NeoForge or the game owns {@code id}: the {@code minecraft} namespace, a built-in
-     * negotiation payload or a mod registration.
+     * Whether NeoForge or the game owns {@code id}: the {@code minecraft} and {@code neoforge}
+     * namespaces (NeoForge's built-in payloads are not all listed by {@code
+     * getInitialListeningChannels}), a built-in negotiation payload or a mod registration.
      */
     public static boolean reserved(ResourceLocation id) {
-        return "minecraft".equals(id.getNamespace())
+        String namespace = id.getNamespace();
+        return "minecraft".equals(namespace)
+                || "neoforge".equals(namespace)
                 || MOD_OWNED.contains(id)
                 || NetworkRegistry.getInitialListeningChannels(PacketFlow.SERVERBOUND).contains(id);
     }
@@ -279,10 +282,10 @@ public final class PluginChannels {
 
     /**
      * Sends one plugin message (ADR-037 decision 2.5). Callable from any thread: the gate reads
-     * immutable snapshots and {@code Connection#send} hops to the network thread itself. The answer
-     * is a racy snapshot: the client may unregister the channel before the packet is written.
-     * Returns false, sending nothing, when the id is invalid, a mod or the game owns it, the client
-     * did not register it, or the data exceeds {@link #MAX_OUTBOUND}.
+     * immutable snapshots and the connection hops to the network thread itself. The answer is a
+     * racy snapshot: the client may unregister the channel before the packet is written. Returns
+     * false, sending nothing, when the id is invalid, a mod or the game owns it, the client did not
+     * register it, or the data exceeds {@link #MAX_OUTBOUND}.
      */
     public static boolean send(ServerPlayer player, String channel, byte[] data) {
         if (player == null || data.length > MAX_OUTBOUND) {
@@ -306,7 +309,14 @@ public final class PluginChannels {
             }
         }
         // The packet is encoded later on the network thread: the caller's array must be copied.
-        connection.send(new ClientboundCustomPayloadPacket(codec.create(data.clone())));
+        // Through the listener's send, as Paper does, so the G3 send hook, other mods' injections
+        // and packet listeners see it. NeoForge's checkPacket reads a set the network thread
+        // writes; a failed check answers false.
+        try {
+            listener.send(new ClientboundCustomPayloadPacket(codec.create(data.clone())));
+        } catch (UnsupportedOperationException refused) {
+            return false;
+        }
         return true;
     }
 }

@@ -169,4 +169,55 @@ class PluginMessagingTest {
             messenger.unregisterOutgoingPluginChannel(hello);
         }
     }
+
+    @Test
+    void aChannelAModOwnsIsWarnedOnceAndLeftOut() {
+        List<String> warnings = new ArrayList<>();
+        java.util.logging.Handler handler =
+                new java.util.logging.Handler() {
+                    @Override
+                    public void publish(java.util.logging.LogRecord record) {
+                        if (record.getLevel() == java.util.logging.Level.WARNING) {
+                            warnings.add(
+                                    java.text.MessageFormat.format(
+                                            record.getMessage(), record.getParameters()));
+                        }
+                    }
+
+                    @Override
+                    public void flush() {}
+
+                    @Override
+                    public void close() {}
+                };
+        java.util.logging.Logger log = java.util.logging.Logger.getLogger("Minecraft");
+        log.addHandler(handler);
+        bridge.pluginMessaging.reserved.add("create:packet");
+        PluginMessageListener listener = (channel, p, data) -> {};
+        var messenger = Bukkit.getMessenger();
+        try {
+            messenger.registerIncomingPluginChannel(hello, "create:packet", listener);
+            messenger.registerOutgoingPluginChannel(hello, "create:packet");
+            messenger.registerOutgoingPluginChannel(hello, "create:packet");
+            messenger.registerIncomingPluginChannel(hello, "eris_test:free", listener);
+            assertThat(bridge.pluginMessaging.incoming).containsExactly("eris_test:free");
+            assertThat(warnings).hasSize(2);
+            assertThat(warnings.get(0))
+                    .contains("Hello")
+                    .contains("incoming")
+                    .contains("create:packet");
+            assertThat(warnings.get(1)).contains("outgoing");
+
+            player.pluginChannels.add("create:packet");
+            int before = player.pluginMessages.size();
+            Bukkit.getPlayer("Alice").sendPluginMessage(hello, "create:packet", new byte[1]);
+            assertThat(player.pluginMessages).hasSize(before);
+        } finally {
+            log.removeHandler(handler);
+            bridge.pluginMessaging.reserved.clear();
+            player.pluginChannels.clear();
+            messenger.unregisterIncomingPluginChannel(hello);
+            messenger.unregisterOutgoingPluginChannel(hello);
+        }
+    }
 }
