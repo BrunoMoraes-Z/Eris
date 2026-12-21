@@ -140,3 +140,40 @@ Evidence: `javap -c` on `CraftPlayer`, Paper 1.21.1 (`paper-1.21.1.jar`).
 ## Amendment D (2026-12-21): the identity default is now data-driven (ADR-036)
 
 Item 2's "the default (an empty list) is still option A" holds for the list, not for the whole decision. ADR-036 adds `[plugins] paper-identity-auto` (default `true`) and `paper-identity-deny`. With the switch on, the curated database of ADR-036 may turn the identity on for one verified jar, matched by sha256 only (initially SkinsRestorer 15.12.7, whose differential passes with both the grant and the identity). Identity is never inferred from bytecode. The deny list and a database `off` verdict win over the force list. Plugins whose verified path is the non-Paper branch (WorldEdit, WorldGuard, FAWE) are recorded as `off`.
+
+
+## Amendment E (2026-12-21): `org.spigotmc.SpigotConfig` for ProtocolLib only (gap G2)
+
+Ruling of `eris-architect` on G2 of `docs/PLUGIN-ROADMAP.md` 5.3b. Evidence tags: **[verified]** read in the repository or measured in the ProtocolLib tests; **[investigator]** reported by `mc-internals-investigator`; **[to verify]** the engineer must confirm before building.
+
+### Facts
+
+- **[verified]** ProtocolLib's `Util.SPIGOT` is `Class.forName("org.spigotmc.SpigotConfig")`. On Eris the class is absent, `Updater.create` returns null and `ProtocolLib.checkUpdates` logs one ERROR per start: `[ProtocolLib] INTERNAL ERROR: Cannot perform automatic updates.` ProtocolLib continues. Paper logs nothing.
+- **[investigator]** With a `SpigotConfig` class present ProtocolLib builds a `SpigotUpdater`, an HTTP GET to the update API every 12 h, as on Paper.
+- **[investigator]** Serving `SpigotConfig` globally is unsafe: Floodgate requires `SpigotConfig.bungee`, and CoreProtect, DiscordSRV and SkinsRestorer change behaviour when it exists. This is the same shape as the Paper-identity marker classes (item 2, option B rejected).
+- **[to verify, blocks the build]** Every read of `Util.SPIGOT` / `isUsingSpigot` in ProtocolLib 5.3.0 and the first release after it, not only the updater. If anything else branches on it, the stub flips that too, and this ruling must be re-read against that branch. Also the exact shape Paper build 133's `SpigotConfig` has (`javap`), so the stub declares only what ProtocolLib touches.
+
+### Options
+
+- **A. Do nothing.** One ERROR per start. Rejected: it breaks the "no new errors" bar for the most important plugin dependency, and tests already name the line as a known error.
+- **B. Serve the class globally.** Rejected (above).
+- **C. Fold into `identity`.** ProtocolLib's identity verdict is `off`, and ADR-036 A4 never carries identity `on` to an assumed match, so the ERROR would come back on the first ProtocolLib build after 5.3.0. Rejected.
+- **D. A third per-plugin marker with its own database field (adopted).** Same mechanism as the two identity markers (item 2, option C), separate switch.
+
+### Decision
+
+1. **Marker.** `ParentPolicy#withSpigotConfig` and `PluginClassLoader` serve exactly `org.spigotmc.SpigotConfig`, as a stub from the `eris-gate-stubs` resources, to a plugin whose decision says so. The stub has no link to Minecraft, declares only the members the investigator's list requires (static fields with Paper's defaults, `bungee = false`), and is never handed to a dependent or the global group (same refusal rule as the identity stubs). It is not identity and not a grant: a plugin that gets it without a grant still gets the grant-hint `ClassNotFoundException` for `net.minecraft.*`.
+2. **Database field.** The `[[plugin]]` entry of ADR-036 A3 gains `spigot-config` (`on` | `off`, default `off`, loader-read). The guard test checks the value set. ProtocolLib 5.3.0 gets `spigot-config = "on"`; every other entry stays `off`.
+3. **No new `eris.toml` key.** The switch follows `paper-identity-auto` (default `true`) and is blocked by `paper-identity-deny`; the force list `paper-identity` also turns it on for a listed plugin. This keeps zero configuration for the owner and adds nothing to the ADR-032 table. The two names are read as "Paper-likeness".
+4. **Assumed matches (ADR-036 A4).** `spigot-config = on` **is carried** to assumed matches, unlike identity `on`, **provided the investigator confirms the stub only changes the updater branch**: the stub exposes no Paper-only code path, the worst case is one HTTP GET, and the ERROR would otherwise reappear on every ProtocolLib update. If the investigator finds a second branch, the field becomes verified-only like identity.
+5. **Logging.** The one INFO identity line of ADR-036 item 6 gains `Spigot config: yes|no`; no extra line.
+6. **Network.** The 12 h update GET is ProtocolLib's own behaviour, exactly as on Paper. The server owner can disable it in ProtocolLib's `config.yml`; Eris does not suppress it.
+7. **Test.** `SpigotConfigMarkerTest` in the Paper binding (listed plugin gets the stub, unlisted gets `ClassNotFoundException`, no leak to a dependent or the global group); the ProtocolLib run asserts the ERROR is gone and removes `PlibSupport.KNOWN_ERROR_MARKERS` for it; a Floodgate-style probe plugin not in the database still gets `ClassNotFoundException`.
+
+### Owner question (default applies)
+
+Should ProtocolLib be told it runs on Spigot (so its updater runs and logs no error), at the price of a 12-hourly HTTP request that ProtocolLib makes on Paper too? **Default: yes.**
+
+### Impact
+
+`paper-plugin-engineer`: loader, stub, database field, strict parser and `CompatDatabaseTest`, README table line. No `bridge-api`, bootstrap or `ReleaseManifest` change. Cost with no plugins: zero.
