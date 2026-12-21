@@ -66,6 +66,7 @@ class LoginParityTest {
                 .contains("ServerLoginPacketListenerImplMixin -> ")
                 .contains("ServerConfigurationPacketListenerImplMixin -> ")
                 .contains("ServerCommonPacketListenerImplMixin -> ")
+                .contains("ServerCommonPacketListenerImplPayloadMixin -> ")
                 .contains("ServerGamePacketListenerImplMixin -> ");
         assertThat(
                         eris.entries().stream()

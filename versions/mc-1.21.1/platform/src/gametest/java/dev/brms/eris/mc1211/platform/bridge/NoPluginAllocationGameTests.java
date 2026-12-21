@@ -564,4 +564,75 @@ public final class NoPluginAllocationGameTests {
         }
         helper.succeed();
     }
+
+    /**
+     * ADR-037: with no plugin messaging, the {@code getCodec} wrapper, the {@code isModdedPayload}
+     * value hook and the registration tails must add nothing to what NeoForge allocates. Measured
+     * against the same call with {@code NetworkRegistryMixin} (and, for the payload hook, {@code
+     * ServerCommonPacketListenerImplPayloadMixin}) left out of the run.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void pluginMessagingAllocatesNothingWithoutPlugins(GameTestHelper helper) {
+        Runnable restore = suspendPlugins();
+        boolean messaging = PlatformHooks.MESSAGING.active();
+        PlatformHooks.MESSAGING.setActive(false);
+        ServerPlayer player = player(helper);
+        try {
+            net.minecraft.resources.ResourceLocation id =
+                    net.neoforged.neoforge.network.payload.MinecraftRegisterPayload.ID;
+            Runnable codec =
+                    () ->
+                            net.neoforged.neoforge.network.registration.NetworkRegistry.getCodec(
+                                    id,
+                                    net.minecraft.network.ConnectionProtocol.PLAY,
+                                    PacketFlow.SERVERBOUND);
+            long[] codecStats = perCall(codec);
+            System.out.println("ERIS-ALLOC-CALL getCodec " + describe(codecStats));
+
+            var brand =
+                    new net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket(
+                            new net.minecraft.network.protocol.common.custom.BrandPayload("x"));
+            long[] payloadStats = perCall(() -> player.connection.handleCustomPayload(brand));
+            System.out.println("ERIS-ALLOC-CALL handleCustomPayload " + describe(payloadStats));
+
+            java.util.Set<net.minecraft.resources.ResourceLocation> none = java.util.Set.of(id);
+            var connection = player.connection.getConnection();
+            long[] registerStats =
+                    perCall(() ->
+                            net.neoforged.neoforge.network.registration.NetworkRegistry
+                                    .onMinecraftRegister(connection, none));
+            System.out.println("ERIS-ALLOC-CALL onMinecraftRegister " + describe(registerStats));
+            // The register hook reads 0 or 24 B/call from run to run WITH and WITHOUT the Mixin
+            // (NeoForge's HashSet.addAll iterator is scalar-replaced or not depending on the JIT),
+            // so
+            // the budget is that one iterator; the empty set is printed for the record.
+            System.out.println(
+                    "ERIS-ALLOC-CALL onMinecraftRegister(empty) "
+                            + describe(
+                                    perCall(() ->
+                                            net.neoforged.neoforge.network.registration
+                                                    .NetworkRegistry.onMinecraftRegister(
+                                                    connection, java.util.Set.of()))));
+            if (codecStats[2] > MESSAGING_CODEC_BUDGET_BYTES) {
+                helper.fail("getCodec allocates " + codecStats[2] + " B/call");
+            }
+            if (payloadStats[2] > MESSAGING_PAYLOAD_BUDGET_BYTES) {
+                helper.fail("handleCustomPayload allocates " + payloadStats[2] + " B/call");
+            }
+            if (registerStats[2] > MESSAGING_REGISTER_BUDGET_BYTES) {
+                helper.fail("onMinecraftRegister allocates " + registerStats[2] + " B/call");
+            }
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            PlatformHooks.MESSAGING.setActive(messaging);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    /** ADR-037: the codec and payload hooks add nothing (0 B/call with and without the Mixin). */
+    static final long MESSAGING_CODEC_BUDGET_BYTES = 0;
+
+    static final long MESSAGING_PAYLOAD_BUDGET_BYTES = 0;
+    static final long MESSAGING_REGISTER_BUDGET_BYTES = 24;
 }

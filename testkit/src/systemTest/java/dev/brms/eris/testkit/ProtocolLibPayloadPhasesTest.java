@@ -70,12 +70,13 @@ class ProtocolLibPayloadPhasesTest {
     }
 
     /**
-     * Eris gap G5, not specific to ProtocolLib: {@code ErisPlayer#sendPluginMessage} validates the
-     * message and drops it ("Outgoing plugin messages are optional in the bridge, ARCHITECTURE 8.4,
-     * until a payload bridge exists"), so no plugin message reaches a client or a ProtocolLib
-     * listener. Disabled until the payload bridge exists.
+     * Eris gap G5, not specific to ProtocolLib. The payload bridge now exists (ADR-037 M-a and
+     * M-b), but a message is sent only to a client that announced the channel in {@code
+     * minecraft:register}, and the testkit client does not yet. Still disabled; it is the D4
+     * differential of ADR-037 and belongs to track M-c.
      */
-    @org.junit.jupiter.api.Disabled("Eris gap G5: Player#sendPluginMessage drops the message")
+    @org.junit.jupiter.api.Disabled(
+            "ADR-037 D4: the test client must send minecraft:register for the channel first")
     @Test
     void onErisAPluginMessageReachesThePlayListener() throws Exception {
         assertThat(runs().eris()).contains("phase play plibprobe:ping");

@@ -47,6 +47,13 @@ public final class PlatformHooks {
     /** The quit line; see {@link #JOIN}. On while a plugin subscribes to {@code player.quit}. */
     public static final Hook QUIT = new Hook();
 
+    /**
+     * Plugin messaging (ADR-037): on while the plugin bridge is open, that is, while plugins run.
+     * The codec wrapper and the registration hooks start with this check; the inbound hook needs no
+     * switch, because a raw payload only exists while a plugin listens or sends.
+     */
+    public static final Hook MESSAGING = new Hook();
+
     private PlatformHooks() {}
 
     /** Whether any hook is active. */

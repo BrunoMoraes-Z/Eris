@@ -533,6 +533,28 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
     }
 
     @Override
+    public boolean sendPluginMessage(String channel, byte[] data) {
+        // Any thread (ADR-037): the gate reads immutable snapshots and the connection's own send
+        // hops to the network thread. A failure never reaches the plugin as an exception.
+        try {
+            return dev.brms.eris.mc1211.platform.messaging.PluginChannels.send(
+                    current(), channel, data);
+        } catch (RuntimeException failure) {
+            bridge.logFailure("plugin message", failure);
+            return false;
+        }
+    }
+
+    @Override
+    public java.util.Set<String> pluginChannels() {
+        ServerPlayer player = current();
+        return player == null || player.connection == null
+                ? java.util.Set.of()
+                : dev.brms.eris.mc1211.platform.messaging.PluginChannels.clientChannels(
+                        player.connection.getConnection());
+    }
+
+    @Override
     public void sendBlockChange(String worldKey, int x, int y, int z, String state) {
         if (!bridge.server().isSameThread()) {
             bridge.server().execute(() -> sendBlockChange(worldKey, x, y, z, state));

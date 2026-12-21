@@ -60,6 +60,24 @@ vanilla corrections (moved wrongly/too quickly, accept-teleport resend), join, r
 resync and bridge teleports, fake players. The LOW `EntityTeleportEvent` listener only records the
 cause for players. The coordination state lives in `MoveSupport` (main thread).
 
+## Plugin messaging (ADR-037)
+
+`Player#sendPluginMessage` and the incoming channels of `Messenger` work as on Paper. NeoForge
+decodes an unregistered channel into a `DiscardedPayload` that keeps no bytes, so the platform
+serves its own `ErisRawPayload`, never registered with NeoForge, for a channel only when a plugin
+listens or sends on it, the client announced it in `minecraft:register`, NeoForge has no
+registration for it and it is not built in. A mod channel always wins (the plugin gets one WARN and
+no messages), and the PLAY phase only is served.
+
+| Mixin | Target | What it does |
+|---|---|---|
+| `NetworkRegistryMixin` | `NetworkRegistry` | `@WrapMethod getCodec` (raw codec for a free channel, the original for everything else); tail of `register` records the mod channels; `@ModifyExpressionValue` on the `addAll` and `removeAll` of `onMinecraftRegister` and `onMinecraftUnregister` tracks each client's channels |
+| `ServerCommonPacketListenerImplPayloadMixin` | `ServerCommonPacketListenerImpl#handleCustomPayload` | `@ModifyExpressionValue` on the `isModdedPayload` call: a raw payload is queued to the server thread and does not reach NeoForge's modded branch, which would disconnect the player |
+
+An inbound message over 32767 bytes is dropped with one WARN per player and channel, never a
+disconnect. `PlatformHooks.MESSAGING` is on only while plugins run; without plugins the three
+hooks return on that read and allocate nothing (`NoPluginAllocationGameTests`).
+
 ## A plugin's cancel is final (ADR-031)
 
 A plugin's cancel or deny survives every NeoForge listener that runs after the bridge. The bridge
