@@ -130,12 +130,16 @@ Targets, proposed here and to be confirmed or tightened by the first JMH run (`:
 
 | Case | Baseline | With hook | Cost over baseline | Allocation | Budget |
 |---|---|---|---|---|---|
-| Hook inactive | 2.150 +- 0.141 ns | 3.503 +- 0.433 ns | +1.35 ns (at most +1.93 at the edges of both intervals) | 0.00003 B/op | <= 3 ns, 0 B: met |
-| Subscriber, below threshold | 2.150 ns | 6.423 +- 1.157 ns | +4.3 ns | 0.0002 B/op | <= 15 ns, 0 B: met |
-| Above threshold, one handler that keeps the payload | 2.150 ns | 34.163 +- 2.923 ns | +32 ns | 152 B/op | <= 300 ns, <= 200 B: met |
-| Teleport gate (G1/G2) inactive | 2.891 +- 0.204 ns | 3.149 +- 0.262 ns | +0.26 ns | 0.00004 B/op | <= 3 ns, 0 B: met |
+| Hook inactive | 1.599 +- 0.171 ns | 1.965 +- 0.168 ns | +0.37 ns | 0.00002 B/op | <= 3 ns, 0 B: met |
+| Subscriber, below threshold | 1.599 ns | 5.488 +- 0.266 ns | +3.9 ns | 0.0001 B/op | <= 15 ns, 0 B: met |
+| Above threshold, one handler that keeps the payload | 1.599 ns | 23.340 +- 2.108 ns | +21.7 ns | 128 B/op | <= 300 ns, <= 200 B: met |
+| Teleport gate (G1/G2) inactive | 2.651 +- 0.059 ns | 2.617 +- 0.039 ns | -0.03 ns (noise) | 0.00002 B/op | <= 3 ns, 0 B: met |
 
-The above-threshold handler stores the payload in a field. A handler that discards it lets C2 delete the allocation (11 ns, 0 B/op in the first run), which is not what the binding does (it hands the payload to the event bus), so that variant is not the budget case. The inactive and below-threshold rows are in `:benchmarks:allocationGate` and `IdlePathsAllocationTest`.
+(Second run, after the fix below; the first run read +1.35 ns, +4.3 ns, 152 B/op and +0.26 ns on a busier machine, same conclusions.)
+
+**Finding fixed by this track: the slow path must not receive the `CallbackInfo`.** `eris$moveSlow` is 349 bytes and C2 never inlines it, so passing it the `CallbackInfo` made the object escape on every call once the hook was active: 24 B per packet with a subscriber and the packet below the threshold (budget: 0 B). It showed as `IdlePathsAllocationTest` failing with `[24.0 x 5]` in a unit-test JVM, where the replica's smaller slow path ("too big" in the C2 inlining log at that call frequency) was not inlined either; the JMH run had hidden it because its hotter profile inlined the 186-byte replica. The Mixin now has `eris$moveSlow(packet)` return whether to cancel and the shell calls `ci.cancel()` itself, so only the rarely taken branch touches the object; the replica has the same shape and `@CompilerControl(DONT_INLINE)`. Not covered: a veto that is taken often enough to be in C2's profile keeps `cancel()` out of line and brings the 24 B back until recompilation; the other cancellable shells (`eris$hidden`, `eris$click`, held slot, sign, creative) pass `ci` to their slow paths the same way and pay 24 B per call only while a plugin makes them active.
+
+The above-threshold handler stores the payload in a field. A handler that discards it lets C2 delete the allocation (11 ns, 0 B/op), which is not what the binding does (it hands the payload to the event bus), so that variant is not the budget case. The inactive and below-threshold rows are in `:benchmarks:allocationGate` and `IdlePathsAllocationTest`.
 
 The benchmark replicates the generated shape (`CallbackInfo` field for field, a shell that reads a volatile switch, an `Operation` lambda for the `@WrapMethod`), checked against the class the Mixin processor exported for 21.1.268 (`-Dmixin.debug.export=true`). It proves the shape is free; it cannot prove escape analysis succeeds inside the 1486-byte `handleMovePlayer`, so the same question was measured in place with `./gradlew :versions:mc-1.21.1:platform:runAllocationGameTestServer` (`NoPluginAllocationGameTests`, its own namespace so it runs alone in a fresh JVM and a fresh world; `ERIS-ALLOC-CALL` is the allocation of each single call, 100 000 calls, mode; the comparison run leaves the Mixins out with `-Peris.gametest.skipMixins`). Six pairs, alternating order, in that run:
 

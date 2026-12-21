@@ -12,6 +12,7 @@ import java.lang.reflect.Proxy;
 import java.util.concurrent.TimeUnit;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
+import org.openjdk.jmh.annotations.CompilerControl;
 import org.openjdk.jmh.annotations.Mode;
 import org.openjdk.jmh.annotations.OutputTimeUnit;
 import org.openjdk.jmh.annotations.Scope;
@@ -224,21 +225,27 @@ public class MoveHookBenchmark {
         if (!gate.active()) {
             return;
         }
-        slow(x, ci);
+        if (slow(x)) {
+            ci.cancel();
+        }
     }
 
     /** The slow path of {@code ServerGamePacketListenerImplMoveMixin#eris$moveSlow}, primitives. */
-    private void slow(double x, CallbackInfo ci) {
+    // The real slow path is 349 bytes and never inlined; DONT_INLINE keeps that in the JMH run.
+    // It must not receive the CallbackInfo: a call that takes it makes it escape on every call
+    // (24 B, seen in the unit-test JVM and in the real Mixin before this was fixed).
+    @CompilerControl(CompilerControl.Mode.DONT_INLINE)
+    private boolean slow(double x) {
         double y = 64.0;
         double z = 0.0;
         float yaw = 0.0f;
         float pitch = 0.0f;
         if (!seeded || seededGeneration != generation || seededLevel != level) {
             seed(x, y, z, yaw, pitch);
-            return;
+            return false;
         }
         if (!MoveThreshold.exceeds(lastX, lastY, lastZ, lastYaw, lastPitch, x, y, z, yaw, pitch)) {
-            return;
+            return false;
         }
         double fromX = lastX;
         seed(x, y, z, yaw, pitch);
@@ -249,9 +256,7 @@ public class MoveHookBenchmark {
                         new LocationRecord("minecraft:overworld", fromX, lastY, lastZ, 0f, 0f),
                         new LocationRecord("minecraft:overworld", x, y, z, yaw, pitch));
         hook.fire(move);
-        if (move.cancelled()) {
-            ci.cancel();
-        }
+        return move.cancelled();
     }
 
     private void seed(double x, double y, double z, float yaw, float pitch) {

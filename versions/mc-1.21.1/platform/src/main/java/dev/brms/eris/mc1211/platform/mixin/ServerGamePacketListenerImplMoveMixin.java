@@ -71,19 +71,26 @@ abstract class ServerGamePacketListenerImplMoveMixin {
     private void eris$move(ServerboundMovePlayerPacket packet, CallbackInfo ci) {
         // A tiny shell: it inlines, so with no plugin the CallbackInfo Mixin builds for a
         // cancellable inject never escapes and is scalar-replaced (NoPluginAllocationGameTests).
+        // The slow path (349 bytes, never inlined) must not receive the CallbackInfo: passing it
+        // would make it escape on every call, a subscriber present and the packet below the
+        // threshold included (24 B per packet; found by the stability track). It answers whether
+        // to cancel, and only the rarely taken branch touches the CallbackInfo.
         if (!PlatformHooks.MOVE.active()) {
             return;
         }
-        eris$moveSlow(packet, ci);
+        if (eris$moveSlow(packet)) {
+            ci.cancel();
+        }
     }
 
+    /** Returns true when the move must be cancelled. */
     @Unique
-    private void eris$moveSlow(ServerboundMovePlayerPacket packet, CallbackInfo ci) {
+    private boolean eris$moveSlow(ServerboundMovePlayerPacket packet) {
         ServerPlayer p = this.player;
         if (!p.server.isSameThread()
                 || p instanceof FakePlayer
                 || ((LivingEntityAccess) p).eris$isImmobile()) {
-            return;
+            return false;
         }
         double x = packet.getX(p.getX());
         double y = packet.getY(p.getY());
@@ -95,7 +102,7 @@ abstract class ServerGamePacketListenerImplMoveMixin {
         if (!eris$seeded || eris$generation != generation || eris$level != level) {
             // A position kept while the hook was off, or in another level, is never reported.
             eris$seed(x, y, z, yaw, pitch);
-            return;
+            return false;
         }
         if (!MoveThreshold.exceeds(
                 eris$lastX,
@@ -108,11 +115,11 @@ abstract class ServerGamePacketListenerImplMoveMixin {
                 z,
                 yaw,
                 pitch)) {
-            return;
+            return false;
         }
         MoveSupport.Handler handler = MoveSupport.handler();
         if (handler == null) {
-            return;
+            return false;
         }
         double fromX = eris$lastX;
         double fromY = eris$lastY;
@@ -132,10 +139,14 @@ abstract class ServerGamePacketListenerImplMoveMixin {
                 } finally {
                     MoveSupport.endExempt(begun);
                 }
-                ci.cancel();
+                return true;
             }
-            case HANDLED -> ci.cancel();
-            default -> {}
+            case HANDLED -> {
+                return true;
+            }
+            default -> {
+                return false;
+            }
         }
     }
 
