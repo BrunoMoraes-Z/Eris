@@ -104,3 +104,13 @@ Rulings:
 This amendment is the whole record; no separate ADR is needed (same families as ADR-022's player and entity state tables).
 
 > Amendment C update (ADR-032): `setSpawnRadius` now writes `[bukkit] spawn-radius` in `eris.toml` instead of `bukkit.yml`; the getter is unchanged.
+
+## Amendment D: live `allow-nether` and idle timeout (ServerInfoBridge)
+
+Facts verified with `javap` on Paper 1.21.1 build 133: `CraftServer#getAllowNether` returns `getProperties().allowNether`; `getIdleTimeout` returns `DedicatedServer#getPlayerIdleTimeout`; `setIdleTimeout(int)` calls `DedicatedServer#setPlayerIdleTimeout` only, with no `server.properties` write and no config save.
+
+Ruling (ADR-009 threading):
+
+1. Approved: `ServerInfoBridge#allowNether()` (`@AnyThread boolean`) and `playerIdleTimeout()` (`@AnyThread int`, minutes, 0 = none). Racy snapshot reads of plain fields, like the other server properties. The platform reads `MinecraftServer#isNetherEnabled()` and `getPlayerIdleTimeout()` live.
+2. Approved: `ServerInfoBridge#setPlayerIdleTimeout(int)` (`@MainThread`), in memory only. This matches Paper and is the opposite of `setSpawnRadius` (Amendment C), because Paper's idle setter mutates the game value. It is never persisted, so a restart restores `player-idle-timeout`. The binding must call it on the main thread (queue it off-thread with one WARN, as for other mutations).
+3. No `setAllowNether`: Paper has none.

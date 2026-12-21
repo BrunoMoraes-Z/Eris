@@ -60,5 +60,29 @@ class ProcessPatchOnlyRunnerTest extends PatchOnlyRunnerContract {
                 .hasMessageContaining("did not finish");
 
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(30));
+        // Windows releases a killed process's file handles shortly after the process ends; the
+        // runner's caller deletes its work directory the same way, so wait until it can.
+        assertThat(deletableWithin(work.resolve("p.log"), Duration.ofSeconds(15))).isTrue();
+        assertThat(deletableWithin(launcher, Duration.ofSeconds(15))).isTrue();
+    }
+
+    private static boolean deletableWithin(Path file, Duration limit) {
+        long deadline = System.nanoTime() + limit.toNanos();
+        while (true) {
+            try {
+                Files.deleteIfExists(file);
+                return true;
+            } catch (IOException e) {
+                if (System.nanoTime() > deadline) {
+                    return false;
+                }
+                try {
+                    Thread.sleep(100);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+        }
     }
 }

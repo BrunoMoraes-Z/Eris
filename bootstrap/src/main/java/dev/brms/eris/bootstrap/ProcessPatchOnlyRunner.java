@@ -81,12 +81,21 @@ final class ProcessPatchOnlyRunner implements PatchOnlyRunner {
     }
 
     private static void kill(Process process) {
-        process.descendants().forEach(ProcessHandle::destroyForcibly);
+        List<ProcessHandle> children = process.descendants().toList();
+        children.forEach(ProcessHandle::destroyForcibly);
         process.destroyForcibly();
         try {
             process.waitFor(10, TimeUnit.SECONDS);
+            // A killed child can outlive the parent for a moment and still hold the launcher jar
+            // and the log open (Windows refuses to delete an open file), so wait for it too.
+            for (ProcessHandle child : children) {
+                child.onExit().get(10, TimeUnit.SECONDS);
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        } catch (java.util.concurrent.ExecutionException
+                | java.util.concurrent.TimeoutException e) {
+            // Best effort: the caller already reports the timeout.
         }
     }
 
