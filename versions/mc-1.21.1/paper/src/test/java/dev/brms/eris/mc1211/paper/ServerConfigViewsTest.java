@@ -167,9 +167,10 @@ class ServerConfigViewsTest {
                 .hasMessage("SpawnCategory cannot be null");
         assertThatThrownBy(() -> server.getSpawnLimit(SpawnCategory.MISC))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("SpawnCategory.MISC are not supported");
+                .hasMessage("SpawnCategory.MISC does not have a spawn limit.");
         assertThatThrownBy(() -> server.getTicksPerSpawns(SpawnCategory.MISC))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("SpawnCategory.MISC are not supported");
     }
 
     // ---- Views ---------------------------------------------------------------------------

@@ -674,7 +674,7 @@ public class ErisServer extends UnsupportedServer {
     /**
      * The row of {@link #SPAWN_KEYS} of a category; the checks are Paper's ({@code Preconditions}).
      */
-    private static String[] spawnRow(org.bukkit.entity.SpawnCategory category) {
+    private static String[] spawnRow(org.bukkit.entity.SpawnCategory category, boolean forLimit) {
         if (category == null) {
             throw new IllegalArgumentException("SpawnCategory cannot be null");
         }
@@ -683,19 +683,23 @@ public class ErisServer extends UnsupportedServer {
                 return row;
             }
         }
-        throw new IllegalArgumentException("SpawnCategory." + category + " are not supported");
+        // Paper's two messages (javap on CraftServer): getSpawnLimit and getTicksPerSpawns differ.
+        throw new IllegalArgumentException(
+                forLimit
+                        ? "SpawnCategory." + category + " does not have a spawn limit."
+                        : "SpawnCategory." + category + " are not supported");
     }
 
     @Override
     public int getSpawnLimit(org.bukkit.entity.SpawnCategory category) {
-        String key = spawnRow(category)[1];
+        String key = spawnRow(category, true)[1];
         return settings.integer(
                 ErisConfigDefaults.BUKKIT_SPAWN_LIMITS, key, SPAWN_LIMIT_DEFAULTS.get(key));
     }
 
     @Override
     public int getTicksPerSpawns(org.bukkit.entity.SpawnCategory category) {
-        String key = spawnRow(category)[2];
+        String key = spawnRow(category, false)[2];
         return settings.integer(
                 ErisConfigDefaults.BUKKIT_TICKS_PER, key, TICKS_PER_DEFAULTS.get(key));
     }

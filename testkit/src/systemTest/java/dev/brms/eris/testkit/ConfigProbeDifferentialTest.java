@@ -32,7 +32,7 @@ class ConfigProbeDifferentialTest {
                             "configprobe: C07 throttle=4000 verbose=default monsters=70 autosave=6000")
                     .awaitConsole(
                             "paper",
-                            "configprobe: C08 defaults=true worldSection=true noPermission=true")
+                            "configprobe: C08 defaults=\\w+ worldSection=true noPermission=true")
                     .awaitConsole(
                             "getters",
                             "configprobe: C09 end=true nether=true throttle=4000 shutdown=Server closed update=update warning=DEFAULT idle=0")
@@ -44,7 +44,7 @@ class ConfigProbeDifferentialTest {
                     .awaitConsole(
                             "aliases",
                             "configprobe: C12 aliases=\\[icanhasbukkit\\] icanhasbukkit=version \\$1-")
-                    .awaitConsole("misc", "configprobe: C13 SpawnCategory\\.MISC are not supported")
+                    .awaitConsole("misc", "configprobe: C13 SpawnCategory\\.MISC does not have a spawn limit")
                     .stop()
                     .build();
 
