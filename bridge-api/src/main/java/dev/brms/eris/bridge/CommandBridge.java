@@ -58,4 +58,17 @@ public interface CommandBridge {
         // ADR-034 track 2
         throw new UnsupportedOperationException("ADR-034 track 2");
     }
+
+    /**
+     * The root label whose node gives Paper's permission name for {@code label}: follows the
+     * redirect chain of the root node to its end and drops a leading {@code minecraft:}, as Paper's
+     * {@code VanillaCommandWrapper#getPermission} does (so {@code tell} gives {@code msg}). Returns
+     * the label itself (namespace dropped) when it has no redirect or is unknown. The binding
+     * builds {@code minecraft.command.<result>} from it (ADR-034 Amendment A).
+     */
+    @MainThread
+    default String permissionTarget(String label) {
+        // ADR-034 Amendment A, platform track
+        return label.startsWith("minecraft:") ? label.substring("minecraft:".length()) : label;
+    }
 }

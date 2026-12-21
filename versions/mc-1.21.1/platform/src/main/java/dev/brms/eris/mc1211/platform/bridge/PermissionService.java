@@ -48,12 +48,14 @@ public final class PermissionService {
         return permissions != null && permissions.hasModOrPluginProvider();
     }
 
-    /** The explicit answer of the MOD and PLUGIN providers for a command node. */
+    /**
+     * The explicit answer of the MOD and PLUGIN providers for a command node, Paper name included.
+     */
     public static dev.brms.eris.bridge.Tri commandAnswer(java.util.UUID subject, String node) {
         McPermissions permissions = current;
         return permissions == null
                 ? dev.brms.eris.bridge.Tri.UNDEFINED
-                : permissions.checkExplicit(subject, node);
+                : permissions.commandAnswer(subject, node);
     }
 
     /** The service of {@code server}, created on first use. */

@@ -322,4 +322,16 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
      */
     @MainThread
     void setProfileProperties(java.util.List<ProfileProperty> properties);
+
+    /**
+     * Same as {@link #setProfileProperties(java.util.List)}, naming the caller for the one INFO
+     * line of the first refresh (ADR-035 Amendment A). The binding captures the plugin name when
+     * the plugin calls and passes it on, also through a queued call, so a call queued by the async
+     * guard still names the right plugin. {@code origin} may be null (unknown caller).
+     */
+    @MainThread
+    default void setProfileProperties(java.util.List<ProfileProperty> properties, String origin) {
+        // ADR-035 Amendment A: the platform overrides this and lets the one-argument form delegate.
+        setProfileProperties(properties);
+    }
 }

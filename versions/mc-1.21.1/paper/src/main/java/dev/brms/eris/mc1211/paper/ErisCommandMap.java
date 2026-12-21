@@ -3,23 +3,24 @@
 package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.CommandHandler;
-import dev.brms.eris.bridge.CommandOwner;
 import dev.brms.eris.bridge.CommandSenderBridge;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.plugin.boundary.FailureBoundary;
+import dev.brms.eris.bridge.CommandOwner;
 import java.util.AbstractMap;
 import java.util.AbstractSet;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import org.bukkit.command.Command;
 import org.bukkit.command.PluginIdentifiableCommand;
 import org.bukkit.command.SimpleCommandMap;
@@ -52,10 +53,22 @@ final class ErisCommandMap extends SimpleCommandMap {
     /** Set while {@link PaperPluginInstance} registers the commands of {@code plugin.yml}. */
     private static final ThreadLocal<Boolean> BRIDGED_ELSEWHERE = new ThreadLocal<>();
 
+    /** What the dispatcher was given for one command; guarded by the map's monitor. */
+    private static final class Registration {
+        String root;
+        Set<String> aliases;
+        Subscription subscription;
+
+        Registration(String root, Set<String> aliases) {
+            this.root = root;
+            this.aliases = aliases;
+        }
+    }
+
     private final ErisServer server;
     // Null while the superclass constructor registers Bukkit's own commands: those have no
     // handler in the game and stay out of the dispatcher, as before.
-    private final Map<Command, Subscription> bridged;
+    private final Map<Command, Registration> bridged;
 
     ErisCommandMap(ErisServer server) {
         super(server, new HashMap<>());
@@ -235,36 +248,68 @@ final class ErisCommandMap extends SimpleCommandMap {
         }
         boolean registered = super.register(label, fallbackPrefix, command);
         if (bridged != null && BRIDGED_ELSEWHERE.get() == null) {
-            bridge(command);
+            bridge(label, fallbackPrefix, command);
         }
         return registered;
     }
 
-    private void bridge(Command command) {
-        String name;
-        List<String> aliases = new ArrayList<>();
+    /**
+     * Gives the dispatcher the command under the label it was registered under (not {@code
+     * command.getName()}): the bare label when the map gave it to this command, else {@code
+     * prefix:label}. Every other name the map holds for the command (the {@code prefix:label} twin,
+     * the aliases) is an alias, so ADR-023's namespacing keeps working. Registering the same
+     * command again (a different label, or aliases set in between) re-registers it with the names
+     * it has now.
+     */
+    private void bridge(String label, String fallbackPrefix, Command command) {
+        Registration registration;
+        String root;
+        Set<String> aliases = new java.util.TreeSet<>();
         synchronized (this) {
-            if (bridged.containsKey(command)) {
-                return;
-            }
-            name = command.getName().toLowerCase(Locale.ROOT);
+            String bare = label.toLowerCase(Locale.ROOT).trim();
+            root =
+                    knownCommands.get(bare) == command
+                            ? bare
+                            : fallbackPrefix.toLowerCase(Locale.ROOT).trim() + ":" + bare;
             for (Map.Entry<String, Command> entry : knownCommands.entrySet()) {
-                if (entry.getValue() == command && !entry.getKey().equals(name)) {
+                if (entry.getValue() == command && !entry.getKey().equals(root)) {
                     aliases.add(entry.getKey());
                 }
             }
-            bridged.put(command, null); // claimed; the subscription follows on the main thread
+            registration = bridged.get(command);
+            if (registration != null
+                    && registration.root.equals(root)
+                    && registration.aliases.equals(aliases)) {
+                return;
+            }
+            if (registration == null) {
+                registration = new Registration(root, aliases);
+                bridged.put(command, registration);
+            } else {
+                registration.root = root;
+                registration.aliases = aliases;
+            }
         }
-        final String root = name;
+        Registration current = registration;
+        String names = root;
+        List<String> others = List.copyOf(aliases);
         server.mainQueue()
                 .execute(() -> {
-                    Subscription subscription =
-                            server.bridge().commands().register(root, aliases, handler(command));
+                    Subscription old;
                     synchronized (this) {
-                        if (bridged.containsKey(command)) {
-                            bridged.put(command, subscription);
+                        old = current.subscription;
+                        current.subscription = null;
+                    }
+                    if (old != null) {
+                        old.close();
+                    }
+                    Subscription subscription =
+                            server.bridge().commands().register(names, others, handler(command));
+                    synchronized (this) {
+                        if (bridged.get(command) == current && current.root.equals(names)) {
+                            current.subscription = subscription;
                         } else {
-                            subscription.close(); // unregistered while it was queued
+                            subscription.close(); // unregistered or replaced while queued
                         }
                     }
                 });
@@ -326,30 +371,40 @@ final class ErisCommandMap extends SimpleCommandMap {
      * else the plugin of the loader that defined the command class (a framework that shades its own
      * command class). Null for a command from the server or the game.
      */
-    private static Plugin ownerOf(Command command) {
+    static Plugin ownerOf(Command command) {
+        return ownerOf(
+                command,
+                loader -> loader instanceof PaperPluginClassLoader own ? own.getPlugin() : null);
+    }
+
+    /** {@link #ownerOf(Command)} with the loader to plugin step given (a seam for tests). */
+    static Plugin ownerOf(Command command, Function<ClassLoader, Plugin> pluginOfLoader) {
         if (command instanceof PluginIdentifiableCommand owned) {
             return owned.getPlugin();
         }
-        if (command.getClass().getClassLoader() instanceof PaperPluginClassLoader loader) {
-            return loader.getPlugin();
-        }
-        return null;
+        return pluginOfLoader.apply(command.getClass().getClassLoader());
     }
 
     /**
      * Removes the commands a plugin registered at run time, from the dispatcher and from the map.
-     * Called when the plugin is disabled; main thread.
+     * "Registered by the plugin" is {@link #ownerOf(Command)}: the plugin a command names, or the
+     * plugin whose loader defined its class, so a framework's own command class does not keep a
+     * closed loader alive. Called when the plugin is disabled; main thread.
      */
     void unregisterOf(Plugin plugin) {
+        unregisterOf(plugin, command -> ownerOf(command));
+    }
+
+    /** {@link #unregisterOf(Plugin)} with the ownership rule given (a seam for tests). */
+    void unregisterOf(Plugin plugin, Function<Command, Plugin> owner) {
         List<Subscription> closing = new ArrayList<>();
         synchronized (this) {
             var iterator = bridged.entrySet().iterator();
             while (iterator.hasNext()) {
-                Map.Entry<Command, Subscription> entry = iterator.next();
+                Map.Entry<Command, Registration> entry = iterator.next();
                 Command command = entry.getKey();
-                if (command instanceof PluginIdentifiableCommand owned
-                        && owned.getPlugin() == plugin) {
-                    Subscription subscription = entry.getValue();
+                if (owner.apply(command) == plugin) {
+                    Subscription subscription = entry.getValue().subscription;
                     iterator.remove();
                     if (subscription != null) {
                         closing.add(subscription);

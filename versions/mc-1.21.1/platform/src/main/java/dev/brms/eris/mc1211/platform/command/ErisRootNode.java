@@ -103,6 +103,24 @@ public final class ErisRootNode extends RootCommandNode<CommandSourceStack> impl
         return super.getChild(label);
     }
 
+    /**
+     * The name of the node at the end of the redirect chain of the registered child {@code label}
+     * (the label itself when it has no redirect), or {@code null} when no such child exists. The
+     * overlay is ignored. Paper's {@code VanillaCommandWrapper#getPermission} reads the same name
+     * (ADR-034 Amendment A).
+     */
+    public String redirectTarget(String label) {
+        CommandNode<CommandSourceStack> node = super.getChild(label);
+        if (node == null) {
+            return null;
+        }
+        // A chain of redirects ends; the bound only guards against a cycle a mod could build.
+        for (int hops = 0; node.getRedirect() != null && hops < 16; hops++) {
+            node = node.getRedirect();
+        }
+        return node.getName();
+    }
+
     /** Who registered {@code label}; an unsealed tree reports every child as a mod's. */
     public Owner ownerOf(String label) {
         if (rawChild(label) == null) {

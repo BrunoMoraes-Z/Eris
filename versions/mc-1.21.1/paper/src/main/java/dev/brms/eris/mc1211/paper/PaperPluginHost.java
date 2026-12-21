@@ -126,7 +126,11 @@ final class PaperPluginHost implements PluginHost {
                 visible,
                 registry,
                 PluginTransformers.forPlugin(
-                        description.getName(), legacyRewrite, reflectionRemap, remap != null, log));
+                        description.getName(),
+                        legacyRewrite,
+                        reflectionRemap,
+                        nmsGranted.test(plugin.name()),
+                        log));
     }
 
     /**

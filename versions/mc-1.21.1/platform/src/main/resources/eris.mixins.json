@@ -19,6 +19,7 @@
     "OrderProbeMenuMixin",
     "OrderProbeTeleportHighMixin",
     "OrderProbeTeleportLowMixin",
+    "PlayerAccess",
     "PlayerListJoinMixin",
     "PlayerListMoveMixin",
     "ProjectileDispenseBehaviorMixin",

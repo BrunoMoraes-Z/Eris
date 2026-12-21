@@ -6,7 +6,9 @@ import dev.brms.eris.bridge.CommandSenderBridge;
 import dev.brms.eris.bridge.SenderKind;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.rcon.RconConsoleSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.vehicle.MinecartCommandBlock;
 import net.minecraft.world.level.BaseCommandBlock;
 
@@ -18,6 +20,14 @@ final class SenderSources {
     /** What a command source is, for the senders the platform wraps around a stack. */
     static SenderKind kindOf(CommandSourceStack source) {
         CommandSource origin = source.source;
+        // A non-player entity that runs the command (`/execute as`, a command minecart's own
+        // entity aside) is the sender, as on Paper (ADR-034 Amendment A).
+        Entity executor = source.getEntity();
+        if (executor != null
+                && !(executor instanceof ServerPlayer)
+                && !(executor instanceof MinecartCommandBlock)) {
+            return SenderKind.ENTITY;
+        }
         if (origin instanceof RconConsoleSource) {
             return SenderKind.RCON;
         }

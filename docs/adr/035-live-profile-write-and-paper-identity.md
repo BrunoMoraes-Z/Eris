@@ -79,3 +79,32 @@ The SkinsRestorer slice (branch `worktree-agent-acc9b35d8b4ba13f9`, `docs/PLUGIN
 ## Verification still needed
 
 authlib `GameProfile`/`PropertyMap` constructors; the observable "listed" point in `placeNewPlayer`; `PlayerShowEntityEvent` parity with Eris's `showPlayer`; a modded-client run after the self respawn.
+
+## Amendment A (2026-12-21): a profile write during the join hook, and the caller's name
+
+Evidence tags as above. Client facts are from the NeoForge 21.1.268 decompiled client sources; Paper facts from `javap` on build 133.
+
+### Facts
+
+- **[verified]** The client builds a new `PlayerInfo` for every `ClientboundPlayerInfoUpdatePacket` entry whose id is not in `playerInfoMap` (`putIfAbsent`) and drops it on `ClientboundPlayerInfoRemovePacket`. The skin of any player entity, the local one included, is `AbstractClientPlayer#getSkin`, which reads `PlayerInfo#getSkin()` through a **per-entity cached** `playerInfo` field that is filled by the first non-null lookup and never refreshed (`getPlayerInfo`). So a remove and add of the tab entry changes what the tab list and **new** entities show; an entity object that already cached the old `PlayerInfo` keeps the old skin until it is destroyed (a viewer's `RemotePlayer`: unpair and re-pair, which ruling 3 already does) or replaced (the local player: only `handleRespawn` creates a new `LocalPlayer`).
+- **[verified]** Eris fires the plugin `PlayerJoinEvent` from `PlayerLoggedInEvent`, after `players.add` and after the join's own list packets reached the joiner (ADR-034 decision 10). Paper's `sentListPacket` is still false there, so on Paper a join-time write swaps the field and nothing else, and the later list packet carries the new profile. On Eris the old entry has already been sent.
+- **[to verify]** whether a vanilla client consumes the cached lookup (`isCreative`, `isSpectator`, render) between the list packet and a following remove/add of the same server tick. Packets of one tick normally run in one client main-thread batch, so the window should be empty; it is not proven.
+
+### Rulings
+
+1. **Join-time write: option (a), without the self respawn.** The platform keeps a `joining` marker per player UUID in `ErisJoinState` (main-thread map, set immediately before `PlatformHooks.JOIN` fires for that player and cleared in a `finally`; ADR-034 decision 10 already owns that state). `McPlayer#setProfileProperties` for a player whose marker is set does **not** run the Paper sequence of ruling 3. It runs: (b) to (d) for every viewer through `Visibility` (unpair, remove, replace the field, add, re-pair: the joiner is already paired to viewers, whose `RemotePlayer` cached the old skin, so this part is required); then, for the joiner itself, only a `ClientboundPlayerInfoRemovePacket` followed by `createPlayerInitializing` carrying the new profile (its own tab entry), and **no** respawn, abilities, position, permission, level info or experience packets. A write to *another* player during someone's join hook is an ordinary write.
+   - Why not (c): a respawn during the join is the one thing the mod-stability priority forbids us to add for free: client mods hold the `LocalPlayer` created by the login packet (`ClientPlayerNetworkEvent.LoggingIn` already fired) and the client is still on its level-loading screen. Paper does not do it either (`sentListPacket`), so (a) is also the closer behaviour.
+   - Why not (b) as the primary: a deferred respawn is the same packet one tick later, and still a respawn; it stays the **fallback** (see Verification).
+   - Residual risk, stated: if the client cached the old self `PlayerInfo` before the remove/add, its own first-person hand and third-person model keep the old skin until the next respawn, relog or dimension change; other players and the tab list are correct. Labelled difference from Paper.
+   - Platform must also treat "the join hook is running for this player" as the only window; a write after the hook returns is the full sequence.
+2. **Caller name: an explicit parameter, not a caller-context.** `PlayerBridge#setProfileProperties(List<ProfileProperty>, String origin)` is added as a `@MainThread` default method (the one-argument form stays the abstract one and the new form delegates to it by default, so no implementer breaks). The platform overrides the two-argument form, makes the one-argument form call it with `null`, and uses `origin` (null prints as "unknown") in the one INFO line. The binding reads the plugin name from its calling context **when the plugin calls**, before `AsyncGuard`, and the queued lambda captures it, so a call queued to the next tick still names the right plugin. Rejected: a thread-local or ambient caller context (hidden state that is wrong exactly in the queued case, and a new global in the bridge).
+
+### Instructions
+
+- `neoforge-platform-engineer`: add the `joining` marker to `ErisJoinState` and set it around the JOIN hook in `ErisHooks` (try/finally); implement ruling 1 in `McPlayer` and `Visibility` (the viewer part is shared with the normal path; the self part is the two tab packets); override the two-argument method and make the one-argument one delegate; GameTests: a write from inside a JOIN hook gives viewers remove then add with the new textures and `StopTracking`/`StartTracking`, gives the joiner remove then add and **no** respawn, abilities or position packet, leaves the marker empty afterwards (also after a throwing hook), and a write from a later tick still sends the full sequence; the INFO line names the origin.
+- `paper-plugin-engineer`: wire `ErisPlayer#setPlayerProfile` to the two-argument form, capturing the plugin name before `AsyncGuard`; a binding test with a queued call asserts the captured name.
+- `stability-perf-engineer`: with a scripted vanilla client, join with a hook that writes a new skin; assert the joiner's own `LocalPlayer` renders the new skin (read `getSkin` after join). If it renders the old one, switch the joiner's self part to option (b) (the full sequence, deferred to the first tick after the hook) behind a one-line change, and record it here. Add the modded-client check to the existing list.
+
+### Verification still needed
+
+Whether the local player caches the old `PlayerInfo` in the join window (above); the ATM10 client after a join-time write.

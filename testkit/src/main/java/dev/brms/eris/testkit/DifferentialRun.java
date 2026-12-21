@@ -385,6 +385,18 @@ public final class DifferentialRun {
         throw last;
     }
 
+    private static List<Observation> client(Client step, int port) {
+        List<Observation> observations = new ArrayList<>();
+        try {
+            for (String line : step.action().run(port)) {
+                observations.add(Observation.observed(step.label() + ": " + line));
+            }
+        } catch (Exception e) {
+            observations.add(Observation.missing(step.label() + " failed with " + e));
+        }
+        return observations;
+    }
+
     /** The walk a chat text asks for, or null (see {@link FixtureScript#WALK_CUE}). */
     private static MinimalClient.Walk cue(String text, ServerProcess server) {
         Matcher console = FixtureScript.CONSOLE_CUE.matcher(text);
@@ -403,18 +415,6 @@ public final class DifferentialRun {
                         Double.parseDouble(matcher.group(2)),
                         matcher.group(3))
                 : null;
-    }
-
-    private static List<Observation> client(Client step, int port) {
-        List<Observation> observations = new ArrayList<>();
-        try {
-            for (String line : step.action().run(port)) {
-                observations.add(Observation.observed(step.label() + ": " + line));
-            }
-        } catch (Exception e) {
-            observations.add(Observation.missing(step.label() + " failed with " + e));
-        }
-        return observations;
     }
 
     private static List<Observation> joinThenKick(JoinThenKick step, ServerProcess server, int port)
