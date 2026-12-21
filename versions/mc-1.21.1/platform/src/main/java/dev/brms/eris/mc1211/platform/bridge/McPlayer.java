@@ -35,11 +35,101 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
                         eventId, BlockPos.containing(at.x(), at.y(), at.z()), data, false));
     }
 
+    /** Set once per server run: the first self-respawn names the plugin that asked for it. */
+    private static final java.util.concurrent.atomic.AtomicBoolean REFRESH_ANNOUNCED =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
     @Override
     public void setProfileProperties(
             java.util.List<dev.brms.eris.bridge.ProfileProperty> properties) {
-        throw new UnsupportedOperationException(
-                "ADR-035: setProfileProperties is not implemented yet");
+        bridge.requireMainThread("player profile");
+        java.util.Objects.requireNonNull(properties, "properties");
+        ServerPlayer player = current();
+        if (player == null) {
+            return;
+        }
+        // A new GameProfile with a new PropertyMap: the old objects may still sit in a packet the
+        // network thread has not encoded yet (ADR-035, ruling 2).
+        var old = player.getGameProfile();
+        Runnable swap =
+                () -> {
+                    var replacement =
+                            new com.mojang.authlib.GameProfile(old.getId(), old.getName());
+                    for (dev.brms.eris.bridge.ProfileProperty p : properties) {
+                        replacement
+                                .getProperties()
+                                .put(
+                                        p.name(),
+                                        p.signature().isPresent()
+                                                ? new com.mojang.authlib.properties.Property(
+                                                        p.name(), p.value(), p.signature().get())
+                                                : new com.mojang.authlib.properties.Property(
+                                                        p.name(), p.value()));
+                    }
+                    ((dev.brms.eris.mc1211.platform.mixin.PlayerAccess) player)
+                            .eris$setGameProfile(replacement);
+                };
+        // Listed means the join added the player to the player list, right before it sends the
+        // list entry (Paper's sentListPacket). Before that nobody has seen the profile.
+        if (player.getServer() == null
+                || !player.getServer().getPlayerList().getPlayers().contains(player)
+                || player.connection == null) {
+            swap.run();
+            return;
+        }
+        bridge.visibility().refreshProfile(player, swap);
+        refreshSelf(player);
+    }
+
+    /** Paper's {@code CraftPlayer#refreshPlayer}, in its order (ADR-035, ruling 3e). */
+    private void refreshSelf(ServerPlayer player) {
+        if (REFRESH_ANNOUNCED.compareAndSet(false, true)) {
+            bridge.logInfo(
+                    "Plugin "
+                            + callingPlugin()
+                            + " changed the profile of "
+                            + name
+                            + ": the player is sent the respawn packet vanilla sends after a death"
+                            + " (keep all data), without a respawn, clone or dimension event."
+                            + " This notice is logged once per run.");
+        }
+        ServerLevel level = player.serverLevel();
+        var connection = player.connection;
+        connection.send(
+                new net.minecraft.network.protocol.game.ClientboundRespawnPacket(
+                        player.createCommonSpawnInfo(level),
+                        net.minecraft.network.protocol.game.ClientboundRespawnPacket
+                                .KEEP_ALL_DATA));
+        player.onUpdateAbilities();
+        // The vanilla teleport standing in for Paper's internalTeleport, inside Eris's exempt
+        // window so no plugin teleport event or veto sees it (ADR-035, ruling 3e).
+        dev.brms.eris.mc1211.platform.MoveSupport.resync(player);
+        var list = server.getPlayerList();
+        list.sendPlayerPermissionLevel(player);
+        list.sendLevelInfo(player, level);
+        list.sendAllPlayerInfo(player);
+        connection.send(
+                new net.minecraft.network.protocol.game.ClientboundSetExperiencePacket(
+                        player.experienceProgress, player.totalExperience, player.experienceLevel));
+        for (var effect : player.getActiveEffects()) {
+            connection.send(
+                    new net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket(
+                            player.getId(), effect, false));
+        }
+    }
+
+    /** The plugin whose class loader owns the nearest plugin frame on the stack, or a fallback. */
+    private static String callingPlugin() {
+        return StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE)
+                .walk(frames ->
+                        frames.map(f -> f.getDeclaringClass().getClassLoader())
+                                .filter(l ->
+                                        l instanceof dev.brms.eris.plugin.loader.PluginClassLoader)
+                                .map(l ->
+                                        ((dev.brms.eris.plugin.loader.PluginClassLoader) l)
+                                                .pluginName())
+                                .findFirst()
+                                .orElse("(not called from a plugin)"));
     }
 
     /** The vanilla operator level that stands in for "holds every permission". */
