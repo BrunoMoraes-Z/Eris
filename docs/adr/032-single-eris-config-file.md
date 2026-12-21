@@ -2,6 +2,7 @@
 
 - Status: Accepted (owner decisions of 2026-12-20, see "Owner decisions")
 - Date: 2026-12-20
+- Amendment A (same day): Bukkit/Spigot/Paper config views and keys, see the end of this file
 - Relates to: ADR-017 (remap keys), ADR-021 (spark), ADR-022 Amendment C (`setSpawnRadius`; **changed here**), ADR-023 (`commands.toml`), ADR-024 (legacy rewrite), ADR-026 (`libraries.toml`), ADR-028/031 (`[plugins.veto]`), ARCHITECTURE 7.3 and 9.4
 - Evidence tags: **[verified]** read in this repository; **[to verify]** at implementation.
 
@@ -139,3 +140,114 @@ Arclight and Mohist ship their own `*.yml`/`*.conf` and still generate `bukkit.y
 4. **stability-perf-engineer:** system test `ParityTest` and `SparkBundledTest` updated; a startup-time check that the config read adds no measurable cost.
 
 Dependency rules (ARCHITECTURE 6.2) are unchanged: the shared class has no Minecraft, NeoForge or Paper import.
+
+---
+
+# Amendment A (2026-12-20): what plugins read of `bukkit.yml`, `spigot.yml`, `commands.yml`, `permissions.yml`, `paper-*.yml`
+
+- Status: **Accepted** (owner rule, 2026-12-20: prefer `eris.toml` for everything; generate a file on disk only when evidence shows a plugin needs it; `eris.toml` is always the source of truth)
+- Evidence: a dedicated study of Bukkit/Spigot/Paper config files (2026-12-20), cited below as "per the study (2026-12-20)"; its per-plugin permalinks are in the study report and are not copied here. **[verified]** here: `javap` on `paper-1.21.1.jar` build 133 and the defaults Paper generated in `local/systemtest/servers/diff-hello-paper/`.
+- Relates to: ADR-014 (permission bridge), ADR-023 (same-name commands), ADR-011 (licence and code reuse), ARCHITECTURE 3 (non-goals: Velocity, BungeeCord), 6.2 (dependency rules)
+
+## A.1 Findings that drive the decision
+
+1. **Plugins do not read these files from disk.** Nearly every read goes through `Server.Spigot#getConfig`, `getBukkitConfig`, `getSpigotConfig` and `getPaperConfig`, each a `YamlConfiguration` (per the study (2026-12-20)). Paper's own wiring **[verified, javap on `CraftServer$5`]**: `getConfig` and `getSpigotConfig` return the static `SpigotConfig.config`; `getBukkitConfig` returns `CraftServer.configuration`; `getPaperConfig` returns `PaperConfigurations#createLegacyObject`, a merged in-memory tree whose world part sits under the literal key `__________WORLDS__________` (children `__defaults__` and one section per world; the constant is in the class file).
+2. **Keys plugins actually read** (per the study (2026-12-20)): proxy detection (`settings.bungeecord`, `settings.velocity-support.enabled`, `proxies.velocity.enabled`) by Geyser, SkinsRestorer, AuthMe, LibreLogin, VentureChat; LibreLogin disables itself when one is true, and LibreLogin and OldCombatMechanics call the getters with **no null guard**. Also `messages.unknown-command`, `world-settings.*.entity-tracking-range.players` (InteractionVisualizer), `world-settings.*.hunger.regen-exhaustion` (OldCombatMechanics), `settings.attribute.*.max` (EliteMobs reads, raises and saves it). BedWars1058 writes `commands.send-namespaced` and saves `spigot.yml`. PaperTweaks and YVanish read `getPaperConfig()` under `__________WORLDS__________.<world>`.
+3. **One real disk dependency:** PlotSquared writes `bukkit.yml` `worlds.<name>.generator` and Multiverse-Core reads it (per the study). It matters only once Eris supports custom world generators.
+4. **Today these throw `UnsupportedOperationException` in `ErisServer`:** `getAllowEnd`, `getAllowNether`, `getConnectionThrottle`, `getSpawnLimit` and family, `getTicksPer*`, `getCommandAliases`, `getShutdownMessage`, `getIdleTimeout`, `getPermissionMessage`, `getWarningState` (called by `JavaPluginLoader` for `@Warning` events) and `spigot()` with its `get*Config`. This is the first work item of the paper track.
+
+## A.2 Decision
+
+1. `bukkit.yml`, `spigot.yml`, `commands.yml`, `permissions.yml`: **`eris.toml` only**. Eris neither creates, reads nor deletes them.
+2. `paper-global.yml`: only `[proxy]` and `[messages]` live in `eris.toml`. `paper-world-defaults.yml`: ignored as a file; its values are served from memory only (A.5).
+3. `bukkit.yml` `worlds.<name>.generator`: a future **generated, read-only view**, deferred until custom world generators exist (a separate ADR). Not built now.
+4. **Proxy support stays a non-goal (ARCHITECTURE 3).** The `[proxy]` keys are flags served to plugins and nothing more. Eris has no forwarding: enabling either one logs one WARN at start ("[Eris] proxy flag enabled but Eris performs no proxy forwarding; plugins will believe it does"). Both default to `false`, which is what makes LibreLogin and the others behave as on a standalone server.
+
+## A.3 Final layout (adds to the table of ADR-032; existing rows unchanged)
+
+"Effect": **served** = the value is returned to plugins and changes nothing in the game, vanilla or NeoForge (mod parity first); **acts** = changes plugin-side behaviour only. No key here changes a game rule. Names are kebab-case TOML; the YAML views of A.5 map them to the Paper path in the "View path" column. Defaults equal Paper 1.21.1's generated values **[verified]**.
+
+| Table.key | Type | Default | Effect | View path (A.5) |
+|---|---|---|---|---|
+| `[bukkit] allow-end` | bool | `true` | served (the End stays as the game has it) | bukkit `settings.allow-end` |
+| `[bukkit] connection-throttle` | int ms | `4000` | served | bukkit `settings.connection-throttle` |
+| `[bukkit] shutdown-message` | string | `"Server closed"` | served (vanilla stop is untouched) | bukkit `settings.shutdown-message` |
+| `[bukkit] deprecated-verbose` | `"default"`, `"true"`, `"false"` | `"default"` | acts: picks the `WarningState` that `getWarningState` returns | bukkit `settings.deprecated-verbose` |
+| `[bukkit] update-folder` | string | `"update"` | served | bukkit `settings.update-folder` |
+| `[bukkit] minimum-api` | string | `"none"` | served | bukkit `settings.minimum-api` |
+| `[bukkit] spawn-radius` | int | absent (commented) | served (ADR-032 as is) | none |
+| `[bukkit.spawn-limits] monsters, animals, water-animals, water-ambient, water-underground-creature, axolotls, ambient` | int | `70, 10, 5, 20, 5, 5, 15` | served | bukkit `spawn-limits.*` |
+| `[bukkit.ticks-per] animal-spawns, monster-spawns, water-spawns, water-ambient-spawns, water-underground-creature-spawns, axolotl-spawns, ambient-spawns, autosave` | int | `400, 1, 1, 1, 1, 1, 1, 6000` | served | bukkit `ticks-per.*` |
+| `[proxy] bungeecord` | bool | `false` | served, WARN when `true` | spigot `settings.bungeecord` |
+| `[proxy.velocity] enabled` | bool | `false` | served, WARN when `true` | paper `proxies.velocity.enabled`, spigot `settings.velocity-support.enabled` |
+| `[proxy.velocity] online-mode` | bool | `true` | served | paper `proxies.velocity.online-mode`, spigot `settings.velocity-support.online-mode` |
+| `[proxy.velocity] secret` | string | `""` | served, never written back (A.4) | paper `proxies.velocity.secret`, spigot `settings.velocity-support.secret` |
+| `[messages] no-permission` | string (MiniMessage) | Paper's generated text | served: `getPermissionMessage` | paper `messages.no-permission` |
+| `[spigot] restart-script` | string | `"./start.sh"` | served | spigot `settings.restart-script` |
+| `[spigot.messages] unknown-command, whitelist, server-full, outdated-client, outdated-server, restart` | string | Paper's generated texts | served (vanilla texts are not replaced) | spigot `messages.*` |
+| `[spigot.commands] send-namespaced` | bool | `true` | served | spigot `commands.send-namespaced` |
+| `[spigot.commands] replace-commands` | array of string | `["setblock","summon","testforblock","tellraw"]` | served | spigot `commands.replace-commands` |
+| `[spigot.attribute] max-absorption, max-health, movement-speed, attack-damage` | float | `2048.0` each | served (vanilla attribute clamps still apply; Eris does not raise them) | spigot `settings.attribute.<maxAbsorption, maxHealth, movementSpeed, attackDamage>.max` |
+| `[commands] ignore-vanilla-permissions` | bool | `false` | served (enforcement, if ever wanted, is an ADR-014 amendment) | bukkit `commands`-level key `ignore-vanilla-permissions` |
+| `[commands] command-block-overrides` | array of string | `[]` | served | bukkit `command-block-overrides` |
+| `[commands.aliases]` | free table: alias = array of string | `icanhasbukkit = ["version $1-"]` | **acts**, see A.6 | commands `aliases` |
+| `[permissions] load-before-plugins` | bool | `true` | **acts**, see A.7 | paper `settings.load-permissions-yml-before-plugins` |
+| `[permissions.nodes."<node>"] description, default` | string, string | `""`, `"op"` | **acts**, see A.7 | permissions `<node>.*` |
+| `[permissions.nodes."<node>".children]` | free table: `"<child>" = bool` | none | **acts** | permissions `<node>.children` |
+
+Notes:
+- `[commands]` already holds `plugin-overrides-vanilla` and `plugin-overrides-mod` (ADR-023); the new keys join them.
+- `allow-nether` and the idle timeout are **not** keys: `getAllowNether` and `getIdleTimeout` answer the live game value from `server.properties` (`allow-nether`, `player-idle-timeout`), as ADR-022 does for the spawn radius. One source per value.
+- `[proxy.velocity] online-mode` defaults to `true` (Paper's value) because it is only served; the two enable flags are the ones that default to `false`.
+- Open-ended tables (`[commands.aliases]`, `[permissions.nodes.*]`) are exempt from the "WARN once per unknown key" rule of ADR-032.
+- Anything not in the table is not configurable. It is still **readable** from the in-memory views through fixed defaults (A.5). Promoting such a key into `eris.toml` needs evidence of a plugin that writes or depends on a changed value, recorded as a further amendment.
+
+## A.4 In-memory writes by plugins
+
+`getConfig().set(...)` followed by `save(...)` is routine (EliteMobs, BedWars1058; per the study). Decision:
+
+1. Each of the four getters returns one process-wide `YamlConfiguration` subclass instance per view (`bukkit`, `spigot`, `paper`; `getConfig` and `getSpigotConfig` share the spigot one, as on Paper). `set` mutates memory only and is visible to every plugin until restart. Nothing reaches disk on `set`.
+2. The subclass overrides `save(File)`, `save(String)` and `saveToString` is left alone. **`save` never writes a YAML file** (so no stray `spigot.yml` appears) and never throws. Instead it computes the keys of the view that are **mapped** in A.3 and whose value now differs from `eris.toml`, type-checks each (a wrong type logs one WARN and skips that key), and persists the rest through `ErisConfigFile#set` (line-preserving, comment-keeping, atomic, as specified above). Unmapped keys stay memory-only and are dropped at restart.
+3. **Never written back:** the whole `[proxy]` table (a plugin must not flip a proxy flag or leak or overwrite a secret into `eris.toml`) and all of `[permissions]`. A write to them stays in memory and one INFO names the key.
+4. Written values apply to the **served** value at once and to the next start for everything else. Because every written key is served-only, a write can never alter the game; a plugin that raises `settings.attribute.maxHealth.max` and finds vanilla still clamps it is the same outcome as on a NeoForge server without Eris.
+5. `ErisConfigFile#set` is called under one lock (plugins may save from async tasks). A failure to write (read-only directory, parse error) is one WARN; the in-memory value stays.
+
+## A.5 The views and the served defaults
+
+- Binding-only (`versions/*/paper`, which may use Bukkit YAML). Built lazily at the first `spigot()` or `getBukkitConfig` call, so a server with no plugins builds nothing.
+- Each view starts from a **fixed defaults tree** embedded in the binding jar as a resource (`served-defaults/bukkit.yml`, `spigot.yml`, `paper-global.yml`, `paper-world-defaults.yml`), then the mapped `eris.toml` keys overlay it. The fixed trees hold values only (numbers, strings, booleans, no comments, no code), taken from the files Paper 1.21.1 generated in `diff-hello-paper/`; they exist so that unguarded reads (LibreLogin, OldCombatMechanics) never meet `null` or a silent `0` where Paper has a real default. `paper-world-defaults.yml` is therefore **served, not read**: no such file is ever consulted. The licence position for copying generated default values is recorded under ADR-011 by the paper track (values are facts, no code is copied).
+- World sections: `getPaperConfig` mirrors `createLegacyObject`: `__________WORLDS__________` with `__defaults__` plus one section per currently loaded world (a copy of the defaults); the spigot view mirrors `world-settings.default` plus one section per world the same way. This shape must be re-verified with `javap` (done for the getter wiring and the `__________WORLDS__________` and `__defaults__` constants; the exact nesting of the per-world sections is **[to verify]** with `createLegacyObject` bytecode or a Paper boot dump) before the test asserts it.
+- Per-world values are identical for every world and not configurable (served only).
+
+## A.6 `commands.yml` aliases
+
+`[commands.aliases]` entries are loaded into the `CommandMap` as `FormattedCommandAlias` when the plugin runtime registers its commands, at the point Paper calls `registerServerAliases` (after the `POSTWORLD` plugins; **[verified]** in `CraftServer.enablePlugins` bytecode). `getCommandAliases` returns the table as `Map<String, String[]>`; `reloadCommandAliases` re-reads only `[commands.aliases]` from `eris.toml` and re-registers. The ADR-023 policy applies to an alias as to any plugin command: a label of a **vanilla** command yields to the alias when `plugin-overrides-vanilla` is true; a label of a **mod** command keeps the mod (the alias is skipped with one WARN) unless `plugin-overrides-mod` is true; an alias never replaces another plugin's command. Whether Bukkit's `registerServerAliases` itself skips a label that is already known is **[to verify]** with `javap` on `SimpleCommandMap` before coding; Eris's rule above wins either way. Alias targets are checked by the target commands' own permissions. The default `icanhasbukkit` alias is Paper's.
+
+## A.7 `permissions.yml` and ADR-014
+
+`[permissions.nodes."<node>"]` entries are registered with `PluginManager#addPermission` (so they are PLUGIN-owned nodes in the ADR-014 bridge, with `PermissionDefault` from `default` = `"true"`, `"false"`, `"op"`, `"not op"` and `children` as given). Paper reads `permissions.yml` before the `STARTUP` plugins when `load-permissions-yml-before-plugins` is true and after the `POSTWORLD` plugins otherwise **[verified]** (`CraftServer.enablePlugins` calls `loadCustomPermissions` at both points under that flag), so `[permissions] load-before-plugins` copies the flag and defaults to `true`.
+- **ADR-014 coordination:** ADR-014 decision 4 registers `PermissionNode`s for plugin nodes known **before** `PermissionGatherEvent`. With `load-before-plugins = true` (the default) the toml nodes are known in time; with `false` they are runtime registrations and only PLUGIN providers and FTB-style adapters see them, as already documented there. No change to the bridge contracts.
+- A node already registered by a plugin's `plugin.yml` or by a MOD owner keeps its owner: the toml entry is skipped with one WARN (never overrides a mod node). Whether `addPermission` throws on a duplicate is **[to verify]** (`SimplePluginManager`), and the code catches it either way.
+- `children` and quoted dotted table names (`[permissions.nodes."essentials.fly".children]`) need quoted-segment support in `ErisConfigFile`; see A.9.
+
+## A.8 Stray files
+
+A `bukkit.yml`, `spigot.yml`, `commands.yml`, `permissions.yml`, `help.yml` or `paper-*.yml` that exists (migrated from a Paper server, or created by a plugin through `saveResource` or a raw `File`) is **ignored**: never read, never merged, never deleted, never created by Eris. At start, only if the Paper binding is running, one INFO names the ones present ("ignored; Eris settings live in eris.toml, see ADR-032 Amendment A"). Migration step 3 of ADR-032 extends to all of them.
+
+## A.9 Tracks
+
+Track 1 (`ErisConfigFile` and the default writer, server-loader-engineer) stays as specified and is in progress on another branch. This amendment adds **Track 5**, owned by **paper-plugin-engineer**, started **after Track 1 merges** (the engineer rebases first and reads Track 1's final API; names below are by role, not guaranteed spelling).
+
+1. **Adding keys without breaking Track 1's tests.** The default file and the comment-coverage and defaults-on-disk tests must both derive from **one declarative registry** of key specs (table, key, type, default, comment, plus table-level comments and the free-form tables) in the shared pure-Java module Track 1 chose. Track 5 **only appends specs to that registry** (key, default constant, comment text together, one commit per table group); it does not touch the writer, the template mechanism or the tests. Every typed read in the binding uses the registry's default constant, never a literal. The existing tests then cover the new keys automatically: a spec without a comment fails the build, as does a written default that differs from the code default. The comment of each key states purpose, type, allowed values and default (owner decision 2 above). If Track 1 shipped a text template instead of a registry, the first step of Track 5 is a small architect-reviewed change that makes the template generated from the registry; Track 5 does not hand-edit a template.
+2. **Free-form tables** (`[commands.aliases]`, `[permissions.nodes.*]`, their `children`) need registry support for "open table": a table comment, a commented-out example, and for aliases the one default entry with its own comment. They are exempt from the unknown-key WARN. If `ErisConfigFile` lacks quoted table segments or quoted dotted keys, Track 5 stops and asks for that extension in Track 1's class (no second parser in the binding; ADR-032's four-parsers problem must not return).
+3. **Existing `eris.toml` files** are never rewritten to add new tables: a missing key means its default (ADR-032). The new tables appear only in newly created files. A "write the missing commented keys" command is left for later.
+4. **Work order:** (a) make `ErisServer` stop throwing: `spigot()`, the four getters, `getAllowEnd`, `getAllowNether`, `getConnectionThrottle`, `getSpawnLimit` family, `getTicksPer*`, `getShutdownMessage`, `getIdleTimeout`, `getPermissionMessage`, `getWarningState`; (b) registry specs for `[bukkit*]`, `[proxy*]`, `[messages]`, `[spigot*]`, `[commands]`; (c) views and embedded defaults (A.5) and `save` write-back (A.4); (d) `[commands.aliases]`, `getCommandAliases`, `reloadCommandAliases` (A.6); (e) `[permissions]` (A.7); (f) stray-file INFO (A.8). `Spigot#restart` becomes a normal stop with one WARN (Eris cannot run `restart-script` reliably across wrappers; `restart-script` is served only).
+5. **Tests:** every getter returns its default and its `eris.toml` override; the views contain the keys of A.1 with the right types and no `null`; the `__________WORLDS__________` shape (after the javap check); `set`+`save` round trip changes only mapped keys in `eris.toml`, keeps comments, writes no YAML file, never touches `[proxy]`; proxy flag `true` logs exactly one WARN; an alias over a vanilla label, over a mod label, over a plugin label (ADR-023 matrix); a `permissions.nodes` entry reaches `hasPermission` and the bridge, a duplicate is skipped with a WARN. A new `test-plugins` module `config-probe` performs the unguarded reads and the `set`/`save` calls of OldCombatMechanics, LibreLogin and EliteMobs style. No-plugin parity (`ParityTest`) stays green: nothing here runs without plugins.
+6. **neoforge-platform-engineer:** no change expected; `CommandPolicy` (ADR-023) is consumed as is. **stability-perf-engineer:** startup-time check that the lazy views cost nothing with no plugins.
+
+## A.10 Risks and still to verify
+
+- A plugin that sees `proxies.velocity.enabled = true` behaves as if forwarding existed (broken auth). Mitigation: default `false`, the WARN, and `[proxy]` never written back.
+- The embedded defaults can drift from a later Paper release; they are tied to 1.21.1 and regenerated per version (`versions/*/paper`).
+- Per-world nesting of `createLegacyObject`, `SimpleCommandMap#registerServerAliases` skip rules and `SimplePluginManager#addPermission` duplicate behaviour: **[to verify]** with `javap` as marked above.
+- `save` ignoring the target file is a deliberate deviation from `YamlConfiguration` semantics; a plugin that saves these objects and then re-reads the file it named finds no file (A.8). Not seen in the study.

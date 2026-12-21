@@ -55,7 +55,7 @@ Studying is not copying. Third-party code only enters through an ADR that record
 - Source patches on vanilla or NeoForge; distributing Mojang code.
 - Plugins that rely on **NMS or CraftBukkit** (`net.minecraft.*`, `org.bukkit.craftbukkit.*`) until Stage 2 decides otherwise (ADR-004). Bytecode remapping of Spigot-mapped plugins is the one exception, track L1 (ADR-017): per-jar, for NMS-granted plugins only, with the mapping file fetched on the operator's machine and never shipped.
 - Gameplay-changing optimisations (Paper-style) in Stage 1.
-- Folia, Velocity, BungeeCord; web panel; multi-instance management.
+- Folia, Velocity, BungeeCord; web panel; multi-instance management. (`eris.toml` `[proxy]` flags are served to plugins only; Eris performs no proxy forwarding, ADR-032 Amendment A.)
 
 ## 4. Principles
 

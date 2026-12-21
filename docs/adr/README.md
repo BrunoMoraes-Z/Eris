@@ -37,7 +37,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [029](029-material-enum-extension-and-tag-isolation.md) | Material enum extension (stage 2, mandatory) and tag isolation; amends ADR-015 decision 2 and ADR-020 decision 3 | Proposed |
 | [030](030-player-movement-events.md) | Player movement events (`PlayerMoveEvent`) and plugin authority over player movement, teleport and dimension change; reverses ADR-028 sections 3-4 for this domain | Accepted |
 | [031](031-plugin-cancel-is-final.md) | A plugin cancel is final against mods for every bridged event; per-domain switches in `[plugins.veto]`; amends ADR-028 decision 3 | Accepted |
-| [032](032-single-eris-config-file.md) | One commented `eris.toml` in the server root for every Eris setting, a `[bukkit]` table, no `bukkit.yml`; migration of `config/eris/*` | Accepted |
+| [032](032-single-eris-config-file.md) | One commented `eris.toml` in the server root for every Eris setting, a `[bukkit]` table, no `bukkit.yml`; migration of `config/eris/*`; Amendment A: served Bukkit/Spigot/Paper config views, aliases, permission nodes | Accepted |
 
 ## Template
 
