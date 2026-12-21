@@ -59,7 +59,6 @@ public final class ErisConfigFile {
     /** The file name, in the server root next to {@code server.properties}. */
     public static final String FILE_NAME = "eris.toml";
 
-    private static final Logger LOG = Logger.getLogger("Eris");
     private static final Object WRITE_LOCK = new Object();
     private static final Pattern TABLE_NAME = Pattern.compile("[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*");
     private static final Pattern BARE_KEY = Pattern.compile("[A-Za-z0-9_-]+");
@@ -498,37 +497,48 @@ public final class ErisConfigFile {
      *     {@code SEVERE} on the logger {@code Eris})
      */
     public static boolean apply(Path file, List<Edit> edits) {
+        try {
+            applyOrThrow(file, edits);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            Logger.getLogger("Eris")
+                    .log(Level.SEVERE, "Eris could not update " + file + "; it is unchanged", e);
+            return false;
+        }
+    }
+
+    /**
+     * Same as {@link #apply(Path, List)} for a caller that reports failures itself: nothing is
+     * logged, the failure is thrown, and the file is unchanged when it is.
+     *
+     * @throws IOException if the file cannot be read or written, or is not a regular file
+     * @throws EditFailure if an edit cannot be applied
+     */
+    public static void applyOrThrow(Path file, List<Edit> edits) throws IOException {
         synchronized (WRITE_LOCK) {
-            Path temp = null;
+            if (Files.exists(file) && !Files.isRegularFile(file)) {
+                throw new IOException(file + " is not a regular file");
+            }
+            String current =
+                    Files.exists(file)
+                            ? Files.readString(file, StandardCharsets.UTF_8)
+                            : ErisConfigTemplate.defaultText();
+            String updated = edited(current, edits);
+            Path directory = file.toAbsolutePath().getParent();
+            Files.createDirectories(directory);
+            Path temp = Files.createTempFile(directory, FILE_NAME + ".", ".tmp");
             try {
-                if (Files.exists(file) && !Files.isRegularFile(file)) {
-                    throw new IOException(file + " is not a regular file");
-                }
-                String current =
-                        Files.isRegularFile(file)
-                                ? Files.readString(file, StandardCharsets.UTF_8)
-                                : ErisConfigTemplate.defaultText();
-                String updated = edited(current, edits);
-                Path directory = file.toAbsolutePath().getParent();
-                Files.createDirectories(directory);
-                temp = Files.createTempFile(directory, FILE_NAME + ".", ".tmp");
                 Files.writeString(temp, updated, StandardCharsets.UTF_8);
                 try {
                     Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE);
                 } catch (AtomicMoveNotSupportedException | java.nio.file.AccessDeniedException e) {
                     Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
                 }
-                return true;
-            } catch (IOException | RuntimeException e) {
-                LOG.log(Level.SEVERE, "Eris could not update " + file + "; it is unchanged", e);
-                return false;
             } finally {
-                if (temp != null) {
-                    try {
-                        Files.deleteIfExists(temp);
-                    } catch (IOException ignored) {
-                        // A stray temporary file is harmless.
-                    }
+                try {
+                    Files.deleteIfExists(temp);
+                } catch (IOException ignored) {
+                    // A stray temporary file is harmless.
                 }
             }
         }

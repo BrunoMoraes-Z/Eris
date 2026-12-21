@@ -101,25 +101,28 @@ final class ErisConfigSetup {
             return false;
         }
         String name = OLD_DIR + "/" + old.fileName;
+        Path done = source.resolveSibling(old.fileName + ".migrated");
+        boolean renamed = false;
         try {
             List<Edit> edits =
                     old == Old.NMS_PLUGINS ? nmsEdits(source, user) : tomlEdits(old, source, user);
-            if (!edits.isEmpty() && !ErisConfigFile.apply(file, edits)) {
-                out.println(
-                        "[Eris] WARN could not migrate "
-                                + name
-                                + " into eris.toml (eris.toml could not be written); "
-                                + name
-                                + " is read for this start only.");
-                return false;
+            // Rename first: if it fails nothing has changed. If the write fails afterwards the old
+            // file is moved back, so no start ends with the old file gone and the keys not saved.
+            Files.move(source, done, StandardCopyOption.REPLACE_EXISTING);
+            renamed = true;
+            if (!edits.isEmpty()) {
+                ErisConfigFile.applyOrThrow(file, edits);
             }
-            Files.move(
-                    source,
-                    source.resolveSibling(old.fileName + ".migrated"),
-                    StandardCopyOption.REPLACE_EXISTING);
             out.println("[Eris] INFO migrated " + name + " into eris.toml");
             return true;
         } catch (IOException | RuntimeException e) {
+            if (renamed) {
+                try {
+                    Files.move(done, source);
+                } catch (IOException | RuntimeException restore) {
+                    e.addSuppressed(restore);
+                }
+            }
             out.println(
                     "[Eris] WARN could not migrate "
                             + name

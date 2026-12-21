@@ -212,4 +212,64 @@ class ErisConfigSetupTest {
                         "[Eris] WARN eris.toml: line 4: expected key = value, got: broken line; ignored",
                         "[Eris] WARN eris.toml: unknown key spark.turbo; ignored");
     }
+
+    @Test
+    void aRenameThatFailsChangesNothingAndLogsNothingToJul() throws IOException {
+        // Windows and Linux alike: a non-empty directory where the .migrated name goes.
+        Files.writeString(toml(), "# mine\n[spark]\nenabled = false\n");
+        Path libraries = old("libraries.toml");
+        Files.writeString(libraries, "offline = true\n");
+        Path blocker = old("libraries.toml.migrated");
+        Files.createDirectories(blocker);
+        Files.writeString(blocker.resolve("keep"), "x");
+
+        List<String> lines = runRecordingJul();
+
+        assertThat(lines).singleElement().asString().startsWith("[Eris] WARN could not migrate");
+        assertThat(Files.readString(toml())).isEqualTo("# mine\n[spark]\nenabled = false\n");
+        assertThat(libraries).hasContent("offline = true\n");
+        assertThat(jul).isEmpty();
+    }
+
+    @Test
+    void aWriteThatFailsAfterTheRenameMovesTheOldFileBackAndLogsNothingToJul() throws IOException {
+        // The key name is valid in the old file but cannot be written by name, so the edit fails
+        // after the rename.
+        Files.writeString(toml(), "# mine\n[spark]\nenabled = false\n");
+        Path libraries = old("libraries.toml");
+        Files.writeString(libraries, "\"two words\" = 1\n");
+
+        List<String> lines = runRecordingJul();
+
+        assertThat(lines).singleElement().asString().startsWith("[Eris] WARN could not migrate");
+        assertThat(libraries).hasContent("\"two words\" = 1\n");
+        assertThat(root.resolve("config/eris/libraries.toml.migrated")).doesNotExist();
+        assertThat(Files.readString(toml())).isEqualTo("# mine\n[spark]\nenabled = false\n");
+        assertThat(jul).isEmpty();
+    }
+
+    private final List<java.util.logging.LogRecord> jul = new java.util.ArrayList<>();
+
+    private List<String> runRecordingJul() {
+        java.util.logging.Handler handler =
+                new java.util.logging.Handler() {
+                    @Override
+                    public void publish(java.util.logging.LogRecord record) {
+                        jul.add(record);
+                    }
+
+                    @Override
+                    public void flush() {}
+
+                    @Override
+                    public void close() {}
+                };
+        java.util.logging.Logger logger = java.util.logging.Logger.getLogger("Eris");
+        logger.addHandler(handler);
+        try {
+            return run();
+        } finally {
+            logger.removeHandler(handler);
+        }
+    }
 }
