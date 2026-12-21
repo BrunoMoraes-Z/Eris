@@ -177,7 +177,7 @@ public final class NmsGameTests {
                     helper,
                     wrapper.getClass().getMethod("getHandle").invoke(wrapper) == pig,
                     "CraftAnimals#getHandle is the pig");
-            // The shape keeps its chain (ADR-036 Amendment A): an Animals, a CraftLivingEntity.
+            // The shape keeps its chain (ADR-036 Amendment B): an Animals, a CraftLivingEntity.
             require(
                     helper,
                     Class.forName("org.bukkit.entity.Animals", false, layer).isInstance(wrapper)
