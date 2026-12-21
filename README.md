@@ -24,6 +24,7 @@ java -Xmx8G -jar eris-1.21.1-<version>.jar nogui
 | Packets | Not started | `[----------]` |
 | Minecraft 26.1 | Not started | `[----------]` |
 
+- One member is added to a game class: the public static `MinecraftServer#getServer()` accessor (ADR-018, an exception to the CraftBukkit-member rule of ADR-012 M5). ProtocolLib finds the server through it by reflection; it returns NeoForge's own `ServerLifecycleHooks.getCurrentServer()`, adds no field and changes no behaviour, and a member of the same signature added by a mod wins.
 - Stage 1 (phases F0–F4) is done: the single jar prepares and starts NeoForge 1.21.1 in-process with the Eris platform and loads basic Paper plugins.
 - Parity with official NeoForge is checked by `:testkit:systemTest` on Windows and Linux; ATM10 runs are opt-in (`docs/BASELINE.md`).
 - Performance budgets (zero allocation on idle hot paths, boot time and idle MSPT against official NeoForge) are gated nightly (`.github/workflows/nightly.yml`).

@@ -40,6 +40,8 @@ class MixinAuditTest {
                 .contains("MinecraftServerMixin -> net.minecraft.server.MinecraftServer")
                 .contains("CommandsMixin -> net.minecraft.commands.Commands")
                 .contains("ServerStopMixin -> net.minecraft.server.MinecraftServer")
+                // ADR-018: the public static MinecraftServer#getServer accessor.
+                .contains("MinecraftServerAccessorMixin -> net.minecraft.server.MinecraftServer")
                 // ADR-030: the player movement gates. ServerGamePacketListenerImplMoveMixin targets
                 // a
                 // class that loads at the first join, so only the platform GameTests see it.
