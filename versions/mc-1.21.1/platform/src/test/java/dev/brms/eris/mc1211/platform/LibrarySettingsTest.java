@@ -20,14 +20,14 @@ class LibrarySettingsTest {
     @TempDir Path dir;
 
     private LibraryConfig load(String content) throws IOException {
-        Path file = dir.resolve(LibrarySettings.FILE);
-        Files.writeString(file, content);
+        Path file = dir.resolve("eris.toml");
+        Files.writeString(file, "[libraries]\n" + content);
         return LibrarySettings.load(file, dir.resolve("libs"), LOGGER);
     }
 
     @Test
     void anAbsentFileGivesPapersDefaultsWithThreeMinutesAndIsNotCreated() {
-        Path file = dir.resolve(LibrarySettings.FILE);
+        Path file = dir.resolve("eris.toml");
 
         LibraryConfig config = LibrarySettings.load(file, dir.resolve("libs"), LOGGER);
 
