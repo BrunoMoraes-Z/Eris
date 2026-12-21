@@ -2,6 +2,8 @@
 
 package dev.brms.eris.mc1211.platform;
 
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -18,6 +20,14 @@ public final class OrderProbe {
 
     /** Times the probe at the head of {@code handleSetCarriedItem} ran. */
     public static final AtomicInteger HELD = new AtomicInteger();
+
+    /**
+     * Enter and exit marks of the probe wrappers on {@code teleport(DDDFFSet)} and {@code
+     * ServerPlayer#changeDimension}, in call order. A test that subscribes a plugin hook appends
+     * its own mark, so one run shows how the Eris gate nests against mod wrappers of a lower and a
+     * higher Mixin priority (ADR-030).
+     */
+    public static final List<String> TRACE = new CopyOnWriteArrayList<>();
 
     private OrderProbe() {}
 }

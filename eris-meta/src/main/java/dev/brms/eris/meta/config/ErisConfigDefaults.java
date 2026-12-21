@@ -138,12 +138,14 @@ public final class ErisConfigDefaults {
 
     /** Whether Eris writes or documents the table. */
     static boolean isKnownTable(String table) {
-        return ErisConfigTemplate.KEYS.stream().anyMatch(k -> k.table().equals(table));
+        return ErisConfigTemplate.KEYS.stream().anyMatch(k -> k.table().equals(table))
+                || ErisConfigTemplate.isOpen(table);
     }
 
     /** Whether the key is one of the keys Eris defines (commented-out keys included). */
     static boolean isKnownKey(String table, String key) {
-        return ErisConfigTemplate.KEYS.stream()
-                .anyMatch(k -> k.table().equals(table) && k.key().equals(key));
+        return ErisConfigTemplate.isOpen(table)
+                || ErisConfigTemplate.KEYS.stream()
+                        .anyMatch(k -> k.table().equals(table) && k.key().equals(key));
     }
 }

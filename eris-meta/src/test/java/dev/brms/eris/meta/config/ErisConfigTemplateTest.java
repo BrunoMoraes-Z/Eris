@@ -19,10 +19,18 @@ class ErisConfigTemplateTest {
      * blank line between the comment and the key does not count.
      */
     static List<String> withoutComment(String text) {
+        return withoutComment(text, false);
+    }
+
+    /** With {@code skipOpenTables}, a key under an open table is covered by the table comment. */
+    static List<String> withoutComment(String text, boolean skipOpenTables) {
         ErisConfigFile config = ErisConfigFile.parse(text);
         List<String> lines = List.of(text.split("\n", -1));
         List<String> missing = new ArrayList<>();
         for (ErisConfigFile.Entry entry : config.entries()) {
+            if (skipOpenTables && ErisConfigTemplate.isOpen(entry.table())) {
+                continue;
+            }
             if (entry.line() < 2 || !lines.get(entry.line() - 2).startsWith("#")) {
                 missing.add(entry.table() + "." + entry.key());
             }
@@ -175,5 +183,60 @@ class ErisConfigTemplateTest {
         try (var files = Files.list(dir)) {
             assertThat(files.count()).isEqualTo(1);
         }
+    }
+
+    // ---- Open tables ---------------------------------------------------------------------
+
+    private static final ErisConfigTemplate.OpenTable TEST_TABLE =
+            new ErisConfigTemplate.OpenTable(
+                    "test.aliases",
+                    List.of("# [test.aliases] Name = list of commands (a test spec)."),
+                    List.of(),
+                    "icanhasbukkit",
+                    ErisConfigFile.Value.ofStringList(List.of("version $1-")));
+
+    private static <T> T withTestTable(java.util.function.Supplier<T> body) {
+        List<ErisConfigTemplate.OpenTable> before = ErisConfigTemplate.openTables;
+        ErisConfigTemplate.openTables = List.of(TEST_TABLE);
+        try {
+            return body.get();
+        } finally {
+            ErisConfigTemplate.openTables = before;
+        }
+    }
+
+    @Test
+    void anOpenTableIsWrittenWithItsCommentAndDefaultEntryAndIsCoveredByTheTableComment() {
+        String text = withTestTable(ErisConfigTemplate::defaultText);
+        ErisConfigFile config = ErisConfigFile.parse(text);
+
+        assertThat(text)
+                .contains(
+                        "# [test.aliases] Name = list of commands (a test spec).\n[test.aliases]\n"
+                                + "icanhasbukkit = [\"version $1-\"]\n");
+        assertThat(config.problems()).isEmpty();
+        // The default entry has no comment of its own: the table comment covers it.
+        assertThat(withTestTable(() -> String.join(",", withoutComment(text, true)))).isEmpty();
+        // Not vacuous: the same text is reported once the table is not open.
+        assertThat(withoutComment(text)).containsExactly("test.aliases.icanhasbukkit");
+    }
+
+    @Test
+    void keysAndSubTablesUnderAnOpenTableAreNeverUnknown() {
+        ErisConfigFile config =
+                ErisConfigFile.parse(
+                        "[test.aliases]\nmine = [\"a\"]\n[test.aliases.\"x.y\"]\nz = 1\n"
+                                + "[spark]\nfast = true\n");
+
+        List<String> unknown = withTestTable(config::unknownKeys);
+
+        assertThat(unknown).containsExactly("spark.fast");
+        assertThat(config.unknownKeys()).contains("spark.fast");
+    }
+
+    @Test
+    void aTestOpenTableIsNotPartOfTheDefaultFile() {
+        assertThat(ErisConfigTemplate.defaultText()).doesNotContain("test.aliases");
+        assertThat(ErisConfigTemplate.openTables).isEmpty();
     }
 }

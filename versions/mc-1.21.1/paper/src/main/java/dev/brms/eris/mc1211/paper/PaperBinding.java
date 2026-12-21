@@ -7,6 +7,7 @@ import dev.brms.eris.bridge.EntitySpawn;
 import dev.brms.eris.bridge.EntityTeleport;
 import dev.brms.eris.bridge.GameBridge;
 import dev.brms.eris.bridge.LivingEntityBridge;
+import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.LoginResult;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.PlayerChangedWorld;
@@ -14,6 +15,7 @@ import dev.brms.eris.bridge.PlayerChat;
 import dev.brms.eris.bridge.PlayerJoin;
 import dev.brms.eris.bridge.PlayerKick;
 import dev.brms.eris.bridge.PlayerLogin;
+import dev.brms.eris.bridge.PlayerMove;
 import dev.brms.eris.bridge.PlayerPreLogin;
 import dev.brms.eris.bridge.PlayerQuit;
 import dev.brms.eris.bridge.PlayerRespawn;
@@ -98,6 +100,7 @@ public final class PaperBinding implements AutoCloseable {
     private boolean loadEventFired;
     private volatile boolean hooksReady;
     private Subscription preLoginSubscription;
+    private Subscription moveSubscription;
     private Subscription loginSubscription;
     private Subscription kickSubscription;
 
@@ -421,6 +424,12 @@ public final class PaperBinding implements AutoCloseable {
                         kickSubscription,
                         manager.hasListeners(PlayerKickEvent.class),
                         () -> hooks.kick().subscribe(this::onKick));
+        // ADR-030: the platform's per-packet gate stays off until a plugin listens to the event.
+        moveSubscription =
+                follow(
+                        moveSubscription,
+                        manager.hasListeners(org.bukkit.event.player.PlayerMoveEvent.class),
+                        () -> hooks.move().subscribe(this::onMove));
     }
 
     private static Subscription follow(
@@ -803,7 +812,8 @@ public final class PaperBinding implements AutoCloseable {
         }
         if (registration == AsyncPlayerPreLoginEvent.class
                 || registration == PlayerLoginEvent.class
-                || registration == PlayerKickEvent.class) {
+                || registration == PlayerKickEvent.class
+                || registration == org.bukkit.event.player.PlayerMoveEvent.class) {
             refreshLoginHooks();
             return;
         }
@@ -954,6 +964,36 @@ public final class PaperBinding implements AutoCloseable {
             teleport.cancelled(true);
         } else if (!result.equals(to)) {
             teleport.to(server.objects().record(result));
+        }
+    }
+
+    /**
+     * {@code PlayerMoveEvent} from the movement hook (ADR-030). Paper cancels by putting the player
+     * back at {@code from} and, when a plugin changed {@code to}, teleports there; the platform
+     * does both from what is written back here. {@code getTo} is read after the post, as Paper does
+     * ({@code ServerGamePacketListenerImpl#handleMovePlayer}).
+     */
+    private void onMove(PlayerMove move) {
+        if (!manager.hasListeners(org.bukkit.event.player.PlayerMoveEvent.class)) {
+            return;
+        }
+        Player player = (Player) server.objects().entity(move.player());
+        Location from = server.objects().location(move.from());
+        Location to = server.objects().location(move.to());
+        var event = new org.bukkit.event.player.PlayerMoveEvent(player, from, to);
+        manager.callEvent(event);
+        if (event.isCancelled()) {
+            move.cancelled(true);
+            return;
+        }
+        // Compared as records: a plugin may mutate the Location it got from getTo in place, so
+        // the original Location cannot be the baseline (Paper clones it before the call).
+        Location result = event.getTo();
+        if (result != null) {
+            LocationRecord changed = server.objects().record(result);
+            if (!changed.equals(move.to())) {
+                move.to(changed);
+            }
         }
     }
 

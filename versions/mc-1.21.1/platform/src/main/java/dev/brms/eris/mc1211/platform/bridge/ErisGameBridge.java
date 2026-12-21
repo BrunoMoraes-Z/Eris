@@ -61,6 +61,7 @@ public final class ErisGameBridge implements GameBridge {
     private final ErisHooks hooks;
     private final ErisWorldHooks worldHooks;
     private final ErisEntityHooks entityHooks;
+    private final MoveGate moveGate;
     private final ErisInventoryHooks inventoryHooks;
     private final ItemCodec itemCodec;
     private final McItems items;
@@ -92,6 +93,7 @@ public final class ErisGameBridge implements GameBridge {
         this.hooks = new ErisHooks(this, logger);
         this.worldHooks = new ErisWorldHooks(logger);
         this.entityHooks = new ErisEntityHooks(this, logger);
+        this.moveGate = new MoveGate(this, hooks, entityHooks, logger);
         this.itemCodec = new ItemCodec(server);
         this.items = new McItems(this, itemCodec);
         this.inventoryHooks = new ErisInventoryHooks(this, logger);
@@ -112,6 +114,7 @@ public final class ErisGameBridge implements GameBridge {
     /** Removes every NeoForge listener this bridge registered. */
     public void close() {
         BridgeReentry.reset();
+        dev.brms.eris.mc1211.platform.MoveSupport.release(moveGate);
         hooks.close();
         commands.close();
         ticks.close();
@@ -140,6 +143,11 @@ public final class ErisGameBridge implements GameBridge {
     }
 
     McPlayer wrap(ServerPlayer player) {
+        // get first: the movement gate calls this per hook firing and a capturing lambda allocates.
+        McPlayer known = players.get(player.getUUID());
+        if (known != null) {
+            return known;
+        }
         return players.computeIfAbsent(
                 player.getUUID(), id -> new McPlayer(this, player, permissions));
     }
@@ -182,8 +190,13 @@ public final class ErisGameBridge implements GameBridge {
         logger.log(System.Logger.Level.WARNING, "Eris bridge " + operation + " failed", failure);
     }
 
-    void entityHooksSuppressed(boolean on) {
-        entityHooks.suppress(on);
+    /** Makes this bridge the one the movement gates call (a plugin subscribed to a gate). */
+    void useMoveGate() {
+        dev.brms.eris.mc1211.platform.MoveSupport.handler(moveGate);
+    }
+
+    void entityHooksSuppressed(boolean on, Entity entity) {
+        entityHooks.suppress(on, entity);
     }
 
     /** The loaded level of a dimension key. */
