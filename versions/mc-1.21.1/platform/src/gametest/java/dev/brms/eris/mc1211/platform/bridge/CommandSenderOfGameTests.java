@@ -21,6 +21,7 @@ import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.players.ServerOpListEntry;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.vehicle.MinecartCommandBlock;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -177,6 +178,29 @@ public final class CommandSenderOfGameTests {
                     "senders disagree on ban");
         } finally {
             server(helper).getPlayerList().remove(player);
+            bridge.close();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aCommandMinecartGivesItsCommandBlockSender(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        MinecartCommandBlock cart =
+                new MinecartCommandBlock(EntityType.COMMAND_BLOCK_MINECART, helper.getLevel());
+        cart.moveTo(helper.absoluteVec(new Vec3(1.5, 2, 1.5)));
+        helper.getLevel().addFreshEntity(cart);
+        try {
+            CommandSenderBridge sender = bridge.commands().senderOf(bridge.entity(cart));
+            require(
+                    helper,
+                    sender.kind() == SenderKind.COMMAND_BLOCK_MINECART
+                            && sender.entity() != null
+                            && sender.entity().uuid().equals(cart.getUUID()),
+                    "kind " + sender.kind() + " entity " + sender.entity());
+            require(helper, bridge.commands().dispatch(sender, "say hi"), "say did not run");
+        } finally {
+            cart.discard();
             bridge.close();
         }
         helper.succeed();

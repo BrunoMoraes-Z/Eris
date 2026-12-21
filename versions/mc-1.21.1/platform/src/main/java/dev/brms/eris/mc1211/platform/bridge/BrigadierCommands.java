@@ -32,6 +32,8 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.vehicle.MinecartCommandBlock;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
@@ -211,7 +213,13 @@ final class BrigadierCommands implements CommandBridge {
             throw new IllegalArgumentException(
                     "Unsupported entity: " + entity.uuid() + " is not backed by a game entity");
         }
-        return senders.apply(mapped.handle().createCommandSourceStack());
+        Entity handle = mapped.handle();
+        if (handle instanceof MinecartCommandBlock cart) {
+            // Paper's getListener maps a command minecart through its command block, whose
+            // stack has the block as source and the minecart as executor.
+            return senders.apply(cart.getCommandBlock().createCommandSourceStack());
+        }
+        return senders.apply(handle.createCommandSourceStack());
     }
 
     @Override
