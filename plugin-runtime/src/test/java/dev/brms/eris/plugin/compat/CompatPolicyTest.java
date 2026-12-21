@@ -106,13 +106,52 @@ class CompatPolicyTest {
     }
 
     @Test
-    void databaseUnverifiedAndFacadeGrantNothing() {
-        for (Verdict.Nms nms : List.of(Verdict.Nms.UNVERIFIED, Verdict.Nms.FACADE)) {
-            PluginCompat c =
-                    CompatPolicy.decide(auto(), "P", JAR, ID, db(nms, false), grantingScan);
-            assertThat(c.nms()).isFalse();
-        }
+    void databaseUnverifiedGrantsNothing() {
+        PluginCompat c =
+                CompatPolicy.decide(
+                        auto(), "P", JAR, ID, db(Verdict.Nms.UNVERIFIED, false), grantingScan);
+        assertThat(c.nms()).isFalse();
+        assertThat(c.facadeOnly()).isFalse();
         assertThat(scans).hasValue(0);
+    }
+
+    @Test
+    void databaseFacadeIsTheFacadeOnlyTierAndNoFullGrant() {
+        PluginCompat c =
+                CompatPolicy.decide(
+                        auto(), "P", JAR, ID, db(Verdict.Nms.FACADE, false), grantingScan);
+        assertThat(c.nms()).isFalse();
+        assertThat(c.facadeOnly()).isTrue();
+        assertThat(c.nmsSource()).isEqualTo(Source.DATABASE);
+        assertThat(c.describe()).contains("NMS grant for P: facade-only (source: database");
+        assertThat(scans).hasValue(0);
+        // An assumed match carries the tier like any other verdict that is not identity.
+        assertThat(
+                        CompatPolicy.decide(
+                                        auto(),
+                                        "P",
+                                        JAR,
+                                        ID,
+                                        assumed(Verdict.Nms.FACADE, false),
+                                        grantingScan)
+                                .facadeOnly())
+                .isTrue();
+    }
+
+    @Test
+    void theFacadeOnlyTierYieldsToDenyAndToTheForcedFullGrant() {
+        CompatSettings deny = settings(true, List.of(), List.of("P"), true, List.of(), List.of());
+        PluginCompat denied =
+                CompatPolicy.decide(
+                        deny, "P", JAR, ID, db(Verdict.Nms.FACADE, false), grantingScan);
+        assertThat(denied.facadeOnly()).isFalse();
+        assertThat(denied.nms()).isFalse();
+        CompatSettings force = settings(true, List.of("P"), List.of(), true, List.of(), List.of());
+        PluginCompat forced =
+                CompatPolicy.decide(
+                        force, "P", JAR, ID, db(Verdict.Nms.FACADE, false), grantingScan);
+        assertThat(forced.nms()).isTrue();
+        assertThat(forced.facadeOnly()).isFalse();
     }
 
     @Test

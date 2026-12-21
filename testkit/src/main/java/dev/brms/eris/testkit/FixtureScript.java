@@ -102,7 +102,7 @@ public record FixtureScript(
      * send {@code /<command>}. The fixture sends the cue and waits for the command.
      */
     public static final Pattern WALK_CUE =
-            Pattern.compile("^wg: walk (-?\\d+(?:\\.\\d+)?) (-?\\d+(?:\\.\\d+)?) (\\S+)\\s*$");
+            Pattern.compile("^wg: walk (-?\\d+(?:\\.\\d+)?) (-?\\d+(?:\\.\\d+)?) (.+?)\\s*$");
 
     /**
      * The chat cue of a walking client: a system chat text {@code wg: dig <x> <y> <z>} makes the

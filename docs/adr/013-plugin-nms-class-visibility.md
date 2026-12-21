@@ -36,4 +36,4 @@ Versions, read from the booted server (`libraries/` of the Eris test server) and
 
 **Deviations that need the architect's decision:** (a) library sharing departs from ADR-007 ("plugins never see the Guava/Gson FML supplies") for the whole layer as soon as any grant exists; (b) `ErisServer` and `ErisPlayer` became public (ADR-012 notes). Both are implemented and tested; this ADR stays proposed until the architect accepts or redirects them.
 
-**Not done here:** a facade-only tier (CraftBukkit visible, Minecraft not). LuckPerms needs a grant even though it never touches NMS, because it does `Class.forName("org.bukkit.craftbukkit.entity.CraftHumanEntity")` from its own loader.
+**Not done here:** a facade-only tier (CraftBukkit visible, Minecraft not). LuckPerms needs a grant even though it never touches NMS, because it does `Class.forName("org.bukkit.craftbukkit.entity.CraftHumanEntity")` from its own loader. **Done later (ADR-036 item 5, 2026-12-21):** the tier exists (`FacadeLoader#facadeOnlyOverlay`), is assigned by the compatibility database (`nms = "facade"`) and is verified with LuckPerms 5.5.96.

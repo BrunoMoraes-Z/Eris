@@ -26,6 +26,8 @@ import java.util.List;
 import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.dedicated.DedicatedServer;
 import net.neoforged.fml.ModList;
@@ -356,7 +358,11 @@ public final class PluginService {
         System.Logger compatLogger = new Slf4jSystemLogger("eris");
         CompatDecisions decisions = decideCompat(jars, gameLayer, plugins, settings, compatLogger);
         NmsGrants grants = decisions.nmsGrants();
+        // ADR-036 item 5: plugins on the facade-only tier see the facade classes but not Minecraft.
+        NmsGrants facadeOnly = decisions.facadeOnlyGrants();
+        boolean facadeOn = !grants.isEmpty() || !facadeOnly.isEmpty();
         AtomicReference<ParentPolicy.Overlay> facadeOverlay = new AtomicReference<>();
+        AtomicReference<ParentPolicy.Overlay> facadeOnlyOverlay = new AtomicReference<>();
         ParentPolicy policy = ParentPolicy.standard();
         // A spark mod (the bundled copy or the pack's own) is the one instance: its API is served
         // by the game layer, so SparkProvider is a single class, and the spark plugin is refused
@@ -365,13 +371,17 @@ public final class PluginService {
         if (!builtIns.isEmpty()) {
             policy = policy.withShared(SPARK.sharedPrefixes());
         }
-        if (!grants.isEmpty()) {
+        if (facadeOn) {
             // One copy of Guava, Gson, fastutil, Brigadier and JOML for the Paper API and
             // Minecraft.
             policy =
                     policy.withShared(ParentPolicy.GAME_LIBRARY_PREFIXES)
-                            .withOverlays(
-                                    name -> grants.granted(name) ? facadeOverlay.get() : null);
+                            .withOverlays(name ->
+                                    grants.granted(name)
+                                            ? facadeOverlay.get()
+                                            : facadeOnly.granted(name)
+                                                    ? facadeOnlyOverlay.get()
+                                                    : null);
         }
         // ADR-035 item 2: the plugins listed in paper-identity are told the server is Paper (two
         // marker classes served by their own loader only). Matched like nms-plugins.
@@ -381,13 +391,18 @@ public final class PluginService {
         PluginLayerLoader layer = new PluginLayerLoader(jars, gameLayer, policy);
         FacadeLoader facade = null;
         NmsAccess nms = null;
-        if (!grants.isEmpty()) {
+        if (facadeOn) {
             // ADR-036 item 8 (default A): grant anyway, and name the plugins the facade may break.
             List<String> affected = decisions.facadeAffected();
             LOGGER.warn(
                     "The CraftBukkit facade is on (granted: {}): plugins see CraftBukkit entity"
                             + " classes that forward to the Eris entities{}",
-                    String.join(", ", decisions.nmsNames()),
+                    Stream.concat(
+                                    decisions.nmsNames().stream(),
+                                    decisions.facadeOnlyNames().stream()
+                                            .map(n -> n + " (facade-only)"))
+                            .sorted()
+                            .collect(Collectors.joining(", ")),
                     affected.isEmpty()
                             ? ""
                             : "; installed and possibly affected: "
@@ -401,6 +416,7 @@ public final class PluginService {
                                 root.resolve(".eris").resolve("runtime").resolve("craftbukkit"));
                 facade = new FacadeLoader(facadeJars, layer, gameLayer);
                 facadeOverlay.set(facade.overlay());
+                facadeOnlyOverlay.set(facade.facadeOnlyOverlay());
                 nms = new NmsAccess(facade, server, grants, decisions);
             } catch (Throwable t) {
                 release(null, null, layer, facade);

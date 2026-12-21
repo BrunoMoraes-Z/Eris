@@ -229,6 +229,20 @@ final class ErisPermissions {
     }
 
     /**
+     * The plugin class loader that owns {@code loader}: the loader itself, or the nearest plugin
+     * loader up its parent chain. LuckPerms defines its classes in a jar-in-jar child loader of its
+     * plugin loader, so the class of its permissible is not defined by the plugin loader itself.
+     */
+    private static ConfiguredPluginClassLoader owningLoader(ClassLoader loader) {
+        for (ClassLoader l = loader; l != null; l = l.getParent()) {
+            if (l instanceof ConfiguredPluginClassLoader plugin) {
+                return plugin;
+            }
+        }
+        return null;
+    }
+
+    /**
      * Asks a permissible a plugin swapped in. This runs on whatever thread a mod's permission check
      * runs on, and the code is a plugin's, so it goes through the owning plugin's failure boundary
      * like a service provider does. The owner is the plugin whose class loader defined the class; a
@@ -236,8 +250,8 @@ final class ErisPermissions {
      * from inside the replacement answers "undefined".
      */
     private Tri replacementAnswer(PermissibleBase current, String node) {
-        if (!(current.getClass().getClassLoader() instanceof ConfiguredPluginClassLoader loader)
-                || loader.getPlugin() == null) {
+        ConfiguredPluginClassLoader loader = owningLoader(current.getClass().getClassLoader());
+        if (loader == null || loader.getPlugin() == null) {
             return Tri.UNDEFINED;
         }
         FailureBoundary boundary = boundaryOf(loader.getPlugin());

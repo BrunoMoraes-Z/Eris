@@ -11,6 +11,8 @@ import java.util.Objects;
  * @param name the descriptor name
  * @param sha256 the SHA-256 of the jar, or null when no automatic mode ran
  * @param nms whether the plugin holds the NMS grant
+ * @param facadeOnly whether the plugin holds the facade-only tier (ADR-036 item 5): the CraftBukkit
+ *     facade classes but no Minecraft, no shims and no remap. Never true together with {@code nms}.
  * @param nmsSource where the NMS verdict came from
  * @param nmsDetail the database entry or the first signals; empty when there is none
  * @param identity whether the plugin is told the server is Paper
@@ -22,6 +24,7 @@ public record PluginCompat(
         String name,
         String sha256,
         boolean nms,
+        boolean facadeOnly,
         Source nmsSource,
         List<String> nmsDetail,
         boolean identity,
@@ -44,7 +47,34 @@ public record PluginCompat(
         }
     }
 
+    /** A decision without the facade-only tier. */
+    public PluginCompat(
+            String name,
+            String sha256,
+            boolean nms,
+            Source nmsSource,
+            List<String> nmsDetail,
+            boolean identity,
+            Source identitySource,
+            boolean facadeSensitive,
+            CompatPolicy.Match match) {
+        this(
+                name,
+                sha256,
+                nms,
+                false,
+                nmsSource,
+                nmsDetail,
+                identity,
+                identitySource,
+                facadeSensitive,
+                match);
+    }
+
     public PluginCompat {
+        if (nms && facadeOnly) {
+            throw new IllegalArgumentException("nms and facadeOnly are exclusive: " + name);
+        }
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(nmsSource, "nmsSource");
         Objects.requireNonNull(identitySource, "identitySource");
@@ -66,7 +96,7 @@ public record PluginCompat(
         return "NMS grant for "
                 + name
                 + ": "
-                + (nms ? "granted" : "none")
+                + (nms ? "granted" : facadeOnly ? "facade-only" : "none")
                 + " (source: "
                 + label(nmsSource, "nms-deny", "nms-plugins")
                 + (nmsDetail.isEmpty() ? "" : "; " + String.join(", ", nmsDetail))

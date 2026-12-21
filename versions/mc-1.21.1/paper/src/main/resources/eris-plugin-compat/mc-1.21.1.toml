@@ -147,3 +147,16 @@ facade-sensitive = false
 evidence = "ProtectionDifferentialTest: shops with real trades through Vault and EssentialsX, no grant."
 needs = "Needs no NMS. Facade-sensitive."
 verified = "2026-12-21"
+
+[[plugin]]
+sha256 = "7434ccd9e69dd8443f6c8ff1411f54c869058ec6d049cfcec856589c57f6e0cc"
+name = "LuckPerms"
+main = "me.lucko.luckperms.bukkit.loader.BukkitLoaderPlugin"
+version = "5.5.96"
+tested = "5.5.96"
+nms = "facade"
+identity = "off"
+facade-sensitive = false
+evidence = "LuckPermsDifferentialTest: enable, /lp user and group permission changes with inheritance, /lp sync and the H2 storage match Paper build 133, no ERROR on either server, zero configuration."
+needs = "Facade-only tier: PermissibleInjector reflects on org.bukkit.craftbukkit.entity.CraftHumanEntity#perm (the only CraftBukkit class it names; no net.minecraft, no NMS shim, no remap). Identity off: it probes no Paper marker class."
+verified = "2026-12-21"

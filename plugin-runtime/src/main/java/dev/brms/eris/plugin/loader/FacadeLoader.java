@@ -76,6 +76,27 @@ public final class FacadeLoader extends URLClassLoader {
         }
     }
 
+    /**
+     * The overlay of the facade-only tier (ADR-036 item 5): the facade classes and nothing of
+     * Minecraft. A facade class links in this loader, which sees the game layer, so a plugin that
+     * only reflects on one ({@code
+     * Class.forName("org.bukkit.craftbukkit.entity.CraftHumanEntity")}, then {@code
+     * getDeclaredField("perm")}) never needs a Minecraft name itself; a {@code net.minecraft} name
+     * asked by the plugin stays invisible.
+     */
+    public ParentPolicy.Overlay facadeOnlyOverlay() {
+        return name -> {
+            if (ParentPolicy.isFacade(name)) {
+                try {
+                    return loadClass(name);
+                } catch (ClassNotFoundException notThere) {
+                    // Not a class of the facade: the plugin's own jar is next.
+                }
+            }
+            return null;
+        };
+    }
+
     /** The overlay that gives one plugin the facade and Minecraft. */
     public ParentPolicy.Overlay overlay() {
         return name -> {

@@ -1,0 +1,6 @@
+name: LpDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.lpdrive.LpDrivePlugin
+api-version: '1.21'
+softdepend: [LuckPerms]
+description: Eris fixture (LuckPerms) that runs /lp commands from the console and probes what the joined player is told by Player#hasPermission.

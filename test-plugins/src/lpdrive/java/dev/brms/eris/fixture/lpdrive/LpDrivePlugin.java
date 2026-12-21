@@ -1,0 +1,306 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.fixture.lpdrive;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/**
+ * Fixture (LuckPerms): when the player {@value #BOT} joins it runs a fixed list of steps, one at a
+ * time. A step runs an action once (a console {@code /lp} command, or a command typed by the
+ * player) and then polls a probe every few ticks until it holds or a timeout passes. Every step
+ * prints one console line {@code lpdrive: <label>: <what the probe saw> ok|TIMEOUT}, so the same
+ * script can be compared between servers. The fixture uses the public Bukkit API only: it never
+ * touches LuckPerms' classes.
+ *
+ * <p>Two scenarios, picked by the file {@code plugins/LpDrive/mode.txt}: the default drives the
+ * permission model through {@code Player#hasPermission}; {@code bridge} (Eris only) checks that a
+ * node LuckPerms grants or revokes while the player is online reaches the game's command permission
+ * check (ADR-014): {@code command.gamemode} against the vanilla {@code /gamemode}.
+ */
+public final class LpDrivePlugin extends JavaPlugin implements Listener {
+
+    static final String BOT = "ErisBot";
+
+    /** Ticks between two polls, and the number of polls before a step is reported as it stands. */
+    private static final long POLL = 5L;
+
+    private static final int MAX_POLLS = 80;
+
+    /** What a step observes: whether it holds yet, and the text it prints. */
+    interface Probe {
+        boolean holds(Player bot);
+
+        String line(Player bot);
+    }
+
+    /**
+     * @param settle polls to wait after the probe holds, so a late (stale) change would show up
+     */
+    record Step(String label, Consumer<Player> action, Probe probe, int settle) {}
+
+    private final List<Step> steps = new ArrayList<>();
+    private int index;
+    private int polls;
+    private int settled = -1;
+    private boolean started;
+
+    @Override
+    public void onEnable() {
+        if ("bridge".equals(mode())) {
+            bridgeSteps();
+        } else {
+            permissionSteps();
+        }
+        getServer().getPluginManager().registerEvents(this, this);
+        say("enabled");
+    }
+
+    private String mode() {
+        try {
+            return Files.readString(getDataFolder().toPath().resolve("mode.txt")).strip();
+        } catch (IOException none) {
+            return "permissions";
+        }
+    }
+
+    // ---- scenario 1: the permission model ----------------------------------------------------
+
+    private void permissionSteps() {
+        add("initial", null, "x.y=false", "staff.perk=false", "admin.perk=false");
+        add("user set x.y", "lp user " + BOT + " permission set x.y true", "x.y=true");
+        add("user unset x.y", "lp user " + BOT + " permission unset x.y", "x.y=false");
+        add("create staff", "lp creategroup staff", "x.y=false");
+        add("staff perk", "lp group staff permission set staff.perk true", "staff.perk=false");
+        add("create admin", "lp creategroup admin", "x.y=false");
+        add("admin inherits staff", "lp group admin parent add staff", "staff.perk=false");
+        add("admin perk", "lp group admin permission set admin.perk true", "admin.perk=false");
+        add(
+                "user joins admin",
+                "lp user " + BOT + " parent add admin",
+                "staff.perk=true",
+                "admin.perk=true");
+        add(
+                "admin drops staff",
+                "lp group admin parent remove staff",
+                "staff.perk=false",
+                "admin.perk=true");
+        add(
+                "admin takes staff again",
+                "lp group admin parent add staff",
+                "staff.perk=true",
+                "admin.perk=true");
+        add(
+                "user denies staff.perk",
+                "lp user " + BOT + " permission set staff.perk false",
+                "staff.perk=false",
+                "admin.perk=true");
+        add(
+                "user unset staff.perk",
+                "lp user " + BOT + " permission unset staff.perk",
+                "staff.perk=true");
+        add("user wildcard", "lp user " + BOT + " permission set a.b.* true", "a.b.c=true");
+        add("user sets x.y again", "lp user " + BOT + " permission set x.y true", "x.y=true");
+        // sync reloads every user from the storage (H2): what comes back is what was stored.
+        add("sync", "lp sync", "x.y=true", "admin.perk=true", "a.b.c=true");
+        add(
+                "user leaves admin",
+                "lp user " + BOT + " parent remove admin",
+                "staff.perk=false",
+                "admin.perk=false",
+                "x.y=true");
+    }
+
+    private void add(String label, String command, String... expect) {
+        Probe probe =
+                new Probe() {
+                    @Override
+                    public boolean holds(Player bot) {
+                        for (String pair : expect) {
+                            String[] parts = pair.split("=");
+                            if (bot.hasPermission(parts[0]) != Boolean.parseBoolean(parts[1])) {
+                                return false;
+                            }
+                        }
+                        return true;
+                    }
+
+                    @Override
+                    public String line(Player bot) {
+                        StringBuilder line = new StringBuilder();
+                        for (String pair : expect) {
+                            String node = pair.split("=")[0];
+                            line.append(' ')
+                                    .append(node)
+                                    .append('=')
+                                    .append(bot.hasPermission(node))
+                                    .append('/')
+                                    .append(bot.isPermissionSet(node));
+                        }
+                        return line.toString();
+                    }
+                };
+        steps.add(new Step(label, command == null ? null : console(command), probe, 0));
+    }
+
+    // ---- scenario 2: LuckPerms to the game's command permission (Eris only) ------------------
+
+    private void bridgeSteps() {
+        // A non-op player is refused vanilla /gamemode by the command's own requirement.
+        steps.add(
+                new Step(
+                        "bridge initial", typed("gamemode creative"), mode(GameMode.SURVIVAL), 10));
+        steps.add(
+                new Step(
+                        "bridge grant",
+                        console("lp user " + BOT + " permission set command.gamemode true"),
+                        node("command.gamemode", true),
+                        0));
+        // The grant is a plugin permission of a mod-owned node: the game asks the bridge, which
+        // asks LuckPerms. Retried until it works, so the first answer may be a refresh behind.
+        steps.add(
+                new Step("bridge granted", typed("gamemode creative"), mode(GameMode.CREATIVE), 0));
+        steps.add(
+                new Step(
+                        "bridge reset",
+                        bot -> {
+                            bot.setGameMode(GameMode.SURVIVAL);
+                        },
+                        mode(GameMode.SURVIVAL),
+                        0));
+        // Revoked while the player stays online: the game must not keep the old answer.
+        steps.add(
+                new Step(
+                        "bridge revoke",
+                        console("lp user " + BOT + " permission unset command.gamemode"),
+                        node("command.gamemode", false),
+                        20));
+        steps.add(
+                new Step(
+                        "bridge revoked", typed("gamemode creative"), mode(GameMode.SURVIVAL), 10));
+    }
+
+    private static Probe mode(GameMode expected) {
+        return new Probe() {
+            @Override
+            public boolean holds(Player bot) {
+                return bot.getGameMode() == expected;
+            }
+
+            @Override
+            public String line(Player bot) {
+                return " gamemode=" + bot.getGameMode();
+            }
+        };
+    }
+
+    private static Probe node(String node, boolean expected) {
+        return new Probe() {
+            @Override
+            public boolean holds(Player bot) {
+                return bot.hasPermission(node) == expected;
+            }
+
+            @Override
+            public String line(Player bot) {
+                return " " + node + "=" + bot.hasPermission(node);
+            }
+        };
+    }
+
+    // ---- the runner --------------------------------------------------------------------------
+
+    private Consumer<Player> console(String command) {
+        return bot -> getServer().dispatchCommand(getServer().getConsoleSender(), command);
+    }
+
+    /**
+     * The player types {@code /command} as a client does, through the game's own dispatcher: the
+     * walking test client reads this cue, stays where the player stands and sends the command. (Not
+     * {@code Player#performCommand}: that is the Bukkit path, which asks Bukkit permissions.)
+     */
+    private static Consumer<Player> typed(String command) {
+        return bot ->
+                bot.sendMessage(
+                        "wg: walk "
+                                + (bot.getLocation().getBlockX() + 0.5)
+                                + " "
+                                + (bot.getLocation().getBlockZ() + 0.5)
+                                + " "
+                                + command);
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        if (!event.getPlayer().getName().equals(BOT) || started) {
+            return;
+        }
+        started = true;
+        event.getPlayer().sendMessage("lpdrive: welcome");
+        // Let the join settle (LuckPerms loaded the user on the pre-login event already).
+        getServer().getScheduler().runTaskTimer(this, this::tick, 20L, POLL);
+    }
+
+    private void tick() {
+        Player bot = Bukkit.getPlayerExact(BOT);
+        if (bot == null || index >= steps.size()) {
+            return;
+        }
+        Step step = steps.get(index);
+        if (polls == 0 && step.action() != null) {
+            step.action().accept(bot);
+        }
+        polls++;
+        boolean holds = step.probe().holds(bot);
+        if (holds && settled < 0) {
+            settled = 0;
+        } else if (holds) {
+            settled++;
+        }
+        boolean done = holds && settled >= step.settle();
+        if (done || polls >= MAX_POLLS) {
+            say(step.label() + ":" + step.probe().line(bot) + (holds ? " ok" : " TIMEOUT"));
+            index++;
+            polls = 0;
+            settled = -1;
+            if (index == steps.size()) {
+                finish(bot);
+            }
+        }
+    }
+
+    private void finish(Player bot) {
+        Path storage =
+                getDataFolder()
+                        .toPath()
+                        .getParent()
+                        .resolve("LuckPerms")
+                        .resolve("luckperms-h2-v2.mv.db");
+        say("h2 file exists=" + Files.exists(storage) + " nonEmpty=" + nonEmpty(storage));
+        say("scenario done");
+        bot.sendMessage("lpdrive: scenario done");
+    }
+
+    private static boolean nonEmpty(Path path) {
+        try {
+            return Files.size(path) > 0;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    private void say(String text) {
+        getLogger().info("lpdrive: " + text);
+    }
+}

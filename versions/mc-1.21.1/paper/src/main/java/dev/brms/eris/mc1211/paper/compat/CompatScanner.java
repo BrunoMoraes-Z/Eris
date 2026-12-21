@@ -118,7 +118,7 @@ public final class CompatScanner implements CompatPolicy.Scanner {
         }
         if (signals.isEmpty() && !hits.craftOnly.isEmpty()) {
             signals.add(
-                    "facade-only tier not built, no grant: Class.forName(\""
+                    "no grant (the facade-only tier comes from the database only): Class.forName(\""
                             + hits.craftOnly.iterator().next()
                             + "\")");
         }

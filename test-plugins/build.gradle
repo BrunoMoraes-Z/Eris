@@ -9,7 +9,7 @@ dependencies {
 }
 
 // One jar per fixture, selected by source set so each carries only its own descriptor and classes.
-def fixtures = ['hello', 'failing', 'flaky', 'papermain', 'perms', 'lingering', 'login', 'worlds', 'items', 'blocks', 'essdrive', 'protdrive', 'wedrive', 'wgdrive', 'ghostload', 'ghostdep', 'papersolo', 'libuser', 'loaderuser', 'loaderfail', 'driveruser', 'driverlib', 'reflect', 'configprobe', 'joinmsg', 'dispatchdrive', 'skindrive', 'dropsdrive']
+def fixtures = ['hello', 'failing', 'flaky', 'papermain', 'perms', 'lingering', 'login', 'worlds', 'items', 'blocks', 'essdrive', 'protdrive', 'wedrive', 'wgdrive', 'ghostload', 'ghostdep', 'papersolo', 'libuser', 'loaderuser', 'loaderfail', 'driveruser', 'driverlib', 'reflect', 'configprobe', 'joinmsg', 'dispatchdrive', 'skindrive', 'dropsdrive', 'lpdrive']
 def fixtureJars = configurations.create('fixtureJars') {
     canBeConsumed = true
     canBeResolved = false
@@ -42,7 +42,7 @@ def fetchServicePlugins = tasks.register('fetchServicePlugins') {
     outputs.dir(serviceCache)
     doLast {
         serviceCache.asFile.mkdirs()
-        ['vault', 'papi', 'essentials', 'essentialsspawn', 'griefprevention', 'chestshop', 'worldedit', 'fawe', 'worldguard', 'skinsrestorer', 'protocollib'].each { key ->
+        ['vault', 'papi', 'essentials', 'essentialsspawn', 'griefprevention', 'chestshop', 'worldedit', 'fawe', 'worldguard', 'skinsrestorer', 'protocollib', 'luckperms'].each { key ->
             def target = serviceJar(key)
             def expected = servicePins.getProperty("${key}.sha256")
             def sha256 = { File f ->
