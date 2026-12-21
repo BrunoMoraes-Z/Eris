@@ -90,6 +90,7 @@ public final class NoPluginAllocationGameTests {
      */
     static final long SEND_BUDGET_BYTES = 48;
 
+    /**
      * A creative {@code setBlock} plus {@code destroyBlock}, per call, with the ADR-031 Amendment B
      * wrap left out of the run: 1704 B on 21.1.268; with the wrap the same call read 1704 B and, in
      * one earlier run, 1680 B, so the wrap adds nothing.
