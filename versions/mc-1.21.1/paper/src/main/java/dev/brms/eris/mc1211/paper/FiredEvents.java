@@ -60,6 +60,8 @@ public final class FiredEvents {
                     PlayerTeleportEvent.class,
                     PlayerChangedWorldEvent.class,
                     PlayerRespawnEvent.class,
+                    // ADR-030: player movement
+                    org.bukkit.event.player.PlayerMoveEvent.class,
                     // M3: items and inventories
                     org.bukkit.event.inventory.InventoryOpenEvent.class,
                     org.bukkit.event.inventory.InventoryCloseEvent.class,
