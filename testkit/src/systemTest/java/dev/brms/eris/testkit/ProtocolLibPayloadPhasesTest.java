@@ -70,13 +70,10 @@ class ProtocolLibPayloadPhasesTest {
     }
 
     /**
-     * Eris gap G5, not specific to ProtocolLib. The payload bridge now exists (ADR-037 M-a and
-     * M-b), but a message is sent only to a client that announced the channel in {@code
-     * minecraft:register}, and the testkit client does not yet. Still disabled; it is the D4
-     * differential of ADR-037 and belongs to track M-c.
+     * ADR-037 D4 (gap G5): a plugin message, sent to a client that registered the channel, reaches
+     * a ProtocolLib listener on {@code Play.Server.CUSTOM_PAYLOAD}. The send goes through the
+     * listener's {@code send}, so the packet passes the same hooks as every play packet.
      */
-    @org.junit.jupiter.api.Disabled(
-            "ADR-037 D4: the test client must send minecraft:register for the channel first")
     @Test
     void onErisAPluginMessageReachesThePlayListener() throws Exception {
         assertThat(runs().eris()).contains("phase play plibprobe:ping");
