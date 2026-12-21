@@ -189,6 +189,10 @@ public final class ErisGameBridge implements GameBridge {
         }
     }
 
+    void logInfo(String message) {
+        logger.log(System.Logger.Level.INFO, message);
+    }
+
     void logFailure(String operation, Throwable failure) {
         logger.log(System.Logger.Level.WARNING, "Eris bridge " + operation + " failed", failure);
     }

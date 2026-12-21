@@ -102,6 +102,45 @@ final class Visibility implements TrackerMixinSupport.Handler {
         }
     }
 
+    /**
+     * Swaps a player's profile so every viewer that can see it learns the new one (ADR-035, the
+     * order of Paper's {@code CraftPlayer#setPlayerProfile}). For each online viewer, the viewer
+     * itself included, that is not hiding the target: unpair through the tracker entry (NeoForge's
+     * {@code StopTracking}) and send the tab remove; then {@code swap} runs once; then each viewer
+     * gets the tab add built from the new profile and is paired again through the tracker ({@code
+     * StartTracking}). A viewer that hides the target receives nothing.
+     */
+    void refreshProfile(ServerPlayer target, Runnable swap) {
+        MinecraftServer server = target.getServer();
+        List<ServerPlayer> viewers = new java.util.ArrayList<>();
+        if (server != null) {
+            for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
+                if (viewer.connection != null && canSee(viewer.getUUID(), target.getUUID())) {
+                    viewers.add(viewer);
+                }
+            }
+        }
+        List<UUID> removed = List.of(target.getUUID());
+        // The tracker entry is the viewer's level's: a viewer in another dimension has none (entity
+        // ids are global) and only gets the tab entries, which are server-wide.
+        for (ServerPlayer viewer : viewers) {
+            var tracked = tracked(viewer, target);
+            if (tracked != null) {
+                tracked.removePlayer(viewer);
+            }
+            viewer.connection.send(new ClientboundPlayerInfoRemovePacket(removed));
+        }
+        swap.run();
+        for (ServerPlayer viewer : viewers) {
+            viewer.connection.send(
+                    ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(target)));
+            var tracked = tracked(viewer, target);
+            if (tracked != null) {
+                tracked.updatePlayer(viewer);
+            }
+        }
+    }
+
     /** A viewer who left starts with nobody hidden. */
     void forgetViewer(UUID viewer) {
         hidden.remove(viewer);

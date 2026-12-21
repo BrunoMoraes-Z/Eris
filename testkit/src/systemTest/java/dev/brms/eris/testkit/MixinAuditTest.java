@@ -48,6 +48,8 @@ class MixinAuditTest {
                 // ADR-034: the join line wrap (require = 0).
                 .contains("PlayerListJoinMixin -> net.minecraft.server.players.PlayerList")
                 .contains("LivingEntityAccess -> net.minecraft.world.entity.LivingEntity")
+                // ADR-035: the accessor that replaces the live game profile.
+                .contains("PlayerAccess -> net.minecraft.world.entity.player.Player")
                 // ADR-031: the plugin-cancel-is-final wraps. CommonHooks and EventHooks are
                 // NeoForge
                 // classes in the game layer; this is the proof Mixin can transform them there.
