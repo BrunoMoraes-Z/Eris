@@ -269,6 +269,9 @@ final class ErisBlockHooks
             } else if (payload.cancelled()) {
                 event.setCanceled(true);
                 pending = null;
+                if (VetoSettings.blocks) {
+                    FinalVerdicts.record(event, FinalVerdicts.CANCEL);
+                }
             } else {
                 // Always set: the plugin saw this amount, so exactly it drops (NeoForge would roll
                 // an ore's amount again).
@@ -315,6 +318,9 @@ final class ErisBlockHooks
             pending = null;
             if (!outcome.dropItems()) {
                 event.setCanceled(true);
+                if (VetoSettings.blocks) {
+                    FinalVerdicts.record(event, FinalVerdicts.CANCEL | FinalVerdicts.CLEAR_DROPS);
+                }
             }
             event.setDroppedExperience(outcome.exp());
         } catch (Throwable t) {
@@ -374,6 +380,9 @@ final class ErisBlockHooks
             placeHook.fire(payload);
             if (!mod && payload.cancelled()) {
                 event.setCanceled(true);
+                if (VetoSettings.blocks) {
+                    FinalVerdicts.record(event, FinalVerdicts.CANCEL);
+                }
             }
         } catch (Throwable t) {
             failed("onPlace", t);

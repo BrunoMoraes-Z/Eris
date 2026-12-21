@@ -304,6 +304,10 @@ final class ErisHooks implements PlayerHooks {
         }
         if (message.cancelled()) {
             event.setCanceled(true);
+            // Chat can arrive off the server thread; the ring is main thread only and ignores it.
+            if (VetoSettings.chat) {
+                FinalVerdicts.record(event, FinalVerdicts.CANCEL);
+            }
         } else if (!raw.equals(message.message())) {
             // Only a rewrite replaces the text, so decoration other mods applied survives.
             event.setMessage(Component.literal(message.message()));

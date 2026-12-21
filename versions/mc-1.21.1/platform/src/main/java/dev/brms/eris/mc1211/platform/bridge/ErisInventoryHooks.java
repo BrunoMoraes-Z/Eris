@@ -317,6 +317,13 @@ final class ErisInventoryHooks
         drop.fire(payload);
         if (!mod && payload.cancelled()) {
             event.setCanceled(true);
+            // The stack goes back to the player whoever cancels last, so the bit does not depend
+            // on the veto switch (ADR-031 question 3); the cancel itself does.
+            FinalVerdicts.record(
+                    event,
+                    VetoSettings.inventory
+                            ? FinalVerdicts.CANCEL | FinalVerdicts.RETURN_STACK
+                            : FinalVerdicts.RETURN_STACK);
         }
     }
 
@@ -350,6 +357,9 @@ final class ErisInventoryHooks
         pickup.fire(payload);
         if (payload.cancelled()) {
             event.setCanPickup(TriState.FALSE);
+            if (VetoSettings.inventory) {
+                FinalVerdicts.record(event, FinalVerdicts.DENY_PICKUP);
+            }
         }
     }
 

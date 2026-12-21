@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.platform.bridge;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.neoforged.bus.api.Event;
+import net.neoforged.bus.api.ICancellableEvent;
+import net.neoforged.neoforge.common.util.TriState;
+import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
+import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.level.BlockDropsEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
+
+/**
+ * The slow path of the ADR-031 wraps: what runs after a NeoForge hook method posted its event and
+ * {@link FinalVerdicts#pending} was not zero. Each method takes the verdict recorded for that
+ * event, and when a mod cleared it re-applies the cancel or deny, notes it ({@link
+ * FinalVerdicts#undone}) and sends the client resync of the ADR table, once, on that path only.
+ *
+ * <p>The wraps call these methods and nothing else, so the Mixin handlers stay small enough for the
+ * JIT to inline them. Nothing here throws into the game: a failing resync is logged once per event
+ * class and the cancel still stands (ADR-031 section 3).
+ */
+public final class FinalVetoSupport {
+
+    private static final System.Logger LOGGER = System.getLogger("eris.veto");
+    private static final java.util.Set<Class<?>> WARNED =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private FinalVetoSupport() {}
+
+    /** The rows whose only job is to cancel again: spawn, teleport, chat, damage and piston. */
+    public static void cancel(Event event) {
+        if (FinalVerdicts.take(event) != 0) {
+            reassert(event);
+        }
+    }
+
+    /** Row 1, block break: the cancel, plus the block entity data the client may have lost. */
+    public static void blockBreak(Event event) {
+        if (FinalVerdicts.take(event) == 0 || !reassert(event)) {
+            return;
+        }
+        try {
+            BlockEvent.BreakEvent breakEvent = (BlockEvent.BreakEvent) event;
+            if (breakEvent.getPlayer() instanceof ServerPlayer player) {
+                BlockEntity entity = breakEvent.getLevel().getBlockEntity(breakEvent.getPos());
+                var packet = entity == null ? null : entity.getUpdatePacket();
+                if (packet != null) {
+                    player.connection.send(packet);
+                }
+            }
+        } catch (Throwable t) {
+            resyncFailed(event, t);
+        }
+    }
+
+    /** Row 2, block drops: cancelled and, when a plugin cleared them, still empty. */
+    public static void blockDrops(Event event) {
+        int bits = FinalVerdicts.take(event);
+        if (bits == 0) {
+            return;
+        }
+        reassert(event);
+        if ((bits & FinalVerdicts.CLEAR_DROPS) != 0 && event instanceof BlockDropsEvent drops) {
+            drops.getDrops().clear();
+        }
+    }
+
+    /** Row 3, block place: the cancel, plus the held stack the client predicted it used. */
+    public static void blockPlace(Event event) {
+        if (FinalVerdicts.take(event) == 0 || !reassert(event)) {
+            return;
+        }
+        try {
+            if (((BlockEvent.EntityPlaceEvent) event).getEntity() instanceof ServerPlayer player) {
+                player.containerMenu.sendAllDataToRemote();
+            }
+        } catch (Throwable t) {
+            resyncFailed(event, t);
+        }
+    }
+
+    /** Rows 9 and 10 for the interactions with a block or an item. */
+    public static void interact(Event event) {
+        int bits = FinalVerdicts.take(event);
+        if (bits == 0) {
+            return;
+        }
+        boolean undone = false;
+        if ((bits & FinalVerdicts.CANCEL) != 0
+                && event instanceof ICancellableEvent cancellable
+                && !cancellable.isCanceled()) {
+            cancellable.setCanceled(true);
+            undone = true;
+        }
+        if (event instanceof PlayerInteractEvent.RightClickBlock click) {
+            if ((bits & FinalVerdicts.USE_BLOCK_DENIED) != 0
+                    && click.getUseBlock() != TriState.FALSE) {
+                click.setUseBlock(TriState.FALSE);
+                undone = true;
+            }
+            if ((bits & FinalVerdicts.USE_ITEM_DENIED) != 0
+                    && click.getUseItem() != TriState.FALSE) {
+                click.setUseItem(TriState.FALSE);
+                undone = true;
+            }
+        } else if (event instanceof PlayerInteractEvent.LeftClickBlock click) {
+            if ((bits & FinalVerdicts.USE_BLOCK_DENIED) != 0
+                    && click.getUseBlock() != TriState.FALSE) {
+                click.setUseBlock(TriState.FALSE);
+                undone = true;
+            }
+            if ((bits & FinalVerdicts.USE_ITEM_DENIED) != 0
+                    && click.getUseItem() != TriState.FALSE) {
+                click.setUseItem(TriState.FALSE);
+                undone = true;
+            }
+        }
+        if (!undone) {
+            return;
+        }
+        FinalVerdicts.undone(event.getClass());
+        try {
+            PlayerInteractEvent interact = (PlayerInteractEvent) event;
+            if (interact.getEntity() instanceof ServerPlayer player) {
+                BlockPos pos = interact.getPos();
+                // The client predicted a placement or a GUI next to the clicked block, and the
+                // break progress on it.
+                player.connection.send(new ClientboundBlockUpdatePacket(interact.getLevel(), pos));
+                if (interact instanceof PlayerInteractEvent.RightClickBlock right) {
+                    player.connection.send(
+                            new ClientboundBlockUpdatePacket(
+                                    interact.getLevel(), pos.relative(right.getFace())));
+                } else if (interact instanceof PlayerInteractEvent.LeftClickBlock left
+                        && left.getFace() != null) {
+                    player.connection.send(
+                            new ClientboundBlockUpdatePacket(
+                                    interact.getLevel(), pos.relative(left.getFace())));
+                }
+                player.containerMenu.sendAllDataToRemote();
+            }
+        } catch (Throwable t) {
+            resyncFailed(event, t);
+        }
+    }
+
+    /** Row 10, interaction with an entity: the cancel plus the entity and the held stack. */
+    public static void interactEntity(Event event) {
+        if (FinalVerdicts.take(event) == 0 || !reassert(event)) {
+            return;
+        }
+        try {
+            PlayerInteractEvent interact = (PlayerInteractEvent) event;
+            if (interact.getEntity() instanceof ServerPlayer player) {
+                Entity target = interactTarget(interact);
+                if (target != null) {
+                    var values = target.getEntityData().getNonDefaultValues();
+                    if (values != null) {
+                        player.connection.send(
+                                new ClientboundSetEntityDataPacket(target.getId(), values));
+                    }
+                    if (target.isVehicle() || target.isPassenger()) {
+                        Entity vehicle = target.isPassenger() ? target.getVehicle() : target;
+                        player.connection.send(new ClientboundSetPassengersPacket(vehicle));
+                    }
+                }
+                player.containerMenu.sendAllDataToRemote();
+            }
+        } catch (Throwable t) {
+            resyncFailed(event, t);
+        }
+    }
+
+    private static Entity interactTarget(PlayerInteractEvent event) {
+        if (event instanceof PlayerInteractEvent.EntityInteract e) {
+            return e.getTarget();
+        }
+        if (event instanceof PlayerInteractEvent.EntityInteractSpecific e) {
+            return e.getTarget();
+        }
+        return null;
+    }
+
+    /** Row 12, explosion: the list stays empty when a plugin emptied it. */
+    public static void explosion(Event event) {
+        int bits = FinalVerdicts.take(event);
+        if ((bits & FinalVerdicts.CLEAR_BLOCKS) != 0
+                && event instanceof ExplosionEvent.Detonate detonate) {
+            var blocks = detonate.getAffectedBlocks();
+            if (!blocks.isEmpty()) {
+                blocks.clear();
+                FinalVerdicts.undone(event.getClass());
+            }
+        }
+    }
+
+    /** Row 17, item toss: the cancel, the inventory resync and the stack back to the player. */
+    public static void toss(Event event) {
+        int bits = FinalVerdicts.take(event);
+        if (bits == 0) {
+            return;
+        }
+        if ((bits & FinalVerdicts.CANCEL) != 0) {
+            reassert(event);
+        }
+        if ((bits & FinalVerdicts.RETURN_STACK) == 0
+                || !(event instanceof ItemTossEvent toss)
+                || !toss.isCanceled()) {
+            return;
+        }
+        try {
+            Player player = toss.getPlayer();
+            ItemEntity entity = toss.getEntity();
+            ItemStack stack = entity.getItem();
+            if (!stack.isEmpty()) {
+                // Paper puts it back where it was taken from when the slot is free.
+                var inventory = player.getInventory();
+                if (inventory.getSelected().isEmpty()) {
+                    inventory.setItem(inventory.selected, stack);
+                } else {
+                    inventory.placeItemBackInInventory(stack);
+                }
+                entity.setItem(ItemStack.EMPTY);
+            }
+            if (player instanceof ServerPlayer serverPlayer) {
+                serverPlayer.containerMenu.sendAllDataToRemote();
+            }
+        } catch (Throwable t) {
+            resyncFailed(event, t);
+        }
+    }
+
+    /** Row 18, item pickup: the deny, even when a mod answered TRUE. */
+    public static void pickup(Event event) {
+        int bits = FinalVerdicts.take(event);
+        if ((bits & FinalVerdicts.DENY_PICKUP) != 0
+                && event instanceof ItemEntityPickupEvent.Pre pre
+                && pre.canPickup() != TriState.FALSE) {
+            pre.setCanPickup(TriState.FALSE);
+            FinalVerdicts.undone(event.getClass());
+        }
+    }
+
+    /** Cancels again when a mod cleared the cancel; true when it had to. */
+    private static boolean reassert(Event event) {
+        if (event instanceof ICancellableEvent cancellable && !cancellable.isCanceled()) {
+            cancellable.setCanceled(true);
+            FinalVerdicts.undone(event.getClass());
+            return true;
+        }
+        return false;
+    }
+
+    private static void resyncFailed(Event event, Throwable t) {
+        if (WARNED.add(event.getClass())) {
+            LOGGER.log(
+                    System.Logger.Level.WARNING,
+                    "Eris could not resync the client after re-applying a plugin cancel on "
+                            + event.getClass().getSimpleName()
+                            + " (the cancel stands): "
+                            + t);
+        }
+    }
+}
