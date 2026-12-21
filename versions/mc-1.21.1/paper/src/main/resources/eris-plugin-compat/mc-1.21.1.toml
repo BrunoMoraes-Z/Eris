@@ -1,0 +1,149 @@
+# Curated plugin compatibility database (ADR-036 item 9).
+# An entry is added only in the same change as a passing differential or enable-and-join test
+# (ADR-036 item 3a). nms: on | off | facade | unverified (off and unverified are final).
+# identity: on | off (on is carried by an exact-hash match only). Matching is ADR-036 Amendment A:
+# exact sha256 is verified; same name and main with tested <= found < bound is assumed.
+# Moving the cut-off to a newer jar follows ADR-036 Amendment A7. Optional keys: until, assume.
+
+[[plugin]]
+sha256 = "a91028876b974f870e1ac90cb433a1a4cb06930a39f2c0edc50d6165e26e940d"
+name = "ProtocolLib"
+main = "com.comphenix.protocol.ProtocolLib"
+version = "5.3.0"
+tested = "5.3.0"
+nms = "on"
+identity = "off"
+facade-sensitive = true
+evidence = "ProtocolLibEnableTest: the plugin enables, wraps ServerConnectionListener.channels, a client joins and stays, no Asynchronous exception, clean stop; NettyAccessSpikeTest. Enable-and-join only: packet behaviour is unverified."
+needs = "Needs the full grant: the real Netty channel, authlib, net.minecraft packet classes by reflection, the MinecraftServer#getServer accessor (ADR-018). Identity off: no probe is needed and none is verified."
+verified = "2026-12-21"
+
+[[plugin]]
+sha256 = "75df26f120ff424e62cba3a6e41b3b4e496251d5613b3c55c5f35b96bd8fd57c"
+name = "WorldEdit"
+main = "com.sk89q.worldedit.bukkit.WorldEditPlugin"
+version = "7.3.9"
+tested = "7.3.9"
+nms = "off"
+identity = "off"
+facade-sensitive = false
+evidence = "WorldEditDifferentialTest: enable 0 differences; scripted edit run 0 differences in 16 common steps, 4 documented adapter-only steps; no grant."
+needs = "The generic Bukkit-API path is the verified one. A grant would only start the 50 MB remap download and an adapter that still fails without N2. Identity off: PaperLib would take teleportAsync and getChunkAtAsync paths Eris lacks. Not zero-config: allow-editing-on-unsupported-versions must be set in WorldEdit's config.yml."
+verified = "2026-12-21"
+
+[[plugin]]
+sha256 = "ee8c30a18bfc0909cb708f45a6d33c64c3e47b48b5b10d98673987b2cbdc3bce"
+name = "FastAsyncWorldEdit"
+main = "com.sk89q.worldedit.bukkit.WorldEditPlugin"
+version = "2.16.3"
+tested = "2.16.3"
+nms = "off"
+identity = "off"
+facade-sensitive = false
+evidence = "FastAsyncWorldEditDifferentialTest: clean refusal on Eris with FAWE's own message, the other plugin and a player unaffected, exit code 0."
+needs = "Not runnable until N2 plus about 35 Paper-internal members. A grant is pointless (it still refuses without identity). Identity off is a stability rule: with identity FaweBukkit reaches Paper internals and shuts the server down if its setup throws. The refusal is the safe state."
+verified = "2026-12-21"
+
+[[plugin]]
+sha256 = "48b136938b3cd4816a95887847ff28e56a06fb110103344bb574739c35f9e86c"
+name = "WorldGuard"
+main = "com.sk89q.worldguard.bukkit.WorldGuardPlugin"
+version = "7.0.12"
+tested = "7.0.12"
+nms = "off"
+identity = "off"
+facade-sensitive = false
+evidence = "WorldGuardDifferentialTest: enable, the scripted region run and the movement scenario match Paper build 133 apart from a documented counter; no grant."
+needs = "No adapter needed. Its Paper-only listeners register only when PaperLib says Paper; the verified path is the non-Paper branch. Requires WorldEdit."
+verified = "2026-12-21"
+
+[[plugin]]
+sha256 = "5704322a54836b984b110f7e2208baed1886c2efed4446b497e67e512fec90c5"
+name = "Essentials"
+main = "com.earth2me.essentials.Essentials"
+version = "2.21.0"
+tested = "2.21.0"
+nms = "off"
+identity = "off"
+facade-sensitive = false
+evidence = "EssentialsDifferentialTest: the M3 command list matches Paper; enables with no grant."
+needs = "It only loads CraftServer by name, served as a stub (ADR-012 M3); the literal would trip a naive scan, hence the exempt name and the explicit verdict."
+verified = "2026-12-21"
+
+[[plugin]]
+sha256 = "5aff7c984c7c8bd9a70e3ee9a5cf482d8fe2ab0c9ffb53e21a5ed92f439fda90"
+name = "EssentialsSpawn"
+main = "com.earth2me.essentials.spawn.EssentialsSpawn"
+version = "2.21.0"
+tested = "2.21.0"
+nms = "off"
+identity = "off"
+facade-sensitive = false
+evidence = "EssentialsDifferentialTest: run with EssentialsX (/spawn, /setspawn)."
+needs = "Same as EssentialsX; depends on it."
+verified = "2026-12-21"
+
+[[plugin]]
+sha256 = "d0e39d8bb2032e53a23ef9c9fc19bc2b8d0c08a130e28a77a9754089b4a1ccc3"
+name = "SkinsRestorer"
+main = "net.skinsrestorer.bukkit.SRBukkitBootstrap"
+version = "15.12.7"
+tested = "15.12.7"
+nms = "on"
+identity = "on"
+facade-sensitive = true
+evidence = "SkinsRestorerDifferentialTest: two tests with grant and Paper identity both set; known differences trimmed to the two entity-pairing rows."
+needs = "Needs the grant: BukkitPropertyApplier loads authlib GameProfile by name, also on the Paper path. Identity on makes it pick ModernPaperSkinRefresher as on Paper."
+verified = "2026-12-21"
+
+[[plugin]]
+sha256 = "a6b5ed97f43a5cf5bbaf00a7c8cd23c5afc9bd003f849875af8b36e6cf77d01d"
+name = "Vault"
+main = "net.milkbowl.vault.Vault"
+version = "1.7.3"
+tested = "1.7.3"
+nms = "off"
+identity = "off"
+facade-sensitive = false
+evidence = "ServicesDifferentialTest: matches Paper (services API and the M4 scenarios)."
+needs = "No NMS. Used by ChestShop and EssentialsX through the services API."
+verified = "2026-12-21"
+
+[[plugin]]
+sha256 = "f5a4ea718baaab6118cfe8f3983ea3a5660af1ee8572360182a3d1b6dbf2eb5d"
+name = "PlaceholderAPI"
+main = "me.clip.placeholderapi.PlaceholderAPIPlugin"
+version = "2.11.7"
+tested = "2.11.7"
+nms = "off"
+identity = "off"
+facade-sensitive = false
+evidence = "ServicesDifferentialTest: matches Paper; also PluginAcceptanceTest."
+needs = "No NMS."
+verified = "2026-12-21"
+
+[[plugin]]
+sha256 = "194f5fb319425fc7a62dd27d174a0795ce2bedbaf45782ad207f9bb684f4951d"
+name = "GriefPrevention"
+main = "me.ryanhamshire.GriefPrevention.GriefPrevention"
+version = "16.18.5"
+tested = "16.18.5"
+nms = "off"
+identity = "off"
+facade-sensitive = false
+evidence = "ProtectionDifferentialTest: claims, livestock, pet and arrow rules match Paper only with no plugin holding a grant."
+needs = "Needs no NMS. Facade-sensitive: its livestock rule needs the entity interfaces the facade removes."
+verified = "2026-12-21"
+
+[[plugin]]
+sha256 = "633d0c761440a70cce447e98e917c5f3a64527d75fdb4fae1e415cd2e82f13a2"
+name = "ChestShop"
+main = "com.Acrobot.ChestShop.ChestShop"
+version = "3.12.2"
+tested = "3.12.2"
+nms = "off"
+identity = "off"
+facade-sensitive = false
+evidence = "ProtectionDifferentialTest: shops with real trades through Vault and EssentialsX, no grant."
+needs = "Needs no NMS. Facade-sensitive."
+verified = "2026-12-21"

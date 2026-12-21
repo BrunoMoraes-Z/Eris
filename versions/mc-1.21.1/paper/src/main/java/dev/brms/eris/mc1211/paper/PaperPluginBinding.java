@@ -61,6 +61,32 @@ public final class PaperPluginBinding implements PluginBinding {
     }
 
     @Override
+    public dev.brms.eris.plugin.compat.CompatDecisions compat(
+            Path pluginsDirectory,
+            dev.brms.eris.plugin.compat.CompatSettings settings,
+            System.Logger logger) {
+        dev.brms.eris.mc1211.paper.compat.CompatDatabase database = null;
+        try {
+            database = dev.brms.eris.mc1211.paper.compat.CompatDatabase.load();
+        } catch (IOException | RuntimeException e) {
+            logger.log(
+                    System.Logger.Level.ERROR,
+                    "The plugin compatibility database is unreadable and is ignored; the lists"
+                            + " and the scan still apply: "
+                            + e.getMessage());
+        }
+        Path root = pluginsDirectory.toAbsolutePath().getParent();
+        return dev.brms.eris.mc1211.paper.compat.CompatLoader.decide(
+                pluginsDirectory,
+                settings,
+                PaperPluginHost.yamlParser(),
+                database,
+                new dev.brms.eris.mc1211.paper.compat.CompatScanner(
+                        (root == null ? Path.of(".") : root).resolve(".eris").resolve("compat")),
+                logger);
+    }
+
+    @Override
     public void libraries(dev.brms.eris.plugin.loader.LibraryConfig config) {
         this.libraries = config;
     }
