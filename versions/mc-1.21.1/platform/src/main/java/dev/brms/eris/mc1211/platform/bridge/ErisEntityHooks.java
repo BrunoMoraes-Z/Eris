@@ -11,6 +11,8 @@ import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.TeleportReason;
+import dev.brms.eris.mc1211.platform.MoveSupport;
+import dev.brms.eris.mc1211.platform.PlatformHooks;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -59,6 +61,7 @@ final class ErisEntityHooks implements EntityHooks {
     private final SimpleHookPoint<EntitySpawn> spawn;
     private final SimpleHookPoint<EntityDeath> death;
     private final SimpleHookPoint<EntityTeleport> teleport;
+    private final ActivatingHookPoint<EntityTeleport> teleportActive;
     private final Consumer<EntityJoinLevelEvent> joinListener = this::onJoin;
     private final Consumer<LivingDeathEvent> deathListener = this::onDeath;
     private final Consumer<EntityTeleportEvent> teleportListener = this::onTeleport;
@@ -66,6 +69,13 @@ final class ErisEntityHooks implements EntityHooks {
     private final Set<String> warned = ConcurrentHashMap.newKeySet();
     // Main-thread only.
     private int suppressed;
+    // ADR-030: the cause the LOW listener recorded for the next gated move of a player.
+    private ServerPlayer pendingPlayer;
+    private TeleportReason pendingReason;
+    private int pendingTick;
+    private double pendingX;
+    private double pendingY;
+    private double pendingZ;
 
     ErisEntityHooks(ErisGameBridge bridge, System.Logger logger) {
         this.bridge = bridge;
@@ -74,6 +84,16 @@ final class ErisEntityHooks implements EntityHooks {
         this.spawn = new SimpleHookPoint<>("entity.spawn", logger);
         this.death = new SimpleHookPoint<>("entity.death", logger);
         this.teleport = new SimpleHookPoint<>("entity.teleport", logger);
+        this.teleportActive =
+                new ActivatingHookPoint<>(
+                        teleport,
+                        () -> {
+                            boolean wanted = teleport.hasSubscribers();
+                            if (wanted) {
+                                bridge.useMoveGate();
+                            }
+                            PlatformHooks.TELEPORT.setActive(wanted);
+                        });
         NeoForge.EVENT_BUS.addListener(
                 EventPriority.LOW, true, EntityJoinLevelEvent.class, joinListener);
         NeoForge.EVENT_BUS.addListener(
@@ -93,8 +113,56 @@ final class ErisEntityHooks implements EntityHooks {
         return dropped.get();
     }
 
+    /**
+     * Marks a bridge-requested teleport. It is also exempt from the player gates (ADR-030 D3): it
+     * already went through the Bukkit event.
+     */
     void suppress(boolean on) {
         suppressed += on ? 1 : -1;
+        if (on) {
+            MoveSupport.beginExempt();
+        } else {
+            MoveSupport.endExempt();
+        }
+    }
+
+    /** The plain hook point the player gates fire. */
+    SimpleHookPoint<EntityTeleport> teleportHook() {
+        return teleport;
+    }
+
+    /**
+     * Remembers why a player is about to move, from the NeoForge event the game posted just before.
+     * The gate at the move site consumes it; it never leaks to another tick or another destination.
+     */
+    void recordCause(ServerPlayer player, TeleportReason reason, double x, double y, double z) {
+        pendingPlayer = player;
+        pendingReason = reason;
+        pendingTick = server.getTickCount();
+        pendingX = x;
+        pendingY = y;
+        pendingZ = z;
+    }
+
+    /** The recorded cause when it matches this player, tick and destination, else UNKNOWN. */
+    TeleportReason consumeCause(ServerPlayer player, double x, double y, double z) {
+        TeleportReason reason = TeleportReason.UNKNOWN;
+        if (pendingPlayer == player && pendingTick == server.getTickCount()) {
+            double dx = pendingX - x;
+            double dy = pendingY - y;
+            double dz = pendingZ - z;
+            // A chorus fruit lowers the target to the ground before it teleports, so only x and z
+            // identify it; every other cause moves to the event's exact target.
+            if (pendingReason == TeleportReason.CHORUS_FRUIT) {
+                dy = 0;
+            }
+            if (dx * dx + dy * dy + dz * dz < 1.0E-4) {
+                reason = pendingReason;
+            }
+        }
+        pendingPlayer = null;
+        pendingReason = null;
+        return reason;
     }
 
     @Override
@@ -109,7 +177,7 @@ final class ErisEntityHooks implements EntityHooks {
 
     @Override
     public HookPoint<EntityTeleport> teleport() {
-        return teleport;
+        return teleportActive;
     }
 
     private void drop(Object event) {
@@ -177,6 +245,17 @@ final class ErisEntityHooks implements EntityHooks {
         }
         if (!server.isSameThread()) {
             drop(event);
+            return;
+        }
+        if (!mod && entity instanceof ServerPlayer player) {
+            // ADR-030: for players the plugin decides at the move site, after every mod event
+            // (so no mod can undo a cancel). This listener only records why the move happens.
+            recordCause(
+                    player,
+                    reasonOf(event),
+                    event.getTargetX(),
+                    event.getTargetY(),
+                    event.getTargetZ());
             return;
         }
         String worldKey = level.dimension().location().toString();
