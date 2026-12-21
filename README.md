@@ -29,6 +29,11 @@ java -Xmx8G -jar eris-1.21.1-<version>.jar nogui
 - Performance budgets (zero allocation on idle hot paths, boot time and idle MSPT against official NeoForge) are gated nightly (`.github/workflows/nightly.yml`).
 - Paper behaviour is compared against a pinned Paper 1.21.1 build with the same plugin jars (differential tests).
 
+### Reflection remapping notes (plugin compatibility)
+
+- Reflective lookups of Spigot-mapped plugins are mapped at run time as Paper does. Eris is a superset in three labelled cases, each turning a Paper `ClassNotFoundException` into a success: the 3-argument `Class.forName` and `ClassLoader.loadClass` (direct calls), and a `Class::forName` method reference that is invoked by code outside the plugin (Paper resolves through the first non-hidden caller frame, Eris through the loader of the class holding the reference).
+- Classes that contain such calls gain private static synthetic members whose names start with `eris$reflect$` (`eris$reflect$forName`, `eris$reflect$defineClass$N`). They are visible to `getDeclaredMethods()` and `Method#isSynthetic()` is true, like javac's `lambda$` and `access$` members; Paper adds none. The prefix is reserved to Eris.
+
 ## Try it (development)
 
 ```

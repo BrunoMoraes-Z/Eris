@@ -174,6 +174,10 @@ class SpigotReflectionTest {
                         "loadClass[ClassLoader, String]",
                         "metafactory[Lookup, String, MethodType, MethodType, MethodHandle, MethodType]",
                         "staticFieldVarHandle[Lookup, String, Class, Class, Class]");
+        // Amendment F: nothing public can publish, replace or clear shared state.
+        assertThat(surface)
+                .noneMatch(
+                        n -> n.matches("(?i)(publish|clear|reset|set|replace|install)\\w*\\[.*"));
         assertThat(SpigotReflection.class.getDeclaredFields())
                 .noneMatch(f -> java.lang.reflect.Modifier.isPublic(f.getModifiers()));
         assertThat(SpigotReflection.class.getDeclaredConstructors())

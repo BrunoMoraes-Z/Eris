@@ -69,8 +69,11 @@ import org.objectweb.asm.Type;
  * allocation), and no direct call of the two {@code metafactory} methods (a constant-pool walk,
  * also without allocation), is returned as the very same array, with no ASM parse. The rewrite adds
  * one to {@code max_stack} of a method that has a redirected {@code forName(String)}, adds the
- * bridges, and recomputes nothing else: no frame is recomputed, so no class is loaded from inside
- * {@code defineClass}. Stateless apart from two counters; thread safe.
+ * bridges, and recomputes nothing else: no frame is recomputed, so the rewrite itself loads no
+ * class. (The {@code defineClass} test of {@link Rewrite#defineCandidate} loads a superclass, never
+ * initialising it, and only for a class that has such a call.) The rewrite is idempotent: methods
+ * named {@code eris$reflect$...} are not rewritten, and a bridge is never added twice. Stateless
+ * apart from two counters; thread safe.
  */
 public final class ReflectionRedirects implements PluginClassTransformer {
 
@@ -88,8 +91,9 @@ public final class ReflectionRedirects implements PluginClassTransformer {
     private static final String FOR_NAME_1 = "(Ljava/lang/String;)Ljava/lang/Class;";
     private static final String FOR_NAME_3 =
             "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;";
-    private static final String FOR_NAME_BRIDGE = "eris$reflect$forName";
-    private static final String DEFINE_BRIDGE = "eris$reflect$defineClass$";
+    private static final String BRIDGE_PREFIX = "eris$reflect$";
+    private static final String FOR_NAME_BRIDGE = BRIDGE_PREFIX + "forName";
+    private static final String DEFINE_BRIDGE = BRIDGE_PREFIX + "defineClass$";
     private static final String BYTES_RANGE = "([BII)[B";
     private static final String BYTES_BUFFER = "(Ljava/nio/ByteBuffer;)[B";
     private static final String BUFFER = "Ljava/nio/ByteBuffer;";
@@ -336,7 +340,7 @@ public final class ReflectionRedirects implements PluginClassTransformer {
         try {
             ClassReader reader = new ClassReader(classBytes);
             ClassWriter writer = new ClassWriter(reader, 0);
-            Rewrite rewrite = new Rewrite(writer, reader.getClassName());
+            Rewrite rewrite = new Rewrite(writer, reader.getClassName(), existingMethods(reader));
             reader.accept(rewrite, 0);
             if (!rewrite.changed) {
                 return classBytes;
@@ -356,6 +360,26 @@ public final class ReflectionRedirects implements PluginClassTransformer {
             }
             return classBytes;
         }
+    }
+
+    /** The {@code name + descriptor} of every method the class already declares. */
+    private static Set<String> existingMethods(ClassReader reader) {
+        Set<String> methods = new java.util.HashSet<>();
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9) {
+                    @Override
+                    public MethodVisitor visitMethod(
+                            int access,
+                            String name,
+                            String descriptor,
+                            String signature,
+                            String[] exceptions) {
+                        methods.add(name + descriptor);
+                        return null;
+                    }
+                },
+                ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        return methods;
     }
 
     private static int major(byte[] bytes) {
@@ -571,15 +595,18 @@ public final class ReflectionRedirects implements PluginClassTransformer {
     private static final class Rewrite extends ClassVisitor {
 
         private final String owner;
+        private final Set<String> existing;
         private boolean isInterface;
+        private int version;
         private String superName;
         private boolean forNameBridge;
         private final Map<String, DefineBridge> defineBridges = new LinkedHashMap<>();
         boolean changed;
 
-        Rewrite(ClassVisitor next, String owner) {
+        Rewrite(ClassVisitor next, String owner, Set<String> existing) {
             super(Opcodes.ASM9, next);
             this.owner = owner;
+            this.existing = existing;
         }
 
         @Override
@@ -590,6 +617,7 @@ public final class ReflectionRedirects implements PluginClassTransformer {
                 String signature,
                 String superName,
                 String[] interfaces) {
+            this.version = version & 0xffff;
             this.isInterface = (access & Opcodes.ACC_INTERFACE) != 0;
             this.superName = superName;
             super.visit(version, access, name, signature, superName, interfaces);
@@ -599,12 +627,15 @@ public final class ReflectionRedirects implements PluginClassTransformer {
         public MethodVisitor visitMethod(
                 int access, String name, String descriptor, String signature, String[] exceptions) {
             MethodVisitor next = super.visitMethod(access, name, descriptor, signature, exceptions);
-            return next == null ? null : new Calls(next);
+            if (next == null || name.startsWith(BRIDGE_PREFIX)) {
+                return next; // our own bridges are never rewritten again
+            }
+            return new Calls(next);
         }
 
         @Override
         public void visitEnd() {
-            if (forNameBridge) {
+            if (forNameBridge && !existing.contains(FOR_NAME_BRIDGE + FOR_NAME_1)) {
                 writeForNameBridge();
             }
             for (DefineBridge bridge : defineBridges.values()) {
@@ -731,12 +762,29 @@ public final class ReflectionRedirects implements PluginClassTransformer {
             String key = receiver + '|' + descriptor;
             DefineBridge bridge = defineBridges.get(key);
             if (bridge == null) {
-                bridge =
-                        new DefineBridge(
-                                DEFINE_BRIDGE + defineBridges.size(), receiver, descriptor);
+                int n = defineBridges.size();
+                while (hasMemberNamed(DEFINE_BRIDGE + n)) {
+                    n++;
+                }
+                bridge = new DefineBridge(DEFINE_BRIDGE + n, receiver, descriptor);
                 defineBridges.put(key, bridge);
             }
             return bridge;
+        }
+
+        /** Whether the class declares a method of that name, or an earlier bridge took it. */
+        private boolean hasMemberNamed(String name) {
+            for (String method : existing) {
+                if (method.startsWith(name + "(")) {
+                    return true;
+                }
+            }
+            for (DefineBridge bridge : defineBridges.values()) {
+                if (bridge.name().equals(name)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private final class Calls extends MethodVisitor {
@@ -835,6 +883,7 @@ public final class ReflectionRedirects implements PluginClassTransformer {
                 }
                 if (h.getTag() == Opcodes.H_INVOKESTATIC
                         && h.getOwner().equals(CLASS)
+                        && !(isInterface && version < Opcodes.V1_8)
                         && h.getName().equals("forName")
                         && h.getDesc().equals(FOR_NAME_1)) {
                     forNameBridge = true;

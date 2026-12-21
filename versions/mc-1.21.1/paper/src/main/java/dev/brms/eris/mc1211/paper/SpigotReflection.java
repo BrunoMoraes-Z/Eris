@@ -375,7 +375,8 @@ public final class SpigotReflection {
      * define: the range, copied, then redirected like a plugin class (Paper runs {@code
      * ReflectionRemapper.processClass} on them, the reflection rewrite only, not the legacy API
      * rewrite). A failure keeps the bytes and logs at WARN, as Paper does. Called by the bridge
-     * methods that the rewriter adds to a class loader subclass.
+     * methods that the rewriter adds to a class loader subclass. Redirect target, not API; no
+     * compatibility promise.
      */
     public static byte[] definedBytes(byte[] bytes, int offset, int length) {
         byte[] slice = new byte[length];

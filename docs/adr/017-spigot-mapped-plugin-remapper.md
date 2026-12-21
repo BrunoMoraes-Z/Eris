@@ -649,3 +649,11 @@ Reviewed at commit 7440d26 against ARCHITECTURE 6.2 and 9.5, Amendments C and D 
 4. Document the synthetic members' visibility to reflection (item 3).
 
 **Still to verify:** whether any real plugin in `local/cache` reacts to the extra synthetic methods (run the real-jar corpus and compare plugin enable results with and without the rewriter).
+
+### Implementation record of the C3 follow-up (Amendment F conditions)
+
+- The rewriter is idempotent: methods named `eris$reflect$...` are not rewritten, the class's existing `name + descriptor` set is read first, an existing `eris$reflect$forName(String)` is reused, and `eris$reflect$defineClass$N` takes the first `N` no method of the class uses. Tests run both a plain and a `--release 8` class through `transform` twice (the second pass returns the same array), and rewrite a class that already declares both members (it loads; its own `eris$reflect$forName` body is reused).
+- The `forName` handle is not redirected when the holder is an interface of class version below 52.
+- The `Class::forName` holder-loader superset is a labelled superset (README, test `aForNameReferenceHandedToCodeOutsideThePluginUsesTheHoldersLoader`). The hierarchy check does not initialise the superclass (test with `InitBase`, a static initialiser with a visible side effect).
+- `SpigotReflection#definedBytes` is documented as "redirect target, not API"; the surface test lists it and asserts that no public method is named publish, clear, reset, set, replace or install. `SpigotReflection` has no static state and no public method touching the shared `ReflectionRedirects` instance (a private static field) or the index holder.
+- The synthetic members' visibility to reflection is documented in the README.

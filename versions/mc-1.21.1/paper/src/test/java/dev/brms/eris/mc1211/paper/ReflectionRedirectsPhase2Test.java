@@ -262,6 +262,11 @@ class ReflectionRedirectsPhase2Test {
 
     /** Compiles the given sources (class name to text) and returns every class file by name. */
     private Map<String, byte[]> compile(Map<String, String> sources) throws IOException {
+        return compile(sources, new String[0]);
+    }
+
+    private Map<String, byte[]> compile(Map<String, String> sources, String... extra)
+            throws IOException {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         assertThat(compiler).as("a JDK is needed to compile the fixtures").isNotNull();
         Path src = Files.createTempDirectory(dir, "src");
@@ -567,6 +572,145 @@ class ReflectionRedirectsPhase2Test {
                         "H_INVOKESTATIC com/x/IfaceRef.eris$reflect$forName(Ljava/lang/String;)Ljava/lang/Class;");
         Class<?> iface = new Defining(bytes).loadClass("com.x.IfaceRef");
         assertThat((Class<?>) call(iface, "find", SPIGOT_GAME)).isSameAs(Game.class);
+    }
+
+    // ---- idempotence, name clashes, loaders -------------------------------------------------
+
+    private static byte[] twice(ReflectionRedirects redirects, String name, byte[] bytes) {
+        byte[] once = redirects.transform(name, bytes);
+        byte[] again = redirects.transform(name, once);
+        assertThat(again).as(name + ": a second pass changes nothing").isSameAs(once);
+        return again;
+    }
+
+    @Test
+    void aSecondPassOverRewrittenBytesChangesNothingAndTheClassesStillWork() throws Throwable {
+        for (String[] release : new String[][] {{}, {"--release", "8"}}) {
+            Map<String, byte[]> compiled =
+                    compile(Map.of("com.x.Definers", DEFINERS, "com.x.Refs", REFS), release);
+            ReflectionRedirects redirects =
+                    ReflectionRedirects.forPlugin("Plug", new QuietLogger());
+            Map<String, byte[]> out = new HashMap<>();
+            compiled.forEach((name, data) -> out.put(name, twice(redirects, name, data)));
+            Defining plugin = new Defining(out);
+            Object definer =
+                    plugin.loadClass("com.x.Definers$Plain")
+                            .getConstructor(ClassLoader.class)
+                            .newInstance(ReflectionRedirectsPhase2Test.class.getClassLoader());
+            Class<?> payload = payloadThrough(definer, "b", true);
+            assertThat((Class<?>) payload.getMethod("run", String.class).invoke(null, SPIGOT_GAME))
+                    .isSameAs(Game.class);
+            Class<?> refs = plugin.loadClass("com.x.Refs");
+            assertThat((Class<?>) call(refs, "forNameRef", SPIGOT_GAME)).isSameAs(Game.class);
+        }
+    }
+
+    @Test
+    void aClassThatAlreadyHasBridgeMembersIsRewrittenWithoutAClash() throws Throwable {
+        String source =
+                """
+                package com.x;
+                public class Pre extends ClassLoader {
+                    interface ForName { Class<?> apply(String n) throws Exception; }
+                    private static Class<?> eris$reflect$forName(String n) throws ClassNotFoundException {
+                        return Class.forName(n, false, Pre.class.getClassLoader());
+                    }
+                    private static void eris$reflect$defineClass$0() {}
+                    public Pre(ClassLoader parent) { super(parent); }
+                    public Class<?> define(String n, byte[] b) { return defineClass(n, b, 0, b.length); }
+                    public static Class<?> ref(String n) throws Exception { ForName f = Class::forName; return f.apply(n); }
+                }
+                """;
+        ReflectionRedirects redirects = ReflectionRedirects.forPlugin("Plug", new QuietLogger());
+        Map<String, byte[]> all = new HashMap<>();
+        compile(Map.of("com.x.Pre", source)).forEach((n, d) -> all.put(n, twice(redirects, n, d)));
+        byte[] bytes = all.get("com.x.Pre");
+        List<String> names = new ArrayList<>();
+        new ClassReader(bytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    int a, String n, String d, String s, String[] e) {
+                                names.add(n + d);
+                                return null;
+                            }
+                        },
+                        ClassReader.SKIP_CODE);
+        assertThat(names)
+                .filteredOn(n -> n.startsWith("eris$reflect$"))
+                .containsExactlyInAnyOrder(
+                        "eris$reflect$forName(Ljava/lang/String;)Ljava/lang/Class;",
+                        "eris$reflect$defineClass$0()V",
+                        "eris$reflect$defineClass$1(Lcom/x/Pre;Ljava/lang/String;[BII)Ljava/lang/Class;");
+        Class<?> pre = new Defining(all).loadClass("com.x.Pre");
+        // The existing eris$reflect$forName is reused, not replaced: the class's own body ran
+        // (it does not map), and the class loaded, which is what the clash handling guarantees.
+        assertThatThrownBy(() -> call(pre, "ref", SPIGOT_GAME))
+                .isInstanceOf(ClassNotFoundException.class);
+    }
+
+    @Test
+    void aForNameReferenceHandedToCodeOutsideThePluginUsesTheHoldersLoader() throws Throwable {
+        // Paper resolves through the first non-hidden frame above the holder, here the test's own
+        // reflection call (the application loader), and fails; Eris uses the holder's loader. This
+        // is a labelled superset of Paper (ADR-017 Amendment F item 4).
+        String source =
+                """
+                package com.x;
+                public class Handed {
+                    public interface ForName { Class<?> apply(String n) throws Exception; }
+                    public static ForName make() { return Class::forName; }
+                }
+                """;
+        Map<String, byte[]> bytes = rewrittenBytes(Map.of("com.x.Handed", source));
+        bytes.put(
+                "com.x.PluginOnly",
+                compile(Map.of("com.x.PluginOnly", "package com.x; public class PluginOnly {}"))
+                        .get("com.x.PluginOnly"));
+        Defining loader = new Defining(bytes);
+        Object function = loader.loadClass("com.x.Handed").getMethod("make").invoke(null);
+        Method apply = loader.loadClass("com.x.Handed$ForName").getMethod("apply", String.class);
+        Class<?> found = (Class<?>) apply.invoke(function, "com.x.PluginOnly");
+        assertThat(found.getClassLoader()).isSameAs(loader);
+    }
+
+    @Test
+    void theDefineClassHierarchyCheckDoesNotInitialiseTheSuperclass() throws Throwable {
+        System.clearProperty("eris.test.initbase");
+        String source =
+                """
+                package com.x;
+                public class Sub extends dev.brms.eris.mc1211.paper.InitBase {
+                    public Class<?> d(byte[] b) { return defineClass(null, b, 0, b.length); }
+                }
+                """;
+        byte[] out =
+                ReflectionRedirects.forPlugin("Plug", new QuietLogger())
+                        .transform(
+                                "com.x.Sub", compile(Map.of("com.x.Sub", source)).get("com.x.Sub"));
+        assertThat(calls(out)).anyMatch(c -> c.contains("eris$reflect$defineClass$0"));
+        assertThat(System.getProperty("eris.test.initbase"))
+                .as("the superclass was resolved but not initialised")
+                .isNull();
+    }
+
+    @Test
+    void anInterfaceFixtureFromJava8Works() throws Throwable {
+        String source =
+                """
+                package com.x;
+                public interface Old {
+                    interface ForName { Class<?> apply(String n) throws Exception; }
+                    static Class<?> find(String n) throws Exception { ForName f = Class::forName; return f.apply(n); }
+                }
+                """;
+        ReflectionRedirects redirects = ReflectionRedirects.forPlugin("Plug", new QuietLogger());
+        Map<String, byte[]> all = new HashMap<>();
+        compile(Map.of("com.x.Old", source), "--release", "8")
+                .forEach((n, d) -> all.put(n, twice(redirects, n, d)));
+        Class<?> old = new Defining(all).loadClass("com.x.Old");
+        assertThat((Class<?>) call(old, "find", SPIGOT_GAME)).isSameAs(Game.class);
     }
 
     // ---- defineClass -----------------------------------------------------------------------
