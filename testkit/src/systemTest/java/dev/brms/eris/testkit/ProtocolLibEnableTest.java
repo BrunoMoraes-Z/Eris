@@ -76,8 +76,7 @@ class ProtocolLibEnableTest {
                     mark,
                     l ->
                             l.contains("The updater found an update")
-                                    || l.contains("up to date")
-                                    || l.contains("latest version")
+                                    || l.contains("did not find an update")
                                     || l.contains("Cannot perform automatic updates")
                                     || l.contains("Unable to check")
                                     || l.contains("UnknownHostException")
