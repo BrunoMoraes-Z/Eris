@@ -44,7 +44,9 @@ class ConfigProbeDifferentialTest {
                     .awaitConsole(
                             "aliases",
                             "configprobe: C12 aliases=\\[icanhasbukkit\\] icanhasbukkit=version \\$1-")
-                    .awaitConsole("misc", "configprobe: C13 SpawnCategory\\.MISC does not have a spawn limit")
+                    .awaitConsole(
+                            "misc",
+                            "configprobe: C13 SpawnCategory\\.MISC does not have a spawn limit")
                     .stop()
                     .build();
 
