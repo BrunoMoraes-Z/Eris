@@ -82,8 +82,7 @@ class ApiHoldersTest {
     void afterTheInitialisationTheForeignThreadFindsTheErisRegistryAccess() throws Exception {
         try (PluginLayerLoader layer = layer()) {
             // The layer start: one thread, the layer as context loader.
-            Class<?> holders =
-                    Class.forName("dev.brms.eris.mc1211.paper.ApiHolders", true, layer);
+            Class<?> holders = Class.forName("dev.brms.eris.mc1211.paper.ApiHolders", true, layer);
             Method initialise =
                     holders.getDeclaredMethod("initialise", ClassLoader.class, System.Logger.class);
             initialise.setAccessible(true);

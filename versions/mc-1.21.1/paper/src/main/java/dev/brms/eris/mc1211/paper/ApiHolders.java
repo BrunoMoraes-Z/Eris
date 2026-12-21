@@ -39,8 +39,8 @@ final class ApiHolders {
 
     /**
      * Runs every holder's static initialiser with {@code layer} as the context loader of the
-     * current thread; the previous context loader is restored. A holder that is not in the layer
-     * (a different API build) is skipped.
+     * current thread; the previous context loader is restored. A holder that is not in the layer (a
+     * different API build) is skipped.
      */
     static void initialise(ClassLoader layer, System.Logger logger) {
         Thread thread = Thread.currentThread();

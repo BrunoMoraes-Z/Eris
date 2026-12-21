@@ -27,8 +27,8 @@ import org.junit.jupiter.api.Test;
  *
  * <p>The other ProtocolLib tests set {@code prewarm: true} in the probe (it touches {@code
  * Material.AIR.isAir()} on the server thread at enable), so they do not depend on this. This test
- * is the raw scenario; it passes because {@code ApiHolders} initialises the registry access at plugin
- * start with the layer as the context loader.
+ * is the raw scenario; it passes because {@code ApiHolders} initialises the registry access at
+ * plugin start with the layer as the context loader.
  */
 class ProtocolLibFirstJoinTest {
 
