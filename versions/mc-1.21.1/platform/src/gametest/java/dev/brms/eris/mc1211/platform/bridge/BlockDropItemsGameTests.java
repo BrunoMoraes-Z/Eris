@@ -116,7 +116,10 @@ public final class BlockDropItemsGameTests {
 
     /** Starts from a clean ring and puts the switches back. */
     private static final class Rig implements AutoCloseable {
-        Rig() {
+        private final GameTestHelper helper;
+
+        Rig(GameTestHelper helper) {
+            this.helper = helper;
             FinalVerdicts.reset();
         }
 
@@ -125,6 +128,15 @@ public final class BlockDropItemsGameTests {
             VetoSettings.blocks = true;
             VetoSettings.valueBlocks = true;
             FinalVerdicts.reset();
+            // These tests pop experience and spawn items: leave none behind for a neighbour that
+            // counts orbs around its own block (a break-experience test in the default batch).
+            AABB all = new AABB(helper.absolutePos(new BlockPos(0, 0, 0))).inflate(40);
+            helper.getLevel()
+                    .getEntitiesOfClass(ExperienceOrb.class, all)
+                    .forEach(ExperienceOrb::discard);
+            helper.getLevel()
+                    .getEntitiesOfClass(ItemEntity.class, all)
+                    .forEach(ItemEntity::discard);
         }
     }
 
@@ -195,7 +207,7 @@ public final class BlockDropItemsGameTests {
 
     // --- Audit --------------------------------------------------------------------------------
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "eris_drops")
     public static void theDestroyBlockWrapIsApplied(GameTestHelper helper) {
         require(
                 helper,
@@ -206,12 +218,12 @@ public final class BlockDropItemsGameTests {
 
     // --- V3: drop contents --------------------------------------------------------------------
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "eris_drops")
     public static void aPluginEditsTheDropsAndALowestModCannotUndoIt(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         ServerPlayer player = mockPlayer(helper, GameType.SURVIVAL);
         BlockPos pos = spot(helper, 2, 2);
-        try (Rig ignored = new Rig()) {
+        try (Rig ignored = new Rig(helper)) {
             clearArea(helper, pos);
             helper.getLevel().setBlock(pos, Blocks.DIRT.defaultBlockState(), 3);
             AtomicInteger sizeSeen = new AtomicInteger(-1);
@@ -290,12 +302,12 @@ public final class BlockDropItemsGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "eris_drops")
     public static void withTheBlocksValueSwitchOffTheModRestoresTheItems(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         ServerPlayer player = mockPlayer(helper, GameType.SURVIVAL);
         BlockPos pos = spot(helper, 2, 6);
-        try (Rig ignored = new Rig()) {
+        try (Rig ignored = new Rig(helper)) {
             VetoSettings.valueBlocks = false;
             clearArea(helper, pos);
             helper.getLevel().setBlock(pos, Blocks.DIRT.defaultBlockState(), 3);
@@ -342,12 +354,12 @@ public final class BlockDropItemsGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "eris_drops")
     public static void cancellingTheDropEventKeepsTheExperience(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         ServerPlayer player = mockPlayer(helper, GameType.SURVIVAL);
         BlockPos pos = spot(helper, 2, 10);
-        try (Rig ignored = new Rig()) {
+        try (Rig ignored = new Rig(helper)) {
             clearArea(helper, pos);
             helper.getLevel().setBlock(pos, Blocks.DIRT.defaultBlockState(), 3);
             Runnable known = addKnownDrops(helper, pos);
@@ -387,14 +399,14 @@ public final class BlockDropItemsGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "eris_drops")
     public static void dropItemsFalseKeepsTheExperienceAndSkipsLootAndSilverfish(
             GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         ServerPlayer player = mockPlayer(helper, GameType.SURVIVAL);
         BlockPos pos = spot(helper, 6, 2);
         AtomicInteger dropEvents = new AtomicInteger();
-        try (Rig ignored = new Rig()) {
+        try (Rig ignored = new Rig(helper)) {
             Runnable known = addKnownDrops(helper, pos);
             Subscription breakSub =
                     bridge.blocks()
@@ -457,14 +469,14 @@ public final class BlockDropItemsGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "eris_drops")
     public static void aCreativeBreakFiresTheEventWithAnEmptyListAfterTheBlockIsGone(
             GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         ServerPlayer player = mockPlayer(helper, GameType.CREATIVE);
         BlockPos pos = spot(helper, 6, 6);
         List<String> log = new ArrayList<>();
-        try (Rig ignored = new Rig()) {
+        try (Rig ignored = new Rig(helper)) {
             helper.getLevel().setBlock(pos, Blocks.STONE.defaultBlockState(), 3);
             Subscription plugin =
                     bridge.blocks()
@@ -495,13 +507,13 @@ public final class BlockDropItemsGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "eris_drops")
     public static void aWrongToolBreakFiresTheEventWithAnEmptyList(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         ServerPlayer player = mockPlayer(helper, GameType.SURVIVAL);
         BlockPos pos = spot(helper, 6, 10);
         List<Integer> sizes = new ArrayList<>();
-        try (Rig ignored = new Rig()) {
+        try (Rig ignored = new Rig(helper)) {
             clearArea(helper, pos);
             helper.getLevel().setBlock(pos, Blocks.STONE.defaultBlockState(), 3);
             player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
@@ -523,13 +535,13 @@ public final class BlockDropItemsGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "eris_drops")
     public static void dropsAfterThe64thAreNeverOffered(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         ServerPlayer player = mockPlayer(helper, GameType.SURVIVAL);
         BlockPos pos = spot(helper, 10, 2);
         AtomicInteger offered = new AtomicInteger();
-        try (Rig ignored = new Rig()) {
+        try (Rig ignored = new Rig(helper)) {
             clearArea(helper, pos);
             helper.getLevel().setBlock(pos, Blocks.DIRT.defaultBlockState(), 3);
             Runnable many =
@@ -569,14 +581,14 @@ public final class BlockDropItemsGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "eris_drops")
     public static void aModCancelledDropEventReachesOnlyAskingPluginsAndAppliesNothing(
             GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         ServerPlayer player = mockPlayer(helper, GameType.SURVIVAL);
         BlockPos pos = spot(helper, 10, 6);
         List<String> log = new ArrayList<>();
-        try (Rig ignored = new Rig()) {
+        try (Rig ignored = new Rig(helper)) {
             clearArea(helper, pos);
             helper.getLevel().setBlock(pos, Blocks.DIRT.defaultBlockState(), 3);
             Runnable mod =
@@ -620,13 +632,13 @@ public final class BlockDropItemsGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "eris_drops")
     public static void aDropOnlyPluginNeedsNoBreakPlugin(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         ServerPlayer player = mockPlayer(helper, GameType.SURVIVAL);
         BlockPos pos = spot(helper, 10, 10);
         AtomicInteger fired = new AtomicInteger();
-        try (Rig ignored = new Rig()) {
+        try (Rig ignored = new Rig(helper)) {
             clearArea(helper, pos);
             helper.getLevel().setBlock(pos, Blocks.DIRT.defaultBlockState(), 3);
             require(
@@ -660,7 +672,7 @@ public final class BlockDropItemsGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "eris_drops")
     public static void aCreativeBreakPopsTheExperienceAPluginSet(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         ServerPlayer player = mockPlayer(helper, GameType.CREATIVE);
@@ -668,7 +680,7 @@ public final class BlockDropItemsGameTests {
         List<Integer> seeded = new ArrayList<>();
         AtomicInteger dropEvents = new AtomicInteger();
         boolean[] dropsOff = {false};
-        try (Rig ignored = new Rig()) {
+        try (Rig ignored = new Rig(helper)) {
             Subscription breakSub =
                     bridge.blocks()
                             .hooks()
@@ -730,14 +742,14 @@ public final class BlockDropItemsGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "eris_drops")
     public static void aWrongToolBreakSeedsZeroAndPopsThePluginsExperience(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         ServerPlayer player = mockPlayer(helper, GameType.SURVIVAL);
         BlockPos pos = spot(helper, 18, 6);
         List<Integer> seeded = new ArrayList<>();
         int[] set = {-1};
-        try (Rig ignored = new Rig()) {
+        try (Rig ignored = new Rig(helper)) {
             Subscription breakSub =
                     bridge.blocks()
                             .hooks()
@@ -791,13 +803,13 @@ public final class BlockDropItemsGameTests {
         return CommonHooks.onRightClickBlock(player, InteractionHand.MAIN_HAND, pos, hit);
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "eris_drops")
     public static void aPluginSeesAModsDenyAndAnAllowChangesNothing(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         ServerPlayer player = mockPlayer(helper, GameType.SURVIVAL);
         BlockPos pos = spot(helper, 14, 2);
         List<String> seen = new ArrayList<>();
-        try (Rig ignored = new Rig()) {
+        try (Rig ignored = new Rig(helper)) {
             Runnable mod =
                     listen(
                             EventPriority.NORMAL,
@@ -837,12 +849,12 @@ public final class BlockDropItemsGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "eris_drops")
     public static void aPluginAllowSurvivesALateModReset(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         ServerPlayer player = mockPlayer(helper, GameType.SURVIVAL);
         BlockPos pos = spot(helper, 14, 6);
-        try (Rig ignored = new Rig()) {
+        try (Rig ignored = new Rig(helper)) {
             Runnable mod =
                     listen(
                             EventPriority.LOWEST,
@@ -871,12 +883,12 @@ public final class BlockDropItemsGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "eris_drops")
     public static void aPluginDenyOverAModTrueStaysDenied(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         ServerPlayer player = mockPlayer(helper, GameType.SURVIVAL);
         BlockPos pos = spot(helper, 14, 10);
-        try (Rig ignored = new Rig()) {
+        try (Rig ignored = new Rig(helper)) {
             Runnable mod =
                     listen(
                             EventPriority.LOWEST,
