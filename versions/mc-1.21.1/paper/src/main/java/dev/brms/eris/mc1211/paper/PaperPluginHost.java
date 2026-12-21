@@ -40,8 +40,14 @@ final class PaperPluginHost implements PluginHost {
     /** The Spigot remap stage (ADR-017); null when it does not apply. */
     private dev.brms.eris.plugin.remap.SpigotRemapStage remap;
 
-    void remapStage(dev.brms.eris.plugin.remap.SpigotRemapStage stage) {
+    /** Whether a plugin holds the NMS grant (ADR-013); only a granted plugin gets the NMS shims. */
+    private java.util.function.Predicate<String> nmsGranted = name -> false;
+
+    void remapStage(
+            dev.brms.eris.plugin.remap.SpigotRemapStage stage,
+            java.util.function.Predicate<String> nmsGranted) {
         this.remap = stage;
+        this.nmsGranted = nmsGranted;
     }
 
     /** Drops what the stage holds once every plugin has been prepared. */
@@ -120,7 +126,11 @@ final class PaperPluginHost implements PluginHost {
                 visible,
                 registry,
                 PluginTransformers.forPlugin(
-                        description.getName(), legacyRewrite, reflectionRemap, log));
+                        description.getName(),
+                        legacyRewrite,
+                        reflectionRemap,
+                        nmsGranted.test(plugin.name()),
+                        log));
     }
 
     /**

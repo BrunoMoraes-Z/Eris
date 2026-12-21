@@ -16,18 +16,37 @@ final class PluginTransformers {
 
     static PluginClassTransformer forPlugin(
             String plugin, boolean legacy, boolean reflection, System.Logger log) {
+        return forPlugin(plugin, legacy, reflection, false, log);
+    }
+
+    /**
+     * @param nmsShims whether the plugin holds the NMS grant: its calls to members CraftBukkit adds
+     *     to Minecraft's classes are rerouted to the facade ({@link NmsShimRewriter}), last
+     */
+    static PluginClassTransformer forPlugin(
+            String plugin,
+            boolean legacy,
+            boolean reflection,
+            boolean nmsShims,
+            System.Logger log) {
         PluginClassTransformer first = legacy ? LegacyApiRewriter.forPlugin(plugin, log) : null;
         PluginClassTransformer second =
                 reflection ? ReflectionRedirects.forPlugin(plugin, log) : null;
-        if (first == null && second == null) {
-            return PluginClassTransformer.IDENTITY;
+        PluginClassTransformer third = nmsShims ? new NmsShimRewriter(plugin, log) : null;
+        PluginClassTransformer composed = null;
+        for (PluginClassTransformer next : new PluginClassTransformer[] {first, second, third}) {
+            if (next == null) {
+                continue;
+            }
+            if (composed == null) {
+                composed = next;
+            } else {
+                PluginClassTransformer before = composed;
+                composed =
+                        (className, bytes) ->
+                                next.transform(className, before.transform(className, bytes));
+            }
         }
-        if (first == null) {
-            return second;
-        }
-        if (second == null) {
-            return first;
-        }
-        return (className, bytes) -> second.transform(className, first.transform(className, bytes));
+        return composed == null ? PluginClassTransformer.IDENTITY : composed;
     }
 }

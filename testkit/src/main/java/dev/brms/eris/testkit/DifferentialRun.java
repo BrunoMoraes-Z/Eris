@@ -4,6 +4,7 @@ package dev.brms.eris.testkit;
 
 import dev.brms.eris.testkit.FixtureScript.AwaitConsole;
 import dev.brms.eris.testkit.FixtureScript.AwaitFile;
+import dev.brms.eris.testkit.FixtureScript.Client;
 import dev.brms.eris.testkit.FixtureScript.Console;
 import dev.brms.eris.testkit.FixtureScript.Join;
 import dev.brms.eris.testkit.FixtureScript.JoinRefused;
@@ -291,6 +292,7 @@ public final class DifferentialRun {
             case JoinThenCommands commands -> joinThenCommands(commands, port);
             case JoinWatched watched -> joinWatched(watched, port);
             case AwaitFile file -> List.of(awaitFile(file, directory));
+            case Client client -> client(client, port);
             case Stop stop -> List.of();
         };
     }
@@ -381,6 +383,18 @@ public final class DifferentialRun {
             }
         }
         throw last;
+    }
+
+    private static List<Observation> client(Client step, int port) {
+        List<Observation> observations = new ArrayList<>();
+        try {
+            for (String line : step.action().run(port)) {
+                observations.add(Observation.observed(step.label() + ": " + line));
+            }
+        } catch (Exception e) {
+            observations.add(Observation.missing(step.label() + " failed with " + e));
+        }
+        return observations;
     }
 
     /** The walk a chat text asks for, or null (see {@link FixtureScript#WALK_CUE}). */

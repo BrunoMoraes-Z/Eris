@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.paper;
 
 import io.papermc.paper.threadedregions.scheduler.AsyncScheduler;
+import io.papermc.paper.threadedregions.scheduler.EntityScheduler;
 import io.papermc.paper.threadedregions.scheduler.GlobalRegionScheduler;
 import io.papermc.paper.threadedregions.scheduler.RegionScheduler;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
@@ -21,8 +22,11 @@ import org.bukkit.scheduler.BukkitTask;
  * pool. They sit on {@link ErisScheduler}, so every task runs inside its plugin's failure boundary
  * and is cancelled with the plugin. PlaceholderAPI builds its scheduler from these.
  *
- * <p>Known difference: there are no regions, so a region task ignores its world and chunk, and
- * entity schedulers are not provided (they need the entity model of milestone M2).
+ * <p>Known difference: there are no regions, so a region task ignores its world and chunk. An
+ * entity scheduler runs on the main thread too; when the entity is no longer valid at the moment a
+ * task is due (a player who left), the {@code retired} callback runs instead, as Paper does. Paper
+ * also runs the retired callback of a scheduler that is retired while a task is queued, which is
+ * the same moment here.
  */
 final class ErisThreadedSchedulers {
 
@@ -33,6 +37,11 @@ final class ErisThreadedSchedulers {
 
     ErisThreadedSchedulers(BukkitScheduler scheduler) {
         this.scheduler = scheduler;
+    }
+
+    /** The entity scheduler SkinsRestorer's {@code runSyncToEntity} and Folia-aware plugins use. */
+    EntityScheduler entity(org.bukkit.entity.Entity entity) {
+        return new Entity(entity);
     }
 
     GlobalRegionScheduler global() {
@@ -272,6 +281,96 @@ final class ErisThreadedSchedulers {
         @Override
         public void cancelTasks(Plugin plugin) {
             scheduler.cancelTasks(plugin);
+        }
+    }
+
+    private final class Entity implements EntityScheduler {
+
+        private final org.bukkit.entity.Entity entity;
+
+        Entity(org.bukkit.entity.Entity entity) {
+            this.entity = entity;
+        }
+
+        /** The body of every run: the task while the entity is valid, else the retired callback. */
+        private Runnable guard(Runnable task, Runnable retired) {
+            return () -> {
+                if (entity.isValid()) {
+                    task.run();
+                } else if (retired != null) {
+                    retired.run();
+                }
+            };
+        }
+
+        @Override
+        public boolean execute(Plugin plugin, Runnable run, Runnable retired, long delay) {
+            if (!entity.isValid()) {
+                return false;
+            }
+            Runnable body = guard(run, retired);
+            if (delay <= 0) {
+                scheduler.runTask(plugin, body);
+            } else {
+                scheduler.runTaskLater(plugin, body, delay);
+            }
+            return true;
+        }
+
+        @Override
+        public ScheduledTask run(Plugin plugin, Consumer<ScheduledTask> task, Runnable retired) {
+            if (!entity.isValid()) {
+                return null;
+            }
+            Handle handle = new Handle(plugin, false);
+            handle.bind(
+                    scheduler.runTask(
+                            plugin, guard(() -> handle.run(task), () -> retire(handle, retired))));
+            return handle;
+        }
+
+        @Override
+        public ScheduledTask runDelayed(
+                Plugin plugin, Consumer<ScheduledTask> task, Runnable retired, long delayTicks) {
+            requireDelay(delayTicks);
+            if (!entity.isValid()) {
+                return null;
+            }
+            Handle handle = new Handle(plugin, false);
+            handle.bind(
+                    scheduler.runTaskLater(
+                            plugin,
+                            guard(() -> handle.run(task), () -> retire(handle, retired)),
+                            delayTicks));
+            return handle;
+        }
+
+        @Override
+        public ScheduledTask runAtFixedRate(
+                Plugin plugin,
+                Consumer<ScheduledTask> task,
+                Runnable retired,
+                long initialDelayTicks,
+                long periodTicks) {
+            requirePeriod(initialDelayTicks, periodTicks);
+            if (!entity.isValid()) {
+                return null;
+            }
+            Handle handle = new Handle(plugin, true);
+            handle.bind(
+                    scheduler.runTaskTimer(
+                            plugin,
+                            guard(() -> handle.run(task), () -> retire(handle, retired)),
+                            initialDelayTicks,
+                            periodTicks));
+            return handle;
+        }
+
+        private void retire(Handle handle, Runnable retired) {
+            handle.cancel();
+            if (retired != null) {
+                retired.run();
+            }
         }
     }
 }

@@ -38,6 +38,9 @@ public final class MinimalClient implements AutoCloseable {
     private static final int PLAY_KEEP_ALIVE_CLIENTBOUND = 0x26;
     private static final int PLAY_KEEP_ALIVE_SERVERBOUND = 0x18;
     private static final int PLAY_SYSTEM_CHAT = 0x6C;
+    // Chunk batch finished (clientbound) and received (serverbound), minecraft-data pc/1.21.1.
+    private static final int PLAY_CHUNK_BATCH_FINISHED = 0x0C;
+    private static final int PLAY_CHUNK_BATCH_RECEIVED = 0x08;
     // Serverbound chat_command (unsigned), protocol 767 (minecraft-data pc/1.21.1/protocol.json).
     private static final int PLAY_CHAT_COMMAND = 0x04;
 
@@ -70,6 +73,12 @@ public final class MinimalClient implements AutoCloseable {
     private final DataInputStream in;
     private final DataOutputStream out;
     private int compressionThreshold = -1;
+    private int entityId = -1;
+
+    /** After a successful {@link #join}: the entity id the server gave this player. */
+    public int entityId() {
+        return entityId;
+    }
 
     private MinimalClient(Socket socket) throws IOException {
         this.socket = socket;
@@ -192,6 +201,8 @@ public final class MinimalClient implements AutoCloseable {
             }
             trace.add("play 0x" + Integer.toHexString(packet.id()));
             if (packet.id() == PLAY_LOGIN) {
+                // The first field of Login (play) is the player's own entity id.
+                entityId = java.nio.ByteBuffer.wrap(packet.data()).getInt();
                 return new JoinResult(true, "", trace, channels);
             }
             if (packet.id() == PLAY_DISCONNECT) {
@@ -234,6 +245,45 @@ public final class MinimalClient implements AutoCloseable {
             // The window is over; the caller judges what was received.
         }
         return chat;
+    }
+
+    /** A play packet as it came off the wire: the id and the body that follows it. */
+    public record PlayPacket(int id, byte[] data) {}
+
+    /**
+     * After {@link #join}: reads play packets for {@code window} and returns them in order, with
+     * the keep-alives answered. Used by the scenarios that compare what a client is sent (the tab
+     * list entries of another player) between two servers.
+     */
+    public List<PlayPacket> collectPackets(Duration window)
+            throws IOException, DataFormatException {
+        long deadline = System.nanoTime() + window.toNanos();
+        List<PlayPacket> packets = new ArrayList<>();
+        try {
+            while (true) {
+                long remaining = (deadline - System.nanoTime()) / 1_000_000;
+                if (remaining <= 0) {
+                    break;
+                }
+                socket.setSoTimeout((int) Math.max(50, remaining));
+                Packet packet = read();
+                if (packet.id() == PLAY_KEEP_ALIVE_CLIENTBOUND) {
+                    send(PLAY_KEEP_ALIVE_SERVERBOUND, packet.data());
+                } else {
+                    if (packet.id() == PLAY_CHUNK_BATCH_FINISHED) {
+                        // A real client acknowledges each batch; the server sends the next one,
+                        // and pairs entities with the player, only after that.
+                        send(
+                                PLAY_CHUNK_BATCH_RECEIVED,
+                                java.nio.ByteBuffer.allocate(4).putFloat(25f).array());
+                    }
+                    packets.add(new PlayPacket(packet.id(), packet.data()));
+                }
+            }
+        } catch (java.net.SocketTimeoutException e) {
+            // The window is over; the caller judges what was received.
+        }
+        return packets;
     }
 
     /**

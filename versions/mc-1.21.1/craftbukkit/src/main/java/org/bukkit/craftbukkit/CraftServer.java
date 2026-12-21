@@ -59,6 +59,16 @@ public final class CraftServer extends ErisServer {
     }
 
     /**
+     * Paper's {@code public SimpleCommandMap getCommandMap()}, declared on this class: the Cloud
+     * command framework (SkinsRestorer, many others) reads it with {@code getDeclaredMethod}, which
+     * does not find a method that only a superclass declares.
+     */
+    @Override
+    public org.bukkit.command.SimpleCommandMap getCommandMap() {
+        return super.getCommandMap();
+    }
+
+    /**
      * The Minecraft server, as Paper returns it.
      *
      * @throws ClassCastException on a server that is not dedicated (never a plugin host)
