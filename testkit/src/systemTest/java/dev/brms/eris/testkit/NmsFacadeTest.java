@@ -99,6 +99,9 @@ class NmsFacadeTest {
         assertThat(
                         LogParser.parse(log).stream()
                                 .filter(e -> e.level().equals("WARN") || e.level().equals("ERROR"))
+                                // Eris's own one-time notice that the grant turned the facade on.
+                                .filter(e ->
+                                        !e.message().startsWith("The CraftBukkit facade is on"))
                                 .map(e -> e.level() + " " + e.logger())
                                 .distinct()
                                 .toList())
