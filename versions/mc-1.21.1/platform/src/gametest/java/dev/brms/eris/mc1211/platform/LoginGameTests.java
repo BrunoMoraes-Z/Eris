@@ -98,6 +98,8 @@ public final class LoginGameTests {
         // Mixin applies on class load; the configuration listener is not loaded before a client
         // reaches that phase.
         Class.forName("net.minecraft.server.network.ServerConfigurationPacketListenerImpl");
+        // The login listener is only loaded by the first login of a test; do not depend on order.
+        Class.forName("net.minecraft.server.network.ServerLoginPacketListenerImpl");
         for (String mixin :
                 List.of(
                         "ServerLoginPacketListenerImplMixin",

@@ -280,7 +280,7 @@ public final class ErisGameBridge implements GameBridge {
     }
 
     /** The bridge sender for a command source: the player, the console or the source itself. */
-    CommandSenderBridge sender(CommandSourceStack source) {
+    public CommandSenderBridge sender(CommandSourceStack source) {
         if (source.getEntity() instanceof ServerPlayer player) {
             return wrap(player);
         }

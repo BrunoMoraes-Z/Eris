@@ -26,6 +26,10 @@ public final class TestModCommands {
                     CommandDispatcher<CommandSourceStack>, LiteralCommandNode<CommandSourceStack>>
             RETURNED = Collections.synchronizedMap(new WeakHashMap<>());
 
+    /** How many times {@code /eristestmod} ran (ADR-034 dispatch tests). */
+    public static final java.util.concurrent.atomic.AtomicInteger RUNS =
+            new java.util.concurrent.atomic.AtomicInteger();
+
     private TestModCommands() {}
 
     @SubscribeEvent
@@ -35,7 +39,10 @@ public final class TestModCommands {
                 dispatcher.register(
                         Commands.literal("eristestmod")
                                 .requires(source -> source.hasPermission(2))
-                                .executes(context -> 7));
+                                .executes(context -> {
+                                    RUNS.incrementAndGet();
+                                    return 7;
+                                }));
         RETURNED.put(dispatcher, node);
     }
 

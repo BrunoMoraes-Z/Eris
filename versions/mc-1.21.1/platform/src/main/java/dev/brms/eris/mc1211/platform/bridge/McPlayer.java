@@ -23,7 +23,7 @@ import net.minecraft.world.level.GameType;
  * (the game builds a new object then), and resolves it again from the player list on the server
  * thread when the cached one is gone. A player that has left makes every call a no-op.
  */
-final class McPlayer extends McLivingEntity implements PlayerBridge {
+final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender {
     @Override
     public void playLevelEvent(LocationRecord at, int eventId, int data) {
         ServerPlayer player = current();
@@ -52,6 +52,20 @@ final class McPlayer extends McLivingEntity implements PlayerBridge {
     @Override
     public String name() {
         return name;
+    }
+
+    @Override
+    public dev.brms.eris.bridge.SenderKind kind() {
+        return dev.brms.eris.bridge.SenderKind.PLAYER;
+    }
+
+    @Override
+    public net.minecraft.commands.CommandSourceStack commandSource() {
+        ServerPlayer player = current();
+        if (player == null) {
+            throw new IllegalArgumentException("Unsupported sender: " + name + " is not online");
+        }
+        return player.createCommandSourceStack();
     }
 
     @Override
