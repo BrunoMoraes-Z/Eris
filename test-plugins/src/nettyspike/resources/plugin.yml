@@ -1,0 +1,5 @@
+name: NettySpike
+version: 1.0.0
+main: dev.brms.eris.fixture.nettyspike.NettySpikePlugin
+api-version: '1.21'
+description: Eris fixture for the ADR-018 T0 access spike; the admin grants it NMS access.
