@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.testkit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.brms.eris.testkit.MinimalClient.JoinResult;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/**
+ * ADR-018 track N3-b: ProtocolLib 5.3.0 (black box, ADR-011 tier C) on a real dedicated server with
+ * the NMS grant. The test prints every log line that names ProtocolLib so a failure keeps the whole
+ * trail, then asserts that the plugin enabled, that a client joins and that the server stops
+ * cleanly.
+ */
+class ProtocolLibEnableTest {
+
+    private static final int PORT = TestEnvironment.PORT;
+
+    @Test
+    void protocolLibEnablesAndAClientJoins() throws Exception {
+        Path dir = Boots.prepared("protocollib", LaunchMode.ERIS, false);
+        Path plugins = Files.createDirectories(dir.resolve("plugins"));
+        Files.copy(TestEnvironment.protocolLibPlugin(), plugins.resolve("ProtocolLib.jar"));
+        ErisTomlFixture.grantNms(dir, "ProtocolLib");
+        // Verbose and offline: no updater, no metrics (no network), every warning with a stack trace.
+        Path config = Files.createDirectories(plugins.resolve("ProtocolLib")).resolve("config.yml");
+        Files.writeString(
+                config,
+                "global:\n  auto updater:\n    notify: false\n    download: false\n  metrics: false\n"
+                        + "  debug: true\n  detailed error: true\n");
+
+        // The game logs a failed packet handler at debug only: turn that logger on for the trail.
+        Path log4j = dir.resolve("log4j-network-debug.xml");
+        Files.writeString(
+                log4j,
+                "<Configuration status=\"WARN\"><Appenders><Console name=\"c\" target=\"SYSTEM_OUT\">"
+                        + "<PatternLayout pattern=\"[%d{HH:mm:ss}] [%t/%level] [%c]: %msg%n\"/></Console></Appenders>"
+                        + "<Loggers><Logger name=\"net.minecraft.network\" level=\"debug\"/>"
+                        + "<Root level=\"info\"><AppenderRef ref=\"c\"/></Root></Loggers></Configuration>\n");
+
+        List<String> log;
+        int exit;
+        String joinOutcome;
+        try (ServerProcess server =
+                ServerProcess.start(Boots.launch(
+                                dir,
+                                LaunchMode.ERIS,
+                                "protocollib",
+                                List.of("-Dlog4j2.configurationFile=" + log4j.toAbsolutePath())))) {
+            server.awaitDone(Boots.READY_TIMEOUT);
+            try (MinimalClient client =
+                    MinimalClient.connect("127.0.0.1", PORT, Duration.ofSeconds(20))) {
+                String outcome;
+                try {
+                    JoinResult result = client.join("127.0.0.1", PORT, "PlibBot");
+                    outcome = "joined=" + result.joined() + " " + result.disconnectReason();
+                } catch (Exception e) {
+                    outcome = "joined=false client threw " + e;
+                }
+                joinOutcome = outcome;
+            }
+            exit = server.stop(Boots.STOP_TIMEOUT);
+            log = server.lines();
+        }
+        System.out.println("PLIB JOIN: " + joinOutcome);
+        log.forEach(l -> System.out.println("PLIB LOG: " + l));
+        assertThat(log).anyMatch(l -> l.contains("Enabling ProtocolLib"));
+        assertThat(log).noneMatch(l -> l.contains("Error occurred while enabling ProtocolLib"));
+        assertThat(joinOutcome).startsWith("joined=true");
+        assertThat(exit).isZero();
+    }
+}
