@@ -2,6 +2,7 @@
 
 package dev.brms.eris.plugin;
 
+import dev.brms.eris.plugin.compat.CompatDecisions;
 import dev.brms.eris.plugin.loader.FacadeLoader;
 import dev.brms.eris.plugin.loader.NmsGrants;
 import java.util.Objects;
@@ -18,8 +19,15 @@ import java.util.Objects;
  * @param facade the loader of the facade classes; the binding discovers the facade service there
  * @param serverHandle the {@code MinecraftServer}, opaque
  * @param grants the plugins that may see Minecraft
+ * @param decisions the ADR-036 decisions of this start (carries the one SHA-256 per jar), or null
  */
-public record NmsAccess(FacadeLoader facade, Object serverHandle, NmsGrants grants) {
+public record NmsAccess(
+        FacadeLoader facade, Object serverHandle, NmsGrants grants, CompatDecisions decisions) {
+
+    /** Access without a compatibility pass (tests, admin lists only). */
+    public NmsAccess(FacadeLoader facade, Object serverHandle, NmsGrants grants) {
+        this(facade, serverHandle, grants, null);
+    }
 
     public NmsAccess {
         Objects.requireNonNull(facade, "facade");

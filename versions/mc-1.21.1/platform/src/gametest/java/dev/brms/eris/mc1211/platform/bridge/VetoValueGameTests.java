@@ -58,8 +58,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * hook method with the plugin editing, with the value switch off, with a plugin that does not edit,
  * and with a vetoed event.
  *
- * <p>Rows that need a bridge-api change first (drop contents, the {@code ALLOW} of an interaction)
- * have no test here: see the report of this track and ADR-031 A.2 rows V3 and V5.
+ * <p>Drop contents (V3) and the {@code ALLOW} of an interaction (V5) needed a bridge-api change
+ * first (ADR-031 Amendment B); their tests are in {@code BlockDropItemsGameTests}.
  */
 @SuppressWarnings("try") // the Fine rig is only a scope
 @GameTestHolder(ErisPlatform.MOD_ID)

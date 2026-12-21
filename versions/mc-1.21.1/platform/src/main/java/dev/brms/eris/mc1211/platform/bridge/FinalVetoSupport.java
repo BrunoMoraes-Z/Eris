@@ -60,6 +60,8 @@ public final class FinalVetoSupport {
         }
         if ((bits & FinalVerdicts.VALUES) != 0) {
             reapplyValue(event, bits);
+            // The slot is read once; do not keep the component or array reachable.
+            FinalVerdicts.takenValue = null;
         }
         if ((bits & FinalVerdicts.CANCEL) != 0) {
             reassert(event);
@@ -122,10 +124,15 @@ public final class FinalVetoSupport {
 
     /**
      * Row 2, block drops: cancelled and, when a plugin cleared them, still empty; the experience a
-     * plugin set stays unless a mod cancelled the drops (V7).
+     * plugin set stays unless a mod cancelled the drops (V7); the removals, replacements and
+     * additions of a plugin's {@code BlockDropItemEvent} stay while every other entry, the ones a
+     * mod added, is left alone (V3); a break whose drops a plugin switched off still pops its
+     * experience, as Paper does.
      */
     public static void blockDrops(Event event) {
         int bits = FinalVerdicts.take(event);
+        Object value = FinalVerdicts.takenValue;
+        FinalVerdicts.takenValue = null;
         if (bits == 0) {
             return;
         }
@@ -139,9 +146,74 @@ public final class FinalVetoSupport {
         if ((bits & FinalVerdicts.CANCEL) != 0) {
             reassert(event);
         }
+        if ((bits & FinalVerdicts.SET_DROPS) != 0
+                && value instanceof FinalVerdicts.DropEdits edits
+                && event instanceof BlockDropsEvent drops
+                && !drops.isCanceled()) {
+            reapplyDrops(drops, edits);
+        }
         if ((bits & FinalVerdicts.CLEAR_DROPS) != 0 && event instanceof BlockDropsEvent drops) {
             drops.getDrops().clear();
         }
+        if ((bits & FinalVerdicts.POP_XP) != 0
+                && event instanceof BlockDropsEvent drops
+                && drops.isCanceled()
+                && drops.getDroppedExperience() > 0) {
+            // NeoForge skips the experience of a cancelled drops event; Bukkit's
+            // setDropItems(false)
+            // keeps it (verified in Paper 1.21.1 build 133).
+            popExperience(drops);
+        }
+    }
+
+    private static void popExperience(BlockDropsEvent drops) {
+        drops.getState()
+                .getBlock()
+                .popExperience(drops.getLevel(), drops.getPos(), drops.getDroppedExperience());
+    }
+
+    /**
+     * Puts a plugin's drop edits back after the mods ran: removed entities leave the list again, a
+     * replaced entity gets the plugin's stack again, an added entity that is gone returns. Nothing
+     * else is touched, so what a mod added stays.
+     */
+    private static void reapplyDrops(BlockDropsEvent event, FinalVerdicts.DropEdits edits) {
+        var drops = event.getDrops();
+        boolean changed = false;
+        for (ItemEntity removed : edits.removed()) {
+            for (int i = drops.size() - 1; i >= 0; i--) {
+                if (drops.get(i) == removed) {
+                    drops.remove(i);
+                    changed = true;
+                }
+            }
+        }
+        for (int i = 0; i < edits.replaced().length; i++) {
+            ItemEntity entity = edits.replaced()[i];
+            ItemStack planned = edits.replacedStacks()[i];
+            if (contains(drops, entity) && !ItemStack.matches(entity.getItem(), planned)) {
+                entity.setItem(planned);
+                changed = true;
+            }
+        }
+        for (ItemEntity added : edits.added()) {
+            if (!contains(drops, added)) {
+                drops.add(added);
+                changed = true;
+            }
+        }
+        if (changed) {
+            FinalVerdicts.valueUndone(event.getClass());
+        }
+    }
+
+    private static boolean contains(java.util.List<ItemEntity> drops, ItemEntity entity) {
+        for (int i = 0; i < drops.size(); i++) {
+            if (drops.get(i) == entity) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Row 3, block place: the cancel, plus the held stack the client predicted it used. */
@@ -265,8 +337,10 @@ public final class FinalVetoSupport {
      */
     public static void explosion(Event event) {
         int bits = FinalVerdicts.take(event);
+        Object taken = FinalVerdicts.takenValue;
+        FinalVerdicts.takenValue = null;
         if ((bits & FinalVerdicts.SET_BLOCKS) != 0
-                && FinalVerdicts.takenValue instanceof long[] removed
+                && taken instanceof long[] removed
                 && event instanceof ExplosionEvent.Detonate detonate) {
             var blocks = detonate.getAffectedBlocks();
             boolean changed = false;

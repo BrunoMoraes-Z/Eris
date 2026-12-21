@@ -42,6 +42,7 @@ public class PluginClassLoader extends URLClassLoader {
     private final ParentPolicy.Overlay overlay;
     private final boolean gated;
     private final boolean paperIdentity;
+    private final boolean spigotConfig;
     private volatile Supplier<Collection<PluginClassLoader>> globalGroup = List::of;
     private volatile LibraryClassLoader libraries;
 
@@ -96,6 +97,10 @@ public class PluginClassLoader extends URLClassLoader {
         this.paperIdentity =
                 parent instanceof PluginLayerLoader layer
                         && layer.policy().paperIdentity(pluginName);
+        // ADR-035 Amendment E: only the plugins whose decision says so are told it is Spigot.
+        this.spigotConfig =
+                parent instanceof PluginLayerLoader layer
+                        && layer.policy().spigotConfig(pluginName);
     }
 
     /**
@@ -143,6 +148,9 @@ public class PluginClassLoader extends URLClassLoader {
                     }
                     if (loaded == null && paperIdentity) {
                         loaded = stub(name, ParentPolicy.PAPER_IDENTITY_STUBS);
+                    }
+                    if (loaded == null && spigotConfig) {
+                        loaded = stub(name, List.of(ParentPolicy.SPIGOT_CONFIG_STUB));
                     }
                     if (loaded == null) {
                         try {
@@ -335,7 +343,8 @@ public class PluginClassLoader extends URLClassLoader {
         // A gate or identity stub is defined here by the loader, not read from the jar: it must not
         // be handed to a dependent, which has no right to it (ADR-035 item 2, ADR-012 amendment).
         if (ParentPolicy.PAPER_IDENTITY_STUBS.contains(name)
-                || name.equals(ParentPolicy.GATE_STUB)) {
+                || name.equals(ParentPolicy.GATE_STUB)
+                || name.equals(ParentPolicy.SPIGOT_CONFIG_STUB)) {
             if (findResource(name.replace('.', '/') + ".class") == null) {
                 return null;
             }

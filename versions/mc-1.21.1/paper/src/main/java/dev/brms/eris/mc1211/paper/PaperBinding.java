@@ -224,7 +224,7 @@ public final class PaperBinding implements AutoCloseable {
         }
         Path root = pluginsDirectory.toAbsolutePath().getParent();
         Path cache = (root == null ? Path.of(".") : root).resolve(".eris").resolve("remapped");
-        host.remapStage(
+        dev.brms.eris.plugin.remap.SpigotRemapStage stage =
                 new dev.brms.eris.plugin.remap.SpigotRemapStage(
                         true,
                         reflectionRemap,
@@ -239,8 +239,11 @@ public final class PaperBinding implements AutoCloseable {
                                 .resolve(".eris")
                                 .resolve("mappings")
                                 .resolve("reobf.tiny"),
-                        logger),
-                nms.grants()::granted);
+                        logger);
+        if (nms.decisions() != null) {
+            stage.jarHashes(nms.decisions()::sha256); // one hash per jar per start (ADR-036)
+        }
+        host.remapStage(stage, nms.grants()::granted);
     }
 
     /**
@@ -696,6 +699,17 @@ public final class PaperBinding implements AutoCloseable {
                                                         org.bukkit.event.block.BlockBreakEvent
                                                                 .class)));
         follow(
+                org.bukkit.event.block.BlockDropItemEvent.class,
+                () ->
+                        blockHooks
+                                .dropItems()
+                                .subscribe(
+                                        blockEvents::onDropItems,
+                                        () ->
+                                                manager.hasCancelAwareListeners(
+                                                        org.bukkit.event.block.BlockDropItemEvent
+                                                                .class)));
+        follow(
                 org.bukkit.event.block.BlockPlaceEvent.class,
                 () ->
                         blockHooks
@@ -820,6 +834,7 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.player.PlayerItemHeldEvent.class,
                     // BlockBreakEvent's handler list is BlockExpEvent's (Bukkit declares it there).
                     org.bukkit.event.block.BlockExpEvent.class,
+                    org.bukkit.event.block.BlockDropItemEvent.class,
                     org.bukkit.event.block.BlockPlaceEvent.class,
                     org.bukkit.event.block.BlockDispenseEvent.class,
                     org.bukkit.event.player.PlayerInteractEntityEvent.class,

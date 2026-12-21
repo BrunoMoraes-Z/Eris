@@ -4,12 +4,14 @@ package dev.brms.eris.mc1211.platform;
 
 import dev.brms.eris.mc1211.platform.bridge.ErisGameBridge;
 import dev.brms.eris.mc1211.platform.bridge.VetoSettings;
-import dev.brms.eris.meta.config.ErisConfigDefaults;
 import dev.brms.eris.meta.config.ErisConfigFile;
+import dev.brms.eris.meta.config.PluginGrantSettings;
 import dev.brms.eris.plugin.BuiltIn;
 import dev.brms.eris.plugin.LoadedPlugin;
 import dev.brms.eris.plugin.NmsAccess;
 import dev.brms.eris.plugin.PluginBinding;
+import dev.brms.eris.plugin.compat.CompatDecisions;
+import dev.brms.eris.plugin.compat.CompatSettings;
 import dev.brms.eris.plugin.loader.FacadeLoader;
 import dev.brms.eris.plugin.loader.LayerFiles;
 import dev.brms.eris.plugin.loader.NmsGrants;
@@ -292,29 +294,51 @@ public final class PluginService {
                 .toList();
     }
 
-    /** {@code [plugins] nms-plugins} of {@code eris.toml}; empty when absent or unreadable. */
-    private static List<String> grantedPlugins(Path root) {
+    /**
+     * The six {@code [plugins]} keys of ADR-036; an absent or unreadable file gives the defaults.
+     */
+    private static CompatSettings compatSettings(Path root) {
+        ErisConfigFile config;
         try {
-            return ErisConfigFile.read(root.resolve(ErisConfigFile.FILE_NAME))
-                    .getStringList(
-                            ErisConfigDefaults.PLUGINS,
-                            "nms-plugins",
-                            ErisConfigDefaults.NMS_PLUGINS);
+            config = ErisConfigFile.read(root.resolve(ErisConfigFile.FILE_NAME));
         } catch (IOException | RuntimeException unreadable) {
-            return ErisConfigDefaults.NMS_PLUGINS;
+            config = ErisConfigFile.empty();
         }
+        PluginGrantSettings keys = PluginGrantSettings.read(config, LOGGER::warn);
+        return new CompatSettings(
+                keys.nmsAuto(),
+                NmsGrants.parse(keys.nmsPlugins()),
+                NmsGrants.parse(keys.nmsDeny()),
+                keys.paperIdentityAuto(),
+                NmsGrants.parse(keys.paperIdentity()),
+                NmsGrants.parse(keys.paperIdentityDeny()));
     }
 
-    /** {@code [plugins] paper-identity} of {@code eris.toml}; empty when absent or unreadable. */
-    private static List<String> paperIdentityPlugins(Path root) {
-        try {
-            return ErisConfigFile.read(root.resolve(ErisConfigFile.FILE_NAME))
-                    .getStringList(
-                            ErisConfigDefaults.PLUGINS,
-                            "paper-identity",
-                            ErisConfigDefaults.PAPER_IDENTITY);
-        } catch (IOException | RuntimeException unreadable) {
-            return ErisConfigDefaults.PAPER_IDENTITY;
+    /**
+     * The ADR-036 pass runs in a throw-away loader over the layer jars, because the real layer's
+     * policy (shared libraries, overlays) must be fixed before it exists and depends on the result.
+     * It is skipped, and nothing is opened, when both auto keys are off.
+     */
+    private static CompatDecisions decideCompat(
+            List<Path> layerJars,
+            ClassLoader gameLayer,
+            Path plugins,
+            CompatSettings settings,
+            System.Logger logger)
+            throws IOException {
+        if (!settings.anyAuto()) {
+            return CompatDecisions.listsOnly(settings);
+        }
+        Thread thread = Thread.currentThread();
+        ClassLoader previous = thread.getContextClassLoader();
+        try (PluginLayerLoader scratch = new PluginLayerLoader(layerJars, gameLayer)) {
+            thread.setContextClassLoader(scratch);
+            return ServiceLoader.load(PluginBinding.class, scratch)
+                    .findFirst()
+                    .orElseThrow(() -> new IOException("The plugin layer has no PluginBinding"))
+                    .compat(plugins, settings, logger);
+        } finally {
+            thread.setContextClassLoader(previous);
         }
     }
 
@@ -328,7 +352,10 @@ public final class PluginService {
         ClassLoader gameLayer = PluginService.class.getClassLoader();
         // The CraftBukkit facade exists only when the admin granted at least one plugin NMS access
         // (ADR-012, ADR-013): without grants nothing below is extracted, loaded or logged.
-        NmsGrants grants = NmsGrants.parse(grantedPlugins(root));
+        CompatSettings settings = compatSettings(root);
+        System.Logger compatLogger = new Slf4jSystemLogger("eris");
+        CompatDecisions decisions = decideCompat(jars, gameLayer, plugins, settings, compatLogger);
+        NmsGrants grants = decisions.nmsGrants();
         AtomicReference<ParentPolicy.Overlay> facadeOverlay = new AtomicReference<>();
         ParentPolicy policy = ParentPolicy.standard();
         // A spark mod (the bundled copy or the pack's own) is the one instance: its API is served
@@ -348,20 +375,28 @@ public final class PluginService {
         }
         // ADR-035 item 2: the plugins listed in paper-identity are told the server is Paper (two
         // marker classes served by their own loader only). Matched like nms-plugins.
-        NmsGrants identity = NmsGrants.parse(paperIdentityPlugins(root));
-        if (!identity.isEmpty()) {
-            policy = policy.withPaperIdentity(identity::granted);
+        if (decisions.anyIdentity()) {
+            policy = policy.withPaperIdentity(decisions::identity);
+        }
+        // ADR-035 Amendment E: org.spigotmc.SpigotConfig, for the plugins whose decision says so.
+        if (decisions.anySpigotConfig()) {
+            policy = policy.withSpigotConfig(decisions::spigotConfig);
         }
         PluginLayerLoader layer = new PluginLayerLoader(jars, gameLayer, policy);
         FacadeLoader facade = null;
         NmsAccess nms = null;
         if (!grants.isEmpty()) {
+            // ADR-036 item 8 (default A): grant anyway, and name the plugins the facade may break.
+            List<String> affected = decisions.facadeAffected();
             LOGGER.warn(
-                    "The CraftBukkit facade is on ({}): entities lose the Animals,"
-                            + " Monster, Creature and Mob interfaces, so plugins that branch on"
-                            + " them (GriefPrevention's livestock rule) do not see them until the"
-                            + " facade has its own entity classes",
-                    GRANTS_SOURCE);
+                    "The CraftBukkit facade is on (granted: {}): plugins see CraftBukkit entity"
+                            + " classes that forward to the Eris entities{}",
+                    String.join(", ", decisions.nmsNames()),
+                    affected.isEmpty()
+                            ? ""
+                            : "; installed and possibly affected: "
+                                    + String.join(", ", affected)
+                                    + " (add the grantee to nms-deny to keep the facade off)");
             try {
                 List<Path> facadeJars =
                         LayerFiles.extract(
@@ -370,7 +405,7 @@ public final class PluginService {
                                 root.resolve(".eris").resolve("runtime").resolve("craftbukkit"));
                 facade = new FacadeLoader(facadeJars, layer, gameLayer);
                 facadeOverlay.set(facade.overlay());
-                nms = new NmsAccess(facade, server, grants);
+                nms = new NmsAccess(facade, server, grants, decisions);
             } catch (Throwable t) {
                 release(null, null, layer, facade);
                 throw t;
@@ -415,14 +450,18 @@ public final class PluginService {
             // STARTUP plugins enable now, with no world (Paper: before the worlds load).
             binding.enable(dev.brms.eris.plugin.descriptor.LoadStage.STARTUP);
             for (LoadedPlugin plugin : binding.plugins()) {
-                if (nms != null && grants.granted(plugin.name())) {
+                // ADR-036 item 6: a plugin auto mode took part in was logged by the pass; one an
+                // admin list decided keeps its pre-ADR-036 line.
+                if (nms != null
+                        && grants.granted(plugin.name())
+                        && listDecided(decisions, plugin)) {
                     LOGGER.info(
                             "Eris granted plugin {} access to Minecraft and the CraftBukkit facade"
                                     + " ({})",
                             plugin.name(),
                             GRANTS_SOURCE);
                 }
-                if (identity.granted(plugin.name())) {
+                if (decisions.identity(plugin.name()) && listDecided(decisions, plugin)) {
                     LOGGER.info(
                             "Eris tells plugin {} that this server is Paper ({}): the plugin takes"
                                     + " its Paper-only code paths",
@@ -437,6 +476,12 @@ public final class PluginService {
         } finally {
             thread.setContextClassLoader(previous);
         }
+    }
+
+    /** Whether no automatic decision took part for the plugin (lists only, or no pass ran). */
+    private static boolean listDecided(CompatDecisions decisions, LoadedPlugin plugin) {
+        return decisions.all().stream()
+                .noneMatch(d -> d.name().equalsIgnoreCase(plugin.name()) && d.autoTookPart());
     }
 
     private void stop() {

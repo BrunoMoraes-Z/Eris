@@ -28,7 +28,14 @@ class ProtocolLibEnableTest {
         Path plugins = Files.createDirectories(dir.resolve("plugins"));
         Files.copy(TestEnvironment.protocolLibPlugin(), plugins.resolve("ProtocolLib.jar"));
         Files.copy(TestEnvironment.nettySpikePlugin(), plugins.resolve("nettyspike.jar"));
-        ErisTomlFixture.grantNms(dir, "ProtocolLib", "NettySpike");
+        // G2 (ADR-035 Amendment E): the probe in "spigot" mode reports Util.isUsingSpigot().
+        Files.copy(TestEnvironment.plibProbePlugin(), plugins.resolve("plibprobe.jar"));
+        Files.createDirectories(plugins.resolve("PlibProbe"));
+        Files.writeString(plugins.resolve("PlibProbe").resolve("config.yml"), "mode: spigot\n");
+        // ProtocolLib is granted by the compatibility database (ADR-036); NettySpike is a fixture,
+        // so
+        // it stays on the explicit list.
+        ErisTomlFixture.grantNms(dir, "NettySpike");
         // Verbose and offline: no updater, no metrics (no network), every warning with a stack
         // trace.
         Path config = Files.createDirectories(plugins.resolve("ProtocolLib")).resolve("config.yml");
@@ -58,6 +65,23 @@ class ProtocolLibEnableTest {
                                 "protocollib",
                                 List.of("-Dlog4j2.configurationFile=" + log4j.toUri())))) {
             server.awaitDone(Boots.READY_TIMEOUT);
+            // G2: /protocol check needs the updater, which exists only when ProtocolLib sees
+            // Spigot. The check is one real HTTP request, so the test accepts either outcome and
+            // stays runnable offline: an update or up-to-date report, or a network failure report.
+            // The network-independent proofs are "plibprobe: spigot=true" and the absence of any
+            // NullPointerException (the failure mode when the class is missing).
+            int mark = server.mark();
+            server.send("protocol check");
+            server.awaitLine(
+                    mark,
+                    l ->
+                            l.contains("The updater found an update")
+                                    || l.contains("did not find an update")
+                                    || l.contains("Cannot perform automatic updates")
+                                    || l.contains("Unable to check")
+                                    || l.contains("UnknownHostException")
+                                    || l.contains("ConnectException"),
+                    Duration.ofSeconds(60));
             try (MinimalClient client =
                     MinimalClient.connect("127.0.0.1", PORT, Duration.ofSeconds(20))) {
                 String outcome;
@@ -85,5 +109,8 @@ class ProtocolLibEnableTest {
         assertThat(afterJoin).isEqualTo("(still connected)");
         assertThat(log).noneMatch(l -> l.contains("Asynchronous"));
         assertThat(exit).isZero();
+        // G2 (ADR-035 Amendment E): ProtocolLib finds org.spigotmc.SpigotConfig, as on Paper.
+        assertThat(log).anyMatch(l -> l.contains("plibprobe: spigot=true"));
+        assertThat(log).noneMatch(l -> l.contains("NullPointerException"));
     }
 }
