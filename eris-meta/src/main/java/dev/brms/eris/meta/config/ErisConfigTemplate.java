@@ -293,10 +293,11 @@ public final class ErisConfigTemplate {
                         Value.ofStringList(ErisConfigDefaults.NMS_PLUGINS),
                         null,
                         doc(
-                                "The plugins allowed to use Minecraft's internal classes (NMS and",
-                                "CraftBukkit internals). Only add plugins you trust: such a plugin can do",
+                                "Force-on list: the plugins that always get access to Minecraft's internal",
+                                "classes (NMS and CraftBukkit internals), whatever the automatic decision",
+                                "says (see nms-auto). Only add plugins you trust: such a plugin can do",
                                 "anything the server can. Names are the plugin names from plugin.yml and",
-                                "are compared ignoring case. Empty means no plugin gets this access.",
+                                "are compared ignoring case. A name in nms-deny still wins over this list.",
                                 "Type: array of strings",
                                 "Allowed: any plugin names, for example [\"WorldEdit\", \"Citizens\"]",
                                 "Default: [] (empty list)",
@@ -308,17 +309,77 @@ public final class ErisConfigTemplate {
                         Value.ofStringList(ErisConfigDefaults.PAPER_IDENTITY),
                         null,
                         doc(
-                                "The plugins Eris tells that the server is Paper. Some plugins check for",
-                                "Paper by looking for one of its classes and then use code that only works",
-                                "on Paper's own internals. Warning: a listed plugin takes those Paper-only",
-                                "code paths, which Eris may not provide, so list a plugin only after it was",
-                                "tested that way. Leave it empty if you are unsure. A plugin that needs",
-                                "Minecraft's internals still needs its own nms-plugins entry. Names are the",
-                                "plugin names from plugin.yml and are compared ignoring case.",
+                                "Force-on list: the plugins Eris always tells that the server is Paper,",
+                                "whatever the automatic decision says (see paper-identity-auto). Some",
+                                "plugins check for Paper by looking for one of its classes and then use code",
+                                "that only works on Paper's own internals. Warning: a listed plugin takes",
+                                "those Paper-only code paths, which Eris may not provide, so list a plugin",
+                                "only after it was tested that way. Leave it empty if you are unsure. A",
+                                "plugin that needs Minecraft's internals needs its own nms entry as well.",
+                                "Names are the plugin names from plugin.yml and are compared ignoring case.",
+                                "A name in paper-identity-deny still wins over this list.",
                                 "Type: array of strings",
                                 "Allowed: any plugin names, for example [\"SkinsRestorer\"]",
                                 "Default: [] (empty list)",
                                 "Example: paper-identity = [\"SkinsRestorer\"]")));
+        keys.add(
+                bool(
+                        plugins,
+                        "nms-auto",
+                        ErisConfigDefaults.NMS_AUTO,
+                        "nms-auto = false",
+                        "Lets Eris decide by itself which plugins get access to Minecraft's internal",
+                        "classes, so you do not have to know. Per plugin, the first rule that applies",
+                        "wins: 1. nms-deny (never), 2. nms-plugins (always), 3. Eris's curated list of",
+                        "tested plugin jars, 4. a conservative scan of the jar for clear signs that it",
+                        "needs the access, 5. otherwise no access. The scan applies to NMS only. Eris",
+                        "logs one INFO line per plugin showing the decision and what it was based on.",
+                        "false: only nms-plugins grants access, as before automatic mode existed."));
+        keys.add(
+                new KeyDoc(
+                        plugins,
+                        "nms-deny",
+                        Value.ofStringList(ErisConfigDefaults.NMS_DENY),
+                        null,
+                        doc(
+                                "Plugins that never get access to Minecraft's internal classes. It wins over",
+                                "everything else: nms-plugins, the curated list and the scan (see nms-auto",
+                                "for the order). Use it when an automatic decision breaks something. Names",
+                                "are the plugin names from plugin.yml and are compared ignoring case. The",
+                                "INFO log line of the plugin shows when this list decided.",
+                                "Type: array of strings",
+                                "Allowed: any plugin names, for example [\"ProtocolLib\"]",
+                                "Default: [] (empty list)",
+                                "Example: nms-deny = [\"ProtocolLib\"]")));
+        keys.add(
+                bool(
+                        plugins,
+                        "paper-identity-auto",
+                        ErisConfigDefaults.PAPER_IDENTITY_AUTO,
+                        "paper-identity-auto = false",
+                        "Lets Eris tell the plugins that were tested as Paper-aware that the server is",
+                        "Paper, so you do not have to know. Per plugin, the first rule that applies",
+                        "wins: 1. paper-identity-deny (never), 2. paper-identity (always), 3. Eris's",
+                        "curated list of tested plugin jars, 4. otherwise no. Unlike nms-auto there is",
+                        "no scan: the Paper identity is never guessed from a jar. Eris logs one INFO",
+                        "line per plugin showing the decision and what it was based on.",
+                        "false: only paper-identity decides, as before automatic mode existed."));
+        keys.add(
+                new KeyDoc(
+                        plugins,
+                        "paper-identity-deny",
+                        Value.ofStringList(ErisConfigDefaults.PAPER_IDENTITY_DENY),
+                        null,
+                        doc(
+                                "Plugins that are never told the server is Paper. It wins over everything",
+                                "else: paper-identity and the curated list (see paper-identity-auto for the",
+                                "order). Use it when a plugin misbehaves on its Paper-only code paths.",
+                                "Names are the plugin names from plugin.yml and are compared ignoring case.",
+                                "The INFO log line of the plugin shows when this list decided.",
+                                "Type: array of strings",
+                                "Allowed: any plugin names, for example [\"SkinsRestorer\"]",
+                                "Default: [] (empty list)",
+                                "Example: paper-identity-deny = [\"SkinsRestorer\"]")));
 
         String veto = ErisConfigDefaults.PLUGINS_VETO;
         keys.add(

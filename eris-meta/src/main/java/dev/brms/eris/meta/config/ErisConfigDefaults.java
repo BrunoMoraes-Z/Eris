@@ -47,6 +47,12 @@ public final class ErisConfigDefaults {
     public static final List<String> NMS_PLUGINS = List.of();
     public static final List<String> PAPER_IDENTITY = List.of();
 
+    // ADR-036: automatic NMS grant and Paper identity, with their deny lists.
+    public static final boolean NMS_AUTO = true;
+    public static final List<String> NMS_DENY = List.of();
+    public static final boolean PAPER_IDENTITY_AUTO = true;
+    public static final List<String> PAPER_IDENTITY_DENY = List.of();
+
     // ---- [plugins.veto] ------------------------------------------------------------------
     // Read by the platform's VetoSettings (ADR-031); there is deliberately no movement key.
 
