@@ -296,6 +296,39 @@ public final class ReflectionIndex {
             return pick(walkedMethods.get(name), name, parameters);
         }
 
+        /**
+         * Like {@link #method(String, Class[])}, for the parameters of a method type ({@code
+         * Lookup#findVirtual} and the others): reads them one by one, so a name that no table knows
+         * costs no copy of {@code MethodType#parameterArray}.
+         */
+        public String methodByType(String name, java.lang.invoke.MethodType type) {
+            return pick(walkedMethods.get(name), name, type);
+        }
+
+        private static String pick(
+                Overload[] overloads, String name, java.lang.invoke.MethodType type) {
+            if (overloads == null || type == null) {
+                return name;
+            }
+            int count = type.parameterCount();
+            String key;
+            if (count == 0) {
+                key = "";
+            } else {
+                StringBuilder builder = new StringBuilder(count * 24);
+                for (int i = 0; i < count; i++) {
+                    builder.append(type.parameterType(i).descriptorString());
+                }
+                key = builder.toString();
+            }
+            for (Overload o : overloads) {
+                if (o.params.equals(key)) {
+                    return o.mojang;
+                }
+            }
+            return name;
+        }
+
         private static String pick(Overload[] overloads, String name, Class<?>[] parameters) {
             if (overloads == null) {
                 return name;

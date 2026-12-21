@@ -70,9 +70,11 @@ public final class ReflectPlugin extends JavaPlugin {
 
         // Members, on a receiver known only at run time: the handle of the first world.
         Class<?> receiver;
+        Object handle;
         try {
             Object world = Bukkit.getWorlds().get(0);
-            receiver = world.getClass().getMethod("getHandle").invoke(world).getClass();
+            handle = world.getClass().getMethod("getHandle").invoke(world);
+            receiver = handle.getClass();
         } catch (ReflectiveOperationException | RuntimeException e) {
             emit("P10", "FAIL", "no receiver " + e.getClass().getSimpleName());
             return;
@@ -98,6 +100,12 @@ public final class ReflectPlugin extends JavaPlugin {
         probe("P16", () -> member(receiver.getDeclaredMethod("noSuchMethodAnywhere")));
         probe("P17", () -> member(String.class.getMethod("length")));
         probe("P18", () -> Bukkit.getServer().getClass().getPackage().getName());
+
+        // Phase 2 groups, each in a class of its own so that a failure to process one cannot hide
+        // the others. A group that throws before its probes is reported as one line.
+        group("P20", () -> new LookupProbes(this, names, loader, handle).run());
+        group("P50", () -> new RefProbes(this, names, loader, receiver).run());
+        group("P60", () -> new DefineProbes(this, names, loader).run());
         emit("P99", "OK", "done");
     }
 
@@ -106,11 +114,23 @@ public final class ReflectPlugin extends JavaPlugin {
         return parts.length > 3 ? parts[3] + "." : "";
     }
 
+    private void group(String firstId, ThrowingRunnable body) {
+        try {
+            body.run();
+        } catch (Throwable t) {
+            emit(firstId, "FAIL", "group " + t.getClass().getSimpleName());
+        }
+    }
+
+    private interface ThrowingRunnable {
+        void run() throws Exception;
+    }
+
     private static String simple(Class<?> type) {
         return type.getSimpleName();
     }
 
-    private static String member(Member member) {
+    static String member(Member member) {
         return member.getName() + "/" + member.getDeclaringClass().getSimpleName();
     }
 
@@ -138,7 +158,7 @@ public final class ReflectPlugin extends JavaPlugin {
         return result[0];
     }
 
-    private void probe(String id, Callable<String> body) {
+    void probe(String id, Callable<String> body) {
         try {
             emit(id, "OK", body.call());
         } catch (Throwable t) {

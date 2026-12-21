@@ -130,6 +130,26 @@ public final class ReflectionNames {
         properties.setProperty(
                 "field.inherited",
                 spigotField(level, "random", "Lnet/minecraft/util/RandomSource;"));
+        // Phase 2 (Lookup, bootstrap methods, method references): public members of public
+        // classes that are accessible without privateLookupIn or setAccessible.
+        properties.setProperty(
+                "class.randomsource", spigotClass("net/minecraft/util/RandomSource"));
+        properties.setProperty(
+                "class.resourcekey", spigotClass("net/minecraft/resources/ResourceKey"));
+        properties.setProperty("class.mth", spigotClass("net/minecraft/util/Mth"));
+        properties.setProperty(
+                "class.stringrep", spigotClass("net/minecraft/util/StringRepresentable"));
+        properties.setProperty(
+                "field.static",
+                spigotField(level, "OVERWORLD", "Lnet/minecraft/resources/ResourceKey;"));
+        properties.setProperty(
+                "method.static", spigotMethod("net/minecraft/util/Mth", "floor", "(F)I"));
+        properties.setProperty(
+                "method.sam",
+                spigotMethod(
+                        "net/minecraft/util/StringRepresentable",
+                        "getSerializedName",
+                        "()Ljava/lang/String;"));
         properties.setProperty("method.declared", spigotMethod(serverLevel, "getSeed", "()J"));
         properties.setProperty("method.inherited", spigotMethod(level, "getGameTime", "()J"));
         properties.setProperty(
