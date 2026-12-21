@@ -120,6 +120,39 @@ class BootstrapTest {
     }
 
     @Test
+    void noPlatformCreatesAndMigratesNoConfigurationFile() throws IOException {
+        Files.createDirectories(serverDir.resolve("config/eris"));
+        Files.writeString(
+                serverDir.resolve("config/eris/commands.toml"), "plugin-overrides-mod = true\n");
+
+        run("--eris-no-banner", "--eris-no-platform", "nogui");
+
+        assertThat(serverDir.resolve("eris.toml")).doesNotExist();
+        assertThat(serverDir.resolve("config/eris/commands.toml")).exists();
+        assertThat(console.toString(StandardCharsets.UTF_8))
+                .doesNotContain("migrated")
+                .doesNotContain("eris.toml");
+    }
+
+    @Test
+    void aStartWithThePlatformWritesTheCommentedDefaultWithoutALogLine() throws IOException {
+        run("--eris-no-banner", "nogui");
+
+        assertThat(serverDir.resolve("eris.toml")).exists();
+        assertThat(Files.readString(serverDir.resolve("eris.toml")))
+                .startsWith("# Eris configuration");
+        assertThat(console.toString(StandardCharsets.UTF_8)).doesNotContain("eris.toml");
+    }
+
+    @Test
+    void prepareOnlyAndVerifyWriteNoConfigurationFile() {
+        run("--eris-no-banner", "--eris-prepare-only");
+        run("--eris-no-banner", "--eris-verify");
+
+        assertThat(serverDir.resolve("eris.toml")).doesNotExist();
+    }
+
+    @Test
     void aBuildWithoutAPlatformStartsOfficialNeoForgeAndSaysSoOnce() {
         platform = Optional.empty();
         run("--eris-no-banner", "nogui");

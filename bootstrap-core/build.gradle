@@ -3,3 +3,9 @@ plugins {
 }
 
 description = 'Pure bootstrap domain: pinned components, prepare plan, lock, errors and the launch port.'
+
+dependencies {
+    // ErisConfigFile (the one reader and writer of eris.toml, ADR-032) lives in eris-meta so the
+    // platform and the Paper binding can use it too; eris-meta depends on nothing.
+    api project(':eris-meta')
+}
