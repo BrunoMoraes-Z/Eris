@@ -127,6 +127,7 @@ public final class DispatchDrivePlugin extends JavaPlugin implements Listener, C
         int x = bot.getLocation().getBlockX() + 3;
         int y = bot.getLocation().getBlockY();
         int z = bot.getLocation().getBlockZ();
+        Bukkit.dispatchCommand(console, "forceload add " + x + " " + z);
         boolean placed =
                 Bukkit.dispatchCommand(
                         console,
@@ -143,7 +144,22 @@ public final class DispatchDrivePlugin extends JavaPlugin implements Listener, C
                         "setblock " + x + " " + y + " " + (z + 1) + " minecraft:redstone_block");
         placed = placed && powered;
         say("cb placed=" + placed);
-        Bukkit.getScheduler().runTaskLater(this, () -> bot.sendMessage("dispatch: done"), 40L);
+        // Pulse the redstone block again every second: the block tick of a chunk that has not
+        // reached ticking status yet is skipped, and the handler reports only the first run.
+        for (int pulse = 1; pulse <= 4; pulse++) {
+            Bukkit.getScheduler()
+                    .runTaskLater(
+                            this,
+                            () -> {
+                                String at = x + " " + y + " " + (z + 1);
+                                Bukkit.dispatchCommand(
+                                        console, "setblock " + at + " minecraft:air");
+                                Bukkit.dispatchCommand(
+                                        console, "setblock " + at + " minecraft:redstone_block");
+                            },
+                            20L * pulse);
+        }
+        Bukkit.getScheduler().runTaskLater(this, () -> bot.sendMessage("dispatch: done"), 100L);
     }
 
     private void say(String text) {
