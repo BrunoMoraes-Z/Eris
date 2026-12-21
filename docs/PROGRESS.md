@@ -285,7 +285,7 @@ Missing:
 **Current stage:** not started (track N3, after M5).
 
 Missing:
-- [ ] ADR-018 for packet access.
+- [x] ADR-018 for packet access written (proposed 2026-12-21; owner question Q1 gates only Phase B).
 - [ ] Netty pipeline access for NMS-granted plugins, with NeoForge handler names verified first.
 - [ ] ProtocolLib listener on chat and player-info packets on ATM10 with a modded client.
 
