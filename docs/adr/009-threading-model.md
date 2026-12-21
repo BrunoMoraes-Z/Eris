@@ -108,3 +108,46 @@ Decision 7 says every hook fires on the server thread. `PlayerHooks#preLogin()` 
 - `PlayerLogin` (main thread) carries the game's ban, whitelist and player-limit verdict as its initial result, so a plugin can override it as on Paper. While a login subscriber exists the platform skips the game's login-phase check and decides once, when the configuration phase ends. Vanilla's order (verdict first, then disconnecting an online session of the same profile) is kept: a connection the game would have refused never kicks an online player (`aRefusedJoinerNeverKicksTheOnlineSessionOfTheSameProfile`).
 
 Amendment (M4 slice 2): an `@AnyThread` read of world state may take the bounded hop to the server thread of ADR-022 (queued, a few per tick, five second bound) instead of reading directly; the annotation promises that any thread may call, not that the call never waits.
+
+
+## Amendment B: item stack copies through the opaque handle are any-thread (2026-12-21, ruling of `eris-architect`, ADR-018 blocker B2)
+
+Evidence: **[verified]** ProtocolLib 5.3.0 report in `docs/PLUGIN-ROADMAP.md` 5.3a (on the first inbound packet `PacketContainer` initialises on a Netty thread, `MinecraftGenerator.<clinit>` calls `CraftItemStack.asNMSCopy`, `McItems#nativeHandle` throws `IllegalStateException("Asynchronous item native copy!")`, the initialiser fails and Netty drops the client); with the guards removed the client joins. **[verified 1.21.1, per the N3-b report]** Paper's `asNMSCopy` and `asCraftMirror` carry no `AsyncCatcher` call, and they are not on the closed list of decision 2.
+
+### Ruling
+
+1. **Option (a), narrowed to three methods.** `ItemBridge#nativeHandle(ItemSnapshot)`, `#snapshotOfHandle(Object)` and `#applyToHandle(Object, ItemSnapshot)` are `@AnyThread` and the platform does not check the thread. They never throw a thread error. Decision 1's rule "`nativeHandle()` is `@MainThread` on every bridge" is about the **game-object** bridges (`PlayerBridge`, `EntityBridge`, `WorldBridge`, `ChunkBridge`), whose handles resolve a live object from a registry that only the main thread may read; the test `gameObjectHandlesAreMainThread` lists exactly those four and is unchanged. The item methods share the name but not the semantics: they convert between an immutable snapshot and a game stack object, they do not resolve a live game object by identity.
+2. **Option (b) is rejected.** The platform cannot tell a detached stack from one held by a slot: `net.minecraft.world.item.ItemStack` has no owner pointer, and the facade's mirror is the same `CraftItemStack` shape in both cases. Worse, the case ProtocolLib exists for is a mirror of a stack **owned by a packet**, written from the Netty thread (`applyToHandle`); a "detached only" rule could not classify it and would break it. Option (c) is rejected: a plugin-specific exception is a second code path keyed on a name, and the same call happens from any plugin that converts items off-thread (async chat or economy plugins that build icons).
+3. **Why this is safe enough for mod stability.** (i) `nativeHandle` builds a new object from an immutable snapshot; it reads only frozen registries (`BuiltInRegistries`, `server.registryAccess()`, frozen once the server runs, decision 1 and ADR-020) and shares no state, except that a snapshot's `OpaqueOrigin` holds a stack the binding itself copied. (ii) `snapshotOfHandle` reads one stack and copies it (`stack.copy()`); on a stack that no one else holds it is exact, on a stack in an inventory it is a racy read, which decision 1 already allows for `@AnyThread` reads and Paper allows here. It writes nothing. (iii) `applyToHandle` is the only mutation: it changes count and the component patch of the **given** stack. On a stack that a main-thread inventory also holds this races the main thread (the patch map is not concurrent); Paper has the same race, and the stack is reached only through an object the plugin already holds after an NMS or mirror call. It cannot reach a mod's state by itself: it never touches a world, an entity, a container or an event. The risk is the plugin's, the same class as raw NMS access under the grant (ADR-013).
+4. **Mutations rule (decision 1) amended.** "Every state mutation is `@MainThread`" has one exception: the in-place write of a **caller-supplied** game stack object (`applyToHandle`). It mutates no state that the bridge or the platform owns. Every other `ItemBridge` method stays as it was: `newStack`, `parse`, `toSnbt`, `fromSnbt`, `sameItemAndComponents`, `createContainer`, `dropItem`, entity item reads and writes are `@MainThread` (they touch menus, entities or the codec's `TagParser`; Paper's equivalents in the facade are not reached from ProtocolLib's call-site list).
+5. **No new warning.** Unlike decision 2 class 3 there is no one-WARN-per-plugin line: ProtocolLib would trigger it on every packet type, and the call is legal on Paper. The risk is documented in the grant log (ADR-013) only, which already says a granted plugin may touch game objects.
+6. **Codec threading.** `ItemCodec` (platform) is documented "main thread only"; the three methods above now run off-thread, so the class must be safe for them: no mutable shared field, no `HashMap` on a static, and `ops()` reads `server.registryAccess()` only. The code is as of 2026-12-21 (`ItemCodec`, `McItems`); the platform engineer re-reads it for shared state and adds the multi-thread test below.
+
+### Other off-thread paths on ProtocolLib's call-site list (ADR-018 / roadmap 5.3a)
+
+Checked against `versions/mc-1.21.1/craftbukkit` and the platform:
+
+| Path | Guarded today? | Ruling |
+|---|---|---|
+| `CraftItemStack.asNMSCopy`, `asBukkitCopy`, `asCraftMirror` get and set | yes, through the three methods above | lifted by this amendment |
+| `CraftItemStack.asCraftMirror` itself, `asCraftCopy`, `copyNMSStack` | no (pure object creation or `ItemStack.copy`) | no change |
+| `CraftMagicNumbers.getBlock/getMaterial`, `CraftBlockData.getState`, `CraftChatMessage.fromString`, `CraftPlayer#getHandle`, `CraftWorld#getHandle`, `CraftServer#getServer` | no guard found in `versions/mc-1.21.1/craftbukkit` (grep for `isSameThread`, `requireMainThread`, `MainThread` finds nothing there) | no change. `CraftPlayer#getHandle` and `CraftWorld#getHandle` resolve through a `@MainThread` `nativeHandle()` of decision 8; ProtocolLib calls them from Netty threads in `BukkitUnwrapper` and `BukkitConverters`. **Open, for N3-b to prove, not ruled here:** if either throws off-thread, it needs its own amendment, because there the guard protects a live-object lookup. |
+
+The N3-b engineer reports whether the second row passes off-thread (a Netty-thread test that calls each member); a failure is a new blocker, not a licence to lift more guards.
+
+### Exact change for the platform engineer
+
+In `versions/mc-1.21.1/platform/src/main/java/dev/brms/eris/mc1211/platform/bridge/McItems.java`:
+
+- Delete `bridge.requireMainThread("item native copy");` from `nativeHandle(ItemSnapshot)`, `bridge.requireMainThread("item snapshot");` from `snapshotOfHandle(Object)` and `bridge.requireMainThread("item native write");` from `applyToHandle(Object, ItemSnapshot)`. Nothing else in that file changes.
+- In `ItemCodec`, change the class Javadoc "Main thread only: it reads the registries of the running server." to say that `toStack`, `toStackOnto` and `snapshot` may run on any thread (frozen registries only, no shared mutable state) and the remaining methods are main-thread.
+- Tests: (1) a unit or GameTest that calls `nativeHandle`, `snapshotOfHandle` and `applyToHandle` from a non-server thread and asserts no exception and a correct round trip (custom name, enchantments, a component with no codec kept through the origin); (2) a concurrency smoke test that runs `nativeHandle` from several threads on distinct snapshots; (3) keep a test that the other `ItemBridge` methods still throw `Asynchronous ...!` off-thread.
+- No change in `versions/mc-1.21.1/craftbukkit`.
+
+`bridge-api` change made with this amendment: `ItemBridge#nativeHandle`, `#snapshotOfHandle` and `#applyToHandle` are `@AnyThread` with Javadoc stating the race; the class Javadoc names the exception. `ThreadContractTest` still passes (the item bridge is not in its handle list, and none of the three is a `set*`, `remove` or `kick`).
+
+### Consequences
+
+- ProtocolLib 5.3.0 enables and a client joins (to be proven by `ProtocolLibEnableTest` once re-enabled); no ProtocolLib-specific code exists.
+- The thread guard on the item handle copies is gone for every plugin, as on Paper. A plugin that writes a stack in a slot from an async task races exactly as on Paper.
+- Mod stability: no new access to world, entity or container state off-thread; the codec reads only frozen registries. With no plugins nothing calls these methods.

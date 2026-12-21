@@ -12,7 +12,9 @@ import java.util.Optional;
  *
  * <p>Registry reads are {@link AnyThread}: the registries are frozen once the server runs and the
  * platform serves them from an immutable snapshot taken at server start, the same guarantee Paper
- * gives for {@code Registry.get}. Stack and container operations are main-thread only.
+ * gives for {@code Registry.get}. Stack and container operations are main-thread only, except the three opaque-handle copies at the end
+ * ({@link #nativeHandle}, {@link #snapshotOfHandle}, {@link #applyToHandle}), which Paper does not guard
+ * (ADR-009 Amendment B).
  */
 public interface ItemBridge {
 
@@ -120,20 +122,35 @@ public interface ItemBridge {
      * A fresh game stack ({@code net.minecraft.world.item.ItemStack}) for a snapshot, as an opaque
      * object. Only {@code versions/*}{@code /platform} and {@code versions/*}{@code /craftbukkit}
      * may call it (ADR-012, G3; the name is covered by the {@code nativeHandle} rule).
+     *
+     * <p>Any thread, as Paper's {@code CraftItemStack.asNMSCopy} (ADR-009 Amendment B): the result
+     * is a new object built from an immutable snapshot, so nothing shared is touched. It never
+     * throws a thread error. ProtocolLib calls it from Netty threads.
      */
-    @MainThread
+    @AnyThread
     Object nativeHandle(ItemSnapshot stack);
 
-    /** The snapshot of a game stack handed over as an opaque object; same callers as above. */
-    @MainThread
+    /**
+     * The snapshot of a game stack handed over as an opaque object; same callers as above.
+     *
+     * <p>Any thread (ADR-009 Amendment B). When the stack lives in an inventory this is a racy
+     * read, like Paper's {@code asBukkitCopy} and a mirror's getters: it may see a stack the main
+     * thread is changing. The platform does not guard it.
+     */
+    @AnyThread
     ItemSnapshot snapshotOfHandle(Object nativeStack);
 
     /**
      * Writes a snapshot onto a live game stack in place, for {@code CraftItemStack.asCraftMirror}.
      *
+     * <p>Any thread (ADR-009 Amendment B), because a mirror of a stack that a packet owns is
+     * written from the Netty thread that handles the packet, and the platform cannot tell such a
+     * stack from one in a slot. Writing a stack that a main-thread inventory also holds races, as
+     * on Paper; that is the plugin's risk.
+     *
      * @return {@code false} when the item type differs (a game stack cannot change its item)
      */
-    @MainThread
+    @AnyThread
     boolean applyToHandle(Object nativeStack, ItemSnapshot stack);
 
     /**
