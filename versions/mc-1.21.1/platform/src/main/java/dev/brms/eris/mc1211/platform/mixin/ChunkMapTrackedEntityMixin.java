@@ -25,17 +25,21 @@ abstract class ChunkMapTrackedEntityMixin {
 
     @Inject(method = "updatePlayer", at = @At("HEAD"), cancellable = true, require = 1)
     private void eris$hidden(ServerPlayer viewer, CallbackInfo ci) {
-        // A tiny shell: it inlines, so with nobody hidden the CallbackInfo never escapes.
+        // A tiny shell: it inlines, so the CallbackInfo never escapes.
         if (TrackerMixinSupport.handler() == null) {
             return;
         }
-        eris$hiddenSlow(viewer, ci);
-    }
-
-    private void eris$hiddenSlow(ServerPlayer viewer, CallbackInfo ci) {
-        TrackerMixinSupport.Handler handler = TrackerMixinSupport.handler();
-        if (handler != null && handler.hidden(viewer, entity)) {
+        // The slow path must not receive the CallbackInfo: it is not inlined, so passing it makes
+        // it escape on every call while a handler is installed (24 B per call; found by the
+        // stability track). It answers whether to cancel instead.
+        if (eris$hiddenSlow(viewer)) {
             ci.cancel();
         }
+    }
+
+    /** Returns true when the update must be skipped. */
+    private boolean eris$hiddenSlow(ServerPlayer viewer) {
+        TrackerMixinSupport.Handler handler = TrackerMixinSupport.handler();
+        return handler != null && handler.hidden(viewer, entity);
     }
 }

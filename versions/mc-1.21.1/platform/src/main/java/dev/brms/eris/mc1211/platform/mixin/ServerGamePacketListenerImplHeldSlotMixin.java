@@ -27,18 +27,31 @@ abstract class ServerGamePacketListenerImplHeldSlotMixin {
 
     @Inject(method = "handleSetCarriedItem", at = @At("HEAD"), cancellable = true, require = 1)
     private void eris$held(ServerboundSetCarriedItemPacket packet, CallbackInfo ci) {
+        // A tiny shell: the slow path must not receive the CallbackInfo (it would escape on every
+        // call while a handler is installed); it answers whether to cancel.
+        if (InventoryMixinSupport.handler() == null) {
+            return;
+        }
+        if (eris$heldSlow(packet)) {
+            ci.cancel();
+        }
+    }
+
+    /** Returns true when the selection must be cancelled. */
+    private boolean eris$heldSlow(ServerboundSetCarriedItemPacket packet) {
         InventoryMixinSupport.Handler handler = InventoryMixinSupport.handler();
         if (handler == null || !player.server.isSameThread()) {
-            return;
+            return false;
         }
         int next = packet.getSlot();
         if (next < 0 || next > 8 || next == player.getInventory().selected) {
-            return;
+            return false;
         }
         int previous = player.getInventory().selected;
         if (handler.held(player, next)) {
-            ci.cancel();
             player.connection.send(new ClientboundSetCarriedItemPacket(previous));
+            return true;
         }
+        return false;
     }
 }

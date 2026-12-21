@@ -44,6 +44,20 @@ abstract class DispenserMixin {
         if (handler == null) {
             return original.call(behavior, source, stack);
         }
-        return DispenserMixinSupport.dispense(handler, behavior, source, stack, original);
+        // The Operation stays in this shell: dispense is not inlined, so passing the Operation
+        // into it would make it escape on every dispense while a plugin listens. It answers with
+        // the final stack, null (run the original), or runScoped() (run it inside the scope).
+        ItemStack result = DispenserMixinSupport.dispense(handler, behavior, source, stack);
+        if (result == null) {
+            return original.call(behavior, source, stack);
+        }
+        if (result != DispenserMixinSupport.runScoped()) {
+            return result;
+        }
+        try {
+            return original.call(behavior, source, stack);
+        } finally {
+            DispenserMixinSupport.exitScope();
+        }
     }
 }

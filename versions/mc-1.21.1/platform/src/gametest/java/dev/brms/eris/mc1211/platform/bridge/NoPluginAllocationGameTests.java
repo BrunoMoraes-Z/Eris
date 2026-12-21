@@ -68,6 +68,9 @@ public final class NoPluginAllocationGameTests {
     /** The game's own 56 B/call plus less than one CallbackInfo (24 B). */
     static final long CLICK_BUDGET_BYTES = 72;
 
+    /** Vanilla 416 B/call plus less than one CallbackInfo (24 B). */
+    static final long UPDATE_PLAYER_BUDGET_BYTES = 432;
+
     /**
      * ADR-031 hot sites: the event the NeoForge hook method itself allocates, measured with and
      * without the wrap Mixins on 21.1.268 (damage 32, pickup 32, right-click item 48 B/call). The
@@ -300,6 +303,128 @@ public final class NoPluginAllocationGameTests {
                     };
             System.out.println("ERIS-ALLOC updatePlayer bytes/call=" + bytesPerCall(call));
             System.out.println("ERIS-ALLOC-CALL updatePlayer " + describe(perCall(call)));
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(other);
+            helper.getLevel().getServer().getPlayerList().remove(viewer);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    /** A subscriber that never cancels, for the active-hook measurements. */
+    private static final dev.brms.eris.mc1211.platform.TrackerMixinSupport.Handler NO_HIDE =
+            (viewer, entity) -> false;
+
+    private static final dev.brms.eris.mc1211.platform.InventoryMixinSupport.Handler NO_CANCEL =
+            new dev.brms.eris.mc1211.platform.InventoryMixinSupport.Handler() {
+                @Override
+                public boolean click(
+                        ServerPlayer player,
+                        net.minecraft.world.inventory.AbstractContainerMenu menu,
+                        int slot,
+                        int button,
+                        ClickType type) {
+                    return false;
+                }
+
+                @Override
+                public boolean held(ServerPlayer player, int next) {
+                    return false;
+                }
+
+                @Override
+                public boolean drag(
+                        ServerPlayer player,
+                        net.minecraft.world.inventory.AbstractContainerMenu menu,
+                        java.util.List<net.minecraft.world.inventory.Slot> slots,
+                        int dragType) {
+                    return false;
+                }
+
+                @Override
+                public boolean creative(
+                        ServerPlayer player, int slot, net.minecraft.world.item.ItemStack stack) {
+                    return false;
+                }
+            };
+
+    /**
+     * The click with a subscriber that cancels nothing: the slow path runs on every call, and the
+     * {@code CallbackInfo} must not escape into it (it did before the slow path returned a boolean:
+     * +24 B per call). The same budget as without a subscriber.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void containerClickWithIdleSubscriberAddsNoAllocation(GameTestHelper helper) {
+        Runnable restore = suspendPlugins();
+        dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(NO_CANCEL);
+        ServerPlayer player = player(helper);
+        try {
+            Runnable call = () -> player.containerMenu.clicked(0, 0, ClickType.PICKUP, player);
+            long bytes = bytesPerCall(call);
+            System.out.println("ERIS-ALLOC clicked(subscriber) bytes/call=" + bytes);
+            System.out.println("ERIS-ALLOC-CALL clicked(subscriber) " + describe(perCall(call)));
+            if (bytes > CLICK_BUDGET_BYTES) {
+                helper.fail(
+                        "clicked with a subscriber allocates "
+                                + bytes
+                                + " B/call, budget "
+                                + CLICK_BUDGET_BYTES);
+            }
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * {@code updatePlayer} with a handler that hides nobody: vanilla is 416 B/call; the budget
+     * allows less than one {@code CallbackInfo} on top.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void trackerUpdateWithIdleSubscriberAddsNoAllocation(GameTestHelper helper)
+            throws ReflectiveOperationException {
+        Runnable restore = suspendPlugins();
+        dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler(NO_HIDE);
+        ServerPlayer viewer = player(helper);
+        ServerPlayer other = player(helper);
+        try {
+            net.minecraft.server.level.ChunkMap map = helper.getLevel().getChunkSource().chunkMap;
+            java.lang.reflect.Field field =
+                    net.minecraft.server.level.ChunkMap.class.getDeclaredField("entityMap");
+            field.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            it.unimi.dsi.fastutil.ints.Int2ObjectMap<Object> tracked =
+                    (it.unimi.dsi.fastutil.ints.Int2ObjectMap<Object>) field.get(map);
+            Object entry = tracked.get(other.getId());
+            if (entry == null) {
+                helper.fail("no tracker entry for the second player");
+                return;
+            }
+            java.lang.reflect.Method update =
+                    entry.getClass().getDeclaredMethod("updatePlayer", ServerPlayer.class);
+            update.setAccessible(true);
+            java.lang.invoke.MethodHandle handle =
+                    java.lang.invoke.MethodHandles.lookup().unreflect(update);
+            Runnable call =
+                    () -> {
+                        try {
+                            handle.invoke(entry, viewer);
+                        } catch (Throwable t) {
+                            throw new IllegalStateException(t);
+                        }
+                    };
+            long bytes = bytesPerCall(call);
+            System.out.println("ERIS-ALLOC updatePlayer(subscriber) bytes/call=" + bytes);
+            System.out.println(
+                    "ERIS-ALLOC-CALL updatePlayer(subscriber) " + describe(perCall(call)));
+            if (bytes > UPDATE_PLAYER_BUDGET_BYTES) {
+                helper.fail(
+                        "updatePlayer with a subscriber allocates "
+                                + bytes
+                                + " B/call, budget "
+                                + UPDATE_PLAYER_BUDGET_BYTES);
+            }
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(other);
             helper.getLevel().getServer().getPlayerList().remove(viewer);

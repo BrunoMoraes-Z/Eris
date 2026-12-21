@@ -44,18 +44,22 @@ abstract class AbstractContainerMenuMixin {
 
     @Inject(method = "clicked", at = @At("HEAD"), cancellable = true, require = 1)
     private void eris$click(int slot, int button, ClickType type, Player player, CallbackInfo ci) {
-        // A tiny shell: it inlines, so with no plugin the CallbackInfo never escapes.
+        // A tiny shell: it inlines, so the CallbackInfo never escapes.
         if (InventoryMixinSupport.handler() == null) {
             return;
         }
-        eris$clickSlow(slot, button, type, player, ci);
+        // The slow path must not receive the CallbackInfo (it would escape on every call while a
+        // handler is installed); it answers whether to cancel.
+        if (eris$clickSlow(slot, button, type, player)) {
+            ci.cancel();
+        }
     }
 
-    private void eris$clickSlow(
-            int slot, int button, ClickType type, Player player, CallbackInfo ci) {
+    /** Returns true when the click must be cancelled. */
+    private boolean eris$clickSlow(int slot, int button, ClickType type, Player player) {
         InventoryMixinSupport.Handler handler = InventoryMixinSupport.handler();
         if (handler == null || !(player instanceof ServerPlayer serverPlayer)) {
-            return;
+            return false;
         }
         AbstractContainerMenu self = (AbstractContainerMenu) (Object) this;
         boolean cancelled;
@@ -64,7 +68,7 @@ abstract class AbstractContainerMenuMixin {
             if (AbstractContainerMenu.getQuickcraftHeader(button) != 2
                     || quickcraftStatus != 1
                     || quickcraftSlots.isEmpty()) {
-                return;
+                return false;
             }
             cancelled =
                     handler.drag(
@@ -76,9 +80,9 @@ abstract class AbstractContainerMenuMixin {
             cancelled = handler.click(serverPlayer, self, slot, button, type);
         }
         if (cancelled) {
-            ci.cancel();
             self.sendAllDataToRemote();
         }
+        return cancelled;
     }
 
     @SuppressWarnings("unused")
