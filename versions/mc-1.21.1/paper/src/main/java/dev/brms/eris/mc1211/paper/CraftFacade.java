@@ -56,11 +56,21 @@ public interface CraftFacade {
     /** Creates a chunk view; its class must extend {@link ErisChunk} and be public. */
     ErisChunk newChunk(ErisServer server, ChunkBridge chunk);
 
-    /** Creates the wrapper of an entity that is neither living nor a player. */
-    Entity newEntity(ErisServer server, EntityBridge entity);
+    /**
+     * Creates the wrapper of an entity that is neither living nor a player.
+     *
+     * @param shape {@link EntityShape#PROJECTILE} or {@link EntityShape#PLAIN}: the wrapper must
+     *     implement the same Bukkit interfaces as the plain Eris object of that shape
+     */
+    Entity newEntity(ErisServer server, EntityBridge entity, EntityShape shape);
 
-    /** Creates the wrapper of a living entity that is not a player. */
-    LivingEntity newLivingEntity(ErisServer server, LivingEntityBridge entity);
+    /**
+     * Creates the wrapper of a living entity that is not a player.
+     *
+     * @param shape the interface chain the wrapper must implement ({@code LIVING}, {@code MOB},
+     *     {@code CREATURE}, {@code MONSTER}, {@code ANIMALS} or {@code TAMEABLE})
+     */
+    LivingEntity newLivingEntity(ErisServer server, LivingEntityBridge entity, EntityShape shape);
 
     /** A detached item stack (ADR-020); the facade's {@code CraftItemStack} overrides it. */
     default ErisItemStack newItemStack(

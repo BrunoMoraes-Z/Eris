@@ -55,8 +55,8 @@ class EntityShapeTest {
                 disagreements.add(row.key() + ": the API does not know this vanilla type");
                 continue;
             }
-            ErisObjects.Shape byApi = ErisObjects.fromApi(type.getEntityClass(), row.living());
-            ErisObjects.Shape byCategory =
+            EntityShape byApi = ErisObjects.fromApi(type.getEntityClass(), row.living());
+            EntityShape byCategory =
                     ErisObjects.fromCategory(row.category(), row.tameable(), row.living());
             if (byApi != byCategory) {
                 disagreements.add(row.key() + ": API " + byApi + ", category " + byCategory);
