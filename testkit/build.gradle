@@ -59,6 +59,7 @@ dependencies {
 }
 def loginFixtureJar = project(':test-plugins').tasks.named('loginJar').flatMap { it.archiveFile }
 def configProbeFixtureJar = project(':test-plugins').tasks.named('configprobeJar').flatMap { it.archiveFile }
+def skinDriveFixtureJar = project(':test-plugins').tasks.named('skindriveJar').flatMap { it.archiveFile }
 def reflectFixtureJar = project(':test-plugins').tasks.named('reflectJar').flatMap { it.archiveFile }
 def nmsGrantedJar = project(':test-plugins').tasks.named('nmsGrantedJar').flatMap { it.archiveFile }
 def nmsUngrantedJar = project(':test-plugins').tasks.named('nmsUngrantedJar').flatMap { it.archiveFile }
@@ -97,6 +98,7 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         systemProperty 'eris.test.service.worldedit', serviceCache.file(servicePins.getProperty('worldedit.file')).asFile.absolutePath
         systemProperty 'eris.test.service.fawe', serviceCache.file(servicePins.getProperty('fawe.file')).asFile.absolutePath
         systemProperty 'eris.test.service.worldguard', serviceCache.file(servicePins.getProperty('worldguard.file')).asFile.absolutePath
+        systemProperty 'eris.test.service.skinsrestorer', serviceCache.file(servicePins.getProperty('skinsrestorer.file')).asFile.absolutePath
         systemProperty 'eris.test.fixture.hello', helloFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:sparkuserJar', ':third-party:spark:fetchSpark'
         systemProperty 'eris.test.fixture.sparkuser', sparkUserFixtureJar.get().asFile.absolutePath
@@ -109,7 +111,8 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         systemProperty 'eris.test.fixture.repo', configurations.fixtureRepoFiles.singleFile.absolutePath
         dependsOn ':test-plugins:loginJar'
         systemProperty 'eris.test.fixture.login', loginFixtureJar.get().asFile.absolutePath
-        dependsOn ':test-plugins:reflectJar', ':test-plugins:configprobeJar'
+        dependsOn ':test-plugins:reflectJar', ':test-plugins:configprobeJar', ':test-plugins:skindriveJar'
+        systemProperty 'eris.test.fixture.skindrive', skinDriveFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.configprobe', configProbeFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.reflect', reflectFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:nmsGrantedJar', ':test-plugins:nmsUngrantedJar'

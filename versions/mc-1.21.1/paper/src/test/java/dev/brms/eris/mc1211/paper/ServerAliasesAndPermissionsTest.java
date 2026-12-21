@@ -114,7 +114,9 @@ class ServerAliasesAndPermissionsTest {
                         return true;
                     }
                 };
-        server.simpleCommandMap().register("other", taken);
+        // The plugin command is not bridged here: the test stands for a label the game owns.
+        server.simpleCommandMap()
+                .withoutBridge(() -> server.simpleCommandMap().register("other", taken));
         // A label the game (vanilla or a mod) registered first: the bridge keeps its first owner.
         var gameHandler =
                 new dev.brms.eris.bridge.CommandHandler() {
@@ -165,7 +167,8 @@ class ServerAliasesAndPermissionsTest {
                         return true;
                     }
                 };
-        server.simpleCommandMap().register("other", other);
+        server.simpleCommandMap()
+                .withoutBridge(() -> server.simpleCommandMap().register("other", other));
         write("[commands.aliases]\nkeep = []\nicanhasbukkit = []\n");
         server.simpleCommandMap()
                 .getKnownCommands()

@@ -38,7 +38,7 @@ class GameplayNoListenerTest {
             GameplayEvents events =
                     new GameplayEvents(
                             (ErisServer) Bukkit.getServer(),
-                            (ErisPluginManager) Bukkit.getPluginManager());
+                            ((ErisServer) Bukkit.getServer()).erisPluginManager());
             PistonMove move =
                     new PistonMove(
                             "minecraft:overworld",

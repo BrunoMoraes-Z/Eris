@@ -4,6 +4,7 @@ package dev.brms.eris.testkit;
 
 import dev.brms.eris.testkit.FixtureScript.AwaitConsole;
 import dev.brms.eris.testkit.FixtureScript.AwaitFile;
+import dev.brms.eris.testkit.FixtureScript.Client;
 import dev.brms.eris.testkit.FixtureScript.Console;
 import dev.brms.eris.testkit.FixtureScript.Join;
 import dev.brms.eris.testkit.FixtureScript.JoinRefused;
@@ -289,6 +290,7 @@ public final class DifferentialRun {
             case JoinThenKick kick -> joinThenKick(kick, server, port);
             case JoinThenCommands commands -> joinThenCommands(commands, port);
             case AwaitFile file -> List.of(awaitFile(file, directory));
+            case Client client -> client(client, port);
             case Stop stop -> List.of();
         };
     }
@@ -399,6 +401,18 @@ public final class DifferentialRun {
                         Double.parseDouble(matcher.group(2)),
                         matcher.group(3))
                 : null;
+    }
+
+    private static List<Observation> client(Client step, int port) {
+        List<Observation> observations = new ArrayList<>();
+        try {
+            for (String line : step.action().run(port)) {
+                observations.add(Observation.observed(step.label() + ": " + line));
+            }
+        } catch (Exception e) {
+            observations.add(Observation.missing(step.label() + " failed with " + e));
+        }
+        return observations;
     }
 
     private static List<Observation> joinThenKick(JoinThenKick step, ServerProcess server, int port)

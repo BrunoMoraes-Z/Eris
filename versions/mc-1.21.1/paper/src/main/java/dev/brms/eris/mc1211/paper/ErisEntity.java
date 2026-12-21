@@ -154,6 +154,11 @@ public class ErisEntity extends UnsupportedEntity {
     // --- State ------------------------------------------------------------------------------
 
     @Override
+    public io.papermc.paper.threadedregions.scheduler.EntityScheduler getScheduler() {
+        return server.entityScheduler(self());
+    }
+
+    @Override
     public boolean isDead() {
         return !bridge.isAlive();
     }

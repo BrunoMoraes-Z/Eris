@@ -1,0 +1,6 @@
+name: SkinDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.skindrive.SkinDrivePlugin
+api-version: '1.21'
+softdepend: [SkinsRestorer]
+description: Eris fixture (M5) that reports the textures property of every online player's profile as the server sees it.

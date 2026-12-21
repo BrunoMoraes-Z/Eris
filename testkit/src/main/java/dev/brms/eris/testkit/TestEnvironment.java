@@ -145,6 +145,16 @@ public final class TestEnvironment {
         return required("eris.test.service.worldguard");
     }
 
+    /** The {@code skindrive} fixture plugin: reports each player's textures property. */
+    public static Path skinDrivePlugin() {
+        return required("eris.test.fixture.skindrive");
+    }
+
+    /** The pinned SkinsRestorer jar (black box, ADR-011 tier C). */
+    public static Path skinsRestorerPlugin() {
+        return required("eris.test.service.skinsrestorer");
+    }
+
     /** The {@code wedrive} fixture plugin: drives WorldEdit commands as the bot. */
     public static Path wedrivePlugin() {
         return required("eris.test.fixture.wedrive");

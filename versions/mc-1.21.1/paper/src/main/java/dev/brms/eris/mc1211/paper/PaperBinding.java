@@ -236,7 +236,8 @@ public final class PaperBinding implements AutoCloseable {
                                 .resolve(".eris")
                                 .resolve("mappings")
                                 .resolve("reobf.tiny"),
-                        logger));
+                        logger),
+                nms.grants()::granted);
     }
 
     /**

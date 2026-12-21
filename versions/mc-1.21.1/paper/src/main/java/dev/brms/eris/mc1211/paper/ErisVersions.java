@@ -36,6 +36,12 @@ final class ErisVersions {
     /** The Paper API this binding is compiled against (gradle/libs.versions.toml). */
     static final String COMPILED_BUKKIT_VERSION = "1.21.1-R0.1-SNAPSHOT";
 
+    /**
+     * The value of {@code CraftMagicNumbers#getMappingsVersion} of Paper 1.21.1 build 133 (read
+     * with {@code javap -c} on the server jar); it is the Spigot mappings hash of 1.21.1.
+     */
+    static final String MAPPINGS_VERSION = "7092ff1ff9352ad7e2260dc150e6a3ec";
+
     private ErisVersions() {}
 
     static String bukkitVersion() {

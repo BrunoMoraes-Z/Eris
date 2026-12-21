@@ -12,7 +12,18 @@ import org.bukkit.plugin.java.JavaPlugin;
  * ({@code createEmptyStack}, serialisation, translation keys) that Bukkit's stack delegates here.
  */
 @SuppressWarnings({"cast", "deprecation", "rawtypes", "removal", "unchecked"})
-final class ErisUnsafeValues extends UnsupportedUnsafeValues {
+public final class ErisUnsafeValues extends UnsupportedUnsafeValues {
+
+    ErisUnsafeValues() {}
+
+    /**
+     * Paper's {@code CraftMagicNumbers#getMappingsVersion}, which Spigot-derived plugins read by
+     * reflection to choose their NMS mappings (SkinsRestorer's {@code MappingManager}). The class
+     * is public so that {@code Method#invoke} from a plugin loader is allowed, as on Paper.
+     */
+    public String getMappingsVersion() {
+        return ErisVersions.MAPPINGS_VERSION;
+    }
 
     @Override
     public io.papermc.paper.plugin.lifecycle.event.LifecycleEventManager

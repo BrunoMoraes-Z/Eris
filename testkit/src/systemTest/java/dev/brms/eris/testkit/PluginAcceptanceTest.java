@@ -34,6 +34,10 @@ class PluginAcceptanceTest {
                             "INFO \\[eris/\\] This server is running Eris version .* \\(Implementing"
                                     + " API version [^)]+\\)"),
                     Pattern.compile("INFO \\[eris/\\] Disabling Hello \\(server shutdown\\)"),
+                    // The plugin logger's own lines (Paper prints the same two).
+                    Pattern.compile(
+                            "INFO \\[eris/\\] \\[Hello\\] "
+                                    + "(Enabling Hello v1\\.0\\.0|Loading server plugin Hello v1\\.0\\.0)"),
                     // The reply to the commands this test sends (only the first line of a reply
                     // is removed from the log by the harness).
                     Pattern.compile("INFO \\[[^\\]]+\\] Plugins \\(1\\):"),
