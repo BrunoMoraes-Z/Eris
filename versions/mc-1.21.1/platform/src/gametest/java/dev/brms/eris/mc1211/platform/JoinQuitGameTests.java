@@ -17,6 +17,8 @@ import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -89,6 +91,50 @@ public final class JoinQuitGameTests {
         }
         lastRead = lines;
         return lines;
+    }
+
+    /** Every packet a player received, in order. */
+    @SuppressWarnings("removal")
+    private static List<Object> packets(ServerPlayer player) {
+        EmbeddedChannel channel = (EmbeddedChannel) player.connection.getConnection().channel();
+        List<Object> all = new ArrayList<>();
+        Object packet;
+        while ((packet = channel.readOutbound()) != null) {
+            all.add(packet);
+        }
+        return all;
+    }
+
+    private static boolean isLine(Object packet, String key) {
+        return packet instanceof ClientboundSystemChatPacket chat
+                && chat.content().getContents() instanceof TranslatableContents t
+                && t.getKey().equals(key);
+    }
+
+    private static int indexOfLine(List<Object> packets, String key) {
+        for (int i = 0; i < packets.size(); i++) {
+            if (isLine(packets.get(i), key)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static int indexOf(List<Object> packets, Class<?> type) {
+        for (int i = 0; i < packets.size(); i++) {
+            if (type.isInstance(packets.get(i))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** The packet classes in order, system chat left out (plugins may chat of their own). */
+    private static List<String> shape(List<Object> packets) {
+        return packets.stream()
+                .filter(p -> !(p instanceof ClientboundSystemChatPacket))
+                .map(p -> p.getClass().getSimpleName())
+                .toList();
     }
 
     /**
@@ -498,6 +544,79 @@ public final class JoinQuitGameTests {
             quit.close();
             server(helper).getPlayerList().remove(watching);
         }
+        helper.succeed();
+    }
+
+    // --- packets -----------------------------------------------------------------------------
+
+    /**
+     * The flag is what moves the join line: off, the line goes out before the joiner is in the list
+     * (before the player-info broadcast, the vanilla time); on, after it. Every other packet of the
+     * watcher and of the joiner is the same in both modes.
+     */
+    @GameTest(template = "empty")
+    public static void theJoinFlagMovesOnlyTheLine(GameTestHelper helper) {
+        List<List<String>> watcherShapes = new ArrayList<>();
+        List<List<String>> joinerShapes = new ArrayList<>();
+        for (boolean on : new boolean[] {false, true}) {
+            PlatformHooks.JOIN.setActive(on);
+            ServerPlayer watching = join(helper);
+            packets(watching);
+            ServerPlayer joiner = join(helper);
+            try {
+                List<Object> seen = packets(watching);
+                int line = indexOfLine(seen, "multiplayer.player.joined");
+                int info = indexOf(seen, ClientboundPlayerInfoUpdatePacket.class);
+                require(helper, line >= 0 && info >= 0, "missing packet, JOIN " + on);
+                require(
+                        helper,
+                        on ? line > info : line < info,
+                        "JOIN " + on + ": line at " + line + ", player info at " + info);
+                watcherShapes.add(shape(seen));
+                joinerShapes.add(shape(packets(joiner)));
+            } finally {
+                PlatformHooks.JOIN.setActive(true);
+                server(helper).getPlayerList().remove(joiner);
+                server(helper).getPlayerList().remove(watching);
+            }
+        }
+        require(
+                helper,
+                watcherShapes.get(0).equals(watcherShapes.get(1)),
+                "watcher packets differ: " + watcherShapes);
+        require(
+                helper,
+                joinerShapes.get(0).equals(joinerShapes.get(1)),
+                "joiner packets differ: " + joinerShapes);
+        helper.succeed();
+    }
+
+    /** The quit line stays before the player-info removal in both modes; nothing else moves. */
+    @GameTest(template = "empty")
+    public static void theQuitFlagMovesOnlyTheLine(GameTestHelper helper) {
+        List<List<String>> shapes = new ArrayList<>();
+        for (boolean on : new boolean[] {false, true}) {
+            PlatformHooks.QUIT.setActive(on);
+            ServerPlayer leaving = join(helper);
+            ServerPlayer watching = join(helper);
+            packets(watching);
+            try {
+                leave(leaving);
+                List<Object> seen = packets(watching);
+                int line = indexOfLine(seen, "multiplayer.player.left");
+                int removal = indexOf(seen, ClientboundPlayerInfoRemovePacket.class);
+                require(helper, line >= 0 && removal >= 0, "missing packet, QUIT " + on);
+                require(
+                        helper,
+                        line < removal,
+                        "QUIT " + on + ": line at " + line + ", info removal at " + removal);
+                shapes.add(shape(seen));
+            } finally {
+                PlatformHooks.QUIT.setActive(true);
+                server(helper).getPlayerList().remove(watching);
+            }
+        }
+        require(helper, shapes.get(0).equals(shapes.get(1)), "watcher packets differ: " + shapes);
         helper.succeed();
     }
 }
