@@ -250,6 +250,54 @@ class CommandDispatchTest {
         assertThat(bridge.dispatched.get(1)[0]).isSameAs(block);
     }
 
+    private org.bukkit.entity.Entity zombie() {
+        var at =
+                new dev.brms.eris.bridge.LocationRecord(
+                        "minecraft:overworld", 1.0, 64.0, 1.0, 0f, 0f);
+        var fake = new FakeWorlds.FakeLiving(bridge, "minecraft:zombie", at);
+        return server.objects().entity(fake);
+    }
+
+    @Test
+    void anEntityThatNeverRanACommandCanDispatch() {
+        org.bukkit.entity.Entity zombie = zombie();
+
+        assertThat(server.dispatchCommand((CommandSender) zombie, "tp a")).isTrue();
+
+        assertThat(bridge.senderRequests).hasSize(1);
+        assertThat(bridge.dispatched.get(0)[0]).isSameAs(bridge.builtSenders.get(0));
+    }
+
+    @Test
+    void twoDispatchesBuildTwoSenders() {
+        CommandSender zombie = (CommandSender) zombie();
+
+        server.dispatchCommand(zombie, "tp a");
+        server.dispatchCommand(zombie, "tp b");
+
+        assertThat(bridge.builtSenders).hasSize(2);
+        assertThat(bridge.dispatched.get(0)[0]).isNotSameAs(bridge.dispatched.get(1)[0]);
+    }
+
+    @Test
+    void aRemovedEntityStillDispatches() {
+        org.bukkit.entity.Entity zombie = zombie();
+        zombie.remove();
+
+        assertThat(server.dispatchCommand((CommandSender) zombie, "tp a")).isTrue();
+        assertThat(bridge.builtSenders).hasSize(1);
+    }
+
+    @Test
+    void aBridgeWithoutSenderOfGivesTheRefusalText() {
+        bridge.supportsSenderOf = false;
+        CommandSender zombie = (CommandSender) zombie();
+
+        assertThatThrownBy(() -> server.dispatchCommand(zombie, "tp a"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("a vanilla command listener");
+    }
+
     @Test
     void registeringOrUnregisteringAWrapperIsRefusedWithAnInfoLine() {
         Command tp = server.getCommandMap().getCommand("tp");

@@ -716,6 +716,15 @@ final class FakeBridge implements GameBridge {
     /** Every {@code dispatch} the binding handed to the game: sender, line. */
     final List<Object[]> dispatched = new CopyOnWriteArrayList<>();
 
+    /** Every {@code senderOf} the binding asked for (ADR-034 Amendment B). */
+    final List<dev.brms.eris.bridge.EntityBridge> senderRequests = new CopyOnWriteArrayList<>();
+
+    /** The senders {@code senderOf} built, in order: one fresh sender per call. */
+    final List<FakeSender> builtSenders = new CopyOnWriteArrayList<>();
+
+    /** When false, {@code senderOf} keeps the contract default (unsupported). */
+    volatile boolean supportsSenderOf = true;
+
     @Override
     public CommandBridge commands() {
         return new CommandBridge() {
@@ -734,6 +743,17 @@ final class FakeBridge implements GameBridge {
             public boolean dispatch(CommandSenderBridge sender, String commandLine) {
                 dispatched.add(new Object[] {sender, commandLine});
                 return gameCommands.containsKey(commandLine.split(" ")[0]);
+            }
+
+            @Override
+            public CommandSenderBridge senderOf(dev.brms.eris.bridge.EntityBridge entity) {
+                if (!supportsSenderOf) {
+                    return CommandBridge.super.senderOf(entity);
+                }
+                senderRequests.add(entity);
+                FakeSender built = new FakeSender("entity-" + builtSenders.size());
+                builtSenders.add(built);
+                return built;
             }
 
             @Override

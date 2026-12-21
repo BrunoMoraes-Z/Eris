@@ -3,3 +3,7 @@ version: 1.0.0
 main: dev.brms.eris.fixture.dispatchdrive.DispatchDrivePlugin
 api-version: '1.21'
 description: Eris fixture (ADR-034) that runs vanilla commands through Bukkit#dispatchCommand.
+commands:
+  dispatchdrive:
+    description: Fixture command run by aliases and a command block.
+    usage: /dispatchdrive hello|cb

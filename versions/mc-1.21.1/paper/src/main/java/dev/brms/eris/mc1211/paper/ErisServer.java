@@ -467,9 +467,14 @@ public class ErisServer extends UnsupportedServer {
         if (sender instanceof ErisBlockCommandSender block) {
             return block.bridge();
         }
-        if (sender instanceof ErisEntity entity && entity.commandSender() != null) {
-            // An entity the game ran a command as (/execute as): its own sender.
-            return entity.commandSender();
+        if (sender instanceof ErisEntity entity) {
+            // ADR-034 Amendment B: a fresh sender from any entity, never remembered.
+            try {
+                return bridge.commands().senderOf(entity.entityBridge());
+            } catch (UnsupportedOperationException unsupported) {
+                throw new IllegalArgumentException(
+                        "Cannot make " + sender + " a vanilla command listener");
+            }
         }
         if (sender instanceof org.bukkit.command.ProxiedCommandSender proxied) {
             return bridge.commands()
