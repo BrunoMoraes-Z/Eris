@@ -49,6 +49,57 @@ public final class ErisGameTests {
         helper.succeed();
     }
 
+    /**
+     * ADR-018 decision 1: the accessor Mixin was applied, and the member it adds is public, static,
+     * keeps its name and returns the live server.
+     */
+    @GameTest(template = "empty")
+    public static void serverAccessorAdded(GameTestHelper helper)
+            throws ReflectiveOperationException {
+        if (!MixinAudit.isApplied("MinecraftServerAccessorMixin")) {
+            helper.fail("MinecraftServerAccessorMixin was not applied: " + MixinAudit.describe());
+        }
+        java.lang.reflect.Method method = MinecraftServer.class.getMethod("getServer");
+        int modifiers = method.getModifiers();
+        if (!java.lang.reflect.Modifier.isPublic(modifiers)
+                || !java.lang.reflect.Modifier.isStatic(modifiers)
+                || method.getReturnType() != MinecraftServer.class
+                || method.getParameterCount() != 0) {
+            helper.fail("MinecraftServer.getServer() has the wrong shape: " + method);
+        }
+        if (method.invoke(null) != server(helper)) {
+            helper.fail("MinecraftServer.getServer() did not return the running server");
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ProtocolLib's lookup, {@code FuzzyReflection.fromClass(MinecraftServer).getSingleton()}: of
+     * the public no-argument static methods returning {@code MinecraftServer} (and public static
+     * fields of that type) exactly one must exist.
+     */
+    @GameTest(template = "empty")
+    public static void serverAccessorIsUnique(GameTestHelper helper) {
+        List<String> found = new ArrayList<>();
+        for (java.lang.reflect.Method method : MinecraftServer.class.getMethods()) {
+            if (java.lang.reflect.Modifier.isStatic(method.getModifiers())
+                    && method.getParameterCount() == 0
+                    && method.getReturnType() == MinecraftServer.class) {
+                found.add(method.toString());
+            }
+        }
+        for (java.lang.reflect.Field field : MinecraftServer.class.getFields()) {
+            if (java.lang.reflect.Modifier.isStatic(field.getModifiers())
+                    && field.getType() == MinecraftServer.class) {
+                found.add(field.toString());
+            }
+        }
+        if (found.size() != 1) {
+            helper.fail("Expected exactly one public static MinecraftServer accessor: " + found);
+        }
+        helper.succeed();
+    }
+
     /** The stop-loop Mixin (bounded unload drain) was applied by Mixin. */
     @GameTest(template = "empty")
     public static void serverStopMixinApplied(GameTestHelper helper) {
