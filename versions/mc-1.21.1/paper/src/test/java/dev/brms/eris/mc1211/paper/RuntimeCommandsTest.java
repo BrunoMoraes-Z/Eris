@@ -261,6 +261,56 @@ class RuntimeCommandsTest {
     }
 
     @Test
+    void aCommandBlockSenderReportsItsBlock() {
+        var origin =
+                new dev.brms.eris.bridge.LocationRecord(
+                        "minecraft:overworld", 3.5, 64.0, -2.5, 0f, 0f);
+        var sender =
+                new FakeBridge.FakeSender("@") {
+                    @Override
+                    public dev.brms.eris.bridge.SenderKind kind() {
+                        return dev.brms.eris.bridge.SenderKind.COMMAND_BLOCK;
+                    }
+
+                    @Override
+                    public dev.brms.eris.bridge.LocationRecord blockOrigin() {
+                        return origin;
+                    }
+                };
+
+        var wrapped = (org.bukkit.command.BlockCommandSender) server.objects().sender(sender);
+        var block = wrapped.getBlock();
+
+        assertThat(block.getX()).isEqualTo(3);
+        assertThat(block.getY()).isEqualTo(64);
+        assertThat(block.getZ()).isEqualTo(-3);
+        assertThat(wrapped.getName()).isEqualTo("@");
+    }
+
+    @Test
+    void aQueuedProfileWriteStillNamesTheCallingPlugin() throws Exception {
+        FakeBridge.FakePlayer fake = bridge.connect("Queued");
+        Player player = Bukkit.getPlayer(fake.uuid());
+        com.destroystokyo.paper.profile.PlayerProfile profile =
+                Bukkit.createProfile(fake.uuid(), "Queued");
+        profile.setProperty(new ProfileProperty("textures", "value"));
+        var previous = CallerPlugin.source;
+        try {
+            CallerPlugin.source = () -> "SkinPlugin";
+            Thread worker = new Thread(() -> player.setPlayerProfile(profile));
+            worker.start();
+            worker.join();
+        } finally {
+            CallerPlugin.source = previous;
+        }
+        assertThat(fake.profileOrigins).isEmpty(); // queued, not yet run
+
+        server.mainQueue().drain();
+
+        assertThat(fake.profileOrigins).containsExactly("SkinPlugin");
+    }
+
+    @Test
     void setPlayerProfileCopiesThePropertiesOnceAndWarnsWhenTheIdentityDiffers() {
         FakeBridge.FakePlayer fake = bridge.connect("Skinned");
         Player player = Bukkit.getPlayer(fake.uuid());

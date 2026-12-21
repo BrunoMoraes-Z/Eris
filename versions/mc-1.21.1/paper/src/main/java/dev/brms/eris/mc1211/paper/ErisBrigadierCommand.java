@@ -14,8 +14,7 @@ import org.bukkit.command.CommandSender;
  * command.", the permission is {@code minecraft.command.} plus the node name without a {@code
  * minecraft:} prefix, {@code canBeOverriden()} is true and {@code isRegistered()} is true. Paper
  * follows the node's redirect for the permission name ({@code tell} reads {@code
- * minecraft.command.msg}); the bridge exposes no redirect target, so Eris uses the label itself (a
- * known difference).
+ * minecraft.command.msg}); Eris asks {@code CommandBridge#permissionTarget} (ADR-034 Amendment A).
  *
  * <p>The wrapper is a view: registering or unregistering it is refused with one INFO line and the
  * game's command tree is never touched. {@link #execute} hands the line to the game, whose own
@@ -28,12 +27,15 @@ final class ErisBrigadierCommand extends Command {
     private static final String NAMESPACE = "minecraft:";
 
     private final ErisServer server;
+    private final String enforced;
 
     ErisBrigadierCommand(ErisServer server, String label) {
         super(label, DESCRIPTION, "/" + label, java.util.List.of());
         this.server = server;
         String bare = label.startsWith(NAMESPACE) ? label.substring(NAMESPACE.length()) : label;
-        setPermission("minecraft.command." + bare);
+        this.enforced = "command." + bare;
+        // Paper names the root after the redirect chain (tell gives msg); the bridge answers that.
+        setPermission("minecraft.command." + server.bridge().commands().permissionTarget(label));
     }
 
     @Override
@@ -51,7 +53,6 @@ final class ErisBrigadierCommand extends Command {
     @Override
     public boolean testPermissionSilent(CommandSender target) {
         String node = getPermission();
-        String enforced = "command." + node.substring("minecraft.command.".length());
         if (target.isPermissionSet(enforced) && !target.hasPermission(enforced)) {
             return false;
         }

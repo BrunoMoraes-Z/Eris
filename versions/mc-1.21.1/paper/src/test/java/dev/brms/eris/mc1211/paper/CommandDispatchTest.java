@@ -61,6 +61,8 @@ class CommandDispatchTest {
         bridge.gameCommands.put("minecraft:give", CommandOwner.VANILLA);
         bridge.gameCommands.put("stop", CommandOwner.VANILLA);
         bridge.gameCommands.put("modcmd", CommandOwner.MOD);
+        bridge.gameCommands.put("tell", CommandOwner.VANILLA);
+        bridge.redirects.put("tell", "msg");
     }
 
     private String lastLine() {
@@ -186,6 +188,66 @@ class CommandDispatchTest {
         // Executing the wrapper runs the line in the game.
         assertThat(tp.execute(server.getConsoleSender(), "tp", new String[] {"a", "b"})).isTrue();
         assertThat(lastLine()).isEqualTo("tp a b");
+    }
+
+    @Test
+    void aRedirectedWrapperNamesTheRootAsPaperDoes() {
+        assertThat(server.getCommandMap().getCommand("tell").getPermission())
+                .isEqualTo("minecraft.command.msg");
+        assertThat(server.getCommandMap().getCommand("minecraft:give").getPermission())
+                .isEqualTo("minecraft.command.give");
+    }
+
+    /**
+     * A sender of one kind, standing for what the platform builds for rcon, blocks and entities.
+     */
+    private static final class KindSender extends FakeBridge.FakeSender {
+        private final dev.brms.eris.bridge.SenderKind kind;
+        private final dev.brms.eris.bridge.LocationRecord origin;
+
+        KindSender(
+                String name,
+                dev.brms.eris.bridge.SenderKind kind,
+                dev.brms.eris.bridge.LocationRecord origin) {
+            super(name);
+            this.kind = kind;
+            this.origin = origin;
+        }
+
+        @Override
+        public dev.brms.eris.bridge.SenderKind kind() {
+            return kind;
+        }
+
+        @Override
+        public dev.brms.eris.bridge.LocationRecord blockOrigin() {
+            return origin;
+        }
+    }
+
+    @Test
+    void rconAndCommandBlockSendersReachPluginsAsPapersTypesAndDispatchBack() {
+        KindSender rcon = new KindSender("Rcon", dev.brms.eris.bridge.SenderKind.RCON, null);
+        CommandSender wrapped = server.objects().sender(rcon);
+        assertThat(wrapped).isInstanceOf(org.bukkit.command.RemoteConsoleCommandSender.class);
+        assertThat(wrapped.getName()).isEqualTo("Rcon");
+        assertThat(wrapped.isOp()).isTrue();
+        wrapped.sendMessage("hi");
+        assertThat(rcon.messages).containsExactly("hi");
+        assertThat(server.dispatchCommand(wrapped, "tp a")).isTrue();
+        assertThat(bridge.dispatched.get(0)[0]).isSameAs(rcon);
+
+        KindSender block =
+                new KindSender(
+                        "@",
+                        dev.brms.eris.bridge.SenderKind.COMMAND_BLOCK,
+                        new dev.brms.eris.bridge.LocationRecord(
+                                "minecraft:overworld", 3.0, 64.0, -2.0, 0f, 0f));
+        CommandSender blockSender = server.objects().sender(block);
+        assertThat(blockSender).isInstanceOf(org.bukkit.command.BlockCommandSender.class);
+        assertThat(blockSender.getName()).isEqualTo("@");
+        assertThat(server.dispatchCommand(blockSender, "give a")).isTrue();
+        assertThat(bridge.dispatched.get(1)[0]).isSameAs(block);
     }
 
     @Test

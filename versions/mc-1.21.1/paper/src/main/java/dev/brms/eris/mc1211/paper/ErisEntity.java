@@ -459,6 +459,19 @@ public class ErisEntity extends UnsupportedEntity {
         AsyncGuard.run(server, "Entity#customName", () -> bridge.setCustomName(text));
     }
 
+    // --- Running commands (ADR-034 Amendment A) ---------------------------------------------
+
+    private volatile dev.brms.eris.bridge.CommandSenderBridge commandSender;
+
+    /** The sender the game last made for this entity, so {@code dispatchCommand} can run as it. */
+    void commandSender(dev.brms.eris.bridge.CommandSenderBridge sender) {
+        this.commandSender = sender;
+    }
+
+    dev.brms.eris.bridge.CommandSenderBridge commandSender() {
+        return commandSender;
+    }
+
     // --- Messages: an entity that is not a player receives nothing, as in Paper --------------
 
     @Override

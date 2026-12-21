@@ -450,13 +450,26 @@ public class ErisServer extends UnsupportedServer {
         toBridge(sender);
     }
 
-    /** VanillaCommandWrapper#getListener: players, the console and proxied senders map. */
+    /**
+     * VanillaCommandWrapper#getListener: players, the console, RCON, command blocks, entities the
+     * game ran a command as, and proxied senders map; anything else is refused.
+     */
     private dev.brms.eris.bridge.CommandSenderBridge toBridge(CommandSender sender) {
         if (sender instanceof ErisPlayer player) {
             return player.bridge();
         }
         if (sender instanceof ErisConsoleSender console) {
             return console.bridge();
+        }
+        if (sender instanceof ErisRconSender rcon) {
+            return rcon.bridge();
+        }
+        if (sender instanceof ErisBlockCommandSender block) {
+            return block.bridge();
+        }
+        if (sender instanceof ErisEntity entity && entity.commandSender() != null) {
+            // An entity the game ran a command as (/execute as): its own sender.
+            return entity.commandSender();
         }
         if (sender instanceof org.bukkit.command.ProxiedCommandSender proxied) {
             return bridge.commands()

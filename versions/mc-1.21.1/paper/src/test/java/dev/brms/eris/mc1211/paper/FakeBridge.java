@@ -101,6 +101,16 @@ final class FakeBridge implements GameBridge {
             profileWrites.add(List.copyOf(properties));
         }
 
+        /** The origin of each two-argument profile write (ADR-035 Amendment A). */
+        final List<String> profileOrigins = new CopyOnWriteArrayList<>();
+
+        @Override
+        public void setProfileProperties(
+                List<dev.brms.eris.bridge.ProfileProperty> properties, String origin) {
+            profileOrigins.add(String.valueOf(origin));
+            setProfileProperties(properties);
+        }
+
         /** What the binding asked this player to see, in order; radius is -1 for a player. */
         record LevelEvent(LocationRecord at, int eventId, int data, int radius) {}
 
@@ -698,6 +708,11 @@ final class FakeBridge implements GameBridge {
     /** Labels the fake game owns (ADR-034): the owner answered by {@code ownerOf}. */
     final Map<String, dev.brms.eris.bridge.CommandOwner> gameCommands = new ConcurrentHashMap<>();
 
+    /**
+     * Vanilla aliases: label to the root they redirect to (Paper's {@code tell} to {@code msg}).
+     */
+    final Map<String, String> redirects = new ConcurrentHashMap<>();
+
     /** Every {@code dispatch} the binding handed to the game: sender, line. */
     final List<Object[]> dispatched = new CopyOnWriteArrayList<>();
 
@@ -730,6 +745,12 @@ final class FakeBridge implements GameBridge {
                 return commands.containsKey(label)
                         ? dev.brms.eris.bridge.CommandOwner.PLUGIN
                         : dev.brms.eris.bridge.CommandOwner.NONE;
+            }
+
+            @Override
+            public String permissionTarget(String label) {
+                String bare = label.startsWith("minecraft:") ? label.substring(10) : label;
+                return redirects.getOrDefault(bare, bare);
             }
 
             @Override

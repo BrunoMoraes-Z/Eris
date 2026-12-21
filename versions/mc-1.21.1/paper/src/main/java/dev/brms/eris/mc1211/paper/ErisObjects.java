@@ -579,7 +579,32 @@ final class ErisObjects {
         if (sender instanceof PlayerBridge playerBridge) {
             return player(playerBridge);
         }
-        return sender == bridge.console() ? console : new ErisConsoleSender(server, sender);
+        if (sender == bridge.console()) {
+            return console;
+        }
+        // ADR-034 Amendment A: the other kinds the platform builds reach plugins as Paper's types.
+        // An if chain, not a switch: a switch on the enum would add a synthetic class (see above).
+        dev.brms.eris.bridge.SenderKind kind = sender.kind();
+        if (kind == dev.brms.eris.bridge.SenderKind.RCON) {
+            return new ErisRconSender(server, sender);
+        }
+        if (kind == dev.brms.eris.bridge.SenderKind.COMMAND_BLOCK) {
+            return new ErisBlockCommandSender(server, sender);
+        }
+        if (kind == dev.brms.eris.bridge.SenderKind.ENTITY
+                || kind == dev.brms.eris.bridge.SenderKind.COMMAND_BLOCK_MINECART) {
+            dev.brms.eris.bridge.EntityBridge origin = sender.entity();
+            if (origin != null) {
+                Entity entity = entity(origin);
+                if (entity instanceof ErisEntity own) {
+                    own.commandSender(sender);
+                }
+                if (entity instanceof CommandSender asSender) {
+                    return asSender;
+                }
+            }
+        }
+        return new ErisConsoleSender(server, sender);
     }
 
     /** Drops the wrapper of a player who left. */

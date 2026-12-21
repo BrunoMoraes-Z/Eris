@@ -3,23 +3,23 @@
 package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.CommandHandler;
+import dev.brms.eris.bridge.CommandOwner;
 import dev.brms.eris.bridge.CommandSenderBridge;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.plugin.boundary.FailureBoundary;
-import dev.brms.eris.bridge.CommandOwner;
 import java.util.AbstractMap;
 import java.util.AbstractSet;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import org.bukkit.command.Command;
 import org.bukkit.command.PluginIdentifiableCommand;

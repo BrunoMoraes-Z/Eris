@@ -266,8 +266,9 @@ public class ErisPlayer extends UnsupportedPlayer {
      * of the live one and the player is refreshed for itself and for everyone who can see it. Known
      * differences: the name and the UUID of the live profile never change (Paper swaps the whole
      * profile), so a profile with another name or id is applied by its properties only and one WARN
-     * is logged per server run (the binding cannot tell which plugin called); off the server thread
-     * the call is queued to the next tick with the usual WARN, where Paper does not guard it.
+     * is logged per server run; the calling plugin's name goes to the bridge for the platform's log
+     * line; off the server thread the call is queued to the next tick with the usual WARN, where
+     * Paper does not guard it.
      */
     @Override
     public void setPlayerProfile(PlayerProfile profile) {
@@ -295,7 +296,10 @@ public class ErisPlayer extends UnsupportedPlayer {
         }
         java.util.List<dev.brms.eris.bridge.ProfileProperty> copy =
                 java.util.List.copyOf(properties);
-        AsyncGuard.run(server, "Player#setPlayerProfile", () -> bridge.setProfileProperties(copy));
+        // The caller is read now: a call queued to the next tick still names its plugin.
+        String origin = CallerPlugin.name();
+        AsyncGuard.run(
+                server, "Player#setPlayerProfile", () -> bridge.setProfileProperties(copy, origin));
     }
 
     @Override

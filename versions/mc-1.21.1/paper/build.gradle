@@ -94,6 +94,8 @@ def stubTypes = [
         // entity and the CraftBukkit facade forwards to it (ADR-012).
         UnsupportedPlayer              : ['org.bukkit.entity.Player', 'ErisPlayer', ';extends=dev.brms.eris.mc1211.paper.ErisLivingEntity;minus=org.bukkit.entity.LivingEntity;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
         UnsupportedConsoleSender       : ['org.bukkit.command.ConsoleCommandSender', 'ErisConsoleSender'],
+        UnsupportedRconSender          : ['org.bukkit.command.RemoteConsoleCommandSender', 'ErisRconSender'],
+        UnsupportedBlockCommandSender  : ['org.bukkit.command.BlockCommandSender', 'ErisBlockCommandSender'],
         UnsupportedUnsafeValues        : ['org.bukkit.UnsafeValues', 'ErisUnsafeValues'],
         UnsupportedPluginManager       : ['org.bukkit.plugin.PluginManager', 'ErisPluginManager'],
         UnsupportedScheduler           : ['org.bukkit.scheduler.BukkitScheduler', 'ErisScheduler'],
