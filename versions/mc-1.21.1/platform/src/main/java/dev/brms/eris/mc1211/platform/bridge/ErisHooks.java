@@ -16,6 +16,7 @@ import dev.brms.eris.bridge.PlayerQuit;
 import dev.brms.eris.bridge.PlayerRespawn;
 import dev.brms.eris.bridge.RespawnCause;
 import dev.brms.eris.bridge.SimpleHookPoint;
+import dev.brms.eris.mc1211.platform.ErisJoinState;
 import dev.brms.eris.mc1211.platform.MoveSupport;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
 import java.util.Optional;
@@ -48,9 +49,11 @@ import net.neoforged.neoforge.event.entity.player.PlayerRespawnPositionEvent;
  *
  * <ul>
  *   <li>join: {@code PlayerLoggedInEvent}, fired by {@code PlayerList.placeNewPlayer} on the main
- *       thread after the player is in the world;
+ *       thread after the player is in the world; while a plugin subscribes it also delivers the
+ *       join line the Mixin held back, after the hook ran (ADR-034);
  *   <li>quit: {@code PlayerLoggedOutEvent}, fired by {@code PlayerList.remove} before the player
- *       leaves the list, so the quit hook still sees the player online;
+ *       leaves the list, so the quit hook still sees the player online; it delivers the held quit
+ *       line to the players that stay (ADR-034);
  *   <li>chat: {@code ServerChatEvent} at {@link #CHAT_PRIORITY}, skipped when a mod cancelled it.
  *       {@code ServerGamePacketListenerImpl.handleChat} reaches the event through {@code
  *       server.execute}, so it fires on the main thread (verified in 21.1.268).
@@ -88,7 +91,9 @@ final class ErisHooks implements PlayerHooks {
     private final SimpleHookPoint<PlayerMove> move;
     private final ActivatingHookPoint<PlayerMove> moveActive;
     private final SimpleHookPoint<PlayerJoin> join;
+    private final ActivatingHookPoint<PlayerJoin> joinActive;
     private final SimpleHookPoint<PlayerQuit> quit;
+    private final ActivatingHookPoint<PlayerQuit> quitActive;
     private final SimpleHookPoint<PlayerChat> chat;
     private final SimpleHookPoint<PlayerChangedWorld> changedWorld;
     private final SimpleHookPoint<PlayerRespawn> respawn;
@@ -104,7 +109,13 @@ final class ErisHooks implements PlayerHooks {
         this.move = new SimpleHookPoint<>("player.move", logger);
         this.moveActive = new ActivatingHookPoint<>(move, this::syncMove);
         this.join = new SimpleHookPoint<>("player.join", logger);
+        this.joinActive =
+                new ActivatingHookPoint<>(
+                        join, () -> PlatformHooks.JOIN.setActive(join.hasSubscribers()));
         this.quit = new SimpleHookPoint<>("player.quit", logger);
+        this.quitActive =
+                new ActivatingHookPoint<>(
+                        quit, () -> PlatformHooks.QUIT.setActive(quit.hasSubscribers()));
         this.chat = new SimpleHookPoint<>("player.chat", logger);
         this.changedWorld = new SimpleHookPoint<>("player.changedWorld", logger);
         this.respawn = new SimpleHookPoint<>("player.respawn", logger);
@@ -181,12 +192,12 @@ final class ErisHooks implements PlayerHooks {
 
     @Override
     public HookPoint<PlayerJoin> join() {
-        return join;
+        return joinActive;
     }
 
     @Override
     public HookPoint<PlayerQuit> quit() {
-        return quit;
+        return quitActive;
     }
 
     @Override
@@ -246,6 +257,8 @@ final class ErisHooks implements PlayerHooks {
 
     void close() {
         LoginFlow.uninstall(this);
+        PlatformHooks.JOIN.setActive(false);
+        PlatformHooks.QUIT.setActive(false);
         synchronized (loginPoolLock) {
             if (loginPool != null) {
                 // Logins still queued are not dropped silently: each is disconnected and logged.
@@ -269,10 +282,18 @@ final class ErisHooks implements PlayerHooks {
             return;
         }
         bridge.mcWorlds().refreshPlayers();
-        if (!join.hasSubscribers()) {
-            return;
+        // ADR-034 B: the line the game would have broadcast is held while plugins subscribe.
+        Component held = PlatformHooks.JOIN.active() ? ErisJoinState.takeJoin(player) : null;
+        Component message = held;
+        if (join.hasSubscribers()) {
+            String initial = held == null ? null : toJson(held);
+            PlayerJoin hook = new PlayerJoin(bridge.wrap(player), initial);
+            join.fire(hook);
+            message = resolve(hook.joinMessageJson(), initial, held);
         }
-        join.fire(new PlayerJoin(bridge.wrap(player)));
+        if (message != null && !message.getString().isEmpty()) {
+            bridge.server().getPlayerList().broadcastSystemMessage(message, false);
+        }
     }
 
     private void onQuit(PlayerEvent.PlayerLoggedOutEvent event) {
@@ -280,13 +301,40 @@ final class ErisHooks implements PlayerHooks {
             return;
         }
         try {
+            Component held = PlatformHooks.QUIT.active() ? ErisJoinState.takeQuit(player) : null;
+            Component message = held;
             if (quit.hasSubscribers()) {
-                quit.fire(new PlayerQuit(bridge.wrap(player)));
+                String initial = held == null ? null : toJson(held);
+                PlayerQuit hook = new PlayerQuit(bridge.wrap(player), initial);
+                quit.fire(hook);
+                message = resolve(hook.quitMessageJson(), initial, held);
+            }
+            if (message != null) {
+                ErisJoinState.broadcastExcept(bridge.server().getPlayerList(), message, player);
             }
         } finally {
+            ErisJoinState.forget(player);
             bridge.mcWorlds().refreshPlayers(player);
             bridge.forget(player);
         }
+    }
+
+    private String toJson(Component component) {
+        return Texts.toJson(component, bridge.server().registryAccess());
+    }
+
+    /**
+     * The line to send after a join or quit hook: {@code null} means none (null or blank JSON), an
+     * unchanged JSON keeps the game's own component, and anything else is parsed.
+     */
+    private Component resolve(String json, String initial, Component held) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        if (json.equals(initial)) {
+            return held;
+        }
+        return Texts.json(json, bridge.server().registryAccess());
     }
 
     private void onChat(ServerChatEvent event) {
