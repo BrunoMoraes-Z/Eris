@@ -47,6 +47,7 @@ final class NettySpikeProbe {
         out.append(" trusted=").append(step(NettySpikeProbe::trustedStep));
         out.append(" channel=").append(step(() -> channelStep(player)));
         out.append(" pipeline=").append(step(() -> pipelineStep(player)));
+        out.append(" negotiation=").append(step(() -> negotiationStep(player)));
         out.append(" byId=").append(step(() -> byIdStep(player)));
         out.append(" channels=").append(step(NettySpikeProbe::channelsStep));
         out.append(" defineA=").append(step(() -> defineViaTrustedLookup("SpikeBufA")));
@@ -141,7 +142,7 @@ final class NettySpikeProbe {
                 + ","
                 + channel.getClass().getSimpleName()
                 + ",same="
-                + (channel == connection.channel())
+                + (channel == channelOf(connection))
                 + ",mods="
                 + java.lang.reflect.Modifier.toString(field.getModifiers())
                 + ")";
@@ -149,6 +150,37 @@ final class NettySpikeProbe {
 
     private static String pipelineStep(Player player) throws Exception {
         return String.valueOf(channelOf(connection(player)).pipeline().names());
+    }
+
+    /**
+     * NeoForge's negotiation result of the connection, read from the two Netty attributes it sets
+     * on the channel (public Netty API, no NeoForge type): the connection type and the channel ids
+     * of the payload setup, per phase, sorted. {@code none} on a server without NeoForge.
+     */
+    private static String negotiationStep(Player player) throws Exception {
+        Channel channel = channelOf(connection(player));
+        io.netty.util.AttributeKey<Object> setupKey =
+                io.netty.util.AttributeKey.valueOf("neoforge:payload_setup");
+        io.netty.util.AttributeKey<Object> typeKey =
+                io.netty.util.AttributeKey.valueOf("neoforge:connection_type");
+        Object setup = channel.attr(setupKey).get();
+        Object type = channel.attr(typeKey).get();
+        if (setup == null) {
+            return "none";
+        }
+        java.lang.reflect.Method channels = setup.getClass().getMethod("channels");
+        java.util.Map<?, ?> byPhase = (java.util.Map<?, ?>) channels.invoke(setup);
+        List<String> phases = new ArrayList<>();
+        for (java.util.Map.Entry<?, ?> phase : byPhase.entrySet()) {
+            List<String> ids = new ArrayList<>();
+            for (Object id : ((java.util.Map<?, ?>) phase.getValue()).keySet()) {
+                ids.add(String.valueOf(id));
+            }
+            java.util.Collections.sort(ids);
+            phases.add(phase.getKey() + "=" + String.join(",", ids));
+        }
+        java.util.Collections.sort(phases);
+        return "type=" + type + ";" + String.join(";", phases).replace(' ', '_');
     }
 
     private static String byIdStep(Player player) throws Exception {

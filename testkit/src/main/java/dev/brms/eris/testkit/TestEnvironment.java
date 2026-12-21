@@ -165,6 +165,14 @@ public final class TestEnvironment {
         return required("eris.test.fixture.nettyspike");
     }
 
+    /**
+     * The ADR-018 T1-T5 fixture, a plugin with ProtocolLib listeners ({@code
+     * eris.test.fixture.plibprobe}).
+     */
+    public static Path plibProbePlugin() {
+        return required("eris.test.fixture.plibprobe");
+    }
+
     /** The pinned ProtocolLib jar (black box, ADR-011 tier C). */
     public static Path protocolLibPlugin() {
         return required("eris.test.service.protocollib");

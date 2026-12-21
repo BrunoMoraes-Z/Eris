@@ -180,6 +180,25 @@ configurations.create('nettySpikeFixtureJars') {
 }
 artifacts.add('nettySpikeFixtureJars', nettySpikeJar)
 
+// ---- ADR-018 T1-T5 fixture: a plugin with ProtocolLib listeners ----------------------------------
+// Compiled against the pinned ProtocolLib jar, so like the services fixture it is a plain compile
+// task: the ordinary build never needs the network (the jar comes from fetchServicePlugins).
+def compilePlibProbe = tasks.register('compilePlibProbe', JavaCompile) {
+    description = 'Compiles the PlibProbe fixture against the pinned ProtocolLib jar.'
+    source = fileTree('src/plibprobe/java')
+    classpath = configurations.compileClasspath + files(serviceJar('protocollib'))
+    destinationDirectory = layout.buildDirectory.dir('classes/java/plibprobe')
+    javaCompiler = javaToolchains.compilerFor(java.toolchain)
+    dependsOn fetchServicePlugins
+}
+tasks.register('plibprobeJar', Jar) {
+    archiveBaseName = 'eris-fixture-plibprobe'
+    from compilePlibProbe
+    from('src/plibprobe/resources')
+    exclude 'previous-compilation-data.bin'
+    destinationDirectory = layout.buildDirectory.dir('fixtures')
+}
+
 // DriverLib is DriverUser's code with a descriptor that declares a library.
 sourceSets.getByName('driverlib').java.srcDir('src/driveruser/java')
 

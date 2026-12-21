@@ -1,0 +1,6 @@
+name: PlibProbe
+version: 1.0.0
+main: dev.brms.eris.fixture.plibprobe.PlibProbePlugin
+api-version: '1.21'
+description: Eris fixture for ADR-018 T1-T5, a plugin with ProtocolLib listeners. Its mode is read from config.yml.
+depend: [ProtocolLib]
