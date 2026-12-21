@@ -11,6 +11,8 @@ public enum SenderKind {
     RCON,
     PROXIED,
     FEEDBACK_FORWARDING,
+    /** A non-player entity running a command (for example through {@code /execute as}). */
+    ENTITY,
     /** Not mappable; dispatching as it throws {@link IllegalArgumentException}, as Paper does. */
     OTHER
 }

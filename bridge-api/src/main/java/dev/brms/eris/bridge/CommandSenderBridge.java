@@ -39,4 +39,22 @@ public interface CommandSenderBridge {
         // ADR-034 track 2
         return SenderKind.OTHER;
     }
+
+    /**
+     * The entity behind a sender of kind {@code ENTITY} or {@code COMMAND_BLOCK_MINECART}; null for
+     * every other kind (ADR-034 Amendment A).
+     */
+    @MainThread
+    default EntityBridge entity() {
+        return null;
+    }
+
+    /**
+     * Where a sender of kind {@code COMMAND_BLOCK} sits (world key and the block position as the
+     * coordinates); null for every other kind (ADR-034 Amendment A).
+     */
+    @MainThread
+    default LocationRecord blockOrigin() {
+        return null;
+    }
 }
