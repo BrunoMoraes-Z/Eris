@@ -43,9 +43,28 @@ class ErisConfigTemplateTest {
 
         assertThat(withoutComment(text)).isEmpty();
         // Not vacuous: the file has every documented key that is not commented out, and the tables.
-        assertThat(config.entries()).hasSize(13);
+        assertThat(config.entries())
+                .hasSize(
+                        (int)
+                                ErisConfigTemplate.KEYS.stream()
+                                        .filter(k -> !k.commentedOut())
+                                        .count());
         assertThat(config.tableLines().keySet())
-                .containsExactly("spark", "plugins", "commands", "libraries", "bukkit");
+                .containsExactly(
+                        "spark",
+                        "plugins",
+                        "commands",
+                        "libraries",
+                        "bukkit",
+                        "bukkit.spawn-limits",
+                        "bukkit.ticks-per",
+                        "proxy",
+                        "proxy.velocity",
+                        "messages",
+                        "spigot",
+                        "spigot.messages",
+                        "spigot.commands",
+                        "spigot.attribute");
     }
 
     @Test
@@ -116,6 +135,21 @@ class ErisConfigTemplateTest {
                 .isEqualTo(ErisConfigDefaults.LIBRARIES_CONNECT_TIMEOUT_SECONDS);
         assertThat(c.getInt("libraries", "request-timeout-seconds", -1))
                 .isEqualTo(ErisConfigDefaults.LIBRARIES_REQUEST_TIMEOUT_SECONDS);
+    }
+
+    @Test
+    void everyWrittenKeyReadsBackAsItsRegistryDefault() {
+        ErisConfigFile c = ErisConfigFile.parse(ErisConfigTemplate.defaultText());
+
+        for (ErisConfigTemplate.KeyDoc key : ErisConfigTemplate.KEYS) {
+            if (key.commentedOut()) {
+                assertThat(c.contains(key.table(), key.key())).isFalse();
+            } else {
+                assertThat(c.raw(key.table(), key.key()))
+                        .as(key.table() + "." + key.key())
+                        .contains(key.defaultValue().toml());
+            }
+        }
     }
 
     @Test

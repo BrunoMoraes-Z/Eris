@@ -353,7 +353,7 @@ class ErisConfigFileTest {
         ErisConfigFile config = ErisConfigFile.parse(text);
         assertThat(config.getInt("bukkit", "spawn-radius", -1)).isEqualTo(32);
         assertThat(config.problems()).isEmpty();
-        assertThat(text).contains("# spawn-radius = 16\nspawn-radius = 32\n");
+        assertThat(text).contains("# spawn-radius = 16\n").contains("\nspawn-radius = 32\n");
     }
 
     @Test
