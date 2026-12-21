@@ -121,6 +121,9 @@ public class PluginClassLoader extends URLClassLoader {
 
     @Override
     protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+        if (ParentPolicy.hiddenClass(name)) {
+            throw new ClassNotFoundException(name);
+        }
         synchronized (getClassLoadingLock(name)) {
             Class<?> loaded = findLoadedClass(name);
             if (loaded == null) {
@@ -335,6 +338,9 @@ public class PluginClassLoader extends URLClassLoader {
      */
     @Override
     public URL getResource(String name) {
+        if (ParentPolicy.hiddenResource(name)) {
+            return null;
+        }
         URL found = super.getResource(name);
         LibraryClassLoader current = libraries;
         return found == null && current != null ? current.ownResource(name) : found;
@@ -343,6 +349,9 @@ public class PluginClassLoader extends URLClassLoader {
     /** Every match: the parent and the plugin's jar, then the library jars. */
     @Override
     public Enumeration<URL> getResources(String name) throws IOException {
+        if (ParentPolicy.hiddenResource(name)) {
+            return Collections.emptyEnumeration();
+        }
         Enumeration<URL> base = super.getResources(name);
         LibraryClassLoader current = libraries;
         if (current == null) {

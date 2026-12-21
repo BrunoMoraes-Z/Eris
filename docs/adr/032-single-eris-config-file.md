@@ -275,7 +275,7 @@ Track 1 (`ErisConfigFile` and the default writer, server-loader-engineer) stays 
 
 Why (relies on ARCHITECTURE 6.1, 6.2, 7.3, 9.5 and `ParentPolicy.DEFAULT_SHARED_PREFIXES`):
 
-- (a) would make `ErisConfigFile.set/apply` loadable from any plugin, so a plugin could rewrite `eris.toml` arbitrarily. The gate is the isolation contract of ADR-007; it stays `bridge.*`, `plugin.*` and log4j. The plugin-layer copy is visible to the binding only, never to plugin loaders.
+- (a) would make `ErisConfigFile.set/apply` loadable from any plugin, so a plugin could rewrite `eris.toml` arbitrarily. The gate is the isolation contract of ADR-007; it stays `bridge.*`, `plugin.*` and log4j. The plugin-layer copy is visible to the binding only, and this is enforced, not assumed: the layer loader is a `URLClassLoader` over every layer jar and answers any class it holds, so the shared-prefix gate alone does not hide the copy. `PluginClassLoader` and `LibraryClassLoader` refuse every class under `dev.brms.eris.meta.` with `ClassNotFoundException` before they delegate to the parent (`ParentPolicy.hiddenClass`), and hide the matching resources (`getResource`, `getResources`, `getResourceAsStream`) under `dev/brms/eris/meta/`. The layer loader itself still serves the binding. `ParentPolicyTest` covers both the prefix list and the deny check.
 - (c) is a larger `bridge-api` change for one utility, and the binding would still need to read the file, so it would not remove the copy. Premature (section 6.2: share only what exists twice and must be one).
 - (b) fixes the real defect (lost update across copies) with no contract change.
 
