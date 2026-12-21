@@ -657,3 +657,7 @@ Reviewed at commit 7440d26 against ARCHITECTURE 6.2 and 9.5, Amendments C and D 
 - The `Class::forName` holder-loader superset is a labelled superset (README, test `aForNameReferenceHandedToCodeOutsideThePluginUsesTheHoldersLoader`). The hierarchy check does not initialise the superclass (test with `InitBase`, a static initialiser with a visible side effect).
 - `SpigotReflection#definedBytes` is documented as "redirect target, not API"; the surface test lists it and asserts that no public method is named publish, clear, reset, set, replace or install. `SpigotReflection` has no static state and no public method touching the shared `ReflectionRedirects` instance (a private static field) or the index holder.
 - The synthetic members' visibility to reflection is documented in the README.
+
+## Amendment G (2026-12-21): the grant rule and automatic grants (ADR-036)
+
+Owner decision 2's rule "the stage runs for a plugin that is detected as Spigot-mapped and has an NMS grant" is unchanged, but "has an NMS grant" now includes a grant decided by the ADR-036 database or scan. A plugin the database marks `nms off` is never remapped. The stage takes the jar's sha256 from the per-jar hash computed once per start (ADR-036 item 4) instead of hashing the jar itself. With `[plugins] nms-auto = false` the behaviour is exactly as written above.

@@ -1,0 +1,146 @@
+# ADR-036: Automatic NMS grant and Paper identity, with a curated compatibility list
+
+- Status: **Accepted** (design by `eris-architect`, owner-approved 2026-12-21). Supersedes ADR-013 decision 4 ("off by default, the server owner confirms"). Amends ADR-013 (decision 5), ADR-017 (owner decision 2, grant rule) and ADR-035 (item 2). Item 8 carries an owner question with a default; the default applies until the owner answers.
+- Date: 2026-12-21
+- Relates to: ADR-007, ADR-011 (tier C black boxes), ADR-012 (facade, M3 and M5), ADR-017 (remapper cache), ADR-018, ADR-032 (`eris.toml`), ARCHITECTURE 6.2
+- Evidence tags: **[verified]** read in this repository or backed by a named test; **[unverified]** no evidence yet, the safe verdict applies.
+
+## Context
+
+Today a plugin gets the NMS grant (ADR-013) only if the admin writes its name in `[plugins] nms-plugins`, and gets the Paper identity (ADR-035 item 2) only through `[plugins] paper-identity`. The owner's goal is that a non-expert drops plugins into `plugins/` and they work with nothing to configure. A non-expert cannot know whether a jar touches NMS or probes for Paper.
+
+Facts that shape the design (all read in the repository):
+
+1. **A grant is not local to the plugin.** With at least one grant the CraftBukkit facade is loaded for the whole server: entities become facade `CraftEntity` classes and lose the `Animals`/`Monster`/`Creature`/`Mob` interfaces (GriefPrevention's livestock rule and ChestShop match Paper only "when no plugin holds an NMS grant", README and `docs/PLUGIN-ROADMAP.md` N1/N2 follow-up), and Guava, fastutil, Brigadier and JOML are shared layer-wide from the game layer (ADR-013 implementation notes, deviation (a)). Eris logs one WARN when the grant list is read. An automatic grant can therefore regress other plugins silently. This is the main risk of this ADR (item 7).
+2. **A grant triggers the remapper.** With `remap-spigot = true` a granted, Spigot-mapped plugin starts the 50 MB Paper mappings download and a per-jar remap (ADR-017 owner decision 2). An over-eager grant costs bytes, time and a licence-sensitive file.
+3. **Identity flips code paths.** A plugin that sees Paper takes Paper-only paths (PaperLib: `teleportAsync`, `getChunkAtAsync`, internals). FAWE 2.16.3 then reaches Paper internals Eris lacks, and `FaweBukkit`'s constructor calls `Bukkit.getServer().shutdown()` when its setup throws (roadmap, FAWE block). A wrong identity verdict can stop the server.
+4. **A bytecode scan has false positives that matter.** EssentialsX 2.21.0 does a literal `Class.forName("org.bukkit.craftbukkit.CraftServer")`, a name Eris serves as a gate stub (ADR-012 M3), and is verified to work with no grant (`EssentialsDifferentialTest`). WorldEdit 7.3.9 and FAWE 2.16.3 ship live-version adapters (`org.bukkit.craftbukkit.v1_21_R1.*`, `net.minecraft.*`) that fail without N2; a grant for them only starts the remapper download, and WorldEdit's verified path is the generic Bukkit one (`WorldEditDifferentialTest`, 0 differences).
+
+## Options
+
+- **(a) Keep it manual** (today). Safe, but not usable by the owner's target audience.
+- **(b) Curated list only.** Exact, but a plugin Eris has never tested gets nothing, so a plugin that needs the grant fails with the ADR-013 hint.
+- **(c) Bytecode scan only.** Covers unknown plugins, but guesses; fact 4 shows the guess is wrong for plugins that matter most, and it cannot know Paper identity at all.
+- **(d) Hybrid (chosen).** Explicit lists first, then the curated database (evidence-backed), then a conservative scan that can only produce a grant, never an identity.
+
+## Decision
+
+### 1. Keys (`[plugins]`, ADR-032 table)
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `nms-auto` | bool | `true` | Enable steps 3 and 4 below for the NMS grant. `false` restores ADR-013 exactly (only `nms-plugins`). |
+| `nms-plugins` | array | `[]` | Force-on: always granted (unchanged meaning). |
+| `nms-deny` | array | `[]` | Never granted; wins over everything, including `nms-plugins`. |
+| `paper-identity-auto` | bool | `true` | Enable step 3 for the Paper identity (database only, never the scan). |
+| `paper-identity` | array | `[]` | Force-on (unchanged meaning). |
+| `paper-identity-deny` | array | `[]` | Never told it is Paper; wins over everything. |
+
+Names are matched case-insensitively against the descriptor name, as `nms-plugins` is today. With both `*-auto` keys `false` and empty lists Eris behaves as before this ADR.
+
+### 2. Precedence, per plugin; the NMS and identity decisions are independent
+
+1. **Deny list** (`nms-deny` / `paper-identity-deny`): no grant.
+2. **Force-on list**: grant.
+3. **If the matching `*-auto` is true, the curated database** (item 3): the entry's verdict, matched by jar sha256 only.
+4. **NMS only, if `nms-auto`: the conservative bytecode scan** (item 4).
+5. Otherwise: no grant.
+
+Why curated entries come before the scan, and not only as a shortcut: the scan sees what a plugin *mentions*, the database records what a plugin *needs* and what Eris was *verified* to run. WorldEdit, FAWE and EssentialsX mention NMS or served names and must not be granted (fact 4). A verdict recorded with evidence is stronger than a guess, so a database `off` is final for that jar and the scan cannot override it.
+
+### 3. The curated database
+
+- **Location and format.** A resource in the Paper binding jar, `versions/mc-1.21.1/paper/src/main/resources/eris-plugin-compat/mc-1.21.1.toml` (the gate stubs ship the same way, ADR-012 M3), read once on the first plugin jar, strictly parsed. A malformed file disables the database with one ERROR and keeps the scan and the lists; it never stops the server. No `ReleaseManifest` or bootstrap-port change. The file is per Minecraft version because the evidence is (a shared module only when two versions need it).
+- **Matching rule: sha256 only.** Each entry covers exactly one jar. There are **no name-plus-version-range rules** in this ADR: every piece of evidence below was gathered on one jar, a range would extend it to jars nobody ran, and a point release can change what a plugin probes. A new jar version is a new entry, added after its differential passes (3a). A range rule needs its own amendment and evidence on at least two jars of the range.
+- **Entry fields.** `sha256`, `name`, `version`, `nms` (`on` | `off` | `facade` | `unverified`), `identity` (`on` | `off`), `facade-sensitive` (bool, item 7), `evidence` (test class and what it proves), `needs` (one line: why), `verified` (date). The loader reads only the verdicts and `facade-sensitive`; the rest is for people and for the guard test. `off` means a verified "does not need it" (final); `unverified` means the safe verdict (off) and is logged as such.
+- **3a. Adding an entry.** An entry is added only in the same change that adds or updates a differential (or, for a plugin with no Paper counterpart run, an enable-and-join test) that passes on the exact jar, with the verdict configured through the force and deny lists. No passing test, no entry: the plugin stays outside the database with the safe verdict.
+- **3b. Guard test** (`CompatDatabaseTest`, `paper-plugin-engineer`). Every entry's `sha256` equals a hash in `test-plugins/service-plugins.properties`; `name` and `version` equal that pin's file name; no duplicate sha256; every `evidence` names an existing test class; verdict values are in the allowed sets; `identity = on` requires `nms` other than `unverified`. An entry for a jar the repository does not pin fails the test, so a non-pinned jar cannot enter the database.
+- **Unlisted jar.** A jar whose sha256 is not in the database is "not in the database" (step 4 applies for NMS, nothing for identity). If the same plugin name is listed for another build, one INFO line says "known plugin, unknown build".
+
+### 4. The scan (`versions/mc-1.21.1/paper`, ASM; `plugin-runtime` stays free of ASM)
+
+- Runs only for a plugin not decided by steps 1 to 3, and only when `nms-auto` is true.
+- **Strong signals only**:
+  - (S1) a constant-pool class owner or descriptor type in the **live** CraftBukkit package `org.bukkit.craftbukkit.v1_21_R1.` (or the unversioned `org.bukkit.craftbukkit.` the facade serves), or a `net.minecraft.*` / `com.mojang.authlib.*` type in Mojang-named form;
+  - (S2) a literal `ldc` String used as the argument of `Class.forName` or `ClassLoader#loadClass` that names a class Eris serves from the facade or the game layer.
+- **Ignored**: adapters for other versions (`v1_20_R3`, `v1_19_R1`, and any package segment that is not the live one); strings that are not call arguments (messages, resource names); and the **exempt names**, which are never signals: `org.bukkit.craftbukkit.CraftServer` (the gate stub, ADR-012 M3), `io.papermc.paper.configuration.Configuration` and `com.destroystokyo.paper.PaperConfig` (identity markers). A plugin whose only hit is an exempt name is decided by the database or gets nothing.
+- **Result tiers.** Any S1 hit, or an S2 hit on a `net.minecraft`/`com.mojang` name: **full grant**. Only S2 hits on `org.bukkit.craftbukkit.*` names and no `net.minecraft` signal: **facade-only tier** (item 5). The scan never returns an identity verdict.
+- **Cost and cache.** The scanner reads each class's constant pool first and parses code only for a class that mentions `Class.forName` or `loadClass`. Budget: **under 150 ms per MB of jar cold**, to be measured and recorded here by `stability-perf-engineer` (WorldEdit 6 MB, FAWE 15 MB). The verdict is cached in `.eris/compat/<sha256>-<scannerVersion>.properties` (verdict and first signals), written to a temp file and renamed; a corrupt entry is regenerated; `scannerVersion` is bumped with any rule change. A warm start reads one small file per jar, the same pattern as the remapper cache (ADR-017: `.eris/remapped/<plugin>-<jarSha256>-...`).
+- **One hash per jar per start.** When either `*-auto` key is true the loader computes one sha256 per plugin jar per start and uses it for the database lookup, the scan cache key and the remap stage. `SpigotRemapStage` hashes only granted jars today (`jarSha`); it takes the shared value instead of hashing again. SHA-256 at roughly 400 MB/s makes the 15 MB FAWE jar about 40 ms (to be measured). An optional size-and-mtime index may skip rehashing an unchanged jar; it is not required for acceptance.
+
+### 5. The facade-only tier (decided: yes, narrow, automatic only)
+
+Tier meaning: the plugin's loader sees the CraftBukkit facade classes (`org.bukkit.craftbukkit.*`) but **not** `net.minecraft.*`, `com.mojang.*` or `io.netty.*`. It gets no `NmsShimRewriter` (ADR-012 M5 scope is "holds the grant") and is not remapped, so it never starts the mappings download.
+
+- Assigned for a **string-only** hit (S2 on a Craft name, no `net.minecraft` signal) and by the database value `nms = "facade"`. LuckPerms is the only known case (`Class.forName("org.bukkit.craftbukkit.entity.CraftHumanEntity")`, ADR-013 "not done here", ADR-012 N1 verdict).
+- **No list key** for it. An admin who wants a full grant uses `nms-plugins`; `nms-deny` denies the tier too. The config stays at six keys.
+- **What it does not fix.** The facade is still active server-wide, so fact 1 applies exactly as for a full grant. The tier narrows what one plugin can reach (no authlib, no packets, no usable `getHandle()` results) and removes the remapper trigger; it does not reduce the server-wide effect.
+- **Not built until verified.** `mc-internals-investigator` must first confirm that the facade `CraftHumanEntity` links in a loader that cannot see `net.minecraft` (the facade's signatures return Minecraft types, and ADR-013 puts those in a loader the plugin cannot see, so a method whose descriptor names one may fail at link or verification time). If it does not link, the tier is dropped and LuckPerms uses the full grant. **LuckPerms has no pinned jar and no differential, so it gets no database entry** (item 9).
+
+### 6. Logging
+
+One INFO line per plugin at enable, only when auto mode took part (a plugin decided by an admin list keeps today's line):
+
+`NMS grant for <plugin>: <granted|facade-only|none> (source: <database|scan|nms-plugins|nms-deny|auto-off>; <signals or entry>); Paper identity: <yes|no> (source: ...)`
+
+Signals are the first three distinct hits, for example `net.minecraft.server.level.ServerPlayer, Class.forName("com.mojang.authlib.GameProfile")`. The existing server-wide facade WARN stays and gains the triggering plugin and the installed plugins known to be affected (item 7). With no plugins: no line.
+
+### 7. Main risk: the server-wide effect of one automatic grant
+
+An owner who drops ProtocolLib and GriefPrevention gets, with nothing configured, a facade that removes the entity interfaces GriefPrevention's livestock rule needs. The facade-only tier does not change this. Decisions:
+
+- Auto stays on (owner-approved). The WARN names the triggering plugin and any installed plugin marked `facade-sensitive` in the database (initially GriefPrevention and ChestShop, from `ProtectionDifferentialTest` and the roadmap N1/N2 follow-up).
+- The roadmap N1/N2 follow-up (facade entities with the right interfaces) becomes a **prerequisite for the claim "very high compatibility"** for the owner's plugin set; it does not block this ADR.
+- `stability-perf-engineer` runs `ProtectionDifferentialTest` with ProtocolLib present in auto mode and records the result here.
+
+### 8. Owner question (default applies)
+
+> When an automatic NMS grant (ProtocolLib, SkinsRestorer, a scan hit) would turn the facade on and break an installed protection plugin (GriefPrevention, ChestShop), should Eris (A) still grant and log a WARN naming both plugins, or (B) refuse the automatic grant and say why?
+
+**Default: A** (the owner asked for zero configuration; the WARN is the safety net) until the facade-entity follow-up lands. Switching to B is one line in the loader.
+
+### 9. Initial database
+
+Hashes are the SHA-256 values pinned in `test-plugins/service-plugins.properties`. "nms" and "identity" are the verdicts the loader applies; `off` is final.
+
+| Plugin and version | sha256 (pinned) | nms | identity | Evidence | Needs and why |
+|---|---|---|---|---|---|
+| ProtocolLib 5.3.0 | `a91028876b974f870e1ac90cb433a1a4cb06930a39f2c0edc50d6165e26e940d` | **on** (verified: enables and a client joins; packet behaviour **unverified**) | off | `ProtocolLibEnableTest` (re-enabled after ADR-009 Amendment B: plugin enables, wraps `ServerConnectionListener.channels`, a client joins and stays, no `Asynchronous ...!` exception, clean stop) and `NettyAccessSpikeTest`. It is an enable-and-join test, not a Paper differential; no listener-level test exists (PROGRESS, Packets open). | Needs the full grant: the real Netty channel, authlib, `net.minecraft` packet classes by reflection, the `MinecraftServer#getServer` accessor (ADR-018). `facade-sensitive = true`. Identity off: no probe is needed and none is verified. |
+| WorldEdit 7.3.9 | `75df26f120ff424e62cba3a6e41b3b4e496251d5613b3c55c5f35b96bd8fd57c` | **off** | **off** | `WorldEditDifferentialTest`: enable 0 differences; scripted edit run 0 differences in 16 common steps, 4 documented adapter-only steps. No grant. | The generic Bukkit-API path is the verified one. A grant would only start the 50 MB remap download and a fast adapter that still fails without N2 (11 members plus the `worlds` field). Identity off: PaperLib would move it onto `teleportAsync`/`getChunkAtAsync` paths Eris lacks. **Not zero-config:** the differential seeds `allow-editing-on-unsupported-versions` in WorldEdit's `config.yml`, without which WorldEdit refuses to edit; auto mode does not write that file. Re-evaluate when N2 and L1 land (joint acceptance, ADR-017). |
+| FastAsyncWorldEdit 2.16.3 (Paper jar) | `ee8c30a18bfc0909cb708f45a6d33c64c3e47b48b5b10d98673987b2cbdc3bce` | **off** | **off** | `FastAsyncWorldEditDifferentialTest`: clean refusal on Eris with FAWE's own message, the other plugin and a player unaffected, exit code 0. | Not runnable until N2 plus about 35 Paper-internal members (roadmap, FAWE block). A grant is pointless (it still refuses without identity). Identity off is a stability rule: with identity it reaches Paper internals and `FaweBukkit` shuts the server down if its setup throws. The refusal is the safe state. |
+| WorldGuard 7.0.12 | `48b136938b3cd4816a95887847ff28e56a06fb110103344bb574739c35f9e86c` | off | **off** | `WorldGuardDifferentialTest`: enable, the scripted region run and the movement scenario match Paper build 133 apart from a documented counter; no grant. | No adapter needed. Its Paper-only listeners register only when PaperLib says Paper; the verified Eris path is the non-Paper branch. Requires WorldEdit (`depend`). |
+| EssentialsX 2.21.0 | `5704322a54836b984b110f7e2208baed1886c2efed4446b497e67e512fec90c5` | **off** | off | `EssentialsDifferentialTest`: the M3 command list matches Paper, enables with no grant (it only loads `CraftServer` by name, served as a stub, ADR-012 M3). | The `CraftServer` literal would trip a naive scan, hence the exempt name (item 4) and the explicit verdict. |
+| EssentialsXSpawn 2.21.0 | `5aff7c984c7c8bd9a70e3ee9a5cf482d8fe2ab0c9ffb53e21a5ed92f439fda90` | off | off | Run with EssentialsX in `EssentialsDifferentialTest` (`/spawn`, `/setspawn`). | Same as EssentialsX; depends on it. |
+| SkinsRestorer 15.12.7 | `d0e39d8bb2032e53a23ef9c9fc19bc2b8d0c08a130e28a77a9754089b4a1ccc3` | **on** | **on** | `SkinsRestorerDifferentialTest` (2 tests; `grantNms` and `paperIdentity` both set; `KNOWN_DIFFERENCES` trimmed to the two entity-pairing rows after ADR-035 Amendments B and C). | Needs the grant: `BukkitPropertyApplier` loads authlib `GameProfile` by name, also on the Paper path (ADR-035 item 2 facts). Identity on makes it pick `ModernPaperSkinRefresher` as on Paper. `facade-sensitive = true`. Simplest working configuration: both on. |
+| Vault 1.7.3 | `a6b5ed97f43a5cf5bbaf00a7c8cd23c5afc9bd003f849875af8b36e6cf77d01d` | off | off | `ServicesDifferentialTest` and the M4 scenarios: matches Paper (README: "2 of 9 match Paper (Vault, PlaceholderAPI)"). | No NMS. Used by ChestShop and EssentialsX through the services API. |
+| PlaceholderAPI 2.11.7 | `f5a4ea718baaab6118cfe8f3983ea3a5660af1ee8572360182a3d1b6dbf2eb5d` | off | off | `ServicesDifferentialTest` / `PluginAcceptanceTest`: matches Paper (README). | No NMS. |
+| GriefPrevention 16.18.5 | `194f5fb319425fc7a62dd27d174a0795ce2bedbaf45782ad207f9bb684f4951d` | off | off | `ProtectionDifferentialTest` (claims, livestock, pet, arrow rules): matches Paper only with no plugin holding a grant. | Needs no NMS. `facade-sensitive = true`: its livestock rule needs the entity interfaces the facade removes. |
+| ChestShop 3.12.2 | `633d0c761440a70cce447e98e917c5f3a64527d75fdb4fae1e415cd2e82f13a2` | off | off | `ProtectionDifferentialTest` (shops with real trades through Vault and EssentialsX), no grant. | Needs no NMS. `facade-sensitive = true`. |
+| LuckPerms (any version) | **no pinned jar** | **unverified** (safe: off); outside the database | off | None: no pin, no differential. ADR-012 N1 verdict is from source reading only (login and pre-login events now fire; the run is open, PROGRESS N1). | Known need: `Class.forName("org.bukkit.craftbukkit.entity.CraftHumanEntity")`. Candidate for the facade-only tier (item 5). **No entry until a jar is pinned in `service-plugins.properties` and a differential passes.** Until then only `nms-plugins` or the scan decides. |
+
+**Test fixtures** (`NettySpike`, `NmsGranted`, `wedrive`, `skindrive` and the other `test-plugins` jars) are not in the database; tests that need a grant keep using `ErisTomlFixture.grantNms`.
+
+### 10. Cost with no plugins: zero
+
+With an empty `plugins/` no jar is opened, no hash is computed, the database resource is not read (it is read on the first plugin jar), no scan runs, no `.eris/compat/` directory or cache file is created, and no INFO line is logged. The six keys are read with the rest of `[plugins]`. Mods and the game layer are untouched: nothing in this ADR reaches `versions/*/platform`, `bootstrap*` or `bridge-api`.
+
+## Consequences
+
+- ADR-013 decision 4 is **superseded**: the shipped curated list is no longer off by default; it is on with `nms-auto = true`, with the deny list and the master switch as the controls. Decision 5 (one log line per granted plugin) is extended by item 6. The "no file, no grant, no facade" default of the N1 notes becomes "no jar that needs it, no grant, no facade".
+- ADR-017 owner decision 2 ("grants are explicit and are the security gate") is amended (Amendment G there): grants may also come from the database or the scan; the remap stage still runs only for granted, Spigot-mapped plugins, so an automatic grant of a Spigot-mapped plugin starts the mappings download.
+- ADR-035 item 2 is amended (Amendment D there): `paper-identity-auto` and `paper-identity-deny` are added; the list stays empty by default, and the database may turn identity on for a verified jar. Identity is never inferred from bytecode.
+- The security model is unchanged in kind: the threat model is accidental exposure (ADR-013 N1 notes); whoever can write `plugins/` can write `eris.toml`.
+- Risks: the facade-wide side effect (item 7); a scan false positive for an unknown plugin grants it and may start the remapper, mitigated by strong signals only, the exempt names, the deny list and `nms-auto = false`; a false negative leaves the plugin with the existing ADR-013 hint, which gains the text "add it to `nms-plugins`".
+
+## Tracks
+
+| Track | Owner | Scope | Acceptance |
+|---|---|---|---|
+| T1 scanner, database, loader decision | `paper-plugin-engineer` | `CompatScanner` (ASM, `versions/mc-1.21.1/paper`), `CompatDatabase` and the resource file, the precedence in the plugin loader (the decision reaches `plugin-runtime` as plain data: tier, identity, source, signals; no ASM and no Minecraft type there), INFO and WARN lines, shared per-jar sha256 (also used by `SpigotRemapStage`), `CompatDatabaseTest` (3b), scanner tests (live signal, dead adapter ignored, exempt names, string-only tier, cache hit and invalidation by `scannerVersion`), precedence tests (deny beats force beats database beats scan), `NmsGrantTest` and `PaperIdentityTest` still green | No plugin: zero file reads. EssentialsX, WorldEdit, FAWE, WorldGuard scan to no grant and take their database verdicts. Every entry matches a pinned hash |
+| T2 config keys | `server-loader-engineer` | The six keys in `ErisConfigTemplate` and `ErisConfigDefaults`, and their tests, same comment style as `nms-plugins`. Another track is adding `[plugins.veto.values]` keys now, so expect a template merge: keep the new keys in their own block after `paper-identity`. The ADR-032 table rows are already added by this commit | Template round-trips, defaults equal the table, unknown-key rule unchanged |
+| T3 measurement | `stability-perf-engineer` | Run the existing differentials (WorldEdit, FAWE, WorldGuard, Essentials, SkinsRestorer, Services, Protection, `ProtocolLibEnableTest`) in auto mode with empty lists, and again with `nms-auto = false` plus the old explicit lists (identical results required). `ProtectionDifferentialTest` with ProtocolLib present (item 7). Measure cold and warm startup for the pinned jars (scan ms per MB, hash ms, whether any remap download starts) and record the numbers here. Verify zero cost with no plugins | Results equal the pre-ADR ones; numbers recorded; no remap download for WorldEdit or FAWE |
+| T4 investigation | `mc-internals-investigator` | The facade-only tier link check (item 5), and a LuckPerms release to pin (version, sha256, source) so it can enter the database after a differential | Written finding; if the tier cannot link, T1 drops it |
+
+## Verification still needed
+
+The facade-only tier link check; `ProtectionDifferentialTest` with ProtocolLib in auto mode; ProtocolLib packet-level behaviour (no listener test exists, so its `on` verdict means "enables and a client joins"); a LuckPerms jar and differential; scan and hash timings; whether the optional hash index is worth it.

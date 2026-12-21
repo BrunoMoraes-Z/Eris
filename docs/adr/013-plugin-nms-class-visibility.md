@@ -13,7 +13,7 @@ ADR-007 keeps Minecraft invisible to the plugin layer, which protects mod stabil
 1. Default unchanged: a plugin cannot load `net.minecraft.*`, `com.mojang.*`, `io.netty.*`, Guava or Gson from the game layer.
 2. A **per-plugin NMS grant**, set in `eris.toml` (`[nms] plugins = ["WorldEdit", ...]`; format to be added to ADR-003) or by a future plugin manifest key, adds an allow-list overlay to that plugin's class loader only: `net.minecraft.*`, `com.mojang.authlib/brigadier/datafixers/serialization`, `io.netty.*`, `it.unimi.dsi.fastutil.*`; `com.google.*` only if the Guava/Gson spike (below) says it is safe.
 3. Delegation target: the class loader of a platform class, obtained with `Class#getClassLoader()` (public API). No reflection on ModLauncher/FML (CLAUDE.md rule).
-4. Optional auto-grant list shipped for well-known plugins (WorldEdit, ProtocolLib, SkinsRestorer) is off by default; the server owner confirms.
+4. ~~Optional auto-grant list shipped for well-known plugins (WorldEdit, ProtocolLib, SkinsRestorer) is off by default; the server owner confirms.~~ **Superseded by ADR-036** (2026-12-21): a curated, evidence-backed database and a conservative scan decide the grant automatically (`[plugins] nms-auto`), with `nms-deny` and `nms-plugins` as controls.
 5. Log one line at enable for each granted plugin.
 
 ## Consequences

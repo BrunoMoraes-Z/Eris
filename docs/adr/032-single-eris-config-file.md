@@ -60,6 +60,10 @@ Created on first start with every key present, at its default, each preceded by 
 | `[plugins] legacy-api-rewrite` | bool | `true` | binding | Legacy API class rewrite (ADR-024). |
 | `[plugins] nms-plugins` | array of string | `[]` | plugin-runtime | NMS grant list (ADR-013); replaces `nms-plugins.txt`. |
 | `[plugins] paper-identity` | array of string | `[]` | platform -> plugin-runtime | Plugins told that the server is Paper (ADR-035 item 2); matched like `nms-plugins`. |
+| `[plugins] nms-auto` | bool | `true` | binding | Decide the NMS grant from the curated database, then a bytecode scan (ADR-036); `false` means only `nms-plugins`. |
+| `[plugins] nms-deny` | array of string | `[]` | binding | Never granted; wins over `nms-plugins` and the database (ADR-036). |
+| `[plugins] paper-identity-auto` | bool | `true` | binding | Let the curated database turn the Paper identity on for a verified jar; never inferred from bytecode (ADR-036). |
+| `[plugins] paper-identity-deny` | array of string | `[]` | binding | Never told it is Paper; wins over `paper-identity` and the database (ADR-036). |
 | `[plugins.veto] blocks, interact, entities, inventory, chat, world` | bool each | `true` | platform | A plugin's cancel is final per domain (ADR-031). |
 | `[commands] plugin-overrides-vanilla` | bool | `true` | platform | ADR-023. |
 | `[commands] plugin-overrides-mod` | bool | `false` | platform | ADR-023. |
