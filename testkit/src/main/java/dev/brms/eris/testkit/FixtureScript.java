@@ -72,17 +72,37 @@ public record FixtureScript(
      * expectedChat} among the system chat messages. The observation is the join result plus the
      * expected texts that arrived.
      */
-    public record Join(String player, List<String> expectedChat, java.time.Duration timeout)
+    public record Join(
+            String player, List<String> expectedChat, java.time.Duration timeout, boolean walking)
             implements Step {
         public Join {
             expectedChat = List.copyOf(expectedChat);
         }
 
+        public Join(String player, List<String> expectedChat, java.time.Duration timeout) {
+            this(player, expectedChat, timeout, false);
+        }
+
         /** A join that waits for the expected chat for the default step timeout. */
         public Join(String player, List<String> expectedChat) {
-            this(player, expectedChat, null);
+            this(player, expectedChat, null, false);
         }
     }
+
+    /**
+     * The other cue of a walking client: a system chat text {@code console <command>} makes the
+     * harness type {@code command} on the server console (a real vanilla command, which {@code
+     * Server#dispatchCommand} cannot reach on Eris).
+     */
+    public static final Pattern CONSOLE_CUE = Pattern.compile("^wg: console (.+?)\\s*$");
+
+    /**
+     * The chat cue of a walking client (ADR-030): a system chat text {@code walk <x> <z> <command>}
+     * makes the client walk to the block centre {@code (x, z)} with real movement packets and then
+     * send {@code /<command>}. The fixture sends the cue and waits for the command.
+     */
+    public static final Pattern WALK_CUE =
+            Pattern.compile("^wg: walk (-?\\d+(?:\\.\\d+)?) (-?\\d+(?:\\.\\d+)?) (\\S+)\\s*$");
 
     /**
      * Tries to join as {@code player} and expects the server to refuse. The observation is the
@@ -193,6 +213,16 @@ public record FixtureScript(
 
         public Builder joinRefused(String player) {
             steps.add(new JoinRefused(player));
+            return this;
+        }
+
+        /**
+         * {@link #joinAndStay} with a client that confirms teleports and walks on a {@link
+         * #WALK_CUE}, sending real movement packets.
+         */
+        public Builder joinAndWalk(
+                String player, java.time.Duration timeout, String... expectedChat) {
+            steps.add(new Join(player, List.of(expectedChat), timeout, true));
             return this;
         }
 

@@ -124,6 +124,26 @@ Targets, proposed here and to be confirmed or tightened by the first JMH run (`:
 | Subscriber present, above threshold, one no-op handler | <= 300 ns | <= 200 B/op (payload plus two records, comparable to Paper's three `Location`s plus event) |
 | Teleport gates G1/G2 inactive | <= 3 ns | 0 B/op |
 
+### Measured (stability track)
+
+`MoveHookBenchmark`, JMH 1.37 with `-prof gc`, 3 forks x (5 warm-up + 8 measured) 1 s iterations, AMD Ryzen 7 7800X3D, Java 21; score and the 99.9% confidence half-width over the 24 samples. The hook cost is the difference to the baseline row (the same host method without the injection).
+
+| Case | Baseline | With hook | Cost over baseline | Allocation | Budget |
+|---|---|---|---|---|---|
+| Hook inactive | 2.150 +- 0.141 ns | 3.503 +- 0.433 ns | +1.35 ns (at most +1.93 at the edges of both intervals) | 0.00003 B/op | <= 3 ns, 0 B: met |
+| Subscriber, below threshold | 2.150 ns | 6.423 +- 1.157 ns | +4.3 ns | 0.0002 B/op | <= 15 ns, 0 B: met |
+| Above threshold, one handler that keeps the payload | 2.150 ns | 34.163 +- 2.923 ns | +32 ns | 152 B/op | <= 300 ns, <= 200 B: met |
+| Teleport gate (G1/G2) inactive | 2.891 +- 0.204 ns | 3.149 +- 0.262 ns | +0.26 ns | 0.00004 B/op | <= 3 ns, 0 B: met |
+
+The above-threshold handler stores the payload in a field. A handler that discards it lets C2 delete the allocation (11 ns, 0 B/op in the first run), which is not what the binding does (it hands the payload to the event bus), so that variant is not the budget case. The inactive and below-threshold rows are in `:benchmarks:allocationGate` and `IdlePathsAllocationTest`.
+
+The benchmark replicates the generated shape (`CallbackInfo` field for field, a shell that reads a volatile switch, an `Operation` lambda for the `@WrapMethod`), checked against the class the Mixin processor exported for 21.1.268 (`-Dmixin.debug.export=true`). It proves the shape is free; it cannot prove escape analysis succeeds inside the 1486-byte `handleMovePlayer`, so the same question was measured in place (`NoPluginAllocationGameTests`, `ERIS-ALLOC-CALL`: the allocation of each single call, 100 000 calls, mode; fresh world per run; the Mixin left out of the comparison run with `-Peris.gametest.skipMixins`):
+
+- `AbstractContainerMenu#clicked`: 56 B/call with and without the Mixin, 10 of 10 runs per side.
+- `ChunkMap$TrackedEntity#updatePlayer`: 416 B/call with and without, 10 of 10 runs per side.
+- `handleMovePlayer`: vanilla allocates 4.9 to 5.3 KB per call and the figure moves by up to 300 B from one JVM to the next with the JIT's inlining decisions, with or without the Mixin (10 runs per side, median 5032 B with and 4960 B without, ranges 4960-5216 and 4896-5152; the sign of the difference changes from run to run). A 24 B `CallbackInfo` is therefore not resolvable by counting bytes. C2's own inlining log is the evidence: in the tier-4 compile of `handleMovePlayer` `CallbackInfo::<init>` and the shell `handler$...$eris$move` are inlined, the shell is reduced to the `PlatformHooks$Hook::active` read, and `eris$moveSlow` does not appear (the branch is never taken and is pruned), so nothing is left that could allocate. The tier-3 (C1) compile does allocate it (`eris$moveSlow` "callee is too large"), which lasts only until C2 finishes.
+- Mixin application changes the vanilla figure: do not compare runs on a world that earlier runs used (the vanilla number grew from 6.2 KB to 9.6 KB over ten runs on one world directory).
+
 The `benchmarks` module imports no Minecraft: it exercises `SimpleHookPoint`, `MoveThreshold` and payload construction from primitives; the Mixin itself is measured by the stability track with the ATM10 pack (tick time with 0, 1 and 50 simulated movers against official NeoForge). The allocation gate gains the two idle cases. A regression above 2x the first accepted baseline blocks the merge.
 
 ## Consequences

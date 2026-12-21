@@ -284,7 +284,7 @@ public final class DifferentialRun {
                                 "command " + console.command(),
                                 "command " + console.command() + ": "));
             }
-            case Join join -> join(join, port);
+            case Join join -> join(join, server, port);
             case JoinRefused refused -> joinRefused(refused, port);
             case JoinThenKick kick -> joinThenKick(kick, server, port);
             case JoinThenCommands commands -> joinThenCommands(commands, port);
@@ -317,7 +317,7 @@ public final class DifferentialRun {
         }
     }
 
-    private static List<Observation> join(Join join, int port)
+    private static List<Observation> join(Join join, ServerProcess server, int port)
             throws IOException, InterruptedException {
         List<Observation> observations = new ArrayList<>();
         IOException last = null;
@@ -336,15 +336,33 @@ public final class DifferentialRun {
                                                 + ": "
                                                 + result.disconnectReason()));
                 if (result.joined()) {
+                    Duration window = join.timeout() == null ? STEP_TIMEOUT : join.timeout();
                     List<String> chat =
-                            client.collectChat(
-                                    join.expectedChat(),
-                                    join.timeout() == null ? STEP_TIMEOUT : join.timeout());
+                            join.walking()
+                                    ? client.play(
+                                            join.expectedChat(), window, text -> cue(text, server))
+                                    : client.collectChat(join.expectedChat(), window);
                     for (String expected : join.expectedChat()) {
                         boolean seen = chat.stream().anyMatch(text -> text.contains(expected));
                         String what = "chat " + join.player() + ": " + expected;
                         observations.add(
                                 seen ? Observation.observed(what) : Observation.missing(what));
+                    }
+                    if (join.walking()) {
+                        // What the plugins told the real player while it walked, in order: the
+                        // fixture's own cues are not part of it.
+                        chat.stream()
+                                .filter(text -> !text.startsWith("wg: "))
+                                // Paper tells the joining player the join message; Eris does not
+                                // (not a movement matter: see the report of the stability track).
+                                .filter(text -> !text.startsWith("<multiplayer.player.joined"))
+                                .forEach(text ->
+                                        observations.add(
+                                                Observation.observed(
+                                                        "heard by "
+                                                                + join.player()
+                                                                + ": "
+                                                                + text)));
                     }
                 }
                 return observations;
@@ -354,6 +372,26 @@ public final class DifferentialRun {
             }
         }
         throw last;
+    }
+
+    /** The walk a chat text asks for, or null (see {@link FixtureScript#WALK_CUE}). */
+    private static MinimalClient.Walk cue(String text, ServerProcess server) {
+        Matcher console = FixtureScript.CONSOLE_CUE.matcher(text);
+        if (console.find()) {
+            try {
+                server.send(console.group(1));
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+            return null;
+        }
+        Matcher matcher = FixtureScript.WALK_CUE.matcher(text);
+        return matcher.find()
+                ? new MinimalClient.Walk(
+                        Double.parseDouble(matcher.group(1)),
+                        Double.parseDouble(matcher.group(2)),
+                        matcher.group(3))
+                : null;
     }
 
     private static List<Observation> joinThenKick(JoinThenKick step, ServerProcess server, int port)

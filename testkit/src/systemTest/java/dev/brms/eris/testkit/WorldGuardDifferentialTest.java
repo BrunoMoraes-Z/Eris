@@ -53,16 +53,16 @@ class WorldGuardDifferentialTest {
                         .file("plugins/WorldEdit/config.yml", WorldEditDifferentialTest.OPT_IN)
                         .awaitConsole("worldguard enabled", ".*Enabling WorldGuard.*")
                         .awaitConsole("drive enabled", "wg: enabled")
-                        .joinAndStay(
+                        .joinAndWalk(
                                 "ErisBot",
                                 Duration.ofMinutes(6),
                                 "wg: welcome",
-                                "wg: scenario done");
+                                "wg: scenario done",
+                                "Welcome to the hall",
+                                "Goodbye from the hall");
         for (String[] step : STEPS) {
             String label = step[0];
-            if (SYNTHETIC_UNTIL_ADR_030.contains(label)) {
-                label += " [synthetic PlayerMoveEvent]";
-            } else if (NOT_PROVEN.contains(label)) {
+            if (NOT_PROVEN.contains(label)) {
                 label += " [not proven]";
             }
             script.awaitConsole(label, "wg: " + step[1] + ".*");
@@ -121,28 +121,17 @@ class WorldGuardDifferentialTest {
         {"allow entry", "allow entry ran="},
         {"enter test (entry allowed)", "enter test \\(entry allowed\\) cancelled="},
         {"leave test (exit deny)", "leave test \\(exit deny\\) cancelled="},
+        {"deny entry again", "deny entry again ran="},
+        {"teleport out of test", "teleport out of test at="},
         {"teleport into test", "teleport into test at="},
+        {"tp outside (control)", "tp outside \\(control\\) at="},
+        {"tp into test", "tp into test at="},
         {"save", "save ran="},
         {"regions.yml names", "regions.yml regions="},
         {"regions.yml test", "regions.yml test "},
         {"regions.yml hall", "regions.yml hall "},
         {"adapter notices", "adapter notices="},
     };
-
-    /**
-     * Steps that pass only because the fixture builds and fires {@code PlayerMoveEvent} itself: a
-     * real client move fires no such event on Eris until ADR-030 lands, so for a real player entry
-     * deny, exit deny, greeting and farewell do nothing there. Once the hook exists a step that
-     * drives a real move can replace each of these. The labels are the {@link #STEPS} labels; they
-     * carry the suffix {@code [synthetic PlayerMoveEvent]} in the report.
-     */
-    static final List<String> SYNTHETIC_UNTIL_ADR_030 =
-            List.of(
-                    "enter hall",
-                    "leave hall",
-                    "enter test (entry deny)",
-                    "enter test (entry allowed)",
-                    "leave test (exit deny)");
 
     /**
      * Steps that agree on both servers but prove nothing: a hit on another player inside a {@code
@@ -166,7 +155,6 @@ class WorldGuardDifferentialTest {
     @Test
     void theRegionScenarioDecidesTheSameOnPaperAndOnEris() throws Exception {
         List<String> labels = java.util.Arrays.stream(STEPS).map(step -> step[0]).toList();
-        org.junit.jupiter.api.Assertions.assertTrue(labels.containsAll(SYNTHETIC_UNTIL_ADR_030));
         org.junit.jupiter.api.Assertions.assertTrue(labels.containsAll(NOT_PROVEN));
 
         Result result = DifferentialRun.both(drive("worldguard-regions").stop().build());

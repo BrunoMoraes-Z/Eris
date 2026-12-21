@@ -32,7 +32,6 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -45,10 +44,12 @@ import org.bukkit.plugin.java.JavaPlugin;
  * is a console line {@code wg: ...} that carries the event's cancel state and what WorldGuard told
  * the player; the last lines carry the normalised {@code regions.yml}.
  *
- * <p>Only one real client exists, so the driver calls the Bukkit events itself (as the {@code
- * protdrive} fixture does): the game-side firing is covered by the platform's GameTests, and a real
- * client move is a known difference listed in the roadmap (Eris fires no {@code PlayerMoveEvent}).
- * The PvP step has the proxy hit the real bot (WorldGuard needs attacker and victim to differ).
+ * <p>Only one real client exists, so most steps call the Bukkit events themselves (as the {@code
+ * protdrive} fixture does). Movement is real since ADR-030: the bot client walks on a chat cue with
+ * movement packets (enter and leave a region, greeting, farewell, entry and exit deny) and answers
+ * {@code /wgdone}; teleports into a denied region go through the plugin's own {@code
+ * Player#teleport} and the vanilla {@code /tp}. The PvP step has the proxy hit the real bot
+ * (WorldGuard needs attacker and victim to differ).
  */
 @SuppressWarnings({"deprecation", "removal"})
 public final class WgDrivePlugin extends JavaPlugin implements Listener {
@@ -254,27 +255,172 @@ public final class WgDrivePlugin extends JavaPlugin implements Listener {
             zombie.remove();
         });
 
-        // ---- Greeting and farewell first, from outside. WorldGuard's exit handler keeps the flag
-        // value it saw on entering, so exit is tested last and never "allowed" from inside. -----
-        at(() -> move("settle outside", 95.5, 105.5, 96.5, 105.5));
-        at(() -> move("walk to hall edge", 96.5, 105.5, 118.5, 105.5));
-        at(() -> move("enter hall (greeting)", 118.5, 105.5, 121.5, 105.5));
-        at(() -> move("inside hall", 121.5, 105.5, 123.5, 105.5));
-        at(() -> move("leave hall (farewell)", 123.5, 105.5, 118.5, 105.5));
-        at(() -> move("back to the start", 118.5, 105.5, 96.5, 105.5));
+        // ---- Real movement (ADR-030). The bot client walks with movement packets on the cue
+        // below and answers with /wgdone; each step then reports where the server holds the
+        // player. Greeting and farewell first, from outside: WorldGuard's exit handler keeps the
+        // flag value it saw on entering, so exit is tested last and never "allowed" from inside.
+        // The strip z = 99 lies outside both regions (they start at z = 100), so the walk to the
+        // hall does not cross the denied region. The chest at (102, 102) blocks a walk through
+        // the middle of the test region, so the walks into it keep to z = 100.
+        at(() -> teleportBot(world, 95.5, 105.5));
+        later(next -> walk("settle outside", 96.5, 99.5, next));
+        later(next -> walk("walk to hall edge", 118.5, 99.5, next));
+        later(next -> walk("enter hall (greeting)", 121.5, 105.5, next));
+        later(next -> walk("inside hall", 123.5, 105.5, next));
+        later(next -> walk("leave hall (farewell)", 118.5, 99.5, next));
+        later(next -> walk("back to the start", 96.5, 99.5, next));
         // ---- Entry deny, then entry allowed, then exit deny ----------------------------------
-        at(() -> move("enter test (entry deny)", 96.5, 105.5, 105.5, 105.5));
-        flagAsOperator("allow entry", "rg flag test entry");
-        at(() -> move("enter test (entry allowed)", 96.5, 105.5, 105.5, 105.5));
-        at(() -> move("leave test (exit deny)", 105.5, 105.5, 96.5, 105.5));
-        at(() -> {
-            // A real teleport into the denied region: WorldGuard checks teleports through the
-            // session only for ender pearls and chorus fruit, so the player simply arrives.
+        later(next -> walk("enter test (entry deny)", 105.5, 100.5, next));
+        later(next -> flagThen("allow entry", "rg flag test entry", next));
+        later(next -> walk("enter test (entry allowed)", 105.5, 100.5, next));
+        later(next -> walk("leave test (exit deny)", 96.5, 99.5, next));
+        // ---- Teleports into the region, entry denied again. Paper: WorldGuard cancels the
+        // PlayerTeleportEvent (testMoveTo with MOVE_TYPE TELEPORT). Eris: the plugin decides
+        // last, so the same cancel must stop the plugin's own teleport and the vanilla /tp.
+        later(next -> flagThen("deny entry again", "rg flag test entry deny", next));
+        later(next -> {
+            teleportBot(world, 95.5, 105.5);
+            say("teleport out of test at=" + blockOf(bot.getLocation()));
+            next.run();
+        });
+        later(next -> {
             bot.teleport(new Location(world, 105.5, Y + 1, 105.5));
             say("teleport into test at=" + blockOf(bot.getLocation()));
+            next.run();
         });
+        // A real vanilla /tp, typed on the console by the harness on the cue: Bukkit's
+        // dispatchCommand does not reach vanilla commands on Eris. The first one is the control:
+        // it lands outside the region, so the refused one below is known to run.
+        later(next -> consoleTp("tp outside (control)", 97.5, next));
+        later(next -> consoleTp("tp into test", 105.5, next));
+        at(this::runTail);
+    }
 
-        // ---- The stored regions ---------------------------------------------------------------
+    // ---- the tail of the scenario: steps that wait for the bot client ---------------------------
+
+    private final java.util.ArrayDeque<java.util.function.Consumer<Runnable>> tail =
+            new java.util.ArrayDeque<>();
+    private Runnable walkDone;
+    private int walkSerial;
+
+    private void later(java.util.function.Consumer<Runnable> step) {
+        tail.add(step);
+    }
+
+    /** Runs the next tail step; each step calls its argument when it is over. */
+    private void runTail() {
+        java.util.function.Consumer<Runnable> step = tail.poll();
+        if (step == null) {
+            finishScenario();
+            return;
+        }
+        Runnable next = () -> Bukkit.getScheduler().runTaskLater(this, this::runTail, GAP);
+        try {
+            step.accept(next);
+        } catch (Throwable t) {
+            say("step threw " + t.getClass().getSimpleName() + " " + t.getMessage());
+            next.run();
+        }
+    }
+
+    private void consoleTp(String label, double x, Runnable next) {
+        bot.sendMessage("wg: console tp " + BOT + " " + x + " " + (Y + 1) + " 105.5");
+        Bukkit.getScheduler()
+                .runTaskLater(
+                        this,
+                        () -> {
+                            say(label + " at=" + blockOf(bot.getLocation()));
+                            next.run();
+                        },
+                        40L);
+    }
+
+    private void teleportBot(World world, double x, double z) {
+        bot.teleport(new Location(world, x, Y + 1, z));
+    }
+
+    /** A flag command as an operator, then the next step once the status is dropped again. */
+    private void flagThen(String label, String line, Runnable next) {
+        clock = 20L;
+        flagAsOperator(label, line);
+        at(next);
+    }
+
+    /**
+     * Cues the bot client to walk to {@code (x, z)} with real movement packets; when it reports
+     * back with {@code /wgdone} the server's own view of the player is printed. A walk that never
+     * ends is reported after 20 seconds.
+     */
+    private void walk(String label, double x, double z, Runnable next) {
+        Location from = bot.getLocation();
+        int serial = ++walkSerial;
+        walkDone =
+                () -> {
+                    walkDone = null;
+                    Location now = bot.getLocation();
+                    // The server moved the player short of the target: something put it back.
+                    boolean pushedBack =
+                            Math.abs(now.getX() - x) > 0.75 || Math.abs(now.getZ() - z) > 0.75;
+                    say(
+                            label
+                                    + " cancelled="
+                                    + pushedBack
+                                    + " from="
+                                    + blockOf(from)
+                                    + " at="
+                                    + blockOf(now)
+                                    + " region="
+                                    + regionOf(now));
+                    next.run();
+                };
+        bot.sendMessage("wg: walk " + x + " " + z + " wgdone");
+        Bukkit.getScheduler()
+                .runTaskLater(
+                        this,
+                        () -> {
+                            if (walkDone != null && walkSerial == serial) {
+                                Runnable done = walkDone;
+                                say(label + " timed out waiting for the client");
+                                done.run();
+                            }
+                        },
+                        400L);
+    }
+
+    private static String regionOf(Location at) {
+        int x = at.getBlockX();
+        int z = at.getBlockZ();
+        if (z >= 100 && z <= 110) {
+            if (x >= 100 && x <= 110) {
+                return "test";
+            }
+            if (x >= 120 && x <= 130) {
+                return "hall";
+            }
+        }
+        return "none";
+    }
+
+    @Override
+    public boolean onCommand(
+            org.bukkit.command.CommandSender sender,
+            org.bukkit.command.Command command,
+            String label,
+            String[] args) {
+        if (command.getName().equals("wgdone")
+                && sender instanceof Player who
+                && who.getName().equals(BOT)
+                && walkDone != null) {
+            // The server thread, after the last movement packet of the walk was processed.
+            Runnable done = walkDone;
+            Bukkit.getScheduler().runTaskLater(this, done, 5L);
+            return true;
+        }
+        return false;
+    }
+
+    private void finishScenario() {
+        clock = 20L;
         at(() -> {
             bot.setOp(true);
         });
@@ -345,23 +491,6 @@ public final class WgDrivePlugin extends JavaPlugin implements Listener {
                 label,
                 event.isCancelled(),
                 " useBlock=" + event.useInteractedBlock() + " useItem=" + event.useItemInHand());
-    }
-
-    private void move(String label, double fromX, double fromZ, double toX, double toZ) {
-        World world = bot.getWorld();
-        Location from = new Location(world, fromX, Y + 1, fromZ);
-        Location to = new Location(world, toX, Y + 1, toZ);
-        PlayerMoveEvent event = new PlayerMoveEvent(actor, from, to);
-        call(event);
-        Location landed = event.getTo();
-        report(
-                label,
-                event.isCancelled(),
-                " to="
-                        + (landed == null ? "null" : blockOf(landed))
-                        + " stayedOutside="
-                        + (landed != null
-                                && (landed.getBlockX() < 100 || landed.getBlockX() > 110)));
     }
 
     private void spawn(String label, Location where) {

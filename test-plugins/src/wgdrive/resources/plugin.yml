@@ -4,3 +4,6 @@ main: dev.brms.eris.fixture.wgdrive.WgDrivePlugin
 api-version: '1.21'
 softdepend: [WorldEdit, WorldGuard]
 description: Eris fixture (M4) that drives WorldGuard regions and flags as the test player and reports the outcome.
+commands:
+  wgdone:
+    description: The walking test client reports that a walk ended.

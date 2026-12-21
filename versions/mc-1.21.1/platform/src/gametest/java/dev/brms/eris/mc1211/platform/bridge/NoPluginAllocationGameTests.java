@@ -28,7 +28,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * ERIS-ALLOC-CALL}: the allocation of every single call, 100 000 calls, the most frequent value)
  * and compared with the same game with the Mixin left out of the run ({@code
  * -Peris.gametest.skipMixins=<simple Mixin name>}, test-only). The result of the stability track
- * (ADR-030), fresh world each run, 7 to 8 runs per side on 21.1.268:
+ * (ADR-030), fresh world each run, 10 runs per side on 21.1.268:
  *
  * <ul>
  *   <li>{@code AbstractContainerMenu#clicked}: 56 B/call with and without the Mixin in every run:
@@ -36,7 +36,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  *   <li>{@code ChunkMap$TrackedEntity#updatePlayer}: 416 B/call with and without in every run: 0 B.
  *   <li>{@code handleMovePlayer}: the vanilla call allocates 4.9 to 5.3 KB and the figure differs
  *       by up to 300 B between JVM runs (JIT decisions inside the huge method), with or without the
- *       Mixin (median 5000 B with, 4960 B without), so 24 B is not resolvable here. The evidence
+ *       Mixin (median 5032 B with, 4960 B without), so 24 B is not resolvable here. The evidence
  *       that the {@code CallbackInfo} does not survive is the C2 inlining log ({@code
  *       PrintInlining}): in the tier-4 compile of {@code handleMovePlayer} the {@code CallbackInfo}
  *       constructor and the shell {@code handler$...$eris$move} are inlined, the shell reduces to
