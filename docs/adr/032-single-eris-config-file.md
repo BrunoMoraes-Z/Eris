@@ -16,7 +16,7 @@ Eris settings live in four places today **[verified]**:
 | `eris.toml` `[plugins] reflection-remap`, `legacy-api-rewrite` | ADR-017/024 | Paper binding only (`ReflectionRedirects`, `LegacyApiRewriter`, `ErisToml`), three more hand-rolled readers |
 | `eris.toml` `[plugins.veto]` `blocks, interact, entities, inventory, chat, world` | ADR-031 | platform hooks |
 | `config/eris/commands.toml` `plugin-overrides-vanilla`, `plugin-overrides-mod` | ADR-023 | platform `CommandPolicy` (FML/NightConfig) |
-| `config/eris/libraries.toml` `offline`, `allow-insecure`, `mirror`, `connect-timeout-seconds`, `request-timeout-seconds` (+ any other key `LibrarySettings` reads) | ADR-026 | platform `LibrarySettings`, handed to the binding via `PluginBinding` |
+| `config/eris/libraries.toml` `mirror`, `connect-timeout-seconds`, `request-timeout-seconds`, `offline`, `allow-insecure` (the complete list, read from `LibrarySettings`) | ADR-026 | platform `LibrarySettings`, handed to the binding via `PluginBinding` |
 | `config/eris/nms-plugins.txt` (one plugin name per line) | ADR-013 | plugin-runtime `NmsGrants` |
 | `bukkit.yml` `settings.spawn-radius` (written only by `setSpawnRadius`, never read back) | ADR-022 C | `ErisServer#setSpawnRadius` via Bukkit `YamlConfiguration` |
 
@@ -61,10 +61,11 @@ Created on first start with every key present, at its default, each preceded by 
 | `[plugins.veto] blocks, interact, entities, inventory, chat, world` | bool each | `true` | platform | A plugin's cancel is final per domain (ADR-031). |
 | `[commands] plugin-overrides-vanilla` | bool | `true` | platform | ADR-023. |
 | `[commands] plugin-overrides-mod` | bool | `false` | platform | ADR-023. |
-| `[libraries] offline` | bool | `false` | platform -> binding | ADR-026. |
-| `[libraries] allow-insecure` | bool | `false` | platform -> binding | ADR-026. |
-| `[libraries] mirror` | string | `""` | platform -> binding | ADR-026. |
-| `[libraries] connect-timeout-seconds`, `request-timeout-seconds` | int | as `LibrarySettings` defaults | platform -> binding | ADR-026. |
+| `[libraries] offline` | bool | `false` | platform -> binding | Use only `.eris/plugin-libraries` (ADR-026). |
+| `[libraries] allow-insecure` | bool | `true` | platform -> binding | Allow non-local plain-HTTP repositories, as Paper does (ADR-026, owner decision 2026-12-20). |
+| `[libraries] mirror` | string | `""` | platform -> binding | http(s) URL replacing Maven Central (ADR-026). |
+| `[libraries] connect-timeout-seconds` | int | `10` | platform -> binding | ADR-026. |
+| `[libraries] request-timeout-seconds` | int | `180` | platform -> binding | Owner decision 2026-12-20 (resolver default is 30 minutes). |
 | `[bukkit] spawn-radius` | int | absent (key commented out) | binding | The value `Server#setSpawnRadius` stores. Absent means "never set". |
 | `[bukkit]` other keys | | none now | binding | Added by later ADRs only when a real `Server` member needs a stored value. |
 
