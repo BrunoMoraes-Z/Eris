@@ -37,7 +37,7 @@ class ConfigProbeDifferentialTest {
                             "configprobe: C08 defaults=\\w+ worldSection=true noPermission=true")
                     .awaitConsole(
                             "getters",
-                            "configprobe: C09 end=false nether=true throttle=1234 shutdown=Bye update=update warning=DEFAULT idle=0")
+                            "configprobe: C09 end=false nether=false throttle=1234 shutdown=Bye update=update warning=DEFAULT idle=10")
                     .awaitConsole(
                             "limits",
                             "configprobe: C10 monster=33 animal=10 waterAnimal=5 ambient=15 axolotl=5 ticksAnimal=222 ticksMonster=1 ticksAxolotl=1")
@@ -62,6 +62,9 @@ class ConfigProbeDifferentialTest {
      */
     static void overrides(DifferentialRun.Target target, java.nio.file.Path dir)
             throws java.io.IOException {
+        // The live game values: the same server.properties on both servers.
+        patch(dir.resolve("server.properties"), "allow-nether=true", "allow-nether=false");
+        patch(dir.resolve("server.properties"), "player-idle-timeout=0", "player-idle-timeout=10");
         if (target == DifferentialRun.Target.ERIS) {
             java.nio.file.Path toml = dir.resolve("eris.toml");
             String existing = Files.exists(toml) ? Files.readString(toml) : "";
@@ -123,7 +126,7 @@ class ConfigProbeDifferentialTest {
                 .doesNotContain("max-health = 1000")
                 .contains("connection-throttle = 1234")
                 .contains("monsters = 33")
-                .contains("# Type: integer")
+                .contains("[spark]\nenabled = false")
                 .doesNotContain("unmapped");
         assertThat(Files.exists(server.resolve("spigot.yml"))).isFalse();
         assertThat(Files.exists(server.resolve("bukkit.yml"))).isFalse();

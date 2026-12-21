@@ -567,23 +567,34 @@ public class ErisServer extends UnsupportedServer {
     }
 
     /**
-     * Paper answers {@code allow-nether} of {@code server.properties}. TODO(ADR-032 A.3): that
-     * value needs a {@code ServerInfoBridge} method ({@code @AnyThread boolean allowNether()});
-     * until the contract is reviewed this answers the vanilla default.
+     * Paper answers {@code allow-nether} of the running server; read live (ADR-022 Amendment D).
      */
     @Override
     public boolean getAllowNether() {
-        return true;
+        return bridge.serverInfo().allowNether();
+    }
+
+    /** Minutes, 0 for none; read live from the game (ADR-022 Amendment D). */
+    @Override
+    public int getIdleTimeout() {
+        return bridge.serverInfo().playerIdleTimeout();
     }
 
     /**
-     * Paper answers {@code player-idle-timeout} of the running server. TODO(ADR-032 A.3): needs a
-     * {@code ServerInfoBridge} method ({@code @AnyThread int playerIdleTimeout()}); until then this
-     * answers the vanilla default, 0 (no idle kick).
+     * Paper's {@code setIdleTimeout} changes the running server only and does not validate the
+     * value. The call runs on the main thread: from another thread it is queued and one WARN is
+     * logged. Nothing is written to {@code server.properties} or {@code eris.toml}.
      */
     @Override
-    public int getIdleTimeout() {
-        return 0;
+    public void setIdleTimeout(int threshold) {
+        if (isPrimaryThread()) {
+            bridge.serverInfo().setPlayerIdleTimeout(threshold);
+            return;
+        }
+        logger.warning(
+                "[Eris] Server#setIdleTimeout called off the main thread; it is queued for the"
+                        + " next tick");
+        mainQueue.execute(() -> bridge.serverInfo().setPlayerIdleTimeout(threshold));
     }
 
     /** Paper answers -1 behind a proxy flag and {@code settings.connection-throttle} otherwise. */

@@ -80,6 +80,53 @@ class ServerConfigViewsTest {
     }
 
     @Test
+    void theNetherAndTheIdleTimeoutAreReadLiveFromTheGame() throws Exception {
+        assertThat(server.getAllowNether()).isTrue();
+        assertThat(server.getIdleTimeout()).isZero();
+
+        bridge.serverInfo.allowNether = false;
+        bridge.serverInfo.idleTimeout = 10;
+        assertThat(server.getAllowNether()).isFalse();
+        assertThat(server.getIdleTimeout()).isEqualTo(10);
+
+        // On the main thread the setter reaches the game at once, unvalidated, and writes no file.
+        server.setIdleTimeout(-5);
+        assertThat(bridge.serverInfo.idleTimeout).isEqualTo(-5);
+        assertThat(server.getIdleTimeout()).isEqualTo(-5);
+        assertThat(toml).doesNotExist();
+
+        // Off the main thread it is queued, with one WARN, and runs on the next main-thread pass.
+        List<String> warnings = new ArrayList<>();
+        java.util.logging.Handler handler =
+                new java.util.logging.Handler() {
+                    @Override
+                    public void publish(java.util.logging.LogRecord record) {
+                        if (record.getLevel() == java.util.logging.Level.WARNING) {
+                            warnings.add(record.getMessage());
+                        }
+                    }
+
+                    @Override
+                    public void flush() {}
+
+                    @Override
+                    public void close() {}
+                };
+        server.getLogger().addHandler(handler);
+        try {
+            Thread thread = new Thread(() -> server.setIdleTimeout(30));
+            thread.start();
+            thread.join();
+            assertThat(warnings).singleElement().asString().contains("setIdleTimeout");
+            server.mainQueue().drain();
+            assertThat(bridge.serverInfo.idleTimeout).isEqualTo(30);
+        } finally {
+            server.getLogger().removeHandler(handler);
+        }
+        assertThat(toml).doesNotExist();
+    }
+
+    @Test
     void theDefaultFileGivesTheSameAnswersAsNoFile() throws IOException {
         write(ErisConfigTemplate.defaultText());
 
