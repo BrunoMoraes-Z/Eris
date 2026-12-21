@@ -7,7 +7,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.brms.eris.testkit.Boots.Boot;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -15,6 +14,13 @@ import org.junit.jupiter.api.Test;
 /**
  * The same prepared runtime booted three ways. Eris without plugins must be official NeoForge in
  * the logs: no new WARN or ERROR and, besides the platform's own three lines, no new INFO line.
+ *
+ * <p>This class asserts log parity only. It deliberately has no boot-time assertion: one boot of
+ * each mode is a sample of one, and under machine load a single boot varies by seconds (5.0 s and
+ * 6.5 s differences were seen on a busy machine, passing on rerun), so any fixed threshold on it is
+ * either noise or too loose to catch a regression. Boot time is gated by {@link PerfBudget}
+ * (Student-t bound over interleaved runs, at most +2 s, minimum run count) in {@code
+ * PerfBaselineTest} and {@code Atm10PerfTest}.
  */
 class ParityTest {
 
@@ -43,10 +49,6 @@ class ParityTest {
         assertThat(without.platformLinesSeen()).isZero();
         assertThat(without.extra()).as("extra lines with --eris-no-platform").isEmpty();
         assertThat(without.missing()).as("missing lines with --eris-no-platform").isEmpty();
-
-        assertThat(eris.bootTime().minus(official.bootTime()))
-                .as("boot time difference (single run, see perfTest for statistics)")
-                .isLessThan(Duration.ofSeconds(5));
     }
 
     /**

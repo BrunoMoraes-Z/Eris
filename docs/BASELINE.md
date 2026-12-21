@@ -78,6 +78,7 @@ Reading the numbers:
 The gates are defined in ARCHITECTURE section 10 and enforced by code, not by reading this file:
 
 - `PerfBudget` (unit-tested with injected numbers, `PerfBudgetTest`) judges `PerfBaselineTest` and `Atm10PerfTest`: boot at most +2 s; idle MSPT at most `max(t * SE_diff, 1 % of the official mean)` above official, with `SE_diff = sqrt(SE_official^2 + SE_eris^2)` and `t` the Student-t 97.5 % quantile for `min(n) - 1` degrees of freedom (no absolute floor); at least 3 runs per mode. The verdict is written to `testkit/build/reports/system/perf-budget.{json,md}` (`atm10-perf-budget.*` for ATM10).
+- `ParityTest` asserts log parity only; it has no boot-time check, because a single boot of each mode varies by seconds under machine load (a 5 s threshold failed at 5.02 s and 6.5 s and passed on rerun). Boot time is gated only through `PerfBudget`.
 - `:benchmarks:allocationGate` (JMH `-prof gc`) and `IdlePathsAllocationTest` (`ThreadMXBean`, in `check`) hold every idle hot path to at most 0.01 B/op (nightly, JMH) and 1 B/op in at least one of five rounds (every build, a robustness margin; a real regression is at least 16 B/op). A red perf nightly must be re-measured on a quiet machine before acting on it.
 - All of it runs nightly (`.github/workflows/nightly.yml`); ATM10 stays manual.
 
