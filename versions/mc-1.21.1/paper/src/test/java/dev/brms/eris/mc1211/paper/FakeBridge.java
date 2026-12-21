@@ -88,6 +88,11 @@ final class FakeBridge implements GameBridge {
     }
 
     static final class FakePlayer extends FakeWorlds.FakeLiving implements PlayerBridge {
+        @Override
+        public void playLevelEvent(LocationRecord at, int eventId, int data) { // platform track
+            //
+        }
+
         final List<String> messages = new CopyOnWriteArrayList<>();
         final String name;
         volatile GameModeKind gameMode = GameModeKind.SURVIVAL;

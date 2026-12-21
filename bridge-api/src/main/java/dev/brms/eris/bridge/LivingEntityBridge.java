@@ -106,4 +106,20 @@ public interface LivingEntityBridge extends EntityBridge {
      */
     @MainThread
     void setAi(boolean ai);
+
+    /** Whether the entity is fall-flying, shared flag 7 (racy snapshot; ADR-022 Amendment C). */
+    @AnyThread
+    boolean isGliding();
+
+    /** Sets the fall-flying flag as Paper does (the game may clear it on the next tick). */
+    @MainThread
+    void setGliding(boolean gliding);
+
+    /** Whether the entity is swimming, {@code Entity#isSwimming} (racy snapshot). */
+    @AnyThread
+    boolean isSwimming();
+
+    /** Sets the swimming flag as Paper does ({@code Entity#setSwimming}). */
+    @MainThread
+    void setSwimming(boolean swimming);
 }

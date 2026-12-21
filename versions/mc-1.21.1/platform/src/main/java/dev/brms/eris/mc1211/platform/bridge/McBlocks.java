@@ -27,6 +27,10 @@ import net.minecraft.world.level.block.state.properties.Property;
  * in concurrent maps filled on first use, which is what makes both reads safe from any thread.
  */
 final class McBlocks implements BlockBridge {
+    @Override
+    public int stateRawId(String state) { // platform track
+        return -1;
+    }
 
     private static final Map<BlockState, String> FORMATTED = new ConcurrentHashMap<>();
     private final Map<String, Optional<BlockTypeInfo>> infos = new ConcurrentHashMap<>();

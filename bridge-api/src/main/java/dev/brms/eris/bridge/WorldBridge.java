@@ -342,4 +342,12 @@ public interface WorldBridge {
      */
     @MainThread
     Object nativeHandle();
+
+    /**
+     * Sends a level-event packet to every player of this world whose location is within {@code
+     * radius} blocks of {@code at} (squared-distance compare, as Paper's {@code World#playEffect};
+     * the default radius is 64). ADR-022 Amendment C.
+     */
+    @MainThread
+    void playLevelEvent(LocationRecord at, int eventId, int data, int radius);
 }

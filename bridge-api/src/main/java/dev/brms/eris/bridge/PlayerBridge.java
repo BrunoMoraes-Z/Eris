@@ -301,4 +301,12 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
      */
     @MainThread
     boolean openWorkstation(String menuTypeKey, String legacyTitle);
+
+    /**
+     * Sends one level-event packet ({@code ClientboundLevelEventPacket}, global flag false) to this
+     * player only, for {@code Player#playEffect}. No distance or world check, as Paper (ADR-022
+     * Amendment C).
+     */
+    @MainThread
+    void playLevelEvent(LocationRecord at, int eventId, int data);
 }

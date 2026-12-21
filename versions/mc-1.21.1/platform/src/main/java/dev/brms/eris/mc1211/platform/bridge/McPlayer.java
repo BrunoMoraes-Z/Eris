@@ -23,6 +23,10 @@ import net.minecraft.world.level.GameType;
  * thread when the cached one is gone. A player that has left makes every call a no-op.
  */
 final class McPlayer extends McLivingEntity implements PlayerBridge {
+    @Override
+    public void playLevelEvent(LocationRecord at, int eventId, int data) { // platform track
+        //
+    }
 
     /** The vanilla operator level that stands in for "holds every permission". */
     static final int OP_LEVEL = 2;
