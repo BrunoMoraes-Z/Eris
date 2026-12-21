@@ -523,7 +523,7 @@ public final class LoginGameTests {
      * boundary logged as {@code A handler of hook player.quit failed}. Every log event is captured
      * while the player quits and the tree flush runs.
      */
-    @GameTest(template = "empty", timeoutTicks = 400)
+    @GameTest(template = "empty", timeoutTicks = 400, batch = "eris_quit_hook_log")
     public static void quittingDoesNotFailTheQuitHook(GameTestHelper helper) {
         ServerPlayer player = namedPlayer(helper);
         List<String> failures = new CopyOnWriteArrayList<>();

@@ -519,7 +519,13 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                     FinalVerdicts.record(event, FinalVerdicts.CANCEL);
                 }
             } else if (payload.amount() != event.getAmount()) {
-                event.setAmount((float) payload.amount());
+                float planned = (float) payload.amount();
+                event.setAmount(planned);
+                // ADR-031 A.1: only a real edit is recorded, so a mod's own change stands when the
+                // plugin left the amount alone.
+                if (VetoSettings.valueDamage) {
+                    FinalVerdicts.recordAmount(event, planned);
+                }
             }
         } catch (Throwable t) {
             failed("onDamage", t);
@@ -572,6 +578,22 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                 Set<Long> kept = new HashSet<>();
                 for (BlockCoord pos : payload.blocks()) {
                     kept.add(net.minecraft.core.BlockPos.asLong(pos.x(), pos.y(), pos.z()));
+                }
+                if (VetoSettings.valueWorld) {
+                    // ADR-031 A.1 (V4): the snapshot of what the plugin removed, allocated on the
+                    // edit path only.
+                    long[] removed = new long[toBlow.size()];
+                    int count = 0;
+                    for (net.minecraft.core.BlockPos pos : toBlow) {
+                        if (!kept.contains(pos.asLong())) {
+                            removed[count++] = pos.asLong();
+                        }
+                    }
+                    removed = java.util.Arrays.copyOf(removed, count);
+                    java.util.Arrays.sort(removed);
+                    if (count != 0) {
+                        FinalVerdicts.recordValue(event, FinalVerdicts.SET_BLOCKS, removed);
+                    }
                 }
                 toBlow.removeIf(pos -> !kept.contains(pos.asLong()));
             }

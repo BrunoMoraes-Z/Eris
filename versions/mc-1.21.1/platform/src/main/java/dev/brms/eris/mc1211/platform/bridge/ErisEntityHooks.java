@@ -334,6 +334,11 @@ final class ErisEntityHooks implements EntityHooks {
         event.setTargetX(result.x());
         event.setTargetY(result.y());
         event.setTargetZ(result.z());
+        // ADR-031 A.1 (V6): recorded only when the plugin moved the destination.
+        if (VetoSettings.valueEntities
+                && (result.x() != to.x() || result.y() != to.y() || result.z() != to.z())) {
+            FinalVerdicts.recordTarget(event, result.x(), result.y(), result.z());
+        }
         if (!result.worldKey().equals(worldKey)
                 || result.yaw() != to.yaw()
                 || result.pitch() != to.pitch()) {

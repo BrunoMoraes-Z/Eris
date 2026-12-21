@@ -16,6 +16,7 @@ Eris settings live in four places today **[verified]**:
 | `eris.toml` `[plugins] remap-spigot`, `remap-spigot-paper-jar` | ADR-017 | bootstrap `PaperMappingsProvider` (`ErisSettings`); binding `ErisToml.pluginsFlag` re-reads `remap-spigot` |
 | `eris.toml` `[plugins] reflection-remap`, `legacy-api-rewrite` | ADR-017/024 | Paper binding only (`ReflectionRedirects`, `LegacyApiRewriter`, `ErisToml`), three more hand-rolled readers |
 | `eris.toml` `[plugins.veto]` `blocks, interact, entities, inventory, chat, world` | ADR-031 | platform hooks |
+| `eris.toml` `[plugins.veto.values]` `blocks, interact, entities, damage, chat, world` | ADR-031 Amendment A | platform `VetoSettings` |
 | `config/eris/commands.toml` `plugin-overrides-vanilla`, `plugin-overrides-mod` | ADR-023 | platform `CommandPolicy` (FML/NightConfig) |
 | `config/eris/libraries.toml` `mirror`, `connect-timeout-seconds`, `request-timeout-seconds`, `offline`, `allow-insecure` (the complete list, read from `LibrarySettings`) | ADR-026 | platform `LibrarySettings`, handed to the binding via `PluginBinding` |
 | `config/eris/nms-plugins.txt` (one plugin name per line) | ADR-013 | plugin-runtime `NmsGrants` |
@@ -65,6 +66,7 @@ Created on first start with every key present, at its default, each preceded by 
 | `[plugins] paper-identity-auto` | bool | `true` | binding | Let the curated database turn the Paper identity on for a verified jar; never inferred from bytecode (ADR-036). |
 | `[plugins] paper-identity-deny` | array of string | `[]` | binding | Never told it is Paper; wins over `paper-identity` and the database (ADR-036). |
 | `[plugins.veto] blocks, interact, entities, inventory, chat, world` | bool each | `true` | platform | A plugin's cancel is final per domain (ADR-031). |
+| `[plugins.veto.values] blocks, interact, entities, damage, chat, world` | bool each | `true` | platform | A plugin's value edit is final per domain (ADR-031 Amendment A). |
 | `[commands] plugin-overrides-vanilla` | bool | `true` | platform | ADR-023. |
 | `[commands] plugin-overrides-mod` | bool | `false` | platform | ADR-023. |
 | `[libraries] offline` | bool | `false` | platform -> binding | Use only `.eris/plugin-libraries` (ADR-026). |
