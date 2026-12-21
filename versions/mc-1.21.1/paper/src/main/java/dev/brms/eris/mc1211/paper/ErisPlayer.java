@@ -302,6 +302,37 @@ public class ErisPlayer extends UnsupportedPlayer {
                 server, "Player#setPlayerProfile", () -> bridge.setProfileProperties(copy, origin));
     }
 
+    /**
+     * Paper's {@code sendHealthUpdate(double, int, float)} (ADR-035 Amendment C): one health packet
+     * to this player with exactly the given values, no validation and no server state change. Paper
+     * does not guard it; off the server thread it is queued to the next tick with the usual WARN.
+     */
+    @Override
+    public void sendHealthUpdate(double health, int foodLevel, float saturation) {
+        AsyncGuard.run(
+                server,
+                "Player#sendHealthUpdate",
+                () -> bridge.sendHealthUpdate(health, foodLevel, saturation));
+    }
+
+    /**
+     * Paper's {@code sendHealthUpdate()}: the current health, food level and saturation, sent as
+     * one packet. The values are read on the server thread (queued like any main-thread call).
+     * Known difference: Paper scales the health by {@code healthScale / maxHealth} when {@code
+     * setHealthScale} was used; Eris does not implement a health scale, so the health is sent as is
+     * (checked with {@code javap}: Paper's {@code getScaledHealth} is {@code health * scale /
+     * maxHealth} when scaled, plain health otherwise, with no absorption term).
+     */
+    @Override
+    public void sendHealthUpdate() {
+        AsyncGuard.run(
+                server,
+                "Player#sendHealthUpdate",
+                () ->
+                        bridge.sendHealthUpdate(
+                                bridge.health(), bridge.foodLevel(), bridge.saturation()));
+    }
+
     @Override
     public Map<String, Object> serialize() {
         return Map.of("name", bridge.name());

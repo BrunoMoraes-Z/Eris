@@ -111,6 +111,17 @@ final class FakeBridge implements GameBridge {
             setProfileProperties(properties);
         }
 
+        /** The values of each health packet the binding asked for (ADR-035 Amendment C). */
+        record HealthUpdate(double health, int foodLevel, float saturation) {}
+
+        final List<HealthUpdate> healthUpdates = new CopyOnWriteArrayList<>();
+
+        @Override
+        public void sendHealthUpdate(double health, int foodLevel, float saturation) {
+            game.requireMain("player health update");
+            healthUpdates.add(new HealthUpdate(health, foodLevel, saturation));
+        }
+
         /** What the binding asked this player to see, in order; radius is -1 for a player. */
         record LevelEvent(LocationRecord at, int eventId, int data, int radius) {}
 

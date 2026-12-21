@@ -67,11 +67,15 @@ class SkinsRestorerDifferentialTest {
 
     static final FixtureScript ENABLE = base("skinsrestorer-enable").join("SkinA").stop().build();
 
-    /** SkinsRestorer needs the NMS grant on Eris: it reads GameProfile and CraftPlayer by name. */
+    /**
+     * SkinsRestorer needs the NMS grant on Eris (it reads GameProfile and CraftPlayer by name) and
+     * is listed in {@code paper-identity} (ADR-035), so its class probes see a Paper server.
+     */
     static void grant(DifferentialRun.Target target, java.nio.file.Path dir)
             throws java.io.IOException {
         if (target == DifferentialRun.Target.ERIS) {
             ErisTomlFixture.grantNms(dir, "SkinsRestorer");
+            ErisTomlFixture.paperIdentity(dir, "SkinsRestorer");
         }
     }
 
@@ -98,15 +102,11 @@ class SkinsRestorerDifferentialTest {
      * the row fails the test:
      *
      * <ul>
-     *   <li>the refresher: SkinsRestorer picks it from class probes ({@code ClassInfo.isPaper})
-     *       that Eris does not satisfy by design, so Eris runs its Spigot path (NMS mappings);
      *   <li>a stationary second client is not paired with the player's entity by the game until a
      *       section change (vanilla {@code ChunkMap}); Paper pairs at once, so Eris has no {@code
      *       add-entity} at join and no {@code remove-entity} before the tab entry is removed (the
      *       hide and show of the refresh does pair the entity; its tracking events are covered by
-     *       the GameTests of {@code setCanSee});
-     *   <li>Paper's path sends the health packet twice ({@code sendHealthUpdate} plus the one of
-     *       {@code refreshPlayer}), the NMS path once.
+     *       the GameTests of {@code setCanSee}).
      * </ul>
      */
     static final Map<String, java.util.function.UnaryOperator<String>> KNOWN_DIFFERENCES =
@@ -115,13 +115,7 @@ class SkinsRestorerDifferentialTest {
     private static Map<String, java.util.function.UnaryOperator<String>> knownDifferences() {
         Map<String, java.util.function.UnaryOperator<String>> rows =
                 new java.util.LinkedHashMap<>();
-        rows.put(
-                "console: Using ",
-                paper -> paper.replace("ModernPaperSkinRefresher", "MappingSkinRefresher"));
         rows.put("scenario: SkinB after join: ", paper -> drop(paper, "add-entity SkinA"));
-        rows.put(
-                "scenario: SkinA after /skin set: ",
-                paper -> paper.replace("health | health", "health"));
         rows.put("scenario: SkinB after /skin set: ", paper -> drop(paper, "remove-entity SkinA"));
         return rows;
     }
