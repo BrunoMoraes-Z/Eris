@@ -38,6 +38,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -1034,28 +1035,65 @@ public final class PaperBinding implements AutoCloseable {
         if (!manager.hasListeners(PlayerJoinEvent.class)) {
             return;
         }
-        Component message =
-                Component.translatable(
-                                "multiplayer.player.joined", Component.text(player.getName()))
-                        .color(NamedTextColor.YELLOW);
-        manager.callEvent(new PlayerJoinEvent(player, message));
+        // The default is the platform's own line (ADR-034), so the renamed variant and the display
+        // name survive; a bridge that sends none gets Paper's translatable.
+        Component initial =
+                defaultLine(join.joinMessageJson(), "multiplayer.player.joined", player);
+        PlayerJoinEvent event = new PlayerJoinEvent(player, initial);
+        manager.callEvent(event);
+        // Only a line a plugin changed is handed back, so the game's own JSON survives untouched.
+        Component result = event.joinMessage();
+        if (!Objects.equals(result, initial)) {
+            join.joinMessageJson(lineJson(result));
+        }
     }
 
     private void onQuit(PlayerQuit quit) {
         try {
             if (manager.hasListeners(PlayerQuitEvent.class)) {
                 Player player = server.objects().admit(quit.player());
-                Component message =
-                        Component.translatable(
-                                        "multiplayer.player.left", Component.text(player.getName()))
-                                .color(NamedTextColor.YELLOW);
-                manager.callEvent(
+                Component initial =
+                        defaultLine(quit.quitMessageJson(), "multiplayer.player.left", player);
+                PlayerQuitEvent event =
                         new PlayerQuitEvent(
-                                player, message, PlayerQuitEvent.QuitReason.DISCONNECTED));
+                                player, initial, PlayerQuitEvent.QuitReason.DISCONNECTED);
+                manager.callEvent(event);
+                Component result = event.quitMessage();
+                if (!Objects.equals(result, initial)) {
+                    quit.quitMessageJson(lineJson(result));
+                }
             }
         } finally {
             server.objects().forget(quit.player().uuid());
         }
+    }
+
+    /**
+     * The default of a join or quit event: the platform's line when it sent one (null or blank
+     * means it sent none and Paper's translatable stands in), parsed from JSON.
+     */
+    private static Component defaultLine(String json, String key, Player player) {
+        if (json == null || json.isBlank()) {
+            return Component.translatable(key, Component.text(player.getName()))
+                    .color(NamedTextColor.YELLOW);
+        }
+        try {
+            return GsonComponentSerializer.gson().deserialize(json);
+        } catch (RuntimeException notJson) {
+            return Component.translatable(key, Component.text(player.getName()))
+                    .color(NamedTextColor.YELLOW);
+        }
+    }
+
+    /**
+     * The JSON the platform broadcasts; null when the plugin set null or the empty component (Paper
+     * sends nothing for both).
+     */
+    private static String lineJson(Component line) {
+        if (line == null || Component.empty().equals(line)) {
+            return null;
+        }
+        return GsonComponentSerializer.gson().serialize(line);
     }
 
     @SuppressWarnings("deprecation") // the legacy chat event is the one implemented in F4a

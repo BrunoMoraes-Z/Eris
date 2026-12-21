@@ -236,6 +236,36 @@ public final class MinimalClient implements AutoCloseable {
         return chat;
     }
 
+    /**
+     * After {@link #join}: reads play packets for the whole {@code window} (keep-alives answered)
+     * and returns every system chat text received, in order. Unlike {@link #collectChat} it does
+     * not stop early, so it can show that a line did not come.
+     */
+    public List<String> listen(Duration window) throws IOException, DataFormatException {
+        long deadline = System.nanoTime() + window.toNanos();
+        List<String> chat = new ArrayList<>();
+        try {
+            while (true) {
+                long remaining = (deadline - System.nanoTime()) / 1_000_000;
+                if (remaining <= 0) {
+                    break;
+                }
+                socket.setSoTimeout((int) Math.max(50, remaining));
+                Packet packet = read();
+                if (packet.id() == PLAY_KEEP_ALIVE_CLIENTBOUND) {
+                    send(PLAY_KEEP_ALIVE_SERVERBOUND, packet.data());
+                } else if (packet.id() == PLAY_SYSTEM_CHAT) {
+                    chat.add(
+                            NbtText.read(
+                                    new DataInputStream(new ByteArrayInputStream(packet.data()))));
+                }
+            }
+        } catch (java.net.SocketTimeoutException e) {
+            // The window is over.
+        }
+        return chat;
+    }
+
     /** A walk the client performs when a cue text arrives: to the block-centre {@code (x, z)}. */
     public record Walk(double x, double z, String doneCommand) {}
 

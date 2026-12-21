@@ -1,0 +1,5 @@
+name: JoinMsg
+version: 1.0.0
+main: dev.brms.eris.fixture.joinmsg.JoinMsgPlugin
+api-version: '1.21'
+description: Eris fixture (ADR-034 B) that sets, nulls or leaves the join and quit lines by player name.

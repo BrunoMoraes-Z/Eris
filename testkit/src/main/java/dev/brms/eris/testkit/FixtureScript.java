@@ -117,6 +117,14 @@ public record FixtureScript(
      */
     public record JoinThenKick(String player, String command, Pattern answer) implements Step {}
 
+    /**
+     * A {@code watcher} joins and stays; then {@code joiner} joins and leaves while the watcher
+     * keeps listening. The observations are every system chat line the joiner heard on joining,
+     * every line the watcher heard when it joined itself, when the joiner joined, and after the
+     * joiner left, each in order. Keep-alives are answered; nothing else is filtered.
+     */
+    public record JoinWatched(String watcher, String joiner) implements Step {}
+
     /** One line a client types, and the chat texts that must come back after it. */
     public record ClientCommand(String line, List<String> expectedChat) {
         public ClientCommand {
@@ -228,6 +236,11 @@ public record FixtureScript(
 
         public Builder joinThenKick(String player, String command, String answerRegex) {
             steps.add(new JoinThenKick(player, command, Pattern.compile(answerRegex)));
+            return this;
+        }
+
+        public Builder joinWatched(String watcher, String joiner) {
+            steps.add(new JoinWatched(watcher, joiner));
             return this;
         }
 
