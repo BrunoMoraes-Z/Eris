@@ -100,14 +100,6 @@ class NmsGrantTest {
     }
 
     @Test
-    void aMissingGrantFileMeansNoGrants(@TempDir Path tmp) throws IOException {
-        assertThat(NmsGrants.load(tmp.resolve("absent.txt")).isEmpty()).isTrue();
-        Path file = tmp.resolve("nms-plugins.txt");
-        Files.writeString(file, "A\nB\n");
-        assertThat(NmsGrants.load(file).names()).containsExactlyInAnyOrder("a", "b");
-    }
-
-    @Test
     void theHintOnlyAppliesToMinecraftAndFacadeNames() {
         assertThat(ParentPolicy.grantHint("net.minecraft.server.MinecraftServer", "P"))
                 .contains("plugin P")

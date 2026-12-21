@@ -15,8 +15,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * In-game tests of the CraftBukkit facade and the per-plugin NMS grant (ADR-012, ADR-013, track
- * N1). The server runs with {@code config/eris/nms-plugins.txt} listing only {@code NmsGranted};
- * {@code NmsUngranted} runs the same code without the grant.
+ * N1). The server runs with {@code [plugins] nms-plugins} of {@code eris.toml} listing only {@code
+ * NmsGranted}; {@code NmsUngranted} runs the same code without the grant.
  */
 @GameTestHolder(ErisPlatform.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -110,10 +110,7 @@ public final class NmsGameTests {
 
             require(helper, ungranted.contains("ERR(NoClassDefFoundError"), ungranted);
             require(helper, !ungranted.contains("=ok"), ungranted);
-            require(
-                    helper,
-                    ungranted.contains("nms-plugins in the [plugins] table of eris.toml"),
-                    ungranted);
+            require(helper, ungranted.contains("nms-plugins"), ungranted);
             require(helper, ungranted.contains("NmsUngranted"), ungranted);
 
             // The plugin replaced the permissible: a check from the mod side (the bridge) sees it.

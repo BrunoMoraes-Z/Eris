@@ -2,10 +2,6 @@
 
 package dev.brms.eris.plugin.loader;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -36,17 +32,6 @@ public final class NmsGrants {
     /** No plugin is granted. */
     public static NmsGrants none() {
         return NONE;
-    }
-
-    /**
-     * The grants listed in a legacy allow-list file; none when it does not exist. Kept only until
-     * the platform reads {@code [plugins] nms-plugins} (ADR-032 track 2) and then removed.
-     */
-    public static NmsGrants load(Path file) throws IOException {
-        if (!Files.isRegularFile(file)) {
-            return NONE;
-        }
-        return parse(Files.readAllLines(file, StandardCharsets.UTF_8));
     }
 
     /** The grants of the names in {@code [plugins] nms-plugins}; blank names are ignored. */
