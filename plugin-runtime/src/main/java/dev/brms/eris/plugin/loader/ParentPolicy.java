@@ -146,7 +146,7 @@ public final class ParentPolicy {
         return "plugin "
                 + pluginName
                 + " has no NMS access: Minecraft and the CraftBukkit facade are visible only to"
-                + " plugins the server admin lists in config/eris/nms-plugins.txt";
+                + " plugins the server admin lists in nms-plugins in the [plugins] table of eris.toml";
     }
 
     private static boolean startsWithAny(String name, List<String> prefixes) {

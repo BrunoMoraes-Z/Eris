@@ -174,11 +174,10 @@ class PluginLibrariesDifferentialTest {
                 FixtureScript.named("pluginlibrariesmirror")
                         .plugin(TestEnvironment.libUserPlugin())
                         .prepare((target, directory) ->
-                                Files.writeString(
-                                        Files.createDirectories(
-                                                        directory.resolve("config").resolve("eris"))
-                                                .resolve("libraries.toml"),
-                                        "mirror = \"" + repository.url() + "\"\n"))
+                                ErisTomlFixture.put(
+                                        directory,
+                                        "libraries",
+                                        "mirror = " + ErisTomlFixture.string(repository.url())))
                         .awaitConsole("count", "Loading 1 libraries\\.\\.\\. please wait")
                         // The normaliser turns "p://..." (a Windows drive pattern) into "<path>",
                         // so the
@@ -218,15 +217,11 @@ class PluginLibrariesDifferentialTest {
                             .plugin(TestEnvironment.libUserPlugin())
                             .plugin(TestEnvironment.helloPlugin())
                             .prepare((target, directory) ->
-                                    Files.writeString(
-                                            Files.createDirectories(
-                                                            directory
-                                                                    .resolve("config")
-                                                                    .resolve("eris"))
-                                                    .resolve("libraries.toml"),
-                                            "mirror = \""
-                                                    + stalled.url()
-                                                    + "\"\nrequest-timeout-seconds = 3\n"))
+                                    ErisTomlFixture.put(
+                                            directory,
+                                            "libraries",
+                                            "mirror = " + ErisTomlFixture.string(stalled.url()),
+                                            "request-timeout-seconds = 3"))
                             .awaitConsole("failure", "Error resolving libraries")
                             .awaitConsole("other plugin", "hello: enabled")
                             .stop()

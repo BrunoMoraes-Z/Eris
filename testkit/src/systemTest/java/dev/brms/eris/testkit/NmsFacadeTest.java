@@ -27,8 +27,7 @@ class NmsFacadeTest {
         Path plugins = Files.createDirectories(dir.resolve("plugins"));
         Files.copy(TestEnvironment.nmsGrantedPlugin(), plugins.resolve("nms-granted.jar"));
         Files.copy(TestEnvironment.nmsUngrantedPlugin(), plugins.resolve("nms-ungranted.jar"));
-        Path config = Files.createDirectories(dir.resolve("config").resolve("eris"));
-        Files.writeString(config.resolve("nms-plugins.txt"), "# N1 system test\nNmsGranted\n");
+        ErisTomlFixture.grantNms(dir, "NmsGranted");
 
         List<String> chat;
         List<String> lpChat;
@@ -79,7 +78,8 @@ class NmsFacadeTest {
         assertThat(ungranted)
                 .contains("ERR(NoClassDefFoundError")
                 .contains("plugin NmsUngranted has no NMS access")
-                .contains("config/eris/nms-plugins.txt")
+                .contains("nms-plugins")
+                .contains("eris.toml")
                 .doesNotContain("=ok");
         String lpGranted =
                 lpChat.stream()

@@ -9,6 +9,8 @@ import dev.brms.eris.bridge.OfflinePlayerBridge;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.TickStats;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedServer;
+import dev.brms.eris.meta.config.ErisConfigDefaults;
+import dev.brms.eris.meta.config.ErisConfigFile;
 import dev.brms.eris.plugin.boundary.FailureBoundary;
 import java.io.File;
 import java.util.ArrayList;
@@ -517,22 +519,21 @@ public class ErisServer extends UnsupportedServer {
     }
 
     /**
-     * Paper's {@code CraftServer#setSpawnRadius}: writes {@code settings.spawn-radius} of {@code
-     * bukkit.yml} and saves it; it never changes the game's value, so {@link #getSpawnRadius()}
-     * keeps answering the game (ADR-022 Amendment C).
+     * Paper's {@code CraftServer#setSpawnRadius} writes {@code settings.spawn-radius} of {@code
+     * bukkit.yml}; Eris keeps the value in {@code [bukkit] spawn-radius} of {@code eris.toml}
+     * (ADR-032). It never changes the game's value, so {@link #getSpawnRadius()} keeps answering
+     * the game (ADR-022 Amendment C). The write goes through {@link ErisConfigFile#set}, which
+     * serialises with every other writer and logs a failure itself.
      */
     @Override
     public void setSpawnRadius(int value) {
-        File file = new File(getPluginsFolder().getAbsoluteFile().getParentFile(), "bukkit.yml");
-        synchronized (this) {
-            org.bukkit.configuration.file.YamlConfiguration yaml =
-                    org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file);
-            yaml.set("settings.spawn-radius", value);
-            try {
-                yaml.save(file);
-            } catch (java.io.IOException e) {
-                logger.log(java.util.logging.Level.SEVERE, "Could not save " + file, e);
-            }
+        java.nio.file.Path file = PluginsConfig.file(getPluginsFolder().toPath());
+        if (file != null) {
+            ErisConfigFile.set(
+                    file,
+                    ErisConfigDefaults.BUKKIT,
+                    "spawn-radius",
+                    ErisConfigFile.Value.ofInteger(value));
         }
     }
 

@@ -259,7 +259,11 @@ public final class ReflectionRedirects implements PluginClassTransformer {
      * false} does not: Mojang-mapped plugins build {@code v1_21_R1} names too.
      */
     public static boolean enabled(java.nio.file.Path pluginsDirectory) {
-        return systemEnabled() && ErisToml.pluginsFlag(pluginsDirectory, "reflection-remap", true);
+        return systemEnabled()
+                && PluginsConfig.flag(
+                        pluginsDirectory,
+                        "reflection-remap",
+                        dev.brms.eris.meta.config.ErisConfigDefaults.REFLECTION_REMAP);
     }
 
     /** The system property half of {@link #enabled}. */

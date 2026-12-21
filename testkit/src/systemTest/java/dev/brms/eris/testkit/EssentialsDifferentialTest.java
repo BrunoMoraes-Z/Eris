@@ -109,8 +109,13 @@ class EssentialsDifferentialTest {
                             "[{\"uuid\":\"a87a44e5-d170-3038-b424-538cfcc89e98\","
                                     + "\"name\":\"ErisBot\",\"level\":4,"
                                     + "\"bypassesPlayerLimit\":false}]")
-                    // Paper ignores this file; on Eris it makes the policy parser run for real.
-                    .file("config/eris/commands.toml", "plugin-overrides-vanilla = true\n")
+                    // Paper has no eris.toml; on Eris this makes the policy reader run for real.
+                    .prepare((target, directory) -> {
+                        if (target == DifferentialRun.Target.ERIS) {
+                            ErisTomlFixture.put(
+                                    directory, "commands", "plugin-overrides-vanilla = true");
+                        }
+                    })
                     .joinThenCommands(
                             "ErisBot",
                             ClientCommand.of(

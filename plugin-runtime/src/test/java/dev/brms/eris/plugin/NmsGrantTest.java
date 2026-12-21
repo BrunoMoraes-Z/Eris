@@ -111,7 +111,8 @@ class NmsGrantTest {
     void theHintOnlyAppliesToMinecraftAndFacadeNames() {
         assertThat(ParentPolicy.grantHint("net.minecraft.server.MinecraftServer", "P"))
                 .contains("plugin P")
-                .contains("config/eris/nms-plugins.txt");
+                .contains("nms-plugins")
+                .contains("eris.toml");
         assertThat(ParentPolicy.grantHint("org.bukkit.craftbukkit.entity.CraftPlayer", "P"))
                 .isNotNull();
         assertThat(ParentPolicy.grantHint("com.mojang.authlib.GameProfile", "P")).isNotNull();
@@ -152,10 +153,10 @@ class NmsGrantTest {
                 assertThatThrownBy(() -> ungranted.loadClass("org.bukkit.craftbukkit.Facade"))
                         .isInstanceOf(ClassNotFoundException.class)
                         .hasMessageContaining("plugin Ungranted has no NMS access")
-                        .hasMessageContaining("nms-plugins.txt");
+                        .hasMessageContaining("nms-plugins");
                 assertThatThrownBy(() -> ungranted.loadClass("net.minecraft.fake.Game"))
                         .isInstanceOf(ClassNotFoundException.class)
-                        .hasMessageContaining("nms-plugins.txt");
+                        .hasMessageContaining("nms-plugins");
                 // A name outside the grant keeps the plain message, for both.
                 assertThatThrownBy(() -> ungranted.loadClass("com.example.Missing"))
                         .isInstanceOf(ClassNotFoundException.class)
@@ -218,7 +219,7 @@ class NmsGrantTest {
                                 }
                             })
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("nms-plugins.txt");
+                    .hasMessageContaining("nms-plugins");
             for (String other :
                     List.of(
                             "org.bukkit.craftbukkit.CraftWorld",
@@ -229,7 +230,7 @@ class NmsGrantTest {
                 assertThatThrownBy(() -> ungranted.loadClass(other))
                         .as(other)
                         .isInstanceOf(ClassNotFoundException.class)
-                        .hasMessageContaining("nms-plugins.txt");
+                        .hasMessageContaining("nms-plugins");
             }
         }
     }

@@ -216,7 +216,7 @@ public final class SpigotRemapStage {
                                 + pluginName
                                 + " looks Spigot-mapped (it names net.minecraft or"
                                 + " org.bukkit.craftbukkit classes) but is not remapped: add it to"
-                                + " config/eris/nms-plugins.txt to grant it Minecraft access and"
+                                + " nms-plugins in the [plugins] table of eris.toml to grant it Minecraft access and"
                                 + " remap it");
                 return jar;
             }

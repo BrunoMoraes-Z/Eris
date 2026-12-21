@@ -206,7 +206,7 @@ class SpigotRemapStageTest {
         assertThat(stage(true).prepare("W", jar)).isEqualTo(jar);
         assertThat(providerCalls).hasValue(0);
         assertThat(lines).hasSize(1);
-        assertThat(lines.get(0)).startsWith("INFO").contains("W").contains("nms-plugins.txt");
+        assertThat(lines.get(0)).startsWith("INFO").contains("W").contains("nms-plugins");
     }
 
     @Test

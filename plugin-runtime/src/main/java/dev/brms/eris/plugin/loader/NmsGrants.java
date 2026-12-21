@@ -14,10 +14,11 @@ import java.util.Set;
 /**
  * The plugins the server admin allowed to see Minecraft and the CraftBukkit facade (ADR-013).
  *
- * <p>The grant is an allow-list file ({@code config/eris/nms-plugins.txt}): one plugin name per
- * line, blank lines and {@code #} comments ignored, names compared case-insensitively. Only the
- * admin can grant; a plugin cannot ask for itself, because a jar that could grant itself would make
- * the isolation of ADR-007 optional. A missing file means no grants, and then none of the facade
+ * <p>The grant is the list {@code nms-plugins} of the {@code [plugins]} table of {@code eris.toml}
+ * (ADR-032): plugin names, compared case-insensitively. This module does not read the file (it
+ * imports no {@code eris-meta}); the caller passes the list to {@link #parse(List)}. Only the admin
+ * can grant; a plugin cannot ask for itself, because a jar that could grant itself would make the
+ * isolation of ADR-007 optional. An empty list means no grants, and then none of the facade
  * machinery is built.
  *
  * <p>Instances are immutable.
@@ -37,7 +38,10 @@ public final class NmsGrants {
         return NONE;
     }
 
-    /** The grants listed in {@code file}; none when the file does not exist. */
+    /**
+     * The grants listed in a legacy allow-list file; none when it does not exist. Kept only until
+     * the platform reads {@code [plugins] nms-plugins} (ADR-032 track 2) and then removed.
+     */
     public static NmsGrants load(Path file) throws IOException {
         if (!Files.isRegularFile(file)) {
             return NONE;
@@ -45,7 +49,7 @@ public final class NmsGrants {
         return parse(Files.readAllLines(file, StandardCharsets.UTF_8));
     }
 
-    /** Parses the lines of an allow-list. */
+    /** The grants of the names in {@code [plugins] nms-plugins}; blank names are ignored. */
     public static NmsGrants parse(List<String> lines) {
         Set<String> names = new HashSet<>();
         for (String line : lines) {
