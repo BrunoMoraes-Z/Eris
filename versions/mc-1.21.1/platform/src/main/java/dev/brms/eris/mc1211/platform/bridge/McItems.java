@@ -34,7 +34,9 @@ import net.minecraft.world.item.enchantment.Enchantment;
 
 /**
  * Items and registries behind the bridge (ADR-020). Registry reads work from any thread: the
- * registries are frozen once the server runs. Stack operations are main-thread only.
+ * registries are frozen once the server runs. The three opaque-handle copies ({@code nativeHandle},
+ * {@code snapshotOfHandle}, {@code applyToHandle}) are any-thread (ADR-009 Amendment B); every
+ * other stack operation is main-thread only.
  */
 final class McItems implements ItemBridge {
     @Override
@@ -331,19 +333,16 @@ final class McItems implements ItemBridge {
 
     @Override
     public Object nativeHandle(ItemSnapshot stack) {
-        bridge.requireMainThread("item native copy");
         return codec.toStack(stack);
     }
 
     @Override
     public ItemSnapshot snapshotOfHandle(Object nativeStack) {
-        bridge.requireMainThread("item snapshot");
         return codec.snapshot((ItemStack) nativeStack);
     }
 
     @Override
     public boolean applyToHandle(Object nativeStack, ItemSnapshot stack) {
-        bridge.requireMainThread("item native write");
         ItemStack target = (ItemStack) nativeStack;
         ItemStack desired = codec.toStackOnto(stack, target);
         if (desired.isEmpty() || target.isEmpty() || target.getItem() != desired.getItem()) {

@@ -30,7 +30,11 @@ import net.minecraft.world.item.Items;
  * comes back is rebuilt from the snapshot's origin copy so everything the plugin did not touch is
  * kept exactly, including components with no codec.
  *
- * <p>Main thread only: it reads the registries of the running server.
+ * <p>{@link #toStack}, {@link #toStackOnto} and {@link #snapshot} may run on any thread (ADR-009
+ * Amendment B): they read only frozen registries ({@code BuiltInRegistries} and the running
+ * server's registry access) and keep no mutable shared state; every field is final and each call
+ * builds its own maps and patch builder. The remaining members are main-thread, as is the rest of
+ * the item bridge.
  */
 final class ItemCodec {
 
