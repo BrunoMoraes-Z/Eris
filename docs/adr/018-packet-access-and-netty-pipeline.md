@@ -208,3 +208,80 @@ Rulings of `eris-architect` on gaps G3 and G4 of `docs/PLUGIN-ROADMAP.md` 5.3b (
 | N3-e | `neoforge-platform-engineer` | `ConfigSendOrderMixin` (`@WrapMethod`) with rules 1 to 8, the per-connection queue, the shared armed flag with `NegotiationGuard`, GameTests for rules 3, 4, 6, 7 |
 | N3-f | `stability-perf-engineer` | Re-enable the two disabled G3 assertions, no-grant byte-identical trace, interleave and terminal tests, T4 later; keep the G4 test disabled with the ADR reference |
 | N3-g | `eris-architect` | This amendment; README line for G4 and for the guard limit |
+
+## Amendment D (2026-12-21): G3 inbound half, the pong is held behind ProtocolLib's inbound hop
+
+Ruling of `eris-architect` on the second G3 mechanism found while landing C.2 (send half, `9de8c3f`). Evidence tags as above. **[source]** means read in this review: NeoForge 1.21.1 `ServerConfigurationPacketListenerImpl.java.patch` and ProtocolLib 5.3.0 `NettyChannelInjector`; **[engineer]** is the T3 trace and the log line `plibprobe: thread in minecraft:register Server thread`. Three claims are **not** source-read and are listed under D.6: the exact 21.1.268 body of `handlePong`/`runConfiguration`, vanilla's handler threading, and `ProtocolScheduler#runTask`.
+
+### D.1 Facts
+
+- **NeoForge [source].** `startConfiguration()` sends the unregister and register payloads and `ModdedNetworkQueryPayload`, then ping id 0; the vanilla body moved to `runConfiguration()`. `handlePong` calls `super.handlePong`, and on id 0 either returns (client is not NeoForge and `initializeOtherConnection` fails) or calls `runConfiguration()`. `handleCustomPayload` sets the connection type to NeoForge on the query answer and calls `initializeNeoForgeConnection`. None of these is moved to the server thread; they run on the Netty event loop in arrival order.
+- **ProtocolLib 5.3.0 [source].** `processInboundInternal` checks `hasMainThreadListener(type) && !Bukkit.isPrimaryThread()`; if true it re-enters itself through `ProtocolLibrary.getScheduler().runTask(...)` and returns. After the listeners ran on the main thread it fires the packet down the pipeline through `ensureInEventLoop(eventLoop, () -> ctx.fireChannelRead(packet))`. Only packet types with a synchronous listener hop; the others (the pong) continue immediately.
+- **Consequence [engineer, consistent with the source].** The hopped `minecraft:register` reaches NeoForge's listener a tick later than the unhopped pong, so `runConfiguration` has already run when the client's register or query answer is still queued. `configureModdedClient` is gated on `hasChannel(c:version) && hasChannel(c:register)` (`ConfigurationInitialization.java:47-52`); `NetworkRegistry.hasChannel` (602-620) reads three sources: the payload setup set by the query answer, the common channels, and the ad-hoc channels filled by the client's `minecraft:register` (`onMinecraftRegister`, :693). Both calls are false because register or the query answer was not processed yet. The `c:version` and `c:register` packets are later answers to server tasks; the pong does not overtake them. A listener on the PONG type itself hops the pong too; the wrapper then runs after that hop, which adds one tick and is still correct. The same hop applies to the `neoforge:network` answer (also a configuration `CUSTOM_PAYLOAD`). **That one is worse**: `handlePong` would then read a connection type that is not yet NeoForge and take the `initializeOtherConnection` branch for a real NeoForge client. Treat it as the same defect, not a separate one, and as **unmeasured until T4**.
+- **Eris cannot observe the hop.** The hop sits in ProtocolLib's `protocol_lib_inbound_interceptor`, which is before `packet_handler` (C.1). Counting packets in Eris would need a pipeline handler or a listener swap, both forbidden by D1.
+
+### D.2 Options
+
+| | No plugins | Cost | Risk to mods | Paper |
+|---|---|---|---|---|
+| (a) hold the pong behind the hop | Unarmed: one volatile read, then `original.call`; byte-identical to NeoForge | One scheduler tick (<= 50 ms) once per login, armed servers only | Handlers keep their thread (Netty). Only the pong's arrival is delayed. Mods that send in tasks see a later start, nothing else | Same hop exists on Paper. Paper's `handlePong` is empty with no ensure, and Paper starts configuration inline with no pong gate, so it has no register-before-pong dependency **[verified, D.6]**. Paper does call `ensureRunningOnSameThread` for `DiscardedPayload` custom payloads (`handleCustomPayload`), which does not matter here |
+| (b) exempt negotiation channels from the hop | n/a | Needs a change inside ProtocolLib's listener manager or a pipeline handler | A listener would run on Netty instead of the main thread; plugins calling Bukkit API from it break | Paper does not do it |
+| (c) detect and warn only | Identical | None | Leaves a modded client on the `initializeOtherConnection` branch, possibly kicked, and a vanilla client without the common tasks | n/a |
+| (d) hop the handlers to the server thread | Identical when unarmed | Per packet | Rejected by C.2 option 2: mod tasks and `RegisterConfigurationTasksEvent` would change thread | Paper's choice only for `startConfiguration` |
+
+### D.3 Decision: option (a), as a wrapper on the pong, armed only for granted plugins
+
+**This is not C.2 option 2.** Option 2 moved handlers to the server thread. Here the handler body still runs on the event loop; the only server-thread step is a no-op marker task whose purpose is to be *later in the scheduler queue than ProtocolLib's hop*. The handler's thread, the mod tasks and `RegisterConfigurationTasksEvent` are unchanged. Option (b) is rejected because it reverses the contract of a synchronous listener; option (c) is kept only as the fallback in rule 7.
+
+Rules (each has a test in D.5):
+
+1. **Mixin.** `@WrapMethod` (MixinExtras, explicit `priority`, `require = 1`, no `@Redirect`/`@Overwrite`) on `ServerConfigurationPacketListenerImpl#handlePong(ServerboundPongPacket)` in `versions/mc-1.21.1/platform`, in the same class family as `ConfigSendOrderMixin`. It is listed in `MixinAuditTest`.
+2. **Armed condition.** Only while `NegotiationGuardState.grantedPluginEnabled()` is true (same flag as C.2 rule 1) **and** the packet id is 0. Otherwise `original.call` unchanged: no allocation, no queue, no log.
+3. **Hold.** When armed, the wrapper does not run `original`. It calls a new port `ConfigurationOrderPort#afterPluginInboundHops(Runnable)` (decision D.4), which enqueues a sync task on Eris's `plugin-runtime` `Scheduler`. That scheduler orders by `(nextRun, sequence)` and runs a delay of 0 on the next tick, so a task enqueued after ProtocolLib's hop runs after it, in the same tick or later **[verified, D.6]**.
+4. **Return to the event loop.** The scheduled task does not call the handler. It calls `connection.channel().eventLoop().execute(() -> original.call(...))`. ProtocolLib's hop already submitted its fire through the same event loop earlier in the same main-thread run, and the event loop is FIFO, so the held register and the neoforge answer are handled **before** the pong. `handlePong` and everything it calls therefore run on Netty, as in NeoForge.
+5. **Only the pong is held.** Client packets that follow the pong are answers to packets the server sends from `runConfiguration`, so they cannot arrive earlier than the server's own sends. Client information and the brand precede the pong. No queue of later packets is built, and no handler other than `handlePong` is wrapped. If a client sends an unsolicited configuration packet inside the window it is handled as on NeoForge (immediately).
+6. **Connection lifecycle.** On the event-loop step, if the connection is no longer connected or the listener is no longer the connection's current packet listener, drop the pong silently (the connection is gone or has moved on). No per-connection state is kept: the task captures the listener and the packet, so there is nothing to clean.
+7. **Failure to schedule.** If the port is unavailable, the scheduler is closed or the enqueue throws, run `original.call` inline and log one WARN naming the connection. The guard (D2) stays the only safety net and is unchanged. A slow tick delays the join by that tick; there is no timeout of its own.
+8. **Single-owner constraint.** The task is owned by Eris's internal scheduler owner, not by a plugin, so it survives a plugin being disabled. If ProtocolLib is disabled its own hop is cancelled, as on Paper, and the join proceeds with the pong one tick later. If ProtocolLib's owner is blocked, its hopped packets are dropped as for any blocked plugin (`Scheduler.java:165`); the pong is released regardless.
+
+### D.4 Contract: a new bridge port (architect-reviewed)
+
+`dev.brms.eris.bridge.ConfigurationOrderPort` in `bridge-api`, no Minecraft or Paper types:
+
+```java
+public interface ConfigurationOrderPort {
+    /** Runs {@code task} on the server thread no earlier than every sync plugin task already queued; never inline. */
+    void afterPluginInboundHops(Runnable task);
+}
+```
+
+Implemented in `plugin-runtime` over `Scheduler` (delay 0, internal owner), published through the existing `ApiHolders` style holder. The platform Mixin reads the holder; it imports nothing from Paper or `plugin-runtime`. Absent holder means unarmed (rule 7). The method name states the guarantee so a later scheduler change cannot silently weaken it; the guarantee is tested (D.5-3).
+
+### D.5 Tests
+
+1. `ConfigPongHoldTest` (platform GameTest, no plugins): `handlePong` runs inline, no scheduler call, same thread; trace equals NeoForge.
+2. Unit test of the Mixin guard logic: unarmed, armed with id != 0, armed with id 0, port absent (inline plus one WARN), disconnected connection (dropped).
+3. `SchedulerOrderTest` in `plugin-runtime`: a task enqueued from a non-server thread after another task runs after it, across a tick boundary; the port runs on the server thread, never inline.
+4. `ProtocolLibConfigOrderTest` (T3, re-enable the disabled Eris assertion): an inbound `CUSTOM_PAYLOAD` listener, vanilla client; the trace equals the baseline and includes the two `0x1` packets; 10 consecutive runs. A control run with a listener on another type shows no change and no hold side effect.
+5. **T4 (mandatory before D is trusted)**: a real NeoForge client against the ATM10 stack with ProtocolLib and a `CUSTOM_PAYLOAD` listener. Assert the connection type is NeoForge at `handlePong`, the client joins, and common tasks registered. A run with the wrapper forced off must reproduce the defect (proves the test discriminates).
+6. A listener that cancels `c:register` still ends in the guard's WARN (C.1 T3 unchanged).
+7. `MixinAuditTest` on ATM10 lists the new Mixin; no-grant run byte-identical to official NeoForge.
+
+### D.6 Still to verify
+
+- Verified (N3-j, mc-internals-investigator) against the NeoForge 21.1.268 userdev patches and sources, javap of Paper build 1.21.1, and ProtocolLib tags 5.3.0 and 5.4.0, whose inbound injector and `DefaultScheduler` are byte-identical:
+  - (i) `handlePong` calls `super.handlePong`, which is empty. Then, on id 0, it calls `initializeOtherConnection` if the connection type is not NeoForge, and then `runConfiguration`, all on the network thread. `configureModdedClient` is gated on `hasChannel(c:version)` and `hasChannel(c:register)`, which read the negotiated setup, the `c:register` channel and the ad-hoc channels filled by `minecraft:register`.
+  - (ii) Paper's `handlePong` has no ensure and no pong gate. Paper does call `ensureRunningOnSameThread` for `DiscardedPayload` custom payloads, which does not matter here.
+  - (iii) ProtocolLib's inbound hop is `ProtocolLibrary.getScheduler().runTask`, then `DefaultScheduler`, then Bukkit `runTask`, which on Eris is `ErisScheduler` with delay 0. It re-injects with `ensureInEventLoop(ctx.channel().eventLoop(), ...)`, which from the main thread is `eventLoop.execute`. The Eris Scheduler orders by (nextRun, sequence) under one lock, so the FIFO argument holds, except when the ProtocolLib owner is blocked.
+- Still open: confirm that `hasMainThreadListener` is false for an async-only listener (the code that fills `mainThreadPacketTypes` in `PacketFilterManager`), and how `Util.isUsingFolia` is computed, so the Folia scheduler branch is known not to be taken on Eris.
+- The T4 measurement of D.1's worse case. If T4 shows the NeoForge answer is *not* hopped (for instance a mod channel handled earlier), D.3 still stands because it also fixes the two skipped tasks.
+- Residual risk **[stated]**: a main-thread-hopped listener that is slow delays the join by its own run time; asynchronous listeners reorder by design, on Paper too.
+
+### D.7 Tracks
+
+| Track | Owner | Scope |
+|---|---|---|
+| N3-h | `neoforge-platform-engineer` | `ConfigPongHoldMixin`, rules 1 to 8, test D.5-1/2/7 |
+| P3-a | `paper-plugin-engineer` | `ConfigurationOrderPort` implementation in `plugin-runtime`, `SchedulerOrderTest` (the `bridge-api` interface is added by the architect with this amendment's implementation PR) |
+| N3-i | `stability-perf-engineer` | D.5-4 to D.5-6, T4 |
+| N3-j | `mc-internals-investigator` | D.6 items i to iii |

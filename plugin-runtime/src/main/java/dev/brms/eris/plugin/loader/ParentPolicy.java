@@ -101,8 +101,16 @@ public final class ParentPolicy {
                     "io.papermc.paper.configuration.Configuration",
                     "com.destroystokyo.paper.PaperConfig");
 
+    /**
+     * The one marker name served to a plugin whose compatibility decision says "spigot-config"
+     * (ADR-035 Amendment E), as a stub with no Minecraft link from the same resource root:
+     * ProtocolLib loads it by name to decide that the server is Spigot. Never served to another
+     * plugin and never on a shared path.
+     */
+    public static final String SPIGOT_CONFIG_STUB = "org.spigotmc.SpigotConfig";
+
     private static final ParentPolicy STANDARD =
-            new ParentPolicy(DEFAULT_SHARED_PREFIXES, null, null);
+            new ParentPolicy(DEFAULT_SHARED_PREFIXES, null, null, null);
 
     /** Extra classes visible to one plugin only; consulted after the layer and before its jar. */
     @FunctionalInterface
@@ -117,14 +125,17 @@ public final class ParentPolicy {
     private final List<String> sharedPrefixes;
     private final Function<String, Overlay> overlays;
     private final Predicate<String> paperIdentity;
+    private final Predicate<String> spigotConfig;
 
     private ParentPolicy(
             List<String> sharedPrefixes,
             Function<String, Overlay> overlays,
-            Predicate<String> paperIdentity) {
+            Predicate<String> paperIdentity,
+            Predicate<String> spigotConfig) {
         this.sharedPrefixes = sharedPrefixes;
         this.overlays = overlays;
         this.paperIdentity = paperIdentity;
+        this.spigotConfig = spigotConfig;
     }
 
     /** The ADR-007 policy: bridge and runtime packages shared, no overlay. */
@@ -134,14 +145,14 @@ public final class ParentPolicy {
 
     /** A policy with the given allow-list and no overlay. */
     public static ParentPolicy of(List<String> sharedPrefixes) {
-        return new ParentPolicy(List.copyOf(sharedPrefixes), null, null);
+        return new ParentPolicy(List.copyOf(sharedPrefixes), null, null, null);
     }
 
     /** A copy of this policy that also shares {@code extraPrefixes} from the game layer. */
     public ParentPolicy withShared(List<String> extraPrefixes) {
         List<String> all = new java.util.ArrayList<>(sharedPrefixes);
         all.addAll(extraPrefixes);
-        return new ParentPolicy(List.copyOf(all), overlays, paperIdentity);
+        return new ParentPolicy(List.copyOf(all), overlays, paperIdentity, spigotConfig);
     }
 
     /**
@@ -150,7 +161,8 @@ public final class ParentPolicy {
      * @param overlays plugin name to overlay; may return null for a plugin without a grant
      */
     public ParentPolicy withOverlays(Function<String, Overlay> overlays) {
-        return new ParentPolicy(sharedPrefixes, Objects.requireNonNull(overlays), paperIdentity);
+        return new ParentPolicy(
+                sharedPrefixes, Objects.requireNonNull(overlays), paperIdentity, spigotConfig);
     }
 
     /**
@@ -158,7 +170,22 @@ public final class ParentPolicy {
      * {@code listed} returns true (ADR-035 item 2).
      */
     public ParentPolicy withPaperIdentity(Predicate<String> listed) {
-        return new ParentPolicy(sharedPrefixes, overlays, Objects.requireNonNull(listed));
+        return new ParentPolicy(
+                sharedPrefixes, overlays, Objects.requireNonNull(listed), spigotConfig);
+    }
+
+    /**
+     * A copy of this policy that serves {@link #SPIGOT_CONFIG_STUB} to the plugins for which {@code
+     * decided} returns true (ADR-035 Amendment E).
+     */
+    public ParentPolicy withSpigotConfig(Predicate<String> decided) {
+        return new ParentPolicy(
+                sharedPrefixes, overlays, paperIdentity, Objects.requireNonNull(decided));
+    }
+
+    /** Whether the plugin {@code pluginName} is told that the server is Spigot (ADR-035 E). */
+    public boolean spigotConfig(String pluginName) {
+        return spigotConfig != null && spigotConfig.test(pluginName);
     }
 
     /** Whether the plugin {@code pluginName} is told that the server is Paper (ADR-035). */
