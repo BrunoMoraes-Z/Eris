@@ -116,6 +116,27 @@ final class FakeBridge implements GameBridge {
 
         final List<HealthUpdate> healthUpdates = new CopyOnWriteArrayList<>();
 
+        /** The channels this fake client registered (ADR-037). */
+        final java.util.Set<String> pluginChannels =
+                new java.util.concurrent.ConcurrentHashMap<String, Boolean>().keySet(true);
+
+        /** The plugin messages the binding sent, as {@code channel + ":" + length}. */
+        final List<String> pluginMessages = new CopyOnWriteArrayList<>();
+
+        @Override
+        public boolean sendPluginMessage(String channel, byte[] data) {
+            if (!pluginChannels.contains(channel)) {
+                return false;
+            }
+            pluginMessages.add(channel + ":" + data.length);
+            return true;
+        }
+
+        @Override
+        public java.util.Set<String> pluginChannels() {
+            return java.util.Set.copyOf(pluginChannels);
+        }
+
         @Override
         public void sendHealthUpdate(double health, int foodLevel, float saturation) {
             game.requireMain("player health update");
@@ -550,6 +571,35 @@ final class FakeBridge implements GameBridge {
         public void updateInventory() {}
     }
 
+    /** The plugin-messaging channel (ADR-037): what the binding told it, and the hooks to fire. */
+    static final class FakePluginMessaging implements dev.brms.eris.bridge.PluginMessagingBridge {
+        final FakeHook<dev.brms.eris.bridge.PluginMessageIn> inbound = new FakeHook<>();
+        final FakeHook<dev.brms.eris.bridge.PluginChannelChange> change = new FakeHook<>();
+        volatile java.util.Set<String> incoming = java.util.Set.of();
+        final List<java.util.Set<String>> updates = new CopyOnWriteArrayList<>();
+
+        @Override
+        public void updateIncomingChannels(java.util.Set<String> channels) {
+            incoming = java.util.Set.copyOf(channels);
+            updates.add(incoming);
+        }
+
+        @Override
+        public HookPoint<dev.brms.eris.bridge.PluginMessageIn> inbound() {
+            return inbound;
+        }
+
+        @Override
+        public HookPoint<dev.brms.eris.bridge.PluginChannelChange> channelChange() {
+            return change;
+        }
+    }
+
+    @Override
+    public dev.brms.eris.bridge.PluginMessagingBridge pluginMessaging() {
+        return pluginMessaging;
+    }
+
     static final class FakeHook<E> implements HookPoint<E> {
         private record Entry<E>(
                 Consumer<? super E> handler, java.util.function.BooleanSupplier wantsCancelled) {}
@@ -606,6 +656,7 @@ final class FakeBridge implements GameBridge {
     private final List<Runnable> nextTick = new CopyOnWriteArrayList<>();
     final List<FakePlayer> online = new ArrayList<>();
     final Map<String, CommandHandler> commands = new ConcurrentHashMap<>();
+    final FakePluginMessaging pluginMessaging = new FakePluginMessaging();
     final FakeHook<PlayerJoin> join = new FakeHook<>();
     final FakeHook<PlayerQuit> quit = new FakeHook<>();
     final FakeHook<PlayerChat> chat = new FakeHook<>();

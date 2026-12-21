@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.paper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.brms.eris.bridge.PluginChannelChange;
+import dev.brms.eris.bridge.PluginMessageIn;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerRegisterChannelEvent;
+import org.bukkit.event.player.PlayerUnregisterChannelEvent;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.messaging.PluginMessageListener;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * ADR-037 U1: the binding of plugin messaging. The Bukkit channel name {@code BungeeCord} and the
+ * wire id {@code bungeecord:main} map both ways, the platform is told every change of the incoming
+ * channels, a message reaches the listener under the name it registered, registration changes fire
+ * Paper's events, and a send goes to the bridge only for a channel the client registered.
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class PluginMessagingTest {
+
+    private final FakeBridge bridge = new FakeBridge();
+    private PaperBinding binding;
+    private FakeBridge.FakePlayer player;
+    private Plugin hello;
+    private final List<String> events = new ArrayList<>();
+
+    @BeforeAll
+    void start(@TempDir Path tmp) throws Exception {
+        Path plugins = tmp.resolve("plugins");
+        Files.createDirectories(plugins);
+        Files.copy(
+                PaperBindingEndToEndTest.fixtureJar("hello"),
+                plugins.resolve("hello.jar"),
+                StandardCopyOption.REPLACE_EXISTING);
+        binding =
+                new PaperBinding(
+                        bridge,
+                        getClass().getClassLoader(),
+                        plugins,
+                        System.getLogger("eris-test"));
+        binding.start();
+        hello = Bukkit.getPluginManager().getPlugin("Hello");
+        player = new FakeBridge.FakePlayer("Alice");
+        player.game = bridge;
+        bridge.online.add(player);
+        Listener marker = new Listener() {};
+        Bukkit.getPluginManager()
+                .registerEvent(
+                        PlayerRegisterChannelEvent.class,
+                        marker,
+                        EventPriority.NORMAL,
+                        (l, e) -> events.add("+" + ((PlayerRegisterChannelEvent) e).getChannel()),
+                        hello);
+        Bukkit.getPluginManager()
+                .registerEvent(
+                        PlayerUnregisterChannelEvent.class,
+                        marker,
+                        EventPriority.NORMAL,
+                        (l, e) -> events.add("-" + ((PlayerUnregisterChannelEvent) e).getChannel()),
+                        hello);
+    }
+
+    @AfterAll
+    void stop() {
+        binding.close();
+    }
+
+    @Test
+    void theChannelNamesMapBothWays() {
+        assertThat(PluginMessaging.toWire("BungeeCord")).isEqualTo("bungeecord:main");
+        assertThat(PluginMessaging.toWire("velocity:player_info"))
+                .isEqualTo("velocity:player_info");
+        assertThat(PluginMessaging.toBukkit("bungeecord:main")).isEqualTo("BungeeCord");
+        assertThat(PluginMessaging.toBukkit("velocity:player_info"))
+                .isEqualTo("velocity:player_info");
+        assertThat(PluginMessaging.toBukkit("Not A Channel")).isNull();
+    }
+
+    @Test
+    void thePlatformIsToldEveryChangeOfTheIncomingChannels() {
+        PluginMessageListener listener = (channel, p, data) -> {};
+        var messenger = Bukkit.getMessenger();
+        messenger.registerIncomingPluginChannel(hello, "BungeeCord", listener);
+        assertThat(bridge.pluginMessaging.incoming).containsExactly("bungeecord:main");
+        messenger.registerIncomingPluginChannel(hello, "eris_test:one", listener);
+        assertThat(bridge.pluginMessaging.incoming)
+                .containsExactlyInAnyOrder("bungeecord:main", "eris_test:one");
+        messenger.unregisterIncomingPluginChannel(hello, "eris_test:one");
+        assertThat(bridge.pluginMessaging.incoming).containsExactly("bungeecord:main");
+        messenger.unregisterIncomingPluginChannel(hello);
+        assertThat(bridge.pluginMessaging.incoming).isEmpty();
+    }
+
+    @Test
+    void aMessageReachesTheListenerUnderTheNameItRegistered() {
+        List<String> seen = new ArrayList<>();
+        PluginMessageListener listener =
+                (channel, p, data) -> seen.add(channel + ":" + p.getName() + ":" + data.length);
+        Bukkit.getMessenger().registerIncomingPluginChannel(hello, "BungeeCord", listener);
+        try {
+            bridge.pluginMessaging.inbound.fire(
+                    new PluginMessageIn(player, "bungeecord:main", new byte[] {1, 2, 3}));
+            assertThat(seen).containsExactly("BungeeCord:Alice:3");
+        } finally {
+            Bukkit.getMessenger().unregisterIncomingPluginChannel(hello);
+        }
+    }
+
+    @Test
+    void aListenerThatThrowsDoesNotReachThePlatform() {
+        PluginMessageListener listener =
+                (channel, p, data) -> {
+                    throw new IllegalStateException("expected by the test");
+                };
+        Bukkit.getMessenger().registerIncomingPluginChannel(hello, "eris_test:boom", listener);
+        try {
+            bridge.pluginMessaging.inbound.fire(
+                    new PluginMessageIn(player, "eris_test:boom", new byte[0]));
+        } finally {
+            Bukkit.getMessenger().unregisterIncomingPluginChannel(hello);
+        }
+    }
+
+    @Test
+    void registrationChangesFireThePaperEventsUnderTheBukkitName() {
+        events.clear();
+        assertThat(bridge.pluginMessaging.change.hasSubscribers()).as("subscribed").isTrue();
+        bridge.pluginMessaging.change.fire(
+                new PluginChannelChange(player, "bungeecord:main", true));
+        bridge.pluginMessaging.change.fire(
+                new PluginChannelChange(player, "bungeecord:main", false));
+        assertThat(events).containsExactly("+BungeeCord", "-BungeeCord");
+    }
+
+    @Test
+    void aSendReachesTheBridgeOnlyForAChannelTheClientRegistered() {
+        var messenger = Bukkit.getMessenger();
+        messenger.registerOutgoingPluginChannel(hello, "BungeeCord");
+        try {
+            Player alice = Bukkit.getPlayer("Alice");
+            alice.sendPluginMessage(hello, "BungeeCord", new byte[] {1, 2});
+            assertThat(player.pluginMessages).isEmpty();
+
+            player.pluginChannels.add("bungeecord:main");
+            alice.sendPluginMessage(hello, "BungeeCord", new byte[] {1, 2});
+            assertThat(player.pluginMessages).containsExactly("bungeecord:main:2");
+            assertThat(alice.getListeningPluginChannels()).containsExactly("BungeeCord");
+            assertThat(Bukkit.getServer().getListeningPluginChannels())
+                    .isEqualTo(Set.of("BungeeCord"));
+        } finally {
+            player.pluginChannels.clear();
+            messenger.unregisterOutgoingPluginChannel(hello);
+        }
+    }
+}

@@ -363,13 +363,16 @@ public class ErisPlayer extends UnsupportedPlayer {
     @Override
     public void sendPluginMessage(Plugin source, String channel, byte[] message) {
         StandardMessenger.validatePluginMessage(server.getMessenger(), source, channel, message);
-        // Outgoing plugin messages are optional in the bridge (ARCHITECTURE 8.4): validated and
-        // dropped until a payload bridge exists.
+        String corrected = StandardMessenger.validateAndCorrectChannel(channel);
+        // Paper sends nothing for a channel the client did not register; so does the bridge.
+        if (!bridge.sendPluginMessage(PluginMessaging.toWire(corrected), message)) {
+            server.pluginMessageNotSent(source, corrected);
+        }
     }
 
     @Override
     public Set<String> getListeningPluginChannels() {
-        return Set.of();
+        return PluginMessaging.toBukkit(bridge.pluginChannels());
     }
 
     // --- M2: state --------------------------------------------------------------------------
