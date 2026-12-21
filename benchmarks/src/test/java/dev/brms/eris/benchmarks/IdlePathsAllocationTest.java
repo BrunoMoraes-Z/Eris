@@ -41,6 +41,22 @@ class IdlePathsAllocationTest {
         assertIdle("guardedBuildAndFire", hook::guardedBuildAndFire);
     }
 
+    /** ADR-030: the move hook off, or on with the packet below the threshold, allocates nothing. */
+    @Test
+    void moveHookAllocatesNothingBelowTheThreshold() {
+        MoveHookBenchmark move = new MoveHookBenchmark();
+        move.setUp();
+        try {
+            assertIdle("baselineMove", () -> (int) move.baselineMove());
+            assertIdle("inactiveMove", () -> (int) move.inactiveMove());
+            assertIdle("belowThreshold", () -> (int) move.belowThreshold());
+            assertIdle("baselineTeleport", () -> (int) move.baselineTeleport());
+            assertIdle("inactiveTeleport", () -> (int) move.inactiveTeleport());
+        } finally {
+            move.tearDown();
+        }
+    }
+
     @Test
     void eventBusAllocatesNothingWithoutListeners() {
         EventBusBenchmark bus = new EventBusBenchmark();

@@ -47,6 +47,16 @@ neoForge {
             systemProperty 'eris.test.mixinProbe', 'true'
             systemProperty 'eris.debug', 'true'
             systemProperty 'mixin.debug.verify', 'true'
+            // Stability track: -Peris.gametest.jvmArgs='-XX:+UnlockDiagnosticVMOptions -XX:+PrintInlining'
+            // and -Peris.gametest.skipMixins=ServerGamePacketListenerImplMoveMixin (measurements only).
+            def extraJvm = providers.gradleProperty('eris.gametest.jvmArgs').orNull
+            if (extraJvm != null) {
+                jvmArguments.addAll(extraJvm.trim().split(/\s+/).toList())
+            }
+            def skipped = providers.gradleProperty('eris.gametest.skipMixins').orNull
+            if (skipped != null) {
+                systemProperty 'eris.test.skipMixins', skipped
+            }
         }
     }
 }
