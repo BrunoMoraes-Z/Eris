@@ -160,7 +160,7 @@ Dependency rules (ARCHITECTURE 6.2) are unchanged: the shared class has no Minec
 
 1. `bukkit.yml`, `spigot.yml`, `commands.yml`, `permissions.yml`: **`eris.toml` only**. Eris neither creates, reads nor deletes them.
 2. `paper-global.yml`: only `[proxy]` and `[messages]` live in `eris.toml`. `paper-world-defaults.yml`: ignored as a file; its values are served from memory only (A.5).
-3. `bukkit.yml` `worlds.<name>.generator`: a future **generated, read-only view**, deferred until custom world generators exist (a separate ADR). Not built now.
+3. `bukkit.yml` `worlds.<name>.generator`: **read-write file, authoritative** (owner exception, A.11; ADR-033 Proposed). Not a generated view.
 4. **Proxy support stays a non-goal (ARCHITECTURE 3).** The `[proxy]` keys are flags served to plugins and nothing more. Eris has no forwarding: enabling either one logs one WARN at start ("[Eris] proxy flag enabled but Eris performs no proxy forwarding; plugins will believe it does"). Both default to `false`, which is what makes LibreLogin and the others behave as on a standalone server.
 
 ## A.3 Final layout (adds to the table of ADR-032; existing rows unchanged)
