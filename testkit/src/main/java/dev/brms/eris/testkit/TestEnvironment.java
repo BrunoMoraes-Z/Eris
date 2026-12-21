@@ -145,6 +145,11 @@ public final class TestEnvironment {
         return required("eris.test.service.worldguard");
     }
 
+    /** The {@code dispatchdrive} fixture plugin (ADR-034): dispatches vanilla commands. */
+    public static Path dispatchDrivePlugin() {
+        return required("eris.test.fixture.dispatchdrive");
+    }
+
     /** The {@code skindrive} fixture plugin: reports each player's textures property. */
     public static Path skinDrivePlugin() {
         return required("eris.test.fixture.skindrive");

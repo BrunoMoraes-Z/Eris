@@ -27,6 +27,10 @@ final class ErisConsoleSender extends UnsupportedConsoleSender {
         this.bridge = bridge;
     }
 
+    CommandSenderBridge bridge() {
+        return bridge;
+    }
+
     @Override
     public String getName() {
         return bridge.name();

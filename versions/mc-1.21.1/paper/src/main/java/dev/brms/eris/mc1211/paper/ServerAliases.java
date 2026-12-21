@@ -106,7 +106,7 @@ final class ServerAliases {
 
     /** Removes every alias this class registered. */
     synchronized void unregister() {
-        var known = server.simpleCommandMap().getKnownCommands();
+        var known = server.simpleCommandMap().rawKnown();
         registered.forEach((label, alias) -> known.remove(label, alias));
         registered.clear();
         subscriptions.forEach(Subscription::close);
@@ -115,7 +115,7 @@ final class ServerAliases {
 
     private void register(String name, String[] targets) {
         var commandMap = server.simpleCommandMap();
-        var known = commandMap.getKnownCommands();
+        var known = commandMap.rawKnown();
         if (name.contains(" ")) {
             logger.warning(
                     "Could not register alias " + name + " because it contains illegal characters");

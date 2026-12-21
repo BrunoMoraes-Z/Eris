@@ -384,7 +384,82 @@ public class ErisServer extends UnsupportedServer {
     @Override
     public boolean dispatchCommand(CommandSender sender, String commandLine)
             throws CommandException {
-        return commandMap.dispatch(sender, commandLine);
+        // CraftServer#dispatchCommand (build 133, javap): checkArgument twice, then the async
+        // check.
+        if (sender == null) {
+            throw new IllegalArgumentException("sender cannot be null");
+        }
+        if (commandLine == null) {
+            throw new IllegalArgumentException("commandLine cannot be null");
+        }
+        if (!isPrimaryThread()) {
+            IllegalStateException failure =
+                    new IllegalStateException(
+                            "Asynchronous Command Dispatched Async: " + commandLine + "!");
+            logger.log(
+                    java.util.logging.Level.SEVERE,
+                    "Thread "
+                            + Thread.currentThread().getName()
+                            + " failed main thread check: "
+                            + failure.getMessage(),
+                    failure);
+            throw failure;
+        }
+        // SimpleCommandMap#dispatch: StringUtils.split(line, ' ') drops empty words, the label is
+        // lower-cased with Locale.ROOT and a leading slash is not stripped ("/tp" is unknown).
+        java.util.List<String> words = new java.util.ArrayList<>();
+        for (String word : commandLine.split(" ")) {
+            if (!word.isEmpty()) {
+                words.add(word);
+            }
+        }
+        if (words.isEmpty()) {
+            requireMappable(sender); // Paper's fallback builds the listener first
+            return false;
+        }
+        String label = words.get(0).toLowerCase(java.util.Locale.ROOT);
+        dev.brms.eris.bridge.CommandOwner owner = bridge.commands().ownerOf(label);
+        switch (owner) {
+            case VANILLA, MOD -> {
+                words.set(0, label);
+                return bridge.commands().dispatch(toBridge(sender), String.join(" ", words));
+            }
+            case PLUGIN -> {
+                return commandMap.dispatch(sender, commandLine);
+            }
+            default -> {
+                // A command put in the map whose bridge registration is still queued.
+                if (commandMap.rawKnown().get(label) != null) {
+                    return commandMap.dispatch(sender, commandLine);
+                }
+                requireMappable(sender); // as Paper, which throws for an unmappable sender here
+                return false;
+            }
+        }
+    }
+
+    /** Runs a line the game owns as {@code sender} (the wrappers of the command map). */
+    boolean dispatchToGame(CommandSender sender, String line) {
+        return bridge.commands().dispatch(toBridge(sender), line);
+    }
+
+    private void requireMappable(CommandSender sender) {
+        toBridge(sender);
+    }
+
+    /** VanillaCommandWrapper#getListener: players, the console and proxied senders map. */
+    private dev.brms.eris.bridge.CommandSenderBridge toBridge(CommandSender sender) {
+        if (sender instanceof ErisPlayer player) {
+            return player.bridge();
+        }
+        if (sender instanceof ErisConsoleSender console) {
+            return console.bridge();
+        }
+        if (sender instanceof org.bukkit.command.ProxiedCommandSender proxied) {
+            return bridge.commands()
+                    .proxied(toBridge(proxied.getCaller()), toBridge(proxied.getCallee()));
+        }
+        throw new IllegalArgumentException("Cannot make " + sender + " a vanilla command listener");
     }
 
     @Override
@@ -844,14 +919,20 @@ public class ErisServer extends UnsupportedServer {
                 /** Eris cannot run restart-script across wrappers: a normal stop and one WARN. */
                 @Override
                 public void restart() {
+                    boolean main = isPrimaryThread();
                     logger.warning(
                             "[Eris] Server restart requested by a plugin; Eris stops the server"
-                                    + " and does not run restart-script");
-                    try {
-                        dispatchCommand(getConsoleSender(), "stop");
-                    } catch (RuntimeException failed) {
-                        logger.log(java.util.logging.Level.WARNING, "[Eris] stop failed", failed);
-                    }
+                                    + " and does not run restart-script"
+                                    + (main ? "" : " (queued to the main thread)"));
+                    // Paper's restart may be called from any thread; the stop runs on the main one.
+                    mainQueue.execute(() -> {
+                        try {
+                            dispatchCommand(getConsoleSender(), "stop");
+                        } catch (RuntimeException failed) {
+                            logger.log(
+                                    java.util.logging.Level.WARNING, "[Eris] stop failed", failed);
+                        }
+                    });
                 }
             };
 

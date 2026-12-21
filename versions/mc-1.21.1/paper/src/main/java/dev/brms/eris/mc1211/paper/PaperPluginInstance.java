@@ -169,7 +169,7 @@ final class PaperPluginInstance implements PluginInstance {
         bridgeCommands.forEach(Subscription::close);
         bridgeCommands.clear();
         server.simpleCommandMap().unregisterOf(plugin);
-        var known = server.simpleCommandMap().getKnownCommands();
+        var known = server.simpleCommandMap().rawKnown();
         for (Command command : commands) {
             command.unregister(server.simpleCommandMap());
             known.values().removeIf(c -> c == command);

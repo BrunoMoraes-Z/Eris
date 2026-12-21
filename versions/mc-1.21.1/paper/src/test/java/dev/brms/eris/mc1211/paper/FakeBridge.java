@@ -687,15 +687,55 @@ final class FakeBridge implements GameBridge {
         return console;
     }
 
+    /** Labels the fake game owns (ADR-034): the owner answered by {@code ownerOf}. */
+    final Map<String, dev.brms.eris.bridge.CommandOwner> gameCommands = new ConcurrentHashMap<>();
+
+    /** Every {@code dispatch} the binding handed to the game: sender, line. */
+    final List<Object[]> dispatched = new CopyOnWriteArrayList<>();
+
     @Override
     public CommandBridge commands() {
-        return (name, aliases, handler) -> {
-            commands.putIfAbsent(name, handler);
-            aliases.forEach(alias -> commands.putIfAbsent(alias, handler));
-            return () -> {
-                commands.remove(name, handler);
-                aliases.forEach(alias -> commands.remove(alias, handler));
-            };
+        return new CommandBridge() {
+            @Override
+            public Subscription register(
+                    String name, List<String> aliases, CommandHandler handler) {
+                commands.putIfAbsent(name, handler);
+                aliases.forEach(alias -> commands.putIfAbsent(alias, handler));
+                return () -> {
+                    commands.remove(name, handler);
+                    aliases.forEach(alias -> commands.remove(alias, handler));
+                };
+            }
+
+            @Override
+            public boolean dispatch(CommandSenderBridge sender, String commandLine) {
+                dispatched.add(new Object[] {sender, commandLine});
+                return gameCommands.containsKey(commandLine.split(" ")[0]);
+            }
+
+            @Override
+            public dev.brms.eris.bridge.CommandOwner ownerOf(String label) {
+                dev.brms.eris.bridge.CommandOwner game = gameCommands.get(label);
+                if (game != null) {
+                    return game;
+                }
+                return commands.containsKey(label)
+                        ? dev.brms.eris.bridge.CommandOwner.PLUGIN
+                        : dev.brms.eris.bridge.CommandOwner.NONE;
+            }
+
+            @Override
+            public java.util.Set<String> rootLabels() {
+                java.util.Set<String> labels = new java.util.HashSet<>(gameCommands.keySet());
+                labels.addAll(commands.keySet());
+                return labels;
+            }
+
+            @Override
+            public CommandSenderBridge proxied(
+                    CommandSenderBridge caller, CommandSenderBridge callee) {
+                return callee;
+            }
         };
     }
 
