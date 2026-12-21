@@ -126,6 +126,22 @@ public record FixtureScript(
      */
     public record AwaitFile(String relativePath, Pattern content) implements Step {}
 
+    /**
+     * What a {@link Client} step does: talks to the running server with as many protocol clients as
+     * it needs and returns one text per observation, in order.
+     */
+    @FunctionalInterface
+    public interface ClientAction {
+        java.util.List<String> run(int port) throws Exception;
+    }
+
+    /**
+     * A scenario with its own clients (for example two players that watch each other). Each line
+     * the action returns becomes the observation {@code label + ": " + line}; an exception becomes
+     * a missing observation, so the report shows it instead of the run aborting.
+     */
+    public record Client(String label, ClientAction action) implements Step {}
+
     /** Stops the server through the console; the observation is the exit code. */
     public record Stop() implements Step {}
 
@@ -203,6 +219,11 @@ public record FixtureScript(
 
         public Builder joinThenCommands(String player, ClientCommand... commands) {
             steps.add(new JoinThenCommands(player, List.of(commands)));
+            return this;
+        }
+
+        public Builder client(String label, ClientAction action) {
+            steps.add(new Client(label, action));
             return this;
         }
 

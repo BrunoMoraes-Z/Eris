@@ -45,6 +45,9 @@ final class ErisObjects {
     private final ErisConsoleSender console;
     private final CraftFacade facade;
     private final ConcurrentHashMap<UUID, Player> players = new ConcurrentHashMap<>();
+    // The bridge player of each wrapped player, for the wrappers that are not an ErisPlayer (the
+    // CraftBukkit facade's CraftPlayer owns its ErisPlayer, so a plugin hands one to an API call).
+    private final ConcurrentHashMap<UUID, PlayerBridge> bridges = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, ErisWorld> worlds = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, EntityRef> entities = new ConcurrentHashMap<>();
     private final ReferenceQueue<Entity> collected = new ReferenceQueue<>();
@@ -94,6 +97,7 @@ final class ErisObjects {
                 player.uuid(),
                 id -> {
                     server.playerCache().name(id, player.name());
+                    bridges.put(id, player);
                     return newPlayer(player);
                 });
     }
@@ -120,6 +124,18 @@ final class ErisObjects {
                     return cached;
                 });
         return wrapper;
+    }
+
+    /**
+     * The bridge player behind a {@code Player} a plugin passed in: an {@link ErisPlayer} knows its
+     * own, any other implementation (the facade's {@code CraftPlayer}) is found by UUID among the
+     * wrapped players. Null for a player that is not wrapped (offline).
+     */
+    PlayerBridge bridgeOf(Player player) {
+        if (player instanceof ErisPlayer own) {
+            return own.bridge();
+        }
+        return player == null ? null : bridges.get(player.getUniqueId());
     }
 
     /** Whether a player is currently wrapped (admitted and not yet forgotten). */
@@ -569,6 +585,7 @@ final class ErisObjects {
     /** Drops the wrapper of a player who left. */
     void forget(UUID uuid) {
         players.remove(uuid);
+        bridges.remove(uuid);
         server.permissions().detach(uuid);
     }
 }

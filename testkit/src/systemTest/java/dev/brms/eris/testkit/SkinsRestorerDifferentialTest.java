@@ -1,0 +1,347 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.testkit;
+
+import dev.brms.eris.testkit.DifferentialRun.Result;
+import java.io.ByteArrayInputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/**
+ * M5 acceptance of SkinsRestorer 15.12.7 (roadmap, F5 target list), used as a black box and with no
+ * network: {@code advanced.noConnections} is on, the skins are seeded into the plugin's file
+ * storage as custom skins (a fixture textures property whose signature is not a real one: an
+ * offline-mode client never checks it), so the plugin never calls Mojang or MineSkin.
+ *
+ * <p>The scenario: {@code SkinA} has {@code fixture1} set in storage, so SkinsRestorer writes its
+ * textures into the login profile (an {@code
+ * AsyncPlayerPreLoginEvent#getPlayerProfile().setProperty} call); {@code SkinB} joins and reads the
+ * tab-list entry of {@code SkinA}; then {@code SkinA} runs {@code /skin set fixture2}. The
+ * comparison covers the profile as the server reads it (the {@code skindrive} fixture), the {@code
+ * Player Info Update} packets the second client receives, what {@code SkinA} itself is sent, and
+ * the messages.
+ */
+class SkinsRestorerDifferentialTest {
+
+    private static final UUID SKIN_A = offline("SkinA");
+    private static final UUID SKIN_B = offline("SkinB");
+    private static final Map<UUID, String> NAMES = Map.of(SKIN_A, "SkinA", SKIN_B, "SkinB");
+
+    private static final String VALUE_1 = textures("fixture1", 1);
+    private static final String SIGNATURE_1 = signature(1);
+    private static final String VALUE_2 = textures("fixture2", 2);
+    private static final String SIGNATURE_2 = signature(2);
+
+    /**
+     * The plugin's own switches: no network, and a debug line that names the refresher it picks.
+     */
+    private static final String CONFIG = "advanced:\n  noConnections: true\ndev:\n  debug: true\n";
+
+    static FixtureScript.Builder base(String name) {
+        return FixtureScript.named(name)
+                .plugin(TestEnvironment.skinsRestorerPlugin())
+                .plugin(TestEnvironment.skinDrivePlugin())
+                .prepare(SkinsRestorerDifferentialTest::grant)
+                .file("plugins/SkinsRestorer/config.yml", CONFIG)
+                .file(
+                        "plugins/SkinsRestorer/skins/fixture1.customskin",
+                        customSkin("fixture1", VALUE_1, SIGNATURE_1))
+                .file(
+                        "plugins/SkinsRestorer/skins/fixture2.customskin",
+                        customSkin("fixture2", VALUE_2, SIGNATURE_2))
+                .file(
+                        "plugins/SkinsRestorer/players/" + SKIN_A + ".player",
+                        playerFile(SKIN_A, "fixture1"))
+                .awaitConsole("enabled", ".*Enabling SkinsRestorer.*")
+                .awaitConsole("drive enabled", "skindrive: enabled");
+    }
+
+    static final FixtureScript ENABLE = base("skinsrestorer-enable").join("SkinA").stop().build();
+
+    /** SkinsRestorer needs the NMS grant on Eris: it reads GameProfile and CraftPlayer by name. */
+    static void grant(DifferentialRun.Target target, java.nio.file.Path dir)
+            throws java.io.IOException {
+        if (target == DifferentialRun.Target.ERIS) {
+            ErisTomlFixture.grantNms(dir, "SkinsRestorer");
+        }
+    }
+
+    @Test
+    void skinsRestorerEnablesTheSameOnPaperAndOnEris() throws Exception {
+        Result result = DifferentialRun.both(ENABLE);
+        System.out.println(result.markdown());
+        result.requireMatch();
+    }
+
+    static final FixtureScript SCENARIO =
+            base("skinsrestorer-skins")
+                    .awaitConsole("refresher", "Using \\w+SkinRefresher")
+                    .client("scenario", SkinsRestorerDifferentialTest::scenario)
+                    .awaitConsole(
+                            "profile after /skin set",
+                            "skindrive: changed SkinA textures=" + hash(VALUE_2))
+                    .stop()
+                    .build();
+
+    /**
+     * The rows that differ today, each documented in docs/PLUGIN-ROADMAP.md (SkinsRestorer block):
+     * SkinsRestorer picks its refresher from class probes ({@code ClassInfo.isPaper}) that Eris
+     * does not satisfy by design, so Eris runs its Spigot path (NMS mappings) where Paper runs the
+     * Paper API path; Paper's path also sends the health packet twice ({@code sendHealthUpdate}
+     * plus the one of {@code refreshPlayer}), the NMS path once.
+     */
+    static final List<String> KNOWN_DIFFERENCES =
+            List.of("console: Using", "scenario: SkinA after /skin set");
+
+    @Test
+    void theSkinsAreAppliedTheSameOnPaperAndOnEris() throws Exception {
+        Result result = DifferentialRun.both(SCENARIO);
+        System.out.println(result.markdown());
+
+        org.junit.jupiter.api.Assertions.assertEquals(List.of(), result.failures());
+        List<String> differing = new ArrayList<>();
+        for (String difference : result.differences()) {
+            for (String known : KNOWN_DIFFERENCES) {
+                if (difference.contains("Paper '" + known)) {
+                    differing.add(known);
+                }
+            }
+        }
+        org.junit.jupiter.api.Assertions.assertEquals(
+                KNOWN_DIFFERENCES,
+                differing,
+                () -> "unexpected differences: " + result.differences());
+
+        // What the second client reads must be the new skin on both servers, and the player's own
+        // client must be sent its own refresh (an exception in the NMS path would drop it).
+        for (DifferentialRun.Observed side : List.of(result.reference(), result.eris())) {
+            String all =
+                    side.observations().stream()
+                            .map(DifferentialRun.Observation::text)
+                            .reduce("", (x, y) -> x + "\n" + y);
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    all.contains(
+                            "SkinB after /skin set: remove SkinA | add SkinA textures="
+                                    + hash(VALUE_2)),
+                    side.target() + ": the observer was not sent the new tab entry\n" + all);
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    all.contains(
+                            "add SkinA textures="
+                                    + hash(VALUE_2)
+                                    + " sig="
+                                    + hash(SIGNATURE_2)
+                                    + " | respawn | position"),
+                    side.target() + ": the player was not sent its own refresh\n" + all);
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    all.contains("[SkinsRestorerYour skin changed."),
+                    side.target() + ": no success message\n" + all);
+        }
+        // Neither server may log an error for this run (the plugin's WARN lines about the
+        // disabled network are the same on both).
+        for (String server :
+                List.of("diff-skinsrestorer-skins-paper", "diff-skinsrestorer-skins-eris")) {
+            org.junit.jupiter.api.Assertions.assertEquals(
+                    List.of(), errorLines(server), server + " logged errors");
+        }
+    }
+
+    /** The ERROR lines of one server's log (the file the run left behind). */
+    private static List<String> errorLines(String server) throws IOException {
+        java.nio.file.Path root =
+                java.nio.file.Path.of(System.getProperty("eris.test.work"), "servers", server);
+        java.nio.file.Path log =
+                java.nio.file.Files.isRegularFile(root.resolve("test-logs/differential.log"))
+                        ? root.resolve("test-logs/differential.log")
+                        : root.resolve("logs/latest.log");
+        return java.nio.file.Files.readAllLines(log, StandardCharsets.UTF_8).stream()
+                .filter(line -> line.contains("/ERROR]"))
+                .toList();
+    }
+
+    // ---- the scenario ---------------------------------------------------------------------
+
+    static List<String> scenario(int port) throws Exception {
+        List<String> out = new ArrayList<>();
+        try (MinimalClient a = connect(port, "SkinA")) {
+            out.add("SkinA after join: " + describe(a.collectPackets(Duration.ofSeconds(3)), true));
+            try (MinimalClient b = connect(port, "SkinB")) {
+                out.add(
+                        "SkinB after join: "
+                                + describe(b.collectPackets(Duration.ofSeconds(4)), true));
+                a.sendChatCommand("skin set fixture2");
+                out.add(
+                        "SkinA after /skin set: "
+                                + describe(a.collectPackets(Duration.ofSeconds(5)), false));
+                out.add(
+                        "SkinB after /skin set: "
+                                + describe(b.collectPackets(Duration.ofSeconds(2)), false));
+            }
+        }
+        return out;
+    }
+
+    private static MinimalClient connect(int port, String name) throws Exception {
+        IOException last = null;
+        for (int attempt = 0; attempt < 20; attempt++) {
+            MinimalClient client = MinimalClient.connect("127.0.0.1", port, Duration.ofSeconds(20));
+            try {
+                if (client.join("127.0.0.1", port, name).joined()) {
+                    return client;
+                }
+            } catch (IOException e) {
+                last = e;
+            }
+            client.close();
+            Thread.sleep(250);
+        }
+        throw last != null ? last : new IOException("could not join as " + name);
+    }
+
+    /** The packets that matter to a skin, in order, as one line. */
+    private static String describe(List<MinimalClient.PlayPacket> packets, boolean sorted)
+            throws IOException {
+        List<String> parts = new ArrayList<>();
+        for (MinimalClient.PlayPacket packet : packets) {
+            switch (packet.id()) {
+                case PlayerInfoPackets.INFO_UPDATE -> {
+                    for (PlayerInfoPackets.Entry entry : PlayerInfoPackets.update(packet.data())) {
+                        String who = NAMES.getOrDefault(entry.id(), entry.id().toString());
+                        if (!entry.added()) {
+                            parts.add("update-other " + who);
+                            continue;
+                        }
+                        String textures = "none";
+                        for (PlayerInfoPackets.Property p : entry.properties()) {
+                            if (p.name().equals("textures")) {
+                                textures =
+                                        "textures="
+                                                + hash(p.value())
+                                                + " sig="
+                                                + (p.signature() == null
+                                                        ? "none"
+                                                        : hash(p.signature()));
+                            }
+                        }
+                        parts.add(
+                                "add "
+                                        + who
+                                        + " "
+                                        + (textures.equals("none") ? "textures=none" : textures));
+                    }
+                }
+                case PlayerInfoPackets.INFO_REMOVE -> {
+                    for (UUID id : PlayerInfoPackets.remove(packet.data())) {
+                        parts.add("remove " + NAMES.getOrDefault(id, id.toString()));
+                    }
+                }
+                case 0x47 -> parts.add("respawn");
+                case 0x40 -> parts.add("position");
+                case 0x5D -> parts.add("health");
+                case 0x6C -> {
+                    String text =
+                            NbtText.read(
+                                    new DataInputStream(new ByteArrayInputStream(packet.data())));
+                    // The vanilla join broadcast is not a skin message, and its order against the
+                    // tab list differs between the servers (a known difference outside this test).
+                    if (!text.startsWith("<multiplayer.player.joined")) {
+                        parts.add("chat '" + text + "'");
+                    }
+                }
+                default -> {}
+            }
+        }
+        if (sorted) {
+            // Right after a join the two servers send the same entries in a different order.
+            parts.sort(null);
+        }
+        return String.join(" | ", parts);
+    }
+
+    // ---- fixtures ---------------------------------------------------------------------------
+
+    private static UUID offline(String name) {
+        return UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** A textures value as Mojang writes it: base64 of the JSON with the skin URL. */
+    private static String textures(String name, int index) {
+        String json =
+                "{\"timestamp\":1700000000000,\"profileId\":\""
+                        + "00000000000000000000000000000000".substring(0, 31)
+                        + index
+                        + "\",\"profileName\":\""
+                        + name
+                        + "\",\"textures\":{\"SKIN\":{\"url\":\"http://textures.minecraft.net/texture/"
+                        + String.valueOf(index).repeat(64)
+                        + "\"}}}";
+        return Base64.getEncoder().encodeToString(json.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * 512 deterministic bytes in base64: the shape of Mojang's signature, which nobody checks
+     * offline.
+     */
+    private static String signature(int index) {
+        byte[] bytes = new byte[512];
+        for (int i = 0; i < bytes.length; i++) {
+            bytes[i] = (byte) (i * 31 + index);
+        }
+        return Base64.getEncoder().encodeToString(bytes);
+    }
+
+    private static String customSkin(String name, String value, String signature) {
+        return "{\"skinName\":\""
+                + name
+                + "\",\"value\":\""
+                + value
+                + "\",\"signature\":\""
+                + signature
+                + "\",\"dataVersion\":1}";
+    }
+
+    private static String playerFile(UUID id, String skin) {
+        return "{\"uniqueId\":\""
+                + id
+                + "\",\"skinIdentifier\":{\"identifier\":\""
+                + skin
+                + "\",\"type\":\"CUSTOM\"},\"offlineModeWarningDismissed\":true,\"dataVersion\":2}";
+    }
+
+    private static int varInt(DataInputStream in) throws IOException {
+        int value = 0;
+        int shift = 0;
+        while (true) {
+            int b = in.readUnsignedByte();
+            value |= (b & 0x7F) << shift;
+            if ((b & 0x80) == 0) {
+                return value;
+            }
+            shift += 7;
+        }
+    }
+
+    /** The same short hash the skindrive fixture prints. */
+    static String hash(String text) {
+        try {
+            byte[] digest =
+                    MessageDigest.getInstance("SHA-256")
+                            .digest(text.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder();
+            for (int i = 0; i < 6; i++) {
+                hex.append(String.format("%02x", digest[i]));
+            }
+            return hex.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}

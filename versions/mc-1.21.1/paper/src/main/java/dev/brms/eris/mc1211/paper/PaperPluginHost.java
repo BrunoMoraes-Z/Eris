@@ -120,7 +120,7 @@ final class PaperPluginHost implements PluginHost {
                 visible,
                 registry,
                 PluginTransformers.forPlugin(
-                        description.getName(), legacyRewrite, reflectionRemap, log));
+                        description.getName(), legacyRewrite, reflectionRemap, remap != null, log));
     }
 
     /**

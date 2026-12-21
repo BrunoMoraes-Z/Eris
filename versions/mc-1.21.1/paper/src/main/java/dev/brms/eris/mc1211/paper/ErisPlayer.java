@@ -708,6 +708,33 @@ public class ErisPlayer extends UnsupportedPlayer {
         play(location, sound, category, volume, pitch);
     }
 
+    /**
+     * The seeded overloads (XSeries, SkinsRestorer's success sound). Known difference: the seed,
+     * which Paper hands to the packet so every client picks the same variant of a sound, is not
+     * passed (the bridge has no seed), so the game picks the variant.
+     */
+    @Override
+    public void playSound(
+            Location location,
+            org.bukkit.Sound sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch,
+            long seed) {
+        playSound(location, sound, category, volume, pitch);
+    }
+
+    @Override
+    public void playSound(
+            Location location,
+            String sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch,
+            long seed) {
+        play(location, sound, category, volume, pitch);
+    }
+
     @Override
     public void stopSound(String sound) {
         AsyncGuard.run(server, "Player#stopSound", () -> bridge.stopSound(sound, null));
@@ -866,15 +893,17 @@ public class ErisPlayer extends UnsupportedPlayer {
         if (other == null) {
             throw new IllegalArgumentException("player");
         }
-        if (other.equals(this) || !(other instanceof ErisPlayer target)) {
+        PlayerBridge target = server.objects().bridgeOf(other);
+        if (other.getUniqueId().equals(getUniqueId()) || target == null) {
             return;
         }
-        AsyncGuard.run(server, "Player#hidePlayer", () -> bridge.setCanSee(target.bridge(), seen));
+        AsyncGuard.run(server, "Player#hidePlayer", () -> bridge.setCanSee(target, seen));
     }
 
     @Override
     public boolean canSee(Player other) {
-        return !(other instanceof ErisPlayer target) || bridge.canSee(target.bridge());
+        PlayerBridge target = server.objects().bridgeOf(other);
+        return target == null || bridge.canSee(target);
     }
 
     @Override

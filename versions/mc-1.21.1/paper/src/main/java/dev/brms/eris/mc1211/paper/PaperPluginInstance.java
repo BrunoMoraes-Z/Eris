@@ -111,7 +111,8 @@ final class PaperPluginInstance implements PluginInstance {
         }
         List<Command> parsed = PluginCommandYamlParser.parse(plugin);
         String prefix = plugin.getName().toLowerCase(Locale.ROOT);
-        server.simpleCommandMap().registerAll(prefix, parsed);
+        server.simpleCommandMap()
+                .withoutBridge(() -> server.simpleCommandMap().registerAll(prefix, parsed));
         for (Command command : parsed) {
             commands.add(command);
             // Like Bukkit's registerAll: every label also exists as "plugin:label", which stays
@@ -167,6 +168,7 @@ final class PaperPluginInstance implements PluginInstance {
     private void unregisterCommands() {
         bridgeCommands.forEach(Subscription::close);
         bridgeCommands.clear();
+        server.simpleCommandMap().unregisterOf(plugin);
         var known = server.simpleCommandMap().getKnownCommands();
         for (Command command : commands) {
             command.unregister(server.simpleCommandMap());

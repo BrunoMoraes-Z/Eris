@@ -15,7 +15,6 @@ import dev.brms.eris.plugin.boundary.FailureBoundary;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -30,7 +29,6 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.UnsafeValues;
 import org.bukkit.World;
 import org.bukkit.command.CommandException;
-import org.bukkit.command.CommandMap;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.command.PluginCommand;
@@ -68,11 +66,15 @@ public class ErisServer extends UnsupportedServer {
     private final ErisItems items = new ErisItems(this);
     private final Blocks blocks = new Blocks(this);
     private final ErisItemFactory itemFactory = new ErisItemFactory(this);
-    private final SimpleCommandMap commandMap;
+    private final ErisCommandMap commandMap;
     private final ServerSettings settings;
     private final ServerConfigViews views;
     private final ServerAliases aliases;
     private volatile ErisPluginManager pluginManager;
+
+    @SuppressWarnings("removal") // deprecated for removal in the API; plugins still cast to it
+    private volatile org.bukkit.plugin.SimplePluginManager simplePluginManager;
+
     private volatile ErisScheduler scheduler;
     private volatile ErisThreadedSchedulers threaded;
 
@@ -93,7 +95,7 @@ public class ErisServer extends UnsupportedServer {
         this.mainQueue = new MainQueue(bridge.ticks()::isMainThread, logger);
         this.permissions = new ErisPermissions(this, bridge.permissions(), mainQueue);
         this.objects = new ErisObjects(this, bridge, facade);
-        this.commandMap = new SimpleCommandMap(this, new HashMap<>());
+        this.commandMap = new ErisCommandMap(this);
         this.settings = new ServerSettings(PluginsConfig.file(bridge.serverInfo().pluginsFolder()));
         this.aliases = new ServerAliases(this, settings, logger);
         this.views =
@@ -104,8 +106,16 @@ public class ErisServer extends UnsupportedServer {
                 ErisItemMeta.class);
     }
 
+    @SuppressWarnings("removal")
     void install(ErisPluginManager pluginManager, ErisScheduler scheduler) {
         this.pluginManager = pluginManager;
+        // Paper hands plugins a real SimplePluginManager that delegates to its own manager through
+        // the public field paperPluginManager (SkinsRestorer casts to SimplePluginManager, and the
+        // class is final, so a subclass cannot stand in); Eris does the same with its manager.
+        org.bukkit.plugin.SimplePluginManager simple =
+                new org.bukkit.plugin.SimplePluginManager(this, commandMap);
+        simple.paperPluginManager = pluginManager;
+        this.simplePluginManager = simple;
         this.scheduler = scheduler;
         this.threaded = new ErisThreadedSchedulers(scheduler);
     }
@@ -301,7 +311,7 @@ public class ErisServer extends UnsupportedServer {
 
     @Override
     public PluginManager getPluginManager() {
-        return pluginManager;
+        return simplePluginManager;
     }
 
     @Override
@@ -313,6 +323,11 @@ public class ErisServer extends UnsupportedServer {
     public io.papermc.paper.threadedregions.scheduler.GlobalRegionScheduler
             getGlobalRegionScheduler() {
         return threaded.global();
+    }
+
+    io.papermc.paper.threadedregions.scheduler.EntityScheduler entityScheduler(
+            org.bukkit.entity.Entity entity) {
+        return threaded.entity(entity);
     }
 
     @Override
@@ -353,11 +368,11 @@ public class ErisServer extends UnsupportedServer {
     }
 
     @Override
-    public CommandMap getCommandMap() {
+    public SimpleCommandMap getCommandMap() {
         return commandMap;
     }
 
-    SimpleCommandMap simpleCommandMap() {
+    ErisCommandMap simpleCommandMap() {
         return commandMap;
     }
 
