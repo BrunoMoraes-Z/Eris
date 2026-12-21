@@ -90,7 +90,7 @@ public final class MixinAudit {
      */
     public static void watch(
             String targetClass, String mixinClass, org.objectweb.asm.tree.ClassNode node) {
-        if (mixinClass.contains("FinalVeto")) {
+        if (mixinClass.contains("FinalVeto") || mixinClass.endsWith("PlayerListJoinMixin")) {
             WATCHED.put(targetClass, node);
         }
     }
@@ -121,6 +121,18 @@ public final class MixinAudit {
                         wrap.what());
             }
         }
+        org.objectweb.asm.tree.ClassNode players = WATCHED.get(PLAYER_LIST);
+        if (players != null) {
+            String problem = joinWrapProblem(players);
+            if (problem != null) {
+                unapplied.add("PlayerList.placeNewPlayer");
+                logger.warn(
+                        "Eris could not wrap the join line of PlayerList.placeNewPlayer ({}):"
+                                + " plugins cannot change the join message on this server"
+                                + " (ADR-034)",
+                        problem);
+            }
+        }
         WATCHED.clear();
         WrapCheck result = new WrapCheck(checked, List.copyOf(unapplied));
         lastCheck = result;
@@ -130,6 +142,50 @@ public final class MixinAudit {
     /** The outcome of the last {@link #checkWraps}, or {@code null} before it ran. */
     public static WrapCheck lastWrapCheck() {
         return lastCheck;
+    }
+
+    private static final String PLAYER_LIST = "net.minecraft.server.players.PlayerList";
+
+    /**
+     * The join line wrap (ADR-034 B) must have replaced exactly one call, and no direct call of the
+     * broadcast may remain: a second broadcast in the method means another mod changed it and the
+     * held line could be the wrong one. Returns the problem, or {@code null} when it is as
+     * expected.
+     */
+    private static String joinWrapProblem(org.objectweb.asm.tree.ClassNode node) {
+        int wrapped = 0;
+        int direct = 0;
+        boolean found = false;
+        for (org.objectweb.asm.tree.MethodNode method : node.methods) {
+            if (!method.name.equals("placeNewPlayer")) {
+                continue;
+            }
+            found = true;
+            for (org.objectweb.asm.tree.AbstractInsnNode insn : method.instructions) {
+                if (!(insn instanceof org.objectweb.asm.tree.MethodInsnNode call)) {
+                    continue;
+                }
+                // The @Local parameter makes MixinExtras call through a "$mixinextras$bridge$"
+                // method, so the name only contains the handler's.
+                if (call.name.startsWith("wrapOperation$")
+                        && call.name.contains("$eris$joinMessage")) {
+                    wrapped++;
+                } else if (call.name.equals("broadcastSystemMessage")
+                        && call.desc.equals("(Lnet/minecraft/network/chat/Component;Z)V")) {
+                    direct++;
+                }
+            }
+        }
+        if (!found) {
+            return "the method is missing";
+        }
+        if (wrapped == 0) {
+            return "the broadcast call was not wrapped";
+        }
+        if (wrapped != 1 || direct != 0) {
+            return "expected one broadcast call, found " + (wrapped + direct);
+        }
+        return null;
     }
 
     private static boolean isWrapped(org.objectweb.asm.tree.ClassNode node, Wrap wrap) {

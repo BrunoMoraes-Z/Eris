@@ -61,6 +61,7 @@ def loginFixtureJar = project(':test-plugins').tasks.named('loginJar').flatMap {
 def configProbeFixtureJar = project(':test-plugins').tasks.named('configprobeJar').flatMap { it.archiveFile }
 def dispatchDriveFixtureJar = project(':test-plugins').tasks.named('dispatchdriveJar').flatMap { it.archiveFile }
 def skinDriveFixtureJar = project(':test-plugins').tasks.named('skindriveJar').flatMap { it.archiveFile }
+def joinMsgFixtureJar = project(':test-plugins').tasks.named('joinmsgJar').flatMap { it.archiveFile }
 def reflectFixtureJar = project(':test-plugins').tasks.named('reflectJar').flatMap { it.archiveFile }
 def nmsGrantedJar = project(':test-plugins').tasks.named('nmsGrantedJar').flatMap { it.archiveFile }
 def nmsUngrantedJar = project(':test-plugins').tasks.named('nmsUngrantedJar').flatMap { it.archiveFile }
@@ -115,6 +116,8 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         dependsOn ':test-plugins:reflectJar', ':test-plugins:configprobeJar', ':test-plugins:skindriveJar', ':test-plugins:dispatchdriveJar'
         systemProperty 'eris.test.fixture.dispatchdrive', dispatchDriveFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.skindrive', skinDriveFixtureJar.get().asFile.absolutePath
+        dependsOn ':test-plugins:reflectJar', ':test-plugins:configprobeJar', ':test-plugins:joinmsgJar'
+        systemProperty 'eris.test.fixture.joinmsg', joinMsgFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.configprobe', configProbeFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.reflect', reflectFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:nmsGrantedJar', ':test-plugins:nmsUngrantedJar'

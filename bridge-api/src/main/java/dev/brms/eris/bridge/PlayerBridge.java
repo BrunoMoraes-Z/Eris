@@ -309,4 +309,17 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
      */
     @MainThread
     void playLevelEvent(LocationRecord at, int eventId, int data);
+
+    /**
+     * Replaces the properties of this player's game profile (name and UUID never change), then
+     * refreshes the player for itself and for every viewer that can see it, as Paper's {@code
+     * CraftPlayer#setPlayerProfile} does (ADR-035). The profile object is replaced, not mutated.
+     * Before the join has listed the player, only the profile is replaced. Does not fire respawn,
+     * clone or dimension events.
+     *
+     * <p>Off the main thread the platform throws {@code IllegalStateException}; the binding queues
+     * the call with one warning (ADR-009, class 3).
+     */
+    @MainThread
+    void setProfileProperties(java.util.List<ProfileProperty> properties);
 }

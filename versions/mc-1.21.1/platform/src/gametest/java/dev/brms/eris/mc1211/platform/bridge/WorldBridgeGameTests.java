@@ -620,7 +620,15 @@ public final class WorldBridgeGameTests {
         require(helper, nether.isPresent(), "the nether is loaded in the test server");
         ServerPlayer mock = mockPlayer(helper);
         AtomicReference<PlayerChangedWorld> seen = new AtomicReference<>();
-        Subscription sub = bridge.hooks().changedWorld().subscribe(seen::set);
+        // Only this player: other tests of the batch move players between worlds as well.
+        Subscription sub =
+                bridge.hooks()
+                        .changedWorld()
+                        .subscribe(event -> {
+                            if (event.player().uuid().equals(mock.getUUID())) {
+                                seen.set(event);
+                            }
+                        });
         PlayerBridge player = bridge.wrap(mock);
         CompletableFuture<Boolean> moved =
                 player.teleportAsync(
