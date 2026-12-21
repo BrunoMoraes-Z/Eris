@@ -9,6 +9,7 @@ import dev.brms.eris.testkit.FixtureScript.Join;
 import dev.brms.eris.testkit.FixtureScript.JoinRefused;
 import dev.brms.eris.testkit.FixtureScript.JoinThenCommands;
 import dev.brms.eris.testkit.FixtureScript.JoinThenKick;
+import dev.brms.eris.testkit.FixtureScript.JoinWatched;
 import dev.brms.eris.testkit.FixtureScript.Step;
 import dev.brms.eris.testkit.FixtureScript.Stop;
 import java.io.IOException;
@@ -288,6 +289,7 @@ public final class DifferentialRun {
             case JoinRefused refused -> joinRefused(refused, port);
             case JoinThenKick kick -> joinThenKick(kick, server, port);
             case JoinThenCommands commands -> joinThenCommands(commands, port);
+            case JoinWatched watched -> joinWatched(watched, port);
             case AwaitFile file -> List.of(awaitFile(file, directory));
             case Stop stop -> List.of();
         };
@@ -437,6 +439,59 @@ public final class DifferentialRun {
             }
         }
         throw last;
+    }
+
+    /** How long a client listens for a line that may never come (a nulled message). */
+    private static final Duration QUIET = Duration.ofSeconds(3);
+
+    private static List<Observation> joinWatched(JoinWatched step, int port)
+            throws IOException, InterruptedException {
+        IOException last = null;
+        for (int attempt = 0; attempt < 20; attempt++) {
+            try (MinimalClient watcher =
+                    MinimalClient.connect("127.0.0.1", port, Duration.ofSeconds(20))) {
+                MinimalClient.JoinResult first = watcher.join("127.0.0.1", port, step.watcher());
+                if (!first.joined()) {
+                    return List.of(
+                            Observation.refused(
+                                    "join " + step.watcher() + ": " + first.disconnectReason()));
+                }
+                List<Observation> observations = new ArrayList<>();
+                observations.add(Observation.observed("join " + step.watcher() + ": joined"));
+                heard(observations, step.watcher() + " heard on its own join",
+                        watcher.listen(QUIET));
+                try (MinimalClient joiner =
+                        MinimalClient.connect("127.0.0.1", port, Duration.ofSeconds(20))) {
+                    MinimalClient.JoinResult second =
+                            joiner.join("127.0.0.1", port, step.joiner());
+                    if (!second.joined()) {
+                        observations.add(
+                                Observation.refused(
+                                        "join "
+                                                + step.joiner()
+                                                + ": "
+                                                + second.disconnectReason()));
+                        return observations;
+                    }
+                    observations.add(Observation.observed("join " + step.joiner() + ": joined"));
+                    heard(observations, step.joiner() + " heard on joining",
+                            joiner.listen(QUIET));
+                    heard(observations, step.watcher() + " heard while " + step.joiner() + " joined",
+                            watcher.listen(QUIET));
+                }
+                heard(observations, step.watcher() + " heard after " + step.joiner() + " left",
+                        watcher.listen(QUIET));
+                return observations;
+            } catch (IOException | java.util.zip.DataFormatException e) {
+                last = e instanceof IOException io ? io : new IOException(e);
+                Thread.sleep(250);
+            }
+        }
+        throw last;
+    }
+
+    private static void heard(List<Observation> observations, String who, List<String> chat) {
+        observations.add(Observation.observed(who + ": " + (chat.isEmpty() ? "(nothing)" : chat)));
     }
 
     private static List<Observation> joinThenCommands(JoinThenCommands step, int port)
