@@ -22,4 +22,40 @@ public interface CommandBridge {
      */
     @MainThread
     Subscription register(String name, java.util.List<String> aliases, CommandHandler handler);
+
+    /**
+     * Runs {@code commandLine} (first word = root label) as {@code sender} through the game's own
+     * dispatcher, vanilla and mod commands included (ADR-034).
+     *
+     * @return {@code true} if a root command with that label exists, whether the command succeeded,
+     *     failed or the sender lacked the permission; {@code false} for an unknown label
+     * @throws IllegalArgumentException if the sender cannot be mapped to a command source
+     * @throws IllegalStateException off the main thread
+     */
+    @MainThread
+    default boolean dispatch(CommandSenderBridge sender, String commandLine) {
+        // ADR-034 track 2
+        throw new UnsupportedOperationException("ADR-034 track 2");
+    }
+
+    /** Who owns the root label, overlay (ADR-023) and namespaced labels included. */
+    @MainThread
+    default CommandOwner ownerOf(String label) {
+        // ADR-034 track 2
+        return CommandOwner.NONE;
+    }
+
+    /** Every root label, as an unmodifiable copy. */
+    @MainThread
+    default java.util.Set<String> rootLabels() {
+        // ADR-034 track 2
+        return java.util.Set.of();
+    }
+
+    /** A sender that runs as {@code callee} and sends feedback to {@code caller}. */
+    @MainThread
+    default CommandSenderBridge proxied(CommandSenderBridge caller, CommandSenderBridge callee) {
+        // ADR-034 track 2
+        throw new UnsupportedOperationException("ADR-034 track 2");
+    }
 }
