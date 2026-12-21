@@ -197,7 +197,10 @@ public final class FinalVerdicts {
         return count == null ? 0 : count[0];
     }
 
-    /** Clears the ring and the counters, for tests. */
+    /**
+     * Clears the ring and the counters: on bridge close, so nothing outlives the plugins, and in
+     * tests.
+     */
     static void reset() {
         java.util.Arrays.fill(EVENTS, null);
         java.util.Arrays.fill(BITS, 0);

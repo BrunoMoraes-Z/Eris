@@ -115,6 +115,8 @@ public final class ErisGameBridge implements GameBridge {
     public void close() {
         BridgeReentry.reset();
         FinalVerdicts.logSummary();
+        // Slots, count and counters: nothing may keep an event, level or entity after stop.
+        FinalVerdicts.reset();
         dev.brms.eris.mc1211.platform.MoveSupport.release(moveGate);
         hooks.close();
         commands.close();

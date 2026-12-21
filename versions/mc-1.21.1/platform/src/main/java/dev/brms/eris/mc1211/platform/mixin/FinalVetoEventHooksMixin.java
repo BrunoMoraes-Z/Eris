@@ -23,7 +23,7 @@ abstract class FinalVetoEventHooksMixin {
     @WrapOperation(
             method = {"onBlockPlace", "onMultiBlockPlace"},
             at = @At(value = "INVOKE", target = FinalVetoPriority.POST),
-            require = 2)
+            require = 0)
     private static Event eris$finalPlace(IEventBus bus, Event event, Operation<Event> original) {
         Event result = original.call(bus, event);
         if (FinalVerdicts.pending != 0) {
@@ -44,7 +44,7 @@ abstract class FinalVetoEventHooksMixin {
                 "onPistonMovePre"
             },
             at = @At(value = "INVOKE", target = FinalVetoPriority.POST),
-            require = 6)
+            require = 0)
     private static Event eris$finalCancel(IEventBus bus, Event event, Operation<Event> original) {
         Event result = original.call(bus, event);
         if (FinalVerdicts.pending != 0) {
@@ -57,7 +57,7 @@ abstract class FinalVetoEventHooksMixin {
     @WrapOperation(
             method = "onExplosionDetonate",
             at = @At(value = "INVOKE", target = FinalVetoPriority.POST),
-            require = 1)
+            require = 0)
     private static Event eris$finalExplosion(
             IEventBus bus, Event event, Operation<Event> original) {
         Event result = original.call(bus, event);
@@ -71,7 +71,7 @@ abstract class FinalVetoEventHooksMixin {
     @WrapOperation(
             method = "fireItemPickupPre",
             at = @At(value = "INVOKE", target = FinalVetoPriority.POST),
-            require = 1)
+            require = 0)
     private static Event eris$finalPickup(IEventBus bus, Event event, Operation<Event> original) {
         Event result = original.call(bus, event);
         if (FinalVerdicts.pending != 0) {

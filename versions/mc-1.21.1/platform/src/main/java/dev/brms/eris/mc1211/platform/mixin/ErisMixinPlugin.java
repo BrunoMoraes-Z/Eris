@@ -48,5 +48,7 @@ public final class ErisMixinPlugin implements IMixinConfigPlugin {
             String mixinClassName,
             IMixinInfo mixinInfo) {
         MixinAudit.applied(targetClassName, mixinClassName);
+        // The wraps are applied after this call, to the same node: keep it to inspect them later.
+        MixinAudit.watch(targetClassName, mixinClassName, targetClass);
     }
 }

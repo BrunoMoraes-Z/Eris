@@ -65,6 +65,11 @@ class MixinAuditTest {
                 .as("Mixin warnings or errors")
                 .isEmpty();
 
+        // ADR-031: the wraps are require = 0, so a wrap that did not apply is only a WARN.
+        assertThat(eris.entries().stream().map(LogNormalizer::key))
+                .as("a final-veto wrap that did not apply")
+                .noneMatch(key -> key.contains("could not wrap"));
+
         ParityComparison comparison =
                 ParityComparison.compare(official.entries(), eris.entries(), true);
         assertThat(comparison.newProblems()).as("new WARN/ERROR under verification").isEmpty();

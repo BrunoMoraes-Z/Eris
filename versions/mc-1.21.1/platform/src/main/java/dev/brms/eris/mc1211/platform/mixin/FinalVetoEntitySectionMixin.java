@@ -25,7 +25,7 @@ abstract class FinalVetoEntitySectionMixin {
     @WrapOperation(
             method = "addEntity",
             at = @At(value = "INVOKE", target = FinalVetoPriority.POST),
-            require = 1)
+            require = 0)
     private Event eris$finalSpawn(IEventBus bus, Event event, Operation<Event> original) {
         Event result = original.call(bus, event);
         if (FinalVerdicts.pending != 0) {

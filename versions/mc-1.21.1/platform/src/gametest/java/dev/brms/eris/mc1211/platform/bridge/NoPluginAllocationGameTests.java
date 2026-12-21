@@ -5,6 +5,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 import com.mojang.authlib.GameProfile;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
+import dev.brms.eris.mc1211.platform.PluginService;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.lang.management.ManagementFactory;
 import java.util.UUID;
@@ -44,6 +45,17 @@ public final class NoPluginAllocationGameTests {
 
     /** The game's own 56 B/call plus less than one CallbackInfo (24 B). */
     static final long CLICK_BUDGET_BYTES = 72;
+
+    /**
+     * ADR-031 hot sites: the event the NeoForge hook method itself allocates, measured with and
+     * without the wrap Mixins on 21.1.268 (damage 32, pickup 32, right-click item 48 B/call). The
+     * wrap must add nothing, so the budget is exactly that: an escaping {@code Operation} would add
+     * 16 B or more.
+     */
+    static final long DAMAGE_BUDGET_BYTES = 32;
+
+    static final long PICKUP_BUDGET_BYTES = 32;
+    static final long RIGHT_CLICK_ITEM_BUDGET_BYTES = 48;
 
     private static final int WARM_UP = 300_000;
     private static final int MEASURED = 50_000;
@@ -121,6 +133,90 @@ public final class NoPluginAllocationGameTests {
             if (bytes > CLICK_BUDGET_BYTES) {
                 helper.fail("clicked allocates " + bytes + " B/call, budget " + CLICK_BUDGET_BYTES);
             }
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    private static void requireBudget(GameTestHelper helper, String name, long bytes, long budget) {
+        System.out.println("ERIS-ALLOC " + name + " bytes/call=" + bytes);
+        if (bytes > budget) {
+            helper.fail(name + " allocates " + bytes + " B/call, budget " + budget);
+        }
+    }
+
+    private static void requireNoVerdict(GameTestHelper helper) {
+        if (FinalVerdicts.pending != 0) {
+            FinalVerdicts.reset();
+        }
+        if (PluginService.bridge() != null
+                && (PluginService.bridge().blocks().gameplay().damage().hasSubscribers()
+                        || PluginService.bridge().inventoryHooks().pickup().hasSubscribers()
+                        || PluginService.bridge()
+                                .blocks()
+                                .gameplay()
+                                .interact()
+                                .hasSubscribers())) {
+            helper.fail("a plugin listens: the measurement needs none");
+        }
+    }
+
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void damageHookAddsNoAllocationWithoutPlugins(GameTestHelper helper) {
+        requireNoVerdict(helper);
+        var pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG, 2, 2, 2);
+        var source = helper.getLevel().damageSources().generic();
+        var container =
+                new net.neoforged.neoforge.common.damagesource.DamageContainer(source, 1.0F);
+        requireBudget(
+                helper,
+                "onEntityIncomingDamage",
+                bytesPerCall(() ->
+                        net.neoforged.neoforge.common.CommonHooks.onEntityIncomingDamage(
+                                pig, container)),
+                DAMAGE_BUDGET_BYTES);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void pickupHookAddsNoAllocationWithoutPlugins(GameTestHelper helper) {
+        requireNoVerdict(helper);
+        ServerPlayer player = player(helper);
+        try {
+            var item =
+                    new net.minecraft.world.entity.item.ItemEntity(
+                            helper.getLevel(),
+                            player.getX(),
+                            player.getY(),
+                            player.getZ(),
+                            new net.minecraft.world.item.ItemStack(
+                                    net.minecraft.world.item.Items.APPLE));
+            requireBudget(
+                    helper,
+                    "fireItemPickupPre",
+                    bytesPerCall(() ->
+                            net.neoforged.neoforge.event.EventHooks.fireItemPickupPre(
+                                    item, player)),
+                    PICKUP_BUDGET_BYTES);
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void rightClickItemHookAddsNoAllocationWithoutPlugins(GameTestHelper helper) {
+        requireNoVerdict(helper);
+        ServerPlayer player = player(helper);
+        try {
+            requireBudget(
+                    helper,
+                    "onItemRightClick",
+                    bytesPerCall(() ->
+                            net.neoforged.neoforge.common.CommonHooks.onItemRightClick(
+                                    player, net.minecraft.world.InteractionHand.MAIN_HAND)),
+                    RIGHT_CLICK_ITEM_BUDGET_BYTES);
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(player);
         }

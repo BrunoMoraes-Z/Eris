@@ -189,9 +189,9 @@ public final class ErisConfigTemplate {
                         ErisConfigDefaults.VETO_ENTITIES,
                         "entities = false",
                         "Entity events: an entity spawning, a mob or other non-player entity",
-                        "teleporting, damage to an entity and a mob choosing a target. true: when a",
-                        "plugin cancels one of these, a mod that listens later cannot undo it.",
-                        "false: it can. Player movement is not covered here and is always final."));
+                        "teleporting and damage to an entity. true: when a plugin cancels one of",
+                        "these, a mod that listens later cannot undo it. false: it can. Player",
+                        "movement is not covered here and is always final."));
         keys.add(
                 bool(
                         veto,
@@ -200,7 +200,8 @@ public final class ErisConfigTemplate {
                         "inventory = false",
                         "A player dropping an item (toss) and picking one up. true: when a plugin",
                         "cancels one of these, a mod that listens later cannot undo it. false: it",
-                        "can. A cancelled drop gives the item back to the player."));
+                        "can. A drop a plugin cancelled always gives the item back to the player,",
+                        "even when this key is false."));
         keys.add(
                 bool(
                         veto,

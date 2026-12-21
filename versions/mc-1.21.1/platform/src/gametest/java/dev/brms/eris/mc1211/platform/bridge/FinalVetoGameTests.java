@@ -260,6 +260,13 @@ public final class FinalVetoGameTests {
                 helper,
                 MixinAudit.isApplied("FinalVetoEntitySectionMixin"),
                 "FinalVetoEntitySectionMixin on PersistentEntitySectionManager");
+        MixinAudit.WrapCheck check = MixinAudit.lastWrapCheck();
+        require(helper, check != null, "the wraps were inspected at server start");
+        require(
+                helper,
+                check.unapplied().isEmpty(),
+                "every wrap applied in our own setup: " + check.unapplied());
+        require(helper, check.checked() == 21, "all 21 wraps were inspected: " + check.checked());
         helper.succeed();
     }
 
@@ -1116,6 +1123,90 @@ public final class FinalVetoGameTests {
         } finally {
             FinalVerdicts.fineSink = previous;
             FinalVerdicts.reset();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aTossCancelledByAPluginWithTheSwitchOffLosesToAModUncancel(
+            GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        Recorded recorded = mockPlayer(helper);
+        ServerPlayer player = recorded.player();
+        holdApple(player);
+        AABB near = player.getBoundingBox().inflate(4);
+        helper.getLevel().getEntitiesOfClass(ItemEntity.class, near).forEach(ItemEntity::discard);
+        VetoSettings.inventory = false;
+        Runnable mod = lowestUncancel(ItemTossEvent.class);
+        Subscription plugin =
+                bridge.inventoryHooks().drop().subscribe((ItemDrop event) -> event.cancelled(true));
+        try {
+            player.drop(false);
+            require(
+                    helper,
+                    !helper.getLevel().getEntitiesOfClass(ItemEntity.class, near).isEmpty(),
+                    "switch off: the mod's un-cancel dropped the item");
+            require(
+                    helper,
+                    player.getInventory().getSelected().isEmpty(),
+                    "and the stack is not given back as well (no duplication)");
+        } finally {
+            plugin.close();
+            mod.run();
+            VetoSettings.inventory = true;
+            helper.getLevel()
+                    .getEntitiesOfClass(ItemEntity.class, near)
+                    .forEach(ItemEntity::discard);
+            remove(helper, recorded);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aFailedResyncWarnsOncePerClassAndTheCancelStands(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        UUID id = UUID.randomUUID();
+        // Never placed in the world: it has no connection, so the resync packets throw.
+        ServerPlayer lone =
+                new ServerPlayer(
+                        helper.getLevel().getServer(),
+                        helper.getLevel(),
+                        new GameProfile(id, "eris-lone"),
+                        net.minecraft.server.level.ClientInformation.createDefault());
+        BlockPos pos = spot(helper, 11, 11);
+        helper.getLevel().setBlock(pos, Blocks.STONE.defaultBlockState(), 3);
+        List<String> warnings = new ArrayList<>();
+        Consumer<String> previous = FinalVetoSupport.warnSink;
+        FinalVetoSupport.warnSink = warnings::add;
+        FinalVetoSupport.WARNED.clear();
+        FinalVerdicts.reset();
+        Runnable mod = lowestUncancel(PlayerInteractEvent.RightClickBlock.class);
+        Subscription plugin =
+                bridge.blocks()
+                        .gameplay()
+                        .interact()
+                        .subscribe((PlayerInteract e) -> {
+                            e.useBlock(false);
+                            e.useItem(false);
+                        });
+        try {
+            BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
+            for (int i = 0; i < 2; i++) {
+                require(
+                        helper,
+                        CommonHooks.onRightClickBlock(lone, InteractionHand.MAIN_HAND, pos, hit)
+                                .isCanceled(),
+                        "the cancel stands although the resync failed");
+            }
+            require(
+                    helper,
+                    warnings.size() == 1 && warnings.get(0).contains("RightClickBlock"),
+                    "one WARN per event class: " + warnings);
+        } finally {
+            plugin.close();
+            mod.run();
+            FinalVetoSupport.warnSink = previous;
+            FinalVetoSupport.WARNED.clear();
         }
         helper.succeed();
     }

@@ -30,7 +30,7 @@ abstract class FinalVetoCommonHooksMixin {
     @WrapOperation(
             method = "fireBlockBreak",
             at = @At(value = "INVOKE", target = FinalVetoPriority.POST),
-            require = 1)
+            require = 0)
     private static Event eris$finalBreak(IEventBus bus, Event event, Operation<Event> original) {
         Event result = original.call(bus, event);
         if (FinalVerdicts.pending != 0) {
@@ -43,7 +43,7 @@ abstract class FinalVetoCommonHooksMixin {
     @WrapOperation(
             method = "handleBlockDrops",
             at = @At(value = "INVOKE", target = FinalVetoPriority.POST),
-            require = 1)
+            require = 0)
     private static Event eris$finalDrops(IEventBus bus, Event event, Operation<Event> original) {
         Event result = original.call(bus, event);
         if (FinalVerdicts.pending != 0) {
@@ -56,7 +56,7 @@ abstract class FinalVetoCommonHooksMixin {
     @WrapOperation(
             method = {"onServerChatSubmittedEvent", "onEntityIncomingDamage"},
             at = @At(value = "INVOKE", target = FinalVetoPriority.POST),
-            require = 2)
+            require = 0)
     private static Event eris$finalCancel(IEventBus bus, Event event, Operation<Event> original) {
         Event result = original.call(bus, event);
         if (FinalVerdicts.pending != 0) {
@@ -69,7 +69,7 @@ abstract class FinalVetoCommonHooksMixin {
     @WrapOperation(
             method = {"onRightClickBlock", "onLeftClickBlock", "onItemRightClick"},
             at = @At(value = "INVOKE", target = FinalVetoPriority.POST),
-            require = 3)
+            require = 0)
     private static Event eris$finalInteract(IEventBus bus, Event event, Operation<Event> original) {
         Event result = original.call(bus, event);
         if (FinalVerdicts.pending != 0) {
@@ -85,7 +85,7 @@ abstract class FinalVetoCommonHooksMixin {
                 "onInteractEntityAt(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResult;"
             },
             at = @At(value = "INVOKE", target = FinalVetoPriority.POST),
-            require = 2)
+            require = 0)
     private static Event eris$finalInteractEntity(
             IEventBus bus, Event event, Operation<Event> original) {
         Event result = original.call(bus, event);
@@ -99,7 +99,7 @@ abstract class FinalVetoCommonHooksMixin {
     @WrapOperation(
             method = "onPlayerTossEvent",
             at = @At(value = "INVOKE", target = FinalVetoPriority.POST),
-            require = 1)
+            require = 0)
     private static Event eris$finalToss(IEventBus bus, Event event, Operation<Event> original) {
         Event result = original.call(bus, event);
         if (FinalVerdicts.pending != 0) {

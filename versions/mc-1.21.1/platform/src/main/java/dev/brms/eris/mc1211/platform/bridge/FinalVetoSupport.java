@@ -35,8 +35,12 @@ import net.neoforged.neoforge.event.level.ExplosionEvent;
 public final class FinalVetoSupport {
 
     private static final System.Logger LOGGER = System.getLogger("eris.veto");
-    private static final java.util.Set<Class<?>> WARNED =
+    static final java.util.Set<Class<?>> WARNED =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Receives the resync WARN; replaced only by tests. */
+    static java.util.function.Consumer<String> warnSink =
+            message -> LOGGER.log(System.Logger.Level.WARNING, message);
 
     private FinalVetoSupport() {}
 
@@ -265,8 +269,7 @@ public final class FinalVetoSupport {
 
     private static void resyncFailed(Event event, Throwable t) {
         if (WARNED.add(event.getClass())) {
-            LOGGER.log(
-                    System.Logger.Level.WARNING,
+            warnSink.accept(
                     "Eris could not resync the client after re-applying a plugin cancel on "
                             + event.getClass().getSimpleName()
                             + " (the cancel stands): "
