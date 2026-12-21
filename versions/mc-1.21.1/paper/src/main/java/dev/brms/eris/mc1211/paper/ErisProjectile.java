@@ -17,12 +17,12 @@ import org.bukkit.projectiles.ProjectileSource;
  * (ADR-027).
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "cast"})
-final class ErisProjectile extends UnsupportedProjectile {
+public class ErisProjectile extends UnsupportedProjectile {
 
     private final ErisServer server;
     private final EntityBridge bridge;
 
-    ErisProjectile(ErisServer server, EntityBridge bridge) {
+    public ErisProjectile(ErisServer server, EntityBridge bridge) {
         super(server, bridge);
         this.server = server;
         this.bridge = bridge;
