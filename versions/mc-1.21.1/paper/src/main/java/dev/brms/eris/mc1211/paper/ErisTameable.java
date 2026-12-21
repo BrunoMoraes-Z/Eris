@@ -18,12 +18,12 @@ import org.bukkit.entity.AnimalTamer;
  * (ADR-027).
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "cast"})
-final class ErisTameable extends UnsupportedTameable {
+public class ErisTameable extends UnsupportedTameable {
 
     private final ErisServer server;
     private final EntityBridge bridge;
 
-    ErisTameable(ErisServer server, LivingEntityBridge bridge) {
+    public ErisTameable(ErisServer server, LivingEntityBridge bridge) {
         super(server, bridge);
         this.server = server;
         this.bridge = bridge;

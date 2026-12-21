@@ -75,8 +75,10 @@ artifacts.add('facadeElements', facadeDir) {
 // ---- Forwarding classes of the entity chain -----------------------------------------------------
 // CraftLivingEntity and CraftPlayer cannot extend the Eris classes (single inheritance), so the
 // generator emits CraftLivingEntityBase and CraftPlayerBase: every method of LivingEntity and of
-// Player forwards to the Eris object the Craft class owns. The generator is the binding's own
-// (StubGenerator, delegate mode), so the forwards cannot drift from the API.
+// Player forwards to the Eris object the Craft class owns. The shape levels (Mob, Creature, Monster,
+// Animals, Tameable, Projectile; ADR-025 decision 3) are generated the same way and forward through
+// the interface, so each level works with whichever Eris shape object the entity owns. The
+// generator is the binding's own (StubGenerator, delegate mode), so the forwards cannot drift from the API.
 def stubGenerator = configurations.create('stubGenerator') {
     canBeConsumed = false
     canBeResolved = true
@@ -103,6 +105,30 @@ def generateForwards = tasks.register('generateForwards', JavaExec) {
                     ';extends=org.bukkit.craftbukkit.entity.CraftLivingEntity' +
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
                     ';delegate=dev.brms.eris.mc1211.paper.ErisPlayer;accessor=playerDelegate',
+            'CraftMobBase=org.bukkit.entity.Mob' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftLivingEntity' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';delegate=org.bukkit.entity.Mob;accessor=mobDelegate',
+            'CraftCreatureBase=org.bukkit.entity.Creature' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftMob' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';delegate=org.bukkit.entity.Creature;accessor=creatureDelegate',
+            'CraftMonsterBase=org.bukkit.entity.Monster' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftCreature' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';delegate=org.bukkit.entity.Monster;accessor=monsterDelegate',
+            'CraftAnimalsBase=org.bukkit.entity.Animals' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftCreature' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';delegate=org.bukkit.entity.Animals;accessor=animalsDelegate',
+            'CraftTameableBase=org.bukkit.entity.Tameable' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftAnimals' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';delegate=org.bukkit.entity.Tameable;accessor=tameableDelegate',
+            'CraftProjectileBase=org.bukkit.entity.Projectile' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftEntity' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge' +
+                    ';delegate=org.bukkit.entity.Projectile;accessor=projectileDelegate',
     ]
 }
 sourceSets.main.java.srcDir(generateForwards.map { forwardsDir })

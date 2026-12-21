@@ -34,6 +34,10 @@ import org.bukkit.permissions.PermissionAttachmentInfo;
  *   <li>{@code world}: {@code (CraftWorld) player.getWorld()} and its {@code ServerLevel} (M2);
  *   <li>{@code entity}: {@code CraftPlayer} is a {@code CraftLivingEntity} and a {@code
  *       CraftEntity} whose handle is the same {@code ServerPlayer}; health is forwarded (M2);
+ *   <li>{@code shapes}: a cow, a zombie, a wolf, a villager, a slime and an arrow spawned beside
+ *       the player keep their Bukkit interfaces ({@code Animals}, {@code Monster}, {@code
+ *       Tameable}, {@code Creature}, {@code Mob}, {@code Projectile}) under the facade, are {@code
+ *       CraftEntity} and have a working {@code getHandle()};
  *   <li>{@code perm}: what LuckPerms does: reflect on {@code CraftHumanEntity#perm}, replace it
  *       with its own {@code PermissibleBase} and expect {@code hasPermission} to follow it. The
  *       replacement stays in place so the test can ask the permission bridge about it afterwards.
@@ -52,6 +56,7 @@ final class NmsProbe {
         out.append(" server=").append(step(() -> server()));
         out.append(" world=").append(step(() -> world(player)));
         out.append(" entity=").append(step(() -> entity(player)));
+        out.append(" shapes=").append(step(() -> shapes(player)));
         out.append(" items=").append(step(() -> NmsItemsProbe.items(player)));
         out.append(" blocks=").append(step(() -> NmsBlocksProbe.blocks(player)));
         out.append(" perm=").append(step(() -> perm(player)));
@@ -130,6 +135,49 @@ final class NmsProbe {
                 + player.getHealth()
                 + "/"
                 + (player.getLocation().getWorld() == player.getWorld());
+    }
+
+    private static String shapes(Player player) {
+        org.bukkit.Location where = player.getLocation().add(2, 0, 2);
+        org.bukkit.World world = player.getWorld();
+        StringBuilder out = new StringBuilder();
+        for (org.bukkit.entity.EntityType type :
+                new org.bukkit.entity.EntityType[] {
+                    org.bukkit.entity.EntityType.COW,
+                    org.bukkit.entity.EntityType.ZOMBIE,
+                    org.bukkit.entity.EntityType.WOLF,
+                    org.bukkit.entity.EntityType.VILLAGER,
+                    org.bukkit.entity.EntityType.SLIME,
+                    org.bukkit.entity.EntityType.ARROW
+                }) {
+            org.bukkit.entity.Entity entity = world.spawnEntity(where, type);
+            try {
+                CraftEntity craft = (CraftEntity) entity;
+                boolean handle = craft.getHandle().getUUID().equals(entity.getUniqueId());
+                boolean living = entity instanceof CraftLivingEntity;
+                if (out.length() > 0) {
+                    out.append(',');
+                }
+                out.append(type.name().toLowerCase(java.util.Locale.ROOT))
+                        .append(':')
+                        .append(flag(entity instanceof org.bukkit.entity.Animals, 'A'))
+                        .append(flag(entity instanceof org.bukkit.entity.Monster, 'M'))
+                        .append(flag(entity instanceof org.bukkit.entity.Tameable, 'T'))
+                        .append(flag(entity instanceof org.bukkit.entity.Creature, 'C'))
+                        .append(flag(entity instanceof org.bukkit.entity.Mob, 'B'))
+                        .append(flag(entity instanceof org.bukkit.entity.Projectile, 'P'))
+                        .append(flag(living, 'L'))
+                        .append(flag(handle, 'H'))
+                        .append(flag(world.getEntity(entity.getUniqueId()) == entity, 'S'));
+            } finally {
+                entity.remove();
+            }
+        }
+        return out.toString();
+    }
+
+    private static char flag(boolean value, char letter) {
+        return value ? letter : '-';
     }
 
     private static String perm(Player player) throws ReflectiveOperationException {
