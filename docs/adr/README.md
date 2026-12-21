@@ -38,6 +38,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [030](030-player-movement-events.md) | Player movement events (`PlayerMoveEvent`) and plugin authority over player movement, teleport and dimension change; reverses ADR-028 sections 3-4 for this domain | Accepted |
 | [031](031-plugin-cancel-is-final.md) | A plugin cancel is final against mods for every bridged event; per-domain switches in `[plugins.veto]`; amends ADR-028 decision 3 | Accepted |
 | [032](032-single-eris-config-file.md) | One commented `eris.toml` in the server root for every Eris setting, a `[bukkit]` table, no `bukkit.yml`; migration of `config/eris/*`; Amendment A: served Bukkit/Spigot/Paper config views, aliases, permission nodes | Accepted |
+| [033](033-custom-world-generators-and-bukkit-yml-worlds.md) | Custom world generators; `bukkit.yml` `worlds` section is read-write and authoritative (the one exception to eris.toml) | Proposed |
 
 ## Template
 
