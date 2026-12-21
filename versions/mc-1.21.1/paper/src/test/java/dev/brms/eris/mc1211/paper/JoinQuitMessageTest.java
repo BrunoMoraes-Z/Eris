@@ -28,8 +28,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * ADR-034 part B: the join and quit lines travel as JSON from the hook to the event and back. The
- * default is the platform's own line, a plugin's change is handed back, and nothing a plugin did not
- * change is rewritten.
+ * default is the platform's own line, a plugin's change is handed back, and nothing a plugin did
+ * not change is rewritten.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class JoinQuitMessageTest {
@@ -197,8 +197,7 @@ class JoinQuitMessageTest {
 
         assertThat(seen[0])
                 .isEqualTo(
-                        Component.translatable(
-                                        "multiplayer.player.joined", Component.text("Alice"))
+                        Component.translatable("multiplayer.player.joined", Component.text("Alice"))
                                 .color(NamedTextColor.YELLOW));
         assertThat(join.joinMessageJson()).isNull();
     }

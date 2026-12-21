@@ -1085,7 +1085,10 @@ public final class PaperBinding implements AutoCloseable {
         }
     }
 
-    /** The JSON the platform broadcasts; null when the plugin set null or the empty component (Paper sends nothing for both). */
+    /**
+     * The JSON the platform broadcasts; null when the plugin set null or the empty component (Paper
+     * sends nothing for both).
+     */
     private static String lineJson(Component line) {
         if (line == null || Component.empty().equals(line)) {
             return null;

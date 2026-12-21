@@ -458,12 +458,13 @@ public final class DifferentialRun {
                 }
                 List<Observation> observations = new ArrayList<>();
                 observations.add(Observation.observed("join " + step.watcher() + ": joined"));
-                heard(observations, step.watcher() + " heard on its own join",
+                heard(
+                        observations,
+                        step.watcher() + " heard on its own join",
                         watcher.listen(QUIET));
                 try (MinimalClient joiner =
                         MinimalClient.connect("127.0.0.1", port, Duration.ofSeconds(20))) {
-                    MinimalClient.JoinResult second =
-                            joiner.join("127.0.0.1", port, step.joiner());
+                    MinimalClient.JoinResult second = joiner.join("127.0.0.1", port, step.joiner());
                     if (!second.joined()) {
                         observations.add(
                                 Observation.refused(
@@ -474,12 +475,15 @@ public final class DifferentialRun {
                         return observations;
                     }
                     observations.add(Observation.observed("join " + step.joiner() + ": joined"));
-                    heard(observations, step.joiner() + " heard on joining",
-                            joiner.listen(QUIET));
-                    heard(observations, step.watcher() + " heard while " + step.joiner() + " joined",
+                    heard(observations, step.joiner() + " heard on joining", joiner.listen(QUIET));
+                    heard(
+                            observations,
+                            step.watcher() + " heard while " + step.joiner() + " joined",
                             watcher.listen(QUIET));
                 }
-                heard(observations, step.watcher() + " heard after " + step.joiner() + " left",
+                heard(
+                        observations,
+                        step.watcher() + " heard after " + step.joiner() + " left",
                         watcher.listen(QUIET));
                 return observations;
             } catch (IOException | java.util.zip.DataFormatException e) {
