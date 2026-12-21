@@ -105,6 +105,14 @@ public record FixtureScript(
             Pattern.compile("^wg: walk (-?\\d+(?:\\.\\d+)?) (-?\\d+(?:\\.\\d+)?) (\\S+)\\s*$");
 
     /**
+     * The chat cue of a walking client: a system chat text {@code wg: dig <x> <y> <z>} makes the
+     * client send "start destroying" for that block, as a left click does. A block that breaks in
+     * one hit (a torch) and any block in creative mode break at once.
+     */
+    public static final Pattern DIG_CUE =
+            Pattern.compile("^wg: dig (-?\\d+) (-?\\d+) (-?\\d+)\\s*$");
+
+    /**
      * Tries to join as {@code player} and expects the server to refuse. The observation is the
      * refusal as the player reads it; a player who gets in is a {@code MISSING} step.
      */

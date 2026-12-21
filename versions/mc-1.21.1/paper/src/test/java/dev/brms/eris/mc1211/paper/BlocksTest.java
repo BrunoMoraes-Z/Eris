@@ -54,6 +54,8 @@ class BlocksTest {
     private boolean cancelPlaces;
     private int expToSet = -1;
     private boolean dropsOff;
+    private java.util.function.Consumer<org.bukkit.event.block.BlockDropItemEvent> dropEdit =
+            e -> {};
 
     @BeforeAll
     void start(@TempDir Path tmp) throws IOException {
@@ -84,6 +86,16 @@ class BlocksTest {
                                 e.setExpToDrop(expToSet);
                             }
                             e.setDropItems(!dropsOff);
+                        },
+                        plugin);
+        Bukkit.getPluginManager()
+                .registerEvent(
+                        org.bukkit.event.block.BlockDropItemEvent.class,
+                        listener,
+                        EventPriority.NORMAL,
+                        (l, event) -> {
+                            seen.add(event);
+                            dropEdit.accept((org.bukkit.event.block.BlockDropItemEvent) event);
                         },
                         plugin);
         Bukkit.getPluginManager()
@@ -336,6 +348,82 @@ class BlocksTest {
         bridge.blocks.breakHook.fire(hook);
         assertThat(hook.cancelled()).isTrue();
         cancelBreaks = false;
+    }
+
+    private dev.brms.eris.bridge.BlockDropItems drops(
+            FakeBridge.FakePlayer fake, boolean vetoed, ItemSnapshot... items) {
+        return new dev.brms.eris.bridge.BlockDropItems(
+                fake,
+                "minecraft:overworld",
+                4,
+                62,
+                4,
+                "minecraft:stone",
+                java.util.List.of(items),
+                vetoed);
+    }
+
+    @Test
+    void blockDropItemEventListsIndexBoundItemsAndReportsEdits() {
+        FakeBridge.FakePlayer fake = fake("Dropper");
+        player("Dropper");
+        ItemSnapshot stone = ItemSnapshot.of("minecraft:stone", 3);
+        ItemSnapshot dirt = ItemSnapshot.of("minecraft:diamond", 2);
+        ItemSnapshot sand = ItemSnapshot.of("minecraft:stick", 1);
+
+        // Nothing touched: the payload stays clean (no edit state allocated, nothing reported).
+        seen.clear();
+        var clean = drops(fake, false, stone, dirt, sand);
+        bridge.blocks.dropItemsHook.fire(clean);
+        var event = (org.bukkit.event.block.BlockDropItemEvent) seen.get(0);
+        assertThat(event.getItems()).hasSize(3);
+        assertThat(event.getItems().get(0).getItemStack().getType()).isEqualTo(Material.STONE);
+        assertThat(event.getItems().get(1).getItemStack().getAmount()).isEqualTo(2);
+        assertThat(event.getBlockState().getType()).isEqualTo(Material.STONE);
+        assertThat(event.getPlayer().getName()).isEqualTo("Dropper");
+        assertThat(clean.edited()).isFalse();
+
+        // Remove by list, remove by Item#remove, replace by setItemStack and in place.
+        dropEdit =
+                e -> {
+                    e.getItems().remove(0);
+                    e.getItems().get(1).remove();
+                };
+        var removed = drops(fake, false, stone, dirt, sand);
+        bridge.blocks.dropItemsHook.fire(removed);
+        assertThat(removed.isRemoved(0)).isTrue();
+        assertThat(removed.isRemoved(1)).isFalse();
+        assertThat(removed.isRemoved(2)).as("the plugin removed it through Item#remove").isTrue();
+
+        dropEdit =
+                e -> {
+                    e.getItems()
+                            .get(0)
+                            .setItemStack(new org.bukkit.inventory.ItemStack(Material.DIAMOND, 5));
+                    e.getItems().get(1).getItemStack().setAmount(7);
+                };
+        var replaced = drops(fake, false, stone, dirt, sand);
+        bridge.blocks.dropItemsHook.fire(replaced);
+        assertThat(replaced.replacement(0).typeKey()).isEqualTo("minecraft:diamond");
+        assertThat(replaced.replacement(0).count()).isEqualTo(5);
+        assertThat(replaced.replacement(1).count()).as("in-place edit").isEqualTo(7);
+        assertThat(replaced.replacement(2)).as("untouched").isNull();
+        assertThat(replaced.removedMask()).isZero();
+
+        dropEdit = e -> e.setCancelled(true);
+        var cancelled = drops(fake, false, stone);
+        bridge.blocks.dropItemsHook.fire(cancelled);
+        assertThat(cancelled.cancelled()).isTrue();
+
+        // A mod-vetoed payload reaches listeners as cancelled and nothing they write counts.
+        seen.clear();
+        dropEdit = e -> e.getItems().clear();
+        var vetoed = drops(fake, true, stone);
+        bridge.blocks.dropItemsHook.fire(vetoed);
+        assertThat(((org.bukkit.event.block.BlockDropItemEvent) seen.get(0)).isCancelled())
+                .isTrue();
+        assertThat(vetoed.isRemoved(0)).isFalse();
+        dropEdit = e -> {};
     }
 
     @Test

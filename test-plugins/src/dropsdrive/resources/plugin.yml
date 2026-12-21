@@ -1,0 +1,5 @@
+name: DropsDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.dropsdrive.DropsDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-031 Amendment B) that breaks torches as the test player and reports BlockBreakEvent and BlockDropItemEvent.

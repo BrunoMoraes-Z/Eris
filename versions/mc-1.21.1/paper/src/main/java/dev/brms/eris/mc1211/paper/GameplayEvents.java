@@ -10,6 +10,7 @@ import dev.brms.eris.bridge.ExplosionBlocks;
 import dev.brms.eris.bridge.PistonMove;
 import dev.brms.eris.bridge.PlayerInteract;
 import dev.brms.eris.bridge.SignEdit;
+import dev.brms.eris.bridge.Tri;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -110,12 +111,38 @@ final class GameplayEvents {
                         clicked,
                         hook.face().map(GameplayEvents::face).orElse(BlockFace.SELF),
                         hook.offHand() ? EquipmentSlot.OFF_HAND : EquipmentSlot.HAND);
+        // ADR-031 Amendment B: show a mod's earlier answer, but keep Bukkit's own defaults
+        // (ALLOW for a clicked block, DEFAULT for the item) when the game has no answer yet.
+        if (hook.useBlockResult() != Tri.UNDEFINED) {
+            event.setUseInteractedBlock(result(hook.useBlockResult()));
+        }
+        if (hook.useItemResult() != Tri.UNDEFINED) {
+            event.setUseItemInHand(result(hook.useItemResult()));
+        }
         manager.dispatch(event, hook.vetoed());
         if (hook.vetoed()) {
             return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
         }
-        hook.useBlock(event.useInteractedBlock() != Event.Result.DENY);
-        hook.useItem(event.useItemInHand() != Event.Result.DENY);
+        hook.useBlockResult(tri(event.useInteractedBlock()));
+        hook.useItemResult(tri(event.useItemInHand()));
+    }
+
+    /** Bukkit's {@code Event.Result} for a bridge answer: TRUE is ALLOW, FALSE is DENY. */
+    static Event.Result result(Tri answer) {
+        return switch (answer) {
+            case TRUE -> Event.Result.ALLOW;
+            case FALSE -> Event.Result.DENY;
+            case UNDEFINED -> Event.Result.DEFAULT;
+        };
+    }
+
+    /** The bridge answer for Bukkit's {@code Event.Result}: ALLOW is TRUE, DENY is FALSE. */
+    static Tri tri(Event.Result result) {
+        return switch (result) {
+            case ALLOW -> Tri.TRUE;
+            case DENY -> Tri.FALSE;
+            case DEFAULT -> Tri.UNDEFINED;
+        };
     }
 
     void onInteractEntity(EntityInteract hook) {
