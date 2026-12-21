@@ -71,6 +71,7 @@ public class ErisServer extends UnsupportedServer {
     private final SimpleCommandMap commandMap;
     private final ServerSettings settings;
     private final ServerConfigViews views;
+    private final ServerAliases aliases;
     private volatile ErisPluginManager pluginManager;
     private volatile ErisScheduler scheduler;
     private volatile ErisThreadedSchedulers threaded;
@@ -94,6 +95,7 @@ public class ErisServer extends UnsupportedServer {
         this.objects = new ErisObjects(this, bridge, facade);
         this.commandMap = new SimpleCommandMap(this, new HashMap<>());
         this.settings = new ServerSettings(PluginsConfig.file(bridge.serverInfo().pluginsFolder()));
+        this.aliases = new ServerAliases(this, settings, logger);
         this.views =
                 new ServerConfigViews(
                         settings, () -> getWorlds().stream().map(World::getName).toList(), logger);
@@ -765,6 +767,26 @@ public class ErisServer extends UnsupportedServer {
 
     ServerConfigViews views() {
         return views;
+    }
+
+    ServerAliases aliases() {
+        return aliases;
+    }
+
+    boolean permissionsOwnedByMod(String name) {
+        return permissions.ownedByMod(name);
+    }
+
+    /** Paper: the {@code aliases} section of commands.yml; here {@code [commands.aliases]}. */
+    @Override
+    public java.util.Map<String, String[]> getCommandAliases() {
+        return aliases.aliases();
+    }
+
+    /** Re-reads {@code [commands.aliases]} only and registers the aliases again. */
+    @Override
+    public boolean reloadCommandAliases() {
+        return aliases.reload();
     }
 
     private final Spigot spigotView =

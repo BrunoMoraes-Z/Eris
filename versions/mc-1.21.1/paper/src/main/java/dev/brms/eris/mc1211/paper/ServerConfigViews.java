@@ -620,4 +620,57 @@ final class ServerConfigViews {
                         + " believe it does");
         return true;
     }
+
+    private static final List<String> STRAY_NAMES =
+            List.of("bukkit.yml", "spigot.yml", "commands.yml", "permissions.yml", "help.yml");
+
+    /**
+     * The Bukkit, Spigot and Paper YAML files that exist in the server root (and Paper's {@code
+     * config/} folder) and that Eris never reads (ADR-032 Amendment A.8).
+     */
+    static List<String> strayFiles(java.nio.file.Path root) {
+        List<String> found = new ArrayList<>();
+        for (String name : STRAY_NAMES) {
+            if (java.nio.file.Files.isRegularFile(root.resolve(name))) {
+                found.add(name);
+            }
+        }
+        for (String folder : new String[] {"", "config"}) {
+            java.nio.file.Path directory = folder.isEmpty() ? root : root.resolve(folder);
+            try (var files = java.nio.file.Files.newDirectoryStream(directory, "paper-*.yml")) {
+                for (java.nio.file.Path file : files) {
+                    if (java.nio.file.Files.isRegularFile(file)) {
+                        found.add(
+                                folder.isEmpty()
+                                        ? file.getFileName().toString()
+                                        : folder + "/" + file.getFileName());
+                    }
+                }
+            } catch (java.io.IOException | RuntimeException absent) {
+                // No such folder: nothing to report.
+            }
+        }
+        java.util.Collections.sort(found);
+        return found;
+    }
+
+    /**
+     * Logs one INFO naming the stray files. TODO(ADR-033): the {@code worlds} section of {@code
+     * bukkit.yml} will be read and written once custom world generators exist; until then that file
+     * is ignored like the others.
+     *
+     * @return whether the line was logged
+     */
+    static boolean reportStrayFiles(java.nio.file.Path root, System.Logger logger) {
+        List<String> found = strayFiles(root);
+        if (found.isEmpty()) {
+            return false;
+        }
+        logger.log(
+                System.Logger.Level.INFO,
+                "[Eris] Ignored: "
+                        + String.join(", ", found)
+                        + "; Eris settings live in eris.toml, see ADR-032 Amendment A");
+        return true;
+    }
 }
