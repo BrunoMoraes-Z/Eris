@@ -110,7 +110,10 @@ public final class NmsGameTests {
 
             require(helper, ungranted.contains("ERR(NoClassDefFoundError"), ungranted);
             require(helper, !ungranted.contains("=ok"), ungranted);
-            require(helper, ungranted.contains("config/eris/nms-plugins.txt"), ungranted);
+            require(
+                    helper,
+                    ungranted.contains("nms-plugins in the [plugins] table of eris.toml"),
+                    ungranted);
             require(helper, ungranted.contains("NmsUngranted"), ungranted);
 
             // The plugin replaced the permissible: a check from the mod side (the bridge) sees it.
