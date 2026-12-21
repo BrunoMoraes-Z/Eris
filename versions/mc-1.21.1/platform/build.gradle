@@ -58,6 +58,26 @@ neoForge {
                 systemProperty 'eris.test.skipMixins', skipped
             }
         }
+        // ./gradlew :versions:mc-1.21.1:platform:runAllocationGameTestServer: the no-plugin allocation
+        // measurements (NoPluginAllocationGameTests) alone in a fresh JVM and a fresh world. They
+        // cannot share the JVM with the other GameTests: those switch hooks on, and C2 keeps code
+        // compiled with that profile (the CallbackInfo then escapes into the slow path) after the
+        // hooks are off, which reads as 24 B/call that a server without plugins never pays.
+        allocationGameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = layout.projectDirectory.dir('run/allocation')
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'eris_alloc'
+            systemProperty 'eris.debug', 'true'
+            systemProperty 'mixin.debug.verify', 'true'
+            def extraJvm2 = providers.gradleProperty('eris.gametest.jvmArgs').orNull
+            if (extraJvm2 != null) {
+                jvmArguments.addAll(extraJvm2.trim().split(/\s+/).toList())
+            }
+            def skipped2 = providers.gradleProperty('eris.gametest.skipMixins').orNull
+            if (skipped2 != null) {
+                systemProperty 'eris.test.skipMixins', skipped2
+            }
+        }
     }
 }
 
@@ -224,4 +244,13 @@ tasks.named('test') {
     doFirst { testWorkDir.get().asFile.mkdirs() }
     workingDir = testWorkDir
     systemProperty 'eris.expected.version', project.version.toString()
+}
+
+// The measured world must not carry what earlier runs saved: the vanilla allocation of
+// handleMovePlayer grows with the player data left behind (6 KB to 9.6 KB over ten runs).
+def allocationWorld = layout.projectDirectory.dir('run/allocation/world').asFile
+tasks.matching { it.name == 'runAllocationGameTestServer' }.configureEach {
+    doFirst {
+        allocationWorld.deleteDir()
+    }
 }

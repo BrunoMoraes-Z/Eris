@@ -3,7 +3,6 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import com.mojang.authlib.GameProfile;
-import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.lang.management.ManagementFactory;
@@ -28,30 +27,42 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * ERIS-ALLOC-CALL}: the allocation of every single call, 100 000 calls, the most frequent value)
  * and compared with the same game with the Mixin left out of the run ({@code
  * -Peris.gametest.skipMixins=<simple Mixin name>}, test-only). The result of the stability track
- * (ADR-030), fresh world each run, 10 runs per side on 21.1.268:
+ * (ADR-030, which has the full numbers), six alternating pairs on 21.1.268:
  *
  * <ul>
  *   <li>{@code AbstractContainerMenu#clicked}: 56 B/call with and without the Mixin in every run:
  *       the injection adds 0 B. The test fails above {@link #CLICK_BUDGET_BYTES}.
- *   <li>{@code ChunkMap$TrackedEntity#updatePlayer}: 416 B/call with and without in every run: 0 B.
- *   <li>{@code handleMovePlayer}: the vanilla call allocates 4.9 to 5.3 KB and the figure differs
- *       by up to 300 B between JVM runs (JIT decisions inside the huge method), with or without the
- *       Mixin (median 5032 B with, 4960 B without), so 24 B is not resolvable here. The evidence
- *       that the {@code CallbackInfo} does not survive is the C2 inlining log ({@code
- *       PrintInlining}): in the tier-4 compile of {@code handleMovePlayer} the {@code CallbackInfo}
- *       constructor and the shell {@code handler$...$eris$move} are inlined, the shell reduces to
- *       the {@code PlatformHooks$Hook#active} read and {@code eris$moveSlow} does not appear (the
- *       branch is never taken, so it is pruned): nothing is left to allocate. The number is printed
- *       and not asserted.
+ *   <li>{@code ChunkMap$TrackedEntity#updatePlayer}: 416 B/call with and without (one "with" run
+ *       read 392; never above vanilla).
+ *   <li>{@code handleMovePlayer}: 3.9 to 4.4 KB per call, bimodal with or without the Mixin, so 24
+ *       B is not resolvable by counting bytes. The evidence that the {@code CallbackInfo} does not
+ *       survive is the C2 inlining log ({@code PrintInlining}: the constructor and the shell are
+ *       inlined, {@code eris$moveSlow} is pruned) and JFR allocation samples (none with a {@code
+ *       CallbackInfo} after the warm-up in about 3 300 samples). The number is printed and not
+ *       asserted.
  * </ul>
+ *
+ * <p>They run alone in a fresh JVM and world ({@code ./gradlew
+ * :versions:mc-1.21.1:platform:runAllocationGameTestServer}), not with the other GameTests: those
+ * switch hooks on (a hidden player installs the tracker handler for the rest of the JVM, the move
+ * tests turn the move gate on), and C2 keeps code compiled with that profile after the hooks are
+ * off. Then the {@code CallbackInfo} escapes into the slow path and every call pays one more 24 B:
+ * {@code updatePlayer} read 440 B/call instead of 416 in the shared JVM with the Mixin unchanged. A
+ * server without plugins never installs a handler, so it never pays this.
  *
  * <p>Do not run these measurements on a world that other runs have used: the vanilla figure grows
  * with the player data the earlier runs left behind (6.2 KB to 9.6 KB over ten runs), which would
  * look like an Eris effect.
  */
-@GameTestHolder(ErisPlatform.MOD_ID)
+@GameTestHolder(NoPluginAllocationGameTests.NAMESPACE)
 @PrefixGameTestTemplate(false)
 public final class NoPluginAllocationGameTests {
+
+    /**
+     * Its own namespace, so the default GameTest run (namespace {@code eris}) does not load these:
+     * they run through {@code runAllocationGameTestServer} (see the class comment).
+     */
+    static final String NAMESPACE = "eris_alloc";
 
     /** The game's own 56 B/call plus less than one CallbackInfo (24 B). */
     static final long CLICK_BUDGET_BYTES = 72;
@@ -148,6 +159,32 @@ public final class NoPluginAllocationGameTests {
                 + stats[4];
     }
 
+    /**
+     * Switches every plugin-facing handler off for a measurement and returns what puts them back.
+     * The GameTests share one bridge and some of them leave handlers installed (a hidden player
+     * leaves the tracker handler for the rest of the run), so which handlers are live depends on
+     * the order the batches ran in. Measured before this existed: {@code updatePlayer} read 416
+     * B/call when the batch ran first and 440 B/call (one {@code CallbackInfo}, the active path: it
+     * escapes into {@code eris$hiddenSlow}) when it ran after the hide test, with the Mixin
+     * unchanged. The handlers are restored so later tests see what their predecessors left.
+     */
+    private static Runnable suspendPlugins() {
+        var tracker = dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler();
+        var inventory = dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler();
+        boolean move = PlatformHooks.MOVE.active();
+        boolean teleport = PlatformHooks.TELEPORT.active();
+        dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler(null);
+        dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(null);
+        PlatformHooks.MOVE.setActive(false);
+        PlatformHooks.TELEPORT.setActive(false);
+        return () -> {
+            dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler(tracker);
+            dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(inventory);
+            PlatformHooks.MOVE.setActive(move);
+            PlatformHooks.TELEPORT.setActive(teleport);
+        };
+    }
+
     private static ServerPlayer player(GameTestHelper helper) {
         UUID id = UUID.randomUUID();
         CommonListenerCookie cookie =
@@ -167,9 +204,7 @@ public final class NoPluginAllocationGameTests {
 
     @GameTest(template = "empty", batch = "eris_alloc")
     public static void movePacketAllocatesNothingWithoutPlugins(GameTestHelper helper) {
-        if (PlatformHooks.MOVE.active() || PlatformHooks.TELEPORT.active()) {
-            helper.fail("a gate is on: the measurement needs no plugin");
-        }
+        Runnable restore = suspendPlugins();
         ServerPlayer player = player(helper);
         try {
             // The client confirms the join teleport so packets are processed.
@@ -187,12 +222,14 @@ public final class NoPluginAllocationGameTests {
                             + describe(perCall(() -> player.connection.handleMovePlayer(packet))));
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(player);
+            restore.run();
         }
         helper.succeed();
     }
 
     @GameTest(template = "empty", batch = "eris_alloc")
     public static void containerClickAllocatesNothingWithoutPlugins(GameTestHelper helper) {
+        Runnable restore = suspendPlugins();
         ServerPlayer player = player(helper);
         try {
             long bytes =
@@ -210,6 +247,7 @@ public final class NoPluginAllocationGameTests {
             }
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(player);
+            restore.run();
         }
         helper.succeed();
     }
@@ -217,6 +255,7 @@ public final class NoPluginAllocationGameTests {
     @GameTest(template = "empty", batch = "eris_alloc")
     public static void trackerUpdateAllocatesNothingWithoutPlugins(GameTestHelper helper)
             throws ReflectiveOperationException {
+        Runnable restore = suspendPlugins();
         ServerPlayer viewer = player(helper);
         ServerPlayer other = player(helper);
         try {
@@ -252,6 +291,7 @@ public final class NoPluginAllocationGameTests {
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(other);
             helper.getLevel().getServer().getPlayerList().remove(viewer);
+            restore.run();
         }
         helper.succeed();
     }

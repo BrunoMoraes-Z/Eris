@@ -353,8 +353,8 @@ public final class DifferentialRun {
                         // fixture's own cues are not part of it.
                         chat.stream()
                                 .filter(text -> !text.startsWith("wg: "))
-                                // Paper tells the joining player the join message; Eris does not
-                                // (not a movement matter: see the report of the stability track).
+                                // Counted apart below, so that a difference in it cannot shift
+                                // the rows that follow.
                                 .filter(text -> !text.startsWith("<multiplayer.player.joined"))
                                 .forEach(text ->
                                         observations.add(
@@ -363,6 +363,13 @@ public final class DifferentialRun {
                                                                 + join.player()
                                                                 + ": "
                                                                 + text)));
+                        long joined =
+                                chat.stream()
+                                        .filter(text ->
+                                                text.startsWith("<multiplayer.player.joined"))
+                                        .count();
+                        observations.add(
+                                Observation.observed("console: wg: join message heard=" + joined));
                     }
                 }
                 return observations;
