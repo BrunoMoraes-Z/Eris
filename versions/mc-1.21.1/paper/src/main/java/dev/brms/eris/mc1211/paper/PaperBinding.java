@@ -98,6 +98,7 @@ public final class PaperBinding implements AutoCloseable {
     private dev.brms.eris.plugin.loader.LibraryConfig libraryConfig;
     private List<java.sql.Driver> drivers = List.of();
     private final System.Logger logger;
+    private final ClassLoader pluginLayer;
     private boolean loadEventFired;
     private volatile boolean hooksReady;
     private Subscription preLoginSubscription;
@@ -133,6 +134,7 @@ public final class PaperBinding implements AutoCloseable {
         this.pluginsDirectory = pluginsDirectory;
         this.nms = nms;
         this.logger = logger;
+        this.pluginLayer = pluginLayer;
         this.server = nms == null ? new ErisServer(bridge) : facadeServer(bridge, nms);
         JulBridge.install(server.getLogger(), logger);
         ServerConfigViews.warnIfProxyFlags(server.settings().config(), logger);
@@ -266,6 +268,8 @@ public final class PaperBinding implements AutoCloseable {
         }
         Files.createDirectories(pluginsDirectory);
         Bukkit.setServer(server);
+        // Before any plugin runs and before any Netty thread can reach the API (ProtocolLib does).
+        ApiHolders.initialise(pluginLayer, logger);
         subscribeHooks();
         if (sparkService != null) {
             sparkService.register();

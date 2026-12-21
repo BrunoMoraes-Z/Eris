@@ -8,7 +8,6 @@ import dev.brms.eris.testkit.PlibSupport.Run;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -28,13 +27,11 @@ import org.junit.jupiter.api.Test;
  *
  * <p>The other ProtocolLib tests set {@code prewarm: true} in the probe (it touches {@code
  * Material.AIR.isAir()} on the server thread at enable), so they do not depend on this. This test
- * is the raw scenario; it is disabled until the binding initialises the registry access on a thread
- * with the layer as its context loader (or looks it up without the context loader).
+ * is the raw scenario; it passes because {@code ApiHolders} initialises the registry access at plugin
+ * start with the layer as the context loader.
  */
 class ProtocolLibFirstJoinTest {
 
-    @Disabled(
-            "Eris gap G1: Paper RegistryAccess is looked up through the thread context class loader")
     @Test
     void theFirstJoinWorksWhenNoPluginTouchedTheRegistry() throws Exception {
         Run<String> run =
