@@ -40,6 +40,12 @@ class MixinAuditTest {
                 .contains("MinecraftServerMixin -> net.minecraft.server.MinecraftServer")
                 .contains("CommandsMixin -> net.minecraft.commands.Commands")
                 .contains("ServerStopMixin -> net.minecraft.server.MinecraftServer")
+                // ADR-030: the player movement gates. ServerGamePacketListenerImplMoveMixin targets
+                // a
+                // class that loads at the first join, so only the platform GameTests see it.
+                .contains("ServerPlayerMoveMixin -> net.minecraft.server.level.ServerPlayer")
+                .contains("PlayerListMoveMixin -> net.minecraft.server.players.PlayerList")
+                .contains("LivingEntityAccess -> net.minecraft.world.entity.LivingEntity")
                 // The Mixin really substituted the dispatcher, and no node stayed a stock node.
                 .containsPattern("command nodes: (\\d+) of \\1 nodes are Eris nodes");
 

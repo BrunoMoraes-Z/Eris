@@ -251,11 +251,11 @@ class McEntity implements EntityBridge {
             entity.ejectPassengers();
         }
         boolean moved;
-        bridge.entityHooksSuppressed(true);
+        bridge.entityHooksSuppressed(true, entity);
         try {
             moved = move(entity, level, to, pitch, sameWorld);
         } finally {
-            bridge.entityHooksSuppressed(false);
+            bridge.entityHooksSuppressed(false, entity);
         }
         if (!moved && entity.isAlive() && !entity.isRemoved()) {
             if (dismount && vehicle != null && !vehicle.isRemoved()) {

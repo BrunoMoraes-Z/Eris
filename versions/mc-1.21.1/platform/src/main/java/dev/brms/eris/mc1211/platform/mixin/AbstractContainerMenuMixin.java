@@ -44,6 +44,15 @@ abstract class AbstractContainerMenuMixin {
 
     @Inject(method = "clicked", at = @At("HEAD"), cancellable = true, require = 1)
     private void eris$click(int slot, int button, ClickType type, Player player, CallbackInfo ci) {
+        // A tiny shell: it inlines, so with no plugin the CallbackInfo never escapes.
+        if (InventoryMixinSupport.handler() == null) {
+            return;
+        }
+        eris$clickSlow(slot, button, type, player, ci);
+    }
+
+    private void eris$clickSlow(
+            int slot, int button, ClickType type, Player player, CallbackInfo ci) {
         InventoryMixinSupport.Handler handler = InventoryMixinSupport.handler();
         if (handler == null || !(player instanceof ServerPlayer serverPlayer)) {
             return;

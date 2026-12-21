@@ -16,6 +16,8 @@ import dev.brms.eris.bridge.PlayerQuit;
 import dev.brms.eris.bridge.PlayerRespawn;
 import dev.brms.eris.bridge.RespawnCause;
 import dev.brms.eris.bridge.SimpleHookPoint;
+import dev.brms.eris.mc1211.platform.MoveSupport;
+import dev.brms.eris.mc1211.platform.PlatformHooks;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -83,6 +85,8 @@ final class ErisHooks implements PlayerHooks {
     private final Set<String> warned = ConcurrentHashMap.newKeySet();
     private final System.Logger logger;
     private final ErisGameBridge bridge;
+    private final SimpleHookPoint<PlayerMove> move;
+    private final ActivatingHookPoint<PlayerMove> moveActive;
     private final SimpleHookPoint<PlayerJoin> join;
     private final SimpleHookPoint<PlayerQuit> quit;
     private final SimpleHookPoint<PlayerChat> chat;
@@ -98,6 +102,7 @@ final class ErisHooks implements PlayerHooks {
         this.bridge = bridge;
         this.logger = logger;
         this.move = new SimpleHookPoint<>("player.move", logger);
+        this.moveActive = new ActivatingHookPoint<>(move, this::syncMove);
         this.join = new SimpleHookPoint<>("player.join", logger);
         this.quit = new SimpleHookPoint<>("player.quit", logger);
         this.chat = new SimpleHookPoint<>("player.chat", logger);
@@ -214,13 +219,29 @@ final class ErisHooks implements PlayerHooks {
         return kick;
     }
 
-    // ADR-030 track 2: never fired yet.
-    private final SimpleHookPoint<PlayerMove> move;
-
-    // ADR-030 track 2
     @Override
     public HookPoint<PlayerMove> move() {
+        return moveActive;
+    }
+
+    /** The plain hook point the move gate fires (ADR-030). */
+    SimpleHookPoint<PlayerMove> moveHook() {
         return move;
+    }
+
+    /**
+     * Turns the move gate on while a plugin subscribes. The generation bump on every activation
+     * makes the Mixin forget a last position it kept while the hook was off.
+     */
+    private synchronized void syncMove() {
+        boolean wanted = move.hasSubscribers();
+        if (wanted && !PlatformHooks.MOVE.active()) {
+            MoveSupport.bumpGeneration();
+        }
+        if (wanted) {
+            bridge.useMoveGate();
+        }
+        PlatformHooks.MOVE.setActive(wanted);
     }
 
     void close() {

@@ -109,6 +109,9 @@ class FiredEventsTest {
             bridge.entityDeath.fire(new EntityDeath(player, "minecraft:fall", Optional.empty()));
             bridge.entityTeleport.fire(new EntityTeleport(item, at, at, TeleportReason.COMMAND));
             bridge.entityTeleport.fire(new EntityTeleport(player, at, at, TeleportReason.COMMAND));
+            bridge.move.fire(
+                    new dev.brms.eris.bridge.PlayerMove(
+                            player, at, new LocationRecord("minecraft:overworld", 2, 65, 1, 0, 0)));
             bridge.changedWorld.fire(new PlayerChangedWorld(player, "minecraft:the_nether"));
             bridge.respawn.fire(new PlayerRespawn(player, at, RespawnCause.DEATH, false, false));
 

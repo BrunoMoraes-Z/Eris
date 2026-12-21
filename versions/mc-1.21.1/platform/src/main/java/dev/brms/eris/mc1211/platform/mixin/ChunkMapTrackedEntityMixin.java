@@ -25,6 +25,14 @@ abstract class ChunkMapTrackedEntityMixin {
 
     @Inject(method = "updatePlayer", at = @At("HEAD"), cancellable = true, require = 1)
     private void eris$hidden(ServerPlayer viewer, CallbackInfo ci) {
+        // A tiny shell: it inlines, so with nobody hidden the CallbackInfo never escapes.
+        if (TrackerMixinSupport.handler() == null) {
+            return;
+        }
+        eris$hiddenSlow(viewer, ci);
+    }
+
+    private void eris$hiddenSlow(ServerPlayer viewer, CallbackInfo ci) {
         TrackerMixinSupport.Handler handler = TrackerMixinSupport.handler();
         if (handler != null && handler.hidden(viewer, entity)) {
             ci.cancel();

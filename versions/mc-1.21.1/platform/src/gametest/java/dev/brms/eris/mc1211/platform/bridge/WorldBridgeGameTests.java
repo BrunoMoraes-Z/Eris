@@ -550,9 +550,9 @@ public final class WorldBridgeGameTests {
                     helper,
                     blocked.isCanceled() && seen.get(1).reason() == TeleportReason.CHORUS_FRUIT,
                     "cancel is applied");
-            bridge.entityHooksSuppressed(true);
+            bridge.entityHooksSuppressed(true, pig);
             NeoForge.EVENT_BUS.post(new EntityTeleportEvent.TeleportCommand(pig, 1, 64, 1));
-            bridge.entityHooksSuppressed(false);
+            bridge.entityHooksSuppressed(false, pig);
             require(helper, seen.size() == 2, "suppressed events do not reach plugins");
         } finally {
             sub.close();
