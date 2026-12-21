@@ -23,9 +23,8 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [015](015-modded-content-and-world-naming.md) | Modded items/blocks and world naming | Accepted |
 | [016](016-fake-player-and-machine-event-policy.md) | Plugin control over fake-player and machine events | Accepted (requirement); API proposed |
 | [017](017-spigot-mapped-plugin-remapper.md) | Spigot-mapped plugin remapper (L1): licences, per-jar stage, cache |  Accepted |
-| 018 | Packet access and Netty pipeline policy | Reserved, not written |
 | 019 | PDC and Bukkit data storage format in world data | Reserved, not written |
-| [018](018-packet-access-and-netty-pipeline.md) | Packet access and the Netty pipeline (ProtocolLib): real channel for NMS-granted plugins, `MinecraftServer#getServer` accessor Mixin as an exception to the M5 member rule, `CraftChatMessage`, negotiation guard | Proposed |
+| [018](018-packet-access-and-netty-pipeline.md) | Packet access and the Netty pipeline (ProtocolLib): real channel for NMS-granted plugins, `MinecraftServer#getServer` accessor Mixin as an exception to the M5 member rule, `CraftChatMessage`, negotiation guard (no payload hiding, decided by owner 2026-12-21) | Accepted |
 | [020](020-items-and-inventories.md) | Items, inventories and the Material strategy (M3) | Accepted (amended after the architect review) |
 | [021](021-bundled-spark.md) | Bundled spark profiler (replaces `/timings`) | Implemented |
 | [022](022-blocks-and-player-state.md) | Blocks, block events and player state (M3 block half) | Accepted |
