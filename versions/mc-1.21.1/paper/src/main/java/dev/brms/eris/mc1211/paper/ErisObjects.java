@@ -596,9 +596,6 @@ final class ErisObjects {
             dev.brms.eris.bridge.EntityBridge origin = sender.entity();
             if (origin != null) {
                 Entity entity = entity(origin);
-                if (entity instanceof ErisEntity own) {
-                    own.commandSender(sender);
-                }
                 if (entity instanceof CommandSender asSender) {
                     return asSender;
                 }
