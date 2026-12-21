@@ -100,8 +100,6 @@ class SkinsRestorerDifferentialTest {
      * <ul>
      *   <li>the refresher: SkinsRestorer picks it from class probes ({@code ClassInfo.isPaper})
      *       that Eris does not satisfy by design, so Eris runs its Spigot path (NMS mappings);
-     *   <li>the joining player is not sent its own vanilla join message by Eris after Login
-     *       (outside this plugin);
      *   <li>a stationary second client is not paired with the player's entity by the game until a
      *       section change (vanilla {@code ChunkMap}); Paper pairs at once, so Eris has no {@code
      *       add-entity} at join and no {@code remove-entity} before the tab entry is removed (the
@@ -120,15 +118,7 @@ class SkinsRestorerDifferentialTest {
         rows.put(
                 "console: Using ",
                 paper -> paper.replace("ModernPaperSkinRefresher", "MappingSkinRefresher"));
-        rows.put(
-                "scenario: SkinA after join: ",
-                paper -> drop(paper, "chat '<multiplayer.player.joined SkinA>'"));
-        rows.put(
-                "scenario: SkinB after join: ",
-                paper ->
-                        drop(
-                                drop(paper, "chat '<multiplayer.player.joined SkinB>'"),
-                                "add-entity SkinA"));
+        rows.put("scenario: SkinB after join: ", paper -> drop(paper, "add-entity SkinA"));
         rows.put(
                 "scenario: SkinA after /skin set: ",
                 paper -> paper.replace("health | health", "health"));
@@ -242,6 +232,12 @@ class SkinsRestorerDifferentialTest {
                         "SkinB after join: "
                                 + describe(
                                         b.collectPackets(Duration.ofSeconds(4)), true, entities));
+                // What SkinA is sent for SkinB's join (the order of the tab entry, the entity and
+                // the join line differs between the servers, so the row is compared sorted).
+                out.add(
+                        "SkinA after SkinB joined: "
+                                + describe(
+                                        a.collectPackets(Duration.ofSeconds(2)), true, entities));
                 a.sendChatCommand("skin set fixture2");
                 out.add(
                         "SkinA after /skin set: "

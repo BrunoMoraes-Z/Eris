@@ -697,13 +697,24 @@ final class FakeBridge implements GameBridge {
 
     @Override
     public CommandBridge commands() {
-        return (name, aliases, handler) -> {
-            commands.putIfAbsent(name, handler);
-            aliases.forEach(alias -> commands.putIfAbsent(alias, handler));
-            return () -> {
-                commands.remove(name, handler);
-                aliases.forEach(alias -> commands.remove(alias, handler));
-            };
+        return new CommandBridge() {
+            @Override
+            public Subscription register(
+                    String name, List<String> aliases, CommandHandler handler) {
+                commands.putIfAbsent(name, handler);
+                aliases.forEach(alias -> commands.putIfAbsent(alias, handler));
+                return () -> {
+                    commands.remove(name, handler);
+                    aliases.forEach(alias -> commands.remove(alias, handler));
+                };
+            }
+
+            @Override
+            public dev.brms.eris.bridge.CommandOwner ownerOf(String label) {
+                return commands.containsKey(label)
+                        ? dev.brms.eris.bridge.CommandOwner.PLUGIN
+                        : dev.brms.eris.bridge.CommandOwner.NONE;
+            }
         };
     }
 

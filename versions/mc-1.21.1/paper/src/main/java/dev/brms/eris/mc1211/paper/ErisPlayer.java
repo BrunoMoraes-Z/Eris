@@ -258,6 +258,46 @@ public class ErisPlayer extends UnsupportedPlayer {
         return offline.profile();
     }
 
+    private static final java.util.concurrent.atomic.AtomicBoolean PROFILE_IDENTITY_WARNED =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
+    /**
+     * Paper's {@code setPlayerProfile} (ADR-035): the properties of the given profile replace those
+     * of the live one and the player is refreshed for itself and for everyone who can see it. Known
+     * differences: the name and the UUID of the live profile never change (Paper swaps the whole
+     * profile), so a profile with another name or id is applied by its properties only and one WARN
+     * is logged per server run (the binding cannot tell which plugin called); off the server thread
+     * the call is queued to the next tick with the usual WARN, where Paper does not guard it.
+     */
+    @Override
+    public void setPlayerProfile(PlayerProfile profile) {
+        if (profile == null) {
+            throw new IllegalArgumentException("profile");
+        }
+        if ((profile.getId() != null && !profile.getId().equals(getUniqueId()))
+                || (profile.getName() != null && !profile.getName().equals(getName()))) {
+            if (PROFILE_IDENTITY_WARNED.compareAndSet(false, true)) {
+                server.getLogger()
+                        .warning(
+                                "Changing the name or UUID through Player#setPlayerProfile is not"
+                                        + " supported: only the properties of the profile are"
+                                        + " applied");
+            }
+        }
+        java.util.List<dev.brms.eris.bridge.ProfileProperty> properties =
+                new java.util.ArrayList<>();
+        for (com.destroystokyo.paper.profile.ProfileProperty property : profile.getProperties()) {
+            properties.add(
+                    new dev.brms.eris.bridge.ProfileProperty(
+                            property.getName(),
+                            property.getValue(),
+                            java.util.Optional.ofNullable(property.getSignature())));
+        }
+        java.util.List<dev.brms.eris.bridge.ProfileProperty> copy =
+                java.util.List.copyOf(properties);
+        AsyncGuard.run(server, "Player#setPlayerProfile", () -> bridge.setProfileProperties(copy));
+    }
+
     @Override
     public Map<String, Object> serialize() {
         return Map.of("name", bridge.name());
