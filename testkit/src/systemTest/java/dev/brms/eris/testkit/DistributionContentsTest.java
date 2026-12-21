@@ -98,6 +98,8 @@ class DistributionContentsTest {
                     "6c9b3dd142a09dc468e23ad39aad6f75a0f2b85125104469f026e52a474e464f",
                     "commons-codec-1.16.0.jar",
                     "56595fb20b0b85bc91d0d503dad50bb7f1b9afc0eed5dffa6cbb25929000484d",
+                    "commons-lang-2.6.jar",
+                    "50f11b09f877c294d56f24463f47d28f929cf5044f648661c0f0cfbae9a2f49c",
                     "jcl-over-slf4j-1.7.36.jar",
                     "ab57ca8fd223772c17365d121f59e94ecbf0ae59d08c03a3cb5b81071c019195");
 
