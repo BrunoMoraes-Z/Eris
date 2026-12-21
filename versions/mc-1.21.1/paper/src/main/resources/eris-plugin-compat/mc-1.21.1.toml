@@ -3,7 +3,8 @@
 # (ADR-036 item 3a). nms: on | off | facade | unverified (off and unverified are final).
 # identity: on | off (on is carried by an exact-hash match only). Matching is ADR-036 Amendment A:
 # exact sha256 is verified; same name and main with tested <= found < bound is assumed.
-# Moving the cut-off to a newer jar follows ADR-036 Amendment A7. Optional keys: until, assume.
+# spigot-config: on | off (optional, default off): serve org.spigotmc.SpigotConfig to this plugin
+# only (ADR-035 Amendment E); carried by assumed matches. Moving the cut-off to a newer jar follows ADR-036 Amendment A7. Optional keys: until, assume.
 
 [[plugin]]
 sha256 = "a91028876b974f870e1ac90cb433a1a4cb06930a39f2c0edc50d6165e26e940d"
@@ -13,6 +14,7 @@ version = "5.3.0"
 tested = "5.3.0"
 nms = "on"
 identity = "off"
+spigot-config = "on"
 facade-sensitive = true
 evidence = "ProtocolLibEnableTest: the plugin enables, wraps ServerConnectionListener.channels, a client joins and stays, no Asynchronous exception, clean stop; NettyAccessSpikeTest. Enable-and-join only: packet behaviour is unverified."
 needs = "Needs the full grant: the real Netty channel, authlib, net.minecraft packet classes by reflection, the MinecraftServer#getServer accessor (ADR-018). Identity off: no probe is needed and none is verified."

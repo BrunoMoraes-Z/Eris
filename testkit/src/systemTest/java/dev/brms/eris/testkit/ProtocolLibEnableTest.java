@@ -28,6 +28,10 @@ class ProtocolLibEnableTest {
         Path plugins = Files.createDirectories(dir.resolve("plugins"));
         Files.copy(TestEnvironment.protocolLibPlugin(), plugins.resolve("ProtocolLib.jar"));
         Files.copy(TestEnvironment.nettySpikePlugin(), plugins.resolve("nettyspike.jar"));
+        // G2 (ADR-035 Amendment E): the probe in "spigot" mode reports Util.isUsingSpigot().
+        Files.copy(TestEnvironment.plibProbePlugin(), plugins.resolve("plibprobe.jar"));
+        Files.createDirectories(plugins.resolve("PlibProbe"));
+        Files.writeString(plugins.resolve("PlibProbe").resolve("config.yml"), "mode: spigot\n");
         // ProtocolLib is granted by the compatibility database (ADR-036); NettySpike is a fixture,
         // so
         // it stays on the explicit list.
@@ -61,6 +65,13 @@ class ProtocolLibEnableTest {
                                 "protocollib",
                                 List.of("-Dlog4j2.configurationFile=" + log4j.toUri())))) {
             server.awaitDone(Boots.READY_TIMEOUT);
+            // G2: /protocol check needs the updater, which exists only when ProtocolLib sees
+            // Spigot.
+            server.command(
+                    "protocol check",
+                    l -> l.contains("[ProtocolLib]") || l.contains("rotocol"),
+                    Duration.ofSeconds(20));
+            Thread.sleep(2000);
             try (MinimalClient client =
                     MinimalClient.connect("127.0.0.1", PORT, Duration.ofSeconds(20))) {
                 String outcome;
@@ -88,5 +99,10 @@ class ProtocolLibEnableTest {
         assertThat(afterJoin).isEqualTo("(still connected)");
         assertThat(log).noneMatch(l -> l.contains("Asynchronous"));
         assertThat(exit).isZero();
+        // G2 (ADR-035 Amendment E): ProtocolLib finds org.spigotmc.SpigotConfig, as on Paper.
+        assertThat(log).anyMatch(l -> l.contains("plibprobe: spigot=true"));
+        assertThat(log).noneMatch(l -> l.contains("Cannot perform automatic updates"));
+        assertThat(log).noneMatch(l -> l.contains("/ERROR]") && l.contains("ProtocolLib"));
+        assertThat(log).noneMatch(l -> l.contains("NullPointerException"));
     }
 }

@@ -15,6 +15,7 @@ import java.util.Objects;
  * @param nmsDetail the database entry or the first signals; empty when there is none
  * @param identity whether the plugin is told the server is Paper
  * @param identitySource where the identity verdict came from
+ * @param spigotConfig whether the plugin is told the server is Spigot (ADR-035 Amendment E)
  * @param facadeSensitive whether the database marks the plugin as broken by the CraftBukkit facade
  * @param match the database match (verified or assumed), or null when the database did not decide
  */
@@ -26,6 +27,7 @@ public record PluginCompat(
         List<String> nmsDetail,
         boolean identity,
         Source identitySource,
+        boolean spigotConfig,
         boolean facadeSensitive,
         CompatPolicy.Match match) {
 
@@ -74,7 +76,8 @@ public record PluginCompat(
                 + (identity ? "yes" : "no")
                 + " (source: "
                 + label(identitySource, "paper-identity-deny", "paper-identity")
-                + ")";
+                + "); Spigot config: "
+                + (spigotConfig ? "yes" : "no");
     }
 
     private String label(Source source, String deny, String force) {

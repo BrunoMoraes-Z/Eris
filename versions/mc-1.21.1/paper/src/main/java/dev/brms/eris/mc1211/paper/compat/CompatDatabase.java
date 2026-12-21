@@ -43,6 +43,7 @@ public final class CompatDatabase implements CompatPolicy.Database {
                     "assume",
                     "nms",
                     "identity",
+                    "spigot-config",
                     "facade-sensitive",
                     "evidence",
                     "needs",
@@ -61,6 +62,7 @@ public final class CompatDatabase implements CompatPolicy.Database {
             boolean assume,
             Verdict.Nms nms,
             boolean identity,
+            boolean spigotConfig,
             boolean facadeSensitive,
             String evidence,
             String needs,
@@ -71,7 +73,8 @@ public final class CompatDatabase implements CompatPolicy.Database {
                     nms,
                     identity,
                     facadeSensitive,
-                    name + " " + tested + " (nms=" + nms.name().toLowerCase(Locale.ROOT) + ")");
+                    name + " " + tested + " (nms=" + nms.name().toLowerCase(Locale.ROOT) + ")",
+                    spigotConfig);
         }
     }
 
@@ -189,6 +192,11 @@ public final class CompatDatabase implements CompatPolicy.Database {
         if (identity.equals("on") && nms == Verdict.Nms.UNVERIFIED) {
             throw new IOException("identity = on requires a verified nms verdict: " + sha);
         }
+        // ADR-035 Amendment E: optional, default off.
+        String spigot = table.containsKey("spigot-config") ? string(table, "spigot-config") : "off";
+        if (!spigot.equals("on") && !spigot.equals("off")) {
+            throw new IOException("spigot-config must be on or off: " + spigot);
+        }
         Object sensitive = table.get("facade-sensitive");
         if (!(sensitive instanceof Boolean flag)) {
             throw new IOException("facade-sensitive must be true or false: " + sha);
@@ -203,6 +211,7 @@ public final class CompatDatabase implements CompatPolicy.Database {
                 !table.containsKey("assume") || assume(table),
                 nms,
                 identity.equals("on"),
+                spigot.equals("on"),
                 flag,
                 string(table, "evidence"),
                 string(table, "needs"),

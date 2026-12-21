@@ -38,6 +38,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  *   <li>{@code noop-payload} (T3): a listener on {@code CUSTOM_PAYLOAD} of the configuration phase
  *       (both directions) that only records the payload ids, in order.
  *   <li>{@code cancel-register} (T3 negative control): cancels {@code c:register} payloads.
+ *   <li>{@code spigot} (G2): logs {@code Util.isUsingSpigot()}, nothing else.
  *   <li>{@code chunk} (T5): a listener on an inbound play packet that asks for a chunk, which runs
  *       on a Netty thread, and logs what happened.
  * </ul>
@@ -73,6 +74,9 @@ public final class PlibProbePlugin extends JavaPlugin implements Listener {
             case "payload-phases" -> registerPhases();
             case "cancel-register" -> registerPayloads(true, false);
             case "chunk" -> registerChunk();
+            case "spigot" ->
+                    // ADR-035 Amendment E (G2): ProtocolLib's own view of the server brand.
+                    out("spigot=" + com.comphenix.protocol.utility.Util.isUsingSpigot());
             default -> getLogger().warning("unknown mode " + mode);
         }
         out("enabled mode=" + mode);

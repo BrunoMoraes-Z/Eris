@@ -159,7 +159,62 @@ class CompatPolicyTest {
         assertThat(c.describe())
                 .isEqualTo(
                         "NMS grant for P: granted (source: database verified (tested 1)); Paper"
-                                + " identity: yes (source: database verified (tested 1))");
+                                + " identity: yes (source: database verified (tested 1));"
+                                + " Spigot config: no");
+    }
+
+    private static CompatPolicy.Database spigot(boolean assumed) {
+        return id ->
+                Optional.of(
+                        new Match(
+                                new Verdict(Verdict.Nms.ON, false, false, "entry", true),
+                                assumed,
+                                "1.0",
+                                "1.1",
+                                false));
+    }
+
+    /** ADR-035 Amendment E: the Spigot marker follows the identity switches. */
+    @Test
+    void theSpigotMarkerComesFromTheDatabaseAndIsCarriedByAnAssumedMatch() {
+        assertThat(
+                        CompatPolicy.decide(auto(), "P", JAR, ID, spigot(false), grantingScan)
+                                .spigotConfig())
+                .isTrue();
+        PluginCompat assumed =
+                CompatPolicy.decide(auto(), "P", JAR, ID, spigot(true), grantingScan);
+        assertThat(assumed.spigotConfig()).isTrue();
+        assertThat(assumed.identity()).isFalse();
+        assertThat(assumed.describe()).endsWith("Spigot config: yes");
+        assertThat(
+                        CompatPolicy.decide(
+                                        auto(),
+                                        "P",
+                                        JAR,
+                                        ID,
+                                        db(Verdict.Nms.ON, false),
+                                        grantingScan)
+                                .spigotConfig())
+                .isFalse();
+        assertThat(CompatPolicy.decide(auto(), "P", JAR, ID, EMPTY, grantingScan).spigotConfig())
+                .isFalse();
+    }
+
+    @Test
+    void theSpigotMarkerObeysDenyForceAndAutoOff() {
+        CompatSettings deny = settings(true, List.of(), List.of(), true, List.of(), List.of("P"));
+        assertThat(
+                        CompatPolicy.decide(deny, "P", JAR, ID, spigot(false), grantingScan)
+                                .spigotConfig())
+                .isFalse();
+        CompatSettings force = settings(true, List.of(), List.of(), true, List.of("P"), List.of());
+        assertThat(CompatPolicy.decide(force, "P", JAR, ID, EMPTY, grantingScan).spigotConfig())
+                .isTrue();
+        CompatSettings off = settings(true, List.of(), List.of(), false, List.of(), List.of());
+        assertThat(
+                        CompatPolicy.decide(off, "P", JAR, ID, spigot(false), grantingScan)
+                                .spigotConfig())
+                .isFalse();
     }
 
     @Test
@@ -221,7 +276,7 @@ class CompatPolicyTest {
         assertThat(c.describe())
                 .isEqualTo(
                         "NMS grant for P: granted (source: scan; net.minecraft.X); Paper identity:"
-                                + " no (source: none)");
+                                + " no (source: none); Spigot config: no");
         assertThat(c.autoTookPart()).isTrue();
     }
 }

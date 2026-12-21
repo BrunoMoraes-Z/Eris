@@ -145,6 +145,9 @@ class CompatDatabaseTest {
                         .verdict();
         assertThat(worldEdit.nms()).isEqualTo(Verdict.Nms.OFF);
         assertThat(worldEdit.identity()).isFalse();
+        // ADR-035 Amendment E: only ProtocolLib is told it runs on Spigot.
+        assertThat(db.entries().stream().filter(Entry::spigotConfig).map(Entry::name).toList())
+                .containsExactly("ProtocolLib");
         assertThat(db.knowsName("griefprevention")).isTrue();
         assertThat(db.entries().stream().filter(Entry::facadeSensitive).map(Entry::name).toList())
                 .containsExactlyInAnyOrder("ProtocolLib", "SkinsRestorer");
