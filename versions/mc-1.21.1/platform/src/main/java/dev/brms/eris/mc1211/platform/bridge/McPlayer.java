@@ -520,6 +520,19 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
     }
 
     @Override
+    public void sendHealthUpdate(double health, int foodLevel, float saturation) {
+        bridge.requireMainThread("player health update");
+        ServerPlayer player = current();
+        if (player == null || player.connection == null) {
+            return;
+        }
+        // Sent as given: no clamping, no validation, and no server-side state is touched.
+        player.connection.send(
+                new net.minecraft.network.protocol.game.ClientboundSetHealthPacket(
+                        (float) health, foodLevel, saturation));
+    }
+
+    @Override
     public void sendBlockChange(String worldKey, int x, int y, int z, String state) {
         if (!bridge.server().isSameThread()) {
             bridge.server().execute(() -> sendBlockChange(worldKey, x, y, z, state));
