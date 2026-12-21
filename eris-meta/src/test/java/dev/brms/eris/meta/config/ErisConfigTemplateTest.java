@@ -92,6 +92,10 @@ class ErisConfigTemplateTest {
                         "plugins.legacy-api-rewrite",
                         "plugins.nms-plugins",
                         "plugins.paper-identity",
+                        "plugins.nms-auto",
+                        "plugins.nms-deny",
+                        "plugins.paper-identity-auto",
+                        "plugins.paper-identity-deny",
                         "plugins.veto.blocks",
                         "plugins.veto.interact",
                         "plugins.veto.entities",
@@ -148,7 +152,7 @@ class ErisConfigTemplateTest {
                         "spigot.attribute.movement-speed",
                         "spigot.attribute.attack-damage",
                         "bukkit.spawn-radius");
-        assertThat(ErisConfigTemplate.KEYS).hasSize(63);
+        assertThat(ErisConfigTemplate.KEYS).hasSize(67);
     }
 
     @Test
@@ -207,6 +211,10 @@ class ErisConfigTemplateTest {
                 .contains(ErisConfigDefaults.NMS_PLUGINS);
         assertThat(c.getStringList("plugins", "paper-identity"))
                 .contains(ErisConfigDefaults.PAPER_IDENTITY);
+        assertThat(c.getBoolean("plugins", "nms-auto")).contains(true);
+        assertThat(c.getStringList("plugins", "nms-deny")).contains(List.of());
+        assertThat(c.getBoolean("plugins", "paper-identity-auto")).contains(true);
+        assertThat(c.getStringList("plugins", "paper-identity-deny")).contains(List.of());
         assertThat(c.getBoolean("commands", "plugin-overrides-vanilla"))
                 .contains(ErisConfigDefaults.PLUGIN_OVERRIDES_VANILLA);
         assertThat(c.getBoolean("commands", "plugin-overrides-mod"))
@@ -332,5 +340,25 @@ class ErisConfigTemplateTest {
         assertThat(ErisConfigTemplate.openTables)
                 .extracting(ErisConfigTemplate.OpenTable::prefix)
                 .containsExactly("commands.aliases", "permissions.nodes");
+    }
+
+    @Test
+    void theAutomaticGrantKeysSitDirectlyAfterPaperIdentityAndExplainThePrecedence() {
+        String text = ErisConfigTemplate.defaultText();
+        int identity = text.indexOf("\npaper-identity = ");
+        int auto = text.indexOf("\nnms-auto = true");
+        int veto = text.indexOf("[plugins.veto]");
+
+        assertThat(identity).isPositive();
+        assertThat(auto).isGreaterThan(identity);
+        assertThat(veto).isGreaterThan(text.indexOf("\npaper-identity-deny = []"));
+        assertThat(text.indexOf("\nnms-deny = []")).isBetween(auto, veto);
+        assertThat(text.indexOf("\npaper-identity-auto = true")).isBetween(auto, veto);
+        assertThat(text)
+                .contains("1. nms-deny (never), 2. nms-plugins (always)")
+                .contains("1. paper-identity-deny (never), 2. paper-identity (always)")
+                .contains("Example: nms-auto = false")
+                .contains("Example: paper-identity-deny = [\"SkinsRestorer\"]")
+                .contains("INFO line per plugin");
     }
 }

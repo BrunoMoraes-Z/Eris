@@ -1,6 +1,6 @@
 # ADR-036: Automatic NMS grant and Paper identity, with a curated compatibility list
 
-- Status: **Accepted** (design by `eris-architect`, owner-approved 2026-12-21). Supersedes ADR-013 decision 4 ("off by default, the server owner confirms"). Amends ADR-013 (decision 5), ADR-017 (owner decision 2, grant rule) and ADR-035 (item 2). Item 8 carries an owner question with a default; the default applies until the owner answers.
+- Status: **Accepted** (design by `eris-architect`, owner-approved 2026-12-21). Supersedes ADR-013 decision 4 ("off by default, the server owner confirms"). Amends ADR-013 (decision 5), ADR-017 (owner decision 2, grant rule) and ADR-035 (item 2). Item 8 carries an owner question with a default; the default applies until the owner answers. **Amendment A (2026-12-21) supersedes the "sha256 only, no ranges" matching rule of item 3** (see the end of this document).
 - Date: 2026-12-21
 - Relates to: ADR-007, ADR-011 (tier C black boxes), ADR-012 (facade, M3 and M5), ADR-017 (remapper cache), ADR-018, ADR-032 (`eris.toml`), ARCHITECTURE 6.2
 - Evidence tags: **[verified]** read in this repository or backed by a named test; **[unverified]** no evidence yet, the safe verdict applies.
@@ -42,7 +42,7 @@ Names are matched case-insensitively against the descriptor name, as `nms-plugin
 
 1. **Deny list** (`nms-deny` / `paper-identity-deny`): no grant.
 2. **Force-on list**: grant.
-3. **If the matching `*-auto` is true, the curated database** (item 3): the entry's verdict, matched by jar sha256 only.
+3. **If the matching `*-auto` is true, the curated database** (item 3): the entry's verdict, matched by jar sha256 (verified) or, per Amendment A, by plugin name, main class and version bound (assumed).
 4. **NMS only, if `nms-auto`: the conservative bytecode scan** (item 4).
 5. Otherwise: no grant.
 
@@ -51,7 +51,7 @@ Why curated entries come before the scan, and not only as a shortcut: the scan s
 ### 3. The curated database
 
 - **Location and format.** A resource in the Paper binding jar, `versions/mc-1.21.1/paper/src/main/resources/eris-plugin-compat/mc-1.21.1.toml` (the gate stubs ship the same way, ADR-012 M3), read once on the first plugin jar, strictly parsed. A malformed file disables the database with one ERROR and keeps the scan and the lists; it never stops the server. No `ReleaseManifest` or bootstrap-port change. The file is per Minecraft version because the evidence is (a shared module only when two versions need it).
-- **Matching rule: sha256 only.** Each entry covers exactly one jar. There are **no name-plus-version-range rules** in this ADR: every piece of evidence below was gathered on one jar, a range would extend it to jars nobody ran, and a point release can change what a plugin probes. A new jar version is a new entry, added after its differential passes (3a). A range rule needs its own amendment and evidence on at least two jars of the range.
+- **Matching rule: sha256 only. SUPERSEDED by Amendment A.** Each entry covers exactly one jar. There are **no name-plus-version-range rules** in this ADR: every piece of evidence below was gathered on one jar, a range would extend it to jars nobody ran, and a point release can change what a plugin probes. A new jar version is a new entry, added after its differential passes (3a). A range rule needs its own amendment and evidence on at least two jars of the range.
 - **Entry fields.** `sha256`, `name`, `version`, `nms` (`on` | `off` | `facade` | `unverified`), `identity` (`on` | `off`), `facade-sensitive` (bool, item 7), `evidence` (test class and what it proves), `needs` (one line: why), `verified` (date). The loader reads only the verdicts and `facade-sensitive`; the rest is for people and for the guard test. `off` means a verified "does not need it" (final); `unverified` means the safe verdict (off) and is logged as such.
 - **3a. Adding an entry.** An entry is added only in the same change that adds or updates a differential (or, for a plugin with no Paper counterpart run, an enable-and-join test) that passes on the exact jar, with the verdict configured through the force and deny lists. No passing test, no entry: the plugin stays outside the database with the safe verdict.
 - **3b. Guard test** (`CompatDatabaseTest`, `paper-plugin-engineer`). Every entry's `sha256` equals a hash in `test-plugins/service-plugins.properties`; `name` and `version` equal that pin's file name; no duplicate sha256; every `evidence` names an existing test class; verdict values are in the allowed sets; `identity = on` requires `nms` other than `unverified`. An entry for a jar the repository does not pin fails the test, so a non-pinned jar cannot enter the database.
@@ -144,3 +144,81 @@ With an empty `plugins/` no jar is opened, no hash is computed, the database res
 ## Verification still needed
 
 The facade-only tier link check; `ProtectionDifferentialTest` with ProtocolLib in auto mode; ProtocolLib packet-level behaviour (no listener test exists, so its `on` verdict means "enables and a client joins"); a LuckPerms jar and differential; scan and hash timings; whether the optional hash index is worth it.
+
+## Amendment A (2026-12-21): "cut-off note" matching, verified and assumed
+
+Owner decision. Matching by sha256 only means a plugin update (LuckPerms 5.5.96 to 5.5.97) misses its entry, falls to the scan, and a plugin the scan cannot see (LuckPerms builds its class name at runtime) gets no grant and silently breaks until Eris ships a new entry. The owner wants a cut-off note: the tested version X is guaranteed; later versions are presumed to work with the same verdict, not guaranteed. This amendment supersedes the rule "sha256 only, no name-plus-version-range rules" in item 3. Everything else in the ADR stands.
+
+### A1. Matching rule (database step only; deny and force lists still come first, the scan still comes after)
+
+For a plugin jar with sha256 `H`, descriptor name `N`, main class `M` and version `V` (from `plugin.yml`):
+
+1. **Verified.** An entry whose `sha256` equals `H`: source `verified (tested X)`. Name, main and version are not consulted. Exactly the old rule.
+2. **Assumed.** Otherwise, the candidates are entries where all hold: `name` equals `N` case-insensitively, **and** `main` equals `M` exactly (the full main-class name), **and** `V` and `tested` both parse (A2), **and** `tested <= V < bound`. The bound is `until` when the entry has one, else the next major (`major+1`, so tested 5.5.96 covers up to but excluding 6.0; for a `0.x` tested version the bound is the next minor, because 0.x has no stability promise). If several entries match, the one with the highest `tested` wins. Source `assumed (tested X, found Y)`; the verdict fields are the entry's, with the identity rule of A4.
+3. **Neither.** `V < tested`, `V >= bound`, name or main mismatch, or an unparseable version: the plugin is "not in the database": the scan runs for NMS, nothing for identity, as before this amendment. The "known plugin, unknown build" INFO line now says why (`older than tested X`, `at or beyond until Z`, `main class differs`, `version not comparable`).
+
+Why `main` must match: names are self-declared in `plugin.yml`, so a fork or a different plugin reusing a name would inherit a verdict nobody verified. The exact main-class name is the cheapest identity check that survives a version bump (a package-prefix check is weaker: a fork can keep the package; a changed main class is a real signal that the code moved, so it falls to "unknown", which is the safe side). The loader already reads `plugin.yml`, so there is no new I/O. Relocated or repackaged forks that keep both name and main class still match; the owner controls that with `nms-deny` / `paper-identity-deny`, and it is not a security boundary (ADR-036 threat model: accidental exposure).
+
+An `off` verdict, assumed or verified, is final: the scan cannot override it (fact 4: WorldEdit and FAWE mention NMS but must not be granted).
+
+### A2. Version parsing
+
+`core = \d+(\.\d+){0,3}` at the start of the string, optionally followed by build metadata (`+...`), which is ignored. Anything else after the core (`-SNAPSHOT`, `-beta`, `-rc1`, `.Final`, letters) makes the version **not comparable**: no assumed match (exact hash can still match). Compare numerically segment by segment, missing segments as 0. Rationale: a snapshot or pre-release is by definition not what was tested; refusing it is the safe direction. Date versions (`2026.12.1`) parse, but their "next major" bound is a year, so an entry for such a plugin should set `until` explicitly; the guard test warns on it. If `tested` does not parse, the entry is hash-only (no assumed matching) and the guard test requires `assume = false` on it.
+
+### A3. Entry format
+
+The resource stays `eris-plugin-compat/mc-1.21.1.toml`, strictly parsed, one `[[plugin]]` table per entry. Fields marked (loader) are read by the loader; the rest are for people and for the guard test.
+
+```toml
+[[plugin]]
+name = "LuckPerms"                 # (loader) descriptor name, matched case-insensitively
+main = "me.lucko.luckperms.bukkit.loader.BukkitLoaderPlugin"  # (loader) exact main class from plugin.yml
+version = "5.5.96"                 # file/pin version label (guard test: equals the pin file name)
+tested = "5.5.96"                  # (loader) lowest version the verdict was verified on; must equal `version` unless unparseable
+until = "6.0"                      # (loader, optional) exclusive upper bound; default is the next major
+assume = true                      # (loader, optional, default true) false = hash-only entry, never assumed
+sha256 = "<64 hex>"                # (loader) evidence for the "verified" source; must be pinned
+nms = "on"                         # (loader) on | off | facade | unverified
+identity = "off"                   # (loader) on | off; on is verified-only, see A4
+facade-sensitive = false           # (loader) item 7
+evidence = "LuckPermsDifferentialTest"  # test class that proves it
+needs = "one line why"
+verified = "2026-12-21"            # date of the passing run
+```
+
+`tested` equals `version` in practice; it is a separate key only so a person can read the cut-off. All values are strings except the two booleans. Unknown keys are an error (strict parse, as in item 3). The existing item 9 rows gain `main` and `tested = version` when the engineer writes the file; `main` comes from each pinned jar's `plugin.yml`.
+
+### A4. Paper identity under `assumed`: exact-hash only for `on`
+
+- **nms `off`, `facade`, `unverified`, and identity `off`: carried to assumed matches.** An `off` carried to a newer version is the same state Eris gives an unlisted plugin today, so it cannot make stability worse.
+- **nms `on`: carried, with the same server-wide WARN as today (item 7).** Without it the plugin breaks the moment it updates (the owner's scenario), and the cost is the one the owner already accepted for the verified jar. The bound (same major) limits how far the presumption reaches.
+- **identity `on`: NOT carried. An assumed match yields identity `no`**, whatever the entry says. Justification against mod stability: identity makes the plugin take Paper-only code paths that reach Paper internals Eris has not implemented, and a newer plugin version can add new such paths that were never run. FAWE shows the failure mode: it shuts the server down when its setup throws (fact 3). That is a crash of the whole server, which sits above plugin compatibility in the priority order. Identity off is the state the plugin would have had with no entry, so the worst case is a plugin falling back to its non-Paper path, which is what Eris runs for every plugin by default. Cost: SkinsRestorer 15.12.8 gets the grant but not identity, so it uses its non-Paper refresher until its entry is bumped; this is degraded, not broken (the pre-ADR-035 state). The owner can force it with `paper-identity = ["SkinsRestorer"]`. No per-entry opt-in key is added now (premature); revisit if two plugins need it.
+
+### A5. Logging (supersedes the source tokens of item 6)
+
+One INFO line per plugin, as in item 6, with the database source split:
+
+`NMS grant for LuckPerms: facade-only (source: database verified (tested 5.5.96)); Paper identity: no (source: database verified (tested 5.5.96))`
+
+`... (source: database assumed (tested 5.5.96, found 5.5.97)) ...`
+
+For every `assumed` decision, **one extra INFO line**: `LuckPerms 5.5.97 is newer than the tested 5.5.96; Eris presumes the same compatibility but has not verified it. Override with nms-deny / paper-identity-deny, or force with nms-plugins / paper-identity.` When the entry has identity `on` that the assumed match dropped, the line adds `Paper identity was not carried over (verified builds only).` The assumed `nms = on` also keeps the item 7 WARN. With no plugins: no line, as before.
+
+### A6. Hashes and guard test
+
+Hashes stay in the database as the "verified" evidence and `CompatDatabaseTest` keeps every check of item 3b. Additions: `main` equals the main class in the pinned jar's `plugin.yml`; `tested` equals the pin's version (or `assume = false`); `until`, when present, parses and is greater than `tested`; `main` is non-empty; two entries with the same `name` must have different `tested`. Loader tests: exact match is verified; a higher version in the same major is assumed with the same verdict; a higher major, a lower version, a `-SNAPSHOT`, a different main class and a different name are not matched; assumed identity is always `no`; assumed `off` is not overridden by the scan; an `until` below the found version stops the match; the highest `tested` wins among several entries.
+
+### A7. Maintenance process
+
+A newer plugin release does not force an Eris release; it works as assumed until someone verifies it. To move the cut-off:
+
+1. Pin the new jar in `test-plugins/service-plugins.properties` (version and sha256).
+2. Rerun the plugin's differential (or enable-and-join test) on the new jar (item 3a). If it passes with the same verdict, edit the entry: bump `version`, `tested`, `sha256`, `verified`, and `evidence` if the test changed; drop the old pin.
+3. If the verdict changed (a new NMS need, a new Paper probe), add a **new** entry for the new build with its own `tested`, and keep the old one only while its jar stays pinned. The highest-`tested` rule makes the new entry cover newer versions and the old one cover only the span below it, so no `until` is needed. Use `until` on an old entry only for a break found by a user report on a version nobody pinned.
+4. A report that an assumed version breaks is handled as a verdict change: reproduce, pin, add the entry or an `until`, and record it here.
+
+Plugins with no entry (LuckPerms today: no pinned jar, item 9) stay outside this mechanism until a jar is pinned and a differential passes; the owner's 5.5.96 to 5.5.97 case is only protected after that entry exists.
+
+### A8. Impact
+
+`paper-plugin-engineer` (T1): `CompatDatabase` gains the matcher and version parser (a small pure class in `versions/mc-1.21.1/paper`; do not share it until a second Minecraft version needs it), the loader passes `plugin.yml` name, main and version to it, and the decision reaches `plugin-runtime` as plain data with the new source and a `tested`/`found` pair; no ASM or Minecraft type there. `bridge-api`, bootstrap ports and `ReleaseManifest` are untouched. `stability-perf-engineer` (T3): add the loader tests of A6; no new measurement. Cost with no plugins stays zero (item 10).
