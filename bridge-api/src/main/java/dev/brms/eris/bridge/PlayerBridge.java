@@ -334,4 +334,22 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
         // ADR-035 Amendment A: the platform overrides this and lets the one-argument form delegate.
         setProfileProperties(properties);
     }
+
+    /**
+     * Sends one {@code ClientboundSetHealthPacket} with exactly these values to this player only
+     * (Paper's {@code Player#sendHealthUpdate(double, int, float)}, ADR-035 Amendment C). It reads
+     * and changes no server state: the player's real health, food level and saturation stay as they
+     * are, and no event fires. {@code health} is passed through as the packet's value (the binding
+     * resolves health scaling for the zero-argument form), narrowed to a float; the values are not
+     * clamped, as on Paper.
+     *
+     * <p>Off the main thread the platform throws {@code IllegalStateException}; the binding queues
+     * the call with one warning (ADR-009, class 3). The default throws {@code
+     * UnsupportedOperationException} so existing implementers keep compiling until the platform
+     * track overrides it.
+     */
+    @MainThread
+    default void sendHealthUpdate(double health, int foodLevel, float saturation) {
+        throw new UnsupportedOperationException("sendHealthUpdate");
+    }
 }

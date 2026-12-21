@@ -60,15 +60,18 @@ The SkinsRestorer slice (branch `worktree-agent-acc9b35d8b4ba13f9`, `docs/PLUGIN
 
 ### Decision
 
-**Option A stays the behaviour. Option C is approved as the only permitted future form and is not built now.** Building it gains SkinsRestorer nothing (the grant is still needed, so it removes no risk and no setup step), would need the facade `refreshPlayer` as well, and exposes the plugin to Paper-only paths for no benefit. It is built when a plugin has no working path without the marker and a differential shows the Paper path works (FAWE is the likely first). Constraints for that day:
+**Owner decision (2026-12-21): option C is approved and built now.** Eris tells only the plugins listed in `eris.toml` that it is Paper, never globally; the default (an empty list) is still option A, so nothing changes for a server that does not opt in. Building it does not by itself make a plugin work better (SkinsRestorer still needs the NMS grant, and see Amendment B for what listing it does today); it is the opt-in that FAWE-style plugins need and that each plugin's differential decides. Constraints, all kept:
 
 - Key `[plugins] paper-identity`, array of plugin names, default `[]`, registered in the ADR-032 table with a comment in `eris.toml`; read once at startup; matched like `nms-plugins`.
 - Resolved in the plugin class loader overlay (ADR-013, ADR-012 M3), never by putting the class on a shared path; exactly `io.papermc.paper.configuration.Configuration` (and `com.destroystokyo.paper.PaperConfig`), stubs in the gate stubs directory, `NmsGrantTest`-style test that an unlisted plugin still gets `ClassNotFoundException` and a listed one gets the stub.
 - One INFO line per listed plugin at enable naming the flip; a differential for that plugin first.
+- Built: `ParentPolicy#withPaperIdentity` and `PluginClassLoader` serve exactly the two names from the `eris-gate-stubs` resources to a listed plugin's own loader (`versions/mc-1.21.1/paper/src/gate`, shapes checked with `javap` on Paper build 133: `Configuration` is a final class with a private constructor and the constants `VERSION_FIELD`, `LEGACY_CONFIG_VERSION_FIELD`, `FINAL_LEGACY_VERSION`; `PaperConfig` is an empty public class). A stub defined by one plugin's loader is never handed to a dependent or to the global group (`findOwnClass` refuses it unless the name is in that plugin's own jar). Identity is not a grant: a listed plugin without the NMS grant still gets the grant-hint `ClassNotFoundException` for `net.minecraft.*`. Tests: `PaperIdentityTest` (listed plugin gets both, unlisted gets `ClassNotFoundException`, no leak to a dependent or the global group, no implied grant).
 
-### Owner question (default applies while the owner sleeps)
+### Owner question (answered)
 
-> Should Eris ever tell a named plugin that it runs on Paper (`[plugins] paper-identity`)? **Default: no.** Nothing is built; SkinsRestorer keeps its Mapping refresher with the NMS grant. Answer yes only for a plugin that needs it, after its differential.
+> Should Eris ever tell a named plugin that it runs on Paper (`[plugins] paper-identity`)?
+
+Answered yes on 2026-12-21, option C, per plugin only. The default list is empty.
 
 ## Consequences
 
@@ -108,3 +111,28 @@ Evidence tags as above. Client facts are from the NeoForge 21.1.268 decompiled c
 ### Verification still needed
 
 Whether the local player caches the old `PlayerInfo` in the join window (above); the ATM10 client after a join-time write.
+
+## Amendment B (2026-12-21): what listing SkinsRestorer 15.12.7 does today
+
+Evidence: `SkinsRestorerDifferentialTest` run with `paper-identity = ["SkinsRestorer"]` plus the grant, against Paper build 133; SkinsRestorer 15.12.7 sources (tag 15.12.7).
+
+- **[verified]** `SRBukkitInit#hasPaperMethods` only *probes* `CraftPlayer.getDeclaredMethod("refreshPlayer")`. The selected `ModernPaperSkinRefresher` never calls it (`PaperSkinApplier#applySkin` uses `getPlayerProfile`, `getProperties().removeIf/add`, `setPlayerProfile`, `sendHealthUpdate`). Only `LegacyPaperSkinRefresher` invokes it, and it is not chosen while `Player#setPlayerProfile(PlayerProfile)` exists. The facade `CraftPlayer` now declares `private void refreshPlayer()` (Paper's name and access) so the probe passes; its body re-applies the live profile through `setPlayerProfile`, which runs Paper's `refreshPlayer` sequence (read with `javap -c` on build 133) and also the viewer refresh. The body is not exercised by this plugin; a shape test covers the declaration.
+- **[verified]** With both entries, Eris logs `Using ModernPaperSkinRefresher` (same as Paper) and the one INFO identity line.
+- **[found, fixed]** Paper's `PlayerProfile#getProperties()` returns the profile's live, mutable `PropertySet` (`javap -c`: it returns the field). Eris returned an immutable copy, so `removeIf` threw `UnsupportedOperationException` and the skin was not applied. `ErisPlayerProfile#getProperties` is now a live set (test `ErisPlayerProfilePropertiesTest`). This was a Paper-contract bug for any plugin, not only for a listed one.
+- **[found, open]** The Paper path then calls `Player#sendHealthUpdate()`, which Paper implements by sending `ClientboundSetHealthPacket` (`javap -c` on `CraftPlayer`). Eris has no such member (`UnsupportedOperationException`, logged as an ERROR by the failure boundary, skin already applied). It needs one new `PlayerBridge` method, for example `@MainThread default void sendHealthUpdate(double health, int foodLevel, float saturation)`, plus the zero-argument form in `ErisPlayer` reading the player's current health, food and saturation. **Proposed to `eris-architect`; not implemented here.**
+- **Result (run with SkinsRestorer listed):** the refresher row is gone, the player's own packets match Paper up to the missing second `health` (the `sendHealthUpdate` call), the observer's tab entries match, and the two entity-pairing rows remain as before. The Eris log has the one ERROR above, which the test forbids, so the differential keeps SkinsRestorer **unlisted** (it runs its Mapping refresher, as before) and the documented rows are unchanged. List it only after `sendHealthUpdate` lands; then the `console: Using` row and the `health | health` row of `KNOWN_DIFFERENCES` should disappear and the test must be trimmed to the two pairing rows.
+
+## Amendment C (2026-12-21): `sendHealthUpdate`
+
+Evidence: `javap -c` on `CraftPlayer`, Paper 1.21.1 (`paper-1.21.1.jar`).
+
+- **[verified]** Paper has `sendHealthUpdate(double, int, float)` (builds `ClientboundSetHealthPacket(float, int, float)`, sends it to that player's connection, no validation, no clamp) and `sendHealthUpdate()` (reads `getScaledHealth`, `FoodData#getFoodLevel`, `FoodData#getSaturationLevel`, then builds the same packet). Neither writes server state or fires an event.
+
+### Rulings
+
+1. **Signature and threading:** `@MainThread default void sendHealthUpdate(double health, int foodLevel, float saturation)` on `PlayerBridge`. Main thread because it touches the connection; off-thread the platform throws `IllegalStateException` and the binding queues it with one warning (ADR-009 class 3).
+2. **Default stub:** throws `UnsupportedOperationException("sendHealthUpdate")`. A silent no-op would hide a missing platform override from a plugin that relies on the packet; a throw is what Eris did before and keeps every implementer compiling.
+3. **Zero-argument form lives in the binding (`ErisPlayer`), not the bridge.** It is composition of existing reads (`health`, health scale, `foodLevel`, `saturation`) and adds no platform capability; Paper's scaled health is a binding concern (health scale is Bukkit semantics). A second bridge method would be one more contract for no gain. The binding reads the three values on the main thread (queued like any main-thread call) and calls the three-argument form.
+4. **Mods:** unaffected. One packet to one client, no state change, no event, and it exits at once for a player without a connection. No-plugin parity unchanged (nothing calls it).
+5. **Tests:** No bridge-api test (the module tests no default bodies). Platform GameTest: the call sends exactly one `ClientboundSetHealthPacket` with the given (float-narrowed, unclamped) values to that player and none to others, and the player's health, food and saturation are unchanged afterwards. Binding test: the zero-argument form passes the current health (scaled when a health scale is set), food and saturation; an off-thread call is queued once with the warning.
+6. **After it lands:** list SkinsRestorer in the differential per Amendment B (drop the `console: Using` and `health | health` rows).
