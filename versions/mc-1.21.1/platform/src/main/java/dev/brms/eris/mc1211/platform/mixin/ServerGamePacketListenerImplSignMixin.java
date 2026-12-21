@@ -33,25 +33,37 @@ abstract class ServerGamePacketListenerImplSignMixin {
     private static final java.util.concurrent.atomic.AtomicBoolean WARNED =
             new java.util.concurrent.atomic.AtomicBoolean();
 
-    @SuppressWarnings("deprecation") // Level#hasChunkAt is what the original method calls
     @Inject(method = "updateSignText", at = @At("HEAD"), cancellable = true, require = 1)
     private void eris$sign(
             ServerboundSignUpdatePacket packet, List<FilteredText> lines, CallbackInfo ci) {
+        // A tiny shell: the slow path must not receive the CallbackInfo (it would escape on every
+        // call while a handler is installed); it answers whether to cancel.
+        if (GameplayMixinSupport.handler() == null) {
+            return;
+        }
+        if (eris$signSlow(packet, lines)) {
+            ci.cancel();
+        }
+    }
+
+    @SuppressWarnings("deprecation") // Level#hasChunkAt is what the original method calls
+    /** Returns true when the original update must be skipped (the Mixin did it itself). */
+    private boolean eris$signSlow(ServerboundSignUpdatePacket packet, List<FilteredText> lines) {
         GameplayMixinSupport.Handler handler = GameplayMixinSupport.handler();
         if (handler == null || !player.server.isSameThread() || lines.size() != 4) {
-            return;
+            return false;
         }
         BlockPos pos = packet.getPos();
         var level = player.serverLevel();
         if (!level.hasChunkAt(pos)
                 || !(level.getBlockEntity(pos) instanceof SignBlockEntity sign)) {
-            return;
+            return false;
         }
         // Vanilla (and Paper, verified with javap on build 133: SignBlockEntity#updateSignText)
         // checks wax and editor before anything else; the event fires only for an edit that would
         // be applied, so a stale or forged packet reaches no plugin.
         if (sign.isWaxed() || !player.getUUID().equals(sign.getPlayerWhoMayEdit())) {
-            return;
+            return false;
         }
         // The text the player's client shows after chat filtering, as setMessages stores it.
         List<String> shown = new ArrayList<>(4);
@@ -60,7 +72,7 @@ abstract class ServerGamePacketListenerImplSignMixin {
         }
         List<String> result = handler.sign(player, pos, packet.isFrontText(), shown);
         if (result == null) {
-            return;
+            return false;
         }
         List<net.minecraft.network.chat.Component> components = new ArrayList<>(4);
         if (!result.isEmpty()) {
@@ -82,10 +94,9 @@ abstract class ServerGamePacketListenerImplSignMixin {
                                             + " player's original text is stored: {}",
                                     e.toString());
                 }
-                return;
+                return false;
             }
         }
-        ci.cancel();
         player.resetLastActionTime();
         if (!result.isEmpty()) {
             sign.updateText(
@@ -100,5 +111,6 @@ abstract class ServerGamePacketListenerImplSignMixin {
         sign.setAllowedPlayerEditor(null);
         var state = level.getBlockState(pos);
         level.sendBlockUpdated(pos, state, state, 3);
+        return true;
     }
 }

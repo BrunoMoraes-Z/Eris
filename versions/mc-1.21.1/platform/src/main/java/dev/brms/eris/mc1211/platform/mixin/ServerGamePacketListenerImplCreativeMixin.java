@@ -26,13 +26,26 @@ abstract class ServerGamePacketListenerImplCreativeMixin {
 
     @Inject(method = "handleSetCreativeModeSlot", at = @At("HEAD"), cancellable = true, require = 1)
     private void eris$creative(ServerboundSetCreativeModeSlotPacket packet, CallbackInfo ci) {
-        InventoryMixinSupport.Handler handler = InventoryMixinSupport.handler();
-        if (handler == null || !player.server.isSameThread() || !player.gameMode.isCreative()) {
+        // A tiny shell: the slow path must not receive the CallbackInfo (it would escape on every
+        // call while a handler is installed); it answers whether to cancel.
+        if (InventoryMixinSupport.handler() == null) {
             return;
         }
-        if (handler.creative(player, packet.slotNum(), packet.itemStack())) {
+        if (eris$creativeSlow(packet)) {
             ci.cancel();
-            player.inventoryMenu.sendAllDataToRemote();
         }
+    }
+
+    /** Returns true when the write must be cancelled. */
+    private boolean eris$creativeSlow(ServerboundSetCreativeModeSlotPacket packet) {
+        InventoryMixinSupport.Handler handler = InventoryMixinSupport.handler();
+        if (handler == null || !player.server.isSameThread() || !player.gameMode.isCreative()) {
+            return false;
+        }
+        if (handler.creative(player, packet.slotNum(), packet.itemStack())) {
+            player.inventoryMenu.sendAllDataToRemote();
+            return true;
+        }
+        return false;
     }
 }

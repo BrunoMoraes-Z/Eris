@@ -242,7 +242,17 @@ abstract class ServerGamePacketListenerImplMoveMixin {
             float yaw,
             float pitch,
             Operation<Void> original) {
-        eris$exempt(self, x, y, z, yaw, pitch, original);
+        // The Operation stays in this shell: a slow path that is not inlined would make it escape.
+        if (!PlatformHooks.TELEPORT.active()) {
+            original.call(self, x, y, z, yaw, pitch);
+            return;
+        }
+        boolean begun = MoveSupport.beginExempt(self.getPlayer());
+        try {
+            original.call(self, x, y, z, yaw, pitch);
+        } finally {
+            MoveSupport.endExempt(begun);
+        }
     }
 
     // The accept-teleport resend inside updateAwaitingTeleport (also reached from
@@ -263,18 +273,7 @@ abstract class ServerGamePacketListenerImplMoveMixin {
             float yaw,
             float pitch,
             Operation<Void> original) {
-        eris$exempt(self, x, y, z, yaw, pitch, original);
-    }
-
-    @Unique
-    private static void eris$exempt(
-            ServerGamePacketListenerImpl self,
-            double x,
-            double y,
-            double z,
-            float yaw,
-            float pitch,
-            Operation<Void> original) {
+        // The Operation stays in this shell: a slow path that is not inlined would make it escape.
         if (!PlatformHooks.TELEPORT.active()) {
             original.call(self, x, y, z, yaw, pitch);
             return;
