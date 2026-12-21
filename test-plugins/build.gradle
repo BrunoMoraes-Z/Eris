@@ -42,7 +42,7 @@ def fetchServicePlugins = tasks.register('fetchServicePlugins') {
     outputs.dir(serviceCache)
     doLast {
         serviceCache.asFile.mkdirs()
-        ['vault', 'papi', 'essentials', 'essentialsspawn', 'griefprevention', 'chestshop', 'worldedit', 'fawe', 'worldguard', 'skinsrestorer'].each { key ->
+        ['vault', 'papi', 'essentials', 'essentialsspawn', 'griefprevention', 'chestshop', 'worldedit', 'fawe', 'worldguard', 'skinsrestorer', 'protocollib'].each { key ->
             def target = serviceJar(key)
             def expected = servicePins.getProperty("${key}.sha256")
             def sha256 = { File f ->
@@ -154,6 +154,31 @@ def nmsFixtureJars = configurations.create('nmsFixtureJars') {
     }
     artifacts.add('nmsFixtureJars', jarTask)
 }
+
+// ---- ADR-018 T0 fixture: the access steps ProtocolLib relies on ------------------------------
+// Same shape as the NMS fixture. SpikeBufA and SpikeBufB are subclasses of a game class that the
+// jar carries as data files (.bin), so the plugin loader cannot find them and the spike must define
+// them at run time.
+def compileNettySpike = tasks.register('compileNettySpike', JavaCompile) {
+    description = 'Compiles the Netty access spike fixture against the CraftBukkit facade and Minecraft.'
+    source = fileTree('src/nettyspike/java')
+    classpath = configurations.compileClasspath + facadeProject.sourceSets.main.compileClasspath + facadeProject.sourceSets.main.output
+    destinationDirectory = layout.buildDirectory.dir('classes/java/nettyspike')
+    javaCompiler = javaToolchains.compilerFor(java.toolchain)
+}
+def nettySpikeJar = tasks.register('nettyspikeJar', Jar) {
+    archiveBaseName = 'eris-fixture-nettyspike'
+    from compileNettySpike
+    from('src/nettyspike/resources')
+    rename { String name -> name.startsWith('SpikeBuf') ? name.replace('.class', '.bin') : name }
+    exclude 'previous-compilation-data.bin'
+    destinationDirectory = layout.buildDirectory.dir('fixtures')
+}
+configurations.create('nettySpikeFixtureJars') {
+    canBeConsumed = true
+    canBeResolved = false
+}
+artifacts.add('nettySpikeFixtureJars', nettySpikeJar)
 
 // DriverLib is DriverUser's code with a descriptor that declares a library.
 sourceSets.getByName('driverlib').java.srcDir('src/driveruser/java')

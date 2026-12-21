@@ -160,6 +160,16 @@ public final class TestEnvironment {
         return required("eris.test.fixture.skindrive");
     }
 
+    /** The ADR-018 T0 access-spike fixture ({@code eris.test.fixture.nettyspike}). */
+    public static Path nettySpikePlugin() {
+        return required("eris.test.fixture.nettyspike");
+    }
+
+    /** The pinned ProtocolLib jar (black box, ADR-011 tier C). */
+    public static Path protocolLibPlugin() {
+        return required("eris.test.service.protocollib");
+    }
+
     /** The pinned SkinsRestorer jar (black box, ADR-011 tier C). */
     public static Path skinsRestorerPlugin() {
         return required("eris.test.service.skinsrestorer");

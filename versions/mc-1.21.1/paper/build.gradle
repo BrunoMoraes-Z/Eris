@@ -55,6 +55,10 @@ dependencies {
     runtimeOnly libs.slf4j.nop.layer
     runtimeOnly libs.mysql.connector.j
     runtimeOnly libs.protobuf.java
+    // Paper keeps commons-lang 2.6 (not commons-lang3) on its server class path for legacy plugins; ProtocolLib
+    // 5.3.0 calls org.apache.commons.lang.Validate in ProtocolLibrary#init (ADR-018). The exact jar of
+    // libraries.list, layer-only like the drivers.
+    runtimeOnly libs.commons.lang2
     // The resolver chain Paper has in libraries.list but not in paper-api: plugin libraries and the
     // MavenLibraryResolver of paper-plugin.yml loaders (ADR-026). It runs in the plugin layer only.
     implementation libs.maven.resolver.connector.basic

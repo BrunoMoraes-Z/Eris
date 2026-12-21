@@ -63,6 +63,7 @@ def skinDriveFixtureJar = project(':test-plugins').tasks.named('skindriveJar').f
 def joinMsgFixtureJar = project(':test-plugins').tasks.named('joinmsgJar').flatMap { it.archiveFile }
 def dispatchDriveFixtureJar = project(':test-plugins').tasks.named('dispatchdriveJar').flatMap { it.archiveFile }
 def reflectFixtureJar = project(':test-plugins').tasks.named('reflectJar').flatMap { it.archiveFile }
+def nettySpikeJar = project(':test-plugins').tasks.named('nettyspikeJar').flatMap { it.archiveFile }
 def nmsGrantedJar = project(':test-plugins').tasks.named('nmsGrantedJar').flatMap { it.archiveFile }
 def nmsUngrantedJar = project(':test-plugins').tasks.named('nmsUngrantedJar').flatMap { it.archiveFile }
 
@@ -100,6 +101,7 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         systemProperty 'eris.test.service.worldedit', serviceCache.file(servicePins.getProperty('worldedit.file')).asFile.absolutePath
         systemProperty 'eris.test.service.fawe', serviceCache.file(servicePins.getProperty('fawe.file')).asFile.absolutePath
         systemProperty 'eris.test.service.worldguard', serviceCache.file(servicePins.getProperty('worldguard.file')).asFile.absolutePath
+        systemProperty 'eris.test.service.protocollib', serviceCache.file(servicePins.getProperty('protocollib.file')).asFile.absolutePath
         systemProperty 'eris.test.service.skinsrestorer', serviceCache.file(servicePins.getProperty('skinsrestorer.file')).asFile.absolutePath
         systemProperty 'eris.test.fixture.hello', helloFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:sparkuserJar', ':third-party:spark:fetchSpark'
@@ -119,7 +121,8 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         systemProperty 'eris.test.fixture.joinmsg', joinMsgFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.configprobe', configProbeFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.reflect', reflectFixtureJar.get().asFile.absolutePath
-        dependsOn ':test-plugins:nmsGrantedJar', ':test-plugins:nmsUngrantedJar'
+        dependsOn ':test-plugins:nmsGrantedJar', ':test-plugins:nmsUngrantedJar', ':test-plugins:nettyspikeJar'
+        systemProperty 'eris.test.fixture.nettyspike', nettySpikeJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.nmsGranted', nmsGrantedJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.nmsUngranted', nmsUngrantedJar.get().asFile.absolutePath
         systemProperty 'eris.test.work', workRoot.asFile.absolutePath

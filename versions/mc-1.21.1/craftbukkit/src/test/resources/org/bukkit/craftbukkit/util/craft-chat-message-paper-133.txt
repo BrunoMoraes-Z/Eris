@@ -1,0 +1,77 @@
+plain keep=false plain=false => 1 : {"" {} [{"plain" {}}]} | 
+plain keep=false plain=true => 1 : {"" {} [{"plain" {}}]} | 
+plain keep=true plain=false => 1 : {"" {} [{"plain" {}}]} | 
+plain keep=true plain=true => 1 : {"" {} [{"plain" {}}]} | 
+ keep=false plain=false => 1 : {"" {}} | 
+ keep=false plain=true => 1 : {"" {}} | 
+ keep=true plain=false => 1 : {"" {}} | 
+ keep=true plain=true => 1 : {"" {}} | 
+&SaGreen &Slbold &Srreset keep=false plain=false => 1 : {"" {} [{"Green " {color=green,!bold,!italic,!underlined,!strikethrough,!obfuscated}}{"bold " {color=green,bold,!italic,!underlined,!strikethrough,!obfuscated}}{"reset" {!bold,!italic}}]} | 
+&SaGreen &Slbold &Srreset keep=false plain=true => 1 : {"" {} [{"Green " {color=green,!bold,!italic,!underlined,!strikethrough,!obfuscated}}{"bold " {color=green,bold,!italic,!underlined,!strikethrough,!obfuscated}}{"reset" {!bold,!italic}}]} | 
+&SaGreen &Slbold &Srreset keep=true plain=false => 1 : {"" {} [{"Green " {color=green,!bold,!italic,!underlined,!strikethrough,!obfuscated}}{"bold " {color=green,bold,!italic,!underlined,!strikethrough,!obfuscated}}{"reset" {!bold,!italic}}]} | 
+&SaGreen &Slbold &Srreset keep=true plain=true => 1 : {"" {} [{"Green " {color=green,!bold,!italic,!underlined,!strikethrough,!obfuscated}}{"bold " {color=green,bold,!italic,!underlined,!strikethrough,!obfuscated}}{"reset" {!bold,!italic}}]} | 
+&Sa&SlGreen bold keep=false plain=false => 1 : {"" {} [{"Green bold" {color=green,bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+&Sa&SlGreen bold keep=false plain=true => 1 : {"" {} [{"Green bold" {color=green,bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+&Sa&SlGreen bold keep=true plain=false => 1 : {"" {} [{"Green bold" {color=green,bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+&Sa&SlGreen bold keep=true plain=true => 1 : {"" {} [{"Green bold" {color=green,bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+&Slbold&Sa green after keep=false plain=false => 1 : {"" {} [{"bold" {bold}}{" green after" {color=green,!bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+&Slbold&Sa green after keep=false plain=true => 1 : {"" {} [{"bold" {bold}}{" green after" {color=green,!bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+&Slbold&Sa green after keep=true plain=false => 1 : {"" {} [{"bold" {bold}}{" green after" {color=green,!bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+&Slbold&Sa green after keep=true plain=true => 1 : {"" {} [{"bold" {bold}}{" green after" {color=green,!bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+&Scred &Snunder &Smstrike &Soital &Skobf keep=false plain=false => 1 : {"" {} [{"red " {color=red,!bold,!italic,!underlined,!strikethrough,!obfuscated}}{"under " {color=red,!bold,!italic,underlined,!strikethrough,!obfuscated}}{"strike " {color=red,!bold,!italic,underlined,strikethrough,!obfuscated}}{"ital " {color=red,!bold,italic,underlined,strikethrough,!obfuscated}}{"obf" {color=red,!bold,italic,underlined,strikethrough,obfuscated}}]} | 
+&Scred &Snunder &Smstrike &Soital &Skobf keep=false plain=true => 1 : {"" {} [{"red " {color=red,!bold,!italic,!underlined,!strikethrough,!obfuscated}}{"under " {color=red,!bold,!italic,underlined,!strikethrough,!obfuscated}}{"strike " {color=red,!bold,!italic,underlined,strikethrough,!obfuscated}}{"ital " {color=red,!bold,italic,underlined,strikethrough,!obfuscated}}{"obf" {color=red,!bold,italic,underlined,strikethrough,obfuscated}}]} | 
+&Scred &Snunder &Smstrike &Soital &Skobf keep=true plain=false => 1 : {"" {} [{"red " {color=red,!bold,!italic,!underlined,!strikethrough,!obfuscated}}{"under " {color=red,!bold,!italic,underlined,!strikethrough,!obfuscated}}{"strike " {color=red,!bold,!italic,underlined,strikethrough,!obfuscated}}{"ital " {color=red,!bold,italic,underlined,strikethrough,!obfuscated}}{"obf" {color=red,!bold,italic,underlined,strikethrough,obfuscated}}]} | 
+&Scred &Snunder &Smstrike &Soital &Skobf keep=true plain=true => 1 : {"" {} [{"red " {color=red,!bold,!italic,!underlined,!strikethrough,!obfuscated}}{"under " {color=red,!bold,!italic,underlined,!strikethrough,!obfuscated}}{"strike " {color=red,!bold,!italic,underlined,strikethrough,!obfuscated}}{"ital " {color=red,!bold,italic,underlined,strikethrough,!obfuscated}}{"obf" {color=red,!bold,italic,underlined,strikethrough,obfuscated}}]} | 
+&Sx&Sf&Sf&S0&S0&S0&S0hex tail keep=false plain=false => 1 : {"" {} [{"hex tail" {color=#FF0000,!bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+&Sx&Sf&Sf&S0&S0&S0&S0hex tail keep=false plain=true => 1 : {"" {} [{"hex tail" {color=#FF0000,!bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+&Sx&Sf&Sf&S0&S0&S0&S0hex tail keep=true plain=false => 1 : {"" {} [{"hex tail" {color=#FF0000,!bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+&Sx&Sf&Sf&S0&S0&S0&S0hex tail keep=true plain=true => 1 : {"" {} [{"hex tail" {color=#FF0000,!bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+line1\nline2 keep=false plain=false => 2 : {"" {} [{"line1" {}}]} | {"" {} [{"line2" {}}]} | 
+line1\nline2 keep=false plain=true => 2 : {"" {} [{"line1" {}}]} | {"" {} [{"line2" {}}]} | 
+line1\nline2 keep=true plain=false => 1 : {"" {} [{"line1\nline2" {}}]} | 
+line1\nline2 keep=true plain=true => 1 : {"" {} [{"line1\nline2" {}}]} | 
+visit example.com now keep=false plain=false => 1 : {"" {} [{"visit " {}}{"example.com" {clickEvent=ClickEvent{action=OPEN_URL, value='http://example.com'}}}{" now" {}}]} | 
+visit example.com now keep=false plain=true => 1 : {"" {} [{"visit " {}}{"example.com" {}}{" now" {}}]} | 
+visit example.com now keep=true plain=false => 1 : {"" {} [{"visit " {}}{"example.com" {clickEvent=ClickEvent{action=OPEN_URL, value='http://example.com'}}}{" now" {}}]} | 
+visit example.com now keep=true plain=true => 1 : {"" {} [{"visit " {}}{"example.com" {}}{" now" {}}]} | 
+visit https://example.org/path?q=1. ok keep=false plain=false => 1 : {"" {} [{"visit " {}}{"https://example.org/path?q=1" {clickEvent=ClickEvent{action=OPEN_URL, value='https://example.org/path?q=1'}}}{". ok" {}}]} | 
+visit https://example.org/path?q=1. ok keep=false plain=true => 1 : {"" {} [{"visit " {}}{"https://example.org/path?q=1" {}}{". ok" {}}]} | 
+visit https://example.org/path?q=1. ok keep=true plain=false => 1 : {"" {} [{"visit " {}}{"https://example.org/path?q=1" {clickEvent=ClickEvent{action=OPEN_URL, value='https://example.org/path?q=1'}}}{". ok" {}}]} | 
+visit https://example.org/path?q=1. ok keep=true plain=true => 1 : {"" {} [{"visit " {}}{"https://example.org/path?q=1" {}}{". ok" {}}]} | 
+&Sahi&Sr keep=false plain=false => 1 : {"" {} [{"hi" {color=green,!bold,!italic,!underlined,!strikethrough,!obfuscated}}{"" {!italic}}]} | 
+&Sahi&Sr keep=false plain=true => 1 : {"" {} [{"hi" {color=green,!bold,!italic,!underlined,!strikethrough,!obfuscated}}{"" {!italic}}]} | 
+&Sahi&Sr keep=true plain=false => 1 : {"" {} [{"hi" {color=green,!bold,!italic,!underlined,!strikethrough,!obfuscated}}{"" {!italic}}]} | 
+&Sahi&Sr keep=true plain=true => 1 : {"" {} [{"hi" {color=green,!bold,!italic,!underlined,!strikethrough,!obfuscated}}{"" {!italic}}]} | 
+&Sa keep=false plain=false => 1 : {"" {} [{"" {color=green,!bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+&Sa keep=false plain=true => 1 : {"" {} [{"" {color=green,!bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+&Sa keep=true plain=false => 1 : {"" {} [{"" {color=green,!bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+&Sa keep=true plain=true => 1 : {"" {} [{"" {color=green,!bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+&Sa&Sb&Sc keep=false plain=false => 1 : {"" {} [{"" {color=red,!italic}}]} | 
+&Sa&Sb&Sc keep=false plain=true => 1 : {"" {} [{"" {color=red,!italic}}]} | 
+&Sa&Sb&Sc keep=true plain=false => 1 : {"" {} [{"" {color=red,!italic}}]} | 
+&Sa&Sb&Sc keep=true plain=true => 1 : {"" {} [{"" {color=red,!italic}}]} | 
+A\n&SbB\nC keep=false plain=false => 3 : {"" {} [{"A" {}}]} | {"" {} [{"B" {color=aqua,!bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | {"" {} [{"C" {color=aqua,!bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+A\n&SbB\nC keep=false plain=true => 3 : {"" {} [{"A" {}}]} | {"" {} [{"B" {color=aqua,!bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | {"" {} [{"C" {color=aqua,!bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+A\n&SbB\nC keep=true plain=false => 1 : {"" {} [{"A\n" {}}{"B\nC" {color=aqua,!bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+A\n&SbB\nC keep=true plain=true => 1 : {"" {} [{"A\n" {}}{"B\nC" {color=aqua,!bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+trailing\n keep=false plain=false => 1 : {"" {} [{"trailing" {}}]} | 
+trailing\n keep=false plain=true => 1 : {"" {} [{"trailing" {}}]} | 
+trailing\n keep=true plain=false => 1 : {"" {} [{"trailing\n" {}}]} | 
+trailing\n keep=true plain=true => 1 : {"" {} [{"trailing\n" {}}]} | 
+\n\nx keep=false plain=false => 2 : {"" {}} | {"" {} [{"x" {}}]} | 
+\n\nx keep=false plain=true => 2 : {"" {}} | {"" {} [{"x" {}}]} | 
+\n\nx keep=true plain=false => 1 : {"" {} [{"\n\nx" {}}]} | 
+\n\nx keep=true plain=true => 1 : {"" {} [{"\n\nx" {}}]} | 
+bad &Sz code keep=false plain=false => 1 : {"" {} [{"bad §z code" {}}]} | 
+bad &Sz code keep=false plain=true => 1 : {"" {} [{"bad §z code" {}}]} | 
+bad &Sz code keep=true plain=false => 1 : {"" {} [{"bad §z code" {}}]} | 
+bad &Sz code keep=true plain=true => 1 : {"" {} [{"bad §z code" {}}]} | 
+http://a.io&Sctext keep=false plain=false => 1 : {"" {} [{"http://a.io" {}}{"text" {color=red,!bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+http://a.io&Sctext keep=false plain=true => 1 : {"" {} [{"http://a.io" {}}{"text" {color=red,!bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+http://a.io&Sctext keep=true plain=false => 1 : {"" {} [{"http://a.io" {}}{"text" {color=red,!bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+http://a.io&Sctext keep=true plain=true => 1 : {"" {} [{"http://a.io" {}}{"text" {color=red,!bold,!italic,!underlined,!strikethrough,!obfuscated}}]} | 
+&SlBold&Sa&SbGreen&Sr&SmAfter keep=false plain=false => 1 : {"" {} [{"Bold" {bold}}{"Green" {color=aqua,!italic}}{"After" {!italic,strikethrough}}]} | 
+&SlBold&Sa&SbGreen&Sr&SmAfter keep=false plain=true => 1 : {"" {} [{"Bold" {bold}}{"Green" {color=aqua,!italic}}{"After" {!italic,strikethrough}}]} | 
+&SlBold&Sa&SbGreen&Sr&SmAfter keep=true plain=false => 1 : {"" {} [{"Bold" {bold}}{"Green" {color=aqua,!italic}}{"After" {!italic,strikethrough}}]} | 
+&SlBold&Sa&SbGreen&Sr&SmAfter keep=true plain=true => 1 : {"" {} [{"Bold" {bold}}{"Green" {color=aqua,!italic}}{"After" {!italic,strikethrough}}]} | 
+null => 1 : {"" {}}
