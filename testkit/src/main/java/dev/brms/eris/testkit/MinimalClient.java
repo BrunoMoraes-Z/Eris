@@ -49,6 +49,9 @@ public final class MinimalClient implements AutoCloseable {
     private static final int PLAY_POSITION_CLIENTBOUND = 0x40;
     private static final int PLAY_TELEPORT_CONFIRM = 0x00;
     private static final int PLAY_POSITION_SERVERBOUND = 0x1A;
+    // Serverbound player_action (block dig): the 37th entry of the 1.21.1 serverbound play table
+    // (GameProtocols), id 0x24; the same table puts keep_alive at 0x18 and move_player_pos at 0x1A.
+    private static final int PLAY_PLAYER_ACTION = 0x24;
 
     /** The distance of one movement packet; vanilla walking is about 0.22 blocks per tick. */
     private static final double STEP = 0.2;
@@ -277,8 +280,24 @@ public final class MinimalClient implements AutoCloseable {
         return chat;
     }
 
-    /** A walk the client performs when a cue text arrives: to the block-centre {@code (x, z)}. */
-    public record Walk(double x, double z, String doneCommand) {}
+    /**
+     * What the client does when a cue text arrives: walk to the block-centre {@code (x, z)} and
+     * then send {@code doneCommand}, or, for {@link #dig}, start breaking one block.
+     */
+    public record Walk(double x, double z, String doneCommand, int[] dig) {
+        public Walk(double x, double z, String doneCommand) {
+            this(x, z, doneCommand, null);
+        }
+
+        /**
+         * A client that sends "start destroying" for the block at {@code (x, y, z)}, as a vanilla
+         * client does on a left click: instantly for creative mode and for a block that breaks in
+         * one hit (a torch).
+         */
+        public static Walk dig(int x, int y, int z) {
+            return new Walk(Double.NaN, Double.NaN, null, new int[] {x, y, z});
+        }
+    }
 
     /** Where the server last put this client. */
     public record Position(double x, double y, double z) {}
@@ -367,6 +386,10 @@ public final class MinimalClient implements AutoCloseable {
 
     private void walk(Walk walk, List<String> chat)
             throws IOException, DataFormatException, InterruptedException {
+        if (walk.dig() != null) {
+            dig(walk.dig()[0], walk.dig()[1], walk.dig()[2], chat);
+            return;
+        }
         // Packets still on their way (the push-back of the previous walk) are read first, so a
         // late position packet cannot end this walk before it starts.
         drain(chat);
@@ -405,6 +428,26 @@ public final class MinimalClient implements AutoCloseable {
         if (walk.doneCommand() != null) {
             sendChatCommand(walk.doneCommand());
         }
+    }
+
+    private int digSequence;
+
+    /**
+     * Sends {@code START_DESTROY_BLOCK} for the top face of one block (play packet {@code
+     * player_action}, protocol 767) and reads what the server answers for a quarter of a second.
+     */
+    private void dig(int x, int y, int z, List<String> chat)
+            throws IOException, DataFormatException, InterruptedException {
+        drain(chat);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream data = new DataOutputStream(bytes);
+        writeVarInt(data, 0); // action: START_DESTROY_BLOCK
+        data.writeLong(
+                ((long) (x & 0x3FFFFFF) << 38) | ((long) (z & 0x3FFFFFF) << 12) | (y & 0xFFF));
+        data.writeByte(1); // face: up
+        writeVarInt(data, ++digSequence);
+        send(PLAY_PLAYER_ACTION, bytes.toByteArray());
+        drain(chat);
     }
 
     /**

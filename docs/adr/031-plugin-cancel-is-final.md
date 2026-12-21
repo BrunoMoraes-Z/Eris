@@ -239,7 +239,7 @@ A new `VetoValueGameTests` class, one GameTest per row. Fixture: a **mod listene
 
 ## Amendment B (2026-12-21): the `bridge-api` contract for V3 and V5
 
-Architect ruling after the implementation stopped at two blockers. **[verified]** below was read in this repository on `worktree-agent-a909f431c866d07cb`; **[to verify]** needs the Paper 1.21.1 / CraftBukkit sources (`mc-internals-investigator`) before the differential is trusted.
+Architect ruling after the implementation stopped at two blockers. **[verified]** below was read in this repository on `worktree-agent-a909f431c866d07cb`; **[to verify]** needs the Paper 1.21.1 / CraftBukkit sources (`mc-internals-investigator`) before the differential is trusted. **Corrected 2026-12-21** after `javap` of Paper 1.21.1 build 133 `ServerPlayerGameMode#destroyBlock` (see "B.4 Corrections"): where B.2 and B.4 differ, B.4 holds.
 
 ### B.1 V5: tri-state result, no ALLOW verdict bits
 
@@ -286,3 +286,29 @@ Architect ruling after the implementation stopped at two blockers. **[verified]*
 - `platform`: items 1 to 5 above; `paper`: `GameplayEvents` Result mapping, new `BlockDropItemEvent` firing with index-bound `Item` proxies.
 - Cost: no plugins zero; plugins with no `BlockDropItemEvent` listener: the existing `hasSubscribers()` read; with a listener and no edit: one snapshot list per break (not a hot path), no record.
 - Risks: proxy `Item` entities for drops not yet in the world (Paper's are, ours are not) can expose methods that need a world position; the binding must use the pre-spawn position and reject unsupported calls with a clear error. `MAX_ITEMS = 64` hides large loot (rare).
+
+### B.4 Corrections from Paper 1.21.1 build 133 and the NeoForge 21.1.268 sources (2026-12-21)
+
+Verified by `javap` of Paper `ServerPlayerGameMode#destroyBlock` and by reading `CommonHooks#handleBlockDrops` and `ServerPlayerGameMode#destroyBlock` in the 21.1.268 patched sources. They replace the **[to verify]** text of B.2.
+
+**Paper.**
+
+- `BlockBreakEvent#setDropItems(false)` skips `Block.dropResources` entirely: no loot, no `spawnAfterBreak` (no infested silverfish) and **no `BlockDropItemEvent`**. **The experience still pops**, with `getExpToDrop`.
+- `BlockDropItemEvent` fires for **player breaks only**, **also in creative (empty list)** and **for a wrong-tool break (empty list)**, after the block is gone. Order: `BlockBreakEvent`, the break, the drops captured and not yet in the world, `BlockDropItemEvent`, the experience pop.
+- Effects of the event: cancel spawns none of the captured items; removing an item from `getItems()` keeps it from spawning; adding an unspawned `Item` spawns it; an already-valid item (from `World#dropItem`) is left alone.
+
+**NeoForge.** `CommonHooks#handleBlockDrops` posts `BlockDropsEvent` and, when it is **not cancelled**, spawns the list, runs `spawnAfterBreak` and pops `getDroppedExperience()`; a cancel skips all three. Clearing the list therefore still runs `spawnAfterBreak` (silverfish). Creative breaks and breaks where `canHarvestBlock` is false never call `playerDestroy`, so **no `BlockDropsEvent` exists** for them.
+
+**Consequences (what was built).**
+
+1. **`dropItems=false`.** The platform keeps `setCanceled(true)` on `BlockDropsEvent` (loot and `spawnAfterBreak` skipped, no drop event, as on Paper) and the experience is popped by the existing `handleBlockDrops` wrap after the post (`FinalVerdicts.POP_XP`, `FinalVetoSupport#blockDrops`), only while the event is still cancelled, with the amount `getDroppedExperience()` has at that point. `POP_XP` is recorded **whatever the `blocks` cancel switch says** (as `RETURN_STACK` is), because the experience the cancel would otherwise lose is a bug the switch must not bring back. The cancel and `CLEAR_DROPS` stay under the switch.
+2. **The empty event.** One more Mixin, `ServerPlayerGameModeDestroyMixin` (`@WrapMethod` on `destroyBlock`, `require = 1`, priority 1000000, a null handler when no plugin runtime listens), tells the bridge the break finished. When the drops path did not already consume the break (the correlation marker is still set), the platform fires `BlockDropItems` with an empty list, after the block is gone. This replaces "not for a creative break (no drops event)" of B.2.
+3. **A drops-only plugin.** `BlockDropItemEvent` needs no `BlockBreakEvent` listener: the break and drops listeners are installed when either hook has a subscriber, and `onBreak` sets a marker (player, state, position, tick) without building a `BlockBreak` payload.
+4. **Cancel of the drop event** clears the list and records `CLEAR_DROPS` under the `blocks` cancel switch, **not** `CANCEL`, so the experience and `spawnAfterBreak` stand.
+5. **V3 finality.** `FinalVerdicts.recordDrops(event, DropEdits)` holds the entity references the plugin removed, the replaced references with their stacks, and the added entities; the `handleBlockDrops` wrap removes the removed ones again, restores a replaced stack that differs, re-adds an added entity a mod dropped and touches nothing else. Recorded only under `VetoSettings.valueBlocks` and only on an edit.
+6. **V5.** The listener seeds `useBlockResult` and `useItemResult` from the event's `TriState` (DEFAULT is `UNDEFINED`) and applies only a plugin `FALSE` that the seed did not already carry, so a mod's deny is never recorded as the plugin's. There is no `ALLOW_*` bit. The Paper binding seeds Bukkit's `Event.Result` only for a defined answer, so Bukkit's own constructor defaults (ALLOW for a clicked block, DEFAULT for the item) stay; the mapping back is DENY to `FALSE`, ALLOW to `TRUE`, DEFAULT to `UNDEFINED`. The `[plugins.veto.values] interact` key therefore has no runtime effect; it stays valid so existing files keep loading, and its comment says so.
+7. **Binding.** `BlockDropItemEvent#getItems()` holds `ErisDropItem`s: index-bound items that are not in the world (`isValid()` false). `getItemStack()` returns the one stack instance (a CraftBukkit mirror writes through, so an in-place change counts), `setItemStack` and `remove()` and removal from the list map to `replace(i, ...)` and `remove(i)`. An item that is not one of the listed drops is left alone, which is the case of an item made with `World#dropItem`. Adding an unspawned `Item` is not possible (Eris has no `World#createEntity` for items), so that part of the Paper behaviour has no Eris counterpart yet.
+8. **Known difference.** `Item#getLocation()` of a listed drop is the block centre (a fixed point), where Paper reports the entity's own random offset inside the block; an item a plugin adds from the binding side would also be placed at the block centre. No plugin that reads the position of an unspawned drop can rely on it on either server.
+
+**Tests.** Platform GameTests `BlockDropItemsGameTests` (edits survive a `LOWEST` fixture, switch off, cancel keeps the experience, `dropItems=false` with and without the cancel switch including the infested-block silverfish, creative and wrong-tool empty events, 64 cap, mod-cancelled event, drops-only plugin, the V5 cases), the no-plugin allocation case for the wrap, unit tests in `BlocksTest` and `GameplayTest`, and the differential `BlockDropsDifferentialTest` with the `dropsdrive` fixture (a real dig packet from the test client).
+

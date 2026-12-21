@@ -408,6 +408,13 @@ public final class DifferentialRun {
             }
             return null;
         }
+        Matcher dig = FixtureScript.DIG_CUE.matcher(text);
+        if (dig.find()) {
+            return MinimalClient.Walk.dig(
+                    Integer.parseInt(dig.group(1)),
+                    Integer.parseInt(dig.group(2)),
+                    Integer.parseInt(dig.group(3)));
+        }
         Matcher matcher = FixtureScript.WALK_CUE.matcher(text);
         return matcher.find()
                 ? new MinimalClient.Walk(

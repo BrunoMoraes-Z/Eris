@@ -74,6 +74,7 @@ the ADR table. With no verdict recorded the whole cost is one `int` read (`Final
 | `FinalVetoCommonHooksMixin` | `CommonHooks` | `fireBlockBreak`, `handleBlockDrops`, `onServerChatSubmittedEvent`, `onEntityIncomingDamage`, `onRightClickBlock`, `onLeftClickBlock`, `onItemRightClick`, `onInteractEntity`, `onInteractEntityAt(Vec3)`, `onPlayerTossEvent` |
 | `FinalVetoEventHooksMixin` | `EventHooks` | `onBlockPlace`, `onMultiBlockPlace`, the five non-player teleport hooks, `onPistonMovePre`, `onExplosionDetonate`, `fireItemPickupPre` |
 | `FinalVetoEntitySectionMixin` | `PersistentEntitySectionManager#addEntity` | the inline `EntityJoinLevelEvent` post |
+| `ServerPlayerGameModeDestroyMixin` | `ServerPlayerGameMode#destroyBlock` | `@WrapMethod` (`require = 1`): tells the bridge a player's break finished, so `BlockDropItemEvent` also fires for a creative or wrong-tool break (ADR-031 Amendment B) |
 
 `[plugins.veto]` of `eris.toml` (`VetoSettings`, read once when the plugins start) switches a group
 off; movement has no switch. A value a plugin edited is final too (ADR-031 Amendment A): the
@@ -83,8 +84,11 @@ amount, chat text, explosion blocks, non-player teleport destination, break expe
 zeroed damage amount keeps its veto and `LivingDamageEvent.Pre` and reduction modifiers keep the
 last word on the amount. `[plugins.veto.values]` (`blocks`, `interact`, `entities`, `damage`,
 `chat`, `world`, default true) switches each value off independently of the cancel keys. Drop
-contents and a plugin `ALLOW` of an interaction are not covered yet: their bridge-api payloads do
-not carry the data (see the ADR-031 track report). Mob target (row 20) has no bridged plugin event, so there is nothing
+contents (ADR-031 Amendment B) are covered: a plugin's `BlockDropItemEvent` removals, replaced
+stacks and additions survive a later mod, while drops a mod added stay. A plugin `ALLOW` of an
+interaction needs no verdict: the game reads `!= FALSE`, so the `interact` value key has no effect
+and a mod's explicit deny wins. `setDropItems(false)` keeps the cancel of `BlockDropsEvent` and the
+wrap pops the experience (`POP_XP`), as Paper does. Mob target (row 20) has no bridged plugin event, so there is nothing
 to wrap. A cancelled item toss gives the stack back to the player when a plugin cancelled it,
 whatever the switch says. A mod that fires an event itself, without the hook method, is bridged but
 not final.
