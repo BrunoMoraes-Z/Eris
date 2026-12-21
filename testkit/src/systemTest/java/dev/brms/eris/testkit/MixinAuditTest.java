@@ -45,6 +45,8 @@ class MixinAuditTest {
                 // class that loads at the first join, so only the platform GameTests see it.
                 .contains("ServerPlayerMoveMixin -> net.minecraft.server.level.ServerPlayer")
                 .contains("PlayerListMoveMixin -> net.minecraft.server.players.PlayerList")
+                // ADR-034: the join line wrap (require = 0) and the quit wrap/flush.
+                .contains("PlayerListJoinMixin -> net.minecraft.server.players.PlayerList")
                 .contains("LivingEntityAccess -> net.minecraft.world.entity.LivingEntity")
                 // ADR-031: the plugin-cancel-is-final wraps. CommonHooks and EventHooks are
                 // NeoForge

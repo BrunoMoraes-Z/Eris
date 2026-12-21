@@ -38,6 +38,15 @@ public final class PlatformHooks {
      */
     public static final Hook TELEPORT = new Hook();
 
+    /**
+     * The join line (ADR-034): on while a plugin subscribes to {@code player.join}. While on, the
+     * game's join line is held back and delivered after the join hook ran.
+     */
+    public static final Hook JOIN = new Hook();
+
+    /** The quit line; see {@link #JOIN}. On while a plugin subscribes to {@code player.quit}. */
+    public static final Hook QUIT = new Hook();
+
     private PlatformHooks() {}
 
     /** Whether any hook is active. */
