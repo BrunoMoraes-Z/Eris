@@ -60,6 +60,14 @@ public final class ErisTomlFixture {
         put(serverDirectory, "plugins", "nms-plugins = " + stringList(plugins));
     }
 
+    /**
+     * Never grants the plugins Minecraft access, whatever auto mode finds: {@code [plugins]
+     * nms-deny}.
+     */
+    public static void denyNms(Path serverDirectory, String... plugins) throws IOException {
+        put(serverDirectory, "plugins", "nms-deny = " + stringList(plugins));
+    }
+
     /** Tells the plugins that the server is Paper: {@code [plugins] paper-identity} (ADR-035). */
     public static void paperIdentity(Path serverDirectory, String... plugins) throws IOException {
         put(serverDirectory, "plugins", "paper-identity = " + stringList(plugins));

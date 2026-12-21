@@ -222,7 +222,7 @@ public final class PaperBinding implements AutoCloseable {
         }
         Path root = pluginsDirectory.toAbsolutePath().getParent();
         Path cache = (root == null ? Path.of(".") : root).resolve(".eris").resolve("remapped");
-        host.remapStage(
+        dev.brms.eris.plugin.remap.SpigotRemapStage stage =
                 new dev.brms.eris.plugin.remap.SpigotRemapStage(
                         true,
                         reflectionRemap,
@@ -237,8 +237,11 @@ public final class PaperBinding implements AutoCloseable {
                                 .resolve(".eris")
                                 .resolve("mappings")
                                 .resolve("reobf.tiny"),
-                        logger),
-                nms.grants()::granted);
+                        logger);
+        if (nms.decisions() != null) {
+            stage.jarHashes(nms.decisions()::sha256); // one hash per jar per start (ADR-036)
+        }
+        host.remapStage(stage, nms.grants()::granted);
     }
 
     /**

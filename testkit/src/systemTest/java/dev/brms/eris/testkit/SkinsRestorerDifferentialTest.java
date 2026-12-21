@@ -50,7 +50,6 @@ class SkinsRestorerDifferentialTest {
         return FixtureScript.named(name)
                 .plugin(TestEnvironment.skinsRestorerPlugin())
                 .plugin(TestEnvironment.skinDrivePlugin())
-                .prepare(SkinsRestorerDifferentialTest::grant)
                 .file("plugins/SkinsRestorer/config.yml", CONFIG)
                 .file(
                         "plugins/SkinsRestorer/skins/fixture1.customskin",
@@ -67,17 +66,8 @@ class SkinsRestorerDifferentialTest {
 
     static final FixtureScript ENABLE = base("skinsrestorer-enable").join("SkinA").stop().build();
 
-    /**
-     * SkinsRestorer needs the NMS grant on Eris (it reads GameProfile and CraftPlayer by name) and
-     * is listed in {@code paper-identity} (ADR-035), so its class probes see a Paper server.
-     */
-    static void grant(DifferentialRun.Target target, java.nio.file.Path dir)
-            throws java.io.IOException {
-        if (target == DifferentialRun.Target.ERIS) {
-            ErisTomlFixture.grantNms(dir, "SkinsRestorer");
-            ErisTomlFixture.paperIdentity(dir, "SkinsRestorer");
-        }
-    }
+    // No grant and no identity setting: the compatibility database (ADR-036) grants SkinsRestorer
+    // 15.12.7 the NMS access and the Paper identity, so this runs zero-config.
 
     @Test
     void skinsRestorerEnablesTheSameOnPaperAndOnEris() throws Exception {

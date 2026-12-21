@@ -67,6 +67,11 @@ final class PaperPluginHost implements PluginHost {
 
     @Override
     public YamlTreeParser yaml() {
+        return yamlParser();
+    }
+
+    /** The descriptor parser, also used by the compatibility pass (ADR-036). */
+    static YamlTreeParser yamlParser() {
         return in -> {
             Yaml yaml = new Yaml(new SafeConstructor(new LoaderOptions()));
             Object tree = yaml.load(in);
