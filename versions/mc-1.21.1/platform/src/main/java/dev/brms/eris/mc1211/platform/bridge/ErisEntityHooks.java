@@ -151,6 +151,11 @@ final class ErisEntityHooks implements EntityHooks {
             double dx = pendingX - x;
             double dy = pendingY - y;
             double dz = pendingZ - z;
+            // A chorus fruit lowers the target to the ground before it teleports, so only x and z
+            // identify it; every other cause moves to the event's exact target.
+            if (pendingReason == TeleportReason.CHORUS_FRUIT) {
+                dy = 0;
+            }
             if (dx * dx + dy * dy + dz * dz < 1.0E-4) {
                 reason = pendingReason;
             }

@@ -77,9 +77,6 @@ public final class MoveSupport {
     /** Main thread only: how many Eris-originated teleports are running (resync, move cancel). */
     private static int exempt;
 
-    /** Main thread only: the player whose dimension change is being decided. */
-    private static ServerPlayer deciding;
-
     private MoveSupport() {}
 
     /** The current handler, or null when no plugin listens to a movement hook. */
@@ -118,7 +115,7 @@ public final class MoveSupport {
 
     /**
      * Whether the gate must stay out of the way of this teleport: off thread (reported), fake
-     * player, an Eris-originated teleport, or a move already decided for this player.
+     * player, or an Eris-originated teleport.
      */
     public static boolean skip(ServerPlayer player) {
         if (!player.server.isSameThread()) {
@@ -128,7 +125,7 @@ public final class MoveSupport {
             }
             return true;
         }
-        return player instanceof FakePlayer || exempt > 0 || deciding == player;
+        return player instanceof FakePlayer || exempt > 0;
     }
 
     /** Opens an Eris-originated teleport window; pair with {@link #endExempt()} in a finally. */
@@ -142,35 +139,6 @@ public final class MoveSupport {
 
     public static boolean exempt() {
         return exempt > 0;
-    }
-
-    /**
-     * Marks the start of a dimension change this gate will decide. Returns false when the call is
-     * not gated (off thread, fake player, exempt, nested); the caller then must not call {@link
-     * #leave}.
-     */
-    public static boolean enter(ServerPlayer player) {
-        if (!player.server.isSameThread()) {
-            Handler h = handler;
-            if (h != null) {
-                h.offThread("changeDimension");
-            }
-            return false;
-        }
-        if (player instanceof FakePlayer || exempt > 0 || deciding != null) {
-            return false;
-        }
-        deciding = player;
-        return true;
-    }
-
-    public static void leave() {
-        deciding = null;
-    }
-
-    /** Whether the dimension change of {@code player} is the one this gate is deciding. */
-    public static boolean isDeciding(ServerPlayer player) {
-        return deciding == player && exempt == 0;
     }
 
     /**

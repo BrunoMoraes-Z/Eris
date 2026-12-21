@@ -40,10 +40,9 @@ class MixinAuditTest {
                 .contains("MinecraftServerMixin -> net.minecraft.server.MinecraftServer")
                 .contains("CommandsMixin -> net.minecraft.commands.Commands")
                 .contains("ServerStopMixin -> net.minecraft.server.MinecraftServer")
-                // ADR-030: the player movement gates.
-                .contains(
-                        "ServerGamePacketListenerImplMoveMixin ->"
-                                + " net.minecraft.server.network.ServerGamePacketListenerImpl")
+                // ADR-030: the player movement gates. ServerGamePacketListenerImplMoveMixin targets
+                // a
+                // class that loads at the first join, so only the platform GameTests see it.
                 .contains("ServerPlayerMoveMixin -> net.minecraft.server.level.ServerPlayer")
                 .contains("PlayerListMoveMixin -> net.minecraft.server.players.PlayerList")
                 .contains("LivingEntityAccess -> net.minecraft.world.entity.LivingEntity")

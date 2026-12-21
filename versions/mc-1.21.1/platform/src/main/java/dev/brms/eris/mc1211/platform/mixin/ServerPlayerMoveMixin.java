@@ -2,7 +2,6 @@
 
 package dev.brms.eris.mc1211.platform.mixin;
 
-import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -15,7 +14,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.portal.DimensionTransition;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
@@ -23,36 +21,21 @@ import org.spongepowered.asm.mixin.injection.At;
  * player and every ender pearl ends in.
  *
  * <ul>
- *   <li>A {@code @WrapMethod} marks the player as "being decided" for the whole call, so the
- *       same-level {@code connection.teleport} inside {@code changeDimension} does not fire the G1
- *       gate a second time.
  *   <li>A {@code @WrapOperation} on {@code CommonHooks.onTravelToDimension}, the first statement of
  *       the method: it runs NeoForge's own {@code EntityTravelToDimensionEvent} first, and only
  *       when no mod cancelled it asks the plugin. A plugin cancel makes the call return false,
  *       which is exactly how NeoForge itself cancels (the method returns null), so every caller
  *       already handles it. A mod can neither un-cancel after the plugin, nor reach a plugin with a
  *       travel it cancelled.
+ *   <li>A {@code @WrapOperation} on the two {@code connection.teleport(DDDFF)} calls of the body,
+ *       which mark exactly those calls exempt: the move was just decided, so the same-level
+ *       teleport inside {@code changeDimension} must not fire the G1 gate a second time. A teleport
+ *       a mod raises elsewhere in the method (a {@code PlayerChangedDimensionEvent} listener, a
+ *       post-transition callback) is still gated.
  * </ul>
  */
 @Mixin(value = ServerPlayer.class, priority = MoveMixinPriority.VALUE)
 abstract class ServerPlayerMoveMixin {
-
-    @Shadow public ServerGamePacketListenerImpl connection;
-
-    @WrapMethod(
-            method =
-                    "changeDimension(Lnet/minecraft/world/level/portal/DimensionTransition;)Lnet/minecraft/world/entity/Entity;",
-            require = 1)
-    private Entity eris$gateDimension(DimensionTransition transition, Operation<Entity> original) {
-        if (!PlatformHooks.TELEPORT.active() || !MoveSupport.enter((ServerPlayer) (Object) this)) {
-            return original.call(transition);
-        }
-        try {
-            return original.call(transition);
-        } finally {
-            MoveSupport.leave();
-        }
-    }
 
     @WrapOperation(
             method = "changeDimension",
@@ -67,9 +50,12 @@ abstract class ServerPlayerMoveMixin {
             ResourceKey<Level> dimension,
             Operation<Boolean> original,
             @Local(argsOnly = true) DimensionTransition transition) {
+        if (!PlatformHooks.TELEPORT.active()) {
+            return original.call(entity, dimension);
+        }
         boolean allowed = original.call(entity, dimension);
         ServerPlayer self = (ServerPlayer) (Object) this;
-        if (!allowed || !MoveSupport.isDeciding(self)) {
+        if (!allowed || MoveSupport.skip(self)) {
             return allowed;
         }
         MoveSupport.Handler handler = MoveSupport.handler();
@@ -93,6 +79,34 @@ abstract class ServerPlayerMoveMixin {
             default -> {
                 return true;
             }
+        }
+    }
+
+    @WrapOperation(
+            method = "changeDimension",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/server/network/ServerGamePacketListenerImpl;teleport(DDDFF)V"),
+            require = 2)
+    private void eris$decidedTeleport(
+            ServerGamePacketListenerImpl listener,
+            double x,
+            double y,
+            double z,
+            float yaw,
+            float pitch,
+            Operation<Void> original) {
+        if (!PlatformHooks.TELEPORT.active()) {
+            original.call(listener, x, y, z, yaw, pitch);
+            return;
+        }
+        MoveSupport.beginExempt();
+        try {
+            original.call(listener, x, y, z, yaw, pitch);
+        } finally {
+            MoveSupport.endExempt();
         }
     }
 }

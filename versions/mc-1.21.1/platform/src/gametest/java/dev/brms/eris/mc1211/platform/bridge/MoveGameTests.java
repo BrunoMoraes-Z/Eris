@@ -24,6 +24,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -41,6 +42,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.ThrownEnderpearl;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -50,6 +52,7 @@ import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.event.EventHooks;
 import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
 import net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.apache.logging.log4j.LogManager;
@@ -529,11 +532,19 @@ public final class MoveGameTests {
             Vec3 start = base(helper);
             place(rig, start);
             Vec3 dest = start.add(0, 0, 5);
-            // What ChorusFruitItem does: NeoForge's event, then the player's own teleportTo.
+            // A floor below the target: randomTeleport lowers Y to the ground before it teleports.
+            helper.getLevel()
+                    .setBlock(
+                            BlockPos.containing(dest.x, dest.y - 3, dest.z),
+                            Blocks.STONE.defaultBlockState(),
+                            3);
+            // What ChorusFruitItem does: NeoForge's event, then the entity's randomTeleport.
             EntityTeleportEvent.ChorusFruit event =
                     EventHooks.onChorusFruitTeleport(rig.player(), dest.x, dest.y, dest.z);
             require(helper, !event.isCanceled(), "no mod cancelled it");
-            rig.player().teleportTo(event.getTargetX(), event.getTargetY(), event.getTargetZ());
+            rig.player()
+                    .randomTeleport(
+                            event.getTargetX(), event.getTargetY(), event.getTargetZ(), true);
             require(
                     helper,
                     seen.size() == 1 && seen.get(0).reason() == TeleportReason.CHORUS_FRUIT,
@@ -721,6 +732,54 @@ public final class MoveGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void aModTeleportInsideTheDimensionChangeIsStillGated(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        Rig rig = rig(helper);
+        ServerLevel nether = server(helper).getLevel(Level.NETHER);
+        List<EntityTeleport> seen = new CopyOnWriteArrayList<>();
+        // The plugin lets the dimension change through and refuses every same-level teleport.
+        Subscription tp =
+                bridge.entityHooks()
+                        .teleport()
+                        .subscribe(e -> {
+                            seen.add(e);
+                            e.cancelled(e.from().worldKey().equals(e.to().worldKey()));
+                        });
+        // A mod that teleports the player on arrival, from NeoForge's own event.
+        Consumer<PlayerEvent.PlayerChangedDimensionEvent> arrival =
+                e -> {
+                    if (e.getEntity() instanceof ServerPlayer p) {
+                        p.teleportTo(p.getX() + 5, p.getY(), p.getZ());
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(
+                EventPriority.NORMAL,
+                false,
+                PlayerEvent.PlayerChangedDimensionEvent.class,
+                arrival);
+        try {
+            require(helper, nether != null, "the nether is loaded");
+            place(rig, base(helper));
+            rig.player().teleportTo(nether, 8, 70, 8, 0.0F, 0.0F);
+            require(helper, rig.player().level() == nether, "the dimension change went through");
+            require(
+                    helper,
+                    seen.size() == 2,
+                    "the mod's arrival teleport reached the plugin: " + seen.size());
+            require(
+                    helper,
+                    at(rig.player(), new Vec3(8, 70, 8)),
+                    "and was refused: " + describe(rig.player()));
+        } finally {
+            NeoForge.EVENT_BUS.unregister(arrival);
+            tp.close();
+            rig.player().teleportTo(helper.getLevel(), 0, 80, 0, 0.0F, 0.0F);
+            drop(helper, rig);
+        }
+        helper.succeed();
+    }
+
     // --- exemptions ------------------------------------------------------------------------------
 
     @GameTest(template = "empty")
@@ -859,7 +918,9 @@ public final class MoveGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
+    // Its own batch: it keeps a vetoing plugin subscribed across ticks, which no other test may
+    // see.
+    @GameTest(template = "empty", batch = "eris_move_offthread")
     public static void anOffThreadCallerPassesThroughWithOneWarning(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         Rig rig = rig(helper);

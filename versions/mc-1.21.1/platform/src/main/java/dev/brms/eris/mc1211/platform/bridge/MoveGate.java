@@ -30,6 +30,8 @@ final class MoveGate implements MoveSupport.Handler {
         "dev.brms.eris.",
         "org.spongepowered.",
         "com.llamalad7.",
+        "com.mojang.",
+        "io.netty.",
         "java.",
         "jdk.",
         "sun.",
