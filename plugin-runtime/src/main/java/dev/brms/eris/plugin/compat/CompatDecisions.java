@@ -83,6 +83,24 @@ public final class CompatDecisions {
                 && !settings.identityDeny().granted(pluginName);
     }
 
+    /** Whether the plugin is told the server is Spigot (ADR-035 Amendment E). */
+    public boolean spigotConfig(String pluginName) {
+        PluginCompat decision = byName.get(pluginName.toLowerCase(Locale.ROOT));
+        if (decision != null) {
+            return decision.spigotConfig();
+        }
+        return settings.identityPlugins().granted(pluginName)
+                && !settings.identityDeny().granted(pluginName);
+    }
+
+    /** Whether any plugin is told the server is Spigot. */
+    public boolean anySpigotConfig() {
+        if (byName.isEmpty()) {
+            return !settings.identityPlugins().isEmpty();
+        }
+        return byName.values().stream().anyMatch(PluginCompat::spigotConfig);
+    }
+
     /** Whether any plugin holds the NMS grant, so the facade must be built. */
     public boolean anyNms() {
         return !nmsNames.isEmpty();

@@ -17,7 +17,17 @@ import java.util.Optional;
 public final class CompatPolicy {
 
     /** One database verdict, as the loader needs it. */
-    public record Verdict(Nms nms, boolean identity, boolean facadeSensitive, String describe) {
+    public record Verdict(
+            Nms nms,
+            boolean identity,
+            boolean facadeSensitive,
+            String describe,
+            boolean spigotConfig) {
+
+        /** A verdict without the Spigot marker (ADR-035 Amendment E). */
+        public Verdict(Nms nms, boolean identity, boolean facadeSensitive, String describe) {
+            this(nms, identity, facadeSensitive, describe, false);
+        }
 
         /** The NMS value of an entry. {@code OFF} and {@code UNVERIFIED} are final. */
         public enum Nms {
@@ -150,6 +160,17 @@ public final class CompatPolicy {
             identity = false;
             identitySource = Source.NONE;
         }
+        // ADR-035 Amendment E: the Spigot marker follows the identity switches (deny blocks, the
+        // force list turns it on, auto off turns it off) but, unlike identity, an assumed match
+        // carries it: the stub opens no Paper-only path.
+        boolean spigotConfig;
+        if (settings.identityDeny().granted(name)) {
+            spigotConfig = false;
+        } else if (settings.identityPlugins().granted(name)) {
+            spigotConfig = true;
+        } else {
+            spigotConfig = settings.identityAuto() && entry != null && entry.spigotConfig();
+        }
         return new PluginCompat(
                 name,
                 sha256,
@@ -158,6 +179,7 @@ public final class CompatPolicy {
                 nmsDetail,
                 identity,
                 identitySource,
+                spigotConfig,
                 entry != null && entry.facadeSensitive(),
                 match);
     }

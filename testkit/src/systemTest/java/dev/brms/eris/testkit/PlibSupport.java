@@ -118,6 +118,20 @@ final class PlibSupport {
             List<String> granted,
             Scenario<T> scenario)
             throws Exception {
+        return runEris(name, plugins, files, granted, List.of(), scenario);
+    }
+
+    /**
+     * Like {@link #runEris(String, List, java.util.Map, List, Scenario)} with extra JVM arguments.
+     */
+    static <T> Run<T> runEris(
+            String name,
+            List<Path> plugins,
+            java.util.Map<String, String> files,
+            List<String> granted,
+            List<String> jvmArgs,
+            Scenario<T> scenario)
+            throws Exception {
         Path dir = Boots.prepared(name, LaunchMode.ERIS, false);
         Path pluginsDir = java.nio.file.Files.createDirectories(dir.resolve("plugins"));
         for (Path jar : plugins) {
@@ -135,7 +149,7 @@ final class PlibSupport {
         int exit;
         List<String> log;
         try (ServerProcess server =
-                ServerProcess.start(Boots.launch(dir, LaunchMode.ERIS, name, List.of()))) {
+                ServerProcess.start(Boots.launch(dir, LaunchMode.ERIS, name, jvmArgs))) {
             server.awaitDone(Boots.READY_TIMEOUT);
             result = scenario.run(TestEnvironment.PORT);
             exit = server.stop(Boots.STOP_TIMEOUT);
@@ -144,21 +158,9 @@ final class PlibSupport {
         return new Run<>(result, log, exit);
     }
 
-    /**
-     * What an Eris server logs at ERROR that a Paper server does not, with the known gaps named
-     * here removed. G2: ProtocolLib 5.3.0 {@code Util.SPIGOT} is {@code Class.forName
-     * ("org.spigotmc.SpigotConfig")}, absent on Eris, so {@code Updater.create} returns null and
-     * {@code ProtocolLib.checkUpdates} throws a NullPointerException that ProtocolLib reports as
-     * "INTERNAL ERROR: Cannot perform automatic updates" at its first update check (tick 20).
-     */
-    static final List<String> KNOWN_ERROR_MARKERS = List.of("Cannot perform automatic updates");
-
     /** The ERROR lines of captured server output, known gaps removed. */
     static List<String> errors(List<String> log) {
-        return log.stream()
-                .filter(line -> line.contains("/ERROR]"))
-                .filter(line -> KNOWN_ERROR_MARKERS.stream().noneMatch(line::contains))
-                .toList();
+        return log.stream().filter(line -> line.contains("/ERROR]")).toList();
     }
 
     /**
@@ -173,7 +175,6 @@ final class PlibSupport {
         return java.nio.file.Files.readAllLines(log, java.nio.charset.StandardCharsets.UTF_8)
                 .stream()
                 .filter(line -> line.contains("/ERROR]"))
-                .filter(line -> KNOWN_ERROR_MARKERS.stream().noneMatch(line::contains))
                 .toList();
     }
 

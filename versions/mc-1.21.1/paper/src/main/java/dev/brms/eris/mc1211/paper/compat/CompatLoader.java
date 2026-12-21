@@ -113,6 +113,7 @@ public final class CompatLoader {
             boolean news =
                     decision.nms()
                             || decision.identity()
+                            || decision.spigotConfig()
                             || decisive(decision.nmsSource())
                             || decisive(decision.identitySource());
             log.log(

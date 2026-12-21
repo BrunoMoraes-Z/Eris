@@ -378,6 +378,10 @@ public final class PluginService {
         if (decisions.anyIdentity()) {
             policy = policy.withPaperIdentity(decisions::identity);
         }
+        // ADR-035 Amendment E: org.spigotmc.SpigotConfig, for the plugins whose decision says so.
+        if (decisions.anySpigotConfig()) {
+            policy = policy.withSpigotConfig(decisions::spigotConfig);
+        }
         PluginLayerLoader layer = new PluginLayerLoader(jars, gameLayer, policy);
         FacadeLoader facade = null;
         NmsAccess nms = null;
