@@ -25,16 +25,16 @@ import net.minecraft.network.chat.TextColor;
  *
  * <ul>
  *   <li>{@code §0}-{@code §9}, {@code §a}-{@code §f}, {@code §r}: the first colour or reset starts
- *       from a style whose five formats are explicitly off; later ones start from a style with
- *       only italic off, and every format the previous style had on is switched off explicitly;
+ *       from a style whose five formats are explicitly off; later ones start from a style with only
+ *       italic off, and every format the previous style had on is switched off explicitly;
  *   <li>{@code §k}-{@code §o}: the format is switched on, keeping colour and the other formats;
  *   <li>{@code §x} followed by six hex digits, each written as {@code §d}: an RGB colour on a style
  *       with the five formats off; an unparsable value leaves the colour unset;
  *   <li>a link (with or without a scheme, a host with a two to four letter suffix) becomes an
  *       open-URL click event, with {@code http://} added when no scheme is present; with {@code
  *       plain} it stays plain text;
- *   <li>a line feed starts a new component in the result unless {@code keepNewlines} is set; a
- *       null message gives one empty component.
+ *   <li>a line feed starts a new component in the result unless {@code keepNewlines} is set; a null
+ *       message gives one empty component.
  * </ul>
  *
  * <p>Members added on demand, by the evidence rule of ADR-018: only the {@code fromString}
@@ -52,15 +52,23 @@ public final class CraftChatMessage {
     /** Formatting codes, a link, and (when lines are split) a line feed, in that group order. */
     private static final Pattern INCREMENTAL_PATTERN =
             Pattern.compile(
-                    "(" + COLOR_CHAR + "[0-9a-fk-orx])|((?:(?:https?):\\/\\/)?(?:[-\\w_\\.]{2,}\\.[a-z]{2,4}"
-                            + ".*?(?=[\\.\\?!,;:]?(?:[" + COLOR_CHAR + " \\n]|$))))|(\\n)",
+                    "("
+                            + COLOR_CHAR
+                            + "[0-9a-fk-orx])|((?:(?:https?):\\/\\/)?(?:[-\\w_\\.]{2,}\\.[a-z]{2,4}"
+                            + ".*?(?=[\\.\\?!,;:]?(?:["
+                            + COLOR_CHAR
+                            + " \\n]|$))))|(\\n)",
                     Pattern.CASE_INSENSITIVE);
 
     /** The same without the line-feed group (a line feed stays inside the text). */
     private static final Pattern INCREMENTAL_PATTERN_KEEP_NEWLINES =
             Pattern.compile(
-                    "(" + COLOR_CHAR + "[0-9a-fk-orx])|((?:(?:https?):\\/\\/)?(?:[-\\w_\\.]{2,}\\.[a-z]{2,4}"
-                            + ".*?(?=[\\.\\?!,;:]?(?:[" + COLOR_CHAR + " ]|$))))",
+                    "("
+                            + COLOR_CHAR
+                            + "[0-9a-fk-orx])|((?:(?:https?):\\/\\/)?(?:[-\\w_\\.]{2,}\\.[a-z]{2,4}"
+                            + ".*?(?=[\\.\\?!,;:]?(?:["
+                            + COLOR_CHAR
+                            + " ]|$))))",
                     Pattern.CASE_INSENSITIVE);
 
     /** A style with italic switched off, the base of every colour after the first. */

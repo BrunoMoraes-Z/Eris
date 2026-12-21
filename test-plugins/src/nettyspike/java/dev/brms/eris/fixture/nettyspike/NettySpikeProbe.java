@@ -79,7 +79,8 @@ final class NettySpikeProbe {
     private static Lookup trusted() throws Exception {
         sun.misc.Unsafe unsafe = unsafe();
         Field field = Lookup.class.getDeclaredField("IMPL_LOOKUP");
-        return (Lookup) unsafe.getObject(unsafe.staticFieldBase(field), unsafe.staticFieldOffset(field));
+        return (Lookup)
+                unsafe.getObject(unsafe.staticFieldBase(field), unsafe.staticFieldOffset(field));
     }
 
     private static String unsafeStep() throws Exception {
@@ -135,8 +136,15 @@ final class NettySpikeProbe {
         Connection connection = connection(player);
         Channel channel = channelOf(connection);
         Field field = Connection.class.getDeclaredField("channel");
-        return "ok(path=" + path + "," + channel.getClass().getSimpleName() + ",same=" + (channel == connection.channel())
-                + ",mods=" + java.lang.reflect.Modifier.toString(field.getModifiers()) + ")";
+        return "ok(path="
+                + path
+                + ","
+                + channel.getClass().getSimpleName()
+                + ",same="
+                + (channel == connection.channel())
+                + ",mods="
+                + java.lang.reflect.Modifier.toString(field.getModifiers())
+                + ")";
     }
 
     private static String pipelineStep(Player player) throws Exception {
@@ -185,8 +193,10 @@ final class NettySpikeProbe {
         // The way ProtocolLib does it: a trusted lookup finds the setter, the list is swapped and
         // restored under the list's own monitor, like the original's accessors do.
         Lookup trusted = trusted();
-        MethodHandle setter = trusted.findSetter(ServerConnectionListener.class, "channels", List.class);
-        MethodHandle getter = trusted.findGetter(ServerConnectionListener.class, "channels", List.class);
+        MethodHandle setter =
+                trusted.findSetter(ServerConnectionListener.class, "channels", List.class);
+        MethodHandle getter =
+                trusted.findGetter(ServerConnectionListener.class, "channels", List.class);
         List<Object> replacement = new ArrayList<>();
         String viaHandle;
         synchronized (original) {
@@ -211,15 +221,26 @@ final class NettySpikeProbe {
             }
         }
         boolean restoredAgain = field.get(listener) == original;
-        return "ok(final=" + isFinal + ",handle=" + viaHandle + ",restored=" + restored
-                + ",reflection=" + viaReflection + ",restored=" + restoredAgain + ")";
+        return "ok(final="
+                + isFinal
+                + ",handle="
+                + viaHandle
+                + ",restored="
+                + restored
+                + ",reflection="
+                + viaReflection
+                + ",restored="
+                + restoredAgain
+                + ")";
     }
 
     // ---- A subclass of a game class, defined at run time ---------------------------------------
 
     private static byte[] classBytes(String name) throws Exception {
         try (InputStream in =
-                NettySpikeProbe.class.getClassLoader().getResourceAsStream(PACKAGE_PATH + name + ".bin")) {
+                NettySpikeProbe.class
+                        .getClassLoader()
+                        .getResourceAsStream(PACKAGE_PATH + name + ".bin")) {
             if (in == null) {
                 throw new IllegalStateException("data file missing: " + name);
             }
@@ -233,18 +254,39 @@ final class NettySpikeProbe {
         buffer.writeInt(7);
         Object instance = constructor.newInstance(buffer);
         Supplier<?> supplier = (Supplier<?>) instance;
-        return "ok(" + supplier.get() + ",super=" + defined.getSuperclass().getName()
-                + ",loader=" + (defined.getClassLoader() == NettySpikeProbe.class.getClassLoader()
-                        ? "plugin" : String.valueOf(defined.getClassLoader())) + ")";
+        return "ok("
+                + supplier.get()
+                + ",super="
+                + defined.getSuperclass().getName()
+                + ",loader="
+                + (defined.getClassLoader() == NettySpikeProbe.class.getClassLoader()
+                        ? "plugin"
+                        : String.valueOf(defined.getClassLoader()))
+                + ")";
     }
 
     /** ByteBuddy's reflective injection ends in ClassLoader#defineClass on the target loader. */
     private static String defineViaTrustedLookup(String name) throws Throwable {
         byte[] bytes = classBytes(name);
-        MethodHandle define = trusted().findVirtual(ClassLoader.class, "defineClass",
-                MethodType.methodType(Class.class, String.class, byte[].class, int.class, int.class));
-        Class<?> defined = (Class<?>) define.invoke(NettySpikeProbe.class.getClassLoader(),
-                "dev.brms.eris.fixture.nettyspike." + name, bytes, 0, bytes.length);
+        MethodHandle define =
+                trusted()
+                        .findVirtual(
+                                ClassLoader.class,
+                                "defineClass",
+                                MethodType.methodType(
+                                        Class.class,
+                                        String.class,
+                                        byte[].class,
+                                        int.class,
+                                        int.class));
+        Class<?> defined =
+                (Class<?>)
+                        define.invoke(
+                                NettySpikeProbe.class.getClassLoader(),
+                                "dev.brms.eris.fixture.nettyspike." + name,
+                                bytes,
+                                0,
+                                bytes.length);
         return exercise(defined);
     }
 

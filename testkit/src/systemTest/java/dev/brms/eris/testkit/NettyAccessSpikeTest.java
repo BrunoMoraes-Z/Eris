@@ -49,7 +49,9 @@ class NettyAccessSpikeTest {
                         .findFirst()
                         .orElseThrow();
         System.out.println("T0 SPIKE: " + line);
-        log.stream().filter(l -> l.contains("NettySpike")).forEach(l -> System.out.println("T0 LOG: " + l));
+        log.stream()
+                .filter(l -> l.contains("NettySpike"))
+                .forEach(l -> System.out.println("T0 LOG: " + l));
         assertThat(line)
                 .contains("unsafe=ok")
                 .contains("trusted=ok")

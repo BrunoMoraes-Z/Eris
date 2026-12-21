@@ -71,13 +71,21 @@ class CraftChatMessageTest {
         for (Component component : out) {
             components.append(show(component)).append(" | ");
         }
-        return escape(input) + " keep=" + keep + " plain=" + plain + " => " + out.length + " : "
+        return escape(input)
+                + " keep="
+                + keep
+                + " plain="
+                + plain
+                + " => "
+                + out.length
+                + " : "
                 + components;
     }
 
     private static List<String> golden() throws IOException {
         try (InputStream in =
-                CraftChatMessageTest.class.getResourceAsStream("craft-chat-message-paper-133.txt")) {
+                CraftChatMessageTest.class.getResourceAsStream(
+                        "craft-chat-message-paper-133.txt")) {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().toList();
         }
     }
@@ -115,8 +123,10 @@ class CraftChatMessageTest {
         assertThat(CraftChatMessage.class.getDeclaredConstructors())
                 .allMatch(c -> Modifier.isPrivate(c.getModifiers()));
         // ProtocolLib's WrappedChatComponent binds exactly this signature by reflection.
-        assertThat(CraftChatMessage.class.getMethod("fromString", String.class, boolean.class)
-                        .getReturnType())
+        assertThat(
+                        CraftChatMessage.class
+                                .getMethod("fromString", String.class, boolean.class)
+                                .getReturnType())
                 .isEqualTo(Component[].class);
     }
 }

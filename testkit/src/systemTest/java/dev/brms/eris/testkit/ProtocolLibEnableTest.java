@@ -31,7 +31,8 @@ class ProtocolLibEnableTest {
         Files.copy(TestEnvironment.protocolLibPlugin(), plugins.resolve("ProtocolLib.jar"));
         Files.copy(TestEnvironment.nettySpikePlugin(), plugins.resolve("nettyspike.jar"));
         ErisTomlFixture.grantNms(dir, "ProtocolLib", "NettySpike");
-        // Verbose and offline: no updater, no metrics (no network), every warning with a stack trace.
+        // Verbose and offline: no updater, no metrics (no network), every warning with a stack
+        // trace.
         Path config = Files.createDirectories(plugins.resolve("ProtocolLib")).resolve("config.yml");
         Files.writeString(
                 config,
@@ -51,7 +52,8 @@ class ProtocolLibEnableTest {
         int exit;
         String joinOutcome;
         try (ServerProcess server =
-                ServerProcess.start(Boots.launch(
+                ServerProcess.start(
+                        Boots.launch(
                                 dir,
                                 LaunchMode.ERIS,
                                 "protocollib",
