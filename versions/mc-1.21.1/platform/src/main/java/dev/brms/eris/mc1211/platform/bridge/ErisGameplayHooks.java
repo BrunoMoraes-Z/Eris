@@ -14,6 +14,7 @@ import dev.brms.eris.bridge.PistonMove;
 import dev.brms.eris.bridge.PlayerInteract;
 import dev.brms.eris.bridge.SignEdit;
 import dev.brms.eris.bridge.SimpleHookPoint;
+import dev.brms.eris.bridge.Tri;
 import dev.brms.eris.bridge.Vec3d;
 import dev.brms.eris.mc1211.platform.GameplayMixinSupport;
 import java.util.ArrayList;
@@ -281,6 +282,25 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
 
     // --- Interact ---------------------------------------------------------------------------
 
+    /**
+     * What a plugin changed about an interaction: {@code newBlock} and {@code newItem} are a deny
+     * the plugin added (a deny a mod seeded is not the plugin's), {@code bothDenied} is whether the
+     * final result denies both halves.
+     */
+    @FunctionalInterface
+    private interface InteractApply {
+        void accept(boolean newBlock, boolean newItem, boolean bothDenied);
+    }
+
+    /** NeoForge's tri-state as the bridge's: DEFAULT is "no answer yet" (ADR-031 Amendment B). */
+    private static Tri tri(TriState state) {
+        return switch (state) {
+            case TRUE -> Tri.TRUE;
+            case FALSE -> Tri.FALSE;
+            case DEFAULT -> Tri.UNDEFINED;
+        };
+    }
+
     private void fireInteract(
             ServerPlayer player,
             PlayerInteract.Kind kind,
@@ -288,7 +308,9 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
             Direction face,
             InteractionHand hand,
             boolean mod,
-            java.util.function.BiConsumer<Boolean, Boolean> apply) {
+            Tri seedBlock,
+            Tri seedItem,
+            InteractApply apply) {
         ServerLevel level = player.serverLevel();
         PlayerInteract payload =
                 new PlayerInteract(
@@ -301,10 +323,22 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                         hand == InteractionHand.OFF_HAND,
                         item(player, hand),
                         mod);
+        // Seed from the event, so a plugin sees a mod's earlier deny as a deny (as Paper shows
+        // its own) and the Paper binding can keep Bukkit's constructor defaults for DEFAULT.
+        payload.useBlockResult(seedBlock);
+        payload.useItemResult(seedItem);
         interact.fire(payload);
         if (!mod) {
             // Sticky veto (ADR-028): nothing the plugins wrote is applied to a cancelled event.
-            apply.accept(payload.useBlock(), payload.useItem());
+            // Only a plugin FALSE is applied: TRUE and DEFAULT are the same to the game, which
+            // reads "!= FALSE" (ADR-031 Amendment B), so an ALLOW writes nothing and a mod's
+            // seeded deny survives it.
+            boolean blockDenied = payload.useBlockResult() == Tri.FALSE;
+            boolean itemDenied = payload.useItemResult() == Tri.FALSE;
+            apply.accept(
+                    blockDenied && seedBlock != Tri.FALSE,
+                    itemDenied && seedItem != Tri.FALSE,
+                    blockDenied && itemDenied);
         }
     }
 
@@ -335,17 +369,19 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                     event.getFace(),
                     event.getHand(),
                     event.isCanceled(),
-                    (useBlock, useItem) -> {
-                        if (!useBlock && !useItem) {
+                    tri(event.getUseBlock()),
+                    tri(event.getUseItem()),
+                    (newBlock, newItem, both) -> {
+                        if (both && (newBlock || newItem)) {
                             event.setCanceled(true);
                             recordInteract(event, FinalVerdicts.CANCEL);
                         } else {
                             int bits = 0;
-                            if (!useBlock) {
+                            if (newBlock) {
                                 event.setUseBlock(TriState.FALSE);
                                 bits |= FinalVerdicts.USE_BLOCK_DENIED;
                             }
-                            if (!useItem) {
+                            if (newItem) {
                                 event.setUseItem(TriState.FALSE);
                                 bits |= FinalVerdicts.USE_ITEM_DENIED;
                             }
@@ -370,17 +406,19 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                     event.getFace(),
                     InteractionHand.MAIN_HAND,
                     event.isCanceled(),
-                    (useBlock, useItem) -> {
-                        if (!useBlock && !useItem) {
+                    tri(event.getUseBlock()),
+                    tri(event.getUseItem()),
+                    (newBlock, newItem, both) -> {
+                        if (both && (newBlock || newItem)) {
                             event.setCanceled(true);
                             recordInteract(event, FinalVerdicts.CANCEL);
                         } else {
                             int bits = 0;
-                            if (!useBlock) {
+                            if (newBlock) {
                                 event.setUseBlock(TriState.FALSE);
                                 bits |= FinalVerdicts.USE_BLOCK_DENIED;
                             }
-                            if (!useItem) {
+                            if (newItem) {
                                 event.setUseItem(TriState.FALSE);
                                 bits |= FinalVerdicts.USE_ITEM_DENIED;
                             }
@@ -404,10 +442,12 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                     null,
                     event.getHand(),
                     event.isCanceled(),
-                    (useBlock, useItem) -> {
+                    Tri.UNDEFINED,
+                    Tri.UNDEFINED,
+                    (newBlock, newItem, both) -> {
                         // Only the item acts in the air; cancelling Bukkit's event (both outcomes
                         // denied) or denying the item stops it.
-                        if (!useItem) {
+                        if (newItem) {
                             event.setCanceled(true);
                             recordInteract(event, FinalVerdicts.CANCEL);
                         }

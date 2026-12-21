@@ -208,6 +208,13 @@ public final class TestEnvironment {
         return required("eris.test.fixture.essdrive");
     }
 
+    /**
+     * The {@code dropsdrive} fixture plugin: breaks torches as the bot and reports the drop events.
+     */
+    public static Path dropsdrivePlugin() {
+        return required("eris.test.fixture.dropsdrive");
+    }
+
     /** The {@code protdrive} fixture plugin: drives GriefPrevention and ChestShop as the bot. */
     public static Path protdrivePlugin() {
         return required("eris.test.fixture.protdrive");

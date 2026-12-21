@@ -35,6 +35,7 @@
     "FinalVetoCommonHooksMixin",
     "FinalVetoEntitySectionMixin",
     "FinalVetoEventHooksMixin",
+    "ServerPlayerGameModeDestroyMixin",
     "ServerPlayerMoveMixin",
     "ServerStopMixin"
   ],

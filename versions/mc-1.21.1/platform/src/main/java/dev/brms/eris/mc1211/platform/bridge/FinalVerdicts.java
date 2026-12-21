@@ -73,6 +73,31 @@ public final class FinalVerdicts {
     /** A plugin changed the experience of a block break; the amount is in the int slot (V7). */
     public static final int SET_XP = 1 << 11;
 
+    /**
+     * A plugin edited the drops a player's break spawns; the slot holds a {@link DropEdits}
+     * (ADR-031 Amendment B, V3). Not in {@link #VALUES}: only the drops wrap reads it.
+     */
+    public static final int SET_DROPS = 1 << 12;
+
+    /**
+     * A plugin switched the drops of a break off ({@code setDropItems(false)}): the drops event
+     * stays cancelled, which also cancels the experience, so the wrap pops the experience itself,
+     * as Paper does. Like {@link #RETURN_STACK} it is recorded whatever the veto switch says,
+     * because the experience lost by the cancel is a bug the switch must not bring back.
+     */
+    public static final int POP_XP = 1 << 13;
+
+    /**
+     * What a plugin did to the drops list of one break, as references to the live item entities
+     * (never a copy of the list): the entities it removed, the entities whose stack it replaced
+     * with that stack, and the entities it added. Allocated only when a plugin edited the drops.
+     */
+    record DropEdits(
+            net.minecraft.world.entity.item.ItemEntity[] removed,
+            net.minecraft.world.entity.item.ItemEntity[] replaced,
+            net.minecraft.world.item.ItemStack[] replacedStacks,
+            net.minecraft.world.entity.item.ItemEntity[] added) {}
+
     /** Every bit that carries a value instead of a cancel or a deny. */
     public static final int VALUES = SET_AMOUNT | SET_TEXT | SET_BLOCKS | SET_TARGET | SET_XP;
 
@@ -147,6 +172,11 @@ public final class FinalVerdicts {
         if (slot >= 0) {
             VALUE[slot] = value;
         }
+    }
+
+    /** Records what a plugin did to the drops of {@code event} (V3). */
+    static void recordDrops(Object event, DropEdits edits) {
+        recordValue(event, SET_DROPS, edits);
     }
 
     /** Records the teleport destination a plugin chose. */

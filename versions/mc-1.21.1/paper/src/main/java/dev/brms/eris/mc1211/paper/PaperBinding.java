@@ -699,6 +699,17 @@ public final class PaperBinding implements AutoCloseable {
                                                         org.bukkit.event.block.BlockBreakEvent
                                                                 .class)));
         follow(
+                org.bukkit.event.block.BlockDropItemEvent.class,
+                () ->
+                        blockHooks
+                                .dropItems()
+                                .subscribe(
+                                        blockEvents::onDropItems,
+                                        () ->
+                                                manager.hasCancelAwareListeners(
+                                                        org.bukkit.event.block.BlockDropItemEvent
+                                                                .class)));
+        follow(
                 org.bukkit.event.block.BlockPlaceEvent.class,
                 () ->
                         blockHooks
@@ -823,6 +834,7 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.player.PlayerItemHeldEvent.class,
                     // BlockBreakEvent's handler list is BlockExpEvent's (Bukkit declares it there).
                     org.bukkit.event.block.BlockExpEvent.class,
+                    org.bukkit.event.block.BlockDropItemEvent.class,
                     org.bukkit.event.block.BlockPlaceEvent.class,
                     org.bukkit.event.block.BlockDispenseEvent.class,
                     org.bukkit.event.player.PlayerInteractEntityEvent.class,
