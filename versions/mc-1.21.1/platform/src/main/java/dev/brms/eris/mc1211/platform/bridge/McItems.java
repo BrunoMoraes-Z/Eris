@@ -37,6 +37,10 @@ import net.minecraft.world.item.enchantment.Enchantment;
  * registries are frozen once the server runs. Stack operations are main-thread only.
  */
 final class McItems implements ItemBridge {
+    @Override
+    public int itemRawId(String itemKey) { // platform track
+        return -1;
+    }
 
     private final ErisGameBridge bridge;
     private final MinecraftServer server;

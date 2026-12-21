@@ -29,6 +29,10 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  * first call to {@link #tickStats()}, so a plugin that never asks costs nothing per tick.
  */
 final class McServerInfo implements ServerInfoBridge {
+    @Override
+    public int spawnProtectionRadius() { // platform track
+        return 0;
+    }
 
     private final MinecraftServer server;
     private final McPermissions permissions;

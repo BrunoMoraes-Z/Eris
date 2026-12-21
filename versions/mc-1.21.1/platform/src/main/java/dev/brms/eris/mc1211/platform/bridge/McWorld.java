@@ -39,6 +39,11 @@ import net.minecraft.world.level.chunk.LevelChunk;
  * call before any rebuild sees an empty list.
  */
 final class McWorld implements WorldBridge {
+    @Override
+    public void playLevelEvent(
+            LocationRecord at, int eventId, int data, int radius) { // platform track
+        //
+    }
 
     /** How long an off-thread request keeps the entity mirror alive, in ticks. */
     static final int MIRROR_TICKS = 40;

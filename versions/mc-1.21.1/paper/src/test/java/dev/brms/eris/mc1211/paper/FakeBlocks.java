@@ -17,6 +17,10 @@ import java.util.TreeMap;
 
 /** A handful of block types and the state text rules of the game, without a game. */
 final class FakeBlocks implements BlockBridge {
+    @Override
+    public int stateRawId(String state) { // platform track
+        return -1;
+    }
 
     final FakeBridge.FakeHook<BlockBreak> breakHook = new FakeBridge.FakeHook<>();
     final FakeBridge.FakeHook<dev.brms.eris.bridge.BlockDispense> dispenseHook =
