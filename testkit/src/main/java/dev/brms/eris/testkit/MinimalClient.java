@@ -892,6 +892,31 @@ public final class MinimalClient implements AutoCloseable {
 
     @Override
     public void close() throws IOException {
-        socket.close();
+        // A real client closes the connection with a FIN and reads what is still in flight. A bare
+        // close() with unread bytes in the receive buffer makes the OS send an RST instead, which
+        // the server logs as an ERROR ("connection aborted", Netty read failure) from
+        // net.minecraft.network.Connection. So: half-close, drain until the server closes its
+        // side (bounded), then release the socket.
+        try {
+            if (!socket.isClosed() && !socket.isInputShutdown() && !socket.isOutputShutdown()) {
+                socket.shutdownOutput();
+                socket.setSoTimeout(DRAIN_TIMEOUT_MILLIS);
+                long deadline = System.nanoTime() + DRAIN_TIMEOUT_MILLIS * 1_000_000L;
+                byte[] sink = new byte[8192];
+                try {
+                    while (System.nanoTime() < deadline && in.read(sink) >= 0) {
+                        // discard: the server's last packets are of no interest any more
+                    }
+                } catch (IOException ignored) {
+                    // Timeout or reset while draining: nothing more to do than close.
+                }
+            }
+        } catch (IOException ignored) {
+            // The peer is already gone; close below.
+        } finally {
+            socket.close();
+        }
     }
+
+    private static final int DRAIN_TIMEOUT_MILLIS = 2_000;
 }
