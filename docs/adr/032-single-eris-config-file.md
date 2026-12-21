@@ -1,6 +1,6 @@
 # ADR-032: One Eris config file in the server root; no `bukkit.yml`
 
-- Status: Proposed (the defaults in "Open questions" apply and the tracks may start; the owner can flip them)
+- Status: Accepted (owner decisions of 2026-12-20, see "Owner decisions")
 - Date: 2026-12-20
 - Relates to: ADR-017 (remap keys), ADR-021 (spark), ADR-022 Amendment C (`setSpawnRadius`; **changed here**), ADR-023 (`commands.toml`), ADR-024 (legacy rewrite), ADR-026 (`libraries.toml`), ADR-028/031 (`[plugins.veto]`), ARCHITECTURE 7.3 and 9.4
 - Evidence tags: **[verified]** read in this repository; **[to verify]** at implementation.
@@ -124,11 +124,12 @@ Arclight and Mohist ship their own `*.yml`/`*.conf` and still generate `bukkit.y
 - Windows: atomic move over an open file. Test on Windows (`ATOMIC_MOVE` fallback to replace).
 - Comment-preservation is for the supported subset only; exotic TOML (multi-line strings, inline tables) is left untouched, not rewritten.
 
-## Open questions (defaults apply)
+## Owner decisions (2026-12-20)
 
-1. **Format and name:** `eris.toml` (default) or `eris.yml` as the owner asked? Default TOML for the reasons above; flipping costs SnakeYAML in the bootstrap and a YAML writer.
-2. **`bukkit.yml`:** absent (default) or a generated read-only view?
-3. **`nms-plugins.txt`:** fold into `[plugins] nms-plugins` (default) or keep the text file?
+1. **Format and name:** TOML, as recommended: one `eris.toml` in the server root, next to `server.properties`. No YAML.
+2. **Comments are part of the contract:** the default file Eris writes on first start carries a comment above every key and every table, stating what the key does, its type, the allowed values or range, the default, and an example where useful. A key added later must ship with its comment; the defaults-on-disk test also checks that every key in the written file has a comment line directly above it.
+3. **`bukkit.yml`:** absent (the default), pending the plugin scan recorded under "Still to verify"; a generated read-only view is added only if a real plugin needs it.
+4. **`nms-plugins.txt`:** folded into `[plugins] nms-plugins` (the default), migrated once like the other files.
 
 ## Tracks and acceptance
 
