@@ -38,8 +38,12 @@ import net.minecraft.world.item.enchantment.Enchantment;
  */
 final class McItems implements ItemBridge {
     @Override
-    public int itemRawId(String itemKey) { // platform track
-        return -1;
+    public int itemRawId(String itemKey) {
+        ResourceLocation location = id(itemKey);
+        if (location == null || !BuiltInRegistries.ITEM.containsKey(location)) {
+            return -1;
+        }
+        return BuiltInRegistries.ITEM.getId(BuiltInRegistries.ITEM.get(location));
     }
 
     private final ErisGameBridge bridge;

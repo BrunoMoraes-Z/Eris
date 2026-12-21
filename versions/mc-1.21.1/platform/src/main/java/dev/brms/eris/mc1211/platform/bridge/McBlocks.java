@@ -28,8 +28,10 @@ import net.minecraft.world.level.block.state.properties.Property;
  */
 final class McBlocks implements BlockBridge {
     @Override
-    public int stateRawId(String state) { // platform track
-        return -1;
+    public int stateRawId(String state) {
+        // state() reads a concurrent cache and the frozen block registry; Block.getId reads the
+        // frozen BLOCK_STATE_REGISTRY id map: safe from any thread.
+        return state(state).map(Block::getId).orElse(-1);
     }
 
     private static final Map<BlockState, String> FORMATTED = new ConcurrentHashMap<>();

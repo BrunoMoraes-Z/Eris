@@ -10,6 +10,7 @@ import dev.brms.eris.bridge.OpenView;
 import dev.brms.eris.bridge.PlayerBridge;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -24,8 +25,14 @@ import net.minecraft.world.level.GameType;
  */
 final class McPlayer extends McLivingEntity implements PlayerBridge {
     @Override
-    public void playLevelEvent(LocationRecord at, int eventId, int data) { // platform track
-        //
+    public void playLevelEvent(LocationRecord at, int eventId, int data) {
+        ServerPlayer player = current();
+        if (player == null || player.connection == null) {
+            return;
+        }
+        player.connection.send(
+                new ClientboundLevelEventPacket(
+                        eventId, BlockPos.containing(at.x(), at.y(), at.z()), data, false));
     }
 
     /** The vanilla operator level that stands in for "holds every permission". */

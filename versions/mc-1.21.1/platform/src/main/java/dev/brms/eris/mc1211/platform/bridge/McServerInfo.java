@@ -30,8 +30,8 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  */
 final class McServerInfo implements ServerInfoBridge {
     @Override
-    public int spawnProtectionRadius() { // platform track
-        return 0;
+    public int spawnProtectionRadius() {
+        return server.getSpawnProtectionRadius();
     }
 
     private final MinecraftServer server;
