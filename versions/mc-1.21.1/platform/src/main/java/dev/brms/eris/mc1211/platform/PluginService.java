@@ -446,6 +446,8 @@ public final class PluginService {
             if (nms != null) {
                 // ADR-018 D2: a plugin with the grant can reach the pipeline.
                 NegotiationGuard.arm(() -> enabledGranted(grants));
+                // ADR-018 Amendment D: the hold behind the plugins' inbound hops.
+                binding.configurationOrder().ifPresent(ConfigPongHold::publish);
             }
             // STARTUP plugins enable now, with no world (Paper: before the worlds load).
             binding.enable(dev.brms.eris.plugin.descriptor.LoadStage.STARTUP);

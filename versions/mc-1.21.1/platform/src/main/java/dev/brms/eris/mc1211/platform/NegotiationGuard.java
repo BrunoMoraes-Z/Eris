@@ -55,6 +55,7 @@ public final class NegotiationGuard {
     /** Disarms the guard and forgets every connection. */
     static void disarm() {
         NegotiationGuardState.set(false);
+        ConfigPongHold.clear();
         plugins = null;
         WATCH.clear();
     }

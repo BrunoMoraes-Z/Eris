@@ -37,6 +37,8 @@ public final class Scheduler implements AutoCloseable {
     private final ThreadPoolExecutor async;
     private final Subscription subscription;
     private final System.Logger logger;
+    private final FailureBoundary server;
+    private volatile boolean closed;
     private long ticksRun;
     private long sequence;
 
@@ -48,6 +50,7 @@ public final class Scheduler implements AutoCloseable {
      */
     public Scheduler(TickSource ticks, int asyncThreads, int asyncQueue, System.Logger logger) {
         this.logger = logger;
+        this.server = FailureBoundary.withDefaults("Eris", logger, b -> {});
         AtomicInteger threadNumber = new AtomicInteger();
         ThreadFactory factory =
                 runnable -> {
@@ -74,6 +77,20 @@ public final class Scheduler implements AutoCloseable {
     /** Runs {@code body} on the next tick. Any thread. */
     public ScheduledTask runTask(FailureBoundary owner, Runnable body) {
         return add(owner, body, false, 0, 0);
+    }
+
+    /**
+     * Runs {@code body} on the next tick, owned by the server and not by a plugin (disabling a
+     * plugin does not cancel it), in the same order as plugin tasks: it never runs before a task
+     * that was queued earlier. Any thread; never inline.
+     *
+     * @throws RejectedExecutionException if the scheduler is closed; nothing is queued
+     */
+    public ScheduledTask runServerTask(Runnable body) {
+        if (closed) {
+            throw new RejectedExecutionException("The scheduler is closed");
+        }
+        return add(server, body, false, 0, 0);
     }
 
     /** Runs {@code body} after {@code delay} ticks. Any thread. */
@@ -127,6 +144,7 @@ public final class Scheduler implements AutoCloseable {
 
     @Override
     public void close() {
+        closed = true;
         subscription.close();
         async.shutdownNow();
         synchronized (lock) {
