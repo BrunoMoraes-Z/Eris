@@ -40,11 +40,13 @@ What `isCancelled()` reads for later plugins: **it stays true**. The bus re-asse
 
 A plugin cancel still applies when no mod cancelled: payload `cancelled` becomes `event.setCanceled(true)` as today.
 
-### 3. A mod that runs after the bridge may undo a plugin's cancel
+### 3. A mod that runs after the bridge may undo a plugin's cancel (superseded by ADR-031)
+
+> **Superseded 2026-12-20 by ADR-031.** A plugin's cancel is now final for every bridged event: a `LOWEST` mod can no longer undo it (switchable per domain with `[plugins.veto]`; with a switch off, the text below applies to that domain). Decision 2 (sticky mod veto) is unchanged.
 
 Mods listening at NeoForge `LOWEST` (after the bridge) may call `setCanceled(false)` or change the amount. Eris does not fight it: the bridge does not re-assert, does not register a `MONITOR`-style guard and does not log. Mods keep the last word.
 
-### 4. Plugin `EventPriority` orders plugins only; one bridge listener per event at `LOW`
+### 4. Plugin `EventPriority` orders plugins only (end-result part superseded by ADR-031); one bridge listener per event at `LOW`
 
 A plugin's `EventPriority` is resolved inside `EventBus` (lower runs first). It never maps to a NeoForge priority and never outranks a mod. There is exactly one bridge listener per NeoForge event, at a fixed documented priority.
 
