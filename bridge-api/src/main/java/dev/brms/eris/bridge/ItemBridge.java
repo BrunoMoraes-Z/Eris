@@ -12,9 +12,9 @@ import java.util.Optional;
  *
  * <p>Registry reads are {@link AnyThread}: the registries are frozen once the server runs and the
  * platform serves them from an immutable snapshot taken at server start, the same guarantee Paper
- * gives for {@code Registry.get}. Stack and container operations are main-thread only, except the three opaque-handle copies at the end
- * ({@link #nativeHandle}, {@link #snapshotOfHandle}, {@link #applyToHandle}), which Paper does not guard
- * (ADR-009 Amendment B).
+ * gives for {@code Registry.get}. Stack and container operations are main-thread only, except the
+ * three opaque-handle copies at the end ({@link #nativeHandle}, {@link #snapshotOfHandle}, {@link
+ * #applyToHandle}), which Paper does not guard (ADR-009 Amendment B).
  */
 public interface ItemBridge {
 
