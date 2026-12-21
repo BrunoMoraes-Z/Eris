@@ -85,3 +85,8 @@ Requires JDK 21 (the Gradle wrapper downloads Gradle itself):
 Eris is licensed under the [GNU General Public License v3.0](LICENSE).
 
 Eris does not contain or redistribute Minecraft. The server jar downloads the official Minecraft server and NeoForge from their official sources on first start, and you must accept the [Minecraft EULA](https://aka.ms/MinecraftEULA) yourself. Eris is not affiliated with Mojang, Microsoft, NeoForged or PaperMC.
+
+## Server files Eris owns
+
+- `eris.toml`: every Eris setting, written with a comment above each key on the first start (ADR-032).
+- `eris.toml.lock`: an empty file Eris locks while it edits `eris.toml`, so two writers never lose each other's change. Leave it in place; it is safe to ignore in version control.

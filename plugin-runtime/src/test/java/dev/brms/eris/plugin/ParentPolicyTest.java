@@ -166,4 +166,13 @@ class ParentPolicyTest {
                     .isSameAs(plain);
         }
     }
+
+    @Test
+    void theSharedPrefixesDoNotServeErisMetaToPlugins() {
+        // ErisConfigFile can rewrite eris.toml: the binding has its own packed copy (ADR-032), and
+        // no
+        // plugin class loader may reach one.
+        assertThat(ParentPolicy.DEFAULT_SHARED_PREFIXES)
+                .noneMatch(prefix -> prefix.startsWith("dev.brms.eris.meta"));
+    }
 }

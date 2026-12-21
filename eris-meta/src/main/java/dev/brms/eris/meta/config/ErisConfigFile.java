@@ -3,11 +3,15 @@
 package dev.brms.eris.meta.config;
 
 import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -516,29 +520,98 @@ public final class ErisConfigFile {
      */
     public static void applyOrThrow(Path file, List<Edit> edits) throws IOException {
         synchronized (WRITE_LOCK) {
-            if (Files.exists(file) && !Files.isRegularFile(file)) {
-                throw new IOException(file + " is not a regular file");
-            }
-            String current =
-                    Files.exists(file)
-                            ? Files.readString(file, StandardCharsets.UTF_8)
-                            : ErisConfigTemplate.defaultText();
-            String updated = edited(current, edits);
-            Path directory = file.toAbsolutePath().getParent();
-            Files.createDirectories(directory);
-            Path temp = Files.createTempFile(directory, FILE_NAME + ".", ".tmp");
+            FileChannel lock = lockFile(file);
             try {
-                Files.writeString(temp, updated, StandardCharsets.UTF_8);
+                writeLocked(file, edits);
+            } finally {
+                lock.close();
+            }
+        }
+    }
+
+    /** How long a writer waits for the lock of another writer; a test seam. */
+    static volatile long lockTimeoutMillis = 5_000;
+
+    /**
+     * Takes the OS lock on {@code <file>.lock}. The game layer and the plugin layer each hold their
+     * own copy of this class, so the static lock above cannot serialise them; the JVM keeps one
+     * file-lock table for both, and the second {@code tryLock} throws {@link
+     * OverlappingFileLockException} instead of blocking, which is retried like a null result. The
+     * lock file is never deleted.
+     */
+    private static FileChannel lockFile(Path file) throws IOException {
+        Path directory = file.toAbsolutePath().getParent();
+        Files.createDirectories(directory);
+        Path lock = directory.resolve(file.getFileName() + ".lock");
+        long deadline = System.nanoTime() + lockTimeoutMillis * 1_000_000L;
+        while (true) {
+            FileChannel channel =
+                    FileChannel.open(lock, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+            try {
+                if (channel.tryLock() != null) {
+                    return channel;
+                }
+            } catch (OverlappingFileLockException busy) {
+                // Held by the other copy of this class in this JVM.
+            } catch (IOException | RuntimeException e) {
+                channel.close();
+                throw e;
+            }
+            channel.close();
+            if (System.nanoTime() - deadline >= 0) {
+                throw new EditFailure("Timed out waiting for the lock " + lock);
+            }
+            try {
+                Thread.sleep(10);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new EditFailure("Interrupted while waiting for the lock " + lock);
+            }
+        }
+    }
+
+    private static void writeLocked(Path file, List<Edit> edits) throws IOException {
+        if (Files.exists(file) && !Files.isRegularFile(file)) {
+            throw new IOException(file + " is not a regular file");
+        }
+        String current =
+                Files.exists(file)
+                        ? Files.readString(file, StandardCharsets.UTF_8)
+                        : ErisConfigTemplate.defaultText();
+        String updated = edited(current, edits);
+        Path directory = file.toAbsolutePath().getParent();
+        Path temp = Files.createTempFile(directory, FILE_NAME + ".", ".tmp");
+        try {
+            Files.writeString(temp, updated, StandardCharsets.UTF_8);
+            moveOver(temp, file);
+        } finally {
+            try {
+                Files.deleteIfExists(temp);
+            } catch (IOException ignored) {
+                // A stray temporary file is harmless.
+            }
+        }
+    }
+
+    /** Atomic move; on Windows a reader holding the target open makes it fail briefly, so retry. */
+    private static void moveOver(Path temp, Path file) throws IOException {
+        for (int attempt = 1; ; attempt++) {
+            try {
                 try {
                     Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE);
-                } catch (AtomicMoveNotSupportedException | java.nio.file.AccessDeniedException e) {
+                } catch (AtomicMoveNotSupportedException e) {
                     Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
                 }
-            } finally {
+                return;
+            } catch (AccessDeniedException e) {
+                if (attempt >= 10) {
+                    throw e;
+                }
                 try {
-                    Files.deleteIfExists(temp);
-                } catch (IOException ignored) {
-                    // A stray temporary file is harmless.
+                    Thread.sleep(20L * attempt);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw e;
                 }
             }
         }

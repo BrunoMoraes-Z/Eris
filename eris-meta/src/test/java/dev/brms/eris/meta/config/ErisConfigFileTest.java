@@ -323,7 +323,8 @@ class ErisConfigFileTest {
 
         assertThat(Files.readString(file)).isEqualTo("# mine\n[spark]\nenabled = false # note\n");
         try (Stream<Path> files = Files.list(dir)) {
-            assertThat(files.map(p -> p.getFileName().toString())).containsExactly("eris.toml");
+            assertThat(files.map(p -> p.getFileName().toString()))
+                    .containsExactlyInAnyOrder("eris.toml", "eris.toml.lock");
         }
     }
 
@@ -387,7 +388,7 @@ class ErisConfigFileTest {
                 .singleElement()
                 .satisfies(r -> assertThat(r.getLevel()).isEqualTo(Level.SEVERE));
         try (Stream<Path> files = Files.list(dir)) {
-            assertThat(files.count()).isEqualTo(1);
+            assertThat(files.count()).isEqualTo(2); // eris.toml and its lock file
         }
     }
 
@@ -408,7 +409,8 @@ class ErisConfigFileTest {
 
         assertThat(file.resolve("keep")).exists();
         try (Stream<Path> files = Files.list(dir)) {
-            assertThat(files.map(p -> p.getFileName().toString())).containsExactly("eris.toml");
+            assertThat(files.map(p -> p.getFileName().toString()))
+                    .containsExactlyInAnyOrder("eris.toml", "eris.toml.lock");
         }
     }
 
@@ -432,5 +434,75 @@ class ErisConfigFileTest {
         ErisConfigFile config = ErisConfigFile.read(file);
         assertThat(config.entries()).hasSize(40);
         assertThat(Files.readString(file, StandardCharsets.UTF_8)).startsWith("# keep\n[a]\n");
+    }
+
+    @Test
+    void twoCopiesOfTheClassInOneJvmLoseNoUpdate() throws Exception {
+        Path file = dir.resolve("eris.toml");
+        Files.writeString(file, "[a]\n");
+        java.net.URL location =
+                ErisConfigFile.class.getProtectionDomain().getCodeSource().getLocation();
+        try (java.net.URLClassLoader one =
+                        new java.net.URLClassLoader(
+                                new java.net.URL[] {location},
+                                ClassLoader.getPlatformClassLoader());
+                java.net.URLClassLoader two =
+                        new java.net.URLClassLoader(
+                                new java.net.URL[] {location},
+                                ClassLoader.getPlatformClassLoader());
+                ExecutorService pool = Executors.newFixedThreadPool(8)) {
+            Class<?> a = one.loadClass(ErisConfigFile.class.getName());
+            Class<?> b = two.loadClass(ErisConfigFile.class.getName());
+            assertThat(a).isNotSameAs(b).isNotSameAs(ErisConfigFile.class);
+            List<Future<Boolean>> results = new ArrayList<>();
+            for (int i = 0; i < 200; i++) {
+                results.add(
+                        pool.submit(() -> setThrough(a, file, "a" + java.util.UUID.randomUUID())));
+                results.add(
+                        pool.submit(() -> setThrough(b, file, "b" + java.util.UUID.randomUUID())));
+            }
+            for (Future<Boolean> result : results) {
+                assertThat(result.get()).isTrue();
+            }
+        }
+
+        ErisConfigFile config = ErisConfigFile.read(file);
+        assertThat(config.entries()).hasSize(400);
+        assertThat(config.problems()).isEmpty();
+    }
+
+    private static boolean setThrough(Class<?> copy, Path file, String key) throws Exception {
+        Class<?> value = copy.getClassLoader().loadClass(ErisConfigFile.class.getName() + "$Value");
+        Object v = value.getMethod("ofInteger", long.class).invoke(null, 1L);
+        return (boolean)
+                copy.getMethod("set", Path.class, String.class, String.class, value)
+                        .invoke(null, file, "a", key, v);
+    }
+
+    @Test
+    void aLockHeldElsewhereMakesSetFailAfterTheTimeoutWithoutWriting() throws IOException {
+        Path file = dir.resolve("eris.toml");
+        Files.writeString(file, "[a]\nk = 1\n");
+        long previous = ErisConfigFile.lockTimeoutMillis;
+        ErisConfigFile.lockTimeoutMillis = 200;
+        Logger logger = Logger.getLogger("Eris");
+        logger.setUseParentHandlers(false);
+        try (java.nio.channels.FileChannel held =
+                        java.nio.channels.FileChannel.open(
+                                dir.resolve("eris.toml.lock"),
+                                java.nio.file.StandardOpenOption.CREATE,
+                                java.nio.file.StandardOpenOption.WRITE);
+                java.nio.channels.FileLock lock = held.lock()) {
+            assertThat(lock.isValid()).isTrue();
+            assertThat(ErisConfigFile.set(file, "a", "k", Value.ofInteger(2))).isFalse();
+        } finally {
+            ErisConfigFile.lockTimeoutMillis = previous;
+            logger.setUseParentHandlers(true);
+        }
+
+        assertThat(Files.readString(file)).isEqualTo("[a]\nk = 1\n");
+        assertThat(dir.resolve("eris.toml.lock")).exists();
+        assertThat(ErisConfigFile.set(file, "a", "k", Value.ofInteger(3))).isTrue();
+        assertThat(dir.resolve("eris.toml.lock")).exists();
     }
 }
