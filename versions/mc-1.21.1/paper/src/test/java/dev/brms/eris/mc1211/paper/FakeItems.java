@@ -31,6 +31,10 @@ import java.util.Optional;
  * Component values are kept as given (SNBT), which is all the binding reads.
  */
 final class FakeItems implements ItemBridge {
+    @Override
+    public int itemRawId(String itemKey) { // platform track
+        return -1;
+    }
 
     static final String MODDED = "mod:widget";
 

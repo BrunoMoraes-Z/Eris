@@ -75,4 +75,13 @@ public interface ServerInfoBridge {
     /** Whether players may hurt each other ({@code pvp} in server.properties). */
     @AnyThread
     boolean pvpAllowed();
+
+    /**
+     * The spawn protection radius of the dedicated server ({@code spawn-protection}), read live
+     * from the game (ADR-022 Amendment C). There is no setter: Paper's {@code
+     * Server#setSpawnRadius} only writes {@code bukkit.yml}, never the game value, so the binding
+     * does the same.
+     */
+    @AnyThread
+    int spawnProtectionRadius();
 }

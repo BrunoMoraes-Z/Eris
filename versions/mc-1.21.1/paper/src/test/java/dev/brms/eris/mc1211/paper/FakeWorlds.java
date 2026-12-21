@@ -88,6 +88,12 @@ final class FakeWorlds implements WorldDirectory {
     }
 
     static final class FakeWorld implements WorldBridge {
+        @Override
+        public void playLevelEvent(
+                LocationRecord at, int eventId, int data, int radius) { // platform track
+            //
+        }
+
         final FakeBridge game;
         final String key;
         final String name;
@@ -926,6 +932,26 @@ final class FakeWorlds implements WorldDirectory {
 
     /** A living entity of the fake game. */
     static class FakeLiving extends FakeEntity implements LivingEntityBridge {
+        @Override
+        public boolean isGliding() { // platform track
+            return false;
+        }
+
+        @Override
+        public void setGliding(boolean gliding) { // platform track
+            //
+        }
+
+        @Override
+        public boolean isSwimming() { // platform track
+            return false;
+        }
+
+        @Override
+        public void setSwimming(boolean swimming) { // platform track
+            //
+        }
+
         // ADR-027: Mob#getTarget/setTarget and isNoAi over the fake game. A veto simulates a mod's
         // LivingChangeTargetEvent cancelling the write.
         volatile LivingEntityBridge target;

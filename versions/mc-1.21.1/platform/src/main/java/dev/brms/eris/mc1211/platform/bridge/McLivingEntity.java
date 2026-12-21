@@ -18,6 +18,25 @@ import net.minecraft.world.entity.Mob;
 
 /** A living entity: the entity members plus health, with the same thread contract. */
 class McLivingEntity extends McEntity implements LivingEntityBridge {
+    @Override
+    public boolean isGliding() { // platform track
+        return false;
+    }
+
+    @Override
+    public void setGliding(boolean gliding) { // platform track
+        //
+    }
+
+    @Override
+    public boolean isSwimming() { // platform track
+        return false;
+    }
+
+    @Override
+    public void setSwimming(boolean swimming) { // platform track
+        //
+    }
 
     McLivingEntity(ErisGameBridge bridge, LivingEntity entity) {
         super(bridge, entity);

@@ -20,7 +20,7 @@ java -Xmx8G -jar eris-1.21.1-<version>.jar nogui
 | Plugin libraries | `libraries:` of `plugin.yml`, `loader:` of `paper-plugin.yml` (Maven Resolver, `JarLibrary`) and the MySQL and SQLite drivers Paper ships behave as on Paper in the differential tests; downloads go to `.eris/plugin-libraries/` (settings in `config/eris/libraries.toml`), Postgres is not shipped, as on Paper | `[########--]` |
 | Permissions | Plugins and mods manage each other's permissions, any permission mod can plug in; every command node (mod and plugin) checked through the bridge | `[########--]` |
 | CraftBukkit | 15 of 784 `Craft*` classes present, 14 functional (`CraftBlock`, `CraftBlockState`, `CraftBlockData`, `CraftServer`, `CraftWorld`, `CraftChunk`, `CraftEntity`, `CraftLivingEntity`, `CraftPlayer`, `CraftItem`, `CraftItemStack`, `CraftInventory`, `CraftInventoryPlayer`, `CraftMagicNumbers`) | `[#---------]` |
-| NMS | Per-plugin NMS access granted by the admin (`config/eris/nms-plugins.txt`); Spigot-mapped plugins are remapped at load and reflective lookups are mapped at run time (L1, in progress) | `[##--------]` |
+| NMS | Per-plugin NMS access granted by the admin (`config/eris/nms-plugins.txt`); Spigot-mapped plugins are remapped at load and reflective lookups (`Class`, `MethodHandles.Lookup`, method references, `defineClass` bytes) are mapped at run time as Paper does (L1, in progress) | `[##--------]` |
 | Packets | Not started | `[----------]` |
 | Minecraft 26.1 | Not started | `[----------]` |
 
@@ -28,6 +28,11 @@ java -Xmx8G -jar eris-1.21.1-<version>.jar nogui
 - Parity with official NeoForge is checked by `:testkit:systemTest` on Windows and Linux; ATM10 runs are opt-in (`docs/BASELINE.md`).
 - Performance budgets (zero allocation on idle hot paths, boot time and idle MSPT against official NeoForge) are gated nightly (`.github/workflows/nightly.yml`).
 - Paper behaviour is compared against a pinned Paper 1.21.1 build with the same plugin jars (differential tests).
+
+### Reflection remapping notes (plugin compatibility)
+
+- Reflective lookups of Spigot-mapped plugins are mapped at run time as Paper does. Eris is a superset in three labelled cases, each turning a Paper `ClassNotFoundException` into a success: the 3-argument `Class.forName` and `ClassLoader.loadClass` (direct calls), and a `Class::forName` method reference that is invoked by code outside the plugin (Paper resolves through the first non-hidden caller frame, Eris through the loader of the class holding the reference).
+- Classes that contain such calls gain private static synthetic members whose names start with `eris$reflect$` (`eris$reflect$forName`, `eris$reflect$defineClass$N`). They are visible to `getDeclaredMethods()` and `Method#isSynthetic()` is true, like javac's `lambda$` and `access$` members; Paper adds none. The prefix is reserved to Eris.
 
 ## Try it (development)
 

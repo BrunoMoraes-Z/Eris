@@ -31,4 +31,11 @@ public interface BlockBridge {
     /** Gameplay hooks of milestone M4: interaction, damage, explosions, pistons, signs. */
     @AnyThread
     GameplayHooks gameplay();
+
+    /**
+     * The game's raw id of a block state ({@code Block#getId}), the data of the {@code STEP_SOUND}
+     * level event; -1 when the state is invalid.
+     */
+    @AnyThread
+    int stateRawId(String state);
 }

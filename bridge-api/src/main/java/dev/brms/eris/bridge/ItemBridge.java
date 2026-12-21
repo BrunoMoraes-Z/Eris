@@ -135,4 +135,11 @@ public interface ItemBridge {
      */
     @MainThread
     boolean applyToHandle(Object nativeStack, ItemSnapshot stack);
+
+    /**
+     * The game's raw id of an item ({@code Item#getId}), the data of record effects; -1 when
+     * unknown.
+     */
+    @AnyThread
+    int itemRawId(String itemKey);
 }

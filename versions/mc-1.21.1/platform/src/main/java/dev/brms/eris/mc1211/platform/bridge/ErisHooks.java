@@ -10,6 +10,7 @@ import dev.brms.eris.bridge.PlayerHooks;
 import dev.brms.eris.bridge.PlayerJoin;
 import dev.brms.eris.bridge.PlayerKick;
 import dev.brms.eris.bridge.PlayerLogin;
+import dev.brms.eris.bridge.PlayerMove;
 import dev.brms.eris.bridge.PlayerPreLogin;
 import dev.brms.eris.bridge.PlayerQuit;
 import dev.brms.eris.bridge.PlayerRespawn;
@@ -96,6 +97,7 @@ final class ErisHooks implements PlayerHooks {
     ErisHooks(ErisGameBridge bridge, System.Logger logger) {
         this.bridge = bridge;
         this.logger = logger;
+        this.move = new SimpleHookPoint<>("player.move", logger);
         this.join = new SimpleHookPoint<>("player.join", logger);
         this.quit = new SimpleHookPoint<>("player.quit", logger);
         this.chat = new SimpleHookPoint<>("player.chat", logger);
@@ -210,6 +212,15 @@ final class ErisHooks implements PlayerHooks {
     @Override
     public HookPoint<PlayerKick> kick() {
         return kick;
+    }
+
+    // ADR-030 track 2: never fired yet.
+    private final SimpleHookPoint<PlayerMove> move;
+
+    // ADR-030 track 2
+    @Override
+    public HookPoint<PlayerMove> move() {
+        return move;
     }
 
     void close() {
