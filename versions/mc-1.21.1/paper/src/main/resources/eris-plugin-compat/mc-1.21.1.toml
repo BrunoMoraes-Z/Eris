@@ -135,7 +135,7 @@ nms = "off"
 identity = "off"
 facade-sensitive = false
 evidence = "ProtectionDifferentialTest: claims, livestock, pet and arrow rules match Paper only with no plugin holding a grant."
-needs = "Needs no NMS. Facade-sensitive: its livestock rule needs the entity interfaces the facade removes."
+needs = "Needs no NMS. Not facade-sensitive since ADR-036 Amendment B: the facade entities keep the Animals, Monster and Tameable interfaces its livestock rule needs."
 verified = "2026-12-21"
 
 [[plugin]]
@@ -148,7 +148,7 @@ nms = "off"
 identity = "off"
 facade-sensitive = false
 evidence = "ProtectionDifferentialTest: shops with real trades through Vault and EssentialsX, no grant."
-needs = "Needs no NMS. Facade-sensitive."
+needs = "Needs no NMS. Not facade-sensitive since ADR-036 Amendment B."
 verified = "2026-12-21"
 
 [[plugin]]

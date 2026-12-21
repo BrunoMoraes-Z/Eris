@@ -212,6 +212,13 @@ class NmsGrantTest {
                 // Minecraft itself stays invisible to the tier.
                 assertThatThrownBy(() -> tier.loadClass("net.minecraft.fake.Game"))
                         .isInstanceOf(ClassNotFoundException.class);
+                assertThatThrownBy(() -> Class.forName("net.minecraft.fake.Game", true, tier))
+                        .isInstanceOf(ClassNotFoundException.class);
+                // Documenting test (ADR-036 item 5): the tier is a visibility boundary, not a
+                // security one. A plugin that holds a facade object reaches the game layer through
+                // that object's own class loader.
+                assertThat(holderClass.getClassLoader().loadClass("net.minecraft.fake.Game"))
+                        .isNotNull();
             }
         }
     }

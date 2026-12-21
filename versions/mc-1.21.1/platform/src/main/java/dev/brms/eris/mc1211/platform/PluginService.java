@@ -288,6 +288,11 @@ public final class PluginService {
     }
 
     /** The enabled plugins that hold the NMS grant, in load order. */
+    /** Whether the negotiation guard is armed: only a full NMS grant reaches the pipeline. */
+    static boolean guardNeeded(NmsGrants grants) {
+        return !grants.isEmpty();
+    }
+
     private static List<String> enabledGranted(NmsGrants grants) {
         return plugins().stream()
                 .filter(plugin -> plugin.state() == dev.brms.eris.plugin.PluginState.ENABLED)
@@ -459,8 +464,9 @@ public final class PluginService {
                 binding.start(bridge, layer, plugins, logger, nms, builtIns);
             }
             PluginService service = new PluginService(layer, facade, binding, bridge);
-            if (nms != null) {
-                // ADR-018 D2: a plugin with the grant can reach the pipeline.
+            if (guardNeeded(grants)) {
+                // ADR-018 D2: a plugin with the full grant can reach the pipeline. A server whose
+                // only tier is facade-only (ADR-036 item 5) has no such plugin.
                 NegotiationGuard.arm(() -> enabledGranted(grants));
             }
             // STARTUP plugins enable now, with no world (Paper: before the worlds load).

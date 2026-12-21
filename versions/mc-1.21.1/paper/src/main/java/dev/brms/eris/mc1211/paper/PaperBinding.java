@@ -207,15 +207,20 @@ public final class PaperBinding implements AutoCloseable {
         }
     }
 
+    /** Only a full NMS grant is remapped; the facade-only tier (ADR-036 item 5) never is. */
+    static boolean remapApplies(NmsAccess nms) {
+        return nms != null && !nms.grants().isEmpty();
+    }
+
     /**
      * Where the Spigot to Mojang mapping file comes from (ADR-017); call before {@link #load}. The
      * remap stage exists only with a provider, the {@code [plugins] remap-spigot} switch on (the
-     * default), and a CraftBukkit facade (without it no plugin can hold the NMS grant, so there is
-     * nothing to remap): a server with none of them does no work and logs nothing.
+     * default), and at least one plugin that holds a full grant (the facade-only tier is never
+     * remapped): a server with none of them does no work and logs nothing.
      */
     void mappings(dev.brms.eris.bridge.MappingsProvider provider) {
         if (provider == null
-                || nms == null
+                || !remapApplies(nms)
                 || !PluginsConfig.flag(
                         pluginsDirectory,
                         "remap-spigot",

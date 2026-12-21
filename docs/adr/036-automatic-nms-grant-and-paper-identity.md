@@ -89,7 +89,7 @@ Signals are the first three distinct hits, for example `net.minecraft.server.lev
 
 An owner who drops ProtocolLib and GriefPrevention gets, with nothing configured, a facade that removes the entity interfaces GriefPrevention's livestock rule needs. The facade-only tier does not change this. Decisions:
 
-- Auto stays on (owner-approved). The WARN names the triggering plugin and any installed plugin marked `facade-sensitive` in the database (none since Amendments A and B: GriefPrevention and ChestShop were the initial entries and no longer are; the mechanism stays for future entries).
+- Auto stays on (owner-approved). The WARN names the triggering plugin and any installed plugin marked `facade-sensitive` in the database (today ProtocolLib and SkinsRestorer, which `mc-1.21.1.toml` marks `facade-sensitive = true`; GriefPrevention and ChestShop were the initial entries and no longer are since Amendments A and B; a LuckPerms-only server names none).
 - The roadmap N1/N2 follow-up (facade entities with the right interfaces) becomes a **prerequisite for the claim "very high compatibility"** for the owner's plugin set; it does not block this ADR.
 - `stability-perf-engineer` runs `ProtectionDifferentialTest` with ProtocolLib present in auto mode and records the result here.
 

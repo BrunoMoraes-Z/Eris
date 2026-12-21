@@ -81,8 +81,9 @@ public final class FacadeLoader extends URLClassLoader {
      * Minecraft. A facade class links in this loader, which sees the game layer, so a plugin that
      * only reflects on one ({@code
      * Class.forName("org.bukkit.craftbukkit.entity.CraftHumanEntity")}, then {@code
-     * getDeclaredField("perm")}) never needs a Minecraft name itself; a {@code net.minecraft} name
-     * asked by the plugin stays invisible.
+     * getDeclaredField("perm")}) never needs a Minecraft name itself; Minecraft stays invisible
+     * through the plugin's own linkage (a visibility boundary, not a security one: a facade
+     * object's class loader can still load a Minecraft name).
      */
     public ParentPolicy.Overlay facadeOnlyOverlay() {
         return name -> {
