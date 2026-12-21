@@ -316,23 +316,26 @@ public class ErisWorld extends UnsupportedWorld {
         AsyncGuard.run(server, "World#setThunderDuration", () -> bridge.setThunderTime(duration));
     }
 
-    // --- Level events (visual only, interim) ----------------------------------------------------
+    // --- Level events (ADR-022 Amendment C) -----------------------------------------------------
 
-    /**
-     * Visual only: the bridge has no level-event call (proposal P3 in the roadmap), so the four
-     * {@code playEffect} overloads validate their arguments and send nothing. Known difference:
-     * WorldGuard's deny effect (smoke where an action was refused) is not shown.
-     */
     @Override
     public void playEffect(Location location, org.bukkit.Effect effect, int data) {
         playEffect(location, effect, data, 64);
     }
 
+    /**
+     * Paper's {@code CraftWorld#playEffect}: a level-event packet to each player of this world
+     * within {@code radius} blocks (squared compare, done by the platform).
+     */
     @Override
     public void playEffect(Location location, org.bukkit.Effect effect, int data, int radius) {
-        if (location == null || effect == null) {
-            throw new IllegalArgumentException("location and effect are required");
-        }
+        EffectData.requireArg(effect != null, "Effect cannot be null");
+        EffectData.requireArg(location != null, "Location cannot be null");
+        EffectData.requireArg(location.getWorld() != null, "World of Location cannot be null");
+        dev.brms.eris.bridge.LocationRecord where = server.objects().record(location);
+        int id = effect.getId();
+        AsyncGuard.run(
+                server, "World#playEffect", () -> bridge.playLevelEvent(where, id, data, radius));
     }
 
     @Override
@@ -342,15 +345,8 @@ public class ErisWorld extends UnsupportedWorld {
 
     @Override
     public void playEffect(Location location, org.bukkit.Effect effect, Object data, int radius) {
-        if (location == null || effect == null) {
-            throw new IllegalArgumentException("location and effect are required");
-        }
-        if (data != null
-                && effect.getData() != null
-                && !effect.getData().isAssignableFrom(data.getClass())) {
-            throw new IllegalArgumentException(
-                    "Wrong kind of data for this effect: " + data.getClass().getName());
-        }
+        EffectData.requireArg(effect != null, "Effect cannot be null");
+        playEffect(location, effect, EffectData.checked(server, effect, data), radius);
     }
 
     // --- Spawning, lightning, explosions ------------------------------------------------------

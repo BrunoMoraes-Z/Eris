@@ -353,6 +353,8 @@ Paper events are fired from NeoForge events wherever those exist, from one bridg
 
 **Mods and plugins (ADR-027).** A mod's explicit veto through its own NeoForge event is respected (for example `LivingChangeTargetEvent` on a plugin's `setTarget`). Eris never refuses a plugin write merely because the target is modded: through the Paper API plugins can set targets, switch AI off, move and replace blocks, spawn particles and edit mod entities, always through the game's public methods so the mod sees the change.
 
+**JUL output (WorldGuard slice).** With plugin jars present the binding routes the JUL root logger to the server log, as Paper does (`DedicatedServer#initServer` installs `ForwardLogHandler`, checked in the build 133 bytecode). Records that reached the JDK `ConsoleHandler` of the root, which printed them on stderr in the JDK's two-line format, now reach log4j under the record's logger name (a cached log4j logger per name), and only `INFO` and above, exactly the levels the console handler passed, so nothing becomes more visible (`CONFIG` to `FINEST` stay hidden and never reach `debug.log`). Only the JDK `ConsoleHandler`s are displaced: a handler a mod added stays; the bridge is removed and the displaced handlers are put back when the binding closes. On a server without plugin jars nothing is installed and JUL behaves as on plain NeoForge.
+
 ### 9.5 Class layers
 
 - **Game layer (FML):** `eris-meta`, `bridge-api`, `plugin-runtime` and `platform`.

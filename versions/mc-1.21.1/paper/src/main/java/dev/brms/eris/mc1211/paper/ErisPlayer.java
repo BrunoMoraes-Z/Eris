@@ -644,30 +644,24 @@ public class ErisPlayer extends UnsupportedPlayer {
     }
 
     /**
-     * Visual only: a level event the client renders (smoke, a record playing, a block break). The
-     * bridge has no level-event call (proposal P3 in the roadmap adds {@code
-     * PlayerBridge#playLevelEvent}), so nothing is sent and nothing throws. Known difference:
-     * WorldGuard's deny effect (smoke where a break was refused) is not shown.
+     * Paper's {@code CraftPlayer#playEffect}: one level-event packet to this player only, with no
+     * world or distance check (ADR-022 Amendment C). Off the server thread it is queued with one
+     * WARN, like {@code playSound}.
      */
     @Override
     public void playEffect(Location location, org.bukkit.Effect effect, int data) {
-        if (location == null || effect == null) {
-            throw new IllegalArgumentException("location and effect are required");
-        }
+        EffectData.requireArg(effect != null, "Effect cannot be null");
+        EffectData.requireArg(location != null, "Location cannot be null");
+        dev.brms.eris.bridge.LocationRecord where = server.objects().record(location);
+        int id = effect.getId();
+        AsyncGuard.run(server, "Player#playEffect", () -> bridge.playLevelEvent(where, id, data));
     }
 
-    /** See {@link #playEffect(Location, org.bukkit.Effect, int)}; the data type is checked only. */
+    /** Paper's generic overload: the data checks and conversion, then the int overload. */
     @Override
     public void playEffect(Location location, org.bukkit.Effect effect, Object data) {
-        if (location == null || effect == null) {
-            throw new IllegalArgumentException("location and effect are required");
-        }
-        if (data != null
-                && effect.getData() != null
-                && !effect.getData().isAssignableFrom(data.getClass())) {
-            throw new IllegalArgumentException(
-                    "Wrong kind of data for this effect: " + data.getClass().getName());
-        }
+        EffectData.requireArg(effect != null, "Effect cannot be null");
+        playEffect(location, effect, EffectData.checked(server, effect, data));
     }
 
     private void play(

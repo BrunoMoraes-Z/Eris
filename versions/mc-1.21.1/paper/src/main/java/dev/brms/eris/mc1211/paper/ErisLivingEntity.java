@@ -26,24 +26,32 @@ public class ErisLivingEntity extends UnsupportedLivingEntity {
         this.living = bridge;
     }
 
-    // --- Pose flags (interim) -----------------------------------------------------------------
+    // --- Pose flags (ADR-022 Amendment C) -----------------------------------------------------
 
     /**
-     * Always {@code false}: the bridge carries no pose yet (proposal P2 in the roadmap adds {@code
-     * EntityBridge#isGliding} and {@code isSwimming}). Paper reads the entity's fall-flying flag.
-     * Known difference: a player flying with an elytra reads as not gliding. The only consumer so
-     * far is WorldGuard's move handler, which picks the move type with it, and Eris fires no {@code
-     * PlayerMoveEvent} for a real move yet.
+     * Paper's {@code getSharedFlag(7)}, unguarded (a racy snapshot off the server thread). Known
+     * difference: the game clears the flag on its own tick when the entity is not flying.
      */
     @Override
     public boolean isGliding() {
-        return false;
+        return living.isGliding();
     }
 
-    /** Always {@code false} for the same reason as {@link #isGliding()}. */
+    @Override
+    public void setGliding(boolean gliding) {
+        AsyncGuard.run(erisServer(), "LivingEntity#setGliding", () -> living.setGliding(gliding));
+    }
+
+    /** {@code Entity#isSwimming}, unguarded. */
     @Override
     public boolean isSwimming() {
-        return false;
+        return living.isSwimming();
+    }
+
+    @Override
+    public void setSwimming(boolean swimming) {
+        AsyncGuard.run(
+                erisServer(), "LivingEntity#setSwimming", () -> living.setSwimming(swimming));
     }
 
     // --- AI, target and leash (ADR-027) -------------------------------------------------------

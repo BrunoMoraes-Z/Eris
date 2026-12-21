@@ -28,7 +28,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The spawn reason a plugin's {@code World#spawnEntity} reaches {@code CreatureSpawnEvent} with,
- * what a cancel leaves behind, and {@code Server#getSpawnRadius} (WorldGuard needs all three).
+ * and what a cancel leaves behind (WorldGuard needs both).
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SpawnReasonTest {
@@ -118,27 +118,5 @@ class SpawnReasonTest {
         bridge.entitySpawn.fire(new EntitySpawn(zombie, false));
 
         assertThat(reasons).containsExactly(SpawnReason.DEFAULT);
-    }
-
-    @Test
-    void theSpawnRadiusComesFromServerProperties() throws IOException {
-        bridge.serverInfo.pluginsFolder = plugins;
-        Path properties = plugins.toAbsolutePath().getParent().resolve("server.properties");
-        try {
-            Files.deleteIfExists(properties);
-            assertThat(new ErisServer(bridge).getSpawnRadius()).isEqualTo(16);
-
-            Files.writeString(properties, "spawn-protection=5\n");
-            assertThat(new ErisServer(bridge).getSpawnRadius()).isEqualTo(5);
-
-            Files.writeString(properties, "spawn-protection=many\n");
-            assertThat(new ErisServer(bridge).getSpawnRadius()).isEqualTo(16);
-
-            ErisServer set = new ErisServer(bridge);
-            set.setSpawnRadius(0);
-            assertThat(set.getSpawnRadius()).isZero();
-        } finally {
-            Files.deleteIfExists(properties);
-        }
     }
 }

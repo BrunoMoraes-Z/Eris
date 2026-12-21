@@ -89,10 +89,12 @@ final class FakeWorlds implements WorldDirectory {
 
     static final class FakeWorld implements WorldBridge {
         @Override
-        public void playLevelEvent(
-                LocationRecord at, int eventId, int data, int radius) { // platform track
-            //
+        public void playLevelEvent(LocationRecord at, int eventId, int data, int radius) {
+            levelEvents.add(new FakeBridge.FakePlayer.LevelEvent(at, eventId, data, radius));
         }
+
+        final List<FakeBridge.FakePlayer.LevelEvent> levelEvents =
+                new java.util.concurrent.CopyOnWriteArrayList<>();
 
         final FakeBridge game;
         final String key;
@@ -933,23 +935,28 @@ final class FakeWorlds implements WorldDirectory {
     /** A living entity of the fake game. */
     static class FakeLiving extends FakeEntity implements LivingEntityBridge {
         @Override
-        public boolean isGliding() { // platform track
-            return false;
+        public boolean isGliding() {
+            return gliding;
         }
 
         @Override
-        public void setGliding(boolean gliding) { // platform track
-            //
+        public void setGliding(boolean value) {
+            game.requireMain("gliding");
+            gliding = value;
+        }
+
+        volatile boolean gliding;
+        volatile boolean swimming;
+
+        @Override
+        public boolean isSwimming() {
+            return swimming;
         }
 
         @Override
-        public boolean isSwimming() { // platform track
-            return false;
-        }
-
-        @Override
-        public void setSwimming(boolean swimming) { // platform track
-            //
+        public void setSwimming(boolean value) {
+            game.requireMain("swimming");
+            swimming = value;
         }
 
         // ADR-027: Mob#getTarget/setTarget and isNoAi over the fake game. A veto simulates a mod's

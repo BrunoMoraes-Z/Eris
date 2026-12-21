@@ -59,7 +59,13 @@ class WorldGuardDifferentialTest {
                                 "wg: welcome",
                                 "wg: scenario done");
         for (String[] step : STEPS) {
-            script.awaitConsole(step[0], "wg: " + step[1] + ".*");
+            String label = step[0];
+            if (SYNTHETIC_UNTIL_ADR_030.contains(label)) {
+                label += " [synthetic PlayerMoveEvent]";
+            } else if (NOT_PROVEN.contains(label)) {
+                label += " [not proven]";
+            }
+            script.awaitConsole(label, "wg: " + step[1] + ".*");
         }
         return script;
     }
@@ -117,16 +123,52 @@ class WorldGuardDifferentialTest {
         {"leave test (exit deny)", "leave test \\(exit deny\\) cancelled="},
         {"teleport into test", "teleport into test at="},
         {"save", "save ran="},
-        {"regions.yml", "regions.yml lines="},
+        {"regions.yml names", "regions.yml regions="},
+        {"regions.yml test", "regions.yml test "},
+        {"regions.yml hall", "regions.yml hall "},
         {"adapter notices", "adapter notices="},
     };
 
     /**
-     * The scripted region run. Every difference must be in {@link #KNOWN_DIFFERENCES}, with the
-     * exact text each side prints; anything else fails the test.
+     * Steps that pass only because the fixture builds and fires {@code PlayerMoveEvent} itself: a
+     * real client move fires no such event on Eris until ADR-030 lands, so for a real player entry
+     * deny, exit deny, greeting and farewell do nothing there. Once the hook exists a step that
+     * drives a real move can replace each of these. The labels are the {@link #STEPS} labels; they
+     * carry the suffix {@code [synthetic PlayerMoveEvent]} in the report.
+     */
+    static final List<String> SYNTHETIC_UNTIL_ADR_030 =
+            List.of(
+                    "enter hall",
+                    "leave hall",
+                    "enter test (entry deny)",
+                    "enter test (entry allowed)",
+                    "leave test (exit deny)");
+
+    /**
+     * Steps that agree on both servers but prove nothing: a hit on another player inside a {@code
+     * pvp deny} region is not refused on Paper either, with the bot as victim or with a proxy of
+     * it, so WorldGuard's PvP branch is not reached by what one client and a synthetic event can
+     * build (the same hit on a cow is refused, so the damage path works). The test asserts that
+     * both rows still read {@code cancelled=false} on both servers: the day a real second client
+     * makes Paper refuse, this fails and the rows must be rewritten as real PvP checks.
+     */
+    static final List<String> NOT_PROVEN = List.of("hit player inside", "hit player outside");
+
+    /**
+     * The steps that differ today, each documented in docs/PLUGIN-ROADMAP.md (WorldGuard block).
+     */
+    static final List<String> KNOWN_DIFFERENCES = List.of("adapter notices");
+
+    /**
+     * The scripted region run. Every difference must be in {@link #KNOWN_DIFFERENCES}; the PvP rows
+     * must still read vacuous; the synthetic labels must exist in the script.
      */
     @Test
     void theRegionScenarioDecidesTheSameOnPaperAndOnEris() throws Exception {
+        List<String> labels = java.util.Arrays.stream(STEPS).map(step -> step[0]).toList();
+        org.junit.jupiter.api.Assertions.assertTrue(labels.containsAll(SYNTHETIC_UNTIL_ADR_030));
+        org.junit.jupiter.api.Assertions.assertTrue(labels.containsAll(NOT_PROVEN));
+
         Result result = DifferentialRun.both(drive("worldguard-regions").stop().build());
         System.out.println(result.markdown());
 
@@ -140,10 +182,20 @@ class WorldGuardDifferentialTest {
             differing.add(matcher.find() ? matcher.group(1) : difference);
         }
         org.junit.jupiter.api.Assertions.assertEquals(KNOWN_DIFFERENCES, differing);
-    }
 
-    /**
-     * The steps that differ today, each documented in docs/PLUGIN-ROADMAP.md (WorldGuard block).
-     */
-    static final List<String> KNOWN_DIFFERENCES = List.of("adapter notices");
+        for (String step : NOT_PROVEN) {
+            for (DifferentialRun.Observed side : List.of(result.reference(), result.eris())) {
+                org.junit.jupiter.api.Assertions.assertTrue(
+                        side.observations().stream()
+                                .map(DifferentialRun.Observation::text)
+                                .anyMatch(line ->
+                                        line.startsWith(
+                                                "console: wg: " + step + " cancelled=false")),
+                        step
+                                + " is no longer vacuous on "
+                                + side.target()
+                                + ": rewrite the PvP rows");
+            }
+        }
+    }
 }

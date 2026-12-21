@@ -2,7 +2,6 @@
 
 package dev.brms.eris.fixture.wgdrive;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -383,6 +382,12 @@ public final class WgDrivePlugin extends JavaPlugin implements Listener {
         say(label + " " + outcome + " events=" + spawnReasons);
     }
 
+    /**
+     * The stored regions, parsed with Bukkit's YAML loader and printed as sorted {@code key=value}
+     * pairs per region: the layout of the file, the order of its flag map (a hash map: it varies on
+     * Paper itself) and the line wrapping do not matter, the values do, including values that
+     * contain a comma.
+     */
     private void reportRegionsFile() {
         Path file =
                 getServer()
@@ -393,32 +398,26 @@ public final class WgDrivePlugin extends JavaPlugin implements Listener {
             say("regions.yml absent");
             return;
         }
-        try {
-            List<String> lines = new ArrayList<>();
-            for (String line : Files.readAllLines(file)) {
-                String trimmed = line.stripTrailing();
-                if (!trimmed.isEmpty() && !trimmed.stripLeading().startsWith("#")) {
-                    lines.add(trimmed);
+        org.bukkit.configuration.file.YamlConfiguration yaml =
+                org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file.toFile());
+        org.bukkit.configuration.ConfigurationSection regions =
+                yaml.getConfigurationSection("regions");
+        if (regions == null) {
+            say("regions.yml has no regions");
+            return;
+        }
+        List<String> names = new ArrayList<>(regions.getKeys(false));
+        java.util.Collections.sort(names);
+        say("regions.yml regions=" + names);
+        for (String name : names) {
+            java.util.Map<String, Object> values = new java.util.TreeMap<>();
+            for (java.util.Map.Entry<String, Object> entry :
+                    regions.getConfigurationSection(name).getValues(true).entrySet()) {
+                if (!(entry.getValue() instanceof org.bukkit.configuration.ConfigurationSection)) {
+                    values.put(entry.getKey(), entry.getValue());
                 }
             }
-            // The flag map is a hash map: its order is not stable even on Paper from run to run,
-            // so the entries of every flags: {...} are sorted before comparing.
-            String joined = String.join(" ", lines).replaceAll("\\s+", " ");
-            java.util.regex.Matcher flags =
-                    java.util.regex.Pattern.compile("flags: \\{([^}]*)\\}").matcher(joined);
-            StringBuilder out = new StringBuilder();
-            while (flags.find()) {
-                List<String> entries = new ArrayList<>(List.of(flags.group(1).split(", ")));
-                java.util.Collections.sort(entries);
-                flags.appendReplacement(
-                        out,
-                        java.util.regex.Matcher.quoteReplacement(
-                                "flags: {" + String.join(", ", entries) + "}"));
-            }
-            flags.appendTail(out);
-            say("regions.yml lines=" + lines.size() + " " + out);
-        } catch (IOException e) {
-            say("regions.yml unreadable " + e);
+            say("regions.yml " + name + " " + values);
         }
     }
 

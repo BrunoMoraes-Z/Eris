@@ -506,40 +506,33 @@ public class ErisServer extends UnsupportedServer {
         return bridge.serverInfo().worldContainer().toFile();
     }
 
-    private volatile Integer spawnRadius;
-
     /**
-     * The spawn protection radius: {@code spawn-protection} of server.properties (Paper reads the
-     * same value from {@code DedicatedServerProperties}; default 16), unless a plugin set one.
-     * Interim: the bridge has no such getter (proposal P1 in the roadmap), so the file is read
-     * once, on first use. Known difference: it does not follow a {@code spawn-protection} changed
-     * in the game at run time, and {@link #setSpawnRadius(int)} does not change the game's spawn
-     * protection (Paper's does not either: it keeps the value in the server configuration).
+     * The game's spawn protection radius, read live ({@code
+     * DedicatedServer#getSpawnProtectionRadius}, the {@code spawn-protection} property), as Paper's
+     * {@code CraftServer#getSpawnRadius} does (ADR-022 Amendment C).
      */
     @Override
     public int getSpawnRadius() {
-        Integer known = spawnRadius;
-        if (known == null) {
-            known = readSpawnProtection();
-            spawnRadius = known;
-        }
-        return known;
+        return bridge.serverInfo().spawnProtectionRadius();
     }
 
+    /**
+     * Paper's {@code CraftServer#setSpawnRadius}: writes {@code settings.spawn-radius} of {@code
+     * bukkit.yml} and saves it; it never changes the game's value, so {@link #getSpawnRadius()}
+     * keeps answering the game (ADR-022 Amendment C).
+     */
     @Override
     public void setSpawnRadius(int value) {
-        spawnRadius = value;
-    }
-
-    private int readSpawnProtection() {
-        File properties =
-                new File(getPluginsFolder().getAbsoluteFile().getParentFile(), "server.properties");
-        java.util.Properties values = new java.util.Properties();
-        try (java.io.InputStream in = java.nio.file.Files.newInputStream(properties.toPath())) {
-            values.load(in);
-            return Integer.parseInt(values.getProperty("spawn-protection", "16").trim());
-        } catch (java.io.IOException | NumberFormatException e) {
-            return 16;
+        File file = new File(getPluginsFolder().getAbsoluteFile().getParentFile(), "bukkit.yml");
+        synchronized (this) {
+            org.bukkit.configuration.file.YamlConfiguration yaml =
+                    org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file);
+            yaml.set("settings.spawn-radius", value);
+            try {
+                yaml.save(file);
+            } catch (java.io.IOException e) {
+                logger.log(java.util.logging.Level.SEVERE, "Could not save " + file, e);
+            }
         }
     }
 

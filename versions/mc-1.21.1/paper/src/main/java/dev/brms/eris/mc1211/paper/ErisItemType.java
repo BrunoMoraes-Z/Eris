@@ -34,6 +34,26 @@ final class ErisItemType extends UnsupportedItemType
                 .orElseThrow(() -> new IllegalStateException("Item " + key + " is not registered"));
     }
 
+    /**
+     * Paper's {@code CraftItemType#isRecord} tests the {@code jukebox_playable} default component;
+     * the bridge carries no default components, so a vanilla item is a record when it is in the
+     * {@code minecraft:music_discs} tag (the same set), and a modded disc is not (known
+     * difference).
+     */
+    @Override
+    public boolean isRecord() {
+        Material material = MaterialMapping.materialOf(key);
+        if (material == null) {
+            return false;
+        }
+        org.bukkit.Tag<Material> discs =
+                server.getTag(
+                        org.bukkit.Tag.REGISTRY_ITEMS,
+                        NamespacedKey.minecraft("music_discs"),
+                        Material.class);
+        return discs != null && discs.isTagged(material);
+    }
+
     @Override
     public NamespacedKey getKey() {
         return namespacedKey;

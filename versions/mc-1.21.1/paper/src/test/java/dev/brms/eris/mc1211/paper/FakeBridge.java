@@ -89,9 +89,14 @@ final class FakeBridge implements GameBridge {
 
     static final class FakePlayer extends FakeWorlds.FakeLiving implements PlayerBridge {
         @Override
-        public void playLevelEvent(LocationRecord at, int eventId, int data) { // platform track
-            //
+        public void playLevelEvent(LocationRecord at, int eventId, int data) {
+            levelEvents.add(new LevelEvent(at, eventId, data, -1));
         }
+
+        /** What the binding asked this player to see, in order; radius is -1 for a player. */
+        record LevelEvent(LocationRecord at, int eventId, int data, int radius) {}
+
+        final List<LevelEvent> levelEvents = new CopyOnWriteArrayList<>();
 
         final List<String> messages = new CopyOnWriteArrayList<>();
         final String name;

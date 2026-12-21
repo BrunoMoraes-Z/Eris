@@ -32,8 +32,10 @@ import java.util.Optional;
  */
 final class FakeItems implements ItemBridge {
     @Override
-    public int itemRawId(String itemKey) { // platform track
-        return -1;
+    public int itemRawId(String itemKey) {
+        return itemKey.equals("minecraft:music_disc_13")
+                ? 1000
+                : itemKey.startsWith("minecraft:") ? 7 : -1;
     }
 
     static final String MODDED = "mod:widget";
@@ -94,6 +96,7 @@ final class FakeItems implements ItemBridge {
         add("minecraft:ender_pearl", 16, 0, null);
         add("minecraft:structure_void", 64, 0, "minecraft:structure_void");
         add("minecraft:debug_stick", 1, 0, null);
+        add("minecraft:music_disc_13", 1, 0, null);
         add(MODDED, 16, 0, null);
     }
 
@@ -242,6 +245,9 @@ final class FakeItems implements ItemBridge {
 
     @Override
     public Optional<List<String>> tagValues(String registryId, String tagKey) {
+        if ("minecraft:music_discs".equals(tagKey)) {
+            return Optional.of(List.of("minecraft:music_disc_13"));
+        }
         return "minecraft:logs".equals(tagKey)
                 ? Optional.of(List.of("minecraft:stone"))
                 : Optional.empty();

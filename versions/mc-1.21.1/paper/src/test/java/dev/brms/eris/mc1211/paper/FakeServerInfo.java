@@ -13,9 +13,11 @@ import java.util.List;
 /** Fixed server facts, with broadcasts delivered to the fake players and the console. */
 final class FakeServerInfo implements ServerInfoBridge {
     @Override
-    public int spawnProtectionRadius() { // platform track
-        return 0;
+    public int spawnProtectionRadius() {
+        return spawnProtection;
     }
+
+    volatile int spawnProtection = 16;
 
     private final FakeBridge game;
     final List<BanEntry> ipBans = new ArrayList<>();
