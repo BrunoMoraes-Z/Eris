@@ -42,6 +42,12 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
     @Override
     public void setProfileProperties(
             java.util.List<dev.brms.eris.bridge.ProfileProperty> properties) {
+        setProfileProperties(properties, null);
+    }
+
+    @Override
+    public void setProfileProperties(
+            java.util.List<dev.brms.eris.bridge.ProfileProperty> properties, String origin) {
         bridge.requireMainThread("player profile");
         java.util.Objects.requireNonNull(properties, "properties");
         ServerPlayer player = current();
@@ -77,21 +83,31 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
             swap.run();
             return;
         }
+        // ADR-035 Amendment A: inside the player's own JOIN hook the client is still loading, so
+        // the self part is only the tab remove and add, and no respawn or other level packet.
+        if (dev.brms.eris.mc1211.platform.ErisJoinState.isJoining(player.getUUID())) {
+            bridge.visibility().refreshProfile(player, swap, true);
+            return;
+        }
         bridge.visibility().refreshProfile(player, swap);
-        refreshSelf(player);
+        refreshSelf(player, origin);
+    }
+
+    /** The one INFO line of the first refresh of a run; {@code origin} null prints "unknown". */
+    static String refreshNotice(String origin, String playerName) {
+        return "Plugin "
+                + (origin == null ? "unknown" : origin)
+                + " changed the profile of "
+                + playerName
+                + ": the player is sent the respawn packet vanilla sends after a death"
+                + " (keep all data), without a respawn, clone or dimension event."
+                + " This notice is logged once per run.";
     }
 
     /** Paper's {@code CraftPlayer#refreshPlayer}, in its order (ADR-035, ruling 3e). */
-    private void refreshSelf(ServerPlayer player) {
+    private void refreshSelf(ServerPlayer player, String origin) {
         if (REFRESH_ANNOUNCED.compareAndSet(false, true)) {
-            bridge.logInfo(
-                    "Plugin "
-                            + callingPlugin()
-                            + " changed the profile of "
-                            + name
-                            + ": the player is sent the respawn packet vanilla sends after a death"
-                            + " (keep all data), without a respawn, clone or dimension event."
-                            + " This notice is logged once per run.");
+            bridge.logInfo(refreshNotice(origin, name));
         }
         ServerLevel level = player.serverLevel();
         var connection = player.connection;
@@ -116,20 +132,6 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
                     new net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket(
                             player.getId(), effect, false));
         }
-    }
-
-    /** The plugin whose class loader owns the nearest plugin frame on the stack, or a fallback. */
-    private static String callingPlugin() {
-        return StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE)
-                .walk(frames ->
-                        frames.map(f -> f.getDeclaringClass().getClassLoader())
-                                .filter(l ->
-                                        l instanceof dev.brms.eris.plugin.loader.PluginClassLoader)
-                                .map(l ->
-                                        ((dev.brms.eris.plugin.loader.PluginClassLoader) l)
-                                                .pluginName())
-                                .findFirst()
-                                .orElse("(not called from a plugin)"));
     }
 
     /** The vanilla operator level that stands in for "holds every permission". */

@@ -192,6 +192,21 @@ final class BrigadierCommands implements CommandBridge {
     }
 
     @Override
+    public String permissionTarget(String label) {
+        String name = label.toLowerCase(Locale.ROOT);
+        if (name.startsWith(MINECRAFT_PREFIX)) {
+            name = name.substring(MINECRAFT_PREFIX.length());
+        }
+        if (server.getCommands().getDispatcher().getRoot() instanceof ErisRootNode root) {
+            String target = root.redirectTarget(name);
+            if (target != null) {
+                return target;
+            }
+        }
+        return name;
+    }
+
+    @Override
     public CommandOwner ownerOf(String label) {
         String name = label.toLowerCase(Locale.ROOT);
         CommandDispatcher<CommandSourceStack> dispatcher = server.getCommands().getDispatcher();

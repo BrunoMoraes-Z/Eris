@@ -377,4 +377,192 @@ public final class ProfileRefreshGameTests {
         }
         helper.succeed();
     }
+
+    private static int count(List<Packet<?>> packets, Class<?> type) {
+        int n = 0;
+        for (Packet<?> p : packets) {
+            if (type.isInstance(p)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** Joins a player whose JOIN hook runs {@code inHook}; returns every packet the joiner got. */
+    private static List<Packet<?>> joinWith(
+            GameTestHelper helper, Consumer<PlayerBridge> inHook, List<ServerPlayer> joinedOut) {
+        dev.brms.eris.bridge.Subscription subscription =
+                bridge(helper).hooks().join().subscribe(event -> inHook.accept(event.player()));
+        try {
+            ServerPlayer joiner = newPlayer(helper, UUID.randomUUID(), true);
+            joinedOut.add(joiner);
+            return sent(joiner);
+        } finally {
+            subscription.close();
+        }
+    }
+
+    /** ADR-035 Amendment A: a write inside the JOIN hook is the tab swap only, no respawn. */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void aWriteInsideTheJoinHookSwapsTheTabAndSendsNoRespawn(GameTestHelper helper) {
+        ServerPlayer viewer = newPlayer(helper, UUID.randomUUID(), true);
+        helper.runAfterDelay(60, () -> joinWindowBody(helper, viewer));
+    }
+
+    private static void joinWindowBody(GameTestHelper helper, ServerPlayer viewer) {
+        List<ServerPlayer> joined = new ArrayList<>();
+        List<Boolean> markerInHook = new ArrayList<>();
+        try {
+            // The baseline: the same join with a hook that writes nothing.
+            List<Packet<?>> baseline = joinWith(helper, p -> {}, joined);
+            sent(viewer);
+            List<Packet<?>> written =
+                    joinWith(
+                            helper,
+                            p -> {
+                                markerInHook.add(
+                                        dev.brms.eris.mc1211.platform.ErisJoinState.anyJoining());
+                                p.setProfileProperties(TEXTURES, "TestPlugin");
+                            },
+                            joined);
+            ServerPlayer joiner = joined.get(1);
+            require(helper, markerInHook.equals(List.of(true)), "marker in hook: " + markerInHook);
+            require(
+                    helper,
+                    !dev.brms.eris.mc1211.platform.ErisJoinState.anyJoining(),
+                    "the joining marker is still set after the hook");
+            require(
+                    helper,
+                    joiner.getGameProfile().getProperties().containsKey("textures"),
+                    "the profile is replaced");
+
+            // The joiner: no respawn, and the same abilities and position packets as a plain join.
+            require(
+                    helper,
+                    count(written, ClientboundRespawnPacket.class) == 0,
+                    "a join write sent a respawn: " + names(written));
+            require(
+                    helper,
+                    count(written, ClientboundPlayerAbilitiesPacket.class)
+                            == count(baseline, ClientboundPlayerAbilitiesPacket.class),
+                    "abilities differ from a plain join: " + names(written));
+            require(
+                    helper,
+                    count(written, ClientboundPlayerPositionPacket.class)
+                            == count(baseline, ClientboundPlayerPositionPacket.class),
+                    "position differs from a plain join: " + names(written));
+            require(
+                    helper,
+                    count(written, ClientboundSetExperiencePacket.class)
+                            == count(baseline, ClientboundSetExperiencePacket.class),
+                    "experience differs from a plain join: " + names(written));
+            // Its own tab entry: remove, then add carrying the new textures.
+            int remove = -1;
+            for (int i = 0; i < written.size(); i++) {
+                if (written.get(i) instanceof ClientboundPlayerInfoRemovePacket r
+                        && r.profileIds().contains(joiner.getUUID())) {
+                    remove = i;
+                }
+            }
+            require(helper, remove >= 0, "the joiner got no tab remove: " + names(written));
+            boolean added = false;
+            for (int i = remove + 1; i < written.size(); i++) {
+                if (written.get(i) instanceof ClientboundPlayerInfoUpdatePacket u) {
+                    added |=
+                            u.newEntries().stream()
+                                    .anyMatch(e ->
+                                            e.profileId().equals(joiner.getUUID())
+                                                    && e.profile()
+                                                            .getProperties()
+                                                            .containsKey("textures"));
+                }
+            }
+            require(helper, added, "no tab add with the new textures after the remove");
+
+            // A viewer: remove, then add with the new textures.
+            List<Packet<?>> seen = sent(viewer);
+            int vRemove = -1;
+            for (int i = 0; i < seen.size(); i++) {
+                if (seen.get(i) instanceof ClientboundPlayerInfoRemovePacket r
+                        && r.profileIds().contains(joiner.getUUID())) {
+                    vRemove = i;
+                }
+            }
+            require(helper, vRemove >= 0, "the viewer got no tab remove: " + names(seen));
+            boolean vAdded = false;
+            for (int i = vRemove + 1; i < seen.size(); i++) {
+                if (seen.get(i) instanceof ClientboundPlayerInfoUpdatePacket u) {
+                    vAdded |=
+                            u.newEntries().stream()
+                                    .anyMatch(e ->
+                                            e.profile().getProperties().containsKey("textures"));
+                }
+            }
+            require(helper, vAdded, "the viewer got no tab add with the textures: " + names(seen));
+        } finally {
+            for (ServerPlayer p : joined) {
+                removePlayer(helper, p);
+            }
+            removePlayer(helper, viewer);
+        }
+        helper.succeed();
+    }
+
+    /** The marker is cleared when the hook throws; the write already done stays. */
+    @GameTest(template = "empty")
+    public static void theJoiningMarkerIsClearedAfterAThrowingHook(GameTestHelper helper) {
+        List<ServerPlayer> joined = new ArrayList<>();
+        try {
+            joinWith(
+                    helper,
+                    p -> {
+                        p.setProfileProperties(TEXTURES);
+                        throw new IllegalStateException("test hook failure");
+                    },
+                    joined);
+            require(
+                    helper,
+                    !dev.brms.eris.mc1211.platform.ErisJoinState.anyJoining(),
+                    "the marker survived a throwing hook");
+        } finally {
+            joined.forEach(p -> removePlayer(helper, p));
+        }
+        helper.succeed();
+    }
+
+    /** After the hook returns, a write is the full sequence again. */
+    @GameTest(template = "empty")
+    public static void aWriteAfterTheJoinIsTheFullSequence(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        ServerPlayer player = newPlayer(helper, UUID.randomUUID(), true);
+        try {
+            sent(player);
+            bridge.wrap(player).setProfileProperties(TEXTURES, "TestPlugin");
+            List<Packet<?>> self = sent(player);
+            require(
+                    helper,
+                    count(self, ClientboundRespawnPacket.class) == 1,
+                    "a later write lacks the respawn: " + names(self));
+            require(
+                    helper,
+                    count(self, ClientboundPlayerAbilitiesPacket.class) >= 1
+                            && count(self, ClientboundPlayerPositionPacket.class) >= 1,
+                    "a later write lacks abilities or position: " + names(self));
+        } finally {
+            removePlayer(helper, player);
+        }
+        helper.succeed();
+    }
+
+    /** The INFO line names the origin, and "unknown" when there is none. */
+    @GameTest(template = "empty")
+    public static void theRefreshNoticeNamesTheOrigin(GameTestHelper helper) {
+        String named = McPlayer.refreshNotice("SkinsRestorer", "Steve");
+        require(helper, named.contains("Plugin SkinsRestorer changed the profile of Steve"), named);
+        require(
+                helper,
+                McPlayer.refreshNotice(null, "Steve").contains("Plugin unknown changed"),
+                "a null origin is not unknown");
+        helper.succeed();
+    }
 }

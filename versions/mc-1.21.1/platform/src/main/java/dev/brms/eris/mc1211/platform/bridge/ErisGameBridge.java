@@ -288,7 +288,10 @@ public final class ErisGameBridge implements GameBridge {
         if (source.getEntity() instanceof ServerPlayer player) {
             return wrap(player);
         }
-        return source.source == server ? console : new McSender(source);
+        // `/execute as <entity>` keeps the console as the origin but makes the entity the sender.
+        return source.source == server && source.getEntity() == null
+                ? console
+                : new McSender(this, source);
     }
 
     @Override

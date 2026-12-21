@@ -13,6 +13,7 @@ import dev.brms.eris.bridge.ProviderKind;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.Tri;
 import dev.brms.eris.mc1211.platform.command.CommandTreeResender;
+import dev.brms.eris.mc1211.platform.command.ErisRootNode;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
@@ -184,8 +185,104 @@ final class McPermissions implements PermissionsBridge {
 
     // ---- resolution ------------------------------------------------------------------------
 
+    /** Paper's permission scheme for vanilla and mod commands (ADR-034 Amendment A). */
+    private static final String PAPER_PREFIX = "minecraft.command.";
+
+    private static final String GATE_PREFIX = "command.";
+
+    /**
+     * The explicit answer for the gate of a command node (ADR-034 Amendment A, gate direction).
+     * When no provider has an opinion on {@code command.<label>} of a root command, the providers
+     * are asked once for {@code minecraft.command.<target>}, so a permission plugin that manages
+     * Paper's names decides the real command. Providers only (never {@link #check}), so the lookups
+     * cannot recurse into each other; a node below the root asks nothing more.
+     */
+    Tri commandAnswer(UUID subject, String node) {
+        Tri answer = checkExplicit(subject, node);
+        if (answer.isDefined()
+                || !node.startsWith(GATE_PREFIX)
+                || node.indexOf('.', GATE_PREFIX.length()) >= 0
+                || node.indexOf(':', GATE_PREFIX.length()) >= 0) {
+            return answer;
+        }
+        String paperNode = paperNodeOf(node);
+        return paperNode == null ? answer : checkExplicit(subject, paperNode);
+    }
+
+    /** The gate node of a root command to its Paper name; one entry per tree, no allocation. */
+    private record PaperNames(ErisRootNode root, Map<String, String> byGate) {}
+
+    private static final String NONE = "";
+
+    private volatile PaperNames paperNames = new PaperNames(null, Map.of());
+
+    /**
+     * {@code minecraft.command.<target>} for the root gate node {@code command.<label>}, or null
+     * when the label is no child of the Eris tree. Cached per tree (a reload builds a new root), so
+     * the lookup on the "no opinion" path of {@code canUse} allocates nothing once warm.
+     */
+    private String paperNodeOf(String gate) {
+        ErisRootNode root = erisRoot();
+        if (root == null) {
+            return null;
+        }
+        PaperNames names = paperNames;
+        if (names.root() != root) {
+            names = new PaperNames(root, new ConcurrentHashMap<>());
+            paperNames = names;
+        }
+        String cached = names.byGate().get(gate);
+        if (cached == null) {
+            String target = root.redirectTarget(gate.substring(GATE_PREFIX.length()));
+            cached = target == null ? NONE : PAPER_PREFIX + target;
+            names.byGate().put(gate, cached);
+        }
+        return cached == NONE || cached.isEmpty() ? null : cached;
+    }
+
+    private ErisRootNode erisRoot() {
+        return server.getCommands().getDispatcher().getRoot() instanceof ErisRootNode root
+                ? root
+                : null;
+    }
+
+    /**
+     * The query direction (ADR-034 Amendment A): a plugin's {@code hasPermission} of {@code
+     * minecraft.command.<x>}, with no definition and no provider answer, reads the real gate of the
+     * root command {@code x}: on the server thread for an online player the {@code canUse} of the
+     * node (a level-0 command is true for everybody), otherwise the answer of {@code command.<x>}
+     * with its defaults. Returns null when the name is not that case.
+     */
+    private Tri paperNameAnswer(UUID subject, String node) {
+        String label = key(node).substring(PAPER_PREFIX.length());
+        if (label.isEmpty() || label.indexOf('.') >= 0 || nodes.containsKey(key(node))) {
+            return null;
+        }
+        ErisRootNode root = erisRoot();
+        if (root == null || root.rawChild(label) == null) {
+            return null;
+        }
+        Tri explicit = checkExplicit(subject, node);
+        if (explicit.isDefined()) {
+            return explicit;
+        }
+        ServerPlayer player = online.get(subject);
+        if (player != null && server.isSameThread()) {
+            return root.rawChild(label).canUse(player.createCommandSourceStack())
+                    ? Tri.TRUE
+                    : Tri.FALSE;
+        }
+        return check(subject, GATE_PREFIX + label);
+    }
+
     @Override
     public Tri check(UUID subject, String node) {
+        if (node.regionMatches(true, 0, PAPER_PREFIX, 0, PAPER_PREFIX.length())) {
+            Tri real = paperNameAnswer(subject, node);
+            if (real != null) {
+                return real;
+            }
+        }
         Optional<PermissionNodeSpec> spec = Optional.ofNullable(nodes.get(key(node)));
         PermissionOrder order = PermissionDefaults.orderFor(spec, pluginOrder, modOrder);
         Map<ProviderKind, List<PermissionProvider>> table = providers;

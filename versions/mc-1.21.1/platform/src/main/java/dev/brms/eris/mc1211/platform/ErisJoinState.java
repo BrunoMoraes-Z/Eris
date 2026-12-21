@@ -24,7 +24,26 @@ public final class ErisJoinState {
     private static final Map<UUID, Component> JOIN = new ConcurrentHashMap<>();
     private static final Map<UUID, Component> QUIT = new ConcurrentHashMap<>();
 
+    // Players whose JOIN hook is running right now (ADR-035 Amendment A). Main thread; the set is
+    // empty outside the hook, so it never outlives the try/finally that fills it.
+    private static final java.util.Set<UUID> JOINING = ConcurrentHashMap.newKeySet();
+
     private ErisJoinState() {}
+
+    /** Marks the player as being inside the JOIN hook; pair with {@link #endJoining}. */
+    public static void beginJoining(ServerPlayer player) {
+        JOINING.add(player.getUUID());
+    }
+
+    /** Clears the mark set by {@link #beginJoining}. */
+    public static void endJoining(ServerPlayer player) {
+        JOINING.remove(player.getUUID());
+    }
+
+    /** Whether the JOIN hook of this player is running (a profile write then is a join write). */
+    public static boolean isJoining(UUID player) {
+        return !JOINING.isEmpty() && JOINING.contains(player);
+    }
 
     /** Holds the join line the game was about to broadcast. */
     public static void holdJoin(ServerPlayer player, Component message) {
@@ -55,6 +74,11 @@ public final class ErisJoinState {
     /** Whether any line is held; for tests: it must be empty after join, quit and kick. */
     public static boolean anyHeld() {
         return !JOIN.isEmpty() || !QUIT.isEmpty();
+    }
+
+    /** Whether any player is marked as joining; for tests: empty after the hook returns. */
+    public static boolean anyJoining() {
+        return !JOINING.isEmpty();
     }
 
     /** Broadcasts a held join line to everybody, joiner included, as the game would have. */

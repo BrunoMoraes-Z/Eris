@@ -288,7 +288,12 @@ final class ErisHooks implements PlayerHooks {
         if (join.hasSubscribers()) {
             String initial = held == null ? null : toJson(held);
             PlayerJoin hook = new PlayerJoin(bridge.wrap(player), initial);
-            join.fire(hook);
+            ErisJoinState.beginJoining(player);
+            try {
+                join.fire(hook);
+            } finally {
+                ErisJoinState.endJoining(player);
+            }
             message = resolve(hook.joinMessageJson(), initial, held);
         }
         if (message != null && !message.getString().isEmpty()) {

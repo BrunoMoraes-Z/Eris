@@ -111,6 +111,14 @@ final class Visibility implements TrackerMixinSupport.Handler {
      * StartTracking}). A viewer that hides the target receives nothing.
      */
     void refreshProfile(ServerPlayer target, Runnable swap) {
+        refreshProfile(target, swap, false);
+    }
+
+    /**
+     * As {@link #refreshProfile(ServerPlayer, Runnable)}; with {@code joinWindow} the target's own
+     * entry gets only the tab remove and add, no tracker work (ADR-035, Amendment A).
+     */
+    void refreshProfile(ServerPlayer target, Runnable swap, boolean joinWindow) {
         MinecraftServer server = target.getServer();
         List<ServerPlayer> viewers = new java.util.ArrayList<>();
         if (server != null) {
@@ -124,7 +132,7 @@ final class Visibility implements TrackerMixinSupport.Handler {
         // The tracker entry is the viewer's level's: a viewer in another dimension has none (entity
         // ids are global) and only gets the tab entries, which are server-wide.
         for (ServerPlayer viewer : viewers) {
-            var tracked = tracked(viewer, target);
+            var tracked = joinWindow && viewer == target ? null : tracked(viewer, target);
             if (tracked != null) {
                 tracked.removePlayer(viewer);
             }
@@ -134,7 +142,7 @@ final class Visibility implements TrackerMixinSupport.Handler {
         for (ServerPlayer viewer : viewers) {
             viewer.connection.send(
                     ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(target)));
-            var tracked = tracked(viewer, target);
+            var tracked = joinWindow && viewer == target ? null : tracked(viewer, target);
             if (tracked != null) {
                 tracked.updatePlayer(viewer);
             }
