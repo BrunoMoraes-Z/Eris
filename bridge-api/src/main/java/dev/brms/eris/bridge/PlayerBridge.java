@@ -352,4 +352,25 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
     default void sendHealthUpdate(double health, int foodLevel, float saturation) {
         throw new UnsupportedOperationException("sendHealthUpdate");
     }
+
+    /**
+     * Sends one plugin message to this player on {@code channel} (wire id, ADR-037). Returns false
+     * when nothing was sent: no payload bridge, the channel is registered by a mod or built in, the
+     * client did not register the channel, or the data exceeds 1 MiB. Callable from any thread; the
+     * platform hops to the network thread itself and never blocks. The default returns false, so
+     * existing implementers keep compiling.
+     */
+    @AnyThread
+    default boolean sendPluginMessage(String channel, byte[] data) {
+        return false;
+    }
+
+    /**
+     * The channels this player's client registered with {@code minecraft:register} (ADR-037), a
+     * racy immutable snapshot. The default is empty.
+     */
+    @AnyThread
+    default java.util.Set<String> pluginChannels() {
+        return java.util.Set.of();
+    }
 }

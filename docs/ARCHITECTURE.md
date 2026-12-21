@@ -321,6 +321,7 @@ The platform is a server-side mod and must never make a client without Eris refu
 - The join check is network negotiation (`NetworkRegistry.initializeOtherConnection` for clients that send no NeoForge channels, `initializeNeoForgeConnection` for NeoForge clients). It compares registered payload ids, versions and the `optional` flag, never mod ids. A vanilla client is refused only when some registration is non-optional.
 - The platform registers no payloads, no registry entries and no extensible enums, so negotiation succeeds for vanilla and plain NeoForge clients. Rule for every platform feature: a payload registered by Eris is always `optional()`, and a new synced registry entry needs an ADR.
 - `ClientJoinTest` (testkit) proves it: a minimal protocol 767 client joins official NeoForge and Eris with the same packet trace, and the server status advertises nothing Eris-specific.
+- Plugin messaging (ADR-037): the platform serves a raw payload only for a channel that the client announced in `minecraft:register`, that a plugin listens on, and that NeoForge neither registered nor built in. It never registers that payload with NeoForge, and a mod's channel always wins.
 
 ## 9. Paper plugins
 

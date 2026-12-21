@@ -1,6 +1,6 @@
 # ADR-018: Packet access and the Netty pipeline (ProtocolLib)
 
-- Status: **Accepted** (all three owner questions decided by owner 2026-12-21; D3 is dropped, see the owner questions)
+- Status: **Accepted** (Amendment C added 2026-12-21; all three owner questions decided by owner 2026-12-21; D3 is dropped, see the owner questions)
 - Date: 2026-12-21
 - Relates to: ADR-009 (threading), ADR-012 and its M5 amendments (facade, shim rows), ADR-013 (NMS grant), ADR-017 (class transformer seam), ADR-028 and ADR-031 (mod veto, plugin cancel), ARCHITECTURE sections 8.3 and 8.4, `docs/PLUGIN-ROADMAP.md` sections 3.1 (track N3) and 5.3
 
@@ -157,3 +157,54 @@ Status of the ADR is unchanged. This amendment replaces decision A1 as written a
 ## Amendment B (2026-12-21): blocker B2 ruled, item copies are any-thread
 
 Blocker B2 of the N3-b report (`McItems#nativeHandle` throws on the Netty thread that initialises `PacketContainer`) is decided in **ADR-009 Amendment B**: `ItemBridge#nativeHandle`, `#snapshotOfHandle` and `#applyToHandle` are `@AnyThread` and unguarded, as on Paper; no ProtocolLib special case; the platform engineer's change is listed there. Decision 4 (Threading) of this ADR is otherwise unchanged. The `CraftPlayer#getHandle` and `CraftWorld#getHandle` calls from Netty threads (`BukkitUnwrapper`, `BukkitConverters`) are not yet proven off-thread and are the next thing N3-b checks.
+
+
+## Amendment C (2026-12-21): T0 to T5 results, G3 (configuration payload reorder), G4, and the guard's coverage
+
+Rulings of `eris-architect` on gaps G3 and G4 of `docs/PLUGIN-ROADMAP.md` 5.3b (branch `worktree-agent-a5ef50a7f173fc665`). Evidence tags as above; **[investigator]** is `mc-internals-investigator` reading NeoForge 21.1.268, Paper 1.21.1 build 133 and ProtocolLib 5.4.0 and `f357ac8`. G2 is ruled in ADR-035 Amendment E, G5 in ADR-037.
+
+### C.1 What T0 to T5 established (replaces the predictions of decisions 4 and 5)
+
+- **T0 names [verified, PLAY phase, Eris without ProtocolLib].** `timeout, splitter, decompress, FlowControlHandler#0, decoder, prepender, compress, encoder, neoforge:vanilla_filter, unbundler, hackfix, packet_handler, TailContext`. With ProtocolLib the same list plus `protocol_lib_inbound_protocol_getter` (before `decoder`), `protocol_lib_inbound_interceptor` (after it) and `protocol_lib_wire_packet_encoder` (after `unbundler`); NeoForge's handlers and their order are identical (asserted). Paper build 133 has the same shape except `FlushConsolidationHandler#0` first and no `neoforge:vanilla_filter`. LOGIN and CONFIGURATION names stay source tables, confirmed at T4 (Amendment A.2).
+- **T5 [verified]: decision 4's prediction was wrong.** A ProtocolLib listener asking for `World#getChunkAt` on a Netty thread gets `loaded true` on Paper and on Eris; neither throws, the connection stays usable and ticks continue. `getChunkAt` is not a `catchOp` method (ADR-009 decision 2, class 2), so Eris matches Paper. The pass criterion of T5 now reads "returns as on Paper, no deadlock, ticks continue", and the "[inferred]" sentence about Arclight issue #1953 in decision 4 is withdrawn: the no-deadlock property is the one measured, not the exception.
+- **T3 [verified, with one gap].** A listener that only observes `CUSTOM_PAYLOAD` completes the join with the same payload set; the order changes (G3). A listener that cancels `c:register` keeps the client in CONFIGURATION and the guard logs one WARN naming ProtocolLib.
+- **The guard's coverage limit [verified].** `NegotiationGuard` starts its clock when NeoForge registers the configuration tasks (`RegisterConfigurationTasksEvent`, after the client's pong). A stall before that (the `neoforge:network` query round trip, a cancelled pong) is **not covered**. This is accepted: covering it needs a pipeline handler or a listener swap, both forbidden by D1. Decision 3 D2 is read with this limit, and the README states it.
+
+### C.2 G3: ProtocolLib reorders NeoForge's configuration payloads. Ruling: fix it, in the send path, armed only for granted plugins
+
+**Facts [investigator].** NeoForge sends its negotiation payloads from the Netty thread (`handleLoginAcknowledgement`, `handlePong` and `handleCustomPayload` have no `ensureRunningOnSameThread`). Paper moves `startConfiguration` to the server thread, so its payloads are sent from the server thread in order. ProtocolLib (`NettyChannelInjector#processOutbound`, lines 518-523) reschedules a packet that has a synchronous listener when it is sent off the main thread, and passes unobserved packets straight through; the observed payload therefore arrives after later unobserved packets. Neither ProtocolLib 5.4.0 nor `f357ac8` changes this. The ordering of `minecraft:brand`, `c:version` and `c:register` against the ping, feature flags and known packs is protocol-visible, and NeoForge's negotiation depends on it.
+
+**Options.**
+
+1. **Do nothing; document.** A listener on `CUSTOM_PAYLOAD` makes the order random per run; a vanilla client may lose the brand. Many ProtocolLib plugins listen on `CUSTOM_PAYLOAD` (proxy and anti-cheat plugins). Rejected: it violates the owner's rule that plugins must not break joins.
+2. **Paper-style: hop NeoForge's handlers to the server thread.** Changes mod behaviour (mod tasks and `RegisterConfigurationTasksEvent` listeners would run on another thread). Rejected: mod stability first.
+3. **Wrap the send path for granted plugins (adopted).** A `@WrapMethod` (MixinExtras, explicit `priority`, `require = 1`, no `@Redirect`/`@Overwrite`) on `ServerCommonPacketListenerImpl#send(Packet, PacketSendListener)` in `versions/mc-1.21.1/platform`. It is **not** a pipeline handler and does not touch the NeoForge pipeline (D1 holds: D1 forbids adding, removing, reordering or renaming handlers; a method wrapper on the listener's own send adds none, and ADR-018's own accessor already established that Eris injections are always installed and exit early). The earlier ROADMAP sentence "Not a hook of Eris" is withdrawn for G3: it is an Eris-side fix.
+
+**Decision: option 3**, with these rules (each has a named test, `ConfigSendOrderTest` in the platform GameTests or `ProtocolLibConfigOrderTest`):
+
+1. **Armed condition.** The wrapper acts only while `NegotiationGuardState.grantedPluginEnabled()` (the same condition that arms `NegotiationGuard`) is true: one volatile read, then `original.call` unchanged. With no granted plugin the trace is byte-identical to official NeoForge (test: no-grant run, same trace as today).
+2. **Scope.** Only when `this` is a `ServerConfigurationPacketListenerImpl` and the calling thread is not the server thread. A send made on the server thread with an empty per-connection queue goes straight through. Mods, handlers, tasks and `RegisterConfigurationTasksEvent` stay on Netty; only the **send** is deferred, so the cost is at most one tick of latency per deferred packet during CONFIGURATION, once per login.
+3. **Eager validation.** `NetworkRegistry.checkPacket` (NeoForge's own payload validation, which throws on the caller) runs on the caller thread before deferral, so a mod that sends a bad payload still gets NeoForge's exception on its own thread. The packet is then handed to `server.execute` and the original `send` is called there.
+4. **FIFO and no overtaking.** Once one send of a connection has been deferred, **every** later send on that connection in the CONFIGURATION phase joins the same per-connection queue, including sends made on the server thread, until the queue has drained. Otherwise a direct send overtakes a queued one (test: interleave Netty-thread and server-thread sends, assert wire order equals call order).
+5. **`PacketSendListener`.** Passed through unchanged to the deferred call; it fires when the original `send` would have fired it.
+6. **Terminal packets and `close()`.** A disconnect (`ClientboundDisconnectPacket`, `disconnect(...)`) and `Connection#disconnect`/`close` called off the server thread **bypass** the queue: the connection's queued sends are discarded, the disconnect goes straight through on the caller thread. A deferred disconnect would be lost when `close()` ran first (test: a mod kicks from a Netty task during CONFIGURATION, the client sees the disconnect).
+7. **Landing after GAME.** The client's `ServerboundFinishConfigurationPacket` is handled through the same server queue (`ensureRunningOnSameThread`), so only a send enqueued after that point can land after `setupOutboundProtocol(GAME)`. At drain time the wrapper checks the connection's outbound protocol is still CONFIGURATION; if not it drops the packet and logs one WARN (connection, packet class). A configuration packet is never encoded in GAME. A connection that closed before the drain drops its queue silently.
+8. **Cleanup.** The per-connection queue is a field-less side table keyed by connection and removed at phase change or disconnect (a `@Unique` field on the listener is allowed only if the Mixin audit passes; a weak map is the default). The wrapper allocates nothing when unarmed.
+
+**Acceptance.** The disabled test `anObservingListenerKeepsTheNegotiationOrder` and the disabled Eris assertion in `ProtocolLibConfigOrderTest` are re-enabled and pass in 10 consecutive runs; the T3 observe-only trace equals the baseline; a no-grant run is byte-identical to official NeoForge; `MixinAuditTest` on ATM10 lists the new Mixin.
+
+**Residual risk [stated, not hidden].** An asynchronous ProtocolLib listener ("Protocol Worker") reorders by design on Paper as well; this ruling fixes the synchronous case only. A vanilla client's trace can still differ from Paper by the one-tick deferral. The ATM10 stack (many mod configuration tasks sending from tasks) must run T4 with ProtocolLib before the wrapper is trusted there.
+
+### C.3 G4: `neoforge:auxiliary_light_data` is typed as CONFIGURATION. Ruling: upstream defect, documented, no workaround
+
+**Facts [investigator].** NeoForge bundles an `auxiliary_light_data` custom payload with every chunk. ProtocolLib types bundle sub-packets through the class-only `PacketType.fromClass`, so for the shared `ClientboundCustomPayloadPacket` class the last registration wins, which is CONFIGURATION. A listener on `Play.Server.CUSTOM_PAYLOAD` never sees these payloads; one on `Configuration.Server.CUSTOM_PAYLOAD` sees them in play.
+
+**Decision.** Not worked around: a workaround means altering ProtocolLib's type table or the packet bundle path, which is a class transformer on a third-party jar (ADR-011, D3 dropped) or a change to the NeoForge payload. It is a ProtocolLib defect, not an Eris fault, and mods are unaffected. Record: the strict test `ProtocolLibPayloadPhasesTest` stays `@Disabled` with this ADR as the reason; the README names it under ProtocolLib; the owner is told. Revisit only if a ProtocolLib release types bundles by protocol.
+
+### C.4 Tracks
+
+| Track | Owner | Scope |
+|---|---|---|
+| N3-e | `neoforge-platform-engineer` | `ConfigSendOrderMixin` (`@WrapMethod`) with rules 1 to 8, the per-connection queue, the shared armed flag with `NegotiationGuard`, GameTests for rules 3, 4, 6, 7 |
+| N3-f | `stability-perf-engineer` | Re-enable the two disabled G3 assertions, no-grant byte-identical trace, interleave and terminal tests, T4 later; keep the G4 test disabled with the ADR reference |
+| N3-g | `eris-architect` | This amendment; README line for G4 and for the guard limit |
