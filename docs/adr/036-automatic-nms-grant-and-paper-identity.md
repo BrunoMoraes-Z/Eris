@@ -163,7 +163,7 @@ An `off` verdict, assumed or verified, is final: the scan cannot override it (fa
 
 ### A2. Version parsing
 
-`core = \d+(\.\d+){0,3}` at the start of the string, optionally followed by build metadata (`+...`), which is ignored. Anything else after the core (`-SNAPSHOT`, `-beta`, `-rc1`, `.Final`, letters) makes the version **not comparable**: no assumed match (exact hash can still match). Compare numerically segment by segment, missing segments as 0. Rationale: a snapshot or pre-release is by definition not what was tested; refusing it is the safe direction. Date versions (`2026.12.1`) parse, but their "next major" bound is a year, so an entry for such a plugin should set `until` explicitly; the guard test warns on it. If `tested` does not parse, the entry is hash-only (no assumed matching) and the guard test requires `assume = false` on it.
+**Owner decision 2026-12-21: keep it simple.** Only the leading numeric core `\d+(\.\d+){0,3}` counts; any suffix is ignored (`1.7.3-b131` is 1.7.3, `3.12.2 (build 353)` is 3.12.2, `-SNAPSHOT`, `-rc1` and `+build` text are ignored too, so a pre-release of a tested line is presumed like its release). A version with no leading digits is **not comparable**: no assumed match (exact hash can still match). Compare numerically segment by segment, missing segments as 0. Date versions (`2026.12.1`) parse, but their "next major" bound is a year, so an entry for such a plugin should set `until` explicitly; the guard test warns on it. If `tested` does not parse, the entry is hash-only (no assumed matching) and the guard test requires `assume = false` on it. This supersedes the earlier rule that any suffix made a version not comparable.
 
 ### A3. Entry format
 

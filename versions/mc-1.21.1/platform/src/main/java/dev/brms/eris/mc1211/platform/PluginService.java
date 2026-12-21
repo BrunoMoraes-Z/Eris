@@ -375,14 +375,12 @@ public final class PluginService {
             // ADR-036 item 8 (default A): grant anyway, and name the plugins the facade may break.
             List<String> affected = decisions.facadeAffected();
             LOGGER.warn(
-                    "The CraftBukkit facade is on (granted: {}): entities lose the Animals,"
-                            + " Monster, Creature and Mob interfaces, so plugins that branch on"
-                            + " them (GriefPrevention's livestock rule) do not see them until the"
-                            + " facade has its own entity classes{}",
+                    "The CraftBukkit facade is on (granted: {}): plugins see CraftBukkit entity"
+                            + " classes that forward to the Eris entities{}",
                     String.join(", ", decisions.nmsNames()),
                     affected.isEmpty()
                             ? ""
-                            : "; installed and affected: "
+                            : "; installed and possibly affected: "
                                     + String.join(", ", affected)
                                     + " (add the grantee to nms-deny to keep the facade off)");
             try {

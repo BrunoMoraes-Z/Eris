@@ -110,7 +110,7 @@ class CompatLoaderTest {
         assertThat(d.identity("Needy")).isFalse();
         assertThat(logs)
                 .anyMatch(l -> l.startsWith("INFO NMS grant for Needy: granted (source: scan;"))
-                .anyMatch(l -> l.startsWith("INFO NMS grant for Plain: none (source: none)"));
+                .anyMatch(l -> l.startsWith("DEBUG NMS grant for Plain: none (source: none)"));
         PluginCompat needy =
                 d.all().stream().filter(c -> c.name().equals("Needy")).findFirst().get();
         assertThat(d.sha256(root.resolve("plugins").resolve("Needy.jar")))

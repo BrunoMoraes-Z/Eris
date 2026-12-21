@@ -14,7 +14,8 @@ import java.util.regex.Pattern;
  */
 record CompatVersion(long[] segments) implements Comparable<CompatVersion> {
 
-    private static final Pattern FORMAT = Pattern.compile("(\\d+(?:\\.\\d+){0,3})(?:\\+.*)?");
+    private static final Pattern FORMAT =
+            Pattern.compile("(\\d+(?:\\.\\d+){0,3}).*", Pattern.DOTALL);
 
     /** Parses the version, or returns empty when it is not comparable. */
     static Optional<CompatVersion> parse(String text) {
@@ -22,7 +23,7 @@ record CompatVersion(long[] segments) implements Comparable<CompatVersion> {
             return Optional.empty();
         }
         Matcher m = FORMAT.matcher(text.strip());
-        if (!m.matches()) {
+        if (!m.lookingAt()) {
             return Optional.empty();
         }
         String[] parts = m.group(1).split("\\.");

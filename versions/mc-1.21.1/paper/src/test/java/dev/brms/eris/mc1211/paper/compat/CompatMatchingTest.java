@@ -67,12 +67,28 @@ class CompatMatchingTest {
     }
 
     @Test
+    void vaultAndChestShopFormatsMatchByTheirNumericCore() throws IOException {
+        CompatDatabase db = db(entry("1.7.3", "", SHA, "off", "off"));
+        assertThat(match(db, "LuckPerms", MAIN, "1.7.3-b131")).isPresent();
+        assertThat(match(db, "LuckPerms", MAIN, "1.7.4-b140")).isPresent();
+        CompatDatabase shop = db(entry("3.12.2", "", SHA, "off", "off"));
+        assertThat(match(shop, "LuckPerms", MAIN, "3.12.3 (build 360)")).isPresent();
+        assertThat(match(shop, "LuckPerms", MAIN, "5.6.0-SNAPSHOT")).isEmpty();
+        assertThat(
+                        match(
+                                db(entry("5.5.96", "", SHA, "on", "off")),
+                                "LuckPerms",
+                                MAIN,
+                                "5.6.0-SNAPSHOT"))
+                .isPresent();
+    }
+
+    @Test
     void notMatchedOutsideTheBoundOrOnAnyMismatch() throws IOException {
         CompatDatabase db = db(entry("5.5.96", "", SHA, "on", "off"));
         assertThat(match(db, "LuckPerms", MAIN, "6.0")).isEmpty();
         assertThat(match(db, "LuckPerms", MAIN, "5.5.95")).isEmpty();
-        assertThat(match(db, "LuckPerms", MAIN, "5.6.0-SNAPSHOT")).isEmpty();
-        assertThat(match(db, "LuckPerms", MAIN, "5.6.0-beta")).isEmpty();
+        assertThat(match(db, "LuckPerms", MAIN, "snapshot-5.6")).isEmpty();
         assertThat(match(db, "LuckPerms", "other.Main", "5.6.0")).isEmpty();
         assertThat(match(db, "Other", MAIN, "5.6.0")).isEmpty();
         assertThat(db.whyNotMatched(new PluginIdentity("LuckPerms", MAIN, "6.0", "x")))
@@ -81,7 +97,7 @@ class CompatMatchingTest {
                 .hasValue("older than tested 5.5.96");
         assertThat(db.whyNotMatched(new PluginIdentity("LuckPerms", "z.Z", "5.6", "x")))
                 .hasValue("main class differs");
-        assertThat(db.whyNotMatched(new PluginIdentity("LuckPerms", MAIN, "5.6-rc1", "x")))
+        assertThat(db.whyNotMatched(new PluginIdentity("LuckPerms", MAIN, "dev-build", "x")))
                 .hasValue("version not comparable");
     }
 
@@ -115,9 +131,15 @@ class CompatMatchingTest {
     @Test
     void versionsParseAsAmendmentA2Says() {
         assertThat(CompatVersion.parse("7.3.9+6959-7adf70b")).isPresent();
-        assertThat(CompatVersion.parse("1.7.3-b131")).isEmpty();
-        assertThat(CompatVersion.parse("3.12.2 (build 353)")).isEmpty();
-        assertThat(CompatVersion.parse("1.2.3.4.5")).isEmpty();
+        // Owner decision 2026-12-21: only the leading numeric core counts, any suffix is ignored.
+        assertThat(CompatVersion.parse("1.7.3-b131").orElseThrow())
+                .isEqualByComparingTo(CompatVersion.parse("1.7.3").orElseThrow());
+        assertThat(CompatVersion.parse("3.12.2 (build 353)").orElseThrow())
+                .isEqualByComparingTo(CompatVersion.parse("3.12.2").orElseThrow());
+        assertThat(CompatVersion.parse("5.6.0-SNAPSHOT")).isPresent();
+        assertThat(CompatVersion.parse("2.1-rc1")).isPresent();
+        assertThat(CompatVersion.parse("v1.2")).isEmpty();
+        assertThat(CompatVersion.parse("")).isEmpty();
         assertThat(CompatVersion.parse("1.2").orElseThrow())
                 .isEqualByComparingTo(CompatVersion.parse("1.2.0.0").orElseThrow());
     }
@@ -125,7 +147,7 @@ class CompatMatchingTest {
     @Test
     void anUnparseableTestedNeedsAssumeFalse() {
         org.assertj.core.api.Assertions.assertThatThrownBy(
-                        () -> db(entry("1.7.3-b131", "", SHA, "off", "off")))
+                        () -> db(entry("unknown", "", SHA, "off", "off")))
                 .isInstanceOf(IOException.class);
         org.assertj.core.api.Assertions.assertThatThrownBy(
                         () -> db(entry("5.5", "until = \"5.4\"\n", SHA, "off", "off")))

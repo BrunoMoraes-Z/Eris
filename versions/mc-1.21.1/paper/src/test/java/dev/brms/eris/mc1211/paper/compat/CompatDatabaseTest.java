@@ -147,8 +147,7 @@ class CompatDatabaseTest {
         assertThat(worldEdit.identity()).isFalse();
         assertThat(db.knowsName("griefprevention")).isTrue();
         assertThat(db.entries().stream().filter(Entry::facadeSensitive).map(Entry::name).toList())
-                .containsExactlyInAnyOrder(
-                        "ProtocolLib", "SkinsRestorer", "GriefPrevention", "ChestShop");
+                .containsExactlyInAnyOrder("ProtocolLib", "SkinsRestorer");
     }
 
     private static dev.brms.eris.plugin.compat.CompatPolicy.PluginIdentity id(

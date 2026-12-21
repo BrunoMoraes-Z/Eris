@@ -108,7 +108,16 @@ public final class CompatLoader {
             CompatDatabase database,
             System.Logger log) {
         if (decision.autoTookPart()) {
-            log.log(System.Logger.Level.INFO, decision.describe());
+            // A pure "none, none" (nothing granted, nothing decided by the database or a list) is
+            // not news on a server full of ordinary plugins: DEBUG.
+            boolean news =
+                    decision.nms()
+                            || decision.identity()
+                            || decisive(decision.nmsSource())
+                            || decisive(decision.identitySource());
+            log.log(
+                    news ? System.Logger.Level.INFO : System.Logger.Level.DEBUG,
+                    decision.describe());
         }
         CompatPolicy.Match match = decision.match();
         if (match != null && match.assumed()) {
@@ -137,6 +146,10 @@ public final class CompatLoader {
                                             + "): it is not in the compatibility"
                                             + " database, so the scan decides"));
         }
+    }
+
+    private static boolean decisive(PluginCompat.Source source) {
+        return source == PluginCompat.Source.DATABASE || source.adminList();
     }
 
     static String sha256(Path file) throws IOException {
