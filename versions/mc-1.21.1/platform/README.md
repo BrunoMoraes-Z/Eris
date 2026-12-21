@@ -52,7 +52,7 @@ Plugins decide player movement after every mod. Three gates, each a no-op while
 |---|---|---|
 | move hook | `@Inject` in `ServerGamePacketListenerImpl#handleMovePlayer`, after the second `absMoveTo` | Paper's `PlayerMoveEvent` threshold (`MoveThreshold`); cancel puts the player back, a changed `to` becomes a PLUGIN teleport |
 | G1 | `@WrapMethod` on `ServerGamePacketListenerImpl#teleport(DDDFFSet)` | every same-level move (`/tp`, chorus fruit, mod `teleportTo`, ...) |
-| G2 | `@WrapMethod` + `@WrapOperation` on `ServerPlayer#changeDimension` | every cross-level move and the ender pearl, after NeoForge's `EntityTravelToDimensionEvent` |
+| G2 | `@WrapOperation` on the `CommonHooks.onTravelToDimension` call inside `ServerPlayer#changeDimension` (plus `@WrapOperation`, `require = 2`, on its two `connection.teleport` calls) | every cross-level move and the ender pearl, decided after NeoForge's `EntityTravelToDimensionEvent` |
 
 The gates are the outermost wrappers (Mixin priority `MoveMixinPriority.VALUE`; MixinExtras nests a
 higher priority further out, verified by `MoveGameTests#gateWrapsOutsideModWrappers`). Exempt:

@@ -102,11 +102,11 @@ abstract class ServerPlayerMoveMixin {
             original.call(listener, x, y, z, yaw, pitch);
             return;
         }
-        MoveSupport.beginExempt();
+        boolean begun = MoveSupport.beginExempt(listener.getPlayer());
         try {
             original.call(listener, x, y, z, yaw, pitch);
         } finally {
-            MoveSupport.endExempt();
+            MoveSupport.endExempt(begun);
         }
     }
 }

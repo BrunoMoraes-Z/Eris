@@ -74,8 +74,12 @@ public final class MoveSupport {
     private static volatile Handler handler;
     private static volatile int generation;
 
-    /** Main thread only: how many Eris-originated teleports are running (resync, move cancel). */
-    private static int exempt;
+    /**
+     * Main thread only: the players with an Eris-originated teleport running (resync, move cancel,
+     * the teleports of a decided dimension change). Per player, so a mod that teleports another
+     * player inside the window is still gated.
+     */
+    private static final java.util.ArrayList<ServerPlayer> EXEMPT = new java.util.ArrayList<>();
 
     private MoveSupport() {}
 
@@ -125,20 +129,26 @@ public final class MoveSupport {
             }
             return true;
         }
-        return player instanceof FakePlayer || exempt > 0;
+        return player instanceof FakePlayer || EXEMPT.contains(player);
     }
 
-    /** Opens an Eris-originated teleport window; pair with {@link #endExempt()} in a finally. */
-    public static void beginExempt() {
-        exempt++;
+    /**
+     * Opens an Eris-originated teleport window for {@code player}; returns whether it opened (it
+     * does not off the server thread) and must be passed to {@link #endExempt(boolean)} in a
+     * finally.
+     */
+    public static boolean beginExempt(ServerPlayer player) {
+        if (!player.server.isSameThread()) {
+            return false;
+        }
+        EXEMPT.add(player);
+        return true;
     }
 
-    public static void endExempt() {
-        exempt--;
-    }
-
-    public static boolean exempt() {
-        return exempt > 0;
+    public static void endExempt(boolean begun) {
+        if (begun) {
+            EXEMPT.remove(EXEMPT.size() - 1);
+        }
     }
 
     /**
@@ -146,7 +156,7 @@ public final class MoveSupport {
      * corrected. The teleport is exempt: it is Eris's, not the game's.
      */
     public static void resync(ServerPlayer player) {
-        exempt++;
+        boolean begun = beginExempt(player);
         try {
             player.connection.teleport(
                     player.getX(),
@@ -155,13 +165,13 @@ public final class MoveSupport {
                     player.getYRot(),
                     player.getXRot());
         } finally {
-            exempt--;
+            endExempt(begun);
         }
     }
 
     /** Moves the player to the destination a plugin chose; exempt, the plugin already decided. */
     public static void relocate(ServerPlayer player, Verdict verdict) {
-        exempt++;
+        boolean begun = beginExempt(player);
         try {
             player.teleportTo(
                     verdict.level(),
@@ -171,7 +181,7 @@ public final class MoveSupport {
                     verdict.yaw(),
                     verdict.pitch());
         } finally {
-            exempt--;
+            endExempt(begun);
         }
     }
 }

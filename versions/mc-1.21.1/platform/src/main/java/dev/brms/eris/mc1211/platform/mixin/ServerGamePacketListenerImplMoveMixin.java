@@ -69,9 +69,16 @@ abstract class ServerGamePacketListenerImplMoveMixin {
             cancellable = true,
             require = 1)
     private void eris$move(ServerboundMovePlayerPacket packet, CallbackInfo ci) {
+        // A tiny shell: it inlines, so with no plugin the CallbackInfo Mixin builds for a
+        // cancellable inject never escapes and is scalar-replaced (NoPluginAllocationGameTests).
         if (!PlatformHooks.MOVE.active()) {
             return;
         }
+        eris$moveSlow(packet, ci);
+    }
+
+    @Unique
+    private void eris$moveSlow(ServerboundMovePlayerPacket packet, CallbackInfo ci) {
         ServerPlayer p = this.player;
         if (!p.server.isSameThread()
                 || p instanceof FakePlayer
@@ -119,11 +126,11 @@ abstract class ServerGamePacketListenerImplMoveMixin {
         switch (verdict.kind()) {
             case VETO -> {
                 // Paper's internalTeleport(from): no teleport event, a position packet instead.
-                MoveSupport.beginExempt();
+                boolean begun = MoveSupport.beginExempt(p);
                 try {
                     this.teleport(fromX, fromY, fromZ, fromYaw, fromPitch);
                 } finally {
-                    MoveSupport.endExempt();
+                    MoveSupport.endExempt(begun);
                 }
                 ci.cancel();
             }
@@ -261,11 +268,11 @@ abstract class ServerGamePacketListenerImplMoveMixin {
             original.call(self, x, y, z, yaw, pitch);
             return;
         }
-        MoveSupport.beginExempt();
+        boolean begun = MoveSupport.beginExempt(self.getPlayer());
         try {
             original.call(self, x, y, z, yaw, pitch);
         } finally {
-            MoveSupport.endExempt();
+            MoveSupport.endExempt(begun);
         }
     }
 }

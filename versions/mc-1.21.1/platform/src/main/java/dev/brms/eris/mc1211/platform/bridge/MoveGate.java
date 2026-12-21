@@ -142,6 +142,9 @@ final class MoveGate implements MoveSupport.Handler {
             if (!hook.hasSubscribers()) {
                 return MoveSupport.Verdict.ALLOW;
             }
+            if (entityHooks.isChorusRevert(player, x, y, z)) {
+                return MoveSupport.Verdict.ALLOW;
+            }
             TeleportReason reason = entityHooks.consumeCause(player, x, y, z);
             LocationRecord from =
                     new LocationRecord(

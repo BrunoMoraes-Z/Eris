@@ -561,6 +561,86 @@ public final class MoveGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void aChorusFruitRevertIsNeverVetoed(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        Rig rig = rig(helper);
+        List<EntityTeleport> seen = new CopyOnWriteArrayList<>();
+        // A region plugin that lets the player in and refuses every later teleport (the way out).
+        Subscription tp =
+                bridge.entityHooks()
+                        .teleport()
+                        .subscribe(e -> {
+                            seen.add(e);
+                            e.cancelled(seen.size() > 1);
+                        });
+        try {
+            Vec3 start = base(helper);
+            place(rig, start);
+            Vec3 dest = start.add(0, 0, 5);
+            // Ground below the target, and solid blocks in the body space: the trial teleport
+            // collides and the game restores the origin.
+            BlockPos target = BlockPos.containing(dest.x, dest.y, dest.z);
+            for (int dy = -1; dy <= 1; dy++) {
+                helper.getLevel().setBlock(target.above(dy), Blocks.STONE.defaultBlockState(), 3);
+            }
+            EntityTeleportEvent.ChorusFruit event =
+                    EventHooks.onChorusFruitTeleport(rig.player(), dest.x, dest.y, dest.z);
+            boolean landed =
+                    rig.player()
+                            .randomTeleport(
+                                    event.getTargetX(),
+                                    event.getTargetY(),
+                                    event.getTargetZ(),
+                                    true);
+            require(helper, !landed, "the trial collided");
+            require(helper, seen.size() == 1, "only the trial reached the plugin: " + seen.size());
+            require(
+                    helper,
+                    at(rig.player(), start),
+                    "the revert was not vetoed: " + describe(rig.player()));
+        } finally {
+            tp.close();
+            drop(helper, rig);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aModTeleportingAnotherPlayerInsideAnExemptWindowIsStillGated(
+            GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        Rig first = rig(helper);
+        Rig second = rig(helper);
+        List<EntityTeleport> seen = new CopyOnWriteArrayList<>();
+        Subscription tp = vetoAll(bridge, seen);
+        try {
+            Vec3 start = base(helper);
+            place(first, start);
+            place(second, start.add(0, 0, 3));
+            boolean begun = MoveSupport.beginExempt(first.player());
+            try {
+                first.player().connection.teleport(start.x + 1, start.y, start.z, 0.0F, 0.0F);
+                second.player().connection.teleport(start.x + 1, start.y, start.z + 3, 0.0F, 0.0F);
+            } finally {
+                MoveSupport.endExempt(begun);
+            }
+            require(
+                    helper,
+                    at(first.player(), start.add(1, 0, 0)),
+                    "the exempt player moved: " + describe(first.player()));
+            require(
+                    helper,
+                    seen.size() == 1 && at(second.player(), start.add(0, 0, 3)),
+                    "the other player was still gated: " + seen.size());
+        } finally {
+            tp.close();
+            drop(helper, first);
+            drop(helper, second);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void aModCallingTheMoveMethodsDirectlyIsVetoedSafely(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         Rig rig = rig(helper);

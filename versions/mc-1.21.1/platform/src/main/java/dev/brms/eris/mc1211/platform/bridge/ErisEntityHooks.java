@@ -70,7 +70,14 @@ final class ErisEntityHooks implements EntityHooks {
     // Main-thread only.
     private int suppressed;
     // ADR-030: the cause the LOW listener recorded for the next gated move of a player.
-    private ServerPlayer pendingPlayer;
+    // The player's id, not the player: nothing here keeps a logged-out player alive.
+    private java.util.UUID pendingPlayer;
+    // A chorus fruit's trial teleport may be reverted by the game; the revert goes to this origin.
+    private java.util.UUID chorusPlayer;
+    private int chorusTick;
+    private double chorusX;
+    private double chorusY;
+    private double chorusZ;
     private TeleportReason pendingReason;
     private int pendingTick;
     private double pendingX;
@@ -117,12 +124,14 @@ final class ErisEntityHooks implements EntityHooks {
      * Marks a bridge-requested teleport. It is also exempt from the player gates (ADR-030 D3): it
      * already went through the Bukkit event.
      */
-    void suppress(boolean on) {
+    void suppress(boolean on, Entity entity) {
         suppressed += on ? 1 : -1;
-        if (on) {
-            MoveSupport.beginExempt();
-        } else {
-            MoveSupport.endExempt();
+        if (entity instanceof ServerPlayer player) {
+            if (on) {
+                MoveSupport.beginExempt(player);
+            } else {
+                MoveSupport.endExempt(true);
+            }
         }
     }
 
@@ -136,8 +145,15 @@ final class ErisEntityHooks implements EntityHooks {
      * The gate at the move site consumes it; it never leaks to another tick or another destination.
      */
     void recordCause(ServerPlayer player, TeleportReason reason, double x, double y, double z) {
-        pendingPlayer = player;
+        pendingPlayer = player.getUUID();
         pendingReason = reason;
+        if (reason == TeleportReason.CHORUS_FRUIT) {
+            chorusPlayer = player.getUUID();
+            chorusTick = server.getTickCount();
+            chorusX = player.getX();
+            chorusY = player.getY();
+            chorusZ = player.getZ();
+        }
         pendingTick = server.getTickCount();
         pendingX = x;
         pendingY = y;
@@ -147,7 +163,7 @@ final class ErisEntityHooks implements EntityHooks {
     /** The recorded cause when it matches this player, tick and destination, else UNKNOWN. */
     TeleportReason consumeCause(ServerPlayer player, double x, double y, double z) {
         TeleportReason reason = TeleportReason.UNKNOWN;
-        if (pendingPlayer == player && pendingTick == server.getTickCount()) {
+        if (player.getUUID().equals(pendingPlayer) && pendingTick == server.getTickCount()) {
             double dx = pendingX - x;
             double dy = pendingY - y;
             double dz = pendingZ - z;
@@ -163,6 +179,22 @@ final class ErisEntityHooks implements EntityHooks {
         pendingPlayer = null;
         pendingReason = null;
         return reason;
+    }
+
+    /**
+     * Whether this teleport is the game restoring the position a chorus fruit started from: {@code
+     * LivingEntity#randomTeleport} teleports to a trial spot and, when it collides, back to the
+     * origin. Paper reverts it without an event, and a plugin that vetoed the way out must not
+     * leave the player inside a block, so the gate lets it through.
+     */
+    boolean isChorusRevert(ServerPlayer player, double x, double y, double z) {
+        if (!player.getUUID().equals(chorusPlayer) || chorusTick != server.getTickCount()) {
+            return false;
+        }
+        double dx = chorusX - x;
+        double dy = chorusY - y;
+        double dz = chorusZ - z;
+        return dx * dx + dy * dy + dz * dz < 1.0E-8;
     }
 
     @Override
