@@ -154,7 +154,7 @@ class ErisConfigFileTest {
         ErisConfigFile config =
                 ErisConfigFile.parse("[ok]\nnot a pair\n[bad\na.b = 1\n[ok2]\nx = [\"u\"\n");
 
-        assertThat(config.problems()).hasSize(4);
+        assertThat(config.problems()).hasSize(3);
         assertThat(config.problems().get(0)).startsWith("line 2:");
         assertThat(config.problems().get(1)).startsWith("line 3:");
     }
@@ -171,9 +171,9 @@ class ErisConfigFileTest {
     void unknownKeysAreReportedOnlyUnderKnownTables() {
         ErisConfigFile config =
                 ErisConfigFile.parse(
-                        "[spark]\nenabled = true\nfast = true\n[mine]\nx = 1\n[plugins.veto]\nblocks = true\nnope = 1\n");
+                        "[spark]\nenabled = true\nfast = true\n[mine]\nx = 1\n[commands]\nplugin-overrides-mod = true\nnope = 1\n");
 
-        assertThat(config.unknownKeys()).containsExactly("spark.fast", "plugins.veto.nope");
+        assertThat(config.unknownKeys()).containsExactly("spark.fast", "commands.nope");
     }
 
     @Test
@@ -504,5 +504,71 @@ class ErisConfigFileTest {
         assertThat(dir.resolve("eris.toml.lock")).exists();
         assertThat(ErisConfigFile.set(file, "a", "k", Value.ofInteger(3))).isTrue();
         assertThat(dir.resolve("eris.toml.lock")).exists();
+    }
+
+    @Test
+    void aLeadingBomIsIgnoredOnReadAndKeptOnWrite() {
+        String text = "\uFEFF[spark]\nenabled = true\n";
+        ErisConfigFile config = ErisConfigFile.parse(text);
+
+        assertThat(config.problems()).isEmpty();
+        assertThat(config.getBoolean("spark", "enabled")).contains(true);
+        assertThat(edit(text, "spark", "enabled", Value.ofBoolean(false)))
+                .isEqualTo("\uFEFF[spark]\nenabled = false\n");
+        assertThat(edit(text, "other", "x", Value.ofInteger(1)))
+                .isEqualTo("\uFEFF[spark]\nenabled = true\n\n[other]\nx = 1\n");
+    }
+
+    @Test
+    void unsupportedHeadersOwnTheirKeysAndNeverGetADuplicateTable() {
+        String text = "[\"spark\"]\nenabled = false\n[[x]]\ny = 1\n";
+        ErisConfigFile config = ErisConfigFile.parse(text);
+
+        assertThat(config.entries()).isEmpty();
+        assertThat(config.problems()).hasSize(2);
+        assertThatThrownBy(() -> edit(text, "spark", "enabled", Value.ofBoolean(true)))
+                .isInstanceOf(ErisConfigFile.EditFailure.class);
+        assertThatThrownBy(() -> edit(text, "x", "y", Value.ofInteger(2)))
+                .isInstanceOf(ErisConfigFile.EditFailure.class);
+        assertThat(edit(text, "other", "k", Value.ofInteger(1))).endsWith("[other]\nk = 1\n");
+    }
+
+    @Test
+    void keysAfterAnUnsupportedHeaderAreNotAttributedToThePreviousTable() {
+        ErisConfigFile config = ErisConfigFile.parse("[a]\nx = 1\n[\"b\"]\ny = 2\n");
+
+        assertThat(config.contains("a", "y")).isFalse();
+        assertThat(config.entries()).hasSize(1);
+    }
+
+    @Test
+    void onlyLfAndCrlfEndALine() {
+        ErisConfigFile config = ErisConfigFile.parse("[t]\ns = \"a\u2028b\u0085c\u2029d\"\n");
+
+        assertThat(config.getString("t", "s")).contains("a\u2028b\u0085c\u2029d");
+        assertThat(config.problems()).isEmpty();
+    }
+
+    @Test
+    void eachLineKeepsItsOwnLineEnd() {
+        assertThat(edit("[a]\r\nx = 1\ny = 2\r\n", "a", "x", Value.ofInteger(5)))
+                .isEqualTo("[a]\r\nx = 5\ny = 2\r\n");
+        assertThat(edit("[a]\r\nx = 1\ny = 2\n[b]\r\nz = 1\r\n", "a", "w", Value.ofInteger(5)))
+                .isEqualTo("[a]\r\nx = 1\ny = 2\nw = 5\n[b]\r\nz = 1\r\n");
+    }
+
+    @Test
+    void aReplacedFileKeepsItsPermissions() throws IOException {
+        Path file = dir.resolve("eris.toml");
+        Files.writeString(file, "[a]\nk = 1\n");
+        try {
+            java.util.Set<java.nio.file.attribute.PosixFilePermission> mode =
+                    java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--");
+            Files.setPosixFilePermissions(file, mode);
+            assertThat(ErisConfigFile.set(file, "a", "k", Value.ofInteger(2))).isTrue();
+            assertThat(Files.getPosixFilePermissions(file)).isEqualTo(mode);
+        } catch (UnsupportedOperationException windows) {
+            assertThat(ErisConfigFile.set(file, "a", "k", Value.ofInteger(2))).isTrue();
+        }
     }
 }

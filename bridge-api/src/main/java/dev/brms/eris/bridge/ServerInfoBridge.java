@@ -79,7 +79,8 @@ public interface ServerInfoBridge {
     /**
      * The spawn protection radius of the dedicated server ({@code spawn-protection}), read live
      * from the game (ADR-022 Amendment C). There is no setter: Paper's {@code
-     * Server#setSpawnRadius} only writes {@code bukkit.yml}, never the game value, so the binding
+     * Server#setSpawnRadius} only stores a value (Paper in {@code bukkit.yml}, Eris as {@code
+     * [bukkit] spawn-radius} in {@code eris.toml}, ADR-032), never the game value, so the binding
      * does the same.
      */
     @AnyThread

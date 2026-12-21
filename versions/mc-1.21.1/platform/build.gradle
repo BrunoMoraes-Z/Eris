@@ -167,15 +167,11 @@ def prepareGameTestPlugins = tasks.register('prepareGameTestPlugins', Sync) {
 def prepareGameTestGrants = tasks.register('prepareGameTestGrants') {
     description = 'Writes the NMS allow-list of the GameTest server (eris.toml, ADR-032).'
     def toml = layout.projectDirectory.file('run/gametest/eris.toml')
-    // Kept until plugin-runtime reads [plugins] nms-plugins (ADR-032 track 3).
-    def legacy = layout.projectDirectory.file('run/gametest/config/eris/nms-plugins.txt')
-    outputs.files(toml, legacy)
+    outputs.files(toml)
     doLast {
         toml.asFile.parentFile.mkdirs()
         // Rewritten from scratch each run: the GameTests that edit [commands] leave it as defaults.
         toml.asFile.text = '# GameTest: NmsUngranted is deliberately absent.\n[plugins]\nnms-plugins = ["NmsGranted"]\n'
-        legacy.asFile.parentFile.mkdirs()
-        legacy.asFile.text = '# GameTest: NmsUngranted is deliberately absent.\nNmsGranted\n'
     }
 }
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {

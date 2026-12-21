@@ -12,7 +12,6 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -41,10 +40,24 @@ final class ErisConfigSetup {
 
     private final ServerDirectory server;
     private final PrintStream out;
+    private final Mover mover;
+
+    /**
+     * The rename of a migrated file; a test seam for a failure between the write and the rename.
+     */
+    @FunctionalInterface
+    interface Mover {
+        void move(Path from, Path to) throws IOException;
+    }
 
     ErisConfigSetup(ServerDirectory server, PrintStream out) {
+        this(server, out, Files::move);
+    }
+
+    ErisConfigSetup(ServerDirectory server, PrintStream out, Mover mover) {
         this.server = server;
         this.out = out;
+        this.mover = mover;
     }
 
     void run() {
@@ -101,38 +114,43 @@ final class ErisConfigSetup {
             return false;
         }
         String name = OLD_DIR + "/" + old.fileName;
-        Path done = source.resolveSibling(old.fileName + ".migrated");
-        boolean renamed = false;
         try {
             List<Edit> edits =
                     old == Old.NMS_PLUGINS ? nmsEdits(source, user) : tomlEdits(old, source, user);
-            // Rename first: if it fails nothing has changed. If the write fails afterwards the old
-            // file is moved back, so no start ends with the old file gone and the keys not saved.
-            Files.move(source, done, StandardCopyOption.REPLACE_EXISTING);
-            renamed = true;
+            // Write first, rename second. A crash between the two leaves the old file in place and
+            // the keys in eris.toml; the next start finds every key already there (existing keys
+            // win), writes nothing and completes the rename. The other order could lose the keys.
             if (!edits.isEmpty()) {
                 ErisConfigFile.applyOrThrow(file, edits);
             }
+            mover.move(source, free(source));
             out.println("[Eris] INFO migrated " + name + " into eris.toml");
             return true;
         } catch (IOException | RuntimeException e) {
-            if (renamed) {
-                try {
-                    Files.move(done, source);
-                } catch (IOException | RuntimeException restore) {
-                    e.addSuppressed(restore);
-                }
-            }
             out.println(
                     "[Eris] WARN could not migrate "
                             + name
                             + " into eris.toml ("
                             + e
-                            + "); "
+                            + "). Its settings are NOT applied: nothing reads "
                             + name
-                            + " is read for this start only.");
+                            + " any more. Fix the problem named above, or copy its keys into the"
+                            + " matching table of eris.toml by hand, then restart; the migration is"
+                            + " tried again at every start.");
             return false;
         }
+    }
+
+    /**
+     * {@code name.migrated}, or {@code name.migrated.1}, ... : an old file is never overwritten.
+     */
+    private static Path free(Path source) {
+        String base = source.getFileName() + ".migrated";
+        Path target = source.resolveSibling(base);
+        for (int n = 1; Files.exists(target, java.nio.file.LinkOption.NOFOLLOW_LINKS); n++) {
+            target = source.resolveSibling(base + "." + n);
+        }
+        return target;
     }
 
     private static List<Edit> tomlEdits(Old old, Path source, ErisConfigFile user)
@@ -162,7 +180,11 @@ final class ErisConfigSetup {
         }
         List<String> names = new ArrayList<>();
         Set<String> seen = new HashSet<>();
-        for (String line : Files.readAllLines(source, StandardCharsets.UTF_8)) {
+        List<String> raw = Files.readAllLines(source, StandardCharsets.UTF_8);
+        if (!raw.isEmpty() && raw.get(0).startsWith("\uFEFF")) {
+            raw.set(0, raw.get(0).substring(1));
+        }
+        for (String line : raw) {
             int comment = line.indexOf('#');
             String name = (comment >= 0 ? line.substring(0, comment) : line).strip();
             if (!name.isEmpty() && seen.add(name.toLowerCase(Locale.ROOT))) {

@@ -94,7 +94,7 @@ Auto-migrate once, no dual reading (two live sources for one key is the bigger s
 1. First start: if `config/eris/commands.toml`, `config/eris/libraries.toml` or `config/eris/nms-plugins.txt` exist, the bootstrap (it runs first) appends the matching tables to `eris.toml`, creating it if absent. Existing keys in `eris.toml` win over the old file.
 2. Each migrated file is renamed to `<name>.migrated` (never deleted) and one `[Eris] INFO migrated config/eris/<name> into eris.toml` line is printed.
 3. A pre-existing `bukkit.yml` is left alone and never read. If it contains `settings.spawn-radius` the INFO line says it is ignored.
-4. Failures (read-only directory, malformed old file) print one WARN, change nothing and the old file keeps being read for that start only.
+4. Failures (read-only directory, malformed old file) print one WARN, change nothing and leave the old file in place. **Amended after review:** nothing reads the old files any more (tracks 2 and 3 read only `eris.toml`), so the WARN says the old file's settings are NOT applied until it is fixed or copied into `eris.toml` by hand; the migration is retried at every start. The order is write `eris.toml` first, rename second, so a crash between the two loses nothing (the next start finds every key present, writes nothing and completes the rename). A name already taken by an older `*.migrated` is never overwritten: `*.migrated.1`, `.2`, ...
 5. A server with no old files and no `eris.toml` just gets the commented default file.
 
 The migration code and the old-file readers are removed after one release.
@@ -131,6 +131,8 @@ Arclight and Mohist ship their own `*.yml`/`*.conf` and still generate `bukkit.y
 2. **Comments are part of the contract:** the default file Eris writes on first start carries a comment above every key and every table, stating what the key does, its type, the allowed values or range, the default, and an example where useful. A key added later must ship with its comment; the defaults-on-disk test also checks that every key in the written file has a comment line directly above it.
 3. **`bukkit.yml`:** absent (the default), pending the plugin scan recorded under "Still to verify"; a generated read-only view is added only if a real plugin needs it.
 4. **`nms-plugins.txt`:** folded into `[plugins] nms-plugins` (the default), migrated once like the other files.
+
+**Amendment after review: `[plugins.veto]` is not written yet.** No code reads it until ADR-031 is implemented, and "a key is added when its reader exists", so the six keys are not in the default file; `ErisConfigDefaults` keeps their constants for ADR-031. The file also accepts a leading UTF-8 BOM (ignored on read, kept on write), keeps each line's own line end, and a table header the parser does not understand (`["spark"]`, `[[x]]`) makes `set` on that table fail instead of appending a duplicate.
 
 ## Tracks and acceptance
 

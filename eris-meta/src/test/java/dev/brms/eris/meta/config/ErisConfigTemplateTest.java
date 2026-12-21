@@ -43,10 +43,9 @@ class ErisConfigTemplateTest {
 
         assertThat(withoutComment(text)).isEmpty();
         // Not vacuous: the file has every documented key that is not commented out, and the tables.
-        assertThat(config.entries()).hasSize(19);
+        assertThat(config.entries()).hasSize(13);
         assertThat(config.tableLines().keySet())
-                .containsExactly(
-                        "spark", "plugins", "plugins.veto", "commands", "libraries", "bukkit");
+                .containsExactly("spark", "plugins", "commands", "libraries", "bukkit");
     }
 
     @Test
@@ -103,15 +102,6 @@ class ErisConfigTemplateTest {
                 .contains(ErisConfigDefaults.LEGACY_API_REWRITE);
         assertThat(c.getStringList("plugins", "nms-plugins"))
                 .contains(ErisConfigDefaults.NMS_PLUGINS);
-        assertThat(c.getBoolean("plugins.veto", "blocks")).contains(ErisConfigDefaults.VETO_BLOCKS);
-        assertThat(c.getBoolean("plugins.veto", "interact"))
-                .contains(ErisConfigDefaults.VETO_INTERACT);
-        assertThat(c.getBoolean("plugins.veto", "entities"))
-                .contains(ErisConfigDefaults.VETO_ENTITIES);
-        assertThat(c.getBoolean("plugins.veto", "inventory"))
-                .contains(ErisConfigDefaults.VETO_INVENTORY);
-        assertThat(c.getBoolean("plugins.veto", "chat")).contains(ErisConfigDefaults.VETO_CHAT);
-        assertThat(c.getBoolean("plugins.veto", "world")).contains(ErisConfigDefaults.VETO_WORLD);
         assertThat(c.getBoolean("commands", "plugin-overrides-vanilla"))
                 .contains(ErisConfigDefaults.PLUGIN_OVERRIDES_VANILLA);
         assertThat(c.getBoolean("commands", "plugin-overrides-mod"))
@@ -135,7 +125,7 @@ class ErisConfigTemplateTest {
         assertThat(ErisConfigDefaults.LIBRARIES_REQUEST_TIMEOUT_SECONDS).isEqualTo(180);
         assertThat(ErisConfigDefaults.PLUGIN_OVERRIDES_VANILLA).isTrue();
         assertThat(ErisConfigDefaults.PLUGIN_OVERRIDES_MOD).isFalse();
-        assertThat(ErisConfigDefaults.VETO_BLOCKS).isTrue();
+        assertThat(ErisConfigTemplate.defaultText()).doesNotContain("veto");
     }
 
     @Test

@@ -23,9 +23,14 @@ class ErisConfigSetupTest {
     private final ByteArrayOutputStream console = new ByteArrayOutputStream();
 
     private List<String> run() {
+        return runWith(java.nio.file.Files::move);
+    }
+
+    private List<String> runWith(ErisConfigSetup.Mover mover) {
         new ErisConfigSetup(
                         new ServerDirectory(root),
-                        new PrintStream(console, true, StandardCharsets.UTF_8))
+                        new PrintStream(console, true, StandardCharsets.UTF_8),
+                        mover)
                 .run();
         return console.toString(StandardCharsets.UTF_8).lines().toList();
     }
@@ -153,7 +158,8 @@ class ErisConfigSetupTest {
         assertThat(lines.get(0))
                 .startsWith(
                         "[Eris] WARN could not migrate config/eris/commands.toml into eris.toml")
-                .endsWith("config/eris/commands.toml is read for this start only.");
+                .contains("Its settings are NOT applied")
+                .endsWith("the migration is tried again at every start.");
         assertThat(commands).exists();
         assertThat(root.resolve("config/eris/commands.toml.migrated")).doesNotExist();
         assertThat(config().getBoolean("commands", "plugin-overrides-mod")).contains(false);
@@ -214,27 +220,69 @@ class ErisConfigSetupTest {
     }
 
     @Test
-    void aRenameThatFailsChangesNothingAndLogsNothingToJul() throws IOException {
-        // Windows and Linux alike: a non-empty directory where the .migrated name goes.
+    void aFailureBetweenTheWriteAndTheRenameLosesNothingAndTheNextStartCompletesIt()
+            throws IOException {
         Files.writeString(toml(), "# mine\n[spark]\nenabled = false\n");
         Path libraries = old("libraries.toml");
-        Files.writeString(libraries, "offline = true\n");
-        Path blocker = old("libraries.toml.migrated");
-        Files.createDirectories(blocker);
-        Files.writeString(blocker.resolve("keep"), "x");
+        Files.writeString(libraries, "offline = true\nmirror = \"https://m.example\"\n");
+        Path nms = old("nms-plugins.txt");
+        Files.writeString(nms, "\uFEFFCitizens\n");
 
-        List<String> lines = runRecordingJul();
+        // First start: the process dies (here: the rename throws) right after eris.toml was
+        // written.
+        List<String> first =
+                runWith((from, to) -> {
+                    throw new IOException("simulated crash");
+                });
 
-        assertThat(lines).singleElement().asString().startsWith("[Eris] WARN could not migrate");
-        assertThat(Files.readString(toml())).isEqualTo("# mine\n[spark]\nenabled = false\n");
-        assertThat(libraries).hasContent("offline = true\n");
-        assertThat(jul).isEmpty();
+        assertThat(first).hasSize(2).allSatisfy(l -> assertThat(l).startsWith("[Eris] WARN"));
+        assertThat(libraries).exists();
+        assertThat(nms).exists();
+        ErisConfigFile afterCrash = config();
+        assertThat(afterCrash.getBoolean("libraries", "offline")).contains(true);
+        assertThat(afterCrash.getStringList("plugins", "nms-plugins"))
+                .contains(List.of("Citizens"));
+        String written = Files.readString(toml());
+        console.reset();
+
+        // Second start: nothing to write, the renames are completed.
+        List<String> second = run();
+
+        assertThat(second)
+                .containsExactly(
+                        "[Eris] INFO migrated config/eris/libraries.toml into eris.toml",
+                        "[Eris] INFO migrated config/eris/nms-plugins.txt into eris.toml");
+        assertThat(Files.readString(toml())).isEqualTo(written);
+        assertThat(libraries).doesNotExist();
+        assertThat(root.resolve("config/eris/libraries.toml.migrated")).exists();
+        assertThat(root.resolve("config/eris/nms-plugins.txt.migrated")).exists();
     }
 
     @Test
-    void aWriteThatFailsAfterTheRenameMovesTheOldFileBackAndLogsNothingToJul() throws IOException {
-        // The key name is valid in the old file but cannot be written by name, so the edit fails
-        // after the rename.
+    void anExistingMigratedFileIsNeverOverwritten() throws IOException {
+        Files.writeString(old("libraries.toml.migrated"), "older\n");
+        Files.writeString(old("libraries.toml"), "offline = true\n");
+
+        run();
+
+        assertThat(root.resolve("config/eris/libraries.toml.migrated")).hasContent("older\n");
+        assertThat(root.resolve("config/eris/libraries.toml.migrated.1"))
+                .hasContent("offline = true\n");
+    }
+
+    @Test
+    void aByteOrderMarkInAnOldFileIsNotAFailure() throws IOException {
+        Files.writeString(old("commands.toml"), "\uFEFFplugin-overrides-mod = true\n");
+
+        assertThat(run())
+                .containsExactly("[Eris] INFO migrated config/eris/commands.toml into eris.toml");
+        assertThat(config().getBoolean("commands", "plugin-overrides-mod")).contains(true);
+    }
+
+    @Test
+    void aWriteThatFailsLeavesTheOldFileAndErisTomlAsTheyWereAndLogsNothingToJul()
+            throws IOException {
+        // The key name is valid in the old file but cannot be written by name, so the edit fails.
         Files.writeString(toml(), "# mine\n[spark]\nenabled = false\n");
         Path libraries = old("libraries.toml");
         Files.writeString(libraries, "\"two words\" = 1\n");

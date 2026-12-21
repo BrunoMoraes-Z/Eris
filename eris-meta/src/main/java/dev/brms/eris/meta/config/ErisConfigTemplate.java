@@ -56,12 +56,6 @@ public final class ErisConfigTemplate {
                     List.of(
                             "# [plugins] How Eris loads Paper and Bukkit plugins from the plugins/ folder.",
                             "# None of these settings does anything while plugins/ has no plugin jar."),
-                    ErisConfigDefaults.PLUGINS_VETO,
-                    List.of(
-                            "# [plugins.veto] Who has the last word when a plugin cancels an event that a",
-                            "# mod also handles. true: the plugin's cancel is final and no mod can undo",
-                            "# it. false: a mod that runs later can undo the plugin's cancel, as it could",
-                            "# before Eris made the plugin's cancel final. One switch per group of events."),
                     ErisConfigDefaults.COMMANDS,
                     List.of(
                             "# [commands] What happens when a plugin command has the same name as a command",
@@ -80,7 +74,6 @@ public final class ErisConfigTemplate {
             List.of(
                     ErisConfigDefaults.SPARK,
                     ErisConfigDefaults.PLUGINS,
-                    ErisConfigDefaults.PLUGINS_VETO,
                     ErisConfigDefaults.COMMANDS,
                     ErisConfigDefaults.LIBRARIES,
                     ErisConfigDefaults.BUKKIT);
@@ -94,7 +87,6 @@ public final class ErisConfigTemplate {
         List<KeyDoc> keys = new ArrayList<>();
         String spark = ErisConfigDefaults.SPARK;
         String plugins = ErisConfigDefaults.PLUGINS;
-        String veto = ErisConfigDefaults.PLUGINS_VETO;
         String commands = ErisConfigDefaults.COMMANDS;
         String libraries = ErisConfigDefaults.LIBRARIES;
 
@@ -162,34 +154,6 @@ public final class ErisConfigTemplate {
                                 "Allowed: any plugin names, for example [\"WorldEdit\", \"Citizens\"]",
                                 "Default: [] (empty list)",
                                 "Example: nms-plugins = [\"Citizens\"]")));
-
-        String[] domains = {"blocks", "interact", "entities", "inventory", "chat", "world"};
-        String[] covers = {
-            "breaking, placing and dropping from blocks, and pistons",
-            "clicking blocks, items and entities",
-            "spawning, damage, teleporting and targeting of mobs",
-            "dropping and picking up items",
-            "chat messages",
-            "explosions"
-        };
-        boolean[] vetoDefaults = {
-            ErisConfigDefaults.VETO_BLOCKS,
-            ErisConfigDefaults.VETO_INTERACT,
-            ErisConfigDefaults.VETO_ENTITIES,
-            ErisConfigDefaults.VETO_INVENTORY,
-            ErisConfigDefaults.VETO_CHAT,
-            ErisConfigDefaults.VETO_WORLD
-        };
-        for (int i = 0; i < domains.length; i++) {
-            keys.add(
-                    bool(
-                            veto,
-                            domains[i],
-                            vetoDefaults[i],
-                            domains[i] + " = false",
-                            "Plugin cancels are final for " + covers[i] + ".",
-                            "true: no mod can undo a plugin's cancel. false: a mod that runs later can."));
-        }
 
         keys.add(
                 bool(

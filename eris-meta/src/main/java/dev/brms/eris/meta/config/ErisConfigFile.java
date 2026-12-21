@@ -184,24 +184,33 @@ public final class ErisConfigFile {
     }
 
     private final List<String> lines;
-    private final String eol;
-    private final boolean trailingNewline;
+    private final List<String> eols;
+    private final String defaultEol;
+    private final boolean bom;
     private final List<Entry> entries;
     private final Map<String, Integer> tableLines;
+    private final List<Integer> headerIndexes;
+    private final java.util.Set<String> rejectedTables;
     private final List<String> problems;
 
     private ErisConfigFile(
             List<String> lines,
-            String eol,
-            boolean trailingNewline,
+            List<String> eols,
+            String defaultEol,
+            boolean bom,
             List<Entry> entries,
             Map<String, Integer> tableLines,
+            List<Integer> headerIndexes,
+            java.util.Set<String> rejectedTables,
             List<String> problems) {
         this.lines = lines;
-        this.eol = eol;
-        this.trailingNewline = trailingNewline;
+        this.eols = eols;
+        this.defaultEol = defaultEol;
+        this.bom = bom;
         this.entries = entries;
         this.tableLines = tableLines;
+        this.headerIndexes = headerIndexes;
+        this.rejectedTables = rejectedTables;
         this.problems = problems;
     }
 
@@ -227,16 +236,30 @@ public final class ErisConfigFile {
 
     /** Parses the text. Never throws; see {@link #problems()}. */
     public static ErisConfigFile parse(String text) {
-        boolean crlf = text.contains("\r\n");
-        boolean trailing = text.endsWith("\n") || text.endsWith("\r");
-        List<String> lines = new ArrayList<>(List.of(text.split("\\R", -1)));
-        if (trailing || text.isEmpty()) {
-            lines.remove(lines.size() - 1);
+        boolean bom = text.startsWith("\uFEFF");
+        String body = bom ? text.substring(1) : text;
+        List<String> lines = new ArrayList<>();
+        List<String> eols = new ArrayList<>();
+        String firstEol = null;
+        int start = 0;
+        for (int nl = body.indexOf('\n'); nl >= 0; nl = body.indexOf('\n', start)) {
+            boolean crlf = nl > start && body.charAt(nl - 1) == '\r';
+            lines.add(body.substring(start, crlf ? nl - 1 : nl));
+            eols.add(crlf ? "\r\n" : "\n");
+            firstEol = firstEol == null ? eols.get(eols.size() - 1) : firstEol;
+            start = nl + 1;
+        }
+        if (start < body.length()) {
+            lines.add(body.substring(start));
+            eols.add("");
         }
         List<Entry> entries = new ArrayList<>();
         Map<String, Integer> tables = new LinkedHashMap<>();
         List<String> problems = new ArrayList<>();
         String table = "";
+        boolean skipping = false;
+        List<Integer> headers = new ArrayList<>();
+        java.util.Set<String> rejected = new java.util.HashSet<>();
         int i = 0;
         while (i < lines.size()) {
             String code = stripComment(lines.get(i));
@@ -247,10 +270,21 @@ public final class ErisConfigFile {
                 continue;
             }
             if (trimmed.startsWith("[")) {
+                headers.add(i);
                 String name = headerName(trimmed);
                 if (name == null) {
-                    problems.add("line " + number + ": not a valid table header: " + trimmed);
+                    problems.add(
+                            "line "
+                                    + number
+                                    + ": not a supported table header, its keys are ignored: "
+                                    + trimmed);
+                    skipping = true;
+                    String other = rejectedName(trimmed);
+                    if (other != null) {
+                        rejected.add(other);
+                    }
                 } else {
+                    skipping = false;
                     table = name;
                     if (tables.putIfAbsent(table, i) != null) {
                         problems.add("line " + number + ": table [" + table + "] appears twice");
@@ -260,6 +294,11 @@ public final class ErisConfigFile {
                 continue;
             }
             int eq = equalsIndex(code);
+            if (skipping) {
+                // Keys of a header this parser does not understand belong to no known table.
+                i = scanValue(lines, i, Math.max(eq + 1, 0)).endIndex + 1;
+                continue;
+            }
             if (eq < 0) {
                 problems.add("line " + number + ": expected key = value, got: " + trimmed);
                 i++;
@@ -308,10 +347,13 @@ public final class ErisConfigFile {
         }
         return new ErisConfigFile(
                 List.copyOf(lines),
-                crlf ? "\r\n" : "\n",
-                trailing,
+                List.copyOf(eols),
+                firstEol == null ? "\n" : firstEol,
+                bom,
                 List.copyOf(entries),
                 java.util.Collections.unmodifiableMap(tables),
+                List.copyOf(headers),
+                java.util.Set.copyOf(rejected),
                 List.copyOf(problems));
     }
 
@@ -523,8 +565,18 @@ public final class ErisConfigFile {
             FileChannel lock = lockFile(file);
             try {
                 writeLocked(file, edits);
-            } finally {
+            } catch (IOException | RuntimeException e) {
+                try {
+                    lock.close();
+                } catch (IOException suppressed) {
+                    e.addSuppressed(suppressed);
+                }
+                throw e;
+            }
+            try {
                 lock.close();
+            } catch (IOException ignored) {
+                // The write is done; the OS drops the lock with the channel.
             }
         }
     }
@@ -583,6 +635,17 @@ public final class ErisConfigFile {
         Path temp = Files.createTempFile(directory, FILE_NAME + ".", ".tmp");
         try {
             Files.writeString(temp, updated, StandardCharsets.UTF_8);
+            try (FileChannel channel = FileChannel.open(temp, StandardOpenOption.WRITE)) {
+                channel.force(true);
+            }
+            if (Files.exists(file)) {
+                try {
+                    // createTempFile gives mode 600 on POSIX: keep the file's own permissions.
+                    Files.setPosixFilePermissions(temp, Files.getPosixFilePermissions(file));
+                } catch (UnsupportedOperationException notPosix) {
+                    // Windows: nothing to copy.
+                }
+            }
             moveOver(temp, file);
         } finally {
             try {
@@ -631,6 +694,54 @@ public final class ErisConfigFile {
         return current;
     }
 
+    /** The lines of a file and the line end of each, edited together. */
+    private static final class Buffer {
+        private final List<String> lines;
+        private final List<String> eols;
+        private final String fallback;
+
+        Buffer(List<String> lines, List<String> eols, String fallback) {
+            this.lines = new ArrayList<>(lines);
+            this.eols = new ArrayList<>(eols);
+            this.fallback = fallback;
+        }
+
+        void insert(int at, List<String> added) {
+            boolean atEnd = at == lines.size();
+            boolean unterminated = atEnd && !lines.isEmpty() && eols.get(at - 1).isEmpty();
+            String eol = at > 0 && !eols.get(at - 1).isEmpty() ? eols.get(at - 1) : fallback;
+            if (unterminated) {
+                eols.set(at - 1, fallback);
+            }
+            for (int i = 0; i < added.size(); i++) {
+                lines.add(at + i, added.get(i));
+                eols.add(at + i, unterminated && i == added.size() - 1 ? "" : eol);
+            }
+        }
+
+        void replace(int from, int toInclusive, String line) {
+            String eol = eols.get(toInclusive);
+            for (int i = toInclusive; i >= from; i--) {
+                lines.remove(i);
+                eols.remove(i);
+            }
+            lines.add(from, line);
+            eols.add(from, eol);
+        }
+
+        void append(String line) {
+            insert(lines.size(), List.of(line));
+        }
+
+        int size() {
+            return lines.size();
+        }
+
+        String last() {
+            return lines.get(lines.size() - 1);
+        }
+    }
+
     private String withEdit(Edit edit) {
         String table = edit.table();
         String key = edit.key();
@@ -640,7 +751,7 @@ public final class ErisConfigFile {
         if (!BARE_KEY.matcher(key).matches()) {
             throw new EditFailure("Not a valid key name: " + key);
         }
-        List<String> out = new ArrayList<>(lines);
+        Buffer out = new Buffer(lines, eols, defaultEol);
         Entry existing = find(table, key);
         if (existing != null) {
             if (!existing.supported()) {
@@ -654,11 +765,13 @@ public final class ErisConfigFile {
             String code = stripComment(last);
             String suffix = last.substring(code.stripTrailing().length());
             String replaced = first.substring(0, existing.valueColumn()) + edit.value().toml();
-            for (int i = existing.endLine() - 1; i >= existing.line() - 1; i--) {
-                out.remove(i);
-            }
-            out.add(existing.line() - 1, replaced + suffix);
+            out.replace(existing.line() - 1, existing.endLine() - 1, replaced + suffix);
             return join(out);
+        }
+        Integer header = tableLines.get(table);
+        if (header == null && rejectedTables.contains(table)) {
+            throw new EditFailure(
+                    "[" + table + "] exists in a form Eris does not understand; fix its header");
         }
         List<String> added = new ArrayList<>();
         List<String> keyComment = ErisConfigTemplate.keyComment(table, key);
@@ -666,22 +779,23 @@ public final class ErisConfigFile {
             added.addAll(keyComment);
         }
         added.add(key + " = " + edit.value().toml());
-        Integer header = tableLines.get(table);
         if (header != null) {
-            out.addAll(insertionPoint(table, header), added);
+            out.insert(insertionPoint(table, header), added);
         } else if (table.isEmpty()) {
-            int firstHeader = tableLines.values().stream().min(Integer::compare).orElse(out.size());
+            int firstHeader = headerIndexes.stream().min(Integer::compare).orElse(out.size());
             if (firstHeader < out.size()) {
                 added.add("");
             }
-            out.addAll(firstHeader, added);
+            out.insert(firstHeader, added);
         } else {
-            if (!out.isEmpty() && !out.get(out.size() - 1).isBlank()) {
-                out.add("");
+            List<String> block = new ArrayList<>();
+            if (out.size() > 0 && !out.last().isBlank()) {
+                block.add("");
             }
-            out.addAll(ErisConfigTemplate.tableComment(table));
-            out.add("[" + table + "]");
-            out.addAll(added);
+            block.addAll(ErisConfigTemplate.tableComment(table));
+            block.add("[" + table + "]");
+            block.addAll(added);
+            out.insert(out.size(), block);
         }
         return join(out);
     }
@@ -698,7 +812,7 @@ public final class ErisConfigFile {
             return lastKeyEnd;
         }
         int next = lines.size();
-        for (int index : tableLines.values()) {
+        for (int index : headerIndexes) {
             if (index > headerIndex && index < next) {
                 next = index;
             }
@@ -715,9 +829,12 @@ public final class ErisConfigFile {
         return end;
     }
 
-    private String join(List<String> out) {
-        String text = String.join(eol, out);
-        return (trailingNewline || lines.isEmpty()) && !out.isEmpty() ? text + eol : text;
+    private String join(Buffer out) {
+        StringBuilder text = new StringBuilder(bom ? "\uFEFF" : "");
+        for (int i = 0; i < out.lines.size(); i++) {
+            text.append(out.lines.get(i)).append(out.eols.get(i));
+        }
+        return text.toString();
     }
 
     // ---- Parsing helpers -----------------------------------------------------------------
@@ -818,6 +935,17 @@ public final class ErisConfigFile {
         }
         String name =
                 trimmed.substring(1, trimmed.length() - 1).strip().replaceAll("\\s*\\.\\s*", ".");
+        return TABLE_NAME.matcher(name).matches() ? name : null;
+    }
+
+    /** The table a header the parser rejects most likely names (quotes and brackets removed). */
+    private static String rejectedName(String trimmed) {
+        String name =
+                trimmed.replaceAll("^\\[+\\s*|\\s*\\]+$", "")
+                        .replace("\"", "")
+                        .replace("'", "")
+                        .strip()
+                        .replaceAll("\\s*\\.\\s*", ".");
         return TABLE_NAME.matcher(name).matches() ? name : null;
     }
 
