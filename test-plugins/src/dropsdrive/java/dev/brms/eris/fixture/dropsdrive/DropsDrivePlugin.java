@@ -46,9 +46,12 @@ public final class DropsDrivePlugin extends JavaPlugin implements Listener {
                     "inplace",
                     "cancelled",
                     "added",
-                    "creative");
+                    "creative",
+                    "creativexp",
+                    "creativeoff");
 
     private String current;
+    private int dropEvents;
     private Player bot;
     private Location where;
     private int torchX;
@@ -103,7 +106,8 @@ public final class DropsDrivePlugin extends JavaPlugin implements Listener {
         current = cases.get(index);
         World world = where.getWorld();
         clear(world);
-        bot.setGameMode(current.equals("creative") ? GameMode.CREATIVE : GameMode.SURVIVAL);
+        bot.setGameMode(current.startsWith("creative") ? GameMode.CREATIVE : GameMode.SURVIVAL);
+        dropEvents = 0;
         Block torch = world.getBlockAt(torchX, Y + 1, torchZ);
         torch.setType(Material.TORCH);
         int before = bot.getTotalExperience();
@@ -118,6 +122,8 @@ public final class DropsDrivePlugin extends JavaPlugin implements Listener {
                                     current
                                             + " result items="
                                             + describe(groundItems(world))
+                                            + " dropEvents="
+                                            + dropEvents
                                             + " xp="
                                             + (bot.getTotalExperience() - before)
                                             + " block="
@@ -189,6 +195,11 @@ public final class DropsDrivePlugin extends JavaPlugin implements Listener {
                 event.setDropItems(false);
             }
             case "removed", "cancelled", "added" -> event.setExpToDrop(3);
+            case "creativexp" -> event.setExpToDrop(4);
+            case "creativeoff" -> {
+                event.setExpToDrop(4);
+                event.setDropItems(false);
+            }
             default -> {}
         }
     }
@@ -198,6 +209,7 @@ public final class DropsDrivePlugin extends JavaPlugin implements Listener {
         if (current == null) {
             return;
         }
+        dropEvents++;
         say(
                 current
                         + " drops block="

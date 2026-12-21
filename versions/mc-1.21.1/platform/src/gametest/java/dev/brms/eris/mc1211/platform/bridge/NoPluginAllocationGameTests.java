@@ -193,15 +193,18 @@ public final class NoPluginAllocationGameTests {
     private static Runnable suspendPlugins() {
         var tracker = dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler();
         var inventory = dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler();
+        var blockDrops = dev.brms.eris.mc1211.platform.BlockDropMixinSupport.handler();
         boolean move = PlatformHooks.MOVE.active();
         boolean teleport = PlatformHooks.TELEPORT.active();
         dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler(null);
         dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(null);
+        dev.brms.eris.mc1211.platform.BlockDropMixinSupport.handler(null);
         PlatformHooks.MOVE.setActive(false);
         PlatformHooks.TELEPORT.setActive(false);
         return () -> {
             dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler(tracker);
             dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(inventory);
+            dev.brms.eris.mc1211.platform.BlockDropMixinSupport.handler(blockDrops);
             PlatformHooks.MOVE.setActive(move);
             PlatformHooks.TELEPORT.setActive(teleport);
         };
@@ -534,7 +537,6 @@ public final class NoPluginAllocationGameTests {
     @GameTest(template = "empty", batch = "eris_alloc")
     public static void blockBreakWrapAddsNoAllocationWithoutPlugins(GameTestHelper helper) {
         Runnable restore = suspendPlugins();
-        dev.brms.eris.mc1211.platform.BlockDropMixinSupport.handler(null);
         ServerPlayer player = player(helper);
         try {
             player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);

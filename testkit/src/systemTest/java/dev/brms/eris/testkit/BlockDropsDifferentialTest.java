@@ -74,6 +74,16 @@ class BlockDropsDifferentialTest {
                     .awaitConsole("creative drops", "drops: creative drops .*")
                     .awaitConsole("creative edited", "drops: creative edited .*")
                     .awaitConsole("creative result", "drops: creative result .*")
+                    // A creative break with an experience amount set: Paper pops it for any
+                    // removed block; with setDropItems(false) the event does not fire.
+                    .awaitConsole("creativexp start", "drops: creativexp start .*")
+                    .awaitConsole("creativexp break", "drops: creativexp break .*")
+                    .awaitConsole("creativexp drops", "drops: creativexp drops .*")
+                    .awaitConsole("creativexp edited", "drops: creativexp edited .*")
+                    .awaitConsole("creativexp result", "drops: creativexp result .*")
+                    .awaitConsole("creativeoff start", "drops: creativeoff start .*")
+                    .awaitConsole("creativeoff break", "drops: creativeoff break .*")
+                    .awaitConsole("creativeoff result", "drops: creativeoff result .*")
                     .stop()
                     .build();
 

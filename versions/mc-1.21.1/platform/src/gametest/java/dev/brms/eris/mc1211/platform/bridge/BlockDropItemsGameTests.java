@@ -660,6 +660,130 @@ public final class BlockDropItemsGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void aCreativeBreakPopsTheExperienceAPluginSet(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        ServerPlayer player = mockPlayer(helper, GameType.CREATIVE);
+        BlockPos pos = spot(helper, 18, 2);
+        List<Integer> seeded = new ArrayList<>();
+        AtomicInteger dropEvents = new AtomicInteger();
+        boolean[] dropsOff = {false};
+        try (Rig ignored = new Rig()) {
+            Subscription breakSub =
+                    bridge.blocks()
+                            .hooks()
+                            .breakBlock()
+                            .subscribe((BlockBreak e) -> {
+                                seeded.add(e.exp());
+                                e.exp(4);
+                                e.dropItems(!dropsOff[0]);
+                            });
+            Subscription dropSub =
+                    bridge.blocks()
+                            .hooks()
+                            .dropItems()
+                            .subscribe((BlockDropItems e) -> dropEvents.incrementAndGet());
+            try {
+                // Paper pops getExpToDrop for any removed block: the default is 0 in creative, and
+                // a plugin's amount is popped after the (empty) drop event.
+                clearArea(helper, pos);
+                helper.getLevel().setBlock(pos, Blocks.STONE.defaultBlockState(), 3);
+                player.gameMode.destroyBlock(pos);
+                require(helper, seeded.equals(List.of(0)), "the default is 0: " + seeded);
+                require(helper, dropEvents.get() == 1, "the empty event fired once");
+                require(
+                        helper,
+                        orbValue(helper, pos) == 4,
+                        "the experience was popped: " + orbValue(helper, pos));
+                // With the drops off: no event, the experience still pops.
+                dropsOff[0] = true;
+                clearArea(helper, pos);
+                helper.getLevel().setBlock(pos, Blocks.STONE.defaultBlockState(), 3);
+                player.gameMode.destroyBlock(pos);
+                require(helper, dropEvents.get() == 1, "no event with the drops off");
+                require(
+                        helper,
+                        orbValue(helper, pos) == 4,
+                        "and the experience pops: " + orbValue(helper, pos));
+            } finally {
+                dropSub.close();
+                breakSub.close();
+            }
+            // Only a break plugin: the pop does not need a drops subscriber.
+            dropsOff[0] = false;
+            Subscription alone =
+                    bridge.blocks().hooks().breakBlock().subscribe((BlockBreak e) -> e.exp(2));
+            try {
+                clearArea(helper, pos);
+                helper.getLevel().setBlock(pos, Blocks.STONE.defaultBlockState(), 3);
+                player.gameMode.destroyBlock(pos);
+                require(
+                        helper,
+                        orbValue(helper, pos) == 2,
+                        "a break-only plugin pops too: " + orbValue(helper, pos));
+            } finally {
+                alone.close();
+            }
+        } finally {
+            remove(helper, player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aWrongToolBreakSeedsZeroAndPopsThePluginsExperience(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        ServerPlayer player = mockPlayer(helper, GameType.SURVIVAL);
+        BlockPos pos = spot(helper, 18, 6);
+        List<Integer> seeded = new ArrayList<>();
+        int[] set = {-1};
+        try (Rig ignored = new Rig()) {
+            Subscription breakSub =
+                    bridge.blocks()
+                            .hooks()
+                            .breakBlock()
+                            .subscribe((BlockBreak e) -> {
+                                seeded.add(e.exp());
+                                if (set[0] >= 0) {
+                                    e.exp(set[0]);
+                                }
+                            });
+            try {
+                // Bare hands cannot harvest diamond ore: no drops, no default experience.
+                clearArea(helper, pos);
+                helper.getLevel().setBlock(pos, Blocks.DIAMOND_ORE.defaultBlockState(), 3);
+                player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                set[0] = 4;
+                player.gameMode.destroyBlock(pos);
+                require(helper, seeded.equals(List.of(0)), "bare hands seed 0: " + seeded);
+                require(helper, items(helper, pos).isEmpty(), "and drop nothing");
+                require(
+                        helper,
+                        orbValue(helper, pos) == 4,
+                        "the plugin's amount pops: " + orbValue(helper, pos));
+                // An iron pickaxe harvests it: the game's own amount (3 to 7 for diamond ore).
+                clearArea(helper, pos);
+                helper.getLevel().setBlock(pos, Blocks.DIAMOND_ORE.defaultBlockState(), 3);
+                player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
+                set[0] = -1;
+                player.gameMode.destroyBlock(pos);
+                require(
+                        helper,
+                        seeded.size() == 2 && seeded.get(1) >= 3 && seeded.get(1) <= 7,
+                        "the pickaxe seeds the game's amount: " + seeded);
+                require(
+                        helper,
+                        orbValue(helper, pos) == seeded.get(1),
+                        "and exactly it pops: " + orbValue(helper, pos));
+            } finally {
+                breakSub.close();
+            }
+        } finally {
+            remove(helper, player);
+        }
+        helper.succeed();
+    }
+
     // --- V5: the tri-state interaction result -------------------------------------------------
 
     private static PlayerInteractEvent.RightClickBlock click(ServerPlayer player, BlockPos pos) {

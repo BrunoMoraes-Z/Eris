@@ -296,10 +296,10 @@ final class ErisBlockHooks
                     BridgeReentry.enter(BridgeReentry.Kind.BLOCK_BREAK, level, pos.asLong()))) {
                 return;
             }
-            // The game's own amount for this tool (an ore drops none under silk touch) and none in
-            // creative mode, where no drops happen at all.
+            // The game's own amount for this tool (an ore drops none under silk touch), and none in
+            // creative mode or when the tool cannot harvest the block, where Paper seeds 0 too.
             int exp =
-                    player.isCreative()
+                    player.isCreative() || !event.getState().canHarvestBlock(level, pos, player)
                             ? 0
                             : event.getState()
                                     .getExpDrop(
@@ -522,7 +522,10 @@ final class ErisBlockHooks
     /**
      * The {@code destroyBlock} wrap: a break that produced no {@code BlockDropsEvent} (creative,
      * wrong tool) still fires {@code BlockDropItemEvent}, with an empty list and after the block is
-     * gone, as Paper does. A break whose drops path ran has already cleared {@link #pending}.
+     * gone, as Paper does, and then pops the experience the plugins left in {@code
+     * BlockBreakEvent#getExpToDrop} (Paper pops it for every removed block, whatever the game mode,
+     * the tool or {@code isDropItems}; NeoForge pops nothing on these paths). A break whose drops
+     * path ran has already cleared {@link #pending}, and NeoForge has popped its experience.
      */
     @Override
     public void afterBreak(BlockPos pos, boolean broken) {
@@ -535,32 +538,34 @@ final class ErisBlockHooks
                 return;
             }
             pending = null;
-            if (!broken
-                    || !outcome.dropItems()
-                    || !dropHook.hasSubscribers()
-                    || outcome.player().server.getTickCount() != outcome.tick()) {
+            if (!broken || outcome.player().server.getTickCount() != outcome.tick()) {
                 return;
             }
             ServerLevel level = outcome.player().serverLevel();
-            BlockDropItems payload =
-                    new BlockDropItems(
-                            bridge.wrap(outcome.player()),
-                            outcome.worldKey(),
-                            pos.getX(),
-                            pos.getY(),
-                            pos.getZ(),
-                            McBlocks.format(outcome.state()),
-                            List.of(),
-                            false);
-            dropHook.fire(payload);
-            if (payload.cancelled()) {
-                return;
-            }
-            for (var snapshot : payload.addedItems()) {
-                ItemStack stack = convert(snapshot);
-                if (stack != null && !stack.isEmpty()) {
-                    level.addFreshEntity(newDrop(level, pos, stack));
+            if (outcome.dropItems() && dropHook.hasSubscribers()) {
+                BlockDropItems payload =
+                        new BlockDropItems(
+                                bridge.wrap(outcome.player()),
+                                outcome.worldKey(),
+                                pos.getX(),
+                                pos.getY(),
+                                pos.getZ(),
+                                McBlocks.format(outcome.state()),
+                                List.of(),
+                                false);
+                dropHook.fire(payload);
+                if (!payload.cancelled()) {
+                    for (var snapshot : payload.addedItems()) {
+                        ItemStack stack = convert(snapshot);
+                        if (stack != null && !stack.isEmpty()) {
+                            level.addFreshEntity(newDrop(level, pos, stack));
+                        }
+                    }
                 }
+            }
+            // -1: no plugin saw the break event, so there is no amount to pop.
+            if (outcome.exp() > 0) {
+                outcome.state().getBlock().popExperience(level, pos, outcome.exp());
             }
         } catch (Throwable t) {
             failed("afterBreak", t);
