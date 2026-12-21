@@ -18,6 +18,23 @@ final class FakeServerInfo implements ServerInfoBridge {
     }
 
     volatile int spawnProtection = 16;
+    volatile boolean allowNether = true;
+    volatile int idleTimeout;
+
+    @Override
+    public boolean allowNether() {
+        return allowNether;
+    }
+
+    @Override
+    public int playerIdleTimeout() {
+        return idleTimeout;
+    }
+
+    @Override
+    public void setPlayerIdleTimeout(int minutes) {
+        idleTimeout = minutes;
+    }
 
     private final FakeBridge game;
     final List<BanEntry> ipBans = new ArrayList<>();

@@ -134,6 +134,11 @@ public final class PaperBinding implements AutoCloseable {
         this.logger = logger;
         this.server = nms == null ? new ErisServer(bridge) : facadeServer(bridge, nms);
         JulBridge.install(server.getLogger(), logger);
+        ServerConfigViews.warnIfProxyFlags(server.settings().config(), logger);
+        java.nio.file.Path serverRoot = pluginsDirectory.toAbsolutePath().getParent();
+        if (serverRoot != null) {
+            ServerConfigViews.reportStrayFiles(serverRoot, logger);
+        }
         rootBridge =
                 JulRootBridge.install(
                         java.util.logging.Logger.getLogger(""), JulRootBridge.best(logger));
@@ -300,7 +305,24 @@ public final class PaperBinding implements AutoCloseable {
 
     /** Enables the loaded plugins of one stage in dependency order. */
     public void enable(dev.brms.eris.plugin.descriptor.LoadStage stage) {
+        // Paper's CraftServer.enablePlugins: permissions.yml before the STARTUP plugins or after
+        // the
+        // POSTWORLD ones, then registerServerAliases (ADR-032 Amendment A.6 and A.7).
+        java.util.logging.Logger log = server.getLogger();
+        if (stage == dev.brms.eris.plugin.descriptor.LoadStage.STARTUP && permissionsFirst()) {
+            ServerPermissions.register(server, server.settings().config(), log);
+        }
         runtime.enableStage(stage);
+        if (stage == dev.brms.eris.plugin.descriptor.LoadStage.POSTWORLD) {
+            if (!permissionsFirst()) {
+                ServerPermissions.register(server, server.settings().config(), log);
+            }
+            server.aliases().register();
+        }
+    }
+
+    private boolean permissionsFirst() {
+        return ServerPermissions.beforePlugins(server.settings().config());
     }
 
     /** Disables every plugin, drops the hooks and stops the schedulers. */

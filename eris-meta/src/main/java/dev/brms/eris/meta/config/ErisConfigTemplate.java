@@ -9,6 +9,7 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -35,6 +36,78 @@ public final class ErisConfigTemplate {
         }
     }
 
+    /**
+     * A table whose keys and sub-tables the user chooses, such as {@code commands.aliases}: Eris
+     * knows the prefix, documents it once and never reports anything under it as unknown.
+     *
+     * @param prefix the canonical table name, for example {@code permissions.nodes}; the table
+     *     itself and every table below it ({@code permissions.nodes."a.b"}) are known
+     * @param comment the comment lines ({@code "# ..."}) written directly above the header
+     * @param example optional comment lines written under the header, such as a commented example
+     *     entry; may be empty
+     * @param defaultKey optional entry written under the header, for example {@code icanhasbukkit};
+     *     null for none
+     * @param defaultValue the value of {@code defaultKey}; null when there is no entry
+     */
+    record OpenTable(
+            String prefix,
+            List<String> comment,
+            List<String> example,
+            String defaultKey,
+            Value defaultValue) {
+
+        OpenTable {
+            comment = List.copyOf(comment);
+            example = List.copyOf(example);
+        }
+
+        boolean covers(String table) {
+            return table.equals(prefix) || table.startsWith(prefix + ".");
+        }
+    }
+
+    /**
+     * The open tables of the file, in the order they are written. Adding a table is adding a spec
+     * to {@link #builtInOpenTables()}. This field is a test seam; production code never assigns it.
+     */
+    static volatile List<OpenTable> openTables = builtInOpenTables();
+
+    private static List<OpenTable> builtInOpenTables() {
+        return List.of(
+                new OpenTable(
+                        ErisConfigDefaults.COMMANDS_ALIASES,
+                        List.of(
+                                "# [commands.aliases] Command aliases, as in Paper's commands.yml. Each line is",
+                                "# alias = [\"command $1-\", ...]: typing the alias runs every command of the",
+                                "# list, and $1- stands for what the player typed after the alias. An alias",
+                                "# never replaces another plugin's command, and it yields to a vanilla or mod",
+                                "# command under the [commands] plugin-overrides-* rules. Add your own lines.",
+                                "# Type: array of strings   Default: the icanhasbukkit line below"),
+                        List.of(),
+                        ErisConfigDefaults.DEFAULT_ALIAS,
+                        Value.ofStringList(ErisConfigDefaults.DEFAULT_ALIAS_TARGETS)),
+                new OpenTable(
+                        ErisConfigDefaults.PERMISSIONS_NODES,
+                        List.of(
+                                "# [permissions.nodes.\"some.node\"] Declares a permission node, as Paper's",
+                                "# permissions.yml does. Write one table per node: description is a string, default",
+                                "# is \"true\", \"false\", \"op\" or \"not op\", and [permissions.nodes.\"some.node\".children]",
+                                "# lists child nodes as \"child.node\" = true or false. A node that a plugin or a",
+                                "# mod already declares keeps its owner and this entry is skipped with a warning.",
+                                "# None is declared by default. Example, as three lines in this file:",
+                                "#   [permissions.nodes.\"myserver.vip\"]",
+                                "#   description = \"Members of the VIP rank\"",
+                                "#   default = \"op\""),
+                        List.of(),
+                        null,
+                        null));
+    }
+
+    /** Whether {@code table} is an open table or lies below one. */
+    static boolean isOpen(String table) {
+        return openTables.stream().anyMatch(open -> open.covers(table));
+    }
+
     private static final List<String> HEADER =
             List.of(
                     "# Eris configuration",
@@ -46,37 +119,111 @@ public final class ErisConfigTemplate {
                     "# Eris edits this file in place when a plugin or a command needs to store a",
                     "# value, and it keeps your comments and the order of the keys.");
 
-    private static final Map<String, List<String>> TABLE_COMMENTS =
-            Map.of(
-                    ErisConfigDefaults.SPARK,
-                    List.of(
-                            "# [spark] The spark profiler (https://spark.lucko.me) that Eris bundles",
-                            "# inside its own jar."),
-                    ErisConfigDefaults.PLUGINS,
-                    List.of(
-                            "# [plugins] How Eris loads Paper and Bukkit plugins from the plugins/ folder.",
-                            "# None of these settings does anything while plugins/ has no plugin jar."),
-                    ErisConfigDefaults.COMMANDS,
-                    List.of(
-                            "# [commands] What happens when a plugin command has the same name as a command",
-                            "# the server already has."),
-                    ErisConfigDefaults.LIBRARIES,
-                    List.of(
-                            "# [libraries] How the libraries a plugin declares (the libraries: list in its",
-                            "# plugin.yml) are downloaded. They are stored in .eris/plugin-libraries."),
-                    ErisConfigDefaults.BUKKIT,
-                    List.of(
-                            "# [bukkit] Values behind Bukkit server methods that Paper keeps in bukkit.yml.",
-                            "# Eris does not create or read bukkit.yml; these values live here instead."));
+    private static final Map<String, List<String>> TABLE_COMMENTS = tableComments();
+
+    private static Map<String, List<String>> tableComments() {
+        Map<String, List<String>> out = new LinkedHashMap<>();
+        out.put(
+                ErisConfigDefaults.SPARK,
+                List.of(
+                        "# [spark] The spark profiler (https://spark.lucko.me) that Eris bundles",
+                        "# inside its own jar."));
+        out.put(
+                ErisConfigDefaults.PLUGINS,
+                List.of(
+                        "# [plugins] How Eris loads Paper and Bukkit plugins from the plugins/ folder.",
+                        "# None of these settings does anything while plugins/ has no plugin jar."));
+        out.put(
+                ErisConfigDefaults.PLUGINS_VETO,
+                List.of(
+                        "# [plugins.veto] Whether a plugin's cancel is final, so that a mod listening",
+                        "# after the plugin cannot undo it. This is what makes protection plugins",
+                        "# (claims, regions) hold against mods. Each key covers one group of events.",
+                        "# A cancel made by a mod is never undone by a plugin, whatever these say.",
+                        "# Player movement and teleports are always final and have no key here."));
+        out.put(
+                ErisConfigDefaults.COMMANDS,
+                List.of(
+                        "# [commands] What happens when a plugin command has the same name as a command",
+                        "# the server already has, plus the command settings Paper keeps in bukkit.yml."));
+        out.put(
+                ErisConfigDefaults.LIBRARIES,
+                List.of(
+                        "# [libraries] How the libraries a plugin declares (the libraries: list in its",
+                        "# plugin.yml) are downloaded. They are stored in .eris/plugin-libraries."));
+        out.put(
+                ErisConfigDefaults.BUKKIT,
+                List.of(
+                        "# [bukkit] Values behind Bukkit server methods that Paper keeps in bukkit.yml.",
+                        "# Eris does not create or read bukkit.yml; these values live here instead.",
+                        "# They are only reported to plugins: none of them changes the game."));
+        out.put(
+                ErisConfigDefaults.BUKKIT_SPAWN_LIMITS,
+                List.of(
+                        "# [bukkit.spawn-limits] What Server#getSpawnLimit reports to plugins. The game's",
+                        "# own mob caps are not changed."));
+        out.put(
+                ErisConfigDefaults.BUKKIT_TICKS_PER,
+                List.of(
+                        "# [bukkit.ticks-per] What Server#getTicksPerSpawns and the other ticks-per",
+                        "# methods report to plugins. The game's own spawn timing is not changed."));
+        out.put(
+                ErisConfigDefaults.PROXY,
+                List.of(
+                        "# [proxy] Proxy flags that plugins can read. Eris has NO proxy forwarding: a",
+                        "# plugin that sees a flag set to true behaves as if there were one. Leave them",
+                        "# false unless you know why you need them. Plugins can never change these."));
+        out.put(
+                ErisConfigDefaults.PROXY_VELOCITY,
+                List.of(
+                        "# [proxy.velocity] The Velocity flags that plugins can read. Eris does not",
+                        "# forward anything; see [proxy]."));
+        out.put(
+                ErisConfigDefaults.MESSAGES,
+                List.of("# [messages] Texts that plugins can read from the Paper configuration."));
+        out.put(
+                ErisConfigDefaults.SPIGOT,
+                List.of("# [spigot] Values behind the spigot.yml settings that plugins read."));
+        out.put(
+                ErisConfigDefaults.SPIGOT_MESSAGES,
+                List.of(
+                        "# [spigot.messages] The spigot.yml message texts, reported to plugins only: the",
+                        "# game keeps showing its own texts."));
+        out.put(
+                ErisConfigDefaults.SPIGOT_COMMANDS,
+                List.of("# [spigot.commands] The spigot.yml command settings that plugins read."));
+        out.put(
+                ErisConfigDefaults.PERMISSIONS,
+                List.of(
+                        "# [permissions] Permission nodes that Eris registers for plugins, the way Paper",
+                        "# reads permissions.yml. Eris never reads or writes a permissions.yml file."));
+        out.put(
+                ErisConfigDefaults.SPIGOT_ATTRIBUTE,
+                List.of(
+                        "# [spigot.attribute] The attribute maximums of spigot.yml. Reported to plugins",
+                        "# only: the game still clamps attributes as it always does."));
+        return out;
+    }
 
     /** The tables in the order they are written. */
     private static final List<String> TABLES =
             List.of(
                     ErisConfigDefaults.SPARK,
                     ErisConfigDefaults.PLUGINS,
+                    ErisConfigDefaults.PLUGINS_VETO,
                     ErisConfigDefaults.COMMANDS,
                     ErisConfigDefaults.LIBRARIES,
-                    ErisConfigDefaults.BUKKIT);
+                    ErisConfigDefaults.BUKKIT,
+                    ErisConfigDefaults.BUKKIT_SPAWN_LIMITS,
+                    ErisConfigDefaults.BUKKIT_TICKS_PER,
+                    ErisConfigDefaults.PROXY,
+                    ErisConfigDefaults.PROXY_VELOCITY,
+                    ErisConfigDefaults.MESSAGES,
+                    ErisConfigDefaults.SPIGOT,
+                    ErisConfigDefaults.SPIGOT_MESSAGES,
+                    ErisConfigDefaults.SPIGOT_COMMANDS,
+                    ErisConfigDefaults.SPIGOT_ATTRIBUTE,
+                    ErisConfigDefaults.PERMISSIONS);
 
     /** Every key of the file, in the order it is written. */
     static final List<KeyDoc> KEYS = keys();
@@ -155,6 +302,63 @@ public final class ErisConfigTemplate {
                                 "Default: [] (empty list)",
                                 "Example: nms-plugins = [\"Citizens\"]")));
 
+        String veto = ErisConfigDefaults.PLUGINS_VETO;
+        keys.add(
+                bool(
+                        veto,
+                        "blocks",
+                        ErisConfigDefaults.VETO_BLOCKS,
+                        "blocks = false",
+                        "Block events: breaking a block, the items it drops, placing a block and",
+                        "pistons moving. true: when a plugin cancels one of these, a mod that listens",
+                        "later cannot undo it. false: such a mod can undo the plugin's cancel."));
+        keys.add(
+                bool(
+                        veto,
+                        "interact",
+                        ErisConfigDefaults.VETO_INTERACT,
+                        "interact = false",
+                        "Right and left clicks on blocks, clicks with an item and clicks on entities",
+                        "(opening a chest, pressing a button, using a bucket). true: when a plugin",
+                        "denies one of these, a mod that listens later cannot undo it. false: it can."));
+        keys.add(
+                bool(
+                        veto,
+                        "entities",
+                        ErisConfigDefaults.VETO_ENTITIES,
+                        "entities = false",
+                        "Entity events: an entity spawning, a mob or other non-player entity",
+                        "teleporting and damage to an entity. true: when a plugin cancels one of",
+                        "these, a mod that listens later cannot undo it. false: it can. Player",
+                        "movement is not covered here and is always final."));
+        keys.add(
+                bool(
+                        veto,
+                        "inventory",
+                        ErisConfigDefaults.VETO_INVENTORY,
+                        "inventory = false",
+                        "A player dropping an item (toss) and picking one up. true: when a plugin",
+                        "cancels one of these, a mod that listens later cannot undo it. false: it",
+                        "can. A drop a plugin cancelled always gives the item back to the player,",
+                        "even when this key is false."));
+        keys.add(
+                bool(
+                        veto,
+                        "chat",
+                        ErisConfigDefaults.VETO_CHAT,
+                        "chat = false",
+                        "Chat messages. true: a message a plugin cancelled stays cancelled even if a",
+                        "mod that listens later would let it through. false: that mod can undo it.",
+                        "Only the cancel is final; a plugin's edit of the text is not."));
+        keys.add(
+                bool(
+                        veto,
+                        "world",
+                        ErisConfigDefaults.VETO_WORLD,
+                        "world = false",
+                        "Explosions. true: when a plugin removes blocks from the list an explosion",
+                        "destroys, a mod that listens later cannot add them back. false: it can."));
+
         keys.add(
                 bool(
                         commands,
@@ -173,6 +377,26 @@ public final class ErisConfigTemplate {
                         "When a plugin command has the name of a command added by a mod, true makes the",
                         "plugin's command win. false (the default) keeps the mod's command and the",
                         "plugin's stays reachable as /pluginname:command."));
+
+        keys.add(
+                bool(
+                        commands,
+                        "ignore-vanilla-permissions",
+                        ErisConfigDefaults.IGNORE_VANILLA_PERMISSIONS,
+                        "ignore-vanilla-permissions = true",
+                        "What Paper's bukkit.yml key commands.ignore-vanilla-permissions reports to",
+                        "plugins. It is only reported: Eris does not change which players may run",
+                        "which vanilla commands."));
+        keys.add(
+                stringList(
+                        commands,
+                        "command-block-overrides",
+                        ErisConfigDefaults.COMMAND_BLOCK_OVERRIDES,
+                        "command names without the slash, for example [\"tp\", \"give\"]",
+                        "command-block-overrides = [\"tp\"]",
+                        "The command names Paper's bukkit.yml (command-block-overrides) would route to",
+                        "plugins when a command block runs them. Only reported to plugins; command",
+                        "blocks behave as in official NeoForge."));
 
         keys.add(
                 bool(
@@ -221,6 +445,267 @@ public final class ErisConfigTemplate {
                         "How long a single download may take before it is given up.",
                         "A value out of range is ignored with a warning."));
 
+        String bk = ErisConfigDefaults.BUKKIT;
+        keys.add(
+                bool(
+                        bk,
+                        "allow-end",
+                        ErisConfigDefaults.BUKKIT_ALLOW_END,
+                        "allow-end = false",
+                        "What Server#getAllowEnd reports to plugins. It does not turn the End off:",
+                        "dimensions stay as the game has them."));
+        keys.add(
+                integer(
+                        bk,
+                        "connection-throttle",
+                        ErisConfigDefaults.BUKKIT_CONNECTION_THROTTLE,
+                        "a whole number of milliseconds, -1 or more",
+                        "connection-throttle = 4000",
+                        "What Server#getConnectionThrottle reports to plugins. It is reported as -1",
+                        "while a proxy flag is true. Eris does not throttle connections."));
+        keys.add(
+                string(
+                        bk,
+                        "shutdown-message",
+                        ErisConfigDefaults.BUKKIT_SHUTDOWN_MESSAGE,
+                        "any text",
+                        "shutdown-message = \"See you soon\"",
+                        "What Server#getShutdownMessage reports to plugins. The game's own stop",
+                        "behaviour is not changed."));
+        keys.add(
+                string(
+                        bk,
+                        "deprecated-verbose",
+                        ErisConfigDefaults.BUKKIT_DEPRECATED_VERBOSE,
+                        "\"default\", \"true\" or \"false\"",
+                        "deprecated-verbose = \"false\"",
+                        "Decides what Server#getWarningState returns: whether plugin events marked",
+                        "with @Warning print a warning when a plugin listens to them. \"default\" is",
+                        "Bukkit's own default, \"true\" always warns, \"false\" never warns."));
+        keys.add(
+                string(
+                        bk,
+                        "update-folder",
+                        ErisConfigDefaults.BUKKIT_UPDATE_FOLDER,
+                        "a folder name inside plugins/",
+                        "update-folder = \"update\"",
+                        "What Server#getUpdateFolder reports to plugins. Eris does not apply updates",
+                        "from that folder itself."));
+        keys.add(
+                string(
+                        bk,
+                        "minimum-api",
+                        ErisConfigDefaults.BUKKIT_MINIMUM_API,
+                        "\"none\" or an API version such as \"1.13\"",
+                        "minimum-api = \"1.13\"",
+                        "The oldest plugin API version that plugins may declare, as in Paper's",
+                        "bukkit.yml settings.minimum-api. Only reported to plugins."));
+
+        String sl = ErisConfigDefaults.BUKKIT_SPAWN_LIMITS;
+        spawn(keys, sl, "monsters", ErisConfigDefaults.SPAWN_LIMIT_MONSTERS, "monsters");
+        spawn(keys, sl, "animals", ErisConfigDefaults.SPAWN_LIMIT_ANIMALS, "animals");
+        spawn(
+                keys,
+                sl,
+                "water-animals",
+                ErisConfigDefaults.SPAWN_LIMIT_WATER_ANIMALS,
+                "water animals");
+        spawn(
+                keys,
+                sl,
+                "water-ambient",
+                ErisConfigDefaults.SPAWN_LIMIT_WATER_AMBIENT,
+                "ambient water mobs");
+        spawn(
+                keys,
+                sl,
+                "water-underground-creature",
+                ErisConfigDefaults.SPAWN_LIMIT_WATER_UNDERGROUND_CREATURE,
+                "underground water creatures");
+        spawn(keys, sl, "axolotls", ErisConfigDefaults.SPAWN_LIMIT_AXOLOTLS, "axolotls");
+        spawn(keys, sl, "ambient", ErisConfigDefaults.SPAWN_LIMIT_AMBIENT, "ambient mobs (bats)");
+
+        String tp = ErisConfigDefaults.BUKKIT_TICKS_PER;
+        ticks(
+                keys,
+                tp,
+                "animal-spawns",
+                ErisConfigDefaults.TICKS_PER_ANIMAL_SPAWNS,
+                "animals spawn");
+        ticks(
+                keys,
+                tp,
+                "monster-spawns",
+                ErisConfigDefaults.TICKS_PER_MONSTER_SPAWNS,
+                "monsters spawn");
+        ticks(
+                keys,
+                tp,
+                "water-spawns",
+                ErisConfigDefaults.TICKS_PER_WATER_SPAWNS,
+                "water animals spawn");
+        ticks(
+                keys,
+                tp,
+                "water-ambient-spawns",
+                ErisConfigDefaults.TICKS_PER_WATER_AMBIENT_SPAWNS,
+                "ambient water mobs spawn");
+        ticks(
+                keys,
+                tp,
+                "water-underground-creature-spawns",
+                ErisConfigDefaults.TICKS_PER_WATER_UNDERGROUND_CREATURE_SPAWNS,
+                "underground water creatures spawn");
+        ticks(
+                keys,
+                tp,
+                "axolotl-spawns",
+                ErisConfigDefaults.TICKS_PER_AXOLOTL_SPAWNS,
+                "axolotls spawn");
+        ticks(
+                keys,
+                tp,
+                "ambient-spawns",
+                ErisConfigDefaults.TICKS_PER_AMBIENT_SPAWNS,
+                "ambient mobs spawn");
+        keys.add(
+                integer(
+                        tp,
+                        "autosave",
+                        ErisConfigDefaults.TICKS_PER_AUTOSAVE,
+                        "a whole number of ticks, 0 or more",
+                        "autosave = 6000",
+                        "The autosave period that plugins read from Paper's bukkit.yml. Only reported:",
+                        "the game saves on its own schedule."));
+
+        keys.add(
+                bool(
+                        ErisConfigDefaults.PROXY,
+                        "bungeecord",
+                        ErisConfigDefaults.PROXY_BUNGEECORD,
+                        "bungeecord = true",
+                        "What plugins read as spigot.yml settings.bungeecord. Eris does NOT forward",
+                        "connections: true only makes plugins believe a proxy is in front. Eris logs",
+                        "one warning at start when this is true."));
+        String pv = ErisConfigDefaults.PROXY_VELOCITY;
+        keys.add(
+                bool(
+                        pv,
+                        "enabled",
+                        ErisConfigDefaults.PROXY_VELOCITY_ENABLED,
+                        "enabled = true",
+                        "What plugins read as Velocity support (Paper's proxies.velocity.enabled).",
+                        "Eris does NOT forward connections: true only makes plugins believe a proxy is",
+                        "in front. Eris logs one warning at start when this is true."));
+        keys.add(
+                bool(
+                        pv,
+                        "online-mode",
+                        ErisConfigDefaults.PROXY_VELOCITY_ONLINE_MODE,
+                        "online-mode = false",
+                        "What plugins read as proxies.velocity.online-mode. Only reported."));
+        keys.add(
+                string(
+                        pv,
+                        "secret",
+                        ErisConfigDefaults.PROXY_VELOCITY_SECRET,
+                        "any text",
+                        "secret = \"change-me\"",
+                        "What plugins read as the Velocity forwarding secret. Only reported. Plugins",
+                        "can never write it: a plugin's change stays in memory."));
+
+        keys.add(
+                new KeyDoc(
+                        ErisConfigDefaults.MESSAGES,
+                        "no-permission",
+                        null,
+                        "no-permission = \"<red>You may not use this command.\"",
+                        doc(
+                                "What Server#getPermissionMessage reports to plugins, as a MiniMessage",
+                                "text. The server's own no-permission texts are not replaced.",
+                                "Type: string (MiniMessage)",
+                                "Allowed: any MiniMessage text",
+                                "Default: Paper's text, \"<red>I'm sorry, but you do not have permission to",
+                                "perform this command. Please contact the server administrators if you",
+                                "believe that this is in error.\" (used while the key is absent)",
+                                "Example: no-permission = \"<red>You may not use this command.\"")));
+
+        keys.add(
+                string(
+                        ErisConfigDefaults.SPIGOT,
+                        "restart-script",
+                        ErisConfigDefaults.SPIGOT_RESTART_SCRIPT,
+                        "any text",
+                        "restart-script = \"./start.sh\"",
+                        "What plugins read as spigot.yml settings.restart-script. Eris never runs it:",
+                        "Spigot#restart is a normal stop."));
+        String sm = ErisConfigDefaults.SPIGOT_MESSAGES;
+        message(
+                keys,
+                sm,
+                "unknown-command",
+                ErisConfigDefaults.SPIGOT_MESSAGE_UNKNOWN_COMMAND,
+                "unknown command");
+        message(
+                keys,
+                sm,
+                "whitelist",
+                ErisConfigDefaults.SPIGOT_MESSAGE_WHITELIST,
+                "player not on the whitelist");
+        message(
+                keys,
+                sm,
+                "server-full",
+                ErisConfigDefaults.SPIGOT_MESSAGE_SERVER_FULL,
+                "full server");
+        message(
+                keys,
+                sm,
+                "outdated-client",
+                ErisConfigDefaults.SPIGOT_MESSAGE_OUTDATED_CLIENT,
+                "client that is too old");
+        message(
+                keys,
+                sm,
+                "outdated-server",
+                ErisConfigDefaults.SPIGOT_MESSAGE_OUTDATED_SERVER,
+                "client that is too new");
+        message(keys, sm, "restart", ErisConfigDefaults.SPIGOT_MESSAGE_RESTART, "server restart");
+
+        String sc = ErisConfigDefaults.SPIGOT_COMMANDS;
+        keys.add(
+                bool(
+                        sc,
+                        "send-namespaced",
+                        ErisConfigDefaults.SPIGOT_SEND_NAMESPACED,
+                        "send-namespaced = false",
+                        "What plugins read as spigot.yml commands.send-namespaced. Only reported:",
+                        "which commands players see is decided by the server, not by this key."));
+        keys.add(
+                stringList(
+                        sc,
+                        "replace-commands",
+                        ErisConfigDefaults.SPIGOT_REPLACE_COMMANDS,
+                        "vanilla command names without the slash",
+                        "replace-commands = [\"setblock\", \"summon\"]",
+                        "What plugins read as spigot.yml commands.replace-commands. Only reported."));
+
+        keys.add(
+                bool(
+                        ErisConfigDefaults.PERMISSIONS,
+                        "load-before-plugins",
+                        ErisConfigDefaults.PERMISSIONS_LOAD_BEFORE_PLUGINS,
+                        "load-before-plugins = false",
+                        "true registers the nodes of [permissions.nodes] before the plugins load, as",
+                        "Paper does with permissions.yml (misc.load-permissions-yml-before-plugins).",
+                        "false registers them after all plugins have loaded."));
+
+        String sa = ErisConfigDefaults.SPIGOT_ATTRIBUTE;
+        attribute(keys, sa, "max-absorption", "maxAbsorption");
+        attribute(keys, sa, "max-health", "maxHealth");
+        attribute(keys, sa, "movement-speed", "movementSpeed");
+        attribute(keys, sa, "attack-damage", "attackDamage");
+
         keys.add(
                 new KeyDoc(
                         ErisConfigDefaults.BUKKIT,
@@ -237,6 +722,87 @@ public final class ErisConfigTemplate {
                                 "Default: none (the key is absent until a plugin sets it)",
                                 "Example: spawn-radius = 16")));
         return List.copyOf(keys);
+    }
+
+    private static void spawn(
+            List<KeyDoc> keys, String table, String key, int fallback, String what) {
+        keys.add(
+                integer(
+                        table,
+                        key,
+                        fallback,
+                        "a whole number, 0 or more",
+                        key + " = " + fallback,
+                        "The mob cap that Server#getSpawnLimit reports to plugins for "
+                                + what
+                                + ".",
+                        "Only reported: the game's mob caps are not changed."));
+    }
+
+    private static void ticks(
+            List<KeyDoc> keys, String table, String key, int fallback, String what) {
+        keys.add(
+                integer(
+                        table,
+                        key,
+                        fallback,
+                        "a whole number of ticks, 0 or more",
+                        key + " = " + fallback,
+                        "The ticks that Server#getTicksPerSpawns reports between the moments",
+                        what + ".",
+                        "Only reported: the game's spawn timing is not changed."));
+    }
+
+    private static void message(
+            List<KeyDoc> keys, String table, String key, String fallback, String what) {
+        keys.add(
+                string(
+                        table,
+                        key,
+                        fallback,
+                        "any text",
+                        key + " = \"" + fallback.replace("\"", "\\\"") + "\"",
+                        "The text plugins read for a "
+                                + what
+                                + " (spigot.yml messages."
+                                + key
+                                + ").",
+                        "Only reported: the game shows its own text."));
+    }
+
+    private static void attribute(List<KeyDoc> keys, String table, String key, String spigotName) {
+        keys.add(
+                integer(
+                        table,
+                        key,
+                        ErisConfigDefaults.SPIGOT_ATTRIBUTE_MAX,
+                        "a whole number, 1 or more",
+                        key + " = 4096",
+                        "What plugins read as spigot.yml settings.attribute."
+                                + spigotName
+                                + ".max,",
+                        "and what they write when they raise it. Only reported: the game still clamps",
+                        "attributes as it always does."));
+    }
+
+    private static KeyDoc stringList(
+            String table,
+            String key,
+            List<String> fallback,
+            String allowed,
+            String example,
+            String... description) {
+        return new KeyDoc(
+                table,
+                key,
+                Value.ofStringList(fallback),
+                null,
+                doc(
+                        description,
+                        "Type: array of strings",
+                        "Allowed: " + allowed,
+                        "Default: " + Value.ofStringList(fallback).toml(),
+                        "Example: " + example));
     }
 
     private static KeyDoc bool(
@@ -320,11 +886,21 @@ public final class ErisConfigTemplate {
 
     /** The comment lines for a table, empty for a table Eris does not define. */
     static List<String> tableComment(String table) {
+        for (OpenTable open : openTables) {
+            if (open.prefix().equals(table)) {
+                return open.comment();
+            }
+        }
         return TABLE_COMMENTS.getOrDefault(table, List.of());
     }
 
     /** The text of the default {@code eris.toml}, with {@code \n} line ends. */
     public static String defaultText() {
+        return render(openTables);
+    }
+
+    /** The default text with the given open tables after the fixed ones. */
+    static String render(List<OpenTable> open) {
         StringBuilder out = new StringBuilder();
         HEADER.forEach(line -> out.append(line).append('\n'));
         for (String table : TABLES) {
@@ -349,6 +925,18 @@ public final class ErisConfigTemplate {
                             .append(key.defaultValue().toml())
                             .append('\n');
                 }
+            }
+        }
+        for (OpenTable table : open) {
+            out.append('\n');
+            table.comment().forEach(line -> out.append(line).append('\n'));
+            out.append('[').append(table.prefix()).append("]\n");
+            table.example().forEach(line -> out.append(line).append('\n'));
+            if (table.defaultKey() != null) {
+                out.append(ErisConfigFile.keyText(table.defaultKey()))
+                        .append(" = ")
+                        .append(table.defaultValue().toml())
+                        .append('\n');
             }
         }
         return out.toString();

@@ -416,6 +416,13 @@ final class ErisPermissions {
                         ProviderKind.PLUGIN));
     }
 
+    /** Whether a mod already owns the node (ADR-014); such a node is never overridden. */
+    boolean ownedByMod(String name) {
+        return bridge.node(name.toLowerCase(Locale.ROOT))
+                .filter(spec -> spec.owner() == ProviderKind.MOD)
+                .isPresent();
+    }
+
     void unregisterNode(String name) {
         String key = name.toLowerCase(Locale.ROOT);
         main.execute(() -> {

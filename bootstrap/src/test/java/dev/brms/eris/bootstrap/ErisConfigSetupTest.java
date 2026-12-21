@@ -282,15 +282,15 @@ class ErisConfigSetupTest {
     @Test
     void aWriteThatFailsLeavesTheOldFileAndErisTomlAsTheyWereAndLogsNothingToJul()
             throws IOException {
-        // The key name is valid in the old file but cannot be written by name, so the edit fails.
+        // An empty key cannot be written, so the old file is rejected before anything changes.
         Files.writeString(toml(), "# mine\n[spark]\nenabled = false\n");
         Path libraries = old("libraries.toml");
-        Files.writeString(libraries, "\"two words\" = 1\n");
+        Files.writeString(libraries, "\"\" = 1\n");
 
         List<String> lines = runRecordingJul();
 
         assertThat(lines).singleElement().asString().startsWith("[Eris] WARN could not migrate");
-        assertThat(libraries).hasContent("\"two words\" = 1\n");
+        assertThat(libraries).hasContent("\"\" = 1\n");
         assertThat(root.resolve("config/eris/libraries.toml.migrated")).doesNotExist();
         assertThat(Files.readString(toml())).isEqualTo("# mine\n[spark]\nenabled = false\n");
         assertThat(jul).isEmpty();

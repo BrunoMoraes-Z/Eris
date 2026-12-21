@@ -58,6 +58,7 @@ dependencies {
     fixtureRepoFiles project(path: ':test-plugins', configuration: 'fixtureRepoElements')
 }
 def loginFixtureJar = project(':test-plugins').tasks.named('loginJar').flatMap { it.archiveFile }
+def configProbeFixtureJar = project(':test-plugins').tasks.named('configprobeJar').flatMap { it.archiveFile }
 def reflectFixtureJar = project(':test-plugins').tasks.named('reflectJar').flatMap { it.archiveFile }
 def nmsGrantedJar = project(':test-plugins').tasks.named('nmsGrantedJar').flatMap { it.archiveFile }
 def nmsUngrantedJar = project(':test-plugins').tasks.named('nmsUngrantedJar').flatMap { it.archiveFile }
@@ -108,7 +109,8 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         systemProperty 'eris.test.fixture.repo', configurations.fixtureRepoFiles.singleFile.absolutePath
         dependsOn ':test-plugins:loginJar'
         systemProperty 'eris.test.fixture.login', loginFixtureJar.get().asFile.absolutePath
-        dependsOn ':test-plugins:reflectJar'
+        dependsOn ':test-plugins:reflectJar', ':test-plugins:configprobeJar'
+        systemProperty 'eris.test.fixture.configprobe', configProbeFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.reflect', reflectFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:nmsGrantedJar', ':test-plugins:nmsUngrantedJar'
         systemProperty 'eris.test.fixture.nmsGranted', nmsGrantedJar.get().asFile.absolutePath

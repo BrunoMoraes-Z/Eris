@@ -15,6 +15,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.dedicated.DedicatedServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.BanListEntry;
 import net.minecraft.server.players.IpBanListEntry;
@@ -29,6 +30,24 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  * first call to {@link #tickStats()}, so a plugin that never asks costs nothing per tick.
  */
 final class McServerInfo implements ServerInfoBridge {
+    @Override
+    public boolean allowNether() {
+        // Dedicated servers only (the property lives in server.properties); an integrated server
+        // has no such switch, so the Nether is on.
+        return !(server instanceof DedicatedServer dedicated)
+                || dedicated.getProperties().allowNether;
+    }
+
+    @Override
+    public int playerIdleTimeout() {
+        return server.getPlayerIdleTimeout();
+    }
+
+    @Override
+    public void setPlayerIdleTimeout(int minutes) {
+        server.setPlayerIdleTimeout(minutes);
+    }
+
     @Override
     public int spawnProtectionRadius() {
         return server.getSpawnProtectionRadius();

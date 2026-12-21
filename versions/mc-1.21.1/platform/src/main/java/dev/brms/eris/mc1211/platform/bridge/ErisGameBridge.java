@@ -114,6 +114,9 @@ public final class ErisGameBridge implements GameBridge {
     /** Removes every NeoForge listener this bridge registered. */
     public void close() {
         BridgeReentry.reset();
+        FinalVerdicts.logSummary();
+        // Slots, count and counters: nothing may keep an event, level or entity after stop.
+        FinalVerdicts.reset();
         dev.brms.eris.mc1211.platform.MoveSupport.release(moveGate);
         hooks.close();
         commands.close();

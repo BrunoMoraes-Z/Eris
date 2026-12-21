@@ -29,6 +29,9 @@
     "ServerGamePacketListenerImplMoveMixin",
     "ServerGamePacketListenerImplSignMixin",
     "ServerLoginPacketListenerImplMixin",
+    "FinalVetoCommonHooksMixin",
+    "FinalVetoEntitySectionMixin",
+    "FinalVetoEventHooksMixin",
     "ServerPlayerMoveMixin",
     "ServerStopMixin"
   ],
