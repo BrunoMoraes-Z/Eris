@@ -49,30 +49,6 @@ public record PluginCompat(
         }
     }
 
-    /** A decision without the facade-only tier. */
-    public PluginCompat(
-            String name,
-            String sha256,
-            boolean nms,
-            Source nmsSource,
-            List<String> nmsDetail,
-            boolean identity,
-            Source identitySource,
-            boolean facadeSensitive,
-            CompatPolicy.Match match) {
-        this(
-                name,
-                sha256,
-                nms,
-                false,
-                nmsSource,
-                nmsDetail,
-                identity,
-                identitySource,
-                facadeSensitive,
-                match);
-    }
-
     public PluginCompat {
         if (nms && facadeOnly) {
             throw new IllegalArgumentException("nms and facadeOnly are exclusive: " + name);
