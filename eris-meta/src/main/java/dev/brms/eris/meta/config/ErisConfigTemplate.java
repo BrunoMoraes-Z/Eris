@@ -458,19 +458,20 @@ public final class ErisConfigTemplate {
                         "blocks",
                         ErisConfigDefaults.VETO_VALUES_BLOCKS,
                         "blocks = false",
-                        "The experience a block break gives. true: when a plugin changes it, a mod",
-                        "that listens later cannot change it back. false: the mod's amount stands.",
-                        "Changes to the items a break drops are not covered by this key yet."));
+                        "The experience a block break gives and the items it drops. true: when a plugin",
+                        "changes the experience, or removes, replaces or adds a dropped item, a mod that",
+                        "listens later cannot change it back; a mod can still add drops of its own.",
+                        "false: the mod's result stands."));
         keys.add(
                 bool(
                         values,
                         "interact",
                         ErisConfigDefaults.VETO_VALUES_INTERACT,
                         "interact = false",
-                        "A plugin that allows a click on a block or with an item. Reserved: it has no",
-                        "effect yet, because a plugin's allow cannot be told apart from no change.",
-                        "Once it works, true will keep the allow against a mod that only resets the",
-                        "answer to default (an explicit deny by a mod will still win)."));
+                        "A plugin that allows a click on a block or with an item. This key has no effect:",
+                        "the game treats an allow and the default alike, so a mod that resets the answer",
+                        "to default cannot undo an allow, and a mod's explicit deny always wins over a",
+                        "plugin allow. It is kept so the key stays valid in existing files."));
         keys.add(
                 bool(
                         values,

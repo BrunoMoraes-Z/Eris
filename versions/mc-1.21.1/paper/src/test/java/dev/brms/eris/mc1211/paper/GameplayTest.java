@@ -66,6 +66,7 @@ class GameplayTest {
     private final List<Event> seen = new ArrayList<>();
     private final Listener listener = new Listener() {};
     private boolean cancel;
+    private String interactOnArrival;
     private boolean cancelSign;
 
     @BeforeAll
@@ -102,6 +103,12 @@ class GameplayTest {
                             EventPriority.NORMAL,
                             (l, event) -> {
                                 seen.add(event);
+                                if (event instanceof PlayerInteractEvent click) {
+                                    interactOnArrival =
+                                            click.useInteractedBlock()
+                                                    + "/"
+                                                    + click.useItemInHand();
+                                }
                                 if (event instanceof SignChangeEvent sign) {
                                     sign.setCancelled(cancelSign);
                                     if (!cancelSign) {
@@ -173,6 +180,46 @@ class GameplayTest {
         assertThat(air.getItem()).as("an empty hand is null, as in Paper").isNull();
         assertThat(air.getHand()).isEqualTo(org.bukkit.inventory.EquipmentSlot.OFF_HAND);
         assertThat(allowed.useItem()).isTrue();
+    }
+
+    @Test
+    void interactMapsTheTriStateBothWaysAndKeepsBukkitDefaults() {
+        FakeBridge.FakePlayer player = player();
+        cancel = false;
+        // No answer yet: Bukkit's own defaults (ALLOW for a clicked block, DEFAULT for the item).
+        seen.clear();
+        PlayerInteract fresh =
+                new PlayerInteract(
+                        player,
+                        PlayerInteract.Kind.RIGHT_CLICK_BLOCK,
+                        WORLD,
+                        Optional.of(new BlockCoord(1, 62, 1)),
+                        Optional.of(BlockSide.NORTH),
+                        false,
+                        stone());
+        bridge.blocks.interactHook.fire(fresh);
+        assertThat(interactOnArrival).isEqualTo("ALLOW/DEFAULT");
+        assertThat(fresh.useBlockResult()).isEqualTo(dev.brms.eris.bridge.Tri.TRUE);
+        assertThat(fresh.useItemResult()).isEqualTo(dev.brms.eris.bridge.Tri.UNDEFINED);
+
+        // A mod's earlier answers are shown to the plugins as DENY and ALLOW.
+        seen.clear();
+        PlayerInteract seeded =
+                new PlayerInteract(
+                        player,
+                        PlayerInteract.Kind.RIGHT_CLICK_BLOCK,
+                        WORLD,
+                        Optional.of(new BlockCoord(1, 62, 1)),
+                        Optional.of(BlockSide.NORTH),
+                        false,
+                        stone());
+        seeded.useBlockResult(dev.brms.eris.bridge.Tri.FALSE);
+        seeded.useItemResult(dev.brms.eris.bridge.Tri.TRUE);
+        bridge.blocks.interactHook.fire(seeded);
+        assertThat(interactOnArrival).isEqualTo("DENY/ALLOW");
+        // The test listener then un-cancels (Bukkit turns a DENY back into DEFAULT).
+        assertThat(seeded.useBlockResult()).isEqualTo(dev.brms.eris.bridge.Tri.UNDEFINED);
+        assertThat(seeded.useItemResult()).isEqualTo(dev.brms.eris.bridge.Tri.TRUE);
     }
 
     @Test
