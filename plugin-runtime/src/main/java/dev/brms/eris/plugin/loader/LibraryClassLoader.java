@@ -33,6 +33,26 @@ public final class LibraryClassLoader extends URLClassLoader {
         super("libraries:" + plugin, urls(jars), layer);
     }
 
+    @Override
+    protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+        if (ParentPolicy.hiddenClass(name)) {
+            throw new ClassNotFoundException(name);
+        }
+        return super.loadClass(name, resolve);
+    }
+
+    @Override
+    public URL getResource(String name) {
+        return ParentPolicy.hiddenResource(name) ? null : super.getResource(name);
+    }
+
+    @Override
+    public Enumeration<URL> getResources(String name) throws IOException {
+        return ParentPolicy.hiddenResource(name)
+                ? Collections.emptyEnumeration()
+                : super.getResources(name);
+    }
+
     private static URL[] urls(List<Path> jars) throws MalformedURLException {
         URL[] urls = new URL[jars.size()];
         for (int i = 0; i < urls.length; i++) {

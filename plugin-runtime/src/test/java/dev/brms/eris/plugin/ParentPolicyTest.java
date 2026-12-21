@@ -169,10 +169,50 @@ class ParentPolicyTest {
 
     @Test
     void theSharedPrefixesDoNotServeErisMetaToPlugins() {
-        // ErisConfigFile can rewrite eris.toml: the binding has its own packed copy (ADR-032), and
-        // no
-        // plugin class loader may reach one.
         assertThat(ParentPolicy.DEFAULT_SHARED_PREFIXES)
                 .noneMatch(prefix -> prefix.startsWith("dev.brms.eris.meta"));
+    }
+
+    /**
+     * The layer holds the binding's copy of eris-meta (ADR-032), and a layer loader answers any
+     * class it holds, so the gate that matters is the plugin loader's deny prefix.
+     */
+    @Test
+    void aPluginLoaderNeverResolvesTheBindingsErisMetaButTheLayerStillDoes(@TempDir Path tmp)
+            throws Exception {
+        String name = "dev.brms.eris.meta.config.HiddenProbe";
+        String path = name.replace('.', '/') + ".class";
+        Path layerJar = tmp.resolve("layer.jar");
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(layerJar));
+                InputStream in = getClass().getClassLoader().getResourceAsStream(path)) {
+            zip.putNextEntry(new ZipEntry(path));
+            zip.write(in.readAllBytes());
+            zip.closeEntry();
+        }
+        Path pluginJar = leakJar(tmp);
+        // A parent that cannot see the test class path, so only the layer jar can serve the probe.
+        try (PluginLayerLoader layer =
+                        new PluginLayerLoader(
+                                List.of(layerJar),
+                                ClassLoader.getPlatformClassLoader(),
+                                ParentPolicy.standard());
+                PluginClassLoader plugin =
+                        new PluginClassLoader("p", pluginJar, layer, List.of(), n -> null);
+                dev.brms.eris.plugin.loader.LibraryClassLoader library =
+                        new dev.brms.eris.plugin.loader.LibraryClassLoader("p", List.of(), layer)) {
+            assertThat(layer.loadClass(name).getClassLoader()).isSameAs(layer);
+            assertThat(layer.getResource(path)).isNotNull();
+
+            assertThatThrownBy(() -> plugin.loadClass(name))
+                    .isInstanceOf(ClassNotFoundException.class);
+            assertThatThrownBy(() -> Class.forName(name, true, plugin))
+                    .isInstanceOf(ClassNotFoundException.class);
+            assertThat(plugin.getResource(path)).isNull();
+            assertThat(plugin.getResourceAsStream(path)).isNull();
+            assertThat(plugin.getResources(path).hasMoreElements()).isFalse();
+            assertThatThrownBy(() -> library.loadClass(name))
+                    .isInstanceOf(ClassNotFoundException.class);
+            assertThat(library.getResource(path)).isNull();
+        }
     }
 }

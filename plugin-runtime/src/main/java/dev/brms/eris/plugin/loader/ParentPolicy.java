@@ -34,6 +34,27 @@ public final class ParentPolicy {
             List.of("dev.brms.eris.bridge.", "dev.brms.eris.plugin.", "org.apache.logging.log4j.");
 
     /**
+     * The binding's own copy of {@code eris-meta} (ADR-032): it rewrites {@code eris.toml}, so no
+     * plugin or library class loader may resolve a class or resource under it, whatever the layer
+     * holds. The layer loader itself still serves it to the binding.
+     */
+    public static final String HIDDEN_CLASS_PREFIX = "dev.brms.eris.meta.";
+
+    /** The resource form of {@link #HIDDEN_CLASS_PREFIX}. */
+    public static final String HIDDEN_RESOURCE_PREFIX = "dev/brms/eris/meta/";
+
+    /** Whether a class name is hidden from plugin code. */
+    public static boolean hiddenClass(String name) {
+        return name.startsWith(HIDDEN_CLASS_PREFIX);
+    }
+
+    /** Whether a resource name is hidden from plugin code. */
+    public static boolean hiddenResource(String name) {
+        return name.startsWith(HIDDEN_RESOURCE_PREFIX)
+                || name.startsWith("/" + HIDDEN_RESOURCE_PREFIX);
+    }
+
+    /**
      * Minecraft and its own libraries: what a plugin that holds the NMS grant (ADR-013) sees from
      * the game layer. Never visible to a plugin without the grant.
      */
