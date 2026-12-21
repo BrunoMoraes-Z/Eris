@@ -3,6 +3,8 @@
 package dev.brms.eris.mc1211.paper.compat;
 
 import dev.brms.eris.plugin.compat.CompatPolicy;
+import dev.brms.eris.plugin.compat.CompatPolicy.Match;
+import dev.brms.eris.plugin.compat.CompatPolicy.PluginIdentity;
 import dev.brms.eris.plugin.compat.CompatPolicy.Verdict;
 import java.io.IOException;
 import java.io.InputStream;
@@ -34,7 +36,11 @@ public final class CompatDatabase implements CompatPolicy.Database {
             Set.of(
                     "sha256",
                     "name",
+                    "main",
                     "version",
+                    "tested",
+                    "until",
+                    "assume",
                     "nms",
                     "identity",
                     "facade-sensitive",
@@ -48,7 +54,11 @@ public final class CompatDatabase implements CompatPolicy.Database {
     public record Entry(
             String sha256,
             String name,
+            String main,
             String version,
+            String tested,
+            String until,
+            boolean assume,
             Verdict.Nms nms,
             boolean identity,
             boolean facadeSensitive,
@@ -61,7 +71,7 @@ public final class CompatDatabase implements CompatPolicy.Database {
                     nms,
                     identity,
                     facadeSensitive,
-                    name + " " + version + " (nms=" + nms.name().toLowerCase(Locale.ROOT) + ")");
+                    name + " " + tested + " (nms=" + nms.name().toLowerCase(Locale.ROOT) + ")");
         }
     }
 
@@ -128,12 +138,34 @@ public final class CompatDatabase implements CompatPolicy.Database {
         Set<String> seen = new HashSet<>();
         for (Map<String, Object> table : tables) {
             Entry entry = entry(table);
+            validateVersions(entry);
             if (!seen.add(entry.sha256())) {
                 throw new IOException("duplicate sha256 " + entry.sha256());
+            }
+            for (Entry other : entries) {
+                if (other.name().equalsIgnoreCase(entry.name())
+                        && other.tested().equals(entry.tested())) {
+                    throw new IOException(
+                            "two entries for " + entry.name() + " share tested " + entry.tested());
+                }
             }
             entries.add(entry);
         }
         return new CompatDatabase(entries);
+    }
+
+    private static void validateVersions(Entry entry) throws IOException {
+        Optional<CompatVersion> tested = CompatVersion.parse(entry.tested());
+        if (entry.assume() && tested.isEmpty()) {
+            throw new IOException(
+                    entry.name() + ": tested '" + entry.tested() + "' is not comparable; assume must be false");
+        }
+        if (entry.until() != null) {
+            Optional<CompatVersion> until = CompatVersion.parse(entry.until());
+            if (until.isEmpty() || tested.isPresent() && until.get().compareTo(tested.get()) <= 0) {
+                throw new IOException(entry.name() + ": until must parse and exceed tested");
+            }
+        }
     }
 
     private static Entry entry(Map<String, Object> table) throws IOException {
@@ -161,13 +193,24 @@ public final class CompatDatabase implements CompatPolicy.Database {
         return new Entry(
                 sha,
                 string(table, "name"),
+                string(table, "main"),
                 string(table, "version"),
+                string(table, "tested"),
+                table.containsKey("until") ? string(table, "until") : null,
+                !table.containsKey("assume") || assume(table),
                 nms,
                 identity.equals("on"),
                 flag,
                 string(table, "evidence"),
                 string(table, "needs"),
                 string(table, "verified"));
+    }
+
+    private static boolean assume(Map<String, Object> table) throws IOException {
+        if (table.get("assume") instanceof Boolean flag) {
+            return flag;
+        }
+        throw new IOException("assume must be true or false");
     }
 
     private static String string(Map<String, Object> table, String key) throws IOException {
@@ -228,12 +271,98 @@ public final class CompatDatabase implements CompatPolicy.Database {
     }
 
     @Override
-    public Optional<Verdict> bySha256(String sha256) {
-        Entry entry = bySha.get(sha256);
-        return entry == null ? Optional.empty() : Optional.of(entry.verdict());
+    public Optional<Match> match(PluginIdentity jar) {
+        Entry exact = bySha.get(jar.sha256());
+        if (exact != null) {
+            return Optional.of(
+                    new Match(exact.verdict(), false, exact.tested(), jar.version(), false));
+        }
+        Optional<CompatVersion> found = CompatVersion.parse(jar.version());
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        Entry best = null;
+        CompatVersion bestTested = null;
+        for (Entry entry : entries) {
+            if (!candidate(entry, jar)) {
+                continue;
+            }
+            CompatVersion tested = CompatVersion.parse(entry.tested()).orElseThrow();
+            if (found.get().compareTo(tested) < 0 || found.get().compareTo(bound(entry, tested)) >= 0) {
+                continue;
+            }
+            if (best == null || tested.compareTo(bestTested) > 0) {
+                best = entry;
+                bestTested = tested;
+            }
+        }
+        return best == null
+                ? Optional.empty()
+                : Optional.of(
+                        new Match(
+                                best.verdict(),
+                                true,
+                                best.tested(),
+                                jar.version(),
+                                best.identity()));
     }
 
-    /** Whether some entry has this plugin name (for the "known plugin, unknown build" line). */
+    private static boolean candidate(Entry entry, PluginIdentity jar) {
+        return entry.assume()
+                && entry.name().equalsIgnoreCase(jar.name())
+                && entry.main().equals(jar.main());
+    }
+
+    private static CompatVersion bound(Entry entry, CompatVersion tested) {
+        return entry.until() == null
+                ? tested.defaultBound()
+                : CompatVersion.parse(entry.until()).orElseThrow();
+    }
+
+    @Override
+    public Optional<String> whyNotMatched(PluginIdentity jar) {
+        List<Entry> named = new ArrayList<>();
+        for (Entry entry : entries) {
+            if (entry.name().equalsIgnoreCase(jar.name())) {
+                named.add(entry);
+            }
+        }
+        if (named.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<CompatVersion> found = CompatVersion.parse(jar.version());
+        List<Entry> sameMain = named.stream().filter(e -> e.main().equals(jar.main())).toList();
+        if (sameMain.isEmpty()) {
+            return Optional.of("main class differs");
+        }
+        if (found.isEmpty()) {
+            return Optional.of("version not comparable");
+        }
+        Entry lowest = null;
+        for (Entry entry : sameMain) {
+            Optional<CompatVersion> tested = CompatVersion.parse(entry.tested());
+            if (tested.isEmpty() || !entry.assume()) {
+                continue;
+            }
+            if (found.get().compareTo(tested.get()) >= 0
+                    && found.get().compareTo(bound(entry, tested.get())) >= 0) {
+                return Optional.of(
+                        "at or beyond "
+                                + (entry.until() != null ? "until " + entry.until() : "the next major"
+                                        + " of tested " + entry.tested()));
+            }
+            if (lowest == null
+                    || tested.get().compareTo(CompatVersion.parse(lowest.tested()).orElseThrow()) < 0) {
+                lowest = entry;
+            }
+        }
+        return Optional.of(
+                lowest == null
+                        ? "version not comparable"
+                        : "older than tested " + lowest.tested());
+    }
+
+    /** Whether some entry has this plugin name. */
     public boolean knowsName(String pluginName) {
         return names.contains(pluginName.toLowerCase(Locale.ROOT));
     }

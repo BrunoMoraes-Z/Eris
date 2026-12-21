@@ -273,6 +273,7 @@ tasks.withType(Test).configureEach {
     forkEvery = 1
     // CompatDatabaseTest (ADR-036 3b): the pinned service jars and the test classes the evidence names.
     systemProperty 'eris.servicePins', rootProject.file('test-plugins/service-plugins.properties').absolutePath
+    systemProperty 'eris.servicePluginCache', rootProject.file('local/cache/service-plugins').absolutePath
     systemProperty 'eris.testkitSources', rootProject.file('testkit/src').absolutePath
     inputs.file(rootProject.file('test-plugins/service-plugins.properties')).withPropertyName('servicePins')
     // OverrideAuditTest reads the hand-written sources.

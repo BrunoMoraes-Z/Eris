@@ -80,11 +80,14 @@ public final class CompatLoader {
                 hashes.put(jar, sha);
                 hashes.put(jar.toAbsolutePath().normalize(), sha);
             }
+            CompatPolicy.PluginIdentity identity =
+                    new CompatPolicy.PluginIdentity(
+                            descriptor.name(), descriptor.main(), descriptor.version(), sha);
             PluginCompat decision =
-                    CompatPolicy.decide(settings, descriptor.name(), jar, sha, database, scanner);
+                    CompatPolicy.decide(settings, descriptor.name(), jar, identity, database, scanner);
             decideNanos += System.nanoTime() - t1;
             decisions.add(decision);
-            report(decision, database, log);
+            report(decision, identity, database, log);
         }
         log.log(
                 System.Logger.Level.DEBUG,
@@ -98,19 +101,41 @@ public final class CompatLoader {
         return CompatDecisions.of(settings, decisions, hashes);
     }
 
-    private static void report(PluginCompat decision, CompatDatabase database, System.Logger log) {
+    private static void report(
+            PluginCompat decision,
+            CompatPolicy.PluginIdentity plugin,
+            CompatDatabase database,
+            System.Logger log) {
         if (decision.autoTookPart()) {
             log.log(System.Logger.Level.INFO, decision.describe());
         }
-        if (database != null
-                && decision.nmsSource() != PluginCompat.Source.DATABASE
-                && database.knowsName(decision.name())) {
+        CompatPolicy.Match match = decision.match();
+        if (match != null && match.assumed()) {
             log.log(
                     System.Logger.Level.INFO,
-                    "Plugin "
-                            + decision.name()
-                            + " is a known plugin, unknown build: it is not in the compatibility"
-                            + " database, so the scan decides");
+                    plugin.name()
+                            + " "
+                            + plugin.version()
+                            + " is newer than the tested "
+                            + match.tested()
+                            + "; Eris presumes the same compatibility but has not verified it."
+                            + " Override with nms-deny / paper-identity-deny, or force with"
+                            + " nms-plugins / paper-identity."
+                            + (match.identityDropped()
+                                    ? " Paper identity was not carried over (verified builds only)."
+                                    : ""));
+        } else if (match == null && database != null) {
+            database.whyNotMatched(plugin)
+                    .ifPresent(
+                            why ->
+                                    log.log(
+                                            System.Logger.Level.INFO,
+                                            "Plugin "
+                                                    + plugin.name()
+                                                    + " is a known plugin, unknown build ("
+                                                    + why
+                                                    + "): it is not in the compatibility"
+                                                    + " database, so the scan decides"));
         }
     }
 

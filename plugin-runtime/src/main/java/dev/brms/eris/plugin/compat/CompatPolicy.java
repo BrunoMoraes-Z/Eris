@@ -36,11 +36,46 @@ public final class CompatPolicy {
         }
     }
 
-    /** The curated database, matched by jar SHA-256 only. */
+    /** What the loader knows of a plugin jar (ADR-036 Amendment A1). */
+    public record PluginIdentity(String name, String main, String version, String sha256) {}
+
+    /**
+     * A database match. {@code assumed} is false for an exact jar hash (verified) and true for the
+     * same plugin at a newer version inside the bound (Amendment A1).
+     *
+     * @param tested the version the verdict was verified on
+     * @param found the version of the jar (equal to {@code tested} when verified by hash is not
+     *     implied: the jar's own version)
+     * @param identityDropped an assumed match whose entry has identity on; the identity is not
+     *     carried over (Amendment A4)
+     */
+    public record Match(
+            Verdict verdict, boolean assumed, String tested, String found, boolean identityDropped) {
+
+        /** The source token of the log line, for example {@code verified (tested 5.5.96)}. */
+        public String label() {
+            return assumed
+                    ? "assumed (tested " + tested + ", found " + found + ")"
+                    : "verified (tested " + tested + ")";
+        }
+    }
+
+    /**
+     * The curated database. The matching rule (verified by hash, assumed by name, main class and
+     * version bound) lives behind this port so it can change without touching the precedence.
+     */
     public interface Database {
 
-        /** The entry of a jar, or empty when the jar is not in the database. */
-        Optional<Verdict> bySha256(String sha256);
+        /** The entry that covers the jar, or empty when the jar is not in the database. */
+        Optional<Match> match(PluginIdentity jar);
+
+        /**
+         * Why a known plugin name did not match (older than tested, beyond until, main class
+         * differs, version not comparable), or empty when the name is not in the database.
+         */
+        default Optional<String> whyNotMatched(PluginIdentity jar) {
+            return Optional.empty();
+        }
     }
 
     /**
@@ -54,7 +89,8 @@ public final class CompatPolicy {
     private CompatPolicy() {}
 
     /**
-     * @param sha256 the jar hash; may be null only when neither auto key is on
+     * @param plugin the descriptor name, main class, version and jar hash; the hash may be null only
+     *     when neither auto key is on
      * @param database the database, or null when it could not be read
      * @param scanner the scan
      */
@@ -62,13 +98,15 @@ public final class CompatPolicy {
             CompatSettings settings,
             String name,
             Path jar,
-            String sha256,
+            PluginIdentity plugin,
             Database database,
             Scanner scanner) {
-        Verdict entry =
+        String sha256 = plugin.sha256();
+        Match match =
                 (database == null || sha256 == null)
                         ? null
-                        : database.bySha256(sha256).orElse(null);
+                        : database.match(plugin).orElse(null);
+        Verdict entry = match == null ? null : match.verdict();
         boolean nms;
         Source nmsSource;
         List<String> nmsDetail = List.of();
@@ -85,7 +123,6 @@ public final class CompatPolicy {
             // A database verdict is final: off and unverified are never overridden by the scan.
             nms = entry.nms() == Verdict.Nms.ON;
             nmsSource = Source.DATABASE;
-            nmsDetail = List.of(entry.describe());
         } else {
             ScanResult scan = scan(scanner, jar, sha256);
             nms = scan.grant();
@@ -104,7 +141,8 @@ public final class CompatPolicy {
             identity = false;
             identitySource = Source.AUTO_OFF;
         } else if (entry != null) {
-            identity = entry.identity();
+            // Amendment A4: identity on is carried by an exact-hash match only.
+            identity = entry.identity() && !match.assumed();
             identitySource = Source.DATABASE;
         } else {
             identity = false;
@@ -118,7 +156,8 @@ public final class CompatPolicy {
                 nmsDetail,
                 identity,
                 identitySource,
-                entry != null && entry.facadeSensitive());
+                entry != null && entry.facadeSensitive(),
+                match);
     }
 
     private static ScanResult scan(Scanner scanner, Path jar, String sha256) {

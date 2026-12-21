@@ -4,6 +4,7 @@ package dev.brms.eris.plugin.compat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.brms.eris.plugin.compat.CompatPolicy.Match;
 import dev.brms.eris.plugin.compat.CompatPolicy.ScanResult;
 import dev.brms.eris.plugin.compat.CompatPolicy.Verdict;
 import dev.brms.eris.plugin.compat.PluginCompat.Source;
@@ -46,17 +47,25 @@ class CompatPolicyTest {
     }
 
     private static CompatPolicy.Database db(Verdict.Nms nms, boolean identity) {
-        return sha -> Optional.of(new Verdict(nms, identity, false, "entry"));
+        return id -> Optional.of(new Match(new Verdict(nms, identity, false, "entry"), false, "1", "1", false));
     }
 
-    private static final CompatPolicy.Database EMPTY = sha -> Optional.empty();
+    private static CompatPolicy.Database assumed(Verdict.Nms nms, boolean identity) {
+        return id ->
+                Optional.of(
+                        new Match(new Verdict(nms, identity, false, "entry"), true, "1.0", "1.1", identity));
+    }
+
+    private static final CompatPolicy.Database EMPTY = id -> Optional.empty();
+    private static final CompatPolicy.PluginIdentity ID =
+            new CompatPolicy.PluginIdentity("P", "p.Main", "1", "aa");
 
     @Test
     void denyBeatsEverythingIncludingForceOn() {
         CompatSettings s =
                 settings(true, List.of("P"), List.of("p"), true, List.of("P"), List.of("P"));
         PluginCompat c =
-                CompatPolicy.decide(s, "P", JAR, "aa", db(Verdict.Nms.ON, true), grantingScan);
+                CompatPolicy.decide(s, "P", JAR, ID, db(Verdict.Nms.ON, true), grantingScan);
         assertThat(c.nms()).isFalse();
         assertThat(c.nmsSource()).isEqualTo(Source.DENY);
         assertThat(c.identity()).isFalse();
@@ -68,7 +77,7 @@ class CompatPolicyTest {
     void forceOnBeatsADatabaseOff() {
         CompatSettings s = settings(true, List.of("P"), List.of(), true, List.of("P"), List.of());
         PluginCompat c =
-                CompatPolicy.decide(s, "p", JAR, "aa", db(Verdict.Nms.OFF, false), grantingScan);
+                CompatPolicy.decide(s, "p", JAR, ID, db(Verdict.Nms.OFF, false), grantingScan);
         assertThat(c.nms()).isTrue();
         assertThat(c.nmsSource()).isEqualTo(Source.FORCE);
         assertThat(c.identity()).isTrue();
@@ -79,7 +88,7 @@ class CompatPolicyTest {
     void databaseOffIsFinalAndTheScanNeverRuns() {
         PluginCompat c =
                 CompatPolicy.decide(
-                        auto(), "P", JAR, "aa", db(Verdict.Nms.OFF, false), grantingScan);
+                        auto(), "P", JAR, ID, db(Verdict.Nms.OFF, false), grantingScan);
         assertThat(c.nms()).isFalse();
         assertThat(c.nmsSource()).isEqualTo(Source.DATABASE);
         assertThat(scans).hasValue(0);
@@ -89,7 +98,7 @@ class CompatPolicyTest {
     void databaseUnverifiedAndFacadeGrantNothing() {
         for (Verdict.Nms nms : List.of(Verdict.Nms.UNVERIFIED, Verdict.Nms.FACADE)) {
             PluginCompat c =
-                    CompatPolicy.decide(auto(), "P", JAR, "aa", db(nms, false), grantingScan);
+                    CompatPolicy.decide(auto(), "P", JAR, ID, db(nms, false), grantingScan);
             assertThat(c.nms()).isFalse();
         }
         assertThat(scans).hasValue(0);
@@ -98,7 +107,7 @@ class CompatPolicyTest {
     @Test
     void databaseOnGrantsAndDecidesIdentityIndependently() {
         PluginCompat c =
-                CompatPolicy.decide(auto(), "P", JAR, "aa", db(Verdict.Nms.ON, true), grantingScan);
+                CompatPolicy.decide(auto(), "P", JAR, ID, db(Verdict.Nms.ON, true), grantingScan);
         assertThat(c.nms()).isTrue();
         assertThat(c.nmsSource()).isEqualTo(Source.DATABASE);
         assertThat(c.identity()).isTrue();
@@ -106,14 +115,43 @@ class CompatPolicyTest {
                 settings(true, List.of(), List.of(), true, List.of(), List.of("P"));
         PluginCompat d =
                 CompatPolicy.decide(
-                        denyIdentity, "P", JAR, "aa", db(Verdict.Nms.ON, true), grantingScan);
+                        denyIdentity, "P", JAR, ID, db(Verdict.Nms.ON, true), grantingScan);
         assertThat(d.nms()).isTrue();
         assertThat(d.identity()).isFalse();
     }
 
     @Test
+    void anAssumedMatchCarriesNmsButNeverIdentity() {
+        PluginCompat c =
+                CompatPolicy.decide(auto(), "P", JAR, ID, assumed(Verdict.Nms.ON, true), grantingScan);
+        assertThat(c.nms()).isTrue();
+        assertThat(c.identity()).isFalse();
+        assertThat(c.identitySource()).isEqualTo(Source.DATABASE);
+        assertThat(c.describe()).contains("database assumed (tested 1.0, found 1.1)");
+    }
+
+    @Test
+    void anAssumedOffIsFinalAndTheScanNeverRuns() {
+        PluginCompat c =
+                CompatPolicy.decide(auto(), "P", JAR, ID, assumed(Verdict.Nms.OFF, false), grantingScan);
+        assertThat(c.nms()).isFalse();
+        assertThat(c.nmsSource()).isEqualTo(Source.DATABASE);
+        assertThat(scans).hasValue(0);
+    }
+
+    @Test
+    void aVerifiedMatchDescribesItself() {
+        PluginCompat c =
+                CompatPolicy.decide(auto(), "P", JAR, ID, db(Verdict.Nms.ON, true), grantingScan);
+        assertThat(c.describe())
+                .isEqualTo(
+                        "NMS grant for P: granted (source: database verified (tested 1)); Paper"
+                                + " identity: yes (source: database verified (tested 1))");
+    }
+
+    @Test
     void scanRunsOnlyForAnUnlistedJarAndOnlyWhenNmsAutoIsOn() {
-        PluginCompat c = CompatPolicy.decide(auto(), "P", JAR, "aa", EMPTY, grantingScan);
+        PluginCompat c = CompatPolicy.decide(auto(), "P", JAR, ID, EMPTY, grantingScan);
         assertThat(c.nms()).isTrue();
         assertThat(c.nmsSource()).isEqualTo(Source.SCAN);
         assertThat(c.nmsDetail()).containsExactly("net.minecraft.X");
@@ -121,7 +159,7 @@ class CompatPolicyTest {
         assertThat(c.identitySource()).isEqualTo(Source.NONE);
 
         CompatSettings off = settings(false, List.of(), List.of(), true, List.of(), List.of());
-        PluginCompat o = CompatPolicy.decide(off, "P", JAR, "aa", EMPTY, grantingScan);
+        PluginCompat o = CompatPolicy.decide(off, "P", JAR, ID, EMPTY, grantingScan);
         assertThat(o.nms()).isFalse();
         assertThat(o.nmsSource()).isEqualTo(Source.AUTO_OFF);
         assertThat(scans).hasValue(1);
@@ -166,7 +204,7 @@ class CompatPolicyTest {
 
     @Test
     void describeFollowsTheAdrLine() {
-        PluginCompat c = CompatPolicy.decide(auto(), "P", JAR, "aa", EMPTY, grantingScan);
+        PluginCompat c = CompatPolicy.decide(auto(), "P", JAR, ID, EMPTY, grantingScan);
         assertThat(c.describe())
                 .isEqualTo(
                         "NMS grant for P: granted (source: scan; net.minecraft.X); Paper identity:"

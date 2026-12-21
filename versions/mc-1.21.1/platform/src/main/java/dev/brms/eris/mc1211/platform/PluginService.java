@@ -6,6 +6,7 @@ import dev.brms.eris.mc1211.platform.bridge.ErisGameBridge;
 import dev.brms.eris.mc1211.platform.bridge.VetoSettings;
 import dev.brms.eris.meta.config.ErisConfigDefaults;
 import dev.brms.eris.meta.config.ErisConfigFile;
+import dev.brms.eris.meta.config.PluginGrantSettings;
 import dev.brms.eris.plugin.BuiltIn;
 import dev.brms.eris.plugin.LoadedPlugin;
 import dev.brms.eris.plugin.NmsAccess;
@@ -284,11 +285,7 @@ public final class PluginService {
         return mods != null && mods.isLoaded("spark");
     }
 
-    /**
-     * The six {@code [plugins]} keys of ADR-036. Parsed here with the literal key names until the
-     * eris-meta track exposes them; an absent or unreadable file gives the defaults (both auto keys
-     * on, every list empty).
-     */
+    /** The six {@code [plugins]} keys of ADR-036; an absent or unreadable file gives the defaults. */
     private static CompatSettings compatSettings(Path root) {
         ErisConfigFile config;
         try {
@@ -296,30 +293,14 @@ public final class PluginService {
         } catch (IOException | RuntimeException unreadable) {
             config = ErisConfigFile.empty();
         }
+        PluginGrantSettings keys = PluginGrantSettings.read(config, LOGGER::warn);
         return new CompatSettings(
-                flag(config, "nms-auto"),
-                list(config, "nms-plugins"),
-                list(config, "nms-deny"),
-                flag(config, "paper-identity-auto"),
-                list(config, "paper-identity"),
-                list(config, "paper-identity-deny"));
-    }
-
-    private static boolean flag(ErisConfigFile config, String key) {
-        try {
-            return config.getBoolean(ErisConfigDefaults.PLUGINS, key, true);
-        } catch (RuntimeException wrongType) {
-            return true;
-        }
-    }
-
-    private static NmsGrants list(ErisConfigFile config, String key) {
-        try {
-            return NmsGrants.parse(
-                    config.getStringList(ErisConfigDefaults.PLUGINS, key, List.of()));
-        } catch (RuntimeException wrongType) {
-            return NmsGrants.none();
-        }
+                keys.nmsAuto(),
+                NmsGrants.parse(keys.nmsPlugins()),
+                NmsGrants.parse(keys.nmsDeny()),
+                keys.paperIdentityAuto(),
+                NmsGrants.parse(keys.paperIdentity()),
+                NmsGrants.parse(keys.paperIdentityDeny()));
     }
 
     /**

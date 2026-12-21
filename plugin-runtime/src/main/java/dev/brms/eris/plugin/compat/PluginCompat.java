@@ -16,6 +16,7 @@ import java.util.Objects;
  * @param identity whether the plugin is told the server is Paper
  * @param identitySource where the identity verdict came from
  * @param facadeSensitive whether the database marks the plugin as broken by the CraftBukkit facade
+ * @param match the database match (verified or assumed), or null when the database did not decide
  */
 public record PluginCompat(
         String name,
@@ -25,7 +26,8 @@ public record PluginCompat(
         List<String> nmsDetail,
         boolean identity,
         Source identitySource,
-        boolean facadeSensitive) {
+        boolean facadeSensitive,
+        CompatPolicy.Match match) {
 
     /** What decided a verdict, in precedence order (ADR-036 item 2). */
     public enum Source {
@@ -70,11 +72,11 @@ public record PluginCompat(
                 + ")";
     }
 
-    private static String label(Source source, String deny, String force) {
+    private String label(Source source, String deny, String force) {
         return switch (source) {
             case DENY -> deny;
             case FORCE -> force;
-            case DATABASE -> "database";
+            case DATABASE -> match == null ? "database" : "database " + match.label();
             case SCAN -> "scan";
             case NONE -> "none";
             case AUTO_OFF -> "auto-off";

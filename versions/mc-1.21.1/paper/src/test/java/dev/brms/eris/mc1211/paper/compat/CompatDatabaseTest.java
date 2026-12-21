@@ -47,11 +47,53 @@ class CompatDatabaseTest {
                     .as(entry.name() + " must be pinned in service-plugins.properties")
                     .isNotNull();
             String file = pins.getProperty(key.replace(".sha256", ".file"));
-            assertThat(file).startsWith(entry.name()).endsWith("-" + entry.version() + ".jar");
+            assertThat(file).endsWith("-" + entry.version() + ".jar");
+            assertThat(entry.main()).isNotBlank();
+            if (entry.assume()) {
+                assertThat(entry.tested()).isEqualTo(entry.version());
+            }
+            assertDescriptorAgrees(entry, file);
             assertThat(entry.verified()).matches("\\d{4}-\\d{2}-\\d{2}");
             if (entry.identity()) {
                 assertThat(entry.nms()).isNotEqualTo(Verdict.Nms.UNVERIFIED);
             }
+        }
+    }
+
+    /** A6: name and main equal the pinned jar's plugin.yml (skipped when the jar is not cached). */
+    private static void assertDescriptorAgrees(Entry entry, String file) throws IOException {
+        Path jar = Path.of(System.getProperty("eris.servicePluginCache")).resolve(file);
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                Files.isRegularFile(jar), file + " is not in local/cache/service-plugins");
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(jar.toFile())) {
+            var yml = zip.getEntry("paper-plugin.yml") != null
+                    ? zip.getEntry("paper-plugin.yml")
+                    : zip.getEntry("plugin.yml");
+            String text = new String(zip.getInputStream(yml).readAllBytes());
+            assertThat(yamlValue(text, "main")).as(file + " main").isEqualTo(entry.main());
+            assertThat(yamlValue(text, "name")).as(file + " name").isEqualTo(entry.name());
+        }
+    }
+
+    private static String yamlValue(String yaml, String key) {
+        Matcher m = Pattern.compile("(?m)^" + key + ":\\s*[\"']?([^\"'\\r\\n]+)").matcher(yaml);
+        assertThat(m.find()).isTrue();
+        return m.group(1).strip();
+    }
+
+    @Test
+    void untilExceedsTestedAndNoTwoEntriesShareNameAndTested() throws IOException {
+        Set<String> seen = new HashSet<>();
+        for (Entry entry : CompatDatabase.load().entries()) {
+            assertThat(seen.add(entry.name().toLowerCase() + "@" + entry.tested())).isTrue();
+            if (entry.until() != null) {
+                assertThat(CompatVersion.parse(entry.until()).orElseThrow())
+                        .isGreaterThan(CompatVersion.parse(entry.tested()).orElseThrow());
+            }
+            if (!entry.assume()) {
+                continue;
+            }
+            assertThat(CompatVersion.parse(entry.tested())).as(entry.name() + " tested parses").isPresent();
         }
     }
 
@@ -79,19 +121,24 @@ class CompatDatabaseTest {
     void theAdrVerdictsAreLoadedExactly() throws IOException {
         CompatDatabase db = CompatDatabase.load();
         Verdict skins =
-                db.bySha256("d0e39d8bb2032e53a23ef9c9fc19bc2b8d0c08a130e28a77a9754089b4a1ccc3")
-                        .orElseThrow();
+                db.match(id("SkinsRestorer", "net.skinsrestorer.bukkit.SRBukkitBootstrap", "15.12.7", "d0e39d8bb2032e53a23ef9c9fc19bc2b8d0c08a130e28a77a9754089b4a1ccc3"))
+                        .orElseThrow().verdict();
         assertThat(skins.nms()).isEqualTo(Verdict.Nms.ON);
         assertThat(skins.identity()).isTrue();
         Verdict worldEdit =
-                db.bySha256("75df26f120ff424e62cba3a6e41b3b4e496251d5613b3c55c5f35b96bd8fd57c")
-                        .orElseThrow();
+                db.match(id("WorldEdit", "com.sk89q.worldedit.bukkit.WorldEditPlugin", "7.3.9+6959-7adf70b", "75df26f120ff424e62cba3a6e41b3b4e496251d5613b3c55c5f35b96bd8fd57c"))
+                        .orElseThrow().verdict();
         assertThat(worldEdit.nms()).isEqualTo(Verdict.Nms.OFF);
         assertThat(worldEdit.identity()).isFalse();
         assertThat(db.knowsName("griefprevention")).isTrue();
         assertThat(db.entries().stream().filter(Entry::facadeSensitive).map(Entry::name).toList())
                 .containsExactlyInAnyOrder(
                         "ProtocolLib", "SkinsRestorer", "GriefPrevention", "ChestShop");
+    }
+
+    private static dev.brms.eris.plugin.compat.CompatPolicy.PluginIdentity id(
+            String name, String main, String version, String sha) {
+        return new dev.brms.eris.plugin.compat.CompatPolicy.PluginIdentity(name, main, version, sha);
     }
 
     @Test
