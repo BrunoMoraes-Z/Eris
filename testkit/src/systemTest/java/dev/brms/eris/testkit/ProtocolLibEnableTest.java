@@ -13,13 +13,11 @@ import org.junit.jupiter.api.Test;
 
 /**
  * ADR-018 track N3-b: ProtocolLib 5.3.0 (black box, ADR-011 tier C) on a real dedicated server with
- * the NMS grant. The test prints every log line that names ProtocolLib so a failure keeps the whole
- * trail, then asserts that the plugin enabled, that a client joins and that the server stops
- * cleanly.
+ * the NMS grant (ADR-009 Amendment B lifted the item-copy thread guard it hit on the first packet).
+ * The test prints every log line so a failure keeps the whole trail, then asserts that the plugin
+ * enabled, that a client joins and stays connected, that no {@code Asynchronous ...!} exception was
+ * logged and that the server stops cleanly.
  */
-@org.junit.jupiter.api.Disabled(
-        "ADR-018 N3-b blocker B2: CraftItemStack.asNMSCopy throws off the main thread, so ProtocolLib"
-                + " drops the first connection; enable when ItemBridge#nativeHandle allows any thread")
 class ProtocolLibEnableTest {
 
     private static final int PORT = TestEnvironment.PORT;
@@ -51,6 +49,7 @@ class ProtocolLibEnableTest {
         List<String> log;
         int exit;
         String joinOutcome;
+        String afterJoin = "(no join)";
         try (ServerProcess server =
                 ServerProcess.start(
                         Boots.launch(
@@ -69,15 +68,22 @@ class ProtocolLibEnableTest {
                     outcome = "joined=false client threw " + e;
                 }
                 joinOutcome = outcome;
+                if (outcome.startsWith("joined=true")) {
+                    // ProtocolLib's injection runs on the first packets: the client must still be
+                    // connected after they were exchanged.
+                    afterJoin = client.awaitDisconnect(Duration.ofSeconds(8));
+                }
             }
             exit = server.stop(Boots.STOP_TIMEOUT);
             log = server.lines();
         }
-        System.out.println("PLIB JOIN: " + joinOutcome);
+        System.out.println("PLIB JOIN: " + joinOutcome + " | after: " + afterJoin);
         log.forEach(l -> System.out.println("PLIB LOG: " + l));
         assertThat(log).anyMatch(l -> l.contains("Enabling ProtocolLib"));
         assertThat(log).noneMatch(l -> l.contains("Error occurred while enabling ProtocolLib"));
         assertThat(joinOutcome).startsWith("joined=true");
+        assertThat(afterJoin).isEqualTo("(still connected)");
+        assertThat(log).noneMatch(l -> l.contains("Asynchronous"));
         assertThat(exit).isZero();
     }
 }

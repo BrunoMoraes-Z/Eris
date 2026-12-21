@@ -621,4 +621,187 @@ public final class ItemBridgeGameTests {
                 "origin set");
         helper.succeed();
     }
+
+    /** Runs the task on a fresh non-server thread and returns what it threw, or null. */
+    private static Throwable offThread(Runnable task) throws InterruptedException {
+        Throwable[] thrown = {null};
+        Thread thread =
+                new Thread(
+                        () -> {
+                            try {
+                                task.run();
+                            } catch (Throwable t) {
+                                thrown[0] = t;
+                            }
+                        },
+                        "Netty Server IO #test");
+        thread.start();
+        thread.join(10_000);
+        if (thread.isAlive()) {
+            return new IllegalStateException("the off-thread task did not finish");
+        }
+        return thrown[0];
+    }
+
+    /**
+     * ADR-009 Amendment B: the three item handle methods are any-thread. Off the server thread a
+     * stack round-trips with its custom name, enchantments and a component that has no codec (kept
+     * through the origin), and a write onto a handle applies.
+     */
+    @GameTest(template = "empty")
+    public static void theItemHandleMethodsWorkOffTheServerThread(GameTestHelper helper)
+            throws InterruptedException {
+        ErisGameBridge bridge = bridge(helper);
+        ItemStack original = richStack(helper);
+        ItemSnapshot snapshot = bridge.itemCodec().snapshot(original);
+        Object[] handle = {null};
+        ItemSnapshot[] read = {null};
+        boolean[] applied = {false};
+        ItemStack[] target = {new ItemStack(Items.DIAMOND_SWORD, 1)};
+        target[0].set(DataComponents.CREATIVE_SLOT_LOCK, Unit.INSTANCE);
+
+        Throwable thrown =
+                offThread(() -> {
+                    handle[0] = bridge.items().nativeHandle(snapshot);
+                    read[0] = bridge.items().snapshotOfHandle(handle[0]);
+                    applied[0] =
+                            bridge.items()
+                                    .applyToHandle(
+                                            target[0],
+                                            ItemSnapshot.of("minecraft:diamond_sword", 2)
+                                                    .withComponent(
+                                                            "minecraft:custom_name",
+                                                            snapshot.set()
+                                                                    .get("minecraft:custom_name")));
+                });
+        require(helper, thrown == null, "no exception off the server thread: " + thrown);
+        ItemStack copy = (ItemStack) handle[0];
+        require(helper, ItemStack.matches(original, copy), "nativeHandle copy equals the stack");
+        require(helper, copy.getHoverName().getString().equals("Edge"), "the custom name survives");
+        require(
+                helper,
+                copy.get(DataComponents.ENCHANTMENTS).size() == 1,
+                "the enchantment survives: " + copy.get(DataComponents.ENCHANTMENTS));
+        require(
+                helper,
+                copy.has(DataComponents.CREATIVE_SLOT_LOCK),
+                "a component with no codec rides in the origin");
+        require(helper, read[0].set().equals(snapshot.set()), "snapshotOfHandle reads the same");
+        require(helper, applied[0] && target[0].getCount() == 2, "applyToHandle wrote the count");
+        require(
+                helper,
+                target[0].getHoverName().getString().equals("Edge"),
+                "applyToHandle wrote the name");
+        require(
+                helper,
+                target[0].has(DataComponents.CREATIVE_SLOT_LOCK),
+                "applyToHandle kept the component with no codec");
+        helper.succeed();
+    }
+
+    /** Several threads convert distinct snapshots at once: no error, every copy is its own. */
+    @GameTest(template = "empty")
+    public static void nativeHandleRunsConcurrentlyOnDistinctSnapshots(GameTestHelper helper)
+            throws InterruptedException {
+        ErisGameBridge bridge = bridge(helper);
+        int threads = 8;
+        int rounds = 200;
+        List<Throwable> errors = java.util.Collections.synchronizedList(new ArrayList<>());
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        List<Thread> pool = new ArrayList<>();
+        for (int t = 0; t < threads; t++) {
+            int id = t;
+            ItemStack stack = richStack(helper);
+            stack.set(DataComponents.DAMAGE, id + 1);
+            ItemSnapshot snapshot = bridge.itemCodec().snapshot(stack);
+            Thread thread =
+                    new Thread(
+                            () -> {
+                                try {
+                                    start.await();
+                                    for (int i = 0; i < rounds; i++) {
+                                        ItemStack copy =
+                                                (ItemStack) bridge.items().nativeHandle(snapshot);
+                                        if (copy.getDamageValue() != id + 1
+                                                || !copy.has(DataComponents.CREATIVE_SLOT_LOCK)) {
+                                            throw new IllegalStateException(
+                                                    "wrong copy on thread " + id + ": " + copy);
+                                        }
+                                        bridge.items().snapshotOfHandle(copy);
+                                    }
+                                } catch (Throwable e) {
+                                    errors.add(e);
+                                }
+                            },
+                            "eris-item-concurrency-" + t);
+            pool.add(thread);
+            thread.start();
+        }
+        start.countDown();
+        for (Thread thread : pool) {
+            thread.join(30_000);
+            require(helper, !thread.isAlive(), "a worker did not finish");
+        }
+        require(helper, errors.isEmpty(), "concurrent conversions failed: " + errors);
+        helper.succeed();
+    }
+
+    /** The rest of the item bridge stays main-thread: each of these throws Asynchronous ...!. */
+    @GameTest(template = "empty")
+    public static void theOtherItemBridgeMethodsStillRefuseOffThread(GameTestHelper helper)
+            throws InterruptedException {
+        ErisGameBridge bridge = bridge(helper);
+        ItemSnapshot stack = ItemSnapshot.of("minecraft:stone", 1);
+        var at = new dev.brms.eris.bridge.LocationRecord("minecraft:overworld", 0, 80, 0, 0, 0);
+        java.util.Map<String, Runnable> calls = new java.util.LinkedHashMap<>();
+        calls.put("newStack", () -> bridge.items().newStack("minecraft:stone", 1));
+        calls.put("parse", () -> bridge.items().parse("minecraft:stone"));
+        calls.put("toSnbt", () -> bridge.items().toSnbt(stack));
+        calls.put("fromSnbt", () -> bridge.items().fromSnbt("{id:\"minecraft:stone\",count:1}"));
+        calls.put(
+                "sameItemAndComponents", () -> bridge.items().sameItemAndComponents(stack, stack));
+        calls.put("createContainer", () -> bridge.items().createContainer(9));
+        calls.put("dropItem", () -> bridge.items().dropItem(at, stack));
+        for (var call : calls.entrySet()) {
+            Throwable thrown = offThread(call.getValue());
+            require(
+                    helper,
+                    thrown instanceof IllegalStateException
+                            && thrown.getMessage() != null
+                            && thrown.getMessage().startsWith("Asynchronous ")
+                            && thrown.getMessage().endsWith("!"),
+                    call.getKey() + " must throw Asynchronous ...! off-thread, got " + thrown);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ProtocolLib reads CraftPlayer#getHandle and CraftWorld#getHandle on Netty threads. Both
+     * resolve through the bridge handles, which must not throw off the server thread.
+     */
+    @GameTest(template = "empty")
+    public static void playerAndWorldHandlesResolveOffTheServerThread(GameTestHelper helper)
+            throws InterruptedException {
+        ErisGameBridge bridge = bridge(helper);
+        ServerPlayer mock = mockPlayer(helper);
+        try {
+            PlayerBridge player = bridge.wrap(mock);
+            Object[] handles = {null, null};
+            Throwable thrown =
+                    offThread(() -> {
+                        handles[0] = player.nativeHandle();
+                        handles[1] =
+                                bridge.mcWorlds()
+                                        .find(helper.getLevel().dimension().location().toString())
+                                        .orElseThrow()
+                                        .nativeHandle();
+                    });
+            require(helper, thrown == null, "handles off-thread threw " + thrown);
+            require(helper, handles[0] == mock, "the player handle is the live player");
+            require(helper, handles[1] == helper.getLevel(), "the world handle is the level");
+        } finally {
+            removePlayer(helper, mock);
+        }
+        helper.succeed();
+    }
 }
