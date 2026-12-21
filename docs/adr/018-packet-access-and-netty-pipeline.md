@@ -178,7 +178,7 @@ Rulings of `eris-architect` on gaps G3 and G4 of `docs/PLUGIN-ROADMAP.md` 5.3b (
 
 1. **Do nothing; document.** A listener on `CUSTOM_PAYLOAD` makes the order random per run; a vanilla client may lose the brand. Many ProtocolLib plugins listen on `CUSTOM_PAYLOAD` (proxy and anti-cheat plugins). Rejected: it violates the owner's rule that plugins must not break joins.
 2. **Paper-style: hop NeoForge's handlers to the server thread.** Changes mod behaviour (mod tasks and `RegisterConfigurationTasksEvent` listeners would run on another thread). Rejected: mod stability first.
-3. **Wrap the send path for granted plugins (adopted).** A `@WrapMethod` (MixinExtras, explicit `priority`, `require = 1`, no `@Redirect`/`@Overwrite`) on `ServerCommonPacketListenerImpl#send(Packet, PacketSendListener)` in `versions/mc-1.21.1/platform`. It is **not** a pipeline handler and does not touch the NeoForge pipeline (D1 holds: D1 forbids adding, removing, reordering or renaming handlers; a method wrapper on the listener's own send adds none, and ADR-018's own accessor already established that Eris injections are always installed and exit early). The earlier ROADMAP sentence "Not a hook of Eris" is withdrawn for G3: it is an Eris-side fix.
+3. **Wrap the send path for granted plugins (adopted).** A MixinExtras `@WrapWithCondition` (explicit `priority`, `require = 1`, no `@Redirect`/`@Overwrite`) on the `Connection#send(Packet, PacketSendListener, boolean)` call inside `ServerCommonPacketListenerImpl#send(Packet, PacketSendListener)` in `versions/mc-1.21.1/platform` (form amended in C.2.1; the first form was a `@WrapMethod`). It is **not** a pipeline handler and does not touch the NeoForge pipeline (D1 holds: D1 forbids adding, removing, reordering or renaming handlers; a method wrapper on the listener's own send adds none, and ADR-018's own accessor already established that Eris injections are always installed and exit early). The earlier ROADMAP sentence "Not a hook of Eris" is withdrawn for G3: it is an Eris-side fix.
 
 **Decision: option 3**, with these rules (each has a named test, `ConfigSendOrderTest` in the platform GameTests or `ProtocolLibConfigOrderTest`):
 
@@ -195,6 +195,24 @@ Rulings of `eris-architect` on gaps G3 and G4 of `docs/PLUGIN-ROADMAP.md` 5.3b (
 
 **Residual risk [stated, not hidden].** An asynchronous ProtocolLib listener ("Protocol Worker") reorders by design on Paper as well; this ruling fixes the synchronous case only. A vanilla client's trace can still differ from Paper by the one-tick deferral. The ATM10 stack (many mod configuration tasks sending from tasks) must run T4 with ProtocolLib before the wrapper is trusted there.
 
+### C.2.1 Amendment (2026-12-21): the send wrap is a `@WrapWithCondition` on the inner `Connection#send` call
+
+**Why.** `@WrapMethod` on `send` allocated 64 B per call instead of 48 in some allocation-gate runs. The likely cause is that the `Operation` was not always scalar-replaced **[inferred, no JIT output]**. The `@WrapWithCondition` form allocates no `Operation` by construction, and measured 48 B per call in 30 of 30 runs **[engineer, measured]**. The decision rests on the measurement, not on the inferred cause.
+
+**Review at the source [source: NeoForge 21.1.268 `ServerCommonPacketListenerImpl` and `ServerConfigurationPacketListenerImpl`, decompiled sources of the pinned build].** After the wrap point the method is only `Connection#send` inside a `try`; before it, `NetworkRegistry.checkPacket` and `if (isTerminal()) close()` have already run on the caller thread. Rules 1 to 8 hold with these readings:
+
+- **Rule 3 (eager validation)** holds by construction: `checkPacket` precedes the wrapped call.
+- **Rules 4 and 5** are unchanged: the queue stores the arguments of the skipped call, including the listener and the flush flag.
+- **Rule 6** holds: a `ClientboundDisconnectPacket` returns `true` from the condition and discards the queue; the `disconnect(DisconnectionDetails)` `@WrapMethod` discards before the original runs. That wrap is not hot and stays a `@WrapMethod`.
+- **Rule 7** holds: the drain checks the connection and the encoder protocol before `Connection#send`.
+- **Other mods' injections into `send`** now run on the **caller** thread (before the deferral), not on the server thread at drain. That is the thread NeoForge gives them today without plugins, so it matches official NeoForge better than the first form. A mod that `@Redirect`s the same `Connection#send` call cannot coexist with a second redirect on it; `@WrapOperation` and `@WrapWithCondition` chain. `MixinAuditTest` on ATM10 is the check.
+- **A deferred `ClientboundFinishConfigurationPacket` marks the listener closed at call time.** The only reader of `closed` in 1.21.1 is `checkIfClosed`, used by the keep-alive tick: once closed, no keep-alive is sent and the connection is kicked if it is still open 15 s after `closedListenerTime`. The early mark moves that clock earlier by the deferral, one tick (50 ms) against 15 s, and the field is written from Netty in official NeoForge as well. Harmless **[source]**.
+- **Later sends between the call and the drain** join the queue (rule 4), so they stay behind the finish packet. A configuration packet sent after the drain meets an unconfigured encoder, and a configuration packet that reaches the drain after the protocol left CONFIGURATION is dropped with one WARN (rule 7), as vanilla would fail to encode it.
+- **The client's finish acknowledgement** cannot be sent before the client has received the finish packet, and the packet leaves in the drain. `handleConfigurationFinished` runs through `ensureRunningOnSameThread`, so it is queued on the server executor after the drain that sent the finish packet **[source plus protocol order]**. `setupOutboundProtocol(GAME)` therefore never precedes the deferred finish.
+- **Exceptions.** A failure inside the deferred `Connection#send` no longer reaches the caller (vanilla wraps it in a `ReportedException` on the caller). The queue logs it; the caller had returned already. Accepted, stated.
+
+**Ruling: approved.** Not verified here: the JIT explanation of the 64 B, and the `MixinAuditTest` run on ATM10 with the new form.
+
 ### C.3 G4: `neoforge:auxiliary_light_data` is typed as CONFIGURATION. Ruling: upstream defect, documented, no workaround
 
 **Facts [investigator].** NeoForge bundles an `auxiliary_light_data` custom payload with every chunk. ProtocolLib types bundle sub-packets through the class-only `PacketType.fromClass`, so for the shared `ClientboundCustomPayloadPacket` class the last registration wins, which is CONFIGURATION. A listener on `Play.Server.CUSTOM_PAYLOAD` never sees these payloads; one on `Configuration.Server.CUSTOM_PAYLOAD` sees them in play.
@@ -205,7 +223,7 @@ Rulings of `eris-architect` on gaps G3 and G4 of `docs/PLUGIN-ROADMAP.md` 5.3b (
 
 | Track | Owner | Scope |
 |---|---|---|
-| N3-e | `neoforge-platform-engineer` | `ConfigSendOrderMixin` (`@WrapMethod`) with rules 1 to 8, the per-connection queue, the shared armed flag with `NegotiationGuard`, GameTests for rules 3, 4, 6, 7 |
+| N3-e | `neoforge-platform-engineer` | `ConfigSendOrderMixin` (`@WrapWithCondition`, see C.2.1) with rules 1 to 8, the per-connection queue, the shared armed flag with `NegotiationGuard`, GameTests for rules 3, 4, 6, 7 |
 | N3-f | `stability-perf-engineer` | Re-enable the two disabled G3 assertions, no-grant byte-identical trace, interleave and terminal tests, T4 later; keep the G4 test disabled with the ADR reference |
 | N3-g | `eris-architect` | This amendment; README line for G4 and for the guard limit |
 
@@ -235,7 +253,7 @@ Ruling of `eris-architect` on the second G3 mechanism found while landing C.2 (s
 
 Rules (each has a test in D.5):
 
-1. **Mixin.** `@WrapMethod` (MixinExtras, explicit `priority`, `require = 1`, no `@Redirect`/`@Overwrite`) on `ServerConfigurationPacketListenerImpl#handlePong(ServerboundPongPacket)` in `versions/mc-1.21.1/platform`, in the same class family as `ConfigSendOrderMixin`. It is listed in `MixinAuditTest`.
+1. **Mixin.** `@WrapMethod` (MixinExtras, explicit `priority`, `require = 1`, no `@Redirect`/`@Overwrite`) on `ServerConfigurationPacketListenerImpl#handlePong(ServerboundPongPacket)`. A `@WrapMethod` is kept here, against the C.2.1 lesson, on purpose: `handlePong` runs once per login, so an `Operation` allocation is not a hot-path cost, and the hold has to cover the whole body (`initializeOtherConnection` reads the connection type that the held register fills), which a `@WrapWithCondition` on the inner `runConfiguration()` call would leave out. The deferred task calls `original.call` from the event loop; the `Operation` is a stateless call to the synthetic original **[inferred, MixinExtras behaviour not read]** and the first GameTest (D.5-1) must call it from the event loop in `versions/mc-1.21.1/platform`, in the same class family as `ConfigSendOrderMixin`. It is listed in `MixinAuditTest`.
 2. **Armed condition.** Only while `NegotiationGuardState.grantedPluginEnabled()` is true (same flag as C.2 rule 1) **and** the packet id is 0. Otherwise `original.call` unchanged: no allocation, no queue, no log.
 3. **Hold.** When armed, the wrapper does not run `original`. It calls a new port `ConfigurationOrderPort#afterPluginInboundHops(Runnable)` (decision D.4), which enqueues a sync task on Eris's `plugin-runtime` `Scheduler`. That scheduler orders by `(nextRun, sequence)` and runs a delay of 0 on the next tick, so a task enqueued after ProtocolLib's hop runs after it, in the same tick or later **[verified, D.6]**.
 4. **Return to the event loop.** The scheduled task does not call the handler. It calls `connection.channel().eventLoop().execute(() -> original.call(...))`. ProtocolLib's hop already submitted its fire through the same event loop earlier in the same main-thread run, and the event loop is FIFO, so the held register and the neoforge answer are handled **before** the pong. `handlePong` and everything it calls therefore run on Netty, as in NeoForge.
@@ -250,10 +268,14 @@ Rules (each has a test in D.5):
 
 ```java
 public interface ConfigurationOrderPort {
-    /** Runs {@code task} on the server thread no earlier than every sync plugin task already queued; never inline. */
+    @AnyThread
     void afterPluginInboundHops(Runnable task);
 }
 ```
+
+Final contract (the interface is in `bridge-api`, `ConfigurationOrderPort`): `@AnyThread` because `handlePong` runs on Netty. The task runs on the server thread, never inline, no earlier than every synchronous plugin task queued before the call. A scheduling failure is signalled by an unchecked `RejectedExecutionException` with nothing queued; the platform catches it, runs `original.call` inline and logs the single WARN (rule 7). The port never logs that WARN itself, so the platform owns the message and the connection name.
+
+**How the platform obtains it.** `PluginService` already holds the `PluginBinding` of the plugin layer and calls `NegotiationGuard.arm` after `binding.start`. `PluginBinding` gains `default Optional<ConfigurationOrderPort> configurationOrder() { return Optional.empty(); }` (track P3-a, in `plugin-runtime`, which already imports `bridge-api`), and `PluginService` passes it to a platform-side holder with a `volatile` field set at arm and cleared at disarm, the same lifecycle as `NegotiationGuardState`. The Mixin reads the holder; it imports nothing from `plugin-runtime`. No `ServiceLoader` (the holder is set by the code that created the layer, so there is no class-loader question). Absent means unarmed.
 
 Implemented in `plugin-runtime` over `Scheduler` (delay 0, internal owner), published through the existing `ApiHolders` style holder. The platform Mixin reads the holder; it imports nothing from Paper or `plugin-runtime`. Absent holder means unarmed (rule 7). The method name states the guarantee so a later scheduler change cannot silently weaken it; the guarantee is tested (D.5-3).
 
