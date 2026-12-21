@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import com.mojang.authlib.GameProfile;
+import dev.brms.eris.bridge.BlockCoord;
 import dev.brms.eris.bridge.EntityDamage;
 import dev.brms.eris.bridge.EntityInteract;
 import dev.brms.eris.bridge.ExplosionBlocks;
@@ -403,6 +404,18 @@ public final class GameplayBridgeGameTests {
                         .gameplay()
                         .piston()
                         .subscribe((PistonMove event) -> {
+                            BlockCoord at = event.position();
+                            if (!event.worldKey()
+                                            .equals(
+                                                    helper.getLevel()
+                                                            .dimension()
+                                                            .location()
+                                                            .toString())
+                                    || at.x() != piston.getX()
+                                    || at.y() != piston.getY()
+                                    || at.z() != piston.getZ()) {
+                                return; // another test's piston: the hook is global
+                            }
                             fired.incrementAndGet();
                             last[0] = event;
                             event.cancelled(true);
@@ -453,6 +466,9 @@ public final class GameplayBridgeGameTests {
                         .gameplay()
                         .signEdit()
                         .subscribe((SignEdit event) -> {
+                            if (!event.player().uuid().equals(player.getUUID())) {
+                                return; // another test's sign edit, delivered to every subscriber
+                            }
                             last[0] = event;
                             if (mode[0] == 0) {
                                 event.cancelled(true);
@@ -470,15 +486,23 @@ public final class GameplayBridgeGameTests {
         helper.runAfterDelay(
                 4,
                 () -> {
-                    require(helper, last[0] != null, "the hook fired");
-                    require(
-                            helper,
-                            last[0].lines().equals(List.of("a", "b", "c", "d")) && last[0].front(),
-                            "payload lines " + last[0].lines());
-                    require(
-                            helper,
-                            sign.getFrontText().getMessage(0, false).getString().isEmpty(),
-                            "a cancelled edit stores nothing");
+                    try {
+                        require(helper, last[0] != null, "the hook fired");
+                        require(
+                                helper,
+                                last[0].lines().equals(List.of("a", "b", "c", "d"))
+                                        && last[0].front(),
+                                "payload lines " + last[0].lines());
+                        require(
+                                helper,
+                                sign.getFrontText().getMessage(0, false).getString().isEmpty(),
+                                "a cancelled edit stores nothing");
+                    } catch (RuntimeException | Error e) {
+                        // A failed check must not leave a cancelling subscriber behind.
+                        subscription.close();
+                        removePlayer(helper, player);
+                        throw e;
+                    }
                     mode[0] = 1;
                     sign.setAllowedPlayerEditor(player.getUUID());
                     player.connection.handleSignUpdate(
@@ -521,7 +545,11 @@ public final class GameplayBridgeGameTests {
                 bridge.blocks()
                         .gameplay()
                         .signEdit()
-                        .subscribe((SignEdit event) -> fired.incrementAndGet());
+                        .subscribe((SignEdit event) -> {
+                            if (event.player().uuid().equals(player.getUUID())) {
+                                fired.incrementAndGet();
+                            }
+                        });
         // Not the allowed editor: vanilla ignores the packet, so the event must not fire.
         sign.setAllowedPlayerEditor(null);
         player.connection.handleSignUpdate(
@@ -529,7 +557,13 @@ public final class GameplayBridgeGameTests {
         helper.runAfterDelay(
                 4,
                 () -> {
-                    require(helper, fired.get() == 0, "no event for a non-editor");
+                    try {
+                        require(helper, fired.get() == 0, "no event for a non-editor");
+                    } catch (RuntimeException | Error e) {
+                        subscription.close();
+                        removePlayer(helper, player);
+                        throw e;
+                    }
                     // Waxed: the editor is right but the sign cannot be edited.
                     sign.setAllowedPlayerEditor(player.getUUID());
                     sign.setWaxed(true);
@@ -574,7 +608,11 @@ public final class GameplayBridgeGameTests {
                 bridge.blocks()
                         .gameplay()
                         .signEdit()
-                        .subscribe((SignEdit event) -> seen[0] = event.lines());
+                        .subscribe((SignEdit event) -> {
+                            if (event.player().uuid().equals(player.getUUID())) {
+                                seen[0] = event.lines();
+                            }
+                        });
         try {
             var method =
                     net.minecraft.server.network.ServerGamePacketListenerImpl.class
