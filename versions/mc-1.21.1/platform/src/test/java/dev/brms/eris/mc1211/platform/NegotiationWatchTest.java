@@ -36,6 +36,15 @@ class NegotiationWatchTest {
     }
 
     @Test
+    void aReconfiguredConnectionBackInPlayIsNotReportedAsStalled() {
+        NegotiationWatch<String> watch = new NegotiationWatch<>();
+        watch.begin("a", "a", 0);
+        // The guard's predicate: the listener is no longer the configuration one.
+        assertThat(watch.stalled(10 * THRESHOLD, THRESHOLD, key -> true)).isEmpty();
+        assertThat(watch.isEmpty()).isTrue();
+    }
+
+    @Test
     void aFinishedConnectionIsNeverReported() {
         NegotiationWatch<String> watch = new NegotiationWatch<>();
         watch.begin("a", "a", 0);

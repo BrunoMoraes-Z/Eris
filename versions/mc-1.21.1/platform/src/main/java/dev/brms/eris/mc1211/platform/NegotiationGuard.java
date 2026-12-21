@@ -26,7 +26,9 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Coverage: NeoForge fires {@code RegisterConfigurationTasksEvent} after the client's pong to
  * its opening ping, so a stall before that (the {@code neoforge:network} query round trip, a
- * cancelled pong) does not start the clock.
+ * cancelled pong) does not start the clock. It fires again when a joined player goes back to
+ * CONFIGURATION (reconfiguration) but {@code PlayerLoggedInEvent} does not, so the entry also ends
+ * when the connection's packet listener is no longer the configuration one.
  */
 public final class NegotiationGuard {
 
@@ -105,9 +107,12 @@ public final class NegotiationGuard {
 
     /**
      * The connection left CONFIGURATION: it closed, or its packet listener is no longer the
-     * configuration one (a player that went back to CONFIGURATION fires {@code
-     * RegisterConfigurationTasksEvent} again but never {@code PlayerLoggedInEvent}; once it is back
-     * in PLAY the listener is a {@code ServerGamePacketListenerImpl}).
+     * configuration one. Verified in the NeoForge 21.1.268 patches: the event is posted by {@code
+     * ServerConfigurationPacketListenerImpl.addOptionalTasks}, reached from {@code handlePong}
+     * (patch of that class), so on the listener that {@code Connection.setupInboundProtocol}
+     * installed first ({@code ServerGamePacketListenerImpl.handleConfigurationAcknowledged} does it
+     * with the new listener for a reconfiguration); the entry is therefore never gone at creation.
+     * {@code handleConfigurationFinished} then installs the game listener, which ends the entry.
      */
     private static boolean negotiationOver(Connection connection) {
         return !connection.isConnected()
