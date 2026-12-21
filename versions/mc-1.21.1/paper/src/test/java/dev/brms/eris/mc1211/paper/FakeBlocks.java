@@ -23,6 +23,8 @@ final class FakeBlocks implements BlockBridge {
     }
 
     final FakeBridge.FakeHook<BlockBreak> breakHook = new FakeBridge.FakeHook<>();
+    final FakeBridge.FakeHook<dev.brms.eris.bridge.BlockDropItems> dropItemsHook =
+            new FakeBridge.FakeHook<>();
     final FakeBridge.FakeHook<dev.brms.eris.bridge.BlockDispense> dispenseHook =
             new FakeBridge.FakeHook<>();
     final FakeBridge.FakeHook<BlockPlace> placeHook = new FakeBridge.FakeHook<>();
@@ -234,6 +236,11 @@ final class FakeBlocks implements BlockBridge {
             @Override
             public HookPoint<BlockBreak> breakBlock() {
                 return breakHook;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.BlockDropItems> dropItems() {
+                return dropItemsHook;
             }
 
             @Override

@@ -692,6 +692,17 @@ public final class PaperBinding implements AutoCloseable {
                                                         org.bukkit.event.block.BlockBreakEvent
                                                                 .class)));
         follow(
+                org.bukkit.event.block.BlockDropItemEvent.class,
+                () ->
+                        blockHooks
+                                .dropItems()
+                                .subscribe(
+                                        blockEvents::onDropItems,
+                                        () ->
+                                                manager.hasCancelAwareListeners(
+                                                        org.bukkit.event.block.BlockDropItemEvent
+                                                                .class)));
+        follow(
                 org.bukkit.event.block.BlockPlaceEvent.class,
                 () ->
                         blockHooks

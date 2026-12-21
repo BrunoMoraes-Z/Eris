@@ -5,6 +5,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 import dev.brms.eris.bridge.BlockBreak;
 import dev.brms.eris.bridge.BlockCoord;
 import dev.brms.eris.bridge.BlockDispense;
+import dev.brms.eris.bridge.BlockDropItems;
 import dev.brms.eris.bridge.BlockHooks;
 import dev.brms.eris.bridge.BlockPlace;
 import dev.brms.eris.bridge.BlockRef;
@@ -12,6 +13,8 @@ import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.Vec3d;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
@@ -20,10 +23,13 @@ import net.minecraft.core.dispenser.BlockSource;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.DispenserBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
@@ -43,16 +49,27 @@ import net.neoforged.neoforge.event.level.BlockEvent;
  * CommonHooks.onPlaceItemIntoWorld} restore every captured block snapshot (block and block entity)
  * and the stack size (verified in 21.1.268). A changed experience amount or a switched-off item
  * drop of a break is handed to {@code BlockDropsEvent}, which fires inside the same break.
+ *
+ * <p>Drops (ADR-031 Amendment B): {@code BlockDropItemEvent} is fired from the same {@code
+ * BlockDropsEvent}, with the drops still unspawned. {@code setDropItems(false)} keeps the event
+ * cancelled (loot and {@code spawnAfterBreak} are skipped, as on Paper) and the final-veto wrap
+ * pops the experience, which the cancel would otherwise lose. A creative break and a wrong-tool
+ * break fire no {@code BlockDropsEvent}; the {@code destroyBlock} wrap reports them to {@link
+ * #afterBreak} and the empty event fires there, after the block is gone, as on Paper.
  */
 final class ErisBlockHooks
-        implements BlockHooks, dev.brms.eris.mc1211.platform.DispenserMixinSupport.Handler {
+        implements BlockHooks,
+                dev.brms.eris.mc1211.platform.DispenserMixinSupport.Handler,
+                dev.brms.eris.mc1211.platform.BlockDropMixinSupport.Handler {
 
     private final ErisGameBridge bridge;
     private final System.Logger logger;
     private final SimpleHookPoint<BlockBreak> breakHook;
     private final SimpleHookPoint<BlockPlace> placeHook;
+    private final SimpleHookPoint<BlockDropItems> dropHook;
     private final ActivatingHookPoint<BlockBreak> breakActive;
     private final ActivatingHookPoint<BlockPlace> placeActive;
+    private final ActivatingHookPoint<BlockDropItems> dropActive;
     private final Consumer<BlockEvent.BreakEvent> breakListener = this::onBreak;
     private final Consumer<BlockEvent.EntityPlaceEvent> placeListener = this::onPlace;
     private final Consumer<BlockDropsEvent> dropsListener = this::onDrops;
@@ -64,17 +81,29 @@ final class ErisBlockHooks
     // Main thread only: the outcome of the break being processed, for BlockDropsEvent.
     private PendingDrops pending;
 
-    /** The outcome of a plugin break, valid for the position and the tick of that break only. */
+    /**
+     * The outcome of a plugin break, valid for the position and the tick of that break only. {@code
+     * exp} is -1 when no plugin saw the break event, so the game's amount stands.
+     */
     private record PendingDrops(
-            String worldKey, long pos, long tick, int exp, boolean dropItems, boolean expEdited) {}
+            ServerPlayer player,
+            BlockState state,
+            String worldKey,
+            long pos,
+            long tick,
+            int exp,
+            boolean dropItems,
+            boolean expEdited) {}
 
     ErisBlockHooks(ErisGameBridge bridge, System.Logger logger) {
         this.bridge = bridge;
         this.logger = logger;
         this.breakHook = new SimpleHookPoint<>("block.break", logger);
         this.placeHook = new SimpleHookPoint<>("block.place", logger);
+        this.dropHook = new SimpleHookPoint<>("block.dropItems", logger);
         this.breakActive = new ActivatingHookPoint<>(breakHook, this::sync);
         this.placeActive = new ActivatingHookPoint<>(placeHook, this::sync);
+        this.dropActive = new ActivatingHookPoint<>(dropHook, this::sync);
     }
 
     /**
@@ -90,15 +119,18 @@ final class ErisBlockHooks
         if (closed) {
             return;
         }
-        boolean wantBreak = breakHook.hasSubscribers();
+        // The drops hook needs the break listener too: it correlates the break with its drops.
+        boolean wantBreak = breakHook.hasSubscribers() || dropHook.hasSubscribers();
         if (wantBreak && !breakOn) {
             NeoForge.EVENT_BUS.addListener(
                     EventPriority.LOW, true, BlockEvent.BreakEvent.class, breakListener);
             NeoForge.EVENT_BUS.addListener(
                     EventPriority.LOW, true, BlockDropsEvent.class, dropsListener);
+            dev.brms.eris.mc1211.platform.BlockDropMixinSupport.handler(this);
         } else if (!wantBreak && breakOn) {
             NeoForge.EVENT_BUS.unregister(breakListener);
             NeoForge.EVENT_BUS.unregister(dropsListener);
+            dev.brms.eris.mc1211.platform.BlockDropMixinSupport.clear(this);
         }
         breakOn = wantBreak;
         boolean wantPlace = placeHook.hasSubscribers();
@@ -114,6 +146,7 @@ final class ErisBlockHooks
     synchronized void close() {
         closed = true;
         dev.brms.eris.mc1211.platform.DispenserMixinSupport.clear(this);
+        dev.brms.eris.mc1211.platform.BlockDropMixinSupport.clear(this);
         if (breakOn) {
             NeoForge.EVENT_BUS.unregister(breakListener);
             NeoForge.EVENT_BUS.unregister(dropsListener);
@@ -143,6 +176,11 @@ final class ErisBlockHooks
     @Override
     public HookPoint<BlockPlace> placeBlock() {
         return placeActive;
+    }
+
+    @Override
+    public HookPoint<BlockDropItems> dropItems() {
+        return dropActive;
     }
 
     // ADR-027 section 6: fired from the dispenser Mixin, which asks Handler#fire first.
@@ -225,9 +263,12 @@ final class ErisBlockHooks
     private void onBreak(BlockEvent.BreakEvent event) {
         boolean entered = false;
         try {
-            // ADR-028: a mod-cancelled break reaches plugins only while one asked for it.
+            // ADR-028: a mod-cancelled break reaches plugins only while one asked for it. A break
+            // nobody listens to as such is still tracked while a plugin listens to its drops.
             boolean mod = event.isCanceled();
-            if (mod ? !breakHook.wantsCancelled() : !breakHook.hasSubscribers()) {
+            boolean breakWanted = mod ? breakHook.wantsCancelled() : breakHook.hasSubscribers();
+            boolean dropsWanted = !mod && dropHook.hasSubscribers();
+            if (!breakWanted && !dropsWanted) {
                 return;
             }
             if (!realPlayer(event.getPlayer())
@@ -237,6 +278,20 @@ final class ErisBlockHooks
             }
             ServerPlayer player = (ServerPlayer) event.getPlayer();
             var pos = event.getPos();
+            if (!breakWanted) {
+                // Only the drops are wanted: no BlockBreak payload, only the correlation marker.
+                pending =
+                        new PendingDrops(
+                                player,
+                                event.getState(),
+                                worldKey(level),
+                                pos.asLong(),
+                                level.getServer().getTickCount(),
+                                -1,
+                                true,
+                                false);
+                return;
+            }
             if (!(entered =
                     BridgeReentry.enter(BridgeReentry.Kind.BLOCK_BREAK, level, pos.asLong()))) {
                 return;
@@ -278,6 +333,8 @@ final class ErisBlockHooks
                 // an ore's amount again).
                 pending =
                         new PendingDrops(
+                                player,
+                                event.getState(),
                                 worldKey(level),
                                 pos.asLong(),
                                 level.getServer().getTickCount(),
@@ -299,15 +356,9 @@ final class ErisBlockHooks
         if (outcome == null) {
             return;
         }
-        if (event.isCanceled()) {
-            // A mod cancelled the drops: its veto stands, the plugin outcome has nothing to apply
-            // to (ADR-028 row 2).
-            pending = null;
-            return;
-        }
         try {
-            // A creative break fires no drops event and a mod may cancel the break after this
-            // hook: the outcome then stays set, so it applies only to the same position in the
+            // A mod may cancel the break after this hook (and a creative break fires no drops
+            // event): the outcome then stays set, so it applies only to the same position in the
             // same tick and never to a later machine or explosion break.
             if (outcome.tick() != event.getLevel().getServer().getTickCount()) {
                 pending = null;
@@ -318,19 +369,201 @@ final class ErisBlockHooks
                 return;
             }
             pending = null;
+            if (event.isCanceled()) {
+                // A mod cancelled the drops: its veto stands, the plugin outcome has nothing to
+                // apply to (ADR-028 row 2). A drops listener that asked for such events still
+                // sees it, cancelled.
+                if (outcome.dropItems() && dropHook.wantsCancelled()) {
+                    fireDrops(event, outcome, true);
+                }
+                return;
+            }
             if (!outcome.dropItems()) {
+                // Paper's setDropItems(false) skips the loot, spawnAfterBreak and the drop event
+                // but still pops the experience; NeoForge's cancel skips all of them, so the
+                // experience is popped by the final-veto wrap (POP_XP).
                 event.setCanceled(true);
+                int bits = FinalVerdicts.POP_XP;
                 if (VetoSettings.blocks) {
-                    FinalVerdicts.record(event, FinalVerdicts.CANCEL | FinalVerdicts.CLEAR_DROPS);
+                    bits |= FinalVerdicts.CANCEL | FinalVerdicts.CLEAR_DROPS;
+                }
+                FinalVerdicts.record(event, bits);
+                if (outcome.exp() >= 0) {
+                    event.setDroppedExperience(outcome.exp());
+                }
+                return;
+            }
+            if (outcome.exp() >= 0) {
+                event.setDroppedExperience(outcome.exp());
+                // ADR-031 A.1 (V7): only an experience amount the plugin changed is final.
+                if (outcome.expEdited() && VetoSettings.valueBlocks) {
+                    FinalVerdicts.recordInt(event, FinalVerdicts.SET_XP, outcome.exp());
                 }
             }
-            event.setDroppedExperience(outcome.exp());
-            // ADR-031 A.1 (V7): only an experience amount the plugin changed is final.
-            if (outcome.expEdited() && outcome.dropItems() && VetoSettings.valueBlocks) {
-                FinalVerdicts.recordInt(event, FinalVerdicts.SET_XP, outcome.exp());
+            if (dropHook.hasSubscribers()) {
+                fireDrops(event, outcome, false);
             }
         } catch (Throwable t) {
             failed("onDrops", t);
+        }
+    }
+
+    /**
+     * Fires {@code BlockDropItemEvent} for the drops of {@code event} and applies the plugins'
+     * edits to the live list: removal by reference, {@code setItem} on a replaced entity, new
+     * entities appended, and a cancel that empties the list but leaves the event itself (and so the
+     * experience and {@code spawnAfterBreak}) alone. Nothing is built when nobody listens.
+     */
+    private void fireDrops(BlockDropsEvent event, PendingDrops outcome, boolean vetoed) {
+        List<ItemEntity> drops = event.getDrops();
+        int shown = Math.min(drops.size(), BlockDropItems.MAX_ITEMS);
+        ItemEntity[] refs = new ItemEntity[shown];
+        List<dev.brms.eris.bridge.ItemSnapshot> snapshots = new ArrayList<>(shown);
+        for (int i = 0; i < shown; i++) {
+            refs[i] = drops.get(i);
+            snapshots.add(bridge.itemCodec().snapshot(refs[i].getItem()));
+        }
+        BlockPos pos = event.getPos();
+        BlockDropItems payload =
+                new BlockDropItems(
+                        bridge.wrap(outcome.player()),
+                        outcome.worldKey(),
+                        pos.getX(),
+                        pos.getY(),
+                        pos.getZ(),
+                        McBlocks.format(outcome.state()),
+                        snapshots,
+                        vetoed);
+        dropHook.fire(payload);
+        if (vetoed || !payload.edited()) {
+            return;
+        }
+        if (payload.cancelled()) {
+            drops.clear();
+            if (VetoSettings.blocks) {
+                FinalVerdicts.record(event, FinalVerdicts.CLEAR_DROPS);
+            }
+            return;
+        }
+        long removedMask = payload.removedMask();
+        List<ItemEntity> removed = new ArrayList<>(2);
+        List<ItemEntity> replacedRefs = new ArrayList<>(2);
+        List<ItemStack> replacedStacks = new ArrayList<>(2);
+        for (int i = 0; i < shown; i++) {
+            if ((removedMask & (1L << i)) != 0) {
+                removed.add(refs[i]);
+                continue;
+            }
+            var replacement = payload.replacement(i);
+            if (replacement == null) {
+                continue;
+            }
+            ItemStack stack = convert(replacement);
+            if (stack == null) {
+                continue;
+            }
+            if (stack.isEmpty()) {
+                removed.add(refs[i]);
+            } else {
+                refs[i].setItem(stack);
+                replacedRefs.add(refs[i]);
+                replacedStacks.add(stack);
+            }
+        }
+        for (ItemEntity gone : removed) {
+            for (int i = drops.size() - 1; i >= 0; i--) {
+                if (drops.get(i) == gone) {
+                    drops.remove(i);
+                }
+            }
+        }
+        List<ItemEntity> added = new ArrayList<>(payload.addedItems().size());
+        for (var snapshot : payload.addedItems()) {
+            ItemStack stack = convert(snapshot);
+            if (stack != null && !stack.isEmpty()) {
+                ItemEntity entity = newDrop(event.getLevel(), pos, stack);
+                drops.add(entity);
+                added.add(entity);
+            }
+        }
+        if (VetoSettings.valueBlocks) {
+            // The one allocation of the amendment: on the edit path only (ADR-031 A.3).
+            FinalVerdicts.recordDrops(
+                    event,
+                    new FinalVerdicts.DropEdits(
+                            removed.toArray(new ItemEntity[0]),
+                            replacedRefs.toArray(new ItemEntity[0]),
+                            replacedStacks.toArray(new ItemStack[0]),
+                            added.toArray(new ItemEntity[0])));
+        }
+    }
+
+    private ItemStack convert(dev.brms.eris.bridge.ItemSnapshot snapshot) {
+        try {
+            return bridge.itemCodec().toStack(snapshot);
+        } catch (RuntimeException e) {
+            failed("dropItemsStack", e);
+            return null;
+        }
+    }
+
+    /**
+     * A drop at the block's centre, built like {@code Block#popResource} but without randomness.
+     */
+    private static ItemEntity newDrop(ServerLevel level, BlockPos pos, ItemStack stack) {
+        double half = EntityType.ITEM.getHeight() / 2.0;
+        ItemEntity entity =
+                new ItemEntity(
+                        level, pos.getX() + 0.5, pos.getY() + 0.5 - half, pos.getZ() + 0.5, stack);
+        entity.setDefaultPickUpDelay();
+        return entity;
+    }
+
+    /**
+     * The {@code destroyBlock} wrap: a break that produced no {@code BlockDropsEvent} (creative,
+     * wrong tool) still fires {@code BlockDropItemEvent}, with an empty list and after the block is
+     * gone, as Paper does. A break whose drops path ran has already cleared {@link #pending}.
+     */
+    @Override
+    public void afterBreak(BlockPos pos, boolean broken) {
+        PendingDrops outcome = pending;
+        if (outcome == null) {
+            return;
+        }
+        try {
+            if (outcome.pos() != pos.asLong()) {
+                return;
+            }
+            pending = null;
+            if (!broken
+                    || !outcome.dropItems()
+                    || !dropHook.hasSubscribers()
+                    || outcome.player().server.getTickCount() != outcome.tick()) {
+                return;
+            }
+            ServerLevel level = outcome.player().serverLevel();
+            BlockDropItems payload =
+                    new BlockDropItems(
+                            bridge.wrap(outcome.player()),
+                            outcome.worldKey(),
+                            pos.getX(),
+                            pos.getY(),
+                            pos.getZ(),
+                            McBlocks.format(outcome.state()),
+                            List.of(),
+                            false);
+            dropHook.fire(payload);
+            if (payload.cancelled()) {
+                return;
+            }
+            for (var snapshot : payload.addedItems()) {
+                ItemStack stack = convert(snapshot);
+                if (stack != null && !stack.isEmpty()) {
+                    level.addFreshEntity(newDrop(level, pos, stack));
+                }
+            }
+        } catch (Throwable t) {
+            failed("afterBreak", t);
         }
     }
 

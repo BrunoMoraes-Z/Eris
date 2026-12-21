@@ -82,6 +82,12 @@ public final class NoPluginAllocationGameTests {
     static final long PICKUP_BUDGET_BYTES = 32;
     static final long RIGHT_CLICK_ITEM_BUDGET_BYTES = 48;
 
+    /**
+     * A creative {@code setBlock} plus {@code destroyBlock}, per call, with the ADR-031 Amendment B
+     * wrap left out of the run: 1704 B on 21.1.268 (1680 B with the wrap, so it adds nothing).
+     */
+    static final long DESTROY_BLOCK_BUDGET_BYTES = 1704;
+
     private static final int WARM_UP = 300_000;
     private static final int MEASURED = 50_000;
     private static final int ROUNDS = 5;
@@ -513,6 +519,45 @@ public final class NoPluginAllocationGameTests {
                     RIGHT_CLICK_ITEM_BUDGET_BYTES);
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-031 Amendment B: the {@code destroyBlock} wrap. A creative break (the game removes the
+     * block and nothing else) with no plugin: the wrapped call must allocate what the unwrapped one
+     * does ({@code -Peris.gametest.skipMixins=ServerPlayerGameModeDestroyMixin} is the comparison
+     * run). The block is put back each time, so the measured value is the sum of both calls,
+     * identical with and without the wrap.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void blockBreakWrapAddsNoAllocationWithoutPlugins(GameTestHelper helper) {
+        Runnable restore = suspendPlugins();
+        dev.brms.eris.mc1211.platform.BlockDropMixinSupport.handler(null);
+        ServerPlayer player = player(helper);
+        try {
+            player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+            net.minecraft.core.BlockPos pos =
+                    helper.absolutePos(new net.minecraft.core.BlockPos(2, 3, 2));
+            var dirt = net.minecraft.world.level.block.Blocks.DIRT.defaultBlockState();
+            Runnable call =
+                    () -> {
+                        helper.getLevel().setBlock(pos, dirt, 2);
+                        player.gameMode.destroyBlock(pos);
+                    };
+            System.out.println("ERIS-ALLOC destroyBlock bytes/call=" + bytesPerCall(call));
+            long[] stats = perCall(call);
+            System.out.println("ERIS-ALLOC-CALL destroyBlock " + describe(stats));
+            if (stats[2] > DESTROY_BLOCK_BUDGET_BYTES) {
+                helper.fail(
+                        "destroyBlock allocates "
+                                + stats[2]
+                                + " B/call, budget "
+                                + DESTROY_BLOCK_BUDGET_BYTES);
+            }
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            restore.run();
         }
         helper.succeed();
     }
