@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.platform.mixin;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.brms.eris.mc1211.platform.ConfigSendQueue;
@@ -13,11 +14,11 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ClientboundDisconnectPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerCommonPacketListenerImpl;
-import net.neoforged.neoforge.network.registration.NetworkRegistry;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
 
 /**
  * Target: {@code ServerCommonPacketListenerImpl#send(Packet, PacketSendListener)} (every
@@ -29,10 +30,11 @@ import org.spongepowered.asm.mixin.Unique;
  * on the caller and handed to the server thread in FIFO order ({@link ConfigSendQueue}); the
  * handlers, mod tasks and events stay on Netty.
  *
- * <p>It wraps the call (MixinExtras {@code @WrapMethod}), so a mod that injects into or wraps the
- * same method keeps working around it; the deferred call is the original, so those wrappers run on
- * the server thread with it. With no grant {@link NegotiationGuardState#grantedPluginEnabled} is
- * {@code false} and the handler calls the original at once; it allocates nothing.
+ * <p>The send is a MixinExtras {@code @WrapWithCondition} on the {@code Connection#send} call of
+ * the method, so other mods' injections into {@code send} keep working around it and run on the
+ * caller. With no grant {@link NegotiationGuardState#grantedPluginEnabled} is {@code false}, the
+ * condition is one flag read, and nothing is allocated (no {@code Operation}, no {@code
+ * CallbackInfo}). The {@code disconnect} wrap is {@code @WrapMethod}: a kick is not a hot path.
  */
 @Mixin(value = ServerCommonPacketListenerImpl.class, priority = 1000)
 abstract class ConfigSendOrderMixin {
@@ -43,27 +45,36 @@ abstract class ConfigSendOrderMixin {
     /** Created on the first deferred send, only for a configuration listener. */
     @Unique private volatile ConfigSendQueue eris$queue;
 
-    @WrapMethod(
+    /**
+     * Wraps the {@code Connection#send} call at the end of {@code send}: NeoForge's own {@code
+     * NetworkRegistry.checkPacket} and the terminal-packet bookkeeping have already run on the
+     * caller thread, so the validation is eager by construction. Returning {@code false} skips the
+     * call, which the queue makes later on the server thread. A condition wrap allocates no {@code
+     * Operation}: with no grant this is a static flag test and nothing else, independent of escape
+     * analysis.
+     */
+    @WrapWithCondition(
             method =
                     "send(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketSendListener;)V",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/network/Connection;send(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketSendListener;Z)V"),
             require = 1)
-    private void eris$orderedSend(
-            Packet<?> packet, PacketSendListener listener, Operation<Void> original) {
-        // A tiny shell: with no grant the C2 compiler inlines it, prunes the slow path (never
-        // taken) and scalar-replaces the Operation, so the hot send allocates nothing.
+    private boolean eris$send(
+            Connection target, Packet<?> packet, PacketSendListener listener, boolean flush) {
         if (!NegotiationGuardState.grantedPluginEnabled()) {
-            original.call(packet, listener);
-            return;
+            return true;
         }
-        eris$orderedSendSlow(packet, listener, original);
+        return eris$sendNow(packet, listener, flush);
     }
 
+    /** Whether the send goes through now; {@code false} when it was queued. */
     @Unique
-    private void eris$orderedSendSlow(
-            Packet<?> packet, PacketSendListener listener, Operation<Void> original) {
+    private boolean eris$sendNow(Packet<?> packet, PacketSendListener listener, boolean flush) {
         if (!ConfigSendQueue.isConfiguration((ServerCommonPacketListenerImpl) (Object) this)) {
-            original.call(packet, listener);
-            return;
+            return true;
         }
         ConfigSendQueue queue = eris$queue;
         if (packet instanceof ClientboundDisconnectPacket) {
@@ -71,19 +82,12 @@ abstract class ConfigSendOrderMixin {
             if (queue != null) {
                 queue.discard();
             }
-            original.call(packet, listener);
-            return;
+            return true;
         }
-        boolean serverThread = server.isSameThread();
         if ((queue != null && queue.discarded())
-                || (serverThread && (queue == null || !queue.active()))) {
-            original.call(packet, listener);
-            return;
+                || (server.isSameThread() && (queue == null || !queue.active()))) {
+            return true;
         }
-        // NeoForge's own validation throws on the caller; do not move that to the server thread.
-        NetworkRegistry.checkPacket(
-                packet,
-                (net.minecraft.network.protocol.common.ServerCommonPacketListener) (Object) this);
         if (queue == null) {
             synchronized (this) {
                 queue = eris$queue;
@@ -93,7 +97,8 @@ abstract class ConfigSendOrderMixin {
                 }
             }
         }
-        queue.add(packet, listener, original);
+        queue.add(packet, listener, flush);
+        return false;
     }
 
     @WrapMethod(method = "disconnect(Lnet/minecraft/network/DisconnectionDetails;)V", require = 1)

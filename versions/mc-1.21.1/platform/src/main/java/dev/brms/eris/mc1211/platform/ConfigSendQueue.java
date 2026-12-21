@@ -2,7 +2,6 @@
 
 package dev.brms.eris.mc1211.platform;
 
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -38,8 +37,8 @@ public final class ConfigSendQueue {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("eris");
 
-    /** One deferred send: the packet, its listener, and the original call to make later. */
-    private record Entry(Packet<?> packet, PacketSendListener listener, Operation<Void> original) {}
+    /** One deferred send: the arguments of the {@code Connection#send} call that was skipped. */
+    private record Entry(Packet<?> packet, PacketSendListener listener, boolean flush) {}
 
     private final Connection connection;
     private final MinecraftServer server;
@@ -69,8 +68,8 @@ public final class ConfigSendQueue {
     }
 
     /** Appends a send; the first one of a burst schedules the drain on the server thread. */
-    public void add(Packet<?> packet, PacketSendListener listener, Operation<Void> original) {
-        entries.add(new Entry(packet, listener, original));
+    public void add(Packet<?> packet, PacketSendListener listener, boolean flush) {
+        entries.add(new Entry(packet, listener, flush));
         if (scheduled.compareAndSet(false, true)) {
             server.execute(this::drain);
         }
@@ -107,7 +106,7 @@ public final class ConfigSendQueue {
             return;
         }
         try {
-            entry.original().call(entry.packet(), entry.listener());
+            connection.send(entry.packet(), entry.listener(), entry.flush());
         } catch (Throwable t) {
             // The caller returned long ago; the failure must not reach the server's task loop.
             LOGGER.warn(
