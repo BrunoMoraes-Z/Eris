@@ -85,4 +85,21 @@ public interface ServerInfoBridge {
      */
     @AnyThread
     int spawnProtectionRadius();
+
+    /** Whether the Nether is enabled ({@code allow-nether}), read live from the game. */
+    @AnyThread
+    boolean allowNether();
+
+    /**
+     * The idle kick timeout in minutes, 0 for none, read live from the game (ADR-022 Amendment D).
+     */
+    @AnyThread
+    int playerIdleTimeout();
+
+    /**
+     * Sets the idle kick timeout in minutes, in memory only: like Paper's {@code
+     * Server#setIdleTimeout} it never writes {@code server.properties} (ADR-022 Amendment D).
+     */
+    @MainThread
+    void setPlayerIdleTimeout(int minutes);
 }
