@@ -64,9 +64,10 @@ class JulBridgeTest {
         Capture capture = new Capture();
         Logger root = Logger.getLogger("");
         java.util.logging.Handler[] before = root.getHandlers();
+        JulBridge bridge = null;
         try {
             JulBridge.installRoot(root, capture);
-            JulBridge.installRoot(root, capture);
+            bridge = JulBridge.installRoot(root, capture);
 
             Logger global = Logger.getLogger("test.global.plugin");
             global.info("loaded");
@@ -77,7 +78,12 @@ class JulBridgeTest {
                     .containsExactly(
                             new Line(System.Logger.Level.INFO, "loaded"),
                             new Line(System.Logger.Level.WARNING, "careful"));
+            bridge.uninstallRoot(root);
+            assertThat(root.getHandlers()).containsExactly(before);
         } finally {
+            if (bridge != null) {
+                bridge.uninstallRoot(root);
+            }
             for (java.util.logging.Handler handler : root.getHandlers()) {
                 root.removeHandler(handler);
             }

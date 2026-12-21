@@ -18,6 +18,7 @@ final class JulBridge extends Handler {
     private final System.Logger target;
     private final String prefix;
     private final SimpleFormatter formatter = new SimpleFormatter();
+    private final java.util.List<Handler> displaced = new java.util.ArrayList<>();
     private final ThreadLocal<Boolean> publishing = new ThreadLocal<>();
 
     private JulBridge(System.Logger target, String prefix) {
@@ -52,20 +53,35 @@ final class JulBridge extends Handler {
      * Logger.getLogger("some.name")}, WorldGuard's {@code com.sk89q.worldguard}) prints on stderr
      * in the JDK's two-line format and bypasses the server log. Only the JDK's {@link
      * java.util.logging.ConsoleHandler}s and an earlier bridge are removed (a handler a mod added
-     * stays), so calling this twice leaves one bridge. Called only when the plugin layer starts,
-     * never on a server without plugins. Known difference: Paper keeps the JUL logger name as the
-     * log4j logger name, here every record goes to the {@code eris} logger.
+     * stays), so calling this twice leaves one bridge; {@link #uninstallRoot} undoes it when the
+     * binding closes. Called only when the plugin layer starts, never on a server without plugins.
+     * A record that reaches the bridge while the target is itself logging through JUL (the JDK's
+     * default {@code System.Logger}, as in unit tests) is dropped instead of looping; the server's
+     * target is slf4j, so nothing is lost there. Known difference: Paper keeps the JUL logger name
+     * as the log4j logger name, here every record goes to the {@code eris} logger.
      */
     static JulBridge installRoot(Logger root, System.Logger target) {
+        JulBridge bridge = new JulBridge(target, "");
         for (Handler handler : root.getHandlers()) {
-            if (handler instanceof java.util.logging.ConsoleHandler
-                    || handler instanceof JulBridge) {
+            if (handler instanceof java.util.logging.ConsoleHandler) {
+                bridge.displaced.add(handler);
+                root.removeHandler(handler);
+            } else if (handler instanceof JulBridge older) {
+                bridge.displaced.addAll(older.displaced);
                 root.removeHandler(handler);
             }
         }
-        JulBridge bridge = new JulBridge(target, "");
         root.addHandler(bridge);
         return bridge;
+    }
+
+    /** Removes this root bridge and puts back the console handlers it displaced. */
+    void uninstallRoot(Logger root) {
+        root.removeHandler(this);
+        for (Handler handler : displaced) {
+            root.addHandler(handler);
+        }
+        displaced.clear();
     }
 
     @Override

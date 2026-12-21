@@ -49,7 +49,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * <p>Only one real client exists, so the driver calls the Bukkit events itself (as the {@code
  * protdrive} fixture does): the game-side firing is covered by the platform's GameTests, and a real
  * client move is a known difference listed in the roadmap (Eris fires no {@code PlayerMoveEvent}).
- * The second player of the PvP step is a proxy of the bot with its own identity.
+ * The PvP step has the proxy hit the real bot (WorldGuard needs attacker and victim to differ).
  */
 @SuppressWarnings({"deprecation", "removal"})
 public final class WgDrivePlugin extends JavaPlugin implements Listener {
@@ -60,12 +60,8 @@ public final class WgDrivePlugin extends JavaPlugin implements Listener {
     private static final long GAP = 20L;
     private static final int Y = 208;
 
-    /** Where the second player of the PvP step lives. */
-    private static final UUID VICTIM_ID = UUID.fromString("00000000-0000-0000-0000-00000000bee5");
-
     private Player bot;
     private Player actor;
-    private Player victim;
     private long clock;
     private final List<String> heard = new ArrayList<>();
     private int notices;
@@ -110,7 +106,6 @@ public final class WgDrivePlugin extends JavaPlugin implements Listener {
         }
         bot = event.getPlayer();
         actor = proxy(bot, null);
-        victim = proxy(bot, VICTIM_ID);
         bot.sendMessage("wg: welcome");
         clock = 20L;
         World world = bot.getWorld();
@@ -208,7 +203,7 @@ public final class WgDrivePlugin extends JavaPlugin implements Listener {
         at(() -> {
             EntityDamageByEntityEvent hit =
                     new EntityDamageByEntityEvent(
-                            actor, victim, EntityDamageEvent.DamageCause.ENTITY_ATTACK, 2.0);
+                            actor, bot, EntityDamageEvent.DamageCause.ENTITY_ATTACK, 2.0);
             call(hit);
             report("hit player inside", hit.isCancelled(), "");
         });
@@ -216,11 +211,33 @@ public final class WgDrivePlugin extends JavaPlugin implements Listener {
         at(() -> {
             EntityDamageByEntityEvent hit =
                     new EntityDamageByEntityEvent(
-                            actor, victim, EntityDamageEvent.DamageCause.ENTITY_ATTACK, 2.0);
+                            actor, bot, EntityDamageEvent.DamageCause.ENTITY_ATTACK, 2.0);
             call(hit);
             report("hit player outside", hit.isCancelled(), "");
         });
 
+        at(() -> {
+            // Diagnostics for the PvP rows: identity as WorldGuard compares it, and a plain
+            // animal hit inside (build deny covers it), which shows the damage path works.
+            say(
+                    "pvp identity actorEqualsBot="
+                            + actor.equals(bot)
+                            + " botEqualsActor="
+                            + bot.equals(actor)
+                            + " sameName="
+                            + actor.getName().equals(bot.getName()));
+            bot.teleport(new Location(world, 106.5, Y + 1, 106.5));
+        });
+        at(() -> {
+            Entity cow = world.spawnEntity(new Location(world, 93.5, Y + 1, 93.5), EntityType.COW);
+            cow.teleport(new Location(world, 106.5, Y + 1, 107.5));
+            EntityDamageByEntityEvent hit =
+                    new EntityDamageByEntityEvent(
+                            actor, cow, EntityDamageEvent.DamageCause.ENTITY_ATTACK, 2.0);
+            call(hit);
+            report("hit cow inside", hit.isCancelled(), "");
+            cow.remove();
+        });
         // ---- Mob spawning ---------------------------------------------------------------------
         at(() -> spawn("spawn inside", new Location(world, 105.5, Y + 1, 105.5)));
         at(() -> spawn("spawn outside", new Location(world, 93.5, Y + 1, 105.5)));
@@ -238,19 +255,19 @@ public final class WgDrivePlugin extends JavaPlugin implements Listener {
             zombie.remove();
         });
 
-        // ---- Entry and exit, greeting and farewell ---------------------------------------------
+        // ---- Greeting and farewell first, from outside. WorldGuard's exit handler keeps the flag
+        // value it saw on entering, so exit is tested last and never "allowed" from inside. -----
         at(() -> move("settle outside", 95.5, 105.5, 96.5, 105.5));
-        at(() -> move("enter test (entry deny)", 96.5, 105.5, 105.5, 105.5));
-        flagAsOperator("allow entry", "rg flag test entry");
-        at(() -> move("enter test (entry allowed)", 96.5, 105.5, 105.5, 105.5));
-        flagAsOperator("deny entry", "rg flag test entry deny");
-        at(() -> move("leave test (exit deny)", 105.5, 105.5, 96.5, 105.5));
-        flagAsOperator("allow exit", "rg flag test exit");
-        at(() -> move("leave test (exit allowed)", 105.5, 105.5, 96.5, 105.5));
         at(() -> move("walk to hall edge", 96.5, 105.5, 118.5, 105.5));
         at(() -> move("enter hall (greeting)", 118.5, 105.5, 121.5, 105.5));
         at(() -> move("inside hall", 121.5, 105.5, 123.5, 105.5));
         at(() -> move("leave hall (farewell)", 123.5, 105.5, 118.5, 105.5));
+        at(() -> move("back to the start", 118.5, 105.5, 96.5, 105.5));
+        // ---- Entry deny, then entry allowed, then exit deny ----------------------------------
+        at(() -> move("enter test (entry deny)", 96.5, 105.5, 105.5, 105.5));
+        flagAsOperator("allow entry", "rg flag test entry");
+        at(() -> move("enter test (entry allowed)", 96.5, 105.5, 105.5, 105.5));
+        at(() -> move("leave test (exit deny)", 105.5, 105.5, 96.5, 105.5));
         at(() -> {
             // A real teleport into the denied region: WorldGuard checks teleports through the
             // session only for ender pearls and chorus fruit, so the player simply arrives.

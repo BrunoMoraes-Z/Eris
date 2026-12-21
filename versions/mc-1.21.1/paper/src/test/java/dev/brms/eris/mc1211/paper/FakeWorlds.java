@@ -291,7 +291,14 @@ final class FakeWorlds implements WorldDirectory {
                 return Optional.empty();
             }
             FakeLiving spawned = new FakeLiving(game, entityTypeKey, at);
-            entities.add(spawned);
+            // The game fires the spawn hook inside the call; a cancel leaves the entity out of the
+            // world but still handed back, as McWorld does.
+            dev.brms.eris.bridge.EntitySpawn spawn =
+                    new dev.brms.eris.bridge.EntitySpawn(spawned, false);
+            game.entitySpawn.fire(spawn);
+            if (!spawn.cancelled()) {
+                entities.add(spawned);
+            }
             return Optional.of(spawned);
         }
 
