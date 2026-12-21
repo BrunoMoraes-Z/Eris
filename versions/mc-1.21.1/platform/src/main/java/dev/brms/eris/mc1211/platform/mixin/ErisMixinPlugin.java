@@ -62,7 +62,38 @@ public final class ErisMixinPlugin implements IMixinConfigPlugin {
             String mixinClassName,
             IMixinInfo mixinInfo) {
         MixinAudit.applied(targetClassName, mixinClassName);
+        if (mixinClassName.endsWith(".MinecraftServerAccessorMixin")) {
+            publishServerAccessor(targetClass);
+        }
         // The wraps are applied after this call, to the same node: keep it to inspect them later.
         MixinAudit.watch(targetClassName, mixinClassName, targetClass);
+    }
+
+    /**
+     * ADR-018: Mixin only merges a static method if it is private, so the accessor was merged as
+     * {@code private static getServer()}; this makes it public. If the target already had a
+     * same-signature member before the Mixin, {@code @Unique(silent = true)} renamed or dropped
+     * ours and no {@code getServer} of ours exists: nothing is changed.
+     */
+    private static void publishServerAccessor(ClassNode targetClass) {
+        String desc = "()Lnet/minecraft/server/MinecraftServer;";
+        for (org.objectweb.asm.tree.MethodNode method : targetClass.methods) {
+            if (method.name.equals("getServer") && method.desc.equals(desc)) {
+                if ((method.access & org.objectweb.asm.Opcodes.ACC_STATIC) != 0
+                        && (method.access & org.objectweb.asm.Opcodes.ACC_PRIVATE) != 0) {
+                    method.access =
+                            (method.access & ~org.objectweb.asm.Opcodes.ACC_PRIVATE)
+                                    | org.objectweb.asm.Opcodes.ACC_PUBLIC;
+                } else {
+                    org.slf4j.LoggerFactory.getLogger("eris")
+                            .info(
+                                    "MinecraftServer already has getServer(); the Eris accessor"
+                                            + " was not published (ADR-018)");
+                }
+                return;
+            }
+        }
+        org.slf4j.LoggerFactory.getLogger("eris")
+                .info("The Eris MinecraftServer#getServer accessor was not merged (ADR-018)");
     }
 }

@@ -12,6 +12,7 @@
     "DispenserMixin",
     "EntityAccess",
     "LivingEntityAccess",
+    "MinecraftServerAccessorMixin",
     "MinecraftServerMixin",
     "OrderProbeDimensionHighMixin",
     "OrderProbeDimensionLowMixin",
