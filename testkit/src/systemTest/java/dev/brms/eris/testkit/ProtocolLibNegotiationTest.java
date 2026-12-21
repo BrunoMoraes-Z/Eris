@@ -87,6 +87,9 @@ class ProtocolLibNegotiationTest {
                 .toList();
     }
 
+    @org.junit.jupiter.api.Disabled(
+            "G3: with a CUSTOM_PAYLOAD listener ProtocolLib thread-hops NeoForge's Netty-thread config payloads;"
+                    + " observed loss, not only reorder; re-enable with ADR-018 Amendment C.")
     @Test
     void protocolLibAndAnObservingListenerLeaveTheNegotiationAlone() throws Exception {
         Run<Negotiation> alone = run("plib-t3-alone", false, null);
@@ -138,6 +141,9 @@ class ProtocolLibNegotiationTest {
         }
     }
 
+    @org.junit.jupiter.api.Disabled(
+            "G3: with a CUSTOM_PAYLOAD listener ProtocolLib thread-hops NeoForge's Netty-thread config payloads;"
+                    + " observed loss, not only reorder; re-enable with ADR-018 Amendment C.")
     @Test
     void cancellingCRegisterBreaksTheJoinAsExpected() throws Exception {
         Run<String> control =

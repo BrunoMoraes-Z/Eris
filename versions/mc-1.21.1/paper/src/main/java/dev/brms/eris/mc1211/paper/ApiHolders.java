@@ -52,7 +52,7 @@ final class ApiHolders {
                     Class.forName(holder, true, layer);
                 } catch (ClassNotFoundException absent) {
                     // Another API build does not have this holder.
-                } catch (Throwable t) {
+                } catch (Exception | LinkageError t) {
                     logger.log(
                             System.Logger.Level.WARNING,
                             "Eris could not initialise the Paper API holder " + holder,

@@ -94,13 +94,26 @@ public final class NegotiationGuard {
                 WATCH.stalled(
                         nowNanos,
                         TimeUnit.SECONDS.toNanos(THRESHOLD_SECONDS),
-                        connection -> !connection.isConnected())) {
+                        NegotiationGuard::negotiationOver)) {
             List<String> names = granted.get();
             if (names.isEmpty()) {
                 continue;
             }
             sink.accept(message(stalled.label(), stalled.elapsedNanos(), names, stalled.key()));
         }
+    }
+
+    /**
+     * The connection left CONFIGURATION: it closed, or its packet listener is no longer the
+     * configuration one (a player that went back to CONFIGURATION fires {@code
+     * RegisterConfigurationTasksEvent} again but never {@code PlayerLoggedInEvent}; once it is back
+     * in PLAY the listener is a {@code ServerGamePacketListenerImpl}).
+     */
+    private static boolean negotiationOver(Connection connection) {
+        return !connection.isConnected()
+                || !(connection.getPacketListener()
+                        instanceof
+                        net.minecraft.server.network.ServerConfigurationPacketListenerImpl);
     }
 
     static String message(
