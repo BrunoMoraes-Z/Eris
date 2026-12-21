@@ -131,6 +131,7 @@ public final class PaperBinding implements AutoCloseable {
         this.logger = logger;
         this.server = nms == null ? new ErisServer(bridge) : facadeServer(bridge, nms);
         JulBridge.install(server.getLogger(), logger);
+        ServerConfigViews.warnIfProxyFlags(server.settings().config(), logger);
         rootBridge =
                 JulRootBridge.install(
                         java.util.logging.Logger.getLogger(""), JulRootBridge.best(logger));

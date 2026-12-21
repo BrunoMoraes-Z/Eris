@@ -69,6 +69,8 @@ public class ErisServer extends UnsupportedServer {
     private final Blocks blocks = new Blocks(this);
     private final ErisItemFactory itemFactory = new ErisItemFactory(this);
     private final SimpleCommandMap commandMap;
+    private final ServerSettings settings;
+    private final ServerConfigViews views;
     private volatile ErisPluginManager pluginManager;
     private volatile ErisScheduler scheduler;
     private volatile ErisThreadedSchedulers threaded;
@@ -91,6 +93,10 @@ public class ErisServer extends UnsupportedServer {
         this.permissions = new ErisPermissions(this, bridge.permissions(), mainQueue);
         this.objects = new ErisObjects(this, bridge, facade);
         this.commandMap = new SimpleCommandMap(this, new HashMap<>());
+        this.settings = new ServerSettings(PluginsConfig.file(bridge.serverInfo().pluginsFolder()));
+        this.views =
+                new ServerConfigViews(
+                        settings, () -> getWorlds().stream().map(World::getName).toList(), logger);
         // ItemMeta is stored in YAML under the alias "ItemMeta" (ADR-020).
         org.bukkit.configuration.serialization.ConfigurationSerialization.registerClass(
                 ErisItemMeta.class);
@@ -544,7 +550,262 @@ public class ErisServer extends UnsupportedServer {
 
     @Override
     public String getUpdateFolder() {
-        return "update";
+        return settings.string(
+                ErisConfigDefaults.BUKKIT,
+                "update-folder",
+                ErisConfigDefaults.BUKKIT_UPDATE_FOLDER);
+    }
+
+    // ---- Bukkit settings served from eris.toml (ADR-032 Amendment A). None changes the game. ----
+
+    @Override
+    public boolean getAllowEnd() {
+        return settings.bool(
+                ErisConfigDefaults.BUKKIT, "allow-end", ErisConfigDefaults.BUKKIT_ALLOW_END);
+    }
+
+    /**
+     * Paper answers {@code allow-nether} of {@code server.properties}. TODO(ADR-032 A.3): that
+     * value needs a {@code ServerInfoBridge} method ({@code @AnyThread boolean allowNether()});
+     * until the contract is reviewed this answers the vanilla default.
+     */
+    @Override
+    public boolean getAllowNether() {
+        return true;
+    }
+
+    /**
+     * Paper answers {@code player-idle-timeout} of the running server. TODO(ADR-032 A.3): needs a
+     * {@code ServerInfoBridge} method ({@code @AnyThread int playerIdleTimeout()}); until then this
+     * answers the vanilla default, 0 (no idle kick).
+     */
+    @Override
+    public int getIdleTimeout() {
+        return 0;
+    }
+
+    /** Paper answers -1 behind a proxy flag and {@code settings.connection-throttle} otherwise. */
+    @Override
+    public long getConnectionThrottle() {
+        if (settings.bool(
+                        ErisConfigDefaults.PROXY, "bungeecord", ErisConfigDefaults.PROXY_BUNGEECORD)
+                || settings.bool(
+                        ErisConfigDefaults.PROXY_VELOCITY,
+                        "enabled",
+                        ErisConfigDefaults.PROXY_VELOCITY_ENABLED)) {
+            return -1L;
+        }
+        return settings.integer(
+                ErisConfigDefaults.BUKKIT,
+                "connection-throttle",
+                ErisConfigDefaults.BUKKIT_CONNECTION_THROTTLE);
+    }
+
+    @Override
+    public String getShutdownMessage() {
+        return settings.string(
+                ErisConfigDefaults.BUKKIT,
+                "shutdown-message",
+                ErisConfigDefaults.BUKKIT_SHUTDOWN_MESSAGE);
+    }
+
+    /** Paper: {@code WarningState.value(settings.deprecated-verbose)}. */
+    @Override
+    public org.bukkit.Warning.WarningState getWarningState() {
+        return org.bukkit.Warning.WarningState.value(
+                settings.string(
+                        ErisConfigDefaults.BUKKIT,
+                        "deprecated-verbose",
+                        ErisConfigDefaults.BUKKIT_DEPRECATED_VERBOSE));
+    }
+
+    /** Paper: the legacy-ampersand text of the MiniMessage {@code messages.no-permission}. */
+    @Override
+    public String getPermissionMessage() {
+        String text =
+                settings.string(
+                        ErisConfigDefaults.MESSAGES,
+                        "no-permission",
+                        ErisConfigDefaults.MESSAGES_NO_PERMISSION);
+        return LegacyComponentSerializer.legacyAmpersand()
+                .serialize(
+                        net.kyori.adventure.text.minimessage.MiniMessage.miniMessage()
+                                .deserialize(text));
+    }
+
+    private static final String[][] SPAWN_KEYS = {
+        {"MONSTER", "monsters", "monster-spawns"},
+        {"ANIMAL", "animals", "animal-spawns"},
+        {"WATER_ANIMAL", "water-animals", "water-spawns"},
+        {"WATER_AMBIENT", "water-ambient", "water-ambient-spawns"},
+        {
+            "WATER_UNDERGROUND_CREATURE",
+            "water-underground-creature",
+            "water-underground-creature-spawns"
+        },
+        {"AXOLOTL", "axolotls", "axolotl-spawns"},
+        {"AMBIENT", "ambient", "ambient-spawns"},
+    };
+
+    private static final java.util.Map<String, Integer> SPAWN_LIMIT_DEFAULTS =
+            java.util.Map.of(
+                    "monsters", ErisConfigDefaults.SPAWN_LIMIT_MONSTERS,
+                    "animals", ErisConfigDefaults.SPAWN_LIMIT_ANIMALS,
+                    "water-animals", ErisConfigDefaults.SPAWN_LIMIT_WATER_ANIMALS,
+                    "water-ambient", ErisConfigDefaults.SPAWN_LIMIT_WATER_AMBIENT,
+                    "water-underground-creature",
+                            ErisConfigDefaults.SPAWN_LIMIT_WATER_UNDERGROUND_CREATURE,
+                    "axolotls", ErisConfigDefaults.SPAWN_LIMIT_AXOLOTLS,
+                    "ambient", ErisConfigDefaults.SPAWN_LIMIT_AMBIENT);
+
+    private static final java.util.Map<String, Integer> TICKS_PER_DEFAULTS =
+            java.util.Map.of(
+                    "monster-spawns", ErisConfigDefaults.TICKS_PER_MONSTER_SPAWNS,
+                    "animal-spawns", ErisConfigDefaults.TICKS_PER_ANIMAL_SPAWNS,
+                    "water-spawns", ErisConfigDefaults.TICKS_PER_WATER_SPAWNS,
+                    "water-ambient-spawns", ErisConfigDefaults.TICKS_PER_WATER_AMBIENT_SPAWNS,
+                    "water-underground-creature-spawns",
+                            ErisConfigDefaults.TICKS_PER_WATER_UNDERGROUND_CREATURE_SPAWNS,
+                    "axolotl-spawns", ErisConfigDefaults.TICKS_PER_AXOLOTL_SPAWNS,
+                    "ambient-spawns", ErisConfigDefaults.TICKS_PER_AMBIENT_SPAWNS);
+
+    /**
+     * The row of {@link #SPAWN_KEYS} of a category; the checks are Paper's ({@code Preconditions}).
+     */
+    private static String[] spawnRow(org.bukkit.entity.SpawnCategory category) {
+        if (category == null) {
+            throw new IllegalArgumentException("SpawnCategory cannot be null");
+        }
+        for (String[] row : SPAWN_KEYS) {
+            if (row[0].equals(category.name())) {
+                return row;
+            }
+        }
+        throw new IllegalArgumentException("SpawnCategory." + category + " are not supported");
+    }
+
+    @Override
+    public int getSpawnLimit(org.bukkit.entity.SpawnCategory category) {
+        String key = spawnRow(category)[1];
+        return settings.integer(
+                ErisConfigDefaults.BUKKIT_SPAWN_LIMITS, key, SPAWN_LIMIT_DEFAULTS.get(key));
+    }
+
+    @Override
+    public int getTicksPerSpawns(org.bukkit.entity.SpawnCategory category) {
+        String key = spawnRow(category)[2];
+        return settings.integer(
+                ErisConfigDefaults.BUKKIT_TICKS_PER, key, TICKS_PER_DEFAULTS.get(key));
+    }
+
+    @Override
+    public int getMonsterSpawnLimit() {
+        return getSpawnLimit(org.bukkit.entity.SpawnCategory.MONSTER);
+    }
+
+    @Override
+    public int getAnimalSpawnLimit() {
+        return getSpawnLimit(org.bukkit.entity.SpawnCategory.ANIMAL);
+    }
+
+    @Override
+    public int getWaterAnimalSpawnLimit() {
+        return getSpawnLimit(org.bukkit.entity.SpawnCategory.WATER_ANIMAL);
+    }
+
+    @Override
+    public int getWaterAmbientSpawnLimit() {
+        return getSpawnLimit(org.bukkit.entity.SpawnCategory.WATER_AMBIENT);
+    }
+
+    @Override
+    public int getWaterUndergroundCreatureSpawnLimit() {
+        return getSpawnLimit(org.bukkit.entity.SpawnCategory.WATER_UNDERGROUND_CREATURE);
+    }
+
+    @Override
+    public int getAmbientSpawnLimit() {
+        return getSpawnLimit(org.bukkit.entity.SpawnCategory.AMBIENT);
+    }
+
+    @Override
+    public int getTicksPerAnimalSpawns() {
+        return getTicksPerSpawns(org.bukkit.entity.SpawnCategory.ANIMAL);
+    }
+
+    @Override
+    public int getTicksPerMonsterSpawns() {
+        return getTicksPerSpawns(org.bukkit.entity.SpawnCategory.MONSTER);
+    }
+
+    @Override
+    public int getTicksPerWaterSpawns() {
+        return getTicksPerSpawns(org.bukkit.entity.SpawnCategory.WATER_ANIMAL);
+    }
+
+    @Override
+    public int getTicksPerWaterAmbientSpawns() {
+        return getTicksPerSpawns(org.bukkit.entity.SpawnCategory.WATER_AMBIENT);
+    }
+
+    @Override
+    public int getTicksPerWaterUndergroundCreatureSpawns() {
+        return getTicksPerSpawns(org.bukkit.entity.SpawnCategory.WATER_UNDERGROUND_CREATURE);
+    }
+
+    @Override
+    public int getTicksPerAmbientSpawns() {
+        return getTicksPerSpawns(org.bukkit.entity.SpawnCategory.AMBIENT);
+    }
+
+    /** The settings cache; the binding calls it for the start-up checks. */
+    ServerSettings settings() {
+        return settings;
+    }
+
+    ServerConfigViews views() {
+        return views;
+    }
+
+    private final Spigot spigotView =
+            new Spigot() {
+                @Override
+                public org.bukkit.configuration.file.YamlConfiguration getConfig() {
+                    return views.spigot();
+                }
+
+                @Override
+                public org.bukkit.configuration.file.YamlConfiguration getBukkitConfig() {
+                    return views.bukkit();
+                }
+
+                @Override
+                public org.bukkit.configuration.file.YamlConfiguration getSpigotConfig() {
+                    return views.spigot();
+                }
+
+                @Override
+                public org.bukkit.configuration.file.YamlConfiguration getPaperConfig() {
+                    return views.paper();
+                }
+
+                /** Eris cannot run restart-script across wrappers: a normal stop and one WARN. */
+                @Override
+                public void restart() {
+                    logger.warning(
+                            "[Eris] Server restart requested by a plugin; Eris stops the server"
+                                    + " and does not run restart-script");
+                    try {
+                        dispatchCommand(getConsoleSender(), "stop");
+                    } catch (RuntimeException failed) {
+                        logger.log(java.util.logging.Level.WARNING, "[Eris] stop failed", failed);
+                    }
+                }
+            };
+
+    @Override
+    public Spigot spigot() {
+        return spigotView;
     }
 
     @Override
