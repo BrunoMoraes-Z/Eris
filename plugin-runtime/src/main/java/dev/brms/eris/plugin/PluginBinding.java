@@ -3,6 +3,8 @@
 package dev.brms.eris.plugin;
 
 import dev.brms.eris.bridge.GameBridge;
+import dev.brms.eris.plugin.compat.CompatDecisions;
+import dev.brms.eris.plugin.compat.CompatSettings;
 import dev.brms.eris.plugin.descriptor.LoadStage;
 import dev.brms.eris.plugin.loader.LibraryConfig;
 import java.io.IOException;
@@ -19,6 +21,18 @@ import java.util.Set;
  * constructor that does nothing: construction must be cheap, all work happens in {@link #start}.
  */
 public interface PluginBinding extends AutoCloseable {
+
+    /**
+     * The compatibility pass of ADR-036: decides, per plugin jar in {@code pluginsDirectory}, the
+     * NMS grant and the Paper identity (lists, curated database, scan). Called before {@link
+     * #start}, on a binding instance that is then discarded, and only when plugin jars exist and an
+     * {@code *-auto} key is on. The default decides from the admin lists alone, so a binding that
+     * does not know the pass behaves as before ADR-036.
+     */
+    default CompatDecisions compat(
+            Path pluginsDirectory, CompatSettings settings, System.Logger logger) {
+        return CompatDecisions.listsOnly(settings);
+    }
 
     /**
      * Wires the binding to the game and runs the plugins found in {@code pluginsDirectory}:

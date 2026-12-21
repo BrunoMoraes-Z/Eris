@@ -83,6 +83,7 @@ public final class SpigotRemapStage {
     private final System.Logger log;
 
     private final boolean publishIndex;
+    private volatile java.util.function.Function<Path, String> jarHashes;
     private final Path localTiny; // where the provider keeps the file; null: not known
     private boolean offlineWarned;
 
@@ -165,6 +166,21 @@ public final class SpigotRemapStage {
     }
 
     /**
+     * Takes the jar hashes computed once per start by the compatibility pass (ADR-036 item 4), so
+     * this stage does not hash a jar a second time. A jar the function does not know is hashed
+     * here.
+     */
+    public void jarHashes(java.util.function.Function<Path, String> hashes) {
+        this.jarHashes = hashes;
+    }
+
+    private String jarSha(Path jar) throws IOException {
+        java.util.function.Function<Path, String> shared = jarHashes;
+        String known = shared == null ? null : shared.apply(jar);
+        return known != null ? known : sha256(jar);
+    }
+
+    /**
      * @param pluginName the plugin's name, for the cache file and the log
      * @param jar the plugin jar as found in {@code plugins/}
      * @return the jar to load: {@code jar} itself, or a remapped copy
@@ -229,6 +245,7 @@ public final class SpigotRemapStage {
      * ReflectionIndex} stays: the run-time proxy needs it for as long as the server runs.
      */
     public void release() {
+        jarHashes = null;
         parsed = null;
         tiny = null;
         game.release();
@@ -270,7 +287,7 @@ public final class SpigotRemapStage {
             return jar;
         }
         publishIndex(pluginName);
-        String jarSha = sha256(jar);
+        String jarSha = jarSha(jar);
         // Two raw names can sanitise to the same string; the hash of the raw name keeps their
         // entries (and the stale-entry cleanup) apart.
         String safe = pluginName.replaceAll("[^A-Za-z0-9._-]", "_") + "-" + nameHash(pluginName);
@@ -355,7 +372,7 @@ public final class SpigotRemapStage {
                 Pattern.compile(
                         Pattern.quote(safe)
                                 + "-"
-                                + sha256(jar)
+                                + jarSha(jar)
                                 + "-[0-9a-f]{64}-"
                                 + Pattern.quote(REMAPPER_VERSION)
                                 + "\\.jar");
