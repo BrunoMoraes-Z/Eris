@@ -108,7 +108,10 @@ final class ErisCommandMap extends SimpleCommandMap {
                 } else {
                     try {
                         run.run();
-                    } catch (RuntimeException e) {
+                    } catch (Throwable e) {
+                        if (e instanceof VirtualMachineError error) {
+                            throw error;
+                        }
                         server.getLogger()
                                 .log(
                                         java.util.logging.Level.SEVERE,
@@ -134,12 +137,28 @@ final class ErisCommandMap extends SimpleCommandMap {
     }
 
     private FailureBoundary boundaryOf(Command command) {
+        Plugin owner = ownerOf(command);
+        if (owner == null) {
+            return null;
+        }
+        try {
+            return server.pluginBoundary(owner);
+        } catch (IllegalPluginAccessException unknown) {
+            return null;
+        }
+    }
+
+    /**
+     * The plugin whose code a command runs: the plugin a {@link PluginIdentifiableCommand} names,
+     * else the plugin of the loader that defined the command class (a framework that shades its own
+     * command class). Null for a command from the server or the game.
+     */
+    private static Plugin ownerOf(Command command) {
         if (command instanceof PluginIdentifiableCommand owned) {
-            try {
-                return server.pluginBoundary(owned.getPlugin());
-            } catch (IllegalPluginAccessException unknown) {
-                return null;
-            }
+            return owned.getPlugin();
+        }
+        if (command.getClass().getClassLoader() instanceof PaperPluginClassLoader loader) {
+            return loader.getPlugin();
         }
         return null;
     }

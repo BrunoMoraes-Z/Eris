@@ -93,14 +93,57 @@ class SkinsRestorerDifferentialTest {
                     .build();
 
     /**
-     * The rows that differ today, each documented in docs/PLUGIN-ROADMAP.md (SkinsRestorer block):
-     * SkinsRestorer picks its refresher from class probes ({@code ClassInfo.isPaper}) that Eris
-     * does not satisfy by design, so Eris runs its Spigot path (NMS mappings) where Paper runs the
-     * Paper API path; Paper's path also sends the health packet twice ({@code sendHealthUpdate}
-     * plus the one of {@code refreshPlayer}), the NMS path once.
+     * The rows that differ today, each documented in docs/PLUGIN-ROADMAP.md (SkinsRestorer block).
+     * Each row maps what Paper printed to the exact line Eris must print, so any other change in
+     * the row fails the test:
+     *
+     * <ul>
+     *   <li>the refresher: SkinsRestorer picks it from class probes ({@code ClassInfo.isPaper})
+     *       that Eris does not satisfy by design, so Eris runs its Spigot path (NMS mappings);
+     *   <li>the joining player is not sent its own vanilla join message by Eris after Login
+     *       (outside this plugin);
+     *   <li>a stationary second client is not paired with the player's entity by the game until a
+     *       section change (vanilla {@code ChunkMap}); Paper pairs at once, so Eris has no {@code
+     *       add-entity} at join and no {@code remove-entity} before the tab entry is removed (the
+     *       hide and show of the refresh does pair the entity; its tracking events are covered by
+     *       the GameTests of {@code setCanSee});
+     *   <li>Paper's path sends the health packet twice ({@code sendHealthUpdate} plus the one of
+     *       {@code refreshPlayer}), the NMS path once.
+     * </ul>
      */
-    static final List<String> KNOWN_DIFFERENCES =
-            List.of("console: Using", "scenario: SkinA after /skin set");
+    static final Map<String, java.util.function.UnaryOperator<String>> KNOWN_DIFFERENCES =
+            knownDifferences();
+
+    private static Map<String, java.util.function.UnaryOperator<String>> knownDifferences() {
+        Map<String, java.util.function.UnaryOperator<String>> rows =
+                new java.util.LinkedHashMap<>();
+        rows.put(
+                "console: Using ",
+                paper -> paper.replace("ModernPaperSkinRefresher", "MappingSkinRefresher"));
+        rows.put(
+                "scenario: SkinA after join: ",
+                paper -> drop(paper, "chat '<multiplayer.player.joined SkinA>'"));
+        rows.put(
+                "scenario: SkinB after join: ",
+                paper ->
+                        drop(
+                                drop(paper, "chat '<multiplayer.player.joined SkinB>'"),
+                                "add-entity SkinA"));
+        rows.put(
+                "scenario: SkinA after /skin set: ",
+                paper -> paper.replace("health | health", "health"));
+        rows.put("scenario: SkinB after /skin set: ", paper -> drop(paper, "remove-entity SkinA"));
+        return rows;
+    }
+
+    /** The line without one {@code " | "} separated token. */
+    private static String drop(String line, String token) {
+        List<String> parts = new ArrayList<>(List.of(line.split(" \\| ")));
+        if (!parts.remove(token)) {
+            throw new IllegalStateException("'" + token + "' is not in: " + line);
+        }
+        return String.join(" | ", parts);
+    }
 
     @Test
     void theSkinsAreAppliedTheSameOnPaperAndOnEris() throws Exception {
@@ -108,18 +151,30 @@ class SkinsRestorerDifferentialTest {
         System.out.println(result.markdown());
 
         org.junit.jupiter.api.Assertions.assertEquals(List.of(), result.failures());
-        List<String> differing = new ArrayList<>();
-        for (String difference : result.differences()) {
-            for (String known : KNOWN_DIFFERENCES) {
-                if (difference.contains("Paper '" + known)) {
-                    differing.add(known);
-                }
+        // Every difference must be a known row, and the Eris line must be exactly what the row's
+        // rule makes of Paper's line; every known row must really differ.
+        List<String> seen = new ArrayList<>();
+        for (int i = 0; i < result.reference().observations().size(); i++) {
+            String paper = result.reference().observations().get(i).text();
+            String eris = result.eris().observations().get(i).text();
+            if (paper.equals(eris)) {
+                continue;
             }
+            String row =
+                    KNOWN_DIFFERENCES.keySet().stream()
+                            .filter(paper::startsWith)
+                            .findFirst()
+                            .orElse(null);
+            org.junit.jupiter.api.Assertions.assertNotNull(
+                    row, "unexpected difference:\nPaper: " + paper + "\nEris:  " + eris);
+            org.junit.jupiter.api.Assertions.assertEquals(
+                    KNOWN_DIFFERENCES.get(row).apply(paper.substring(row.length())),
+                    eris.substring(row.length()),
+                    "row " + row);
+            seen.add(row);
         }
         org.junit.jupiter.api.Assertions.assertEquals(
-                KNOWN_DIFFERENCES,
-                differing,
-                () -> "unexpected differences: " + result.differences());
+                List.copyOf(KNOWN_DIFFERENCES.keySet()), seen);
 
         // What the second client reads must be the new skin on both servers, and the player's own
         // client must be sent its own refresh (an exception in the NMS path would drop it).
@@ -128,10 +183,14 @@ class SkinsRestorerDifferentialTest {
                     side.observations().stream()
                             .map(DifferentialRun.Observation::text)
                             .reduce("", (x, y) -> x + "\n" + y);
+            String observer =
+                    side.observations().stream()
+                            .map(DifferentialRun.Observation::text)
+                            .filter(text -> text.startsWith("scenario: SkinB after /skin set: "))
+                            .findFirst()
+                            .orElse("");
             org.junit.jupiter.api.Assertions.assertTrue(
-                    all.contains(
-                            "SkinB after /skin set: remove SkinA | add SkinA textures="
-                                    + hash(VALUE_2)),
+                    observer.contains("remove SkinA | add SkinA textures=" + hash(VALUE_2)),
                     side.target() + ": the observer was not sent the new tab entry\n" + all);
             org.junit.jupiter.api.Assertions.assertTrue(
                     all.contains(
@@ -172,18 +231,26 @@ class SkinsRestorerDifferentialTest {
     static List<String> scenario(int port) throws Exception {
         List<String> out = new ArrayList<>();
         try (MinimalClient a = connect(port, "SkinA")) {
-            out.add("SkinA after join: " + describe(a.collectPackets(Duration.ofSeconds(3)), true));
+            Map<Integer, String> entities = new java.util.HashMap<>();
+            entities.put(a.entityId(), "SkinA");
+            out.add(
+                    "SkinA after join: "
+                            + describe(a.collectPackets(Duration.ofSeconds(3)), true, entities));
             try (MinimalClient b = connect(port, "SkinB")) {
+                entities.put(b.entityId(), "SkinB");
                 out.add(
                         "SkinB after join: "
-                                + describe(b.collectPackets(Duration.ofSeconds(4)), true));
+                                + describe(
+                                        b.collectPackets(Duration.ofSeconds(4)), true, entities));
                 a.sendChatCommand("skin set fixture2");
                 out.add(
                         "SkinA after /skin set: "
-                                + describe(a.collectPackets(Duration.ofSeconds(5)), false));
+                                + describe(
+                                        a.collectPackets(Duration.ofSeconds(5)), false, entities));
                 out.add(
                         "SkinB after /skin set: "
-                                + describe(b.collectPackets(Duration.ofSeconds(2)), false));
+                                + describe(
+                                        b.collectPackets(Duration.ofSeconds(2)), false, entities));
             }
         }
         return out;
@@ -207,7 +274,8 @@ class SkinsRestorerDifferentialTest {
     }
 
     /** The packets that matter to a skin, in order, as one line. */
-    private static String describe(List<MinimalClient.PlayPacket> packets, boolean sorted)
+    private static String describe(
+            List<MinimalClient.PlayPacket> packets, boolean sorted, Map<Integer, String> entities)
             throws IOException {
         List<String> parts = new ArrayList<>();
         for (MinimalClient.PlayPacket packet : packets) {
@@ -243,18 +311,36 @@ class SkinsRestorerDifferentialTest {
                         parts.add("remove " + NAMES.getOrDefault(id, id.toString()));
                     }
                 }
+                case 0x01 -> {
+                    DataInputStream in =
+                            new DataInputStream(new ByteArrayInputStream(packet.data()));
+                    varInt(in); // entity id
+                    UUID id = new UUID(in.readLong(), in.readLong());
+                    if (NAMES.containsKey(id)) {
+                        parts.add("add-entity " + NAMES.get(id));
+                    }
+                }
+                case 0x42 -> {
+                    DataInputStream in =
+                            new DataInputStream(new ByteArrayInputStream(packet.data()));
+                    int count = varInt(in);
+                    for (int i = 0; i < count; i++) {
+                        String who = entities.get(varInt(in));
+                        if (who != null) {
+                            parts.add("remove-entity " + who);
+                        }
+                    }
+                }
                 case 0x47 -> parts.add("respawn");
                 case 0x40 -> parts.add("position");
                 case 0x5D -> parts.add("health");
                 case 0x6C -> {
-                    String text =
-                            NbtText.read(
-                                    new DataInputStream(new ByteArrayInputStream(packet.data())));
-                    // The vanilla join broadcast is not a skin message, and its order against the
-                    // tab list differs between the servers (a known difference outside this test).
-                    if (!text.startsWith("<multiplayer.player.joined")) {
-                        parts.add("chat '" + text + "'");
-                    }
+                    parts.add(
+                            "chat '"
+                                    + NbtText.read(
+                                            new DataInputStream(
+                                                    new ByteArrayInputStream(packet.data())))
+                                    + "'");
                 }
                 default -> {}
             }
