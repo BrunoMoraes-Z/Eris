@@ -23,6 +23,10 @@ import org.slf4j.LoggerFactory;
  * <p>It changes nothing: no payload is hidden, altered or delayed (decided by the owner, ADR-018
  * Q1), no handler is added to the pipeline, and no task is registered with NeoForge. It is armed
  * only when plugins with the grant run ({@link #arm}); otherwise every hook is one volatile read.
+ *
+ * <p>Coverage: NeoForge fires {@code RegisterConfigurationTasksEvent} after the client's pong to
+ * its opening ping, so a stall before that (the {@code neoforge:network} query round trip, a
+ * cancelled pong) does not start the clock.
  */
 public final class NegotiationGuard {
 

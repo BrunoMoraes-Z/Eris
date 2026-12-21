@@ -12,17 +12,19 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 /**
- * Eris gap G1 (found by T1, ADR-018): the first connection after the server started must work even
- * when no plugin touched {@code org.bukkit.Registry} before it. ProtocolLib's first inbound packet
- * initialises {@code PacketContainer} on a Netty thread, which reaches {@code
- * CraftItemStack.asNMSCopy}, {@code ErisItems.snapshotOf}, {@code Material#isAir} and so {@code
- * org.bukkit.Registry.<clinit>}. Paper API's {@code RegistryAccessHolder} looks its implementation
- * up with {@code ServiceLoader.load(RegistryAccess.class)}, which uses the thread's context class
- * loader; a Netty thread has the game loader, not the plugin layer, so it finds nothing ("No
- * RegistryAccess implementation found"), {@code Registry} and the holder are left in a failed
- * initialisation for the whole JVM, and the connection is dropped at login. The evidence is in the
- * JVM's exception log ({@code -Xlog:exceptions=info}): {@code IllegalStateException} thrown in
- * {@code io.papermc.paper.registry.RegistryAccess.registryAccess} on thread "Netty Server IO #1".
+ * Eris gap G1 (found by T1, ADR-018): ProtocolLib alone accepts no player. A connection must work
+ * even when no plugin touched {@code org.bukkit.Registry} before it; as it is, the T1 run on Eris
+ * failed all 20 join attempts, because the registry access stays failed for the life of the JVM.
+ * ProtocolLib's first inbound packet initialises {@code PacketContainer} on a Netty thread, which
+ * reaches {@code CraftItemStack.asNMSCopy}, {@code ErisItems.snapshotOf}, {@code Material#isAir}
+ * and so {@code org.bukkit.Registry.<clinit>}. Paper API's {@code RegistryAccessHolder} looks its
+ * implementation up with {@code ServiceLoader.load(RegistryAccess.class)}, which uses the thread's
+ * context class loader; a Netty thread has the game loader, not the plugin layer, so it finds
+ * nothing ("No RegistryAccess implementation found"), {@code Registry} and the holder are left in a
+ * failed initialisation for the whole JVM, and the connection is dropped at login. The evidence is
+ * in the JVM's exception log ({@code -Xlog:exceptions=info}): {@code IllegalStateException} thrown
+ * in {@code io.papermc.paper.registry.RegistryAccess.registryAccess} on thread "Netty Server IO
+ * #1".
  *
  * <p>The other ProtocolLib tests set {@code prewarm: true} in the probe (it touches {@code
  * Material.AIR.isAir()} on the server thread at enable), so they do not depend on this. This test

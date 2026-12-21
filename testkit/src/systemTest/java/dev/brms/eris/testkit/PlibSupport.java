@@ -176,4 +176,22 @@ final class PlibSupport {
                 .filter(line -> KNOWN_ERROR_MARKERS.stream().noneMatch(line::contains))
                 .toList();
     }
+
+    /** The lines of a server's log file that a differential run left behind. */
+    static List<String> logLines(String serverName) throws IOException {
+        Path root = Path.of(System.getProperty("eris.test.work"), "servers", serverName);
+        Path log =
+                java.nio.file.Files.isRegularFile(root.resolve("test-logs/differential.log"))
+                        ? root.resolve("test-logs/differential.log")
+                        : root.resolve("logs/latest.log");
+        return java.nio.file.Files.readAllLines(log, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    /** The {@code plibprobe:} lines of a server's log that start with {@code prefix}. */
+    static List<String> probeLines(String serverName, String prefix) throws IOException {
+        return logLines(serverName).stream()
+                .filter(line -> line.contains("plibprobe: " + prefix))
+                .map(line -> line.substring(line.indexOf("plibprobe: ") + "plibprobe: ".length()))
+                .toList();
+    }
 }

@@ -102,4 +102,28 @@ class ProtocolLibConfigOrderTest {
         String[] traces = traces();
         assertThat(packetsBeforeTheFirstPayload(traces[3])).as("Eris listener").isEqualTo(0);
     }
+
+    /**
+     * Where the reordering comes from: the thread the listener is called on for each payload, and
+     * the order the client sees with the listener registered as synchronous (the default) and as
+     * asynchronous. Informational; the ordering assertion is the disabled test above.
+     */
+    @Test
+    void whichThreadSendsThePayloadsAndDoesAnAsyncListenerKeepTheOrder() throws Exception {
+        for (String mode : List.of("noop-payload", "noop-payload-async")) {
+            String name = "plib-order-eris-" + mode;
+            FixtureScript scenario =
+                    PlibSupport.script(name, true, List.of(), TestEnvironment.plibProbePlugin())
+                            .file("plugins/PlibProbe/config.yml", "mode: " + mode + "\n")
+                            .awaitConsole("probe enabled", "plibprobe: enabled mode=[a-z-]+")
+                            .client("order", ProtocolLibConfigOrderTest::order)
+                            .stop()
+                            .build();
+            Observed run = DifferentialRun.run(scenario, Target.ERIS);
+            System.out.println("ORDER " + mode + ": " + PlibSupport.observation(run, "order: "));
+            List<String> threads = PlibSupport.probeLines("diff-" + name + "-eris", "thread ");
+            threads.forEach(t -> System.out.println("ORDER " + mode + " " + t));
+            assertThat(threads).as(mode + ": the listener ran").isNotEmpty();
+        }
+    }
 }

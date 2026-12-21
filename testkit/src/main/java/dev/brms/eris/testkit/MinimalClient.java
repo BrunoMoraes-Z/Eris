@@ -117,8 +117,24 @@ public final class MinimalClient implements AutoCloseable {
      *     or null; the connection stays alive, because keep-alives and pings are still answered
      * @param giveUp how long the configuration phase may last before the client gives up and
      *     returns a not-joined result, or null for the socket timeout only
+     * @param channels plugin-message channels announced in {@code minecraft:register} besides the
+     *     two common ones (a server only sends a plugin message on a channel the client registered)
      */
-    public record Behaviour(boolean commonNegotiation, String silentOn, Duration giveUp) {
+    public record Behaviour(
+            boolean commonNegotiation, String silentOn, Duration giveUp, List<String> channels) {
+
+        public Behaviour {
+            channels = List.copyOf(channels);
+        }
+
+        public Behaviour(boolean commonNegotiation, String silentOn, Duration giveUp) {
+            this(commonNegotiation, silentOn, giveUp, List.of());
+        }
+
+        /** Like {@link #COMMON}, and registers these plugin-message channels too. */
+        public static Behaviour registering(String... channels) {
+            return new Behaviour(true, null, null, List.of(channels));
+        }
 
         /** A vanilla client: answers nothing but keep-alives, pings and known packs. */
         public static final Behaviour VANILLA = new Behaviour(false, null, null);
@@ -184,7 +200,12 @@ public final class MinimalClient implements AutoCloseable {
                     if (behaviour.commonNegotiation()) {
                         // Before the server's ping is answered, as NeoForge's client does: the
                         // server decides which tasks to run from what the client listed here.
-                        sendPayload("minecraft:register", registerBody("c:version", "c:register"));
+                        List<String> announced =
+                                new ArrayList<>(List.of("c:version", "c:register"));
+                        announced.addAll(behaviour.channels());
+                        sendPayload(
+                                "minecraft:register",
+                                registerBody(announced.toArray(String[]::new)));
                     }
                     return configuration(trace, channels);
                 }

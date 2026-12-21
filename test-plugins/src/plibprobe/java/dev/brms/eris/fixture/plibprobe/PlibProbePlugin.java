@@ -51,6 +51,7 @@ public final class PlibProbePlugin extends JavaPlugin implements Listener {
     private final AtomicInteger info = new AtomicInteger();
     private final Set<String> infoShapes = new TreeSet<>();
     private final List<String> payloads = java.util.Collections.synchronizedList(new ArrayList<>());
+    private final List<String> threads = java.util.Collections.synchronizedList(new ArrayList<>());
     private String mode = "observe";
 
     @Override
@@ -67,8 +68,10 @@ public final class PlibProbePlugin extends JavaPlugin implements Listener {
         switch (mode) {
             case "observe" -> registerChat(false);
             case "rewrite" -> registerChat(true);
-            case "noop-payload" -> registerPayloads(false);
-            case "cancel-register" -> registerPayloads(true);
+            case "noop-payload" -> registerPayloads(false, false);
+            case "noop-payload-async" -> registerPayloads(false, true);
+            case "payload-phases" -> registerPhases();
+            case "cancel-register" -> registerPayloads(true, false);
             case "chunk" -> registerChunk();
             default -> getLogger().warning("unknown mode " + mode);
         }
@@ -161,6 +164,17 @@ public final class PlibProbePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
+        if (mode.equals("payload-phases")) {
+            Player player = event.getPlayer();
+            Bukkit.getScheduler()
+                    .runTaskLater(
+                            this,
+                            () ->
+                                    player.sendPluginMessage(
+                                            this, "plibprobe:ping", new byte[] {1, 2, 3}),
+                            20L);
+            return;
+        }
         if (!mode.equals("observe") && !mode.equals("rewrite")) {
             return;
         }
@@ -172,29 +186,82 @@ public final class PlibProbePlugin extends JavaPlugin implements Listener {
     // ---- T3: configuration-phase payloads
     // ---------------------------------------------------------
 
-    private void registerPayloads(boolean cancelRegister) {
-        ListenerPriority priority = ListenerPriority.NORMAL;
+    private void registerPayloads(boolean cancelRegister, boolean async) {
+        PacketAdapter adapter =
+                new PacketAdapter(
+                        async
+                                ? PacketAdapter.params()
+                                        .plugin(this)
+                                        .types(
+                                                PacketType.Configuration.Server.CUSTOM_PAYLOAD,
+                                                PacketType.Configuration.Client.CUSTOM_PAYLOAD)
+                                        .optionAsync()
+                                : PacketAdapter.params()
+                                        .plugin(this)
+                                        .types(
+                                                PacketType.Configuration.Server.CUSTOM_PAYLOAD,
+                                                PacketType.Configuration.Client.CUSTOM_PAYLOAD)
+                                        .optionSync()) {
+                    @Override
+                    public void onPacketSending(PacketEvent event) {
+                        payload("out", event, cancelRegister);
+                    }
+
+                    @Override
+                    public void onPacketReceiving(PacketEvent event) {
+                        payload("in", event, cancelRegister);
+                    }
+                };
+        if (async) {
+            ProtocolLibrary.getProtocolManager()
+                    .getAsynchronousManager()
+                    .registerAsyncHandler(adapter)
+                    .start();
+        } else {
+            ProtocolLibrary.getProtocolManager().addPacketListener(adapter);
+        }
+    }
+
+    /**
+     * One listener on the play {@code CUSTOM_PAYLOAD} and one on the configuration one, each
+     * recording the ids it is given, and a plugin message sent after the join (a play payload that
+     * only the first listener should see).
+     */
+    private void registerPhases() {
+        getServer().getMessenger().registerOutgoingPluginChannel(this, "plibprobe:ping");
         ProtocolLibrary.getProtocolManager()
                 .addPacketListener(
                         new PacketAdapter(
                                 this,
-                                priority,
-                                PacketType.Configuration.Server.CUSTOM_PAYLOAD,
-                                PacketType.Configuration.Client.CUSTOM_PAYLOAD) {
+                                ListenerPriority.NORMAL,
+                                PacketType.Play.Server.CUSTOM_PAYLOAD) {
                             @Override
                             public void onPacketSending(PacketEvent event) {
-                                payload("out", event, cancelRegister);
+                                phase("play", event);
                             }
-
+                        });
+        ProtocolLibrary.getProtocolManager()
+                .addPacketListener(
+                        new PacketAdapter(
+                                this,
+                                ListenerPriority.NORMAL,
+                                PacketType.Configuration.Server.CUSTOM_PAYLOAD) {
                             @Override
-                            public void onPacketReceiving(PacketEvent event) {
-                                payload("in", event, cancelRegister);
+                            public void onPacketSending(PacketEvent event) {
+                                phase("config", event);
                             }
                         });
     }
 
+    private void phase(String phase, PacketEvent event) {
+        String id = payloadId(event.getPacket().getHandle());
+        payloads.add("phase " + phase + ":" + id);
+        threads.add("thread " + phase + " " + id + " " + Thread.currentThread().getName());
+    }
+
     private void payload(String direction, PacketEvent event, boolean cancelRegister) {
         String id = payloadId(event.getPacket().getHandle());
+        threads.add("thread " + direction + " " + id + " " + Thread.currentThread().getName());
         // Collected and printed when the plugin is disabled: logging from a Netty thread in the
         // middle of the negotiation would be a side effect of the observer itself.
         payloads.add(direction + ":" + id);
@@ -227,8 +294,13 @@ public final class PlibProbePlugin extends JavaPlugin implements Listener {
         synchronized (payloads) {
             seen = new ArrayList<>(payloads);
         }
+        for (String entry : threads.toArray(String[]::new)) {
+            out(entry);
+        }
         for (String entry : seen) {
-            if (entry.startsWith("cancelled:")) {
+            if (entry.startsWith("phase ")) {
+                out(entry.replaceFirst(":", " "));
+            } else if (entry.startsWith("cancelled:")) {
                 out("cancelled " + entry.substring("cancelled:".length()));
             } else {
                 int colon = entry.indexOf(':');
