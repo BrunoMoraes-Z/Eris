@@ -28,7 +28,10 @@ class ProtocolLibEnableTest {
         Path plugins = Files.createDirectories(dir.resolve("plugins"));
         Files.copy(TestEnvironment.protocolLibPlugin(), plugins.resolve("ProtocolLib.jar"));
         Files.copy(TestEnvironment.nettySpikePlugin(), plugins.resolve("nettyspike.jar"));
-        ErisTomlFixture.grantNms(dir, "ProtocolLib", "NettySpike");
+        // ProtocolLib is granted by the compatibility database (ADR-036); NettySpike is a fixture,
+        // so
+        // it stays on the explicit list.
+        ErisTomlFixture.grantNms(dir, "NettySpike");
         // Verbose and offline: no updater, no metrics (no network), every warning with a stack
         // trace.
         Path config = Files.createDirectories(plugins.resolve("ProtocolLib")).resolve("config.yml");

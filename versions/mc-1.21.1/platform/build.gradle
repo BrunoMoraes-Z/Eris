@@ -202,7 +202,7 @@ def prepareGameTestGrants = tasks.register('prepareGameTestGrants') {
     doLast {
         toml.asFile.parentFile.mkdirs()
         // Rewritten from scratch each run: the GameTests that edit [commands] leave it as defaults.
-        toml.asFile.text = '# GameTest: NmsUngranted is deliberately absent.\n[plugins]\nnms-plugins = ["NmsGranted"]\n'
+        toml.asFile.text = '# GameTest: NmsUngranted is the control: denied, because auto mode (ADR-036) would scan-grant it.\n[plugins]\nnms-plugins = ["NmsGranted"]\nnms-deny = ["NmsUngranted"]\n'
     }
 }
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
