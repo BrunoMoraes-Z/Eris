@@ -93,6 +93,14 @@ final class FakeBridge implements GameBridge {
             levelEvents.add(new LevelEvent(at, eventId, data, -1));
         }
 
+        final List<List<dev.brms.eris.bridge.ProfileProperty>> profileWrites =
+                new CopyOnWriteArrayList<>();
+
+        @Override
+        public void setProfileProperties(List<dev.brms.eris.bridge.ProfileProperty> properties) {
+            profileWrites.add(List.copyOf(properties));
+        }
+
         /** What the binding asked this player to see, in order; radius is -1 for a player. */
         record LevelEvent(LocationRecord at, int eventId, int data, int radius) {}
 

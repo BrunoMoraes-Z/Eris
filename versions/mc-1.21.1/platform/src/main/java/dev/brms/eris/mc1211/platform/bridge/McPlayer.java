@@ -35,6 +35,13 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
                         eventId, BlockPos.containing(at.x(), at.y(), at.z()), data, false));
     }
 
+    @Override
+    public void setProfileProperties(
+            java.util.List<dev.brms.eris.bridge.ProfileProperty> properties) {
+        throw new UnsupportedOperationException(
+                "ADR-035: setProfileProperties is not implemented yet");
+    }
+
     /** The vanilla operator level that stands in for "holds every permission". */
     static final int OP_LEVEL = 2;
 
