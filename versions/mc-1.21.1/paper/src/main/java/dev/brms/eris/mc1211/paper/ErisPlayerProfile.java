@@ -75,9 +75,86 @@ final class ErisPlayerProfile extends UnsupportedPlayerProfile {
         return previous;
     }
 
+    /**
+     * A live, mutable view of the properties, as Paper's {@code CraftPlayerProfile#getProperties}
+     * returns its {@code PropertySet} (build 133, {@code javap -c}: it returns the field):
+     * SkinsRestorer calls {@code removeIf} and {@code add} on it and then {@code setPlayerProfile}.
+     * Properties are keyed by name, so adding one replaces the property of the same name.
+     */
     @Override
-    public synchronized Set<ProfileProperty> getProperties() {
-        return Set.copyOf(properties.values());
+    public Set<ProfileProperty> getProperties() {
+        return propertyView;
+    }
+
+    private final Set<ProfileProperty> propertyView = new PropertyView();
+
+    private final class PropertyView extends java.util.AbstractSet<ProfileProperty> {
+        @Override
+        public int size() {
+            synchronized (ErisPlayerProfile.this) {
+                return properties.size();
+            }
+        }
+
+        @Override
+        public boolean contains(Object o) {
+            synchronized (ErisPlayerProfile.this) {
+                return o instanceof ProfileProperty p && p.equals(properties.get(p.getName()));
+            }
+        }
+
+        @Override
+        public boolean add(ProfileProperty property) {
+            synchronized (ErisPlayerProfile.this) {
+                return !property.equals(properties.put(property.getName(), property));
+            }
+        }
+
+        @Override
+        public boolean remove(Object o) {
+            synchronized (ErisPlayerProfile.this) {
+                return o instanceof ProfileProperty p && properties.remove(p.getName(), p);
+            }
+        }
+
+        @Override
+        public void clear() {
+            synchronized (ErisPlayerProfile.this) {
+                properties.clear();
+            }
+        }
+
+        @Override
+        public java.util.Iterator<ProfileProperty> iterator() {
+            java.util.List<ProfileProperty> snapshot;
+            synchronized (ErisPlayerProfile.this) {
+                snapshot = new ArrayList<>(properties.values());
+            }
+            java.util.Iterator<ProfileProperty> inner = snapshot.iterator();
+            return new java.util.Iterator<>() {
+                private ProfileProperty last;
+
+                @Override
+                public boolean hasNext() {
+                    return inner.hasNext();
+                }
+
+                @Override
+                public ProfileProperty next() {
+                    last = inner.next();
+                    return last;
+                }
+
+                @Override
+                public void remove() {
+                    if (last == null) {
+                        throw new IllegalStateException();
+                    }
+                    ErisPlayerProfile.this.removeProperty(last.getName());
+                    last = null;
+                }
+            };
+        }
     }
 
     @Override

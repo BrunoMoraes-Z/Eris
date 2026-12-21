@@ -54,6 +54,8 @@ public final class PluginService {
     /** The admin allow-list of plugins that may see Minecraft (ADR-013). */
     private static final String GRANTS_SOURCE = "[plugins] nms-plugins of eris.toml";
 
+    private static final String IDENTITY_SOURCE = "[plugins] paper-identity of eris.toml";
+
     private static volatile PluginService running;
     // Set once plugins were started on this JVM; unlike `running` it survives ServerStopping.
     private static volatile boolean ran;
@@ -293,6 +295,19 @@ public final class PluginService {
         }
     }
 
+    /** {@code [plugins] paper-identity} of {@code eris.toml}; empty when absent or unreadable. */
+    private static List<String> paperIdentityPlugins(Path root) {
+        try {
+            return ErisConfigFile.read(root.resolve(ErisConfigFile.FILE_NAME))
+                    .getStringList(
+                            ErisConfigDefaults.PLUGINS,
+                            "paper-identity",
+                            ErisConfigDefaults.PAPER_IDENTITY);
+        } catch (IOException | RuntimeException unreadable) {
+            return ErisConfigDefaults.PAPER_IDENTITY;
+        }
+    }
+
     private static PluginService start(MinecraftServer server, Path root, Path plugins)
             throws IOException {
         List<Path> jars =
@@ -320,6 +335,12 @@ public final class PluginService {
                     policy.withShared(ParentPolicy.GAME_LIBRARY_PREFIXES)
                             .withOverlays(
                                     name -> grants.granted(name) ? facadeOverlay.get() : null);
+        }
+        // ADR-035 item 2: the plugins listed in paper-identity are told the server is Paper (two
+        // marker classes served by their own loader only). Matched like nms-plugins.
+        NmsGrants identity = NmsGrants.parse(paperIdentityPlugins(root));
+        if (!identity.isEmpty()) {
+            policy = policy.withPaperIdentity(identity::granted);
         }
         PluginLayerLoader layer = new PluginLayerLoader(jars, gameLayer, policy);
         FacadeLoader facade = null;
@@ -386,6 +407,13 @@ public final class PluginService {
                                     + " ({})",
                             plugin.name(),
                             GRANTS_SOURCE);
+                }
+                if (identity.granted(plugin.name())) {
+                    LOGGER.info(
+                            "Eris tells plugin {} that this server is Paper ({}): the plugin takes"
+                                    + " its Paper-only code paths",
+                            plugin.name(),
+                            IDENTITY_SOURCE);
                 }
             }
             return service;

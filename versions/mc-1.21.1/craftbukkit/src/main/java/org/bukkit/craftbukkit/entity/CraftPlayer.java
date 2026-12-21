@@ -35,6 +35,21 @@ public class CraftPlayer extends CraftHumanEntity implements Player {
         return (ServerPlayer) super.getHandle();
     }
 
+    /**
+     * Paper's {@code private void refreshPlayer()} (build 133), which SkinsRestorer 15.12.7 probes
+     * with {@code getDeclaredMethod("refreshPlayer")} before it takes its Paper path ({@code
+     * SRBukkitInit#hasPaperMethods}) and its legacy Paper refresher invokes after {@code
+     * setAccessible}. Paper's body, read with {@code javap -c}: a respawn packet with keep byte 3,
+     * abilities, a teleport to the current location, permission level, level info, all player info,
+     * experience, then one effect packet per effect. Here the call re-applies the live profile
+     * through {@link #setPlayerProfile}, which runs that same sequence for the player and also
+     * hides and shows it to the players who see it (ADR-035). Known difference: Paper's method does
+     * only the self part; the extra viewer refresh is harmless when the profile is unchanged.
+     */
+    private void refreshPlayer() {
+        setPlayerProfile(getPlayerProfile());
+    }
+
     @Override
     public boolean equals(Object other) {
         return other instanceof org.bukkit.OfflinePlayer player

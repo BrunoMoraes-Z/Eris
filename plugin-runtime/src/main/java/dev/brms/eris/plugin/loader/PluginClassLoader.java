@@ -41,6 +41,7 @@ public class PluginClassLoader extends URLClassLoader {
     private final URL jarUrl;
     private final ParentPolicy.Overlay overlay;
     private final boolean gated;
+    private final boolean paperIdentity;
     private volatile Supplier<Collection<PluginClassLoader>> globalGroup = List::of;
     private volatile LibraryClassLoader libraries;
 
@@ -91,6 +92,10 @@ public class PluginClassLoader extends URLClassLoader {
                         : null;
         // Only a layer parent defines what is grant-gated; a bare parent (tests) has no grants.
         this.gated = parent instanceof PluginLayerLoader;
+        // ADR-035 item 2: only the plugins the admin listed are told the server is Paper.
+        this.paperIdentity =
+                parent instanceof PluginLayerLoader layer
+                        && layer.policy().paperIdentity(pluginName);
     }
 
     /**
@@ -136,6 +141,9 @@ public class PluginClassLoader extends URLClassLoader {
                     if (loaded == null && overlay == null && gated) {
                         loaded = gateStub(name);
                     }
+                    if (loaded == null && paperIdentity) {
+                        loaded = stub(name, ParentPolicy.PAPER_IDENTITY_STUBS);
+                    }
                     if (loaded == null) {
                         try {
                             loaded = findClass(name);
@@ -161,7 +169,12 @@ public class PluginClassLoader extends URLClassLoader {
      * layer's resource for a plugin without the grant, null for any other name.
      */
     private Class<?> gateStub(String name) {
-        if (!name.equals(ParentPolicy.GATE_STUB)) {
+        return stub(name, List.of(ParentPolicy.GATE_STUB));
+    }
+
+    /** Defines {@code name} from the gate stub resources when it is one of {@code allowed}. */
+    private Class<?> stub(String name, List<String> allowed) {
+        if (!allowed.contains(name)) {
             return null;
         }
         String path = ParentPolicy.GATE_STUB_RESOURCE_ROOT + name.replace('.', '/') + ".class";
@@ -319,6 +332,14 @@ public class PluginClassLoader extends URLClassLoader {
 
     /** Loads {@code name} from this plugin's jar only, or returns null. Used by dependents. */
     public final Class<?> findOwnClass(String name) {
+        // A gate or identity stub is defined here by the loader, not read from the jar: it must not
+        // be handed to a dependent, which has no right to it (ADR-035 item 2, ADR-012 amendment).
+        if (ParentPolicy.PAPER_IDENTITY_STUBS.contains(name)
+                || name.equals(ParentPolicy.GATE_STUB)) {
+            if (findResource(name.replace('.', '/') + ".class") == null) {
+                return null;
+            }
+        }
         synchronized (getClassLoadingLock(name)) {
             Class<?> loaded = findLoadedClass(name);
             if (loaded != null) {

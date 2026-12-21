@@ -152,4 +152,16 @@ class FacadeShapeTest {
             assertThat(populator.getMethod(name)).as(name).isNotNull();
         }
     }
+
+    /** SkinsRestorer probes this private method by name (ADR-035 item 2; Paper build 133). */
+    @Test
+    void craftPlayerDeclaresThePrivateRefreshPlayerPaperHas() throws Exception {
+        var method =
+                load("org.bukkit.craftbukkit.entity.CraftPlayer")
+                        .getDeclaredMethod("refreshPlayer");
+
+        assertThat(Modifier.isPrivate(method.getModifiers())).isTrue();
+        assertThat(method.getReturnType()).isEqualTo(void.class);
+        assertThat(method.getParameterCount()).isZero();
+    }
 }

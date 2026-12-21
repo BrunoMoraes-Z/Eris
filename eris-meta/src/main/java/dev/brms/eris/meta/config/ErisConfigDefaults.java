@@ -45,6 +45,7 @@ public final class ErisConfigDefaults {
     public static final boolean REFLECTION_REMAP = true;
     public static final boolean LEGACY_API_REWRITE = true;
     public static final List<String> NMS_PLUGINS = List.of();
+    public static final List<String> PAPER_IDENTITY = List.of();
 
     // ---- [plugins.veto] ------------------------------------------------------------------
     // Read by the platform's VetoSettings (ADR-031); there is deliberately no movement key.

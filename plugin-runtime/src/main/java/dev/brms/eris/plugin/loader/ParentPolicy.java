@@ -5,6 +5,7 @@ package dev.brms.eris.plugin.loader;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * What the plugin layer may see of the game layer (ADR-007, ADR-013).
@@ -89,7 +90,19 @@ public final class ParentPolicy {
     /** Where the layer keeps the bytes of {@link #GATE_STUB}, outside its own class path. */
     public static final String GATE_STUB_RESOURCE_ROOT = "eris-gate-stubs/";
 
-    private static final ParentPolicy STANDARD = new ParentPolicy(DEFAULT_SHARED_PREFIXES, null);
+    /**
+     * The two marker names served to a plugin the admin listed in {@code [plugins] paper-identity}
+     * (ADR-035 item 2), as stubs with no Minecraft link from the same resource root: plugins such
+     * as SkinsRestorer ({@code ClassInfo#paper}) load one of them by name to decide that the server
+     * is Paper. Never served to another plugin and never on a shared path.
+     */
+    public static final List<String> PAPER_IDENTITY_STUBS =
+            List.of(
+                    "io.papermc.paper.configuration.Configuration",
+                    "com.destroystokyo.paper.PaperConfig");
+
+    private static final ParentPolicy STANDARD =
+            new ParentPolicy(DEFAULT_SHARED_PREFIXES, null, null);
 
     /** Extra classes visible to one plugin only; consulted after the layer and before its jar. */
     @FunctionalInterface
@@ -103,10 +116,15 @@ public final class ParentPolicy {
 
     private final List<String> sharedPrefixes;
     private final Function<String, Overlay> overlays;
+    private final Predicate<String> paperIdentity;
 
-    private ParentPolicy(List<String> sharedPrefixes, Function<String, Overlay> overlays) {
+    private ParentPolicy(
+            List<String> sharedPrefixes,
+            Function<String, Overlay> overlays,
+            Predicate<String> paperIdentity) {
         this.sharedPrefixes = sharedPrefixes;
         this.overlays = overlays;
+        this.paperIdentity = paperIdentity;
     }
 
     /** The ADR-007 policy: bridge and runtime packages shared, no overlay. */
@@ -116,14 +134,14 @@ public final class ParentPolicy {
 
     /** A policy with the given allow-list and no overlay. */
     public static ParentPolicy of(List<String> sharedPrefixes) {
-        return new ParentPolicy(List.copyOf(sharedPrefixes), null);
+        return new ParentPolicy(List.copyOf(sharedPrefixes), null, null);
     }
 
     /** A copy of this policy that also shares {@code extraPrefixes} from the game layer. */
     public ParentPolicy withShared(List<String> extraPrefixes) {
         List<String> all = new java.util.ArrayList<>(sharedPrefixes);
         all.addAll(extraPrefixes);
-        return new ParentPolicy(List.copyOf(all), overlays);
+        return new ParentPolicy(List.copyOf(all), overlays, paperIdentity);
     }
 
     /**
@@ -132,7 +150,20 @@ public final class ParentPolicy {
      * @param overlays plugin name to overlay; may return null for a plugin without a grant
      */
     public ParentPolicy withOverlays(Function<String, Overlay> overlays) {
-        return new ParentPolicy(sharedPrefixes, Objects.requireNonNull(overlays));
+        return new ParentPolicy(sharedPrefixes, Objects.requireNonNull(overlays), paperIdentity);
+    }
+
+    /**
+     * A copy of this policy that serves {@link #PAPER_IDENTITY_STUBS} to the plugins for which
+     * {@code listed} returns true (ADR-035 item 2).
+     */
+    public ParentPolicy withPaperIdentity(Predicate<String> listed) {
+        return new ParentPolicy(sharedPrefixes, overlays, Objects.requireNonNull(listed));
+    }
+
+    /** Whether the plugin {@code pluginName} is told that the server is Paper (ADR-035). */
+    public boolean paperIdentity(String pluginName) {
+        return paperIdentity != null && paperIdentity.test(pluginName);
     }
 
     /** Whether {@code className} is served by the game layer rather than the layer's own jars. */

@@ -301,6 +301,24 @@ public final class ErisConfigTemplate {
                                 "Allowed: any plugin names, for example [\"WorldEdit\", \"Citizens\"]",
                                 "Default: [] (empty list)",
                                 "Example: nms-plugins = [\"Citizens\"]")));
+        keys.add(
+                new KeyDoc(
+                        plugins,
+                        "paper-identity",
+                        Value.ofStringList(ErisConfigDefaults.PAPER_IDENTITY),
+                        null,
+                        doc(
+                                "The plugins Eris tells that the server is Paper. Some plugins check for",
+                                "Paper by looking for one of its classes and then use code that only works",
+                                "on Paper's own internals. Warning: a listed plugin takes those Paper-only",
+                                "code paths, which Eris may not provide, so list a plugin only after it was",
+                                "tested that way. Leave it empty if you are unsure. A plugin that needs",
+                                "Minecraft's internals still needs its own nms-plugins entry. Names are the",
+                                "plugin names from plugin.yml and are compared ignoring case.",
+                                "Type: array of strings",
+                                "Allowed: any plugin names, for example [\"SkinsRestorer\"]",
+                                "Default: [] (empty list)",
+                                "Example: paper-identity = [\"SkinsRestorer\"]")));
 
         String veto = ErisConfigDefaults.PLUGINS_VETO;
         keys.add(

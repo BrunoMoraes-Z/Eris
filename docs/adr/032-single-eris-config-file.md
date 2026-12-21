@@ -59,6 +59,7 @@ Created on first start with every key present, at its default, each preceded by 
 | `[plugins] reflection-remap` | bool | `true` | binding | Reflection redirects (ADR-017). |
 | `[plugins] legacy-api-rewrite` | bool | `true` | binding | Legacy API class rewrite (ADR-024). |
 | `[plugins] nms-plugins` | array of string | `[]` | plugin-runtime | NMS grant list (ADR-013); replaces `nms-plugins.txt`. |
+| `[plugins] paper-identity` | array of string | `[]` | platform -> plugin-runtime | Plugins told that the server is Paper (ADR-035 item 2); matched like `nms-plugins`. |
 | `[plugins.veto] blocks, interact, entities, inventory, chat, world` | bool each | `true` | platform | A plugin's cancel is final per domain (ADR-031). |
 | `[commands] plugin-overrides-vanilla` | bool | `true` | platform | ADR-023. |
 | `[commands] plugin-overrides-mod` | bool | `false` | platform | ADR-023. |

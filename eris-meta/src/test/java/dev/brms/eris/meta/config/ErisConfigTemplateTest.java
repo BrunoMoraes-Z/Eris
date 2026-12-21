@@ -91,6 +91,7 @@ class ErisConfigTemplateTest {
                         "plugins.reflection-remap",
                         "plugins.legacy-api-rewrite",
                         "plugins.nms-plugins",
+                        "plugins.paper-identity",
                         "plugins.veto.blocks",
                         "plugins.veto.interact",
                         "plugins.veto.entities",
@@ -147,7 +148,7 @@ class ErisConfigTemplateTest {
                         "spigot.attribute.movement-speed",
                         "spigot.attribute.attack-damage",
                         "bukkit.spawn-radius");
-        assertThat(ErisConfigTemplate.KEYS).hasSize(62);
+        assertThat(ErisConfigTemplate.KEYS).hasSize(63);
     }
 
     @Test
@@ -204,6 +205,8 @@ class ErisConfigTemplateTest {
                 .contains(ErisConfigDefaults.LEGACY_API_REWRITE);
         assertThat(c.getStringList("plugins", "nms-plugins"))
                 .contains(ErisConfigDefaults.NMS_PLUGINS);
+        assertThat(c.getStringList("plugins", "paper-identity"))
+                .contains(ErisConfigDefaults.PAPER_IDENTITY);
         assertThat(c.getBoolean("commands", "plugin-overrides-vanilla"))
                 .contains(ErisConfigDefaults.PLUGIN_OVERRIDES_VANILLA);
         assertThat(c.getBoolean("commands", "plugin-overrides-mod"))

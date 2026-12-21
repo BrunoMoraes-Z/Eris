@@ -60,6 +60,11 @@ public final class ErisTomlFixture {
         put(serverDirectory, "plugins", "nms-plugins = " + stringList(plugins));
     }
 
+    /** Tells the plugins that the server is Paper: {@code [plugins] paper-identity} (ADR-035). */
+    public static void paperIdentity(Path serverDirectory, String... plugins) throws IOException {
+        put(serverDirectory, "plugins", "paper-identity = " + stringList(plugins));
+    }
+
     /** A TOML literal string, which needs no escaping of a backslash. */
     public static String string(String value) {
         if (value.indexOf('\'') >= 0 || value.indexOf('\n') >= 0) {
