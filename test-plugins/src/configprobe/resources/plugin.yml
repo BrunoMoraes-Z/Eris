@@ -1,0 +1,5 @@
+name: ConfigProbe
+version: 1.0.0
+main: dev.brms.eris.fixture.configprobe.ConfigProbePlugin
+api-version: '1.21'
+description: Eris fixture that reads the Bukkit, Spigot and Paper config views the way real plugins do.

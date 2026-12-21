@@ -75,6 +75,11 @@ public final class TestEnvironment {
         return required("eris.test.spark");
     }
 
+    /** The config-probe fixture ({@code eris.test.fixture.configprobe}), ADR-032 Amendment A. */
+    public static Path configProbePlugin() {
+        return required("eris.test.fixture.configprobe");
+    }
+
     /** The reflection fixture ({@code eris.test.fixture.reflect}), before its names are added. */
     public static Path reflectPlugin() {
         return required("eris.test.fixture.reflect");
