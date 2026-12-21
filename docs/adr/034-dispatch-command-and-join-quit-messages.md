@@ -154,3 +154,32 @@ Evidence: **[verified]** `javap` on `paper-1.21.1.jar` build 133, `VanillaComman
 ### Verification still needed
 
 That the Eris tree keeps the redirect for every vanilla alias (`tell`, `w`, `teammsg`/`tm`); Paper's `BlockCommandSender#getName` for a command block (`@` or the custom name); `ProxiedCommandSender` ordering against `Entity` in a `/execute as` run.
+
+## Amendment B (2026-12-21): a fresh sender from any entity
+
+Evidence: **[verified]** `VanillaCommandWrapper#getListener` (Amendment A facts): an `Entity` maps through `CraftEntity.getHandle().createCommandSourceStack()`, with no "ran a command before" condition. Review findings on track 3: (1) `Bukkit.dispatchCommand(someZombie, "say hi")` runs on Paper and Eris refused it, because `ErisEntity` mapped only an entity it had been handed a sender for; (2) that remembered `McSender` wraps an old `CommandSourceStack` (position, permission level, feedback target) and was reused.
+
+### Rulings
+
+1. **One bridge method.** `@MainThread CommandSenderBridge CommandBridge#senderOf(EntityBridge entity)`, backed by `entity.createCommandSourceStack()`. For a player it returns that player's sender (the same kind and feedback as the player sender the binding already holds). `kind()` is `ENTITY` for a non-player, `COMMAND_BLOCK_MINECART` for a command minecart, `PLAYER` for a player, as `SenderSources#kindOf` already decides.
+2. **Threading: main thread only**, like `dispatch`, to which it is the companion: `IllegalStateException` off the main thread with Paper's `AsyncCatcher` text (ADR-009 decision 1). The binding calls it inside `dispatchCommand`, which is already main-thread only, so no new cost or rule. Reading the stack touches level, position and permission level.
+3. **Removed, dead or unloaded entity: still a sender, never null, no throw.** Paper does not check `isRemoved()` in `createCommandSourceStack()` or in `getListener`: the command runs at the entity's last position and level, and feedback goes nowhere visible. Eris matches that, because refusing would be a difference plugins can observe and would add a failure path to a call that works on Paper. The only `IllegalArgumentException` is for a bridge entity not backed by a game entity (a fake), the same message class as `dispatch`.
+4. **Fresh every time; the binding drops the remembered-sender field.** `ErisEntity#commandSender` and its setter in `ErisObjects` are removed, and `toBridge` maps every `ErisEntity` (and `ErisPlayer`) through `senderOf(entity.entityBridge())`. No cache, no weak map: building a `CommandSourceStack` is a handful of field reads, and a stale one is a correctness bug (permission level and position drift, a removed feedback target). Mapping an entity back from a platform sender (`ErisObjects`, the `ENTITY` and minecart branch) still wraps `sender.entity()`, but stores nothing.
+5. **Proxied senders**: unchanged; caller and callee each go through `toBridge`, so an entity caller or callee is now fresh too.
+6. The stub is `default` and throws `UnsupportedOperationException`, so nothing breaks before the platform lands; a binding that meets it falls back to the Amendment A refusal text, never a crash.
+
+### Instructions
+
+- `neoforge-platform-engineer`: implement `CommandBridge#senderOf` in `BrigadierCommands`: main-thread check as `dispatch`; resolve the `EntityBridge` to the `Entity`; `createCommandSourceStack()` through `McSender` for a non-player; the player's existing sender path for a `ServerPlayer`; a removed entity still works; an unbacked bridge gives `IllegalArgumentException`. Tests: a zombie moved after two calls gives two senders with two positions (fresh); an op-level change shows in the next call; a removed zombie gives a sender and `/say` through it does not throw; a player gives `PLAYER`; off-thread throws.
+- `paper-plugin-engineer`: delete `ErisEntity#commandSender` and the setter call in `ErisObjects`; `toBridge` calls `bridge.commands().senderOf(entity.entityBridge())` for `ErisEntity`; add `senderOf` to `FakeBridge` (record calls) and tests: a never-commanding entity dispatches, two dispatches build two senders, a removed entity still dispatches, an unsupported bridge gives the refusal text.
+- `stability-perf-engineer`: add the tests below.
+
+### Tests added to the plan
+
+- **Alias end to end**, in `DispatchDrivePlugin`: the plugin registers a command, the server's `commands.yml` (ADR-032 Amendment A) has an alias whose target is that command and another whose target is a vanilla command (`tp`); the plugin runs `Bukkit.dispatchCommand(console, "<alias> ...")` and logs `alias=ran/ran`, and the differential asserts the same on Paper build 133 and Eris, with the effect checked (plugin handler got the expanded arguments; the entity moved).
+- **Non-player entity**: the plugin spawns a zombie and runs `dispatchCommand(zombie, "say hi")` and `dispatchCommand(zombie, "tp ...")`, logging `entity=true`, the same on both servers.
+- **Command-block differential, if feasible**: a world fixture (saved world in `testkit`) with a command block at a known position holding a plugin command (`/dispatchdrive cb`), powered by a redstone block placed by a scripted start-up step or by `setblock` through console after the plugin enables. The plugin handler logs `cb=BlockCommandSender name=@ x y z` and the assertion compares both servers. Feasible with the existing saved-world fixture as long as the command block is stored with `auto: 1b` (always active) or a scripted `setblock` of a redstone block; if neither works in the harness, fall back to the platform GameTest of Amendment A.
+
+### Verification still needed
+
+That `createCommandSourceStack()` on a removed entity does not throw on 1.21.1 (no check seen in the decompiled `Entity`; confirm at the source); that a player's sender from `senderOf` and the one from the join path are interchangeable in `McPermissions`.

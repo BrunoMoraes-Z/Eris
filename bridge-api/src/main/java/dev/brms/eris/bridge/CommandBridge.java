@@ -71,4 +71,23 @@ public interface CommandBridge {
         // ADR-034 Amendment A, platform track
         return label.startsWith("minecraft:") ? label.substring("minecraft:".length()) : label;
     }
+
+    /**
+     * Builds a fresh sender for {@code entity}, as the game's {@code createCommandSourceStack()}
+     * does at the moment of the call: the entity's current position, level, rotation and permission
+     * level, with feedback going to the entity (ADR-034 Amendment B). For a player it returns that
+     * player's sender. Every call builds a new sender; the result is never cached, so it never
+     * carries a stale position or permission level.
+     *
+     * <p>A removed, dead or unloaded entity still gives a sender, at its last position and level,
+     * as on Paper; the call never returns null.
+     *
+     * @throws IllegalArgumentException if {@code entity} is not backed by a game entity
+     * @throws IllegalStateException off the main thread
+     */
+    @MainThread
+    default CommandSenderBridge senderOf(EntityBridge entity) {
+        // ADR-034 Amendment B, platform track
+        throw new UnsupportedOperationException("ADR-034 Amendment B");
+    }
 }
