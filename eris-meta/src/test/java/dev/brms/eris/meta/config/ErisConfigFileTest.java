@@ -307,8 +307,7 @@ class ErisConfigFileTest {
                 .isInstanceOf(ErisConfigFile.EditFailure.class);
         assertThatThrownBy(() -> edit("", "a b", "k", Value.ofInteger(1)))
                 .isInstanceOf(ErisConfigFile.EditFailure.class);
-        assertThatThrownBy(() -> edit("", "a", "k=1", Value.ofInteger(1)))
-                .isInstanceOf(ErisConfigFile.EditFailure.class);
+        assertThat(edit("", "a", "k=1", Value.ofInteger(1))).contains("\"k=1\" = 1");
         assertThatThrownBy(() -> Value.ofRaw("a\nb")).isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -521,7 +520,7 @@ class ErisConfigFileTest {
 
     @Test
     void unsupportedHeadersOwnTheirKeysAndNeverGetADuplicateTable() {
-        String text = "[\"spark\"]\nenabled = false\n[[x]]\ny = 1\n";
+        String text = "[[spark]]\nenabled = false\n[[x]]\ny = 1\n";
         ErisConfigFile config = ErisConfigFile.parse(text);
 
         assertThat(config.entries()).isEmpty();
@@ -535,7 +534,7 @@ class ErisConfigFileTest {
 
     @Test
     void keysAfterAnUnsupportedHeaderAreNotAttributedToThePreviousTable() {
-        ErisConfigFile config = ErisConfigFile.parse("[a]\nx = 1\n[\"b\"]\ny = 2\n");
+        ErisConfigFile config = ErisConfigFile.parse("[a]\nx = 1\n[[b]]\ny = 2\n");
 
         assertThat(config.contains("a", "y")).isFalse();
         assertThat(config.entries()).hasSize(1);
@@ -570,5 +569,72 @@ class ErisConfigFileTest {
         } catch (UnsupportedOperationException windows) {
             assertThat(ErisConfigFile.set(file, "a", "k", Value.ofInteger(2))).isTrue();
         }
+    }
+
+    // ---- Quoted table segments and keys (ADR-032 Amendment A) ---------------------------
+
+    private static final String FLY = "permissions.nodes.\"essentials.fly\"";
+
+    @Test
+    void quotedTableSegmentsParseToOneCanonicalTableName() {
+        ErisConfigFile config =
+                ErisConfigFile.parse(
+                        "[permissions.nodes.\"essentials.fly\"]\nvalue = true\n"
+                                + "[ \"spark\" ]\nenabled = false\n"
+                                + "[a.'b.c'.d]\nk = 1\n");
+
+        assertThat(config.problems()).isEmpty();
+        assertThat(config.getBoolean(FLY, "value")).contains(true);
+        assertThat(config.getBoolean("spark", "enabled")).contains(false);
+        assertThat(config.getInt("a.\"b.c\".d", "k", 0)).isEqualTo(1);
+        // The argument may be written in any equivalent form.
+        assertThat(config.getBoolean("permissions.nodes.'essentials.fly'", "value")).contains(true);
+        assertThat(config.tableLines()).containsKey(FLY);
+    }
+
+    @Test
+    void aQuotedKeyIsWrittenQuotedAndEscapedAndReadBack() {
+        String key = "some \"alias\" \\ x";
+        String text = edit("", "commands.aliases", key, Value.ofStringList(List.of("version $1-")));
+
+        assertThat(text).contains("\"some \\\"alias\\\" \\\\ x\" = [\"version $1-\"]");
+        ErisConfigFile config = ErisConfigFile.parse(text);
+        assertThat(config.problems()).isEmpty();
+        assertThat(config.getStringList("commands.aliases", key)).contains(List.of("version $1-"));
+        assertThat(edit(text, "commands.aliases", key, Value.ofStringList(List.of("v"))))
+                .contains("= [\"v\"]")
+                .doesNotContain("version");
+    }
+
+    @Test
+    void aQuotedTableIsAppendedOnceAndASecondSetReplacesInPlace() {
+        String once = edit("[a]\nx = 1\n", FLY, "value", Value.ofBoolean(true));
+        String twice = edit(once, FLY, "value", Value.ofBoolean(false));
+        String other = edit(twice, FLY, "other", Value.ofInteger(2));
+
+        assertThat(once).endsWith("\n[permissions.nodes.\"essentials.fly\"]\nvalue = true\n");
+        assertThat(twice).endsWith("value = false\n");
+        assertThat(other).endsWith("value = false\nother = 2\n");
+        assertThat(other.split("\\[permissions", -1)).hasSize(2);
+        assertThat(ErisConfigFile.parse(other).problems()).isEmpty();
+    }
+
+    @Test
+    void aSecondSetThroughAnEquivalentSpellingDoesNotDuplicateTheTable() {
+        String text = "[permissions.nodes.'essentials.fly']\nvalue = true\n";
+
+        String result = edit(text, FLY, "value", Value.ofBoolean(false));
+
+        assertThat(result).isEqualTo("[permissions.nodes.'essentials.fly']\nvalue = false\n");
+    }
+
+    @Test
+    void anInvalidTableSpellingIsAnEditFailure() {
+        assertThatThrownBy(() -> edit("", "a..b", "k", Value.ofInteger(1)))
+                .isInstanceOf(ErisConfigFile.EditFailure.class);
+        assertThatThrownBy(() -> edit("", "a.\"unterminated", "k", Value.ofInteger(1)))
+                .isInstanceOf(ErisConfigFile.EditFailure.class);
+        assertThatThrownBy(() -> edit("", "a", "", Value.ofInteger(1)))
+                .isInstanceOf(ErisConfigFile.EditFailure.class);
     }
 }
