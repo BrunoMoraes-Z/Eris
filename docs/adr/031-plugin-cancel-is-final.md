@@ -1,6 +1,6 @@
 # ADR-031: A plugin's cancel is final for every bridged event
 
-- Status: Accepted (owner decision of 2026-12-20; the defaults in "Open questions" apply until the owner says otherwise)
+- Status: Accepted (owner decision of 2026-12-20). All four open questions decided by owner 2026-12-21; question 2 changed the scope: plugin value edits are final too, see **Amendment A** (the "cancel and deny only" sentences in the Context and Decision below are superseded by it)
 - Date: 2026-12-20
 - Relates to: ADR-008 (hybrid events), ADR-022 (hook activation), ADR-027 section 0, ADR-028 (**this ADR reverses its decision 3 and the "plugin never outranks a mod" half of decision 4 for every event**; decision 2, the sticky mod veto, is unchanged), ADR-030 (movement already works this way; its G1/G2 gates are the model), ARCHITECTURE 9.4
 - Evidence tags: **[verified]** read in the NeoForge 21.1.268 `sources.jar` or `userdev.jar` patches in the Gradle cache (`net.neoforged/neoforge/21.1.268`) or in the platform sources; **[to verify]** at implementation.
@@ -11,7 +11,7 @@ ADR-028 decision 3 let a NeoForge `LOWEST` mod undo a plugin cancel ("mods keep 
 
 Unchanged: a plugin can never un-cancel a mod's veto (ADR-028 decision 2). The new rule is one-directional: **the plugin's final cancel survives every later NeoForge listener.** A mod that cancelled first still wins over a plugin that wants to allow.
 
-What "final" covers: the plugin chain's result after the whole Bukkit chain ran (the payload's `cancelled` after the last plugin listener, so a later plugin that un-cancels an earlier plugin still works as on Paper). Only **cancel and deny decisions** are final. Value edits (damage amount, chat text, drop list contents, a `useItem` that is not a deny) stay overridable by a later mod, as ADR-028 section 6 documents for damage. Question 2 asks the owner to confirm this reading.
+What "final" covers: the plugin chain's result after the whole Bukkit chain ran (the payload's `cancelled` after the last plugin listener, so a later plugin that un-cancels an earlier plugin still works as on Paper). Originally only **cancel and deny decisions** were final and value edits stayed overridable. **Superseded 2026-12-21 (Amendment A): value edits are final too, with the safe forms and limits listed there.**
 
 ## Options (mechanism)
 
@@ -112,7 +112,7 @@ For each wrapped row, a GameTest in `VetoGameTests` (fixture mod: a listener at 
 3. A mod's own cancel plus a plugin that tries to allow: the action stays cancelled (decision 2, regression guard).
 4. Ordering: a fixture `LOWEST` listener registered **after** Eris's bridge listener still cannot win (the case (a) could not cover).
 5. A plugin chain where plugin B un-cancels plugin A: the action proceeds (Paper behaviour, final verdict is the chain result).
-6. Value edits are not final: a `LOWEST` mod changing the damage amount or chat text still takes effect.
+6. ~~Value edits are not final.~~ Superseded by Amendment A: the tests of A.6 replace this one.
 7. Nested event (a plugin breaks another block inside a break listener): both verdicts honoured.
 8. No plugin: no listener, no record, behaviour and cost equal to official NeoForge (the parity run of `stability-perf-engineer`).
 9. The FINE line appears once per event class, never per event.
@@ -125,14 +125,14 @@ Differential (`testkit` Paper-versus-Eris runs): GriefPrevention (claim break/pl
 - 12 new wraps and one `FinalVerdicts` class in `platform`; five existing bridge listeners record verdicts; no `bridge-api` change.
 - ADR-028 decision 3 is superseded here; decision 4's "never outranks a mod" is true for ordering and for mod vetoes but no longer for the end result of a cancel. ARCHITECTURE 9.4 is updated.
 - A mod that fires the NeoForge event itself without the hook method is bridged but not final (recorded limitation).
-- Known open finding: the cancelled item toss may lose the stack today (row 17).
+- Item toss (row 17): the cancelled toss returns the stack (decided by owner 2026-12-21, landed).
 
 ## Open questions for the owner (defaults applied)
 
-1. **Movement switch.** Default: none; `[plugins.veto]` has no `movement` key and ADR-030 stays unconditional. Say if you want one.
-2. **What is final.** Default: cancel and deny decisions only. Plugin edits to the damage amount, chat text, drop contents and a non-deny `useItem` stay overridable by a later mod. Say if "final" should include value edits (it would need the same verdict mechanism for each edited field, and `LivingDamageEvent.Pre` already runs later and is the amount's last word).
-3. **Cancelled toss.** Default: return the stack to the player (Paper behaviour) as part of row 17.
-4. **Per-mod attribution** in the log is not available without bus internals; the default is per event class.
+1. **Movement switch. Decided by owner 2026-12-21: no switch, keep as is.** Default was: none; `[plugins.veto]` has no `movement` key and ADR-030 stays unconditional. Say if you want one.
+2. **What is final. Decided by owner 2026-12-21: value edits are final too ("let's try to treat them as final"); designed in Amendment A.** Old default: cancel and deny decisions only. Plugin edits to the damage amount, chat text, drop contents and a non-deny `useItem` stay overridable by a later mod. Say if "final" should include value edits (it would need the same verdict mechanism for each edited field, and `LivingDamageEvent.Pre` already runs later and is the amount's last word).
+3. **Cancelled toss. Decided by owner 2026-12-21: yes, the item returns, as Paper does** (already landed as the `RETURN_STACK` bit). Default: return the stack to the player (Paper behaviour) as part of row 17.
+4. **Per-mod attribution. Decided by owner 2026-12-21: the veto log is per event class only** (per-mod is not available without bus internals).
 
 ## Tracks
 
@@ -146,3 +146,93 @@ Differential (`testkit` Paper-versus-Eris runs): GriefPrevention (claim break/pl
 ## Reference projects
 
 - **Youer and Arclight** (ADR-028): neither lets the plugin decision survive a later mod listener; both bridge at `NORMAL` and the mod listener order after them is whatever the bus gives. Eris deliberately goes further: the plugin's cancel is re-asserted after the post. This is the one place where Eris is not a mod-first server; the owner chose it for protection plugins.
+
+## Amendment A (2026-12-21): plugin value edits are final too
+
+Owner decision (2026-12-21, question 2): "let's try to treat them as final". Evidence tags as above; **[verified]** below was read in the NeoForge 21.1.268 `sources.jar` on 2026-12-21, **[to verify]** is for the implementer.
+
+### A.1 Rule and mechanism
+
+The rule extends section 1 unchanged in shape: **a value a plugin edited survives every later NeoForge listener of the same event, whatever its priority or registration time**, with the exceptions in A.2. No new Mixin target is needed: every value row sits on a post site that already has a wrap (section 2), so the work is more bits and slots, not more wraps. `require = 0` and the WARN-at-start audit of the section "Mixin `require` policy" apply unchanged.
+
+- **Record, only on a real edit.** The bridge listener compares the plugin result with the value it put in the payload; it records only when they differ (one float or reference compare). A plugin that left the value alone records nothing, so a mod's legitimate later change stands. A vetoed event records nothing (ADR-028 decision 2: edits to a vetoed event are dropped).
+- **Storage.** `FinalVerdicts` gains preallocated parallel slot arrays next to `EVENTS`/`BITS`: `float[] AMOUNT`, `Object[] VALUE` (a `Component`, or a small snapshot), `double[] X, Y, Z`. New bits: `SET_AMOUNT`, `SET_TEXT`, `SET_DROPS`, `SET_BLOCKS`, `ALLOW_USE_ITEM`, `ALLOW_USE_BLOCK`, `SET_TARGET`. Same ring of 8, same tick expiry, same main-thread-only rule; a record off the main thread is ignored.
+- **Consume.** In the existing wrap, after the original `post` and after the `pending == 0` early return, `take(event)` returns the bits and the wrap applies the value bits **before** the cancel bits (the cancel path then sees the final value). A re-application is counted per event class with the same FINE line and counter as the cancel (`undone`), message text `A mod changed a value a plugin set on <EventClass>; Eris re-applied it (ADR-031)`; never WARN.
+- **Reapply only if different.** Each apply first reads the current value and writes only if it differs from the plugin's, so the common case (no mod touched it) writes nothing.
+
+### A.2 Per row: feasibility, mechanism, what the owner trades away
+
+| # | Value (row) | Feasible | Mechanism and safe form | What a mod loses |
+|---|-------------|----------|-------------------------|------------------|
+| V1 | Damage amount (11) | **Yes, with a guard** | Post site `CommonHooks.onEntityIncomingDamage`. Record the plugin's `amount` (float slot, 0 B). After the post, if the event is not cancelled and `getAmount()` differs, call `setAmount(planned)` **unless the mod's amount is `<= 0`**: a mod that zeroes the amount is treated as a veto (invulnerability or god-mode mods that zero instead of cancelling), so the plugin cannot revive that damage; logged as a mod veto at FINE. `setAmount` sets `DamageContainer#setNewDamage` **[verified]**; armour, enchantment and absorption reductions are `addReductionModifier` entries applied later by vanilla, so they are not touched and still scale the final number. `LivingDamageEvent.Pre` runs after this site and is **not wrapped**: it stays the last word on the amount (ADR-028 section 6), which is where armour/enchant/difficulty mods rescale legitimately. | A `LOWEST` handler of `LivingIncomingDamageEvent` that rescales or caps damage after a plugin set it (damage-scaling, boss-cap, difficulty mods) is overridden when, and only when, a plugin deliberately edited the amount. Mods on `Pre` and all reduction modifiers keep working. |
+| V2 | Chat text (7) | **Yes** | `CommonHooks.onServerChatSubmittedEvent`. Record the plugin's `Component` (reference store into `VALUE`, 0 B beyond the component the binding already built). After the post, if not cancelled and `getMessage() != planned`, `setMessage(planned)`. | A chat-format, prefix, translation or **moderation filter mod at `LOWEST`** is overridden when a plugin changed the text. A mod that must censor can run before the plugins (`NORMAL`/`HIGH`) and the plugin then sees the filtered text. |
+| V3 | Drop contents (2) | **Yes, in a safe form** | `CommonHooks.handleBlockDrops`. Record the plugin's final `ItemEntity` list as an identity snapshot (one array, allocated only when a plugin edited the drops). Re-apply as "plugin removals stay removed, plugin additions and replaced stacks stay present, **items a mod added after the plugin are kept**". The all-or-nothing form (the list equals the plugin's) is rejected: it would silently delete loot added by mods such as auto-smelt or loot-modifier mods, which is a stability and data-loss risk. `CLEAR_DROPS` (a cleared list) keeps its stricter meaning: the list ends empty. | A mod cannot restore an item a plugin removed or swap a plugin's replaced stack; mods can still add new drops. |
+| V4 | Explosion block list (12) | **Yes** | `EventHooks.onExplosionDetonate`. Record the positions a plugin removed (a snapshot, only on edit) and re-remove them after the post, generalising `CLEAR_BLOCKS` (the full clear is the special case). This is what WorldGuard-style protection depends on. | A mod cannot re-add a block a plugin protected. |
+| V5 | `useItem` / `useBlock` result that is not a deny (9, 10) | **Partial, closest safe form** | Plugin `ALLOW` is made final only against a mod that reset the field to `TriState.DEFAULT`. Against an explicit mod `FALSE` set after the plugin the **mod wins**: re-asserting `TRUE` over an explicit deny would let a plugin force an interaction a mod refused, which contradicts the sticky mod veto (ADR-028 decision 2) and can break mod GUIs, cooldowns and claim mods. A `FALSE` after the plugin is logged at FINE as a late mod veto. | A mod's late `DEFAULT` reset cannot undo a plugin allow. A mod's explicit late deny still beats a plugin allow. |
+| V6 | Non-player teleport destination (6) | **Yes** | Wraps of row 6. Record `targetX/Y/Z` (three `double` slots) when a plugin changed them, re-apply after the post if different. Player movement already decides at the move site (ADR-030): a plugin `to` is final there with no change. | A mod that redirects an entity's teleport after a plugin did (dimension or structure mods) loses. |
+| V7 | Block break XP, other counts | **Yes if bridged** [to verify which payload fields are edited today] | Same pattern with an `int` slot at `fireBlockBreak`. | A mod's XP change after a plugin. |
+| V8 | Sign lines, inventory click/drag/creative/held slot, dispenser item, player move `to` (14, 19, 21, ADR-030) | **Already final** | Decided at the action site with no NeoForge listener after the plugin. No change. | none |
+| V9 | Join/quit/kick messages (ADR-034) | **Already final if applied at the site** [to verify] | If the plugin text is applied by the site code and no NeoForge event follows, nothing to do; otherwise it joins the V2 pattern. | none, or as V2 |
+| V10 | Item pickup, place, toss, piston, spawn, mob target, death | **No value to edit** | These rows carry only a cancel or a deny, already final. | none |
+
+### A.3 Cost with no plugins and with plugins
+
+- **No plugins:** zero. No listener is registered (ADR-022), nothing records, `pending == 0` after every post. No new wraps. The wraps stay one `static boolean` read plus one int read, 0 B/op, as in section 5.
+- **Plugins present, no edit (the common case):** the listener adds one compare per edited field and records nothing: 0 B, no change to the section 5 numbers.
+- **A plugin edits a primitive or reference field (V1, V2, V6, V7):** one preallocated-slot write on record and one compare on consume: 0 B, target <= 30 ns, as the cancel path.
+- **A plugin edits a collection (V3, V4):** one small snapshot array per edit, allocated by the bridge listener on the edit path only. This is the one allocation of this amendment; it is bounded by the edited list, never happens at idle or with no plugins, and is listed in the allocation gate as a documented exception rather than a zero-alloc case.
+- Recording needs the payload's original value: each affected listener keeps it in a local it already has (the amount before the chain, the component handed in). No extra hot-path state.
+
+### A.4 Conflicts and what this trades away (summary for the owner)
+
+1. A mod that deliberately rescales damage or rewrites chat or a teleport target **after** the bridge (LOWEST) loses to a plugin that edited the same field. Mods that act earlier, or on `LivingDamageEvent.Pre`/reductions, are unaffected. This is the intended trade: plugin value edits now behave like protection cancels.
+2. Two forms are deliberately **weaker than "plugin always wins"**, because the strong form harms mod stability: a mod that zeroes damage keeps its veto (V1), a mod's explicit deny beats a plugin allow (V5), a mod's added drops survive (V3).
+3. A moderation or censorship mod at `LOWEST` on chat is defeated by a plugin edit (V2). Operators who need the mod to win turn the `chat` value key off.
+4. The recorded limitation of section 1 (events a mod posts itself, not through the hook method) applies to values as to cancels: bridged and recorded, not consumed, mod's result stands.
+5. Reversal of the earlier statement in ADR-028 section 6 ("Mods at `LOWEST` on the incoming event ... can undo the plugin's amount"): now true only with the `damage` value switch off.
+
+### A.5 Config
+
+Value finality gets its **own switches**, because the mod-stability cost differs from a cancel's and a server may want protection cancels final while keeping mod-first damage or chat. A sub-table of `[plugins.veto]`, booleans, default **`true`** (owner: treat as final), read once at start into plain static fields like the cancel keys, malformed value logs one WARN and uses the default:
+
+```toml
+[plugins.veto.values]
+blocks = true     # V3 drop contents, V7 break XP
+interact = true   # V5 allow results (only against a DEFAULT reset)
+entities = true   # V6 non-player teleport destination
+damage = true     # V1 damage amount (own key: the most contested value)
+chat = true       # V2 chat text
+world = true      # V4 explosion block list
+```
+
+Rules: a value key is independent of the cancel key of the same domain, and the wrap is active when either is on (`VetoSettings.blocks || VetoSettings.valueBlocks`); off for a value key means ADR-028 behaviour for that field only: the bridge does not record it, a later mod change stands, nothing is logged. There is still no movement key. `damage` is split from `entities` because it is the one value that mods rescale on purpose; the cancel domain list of section 6 is unchanged.
+
+### A.6 Tests (replace Tests item 6)
+
+A new `VetoValueGameTests` class, one GameTest per row. Fixture: a **mod listener at `LOWEST` on the same NeoForge event that edits the value after the plugin** (test plugin edits first at `NORMAL`, bridge at `LOW`, fixture at `LOWEST` registered after Eris's listener):
+
+1. V1: plugin sets 7.0, fixture sets 20.0: the victim takes 7.0 after reductions. Variants: fixture zeroes the amount (damage stays 0, FINE line), a fixture adds an armour `addReductionModifier` at `LOWEST` (still applied on 7.0), a fixture on `LivingDamageEvent.Pre` rescales (its value wins).
+2. V2: plugin edits the text, the fixture rewrites it: broadcast text is the plugin's. Variant: the fixture runs at `HIGH` (before the bridge) and the plugin sees its text.
+3. V3: plugin removes one drop and replaces another, the fixture re-adds the first and adds an extra: the removed item stays removed, the replacement stays, the extra survives. Plugin clears all: list stays empty.
+4. V4: plugin removes two blocks from the list, the fixture re-adds them: both stay removed.
+5. V5: plugin `ALLOW`, fixture resets to `DEFAULT`: use goes through; fixture sets explicit `FALSE`: the mod wins and FINE logs a late mod veto.
+6. V6: plugin changes the destination of a chorus fruit teleport, the fixture changes it back: the plugin's destination is used.
+7. For every row: the value switch **off** gives the fixture's value (ADR-028 behaviour); a plugin that does not edit leaves the fixture's value untouched and records nothing; a vetoed event applies no plugin edit; nested events keep their own slots; one FINE line per class.
+8. No plugin: no listener, no record, parity run unchanged.
+9. JMH: `FinalVerdictBenchmark` gains `recordValue` (float/reference slot) cases; the allocation gate adds the `recordValue` zero-alloc case and lists V3/V4 snapshot allocation as the documented edit-path exception.
+10. Differential: a Paper-versus-Eris run with a damage-editing plugin (for example a custom test plugin and, where available, MythicMobs-style damage modifiers) and the `LOWEST` fixture mod loaded in Eris: the expected result is Paper's, which is what V1-V6 restore.
+
+### A.7 Tracks
+
+1. **Docs (architect, this commit):** Amendment A, ADR-018/021/030 owner answers, ARCHITECTURE 9.4.
+2. **Settings (`server-loader-engineer`):** `[plugins.veto.values]` keys, defaults, WARN-and-default parse, `eris.toml` template, docs; the channel to the platform.
+3. **Platform (`neoforge-platform-engineer`):** `FinalVerdicts` value slots and bits, `VetoSettings` value fields, record-on-edit in `ErisGameplayHooks` (damage, chat, interact), `ErisBlockHooks` (drops, break XP), `ErisEntityHooks` (teleport), the explosion hook, apply-before-cancel in the existing three wrap mixins; GameTests A.6 items 1-8. No `bridge-api` change is expected: the payloads already carry the plugin's values [to verify for break XP and teleport destination; if a payload lacks the original-value field, that is a `bridge-api` change and returns to the architect first].
+4. **Stability (`stability-perf-engineer`):** item 9, no-plugin parity, the allocation-gate exception entry.
+5. **Differential (`paper-plugin-engineer` with `stability-perf-engineer`):** item 10.
+6. **Review (`eris-reviewer`)** after each of 2 to 5.
+
+### A.8 Owner questions (defaults applied)
+
+1. **Defaults of the value switches.** Default: all `true`, as the owner asked. The two most likely to surprise a modpack are `damage` (V1) and `chat` (V2, moderation mods); say if either should default to `false` until tested on a real pack.
+2. **Strong form for V5, V1 and V3.** Default: the safe forms above (mod explicit deny wins, mod zero damage wins, mod-added drops survive). Say if the owner wants the strong "plugin always wins" form for any of them.
+3. **Switch granularity.** Default: the six keys of A.5 with `damage` split out. Say if a single `values = true` is preferred.

@@ -44,6 +44,14 @@ It writes `distribution/build/release/spark-<commit>-source.zip` and a `.sha256`
 to the GitHub release. The legal confirmation that this route satisfies section 6 belongs to the
 project owner (ADR-021).
 
+Owner decision 2026-12-21: do what Paper or Youer do for the source offer. Both were read at the
+source (ADR-021, "Source offer: what Paper and Youer do"): Paper pulls `me.lucko:spark-paper` as a
+Maven dependency and keeps no spark notice, `THIRD-PARTY` file or source archive in its repository;
+Youer inherits Paper's arrangement. Eris already lists the file, hash, licence and exact upstream
+commit here, carries the `THIRD-PARTY-NOTICES` resource and attaches the source archive, which is
+more than either reference project. Nothing was removed; the release asset stays as a courtesy that
+costs nothing.
+
 ### Updating spark
 
 A bump changes `versions/mc-1.21.1/release.json` (`spark`), this file and the notices in one pull

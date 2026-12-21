@@ -165,7 +165,7 @@ The `benchmarks` module imports no Minecraft: it exercises `SimpleHookPoint`, `M
 ## Open questions for the owner (defaults applied)
 
 1. Portal and gateway causes: until the portal slice, a vetoed portal reports `UNKNOWN` and fires no `PlayerPortalEvent`. WorldGuard's entry flags do not need the cause [to verify]; the veto itself works now.
-2. Corrections exempt from the veto (D3): the default favours anti-cheat stability over Paper parity.
+2. Corrections exempt from the veto (D3): **decided by owner 2026-12-21: corrections stay exempt** (anti-cheat stability over Paper parity); Accepted.
 3. `handleMoveVehicle` is slice 2, after the WorldGuard entry/greeting test passes on foot.
 
 ## Tracks

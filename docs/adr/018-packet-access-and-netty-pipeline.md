@@ -1,6 +1,6 @@
 # ADR-018: Packet access and the Netty pipeline (ProtocolLib)
 
-- Status: proposed (one owner question, Q1, gates only Phase B; Phase A is accepted with the defaults below and may start)
+- Status: **Accepted** (all three owner questions decided by owner 2026-12-21; D3 is dropped, see the owner questions)
 - Date: 2026-12-21
 - Relates to: ADR-009 (threading), ADR-012 and its M5 amendments (facade, shim rows), ADR-013 (NMS grant), ADR-017 (class transformer seam), ADR-028 and ADR-031 (mod veto, plugin cancel), ARCHITECTURE sections 8.3 and 8.4, `docs/PLUGIN-ROADMAP.md` sections 3.1 (track N3) and 5.3
 
@@ -61,7 +61,7 @@ Option (c), in phases A and B; `PacketBridge` stays deferred until a plugin need
 
 **Evidence rule for every facade addition (same bar as the M5 rule, 5a-5e).** A class or member joins the facade only when (a) a plugin in `local/cache` or the roadmap calls it, shown by a call-site report of the pinned jar (class, member, descriptor, caller); (b) the Paper body is read with `javap -c` on the pinned build and cited in the Javadoc; (c) the body uses only vanilla, NeoForge or facade code, fires no event Paper does not fire and adds no Mixin naming a Bukkit type; (d) a unit test and a facade test cover it; (e) it is listed in the README table and ROADMAP. For ProtocolLib, (a) holds for `CraftChatMessage.fromString` (initializer path); the other five fail (a) today and wait for a call-site report from a ProtocolLib feature that a target plugin uses.
 
-**Phase B (track N3-c; after Phase A tests T1-T3 pass).** A CONFIGURATION-phase negotiation guard (decision 3). An optional transformer that hides configuration custom payloads from ProtocolLib is the owner's Q1.
+**Phase B (track N3-c; after Phase A tests T1-T3 pass).** A CONFIGURATION-phase negotiation guard (decision 3). Hiding configuration custom payloads from ProtocolLib was the owner's Q1 and is **not built** (decided by owner 2026-12-21).
 
 ### 3. The mod-payload policy
 
@@ -69,7 +69,7 @@ Mods first; plugins should act fully but must not break mods (owner rule; ADR-02
 
 - **Phase A, default (D1): no hiding, no new hook, but a hard rule in the pipeline.** Eris never adds, removes, reorders or renames a handler of the NeoForge pipeline (`encoder`, `decoder`, `neoforge:splitter`, `neoforge:vanilla_filter`, `packet_handler`, ...). Plugins with the NMS grant (the only ones that can see `io.netty`, ADR-013) can add their own handlers; that is documented as an owner-granted risk, and the grant log line (ADR-013 decision 5) says that a granted plugin can touch the pipeline.
 - **Phase B, default (D2): detect and warn.** `NegotiationGuard` (platform, NeoForge events/public API only): while a connection is in the CONFIGURATION phase it records the start time; if the phase has not finished after a threshold (default 30 s, below the vanilla login timeout) it logs one WARN per connection naming the connection, the phase, and the plugins that hold the NMS grant and registered a handler or listener (by name, from the grant list; the pipeline names `protocol_lib_*` identify ProtocolLib directly via `Channel#pipeline().names()`, a public Netty call). It changes nothing. Cost: a per-connection timestamp and a tick-bound check; early exit when the grant list is empty.
-- **Phase B, optional (D3, Q1): protect.** `[packets] protect_negotiation = true` would hide the configuration-phase negotiation payloads from plugin listeners. Mechanism candidates (each needs `mc-internals-investigator` before it is chosen): a class transformer on ProtocolLib's listener dispatch (brittle, version-pinned to the 5.3.0 sha256, GPL-2.0 so no code copied, ADR-011) or an Eris-side pre-filter that removes the four negotiation channels from what the pipeline presents to a plugin handler. Side effect to state to the owner: hiding all configuration custom payloads also hides plugin-messaging registration traffic, so the protected set must be exactly the NeoForge negotiation set, not every payload. Not built until Q1 is answered.
+- **Phase B, optional (D3, Q1): protect. DROPPED (decided by owner 2026-12-21): not built, no `[packets]` table; the text below is kept only as the record of the rejected option.** `[packets] protect_negotiation = true` would hide the configuration-phase negotiation payloads from plugin listeners. Mechanism candidates (each needs `mc-internals-investigator` before it is chosen): a class transformer on ProtocolLib's listener dispatch (brittle, version-pinned to the 5.3.0 sha256, GPL-2.0 so no code copied, ADR-011) or an Eris-side pre-filter that removes the four negotiation channels from what the pipeline presents to a plugin handler. Side effect to state to the owner: hiding all configuration custom payloads also hides plugin-messaging registration traffic, so the protected set must be exactly the NeoForge negotiation set, not every payload. Not built until Q1 is answered.
 - **Why observe-only is not the default in Phase A.** An observe-only guarantee cannot be enforced at the plugin's position in the pipeline: ProtocolLib acts in the channel proxy before every handler on the way out and in its own handler on the way in, so any Eris enforcement point would be after the plugin's edit. Enforcement therefore needs D3's transformer; until then the policy is documented risk plus detection.
 
 ### 4. Threading (ADR-009)
@@ -100,22 +100,22 @@ T4 is later: it needs the NeoForge-lite client from the testkit track.
 |---|---|---|---|
 | N3-a | `neoforge-platform-engineer` | `MinecraftServerAccessorMixin` with its GameTests (applied, public static, returns server), the Mixin-version check, plus the pipeline-dump hook used by T0 | none |
 | N3-b | `paper-plugin-engineer` | `CraftChatMessage` in the facade (call-site report, `javap`, tests), the call-site report for ProtocolLib; the T0 access spike with a test plugin | N3-a for the accessor, may start the spike in parallel |
-| N3-c | `neoforge-platform-engineer` | `NegotiationGuard` (D2); D3 only after Q1 and an investigator note | T1-T3 results |
+| N3-c | `neoforge-platform-engineer` | `NegotiationGuard` (D2) only; D3 is dropped | T1-T3 results |
 | N3-t | `stability-perf-engineer` | T0-T5, no-plugin differential, ATM10 `MixinAuditTest` run covering the new Mixin | N3-a, N3-b |
 | N3-d | `eris-architect` | Amend this ADR with T0 results; review of every new `bridge-api` surface (none planned) | T0 |
 
 ## Owner questions
 
-- **Q1.** Should Eris hide configuration-phase NeoForge negotiation payloads (`c:version`, `c:register`, `minecraft:register`, `neoforge:network`) from ProtocolLib listeners, even though that needs a version-pinned class transformer on ProtocolLib? **Default: no hiding in Phase A; build only the D2 detect-and-warn guard; revisit with T3 evidence.** Phase A does not wait for this answer.
-- **Q2.** May the accessor Mixin add `MinecraftServer#getServer()` to a game class, as the one exception to the M5 rule, under the six conditions in decision 1? **Default: yes (it is needed by ProtocolLib and by WorldEdit's fast adapter, and has no behaviour).**
-- **Q3.** Should `eris.toml` get an `[packets]` table for D3 now? **Default: no, added only with D3.**
+- **Q1. Decided by owner 2026-12-21: no.** Eris does not hide the NeoForge negotiation payloads from ProtocolLib; only the D2 detect-and-warn guard is built and D3 is dropped. (Question as asked: should Eris hide configuration-phase NeoForge negotiation payloads (`c:version`, `c:register`, `minecraft:register`, `neoforge:network`) from ProtocolLib listeners, even though that needs a version-pinned class transformer on ProtocolLib? **Default: no hiding in Phase A; build only the D2 detect-and-warn guard; revisit with T3 evidence.** Phase A does not wait for this answer.)
+- **Q2. Decided by owner 2026-12-21: yes (already landed, Amendment A).** May the accessor Mixin add `MinecraftServer#getServer()` to a game class, as the one exception to the M5 rule, under the six conditions in decision 1? **Default: yes (it is needed by ProtocolLib and by WorldEdit's fast adapter, and has no behaviour).**
+- **Q3. Decided by owner 2026-12-21: no `[packets]` table** (D3 is dropped, so the table has no purpose). Should `eris.toml` get an `[packets]` table for D3 now?
 
 ## Consequences
 
 - With the accessor, the NMS grant and `CraftChatMessage`, ProtocolLib may enable on Eris, with the risks listed above; without the grant ProtocolLib sees no game classes and stays disabled, as today.
 - One new Mixin target class (`MinecraftServer`), no behaviour hook, no change to official NeoForge behaviour. Parity test: T3 and T4 baselines.
 - The M5 amendment gains a narrow exception with six conditions; the member-adding exception must not be cited for CraftBukkit-shaped members (those keep the shim route).
-- Risks: ProtocolLib uses Unsafe and ByteBuddy `INJECTION`, which may fail from a granted loader (blocker 4, T0); the heuristics may fail on a pack Mixin that changes a packet class shape (only a partial ATM10 scan done); a listener on `CUSTOM_PAYLOAD` can still break negotiation until D3 (Q1).
+- Risks: ProtocolLib uses Unsafe and ByteBuddy `INJECTION`, which may fail from a granted loader (blocker 4, T0); the heuristics may fail on a pack Mixin that changes a packet class shape (only a partial ATM10 scan done); a listener on `CUSTOM_PAYLOAD` can still break negotiation: with D3 dropped the only protection is the D2 warning and the documented NMS-grant risk (owner decision 2026-12-21).
 - Not decided here: the `PacketBridge` (deferred); Folia-style packet scheduling; ViaVersion-style protocol translation (needs its own ADR).
 
 ## Still to verify

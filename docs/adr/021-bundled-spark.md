@@ -174,8 +174,17 @@ Not done, as decided: plugin frames stay unattributed in profiles; the nightly M
 1. **Who wins when the pack already has spark.** The request words lean toward "the bundled one is not considered when the mod loader finds spark" (pack wins). This ADR recommends exactly that, for every version, because the alternative (bundled newer wins) needs hiding a jar in `mods/`.
 2. **Default on.** Confirm `[spark] enabled = true` by default, with the background profiler seeded off. Spark's own default (background profiler on) costs a continuous sampler.
 3. **Amend the parity sentence** ("Eris without plugins equals official NeoForge") as in decision 7; changes CLAUDE.md and ARCHITECTURE section 4.
-4. **Source-offer route** (release asset vs third-party server) and the legal confirmation of section 1.
+4. **Source-offer route** (release asset vs third-party server) and the legal confirmation of section 1. **Decided by owner 2026-12-21: do what Paper or Youer do.** See "Source offer: what Paper and Youer do" below.
 5. **Plugin attribution in profiles**: accept the gap for the first release, or pay for an Eris-owned host (option ii).
+
+## Source offer: what Paper and Youer do (owner decision 2026-12-21)
+
+The owner's ruling: follow Paper or Youer for the spark source offer. Read at the source on 2026-12-21 (GitHub API, no clone):
+
+- **Paper (`PaperMC/Paper`, `main`)** **[verified]**: spark is a plain build dependency (`paper-server/build.gradle.kts` lines 153-154: `me.lucko:spark-api:0.1-20240720.200737-2`, `me.lucko:spark-paper:1.10.191`), resolved from Maven and embedded in the server jar's `META-INF/libraries`; the glue is `paper-server/.../SparksFly.java`. The repository has no spark source archive, no spark-specific notice, no `THIRD-PARTY`/`NOTICE` file and no source offer: its `licenses/` folder holds only `GPL.md` and `MIT.md`, and `LICENSE.md` is a blanket "inherits GPLv3 from Bukkit/CraftBukkit/Spigot". The corresponding source of spark is reachable only through the artifact's own Maven coordinates and `lucko/spark` upstream. The released Paper jar on papermc.io was **not** inspected for a notice file in this pass.
+- **Youer (`MohistMC/Youer`, branch `1.21.1`)** **[verified]**: same shape. It is a Paper-derived tree; spark appears only as Paper's inherited `spark` block in `GlobalConfiguration.java` (the other code hits are unrelated particle code); `LICENSE.md` plus `LICENCE/` (GPL, Paper, Spigot, NeoForge texts) and no spark notice or source archive. Its own spark is therefore Paper's, with Paper's (absent) offer.
+
+**What Eris does today is a superset of both**: `docs/THIRD-PARTY.md` lists the file, origin, hash, licence and exact upstream commit; the jar carries a `THIRD-PARTY-NOTICES` resource with the copyright lines, the GPLv3 pointer and the source location; each release attaches `spark-<commit>-source.zip` (`:distribution:sparkSourceArchive`). Decision: **keep this as is** (no change in behaviour, no removal of the release asset). The owner's "do what Paper or Youer do" is satisfied because Eris meets or exceeds their bar (a pinned commit and a pointer to the public upstream source are what they provide); the source archive attached to a release stays because it is cheap and is the safest reading of GPLv3 section 6, not because Paper or Youer require it. `docs/THIRD-PARTY.md` now records that the Paper/Youer comparison was done and that the release asset is a courtesy over their baseline. The legal confirmation remains with the owner as stated in Findings 1; this ruling closes "Needs the user" item 4. The shaded-notice item (async-profiler, byte-buddy) is unchanged and still open; neither Paper nor Youer carries those notices in its repository either.
 
 ## Still to verify
 
