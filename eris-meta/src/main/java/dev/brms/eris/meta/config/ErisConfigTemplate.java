@@ -35,6 +35,51 @@ public final class ErisConfigTemplate {
         }
     }
 
+    /**
+     * A table whose keys and sub-tables the user chooses, such as {@code commands.aliases}: Eris
+     * knows the prefix, documents it once and never reports anything under it as unknown.
+     *
+     * @param prefix the canonical table name, for example {@code permissions.nodes}; the table
+     *     itself and every table below it ({@code permissions.nodes."a.b"}) are known
+     * @param comment the comment lines ({@code "# ..."}) written directly above the header
+     * @param example optional comment lines written under the header, such as a commented example
+     *     entry; may be empty
+     * @param defaultKey optional entry written under the header, for example {@code icanhasbukkit};
+     *     null for none
+     * @param defaultValue the value of {@code defaultKey}; null when there is no entry
+     */
+    record OpenTable(
+            String prefix,
+            List<String> comment,
+            List<String> example,
+            String defaultKey,
+            Value defaultValue) {
+
+        OpenTable {
+            comment = List.copyOf(comment);
+            example = List.copyOf(example);
+        }
+
+        boolean covers(String table) {
+            return table.equals(prefix) || table.startsWith(prefix + ".");
+        }
+    }
+
+    /**
+     * The open tables of the file, in the order they are written. Adding a table is adding a spec
+     * to {@link #builtInOpenTables()}. This field is a test seam; production code never assigns it.
+     */
+    static volatile List<OpenTable> openTables = builtInOpenTables();
+
+    private static List<OpenTable> builtInOpenTables() {
+        return List.of();
+    }
+
+    /** Whether {@code table} is an open table or lies below one. */
+    static boolean isOpen(String table) {
+        return openTables.stream().anyMatch(open -> open.covers(table));
+    }
+
     private static final List<String> HEADER =
             List.of(
                     "# Eris configuration",
@@ -320,11 +365,21 @@ public final class ErisConfigTemplate {
 
     /** The comment lines for a table, empty for a table Eris does not define. */
     static List<String> tableComment(String table) {
+        for (OpenTable open : openTables) {
+            if (open.prefix().equals(table)) {
+                return open.comment();
+            }
+        }
         return TABLE_COMMENTS.getOrDefault(table, List.of());
     }
 
     /** The text of the default {@code eris.toml}, with {@code \n} line ends. */
     public static String defaultText() {
+        return render(openTables);
+    }
+
+    /** The default text with the given open tables after the fixed ones. */
+    static String render(List<OpenTable> open) {
         StringBuilder out = new StringBuilder();
         HEADER.forEach(line -> out.append(line).append('\n'));
         for (String table : TABLES) {
@@ -349,6 +404,18 @@ public final class ErisConfigTemplate {
                             .append(key.defaultValue().toml())
                             .append('\n');
                 }
+            }
+        }
+        for (OpenTable table : open) {
+            out.append('\n');
+            table.comment().forEach(line -> out.append(line).append('\n'));
+            out.append('[').append(table.prefix()).append("]\n");
+            table.example().forEach(line -> out.append(line).append('\n'));
+            if (table.defaultKey() != null) {
+                out.append(ErisConfigFile.keyText(table.defaultKey()))
+                        .append(" = ")
+                        .append(table.defaultValue().toml())
+                        .append('\n');
             }
         }
         return out.toString();

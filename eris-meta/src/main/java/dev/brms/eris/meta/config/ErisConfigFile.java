@@ -64,7 +64,8 @@ public final class ErisConfigFile {
     public static final String FILE_NAME = "eris.toml";
 
     private static final Object WRITE_LOCK = new Object();
-    private static final Pattern TABLE_NAME = Pattern.compile("[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*");
+    private static final String BARE_CHARS =
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
     private static final Pattern BARE_KEY = Pattern.compile("[A-Za-z0-9_-]+");
     private static final Pattern INTEGER = Pattern.compile("[+-]?[0-9]+(_[0-9]+)*");
 
@@ -511,7 +512,12 @@ public final class ErisConfigFile {
         }
     }
 
-    private Entry find(String table, String key) {
+    private Entry find(String rawTable, String key) {
+        String table = rawTable;
+        if (rawTable.indexOf('"') >= 0 || rawTable.indexOf('\'') >= 0) {
+            String canonical = canonicalTable(rawTable);
+            table = canonical == null ? rawTable : canonical;
+        }
         for (Entry entry : entries) {
             if (entry.table().equals(table) && entry.key().equals(key)) {
                 return entry;
@@ -743,13 +749,13 @@ public final class ErisConfigFile {
     }
 
     private String withEdit(Edit edit) {
-        String table = edit.table();
+        String table = edit.table().isEmpty() ? "" : canonicalTable(edit.table());
         String key = edit.key();
-        if (!table.isEmpty() && !TABLE_NAME.matcher(table).matches()) {
-            throw new EditFailure("Not a valid table name: " + table);
+        if (table == null) {
+            throw new EditFailure("Not a valid table name: " + edit.table());
         }
-        if (!BARE_KEY.matcher(key).matches()) {
-            throw new EditFailure("Not a valid key name: " + key);
+        if (key.isEmpty()) {
+            throw new EditFailure("A key must not be empty");
         }
         Buffer out = new Buffer(lines, eols, defaultEol);
         Entry existing = find(table, key);
@@ -778,7 +784,7 @@ public final class ErisConfigFile {
         if (!keyComment.isEmpty() && !lines.contains(keyComment.get(0))) {
             added.addAll(keyComment);
         }
-        added.add(key + " = " + edit.value().toml());
+        added.add(keyText(key) + " = " + edit.value().toml());
         if (header != null) {
             out.insert(insertionPoint(table, header), added);
         } else if (table.isEmpty()) {
@@ -933,20 +939,79 @@ public final class ErisConfigFile {
         if (trimmed.startsWith("[[") || !trimmed.endsWith("]")) {
             return null;
         }
-        String name =
-                trimmed.substring(1, trimmed.length() - 1).strip().replaceAll("\\s*\\.\\s*", ".");
-        return TABLE_NAME.matcher(name).matches() ? name : null;
+        return canonicalTable(trimmed.substring(1, trimmed.length() - 1));
+    }
+
+    /** A key as written: bare when it can be, else a basic string. */
+    static String keyText(String key) {
+        return BARE_KEY.matcher(key).matches() ? key : quote(key);
+    }
+
+    /**
+     * The canonical text of a table name, or null if it is not one. Segments are separated by dots;
+     * a segment is bare ({@code A-Za-z0-9_-}) or a basic or literal string. A segment that could be
+     * bare is written bare, so {@code ["spark"]} and {@code spark} are the same table; any other
+     * segment is written as a basic string, so {@code permissions.nodes."a.b"} is stable.
+     */
+    static String canonicalTable(String text) {
+        List<String> segments = new ArrayList<>();
+        int i = 0;
+        int n = text.length();
+        while (true) {
+            while (i < n && Character.isWhitespace(text.charAt(i))) {
+                i++;
+            }
+            if (i >= n) {
+                return null;
+            }
+            char c = text.charAt(i);
+            String segment;
+            if (c == '"' || c == '\'') {
+                int j = i + 1;
+                while (j < n && text.charAt(j) != c) {
+                    j += c == '"' && text.charAt(j) == '\\' ? 2 : 1;
+                }
+                if (j >= n) {
+                    return null;
+                }
+                segment = stringValue(text.substring(i, j + 1));
+                if (segment == null) {
+                    return null;
+                }
+                i = j + 1;
+            } else {
+                int j = i;
+                while (j < n && BARE_CHARS.indexOf(text.charAt(j)) >= 0) {
+                    j++;
+                }
+                if (j == i) {
+                    return null;
+                }
+                segment = text.substring(i, j);
+                i = j;
+            }
+            segments.add(segment);
+            while (i < n && Character.isWhitespace(text.charAt(i))) {
+                i++;
+            }
+            if (i >= n) {
+                break;
+            }
+            if (text.charAt(i) != '.') {
+                return null;
+            }
+            i++;
+        }
+        StringBuilder out = new StringBuilder();
+        for (String segment : segments) {
+            out.append(out.length() == 0 ? "" : ".").append(keyText(segment));
+        }
+        return out.toString();
     }
 
     /** The table a header the parser rejects most likely names (quotes and brackets removed). */
     private static String rejectedName(String trimmed) {
-        String name =
-                trimmed.replaceAll("^\\[+\\s*|\\s*\\]+$", "")
-                        .replace("\"", "")
-                        .replace("'", "")
-                        .strip()
-                        .replaceAll("\\s*\\.\\s*", ".");
-        return TABLE_NAME.matcher(name).matches() ? name : null;
+        return canonicalTable(trimmed.replaceAll("^\\[+\\s*|\\s*\\]+$", ""));
     }
 
     private static String keyName(String text) {
