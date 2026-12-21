@@ -60,6 +60,27 @@ vanilla corrections (moved wrongly/too quickly, accept-teleport resend), join, r
 resync and bridge teleports, fake players. The LOW `EntityTeleportEvent` listener only records the
 cause for players. The coordination state lives in `MoveSupport` (main thread).
 
+## A plugin's cancel is final (ADR-031)
+
+A plugin's cancel or deny survives every NeoForge listener that runs after the bridge. The bridge
+listener (priority `LOW`) records its verdict in `FinalVerdicts`, a ring of 8 preallocated
+identity-keyed slots (main thread only). A `@WrapOperation` on the `IEventBus.post(Event)` call
+inside the NeoForge hook method reads it back after every listener ran, re-applies the cancel (or
+the `useBlock`/`useItem`/pickup deny, or the emptied explosion list) and sends the client resync of
+the ADR table. With no verdict recorded the whole cost is one `int` read (`FinalVerdicts.pending`).
+
+| Mixin | Target | Hook methods |
+|---|---|---|
+| `FinalVetoCommonHooksMixin` | `CommonHooks` | `fireBlockBreak`, `handleBlockDrops`, `onServerChatSubmittedEvent`, `onEntityIncomingDamage`, `onRightClickBlock`, `onLeftClickBlock`, `onItemRightClick`, `onInteractEntity`, `onInteractEntityAt(Vec3)`, `onPlayerTossEvent` |
+| `FinalVetoEventHooksMixin` | `EventHooks` | `onBlockPlace`, `onMultiBlockPlace`, the five non-player teleport hooks, `onPistonMovePre`, `onExplosionDetonate`, `fireItemPickupPre` |
+| `FinalVetoEntitySectionMixin` | `PersistentEntitySectionManager#addEntity` | the inline `EntityJoinLevelEvent` post |
+
+`[plugins.veto]` of `eris.toml` (`VetoSettings`, read once when the plugins start) switches a group
+off; movement has no switch. Mob target (row 20) has no bridged plugin event, so there is nothing
+to wrap. A cancelled item toss gives the stack back to the player when a plugin cancelled it,
+whatever the switch says. A mod that fires an event itself, without the hook method, is bridged but
+not final.
+
 ## Commands
 
 See ARCHITECTURE 8.1 (`RegisterCommandsEvent` timing and dynamic registration).
