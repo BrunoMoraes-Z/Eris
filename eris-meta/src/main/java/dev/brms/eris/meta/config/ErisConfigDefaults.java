@@ -30,6 +30,9 @@ public final class ErisConfigDefaults {
     public static final String SPIGOT_MESSAGES = "spigot.messages";
     public static final String SPIGOT_COMMANDS = "spigot.commands";
     public static final String SPIGOT_ATTRIBUTE = "spigot.attribute";
+    public static final String COMMANDS_ALIASES = "commands.aliases";
+    public static final String PERMISSIONS = "permissions";
+    public static final String PERMISSIONS_NODES = "permissions.nodes";
 
     // ---- [spark] -------------------------------------------------------------------------
 
@@ -57,8 +60,18 @@ public final class ErisConfigDefaults {
 
     public static final boolean PLUGIN_OVERRIDES_VANILLA = true;
     public static final boolean PLUGIN_OVERRIDES_MOD = false;
+
+    /** The one alias Paper's commands.yml ships with. */
+    public static final String DEFAULT_ALIAS = "icanhasbukkit";
+
+    public static final List<String> DEFAULT_ALIAS_TARGETS = List.of("version $1-");
     public static final boolean IGNORE_VANILLA_PERMISSIONS = false;
     public static final List<String> COMMAND_BLOCK_OVERRIDES = List.of();
+
+    // ---- [permissions] -------------------------------------------------------------------
+
+    /** Paper's {@code misc.load-permissions-yml-before-plugins}: nodes load before the plugins. */
+    public static final boolean PERMISSIONS_LOAD_BEFORE_PLUGINS = true;
 
     // ---- [libraries] ---------------------------------------------------------------------
 

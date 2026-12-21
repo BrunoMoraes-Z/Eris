@@ -49,14 +49,15 @@ class ErisConfigTemplateTest {
         String text = ErisConfigTemplate.defaultText();
         ErisConfigFile config = ErisConfigFile.parse(text);
 
-        assertThat(withoutComment(text)).isEmpty();
+        assertThat(withoutComment(text, true)).isEmpty();
         // Not vacuous: the file has every documented key that is not commented out, and the tables.
         assertThat(config.entries())
                 .hasSize(
                         (int)
-                                ErisConfigTemplate.KEYS.stream()
-                                        .filter(k -> !k.commentedOut())
-                                        .count());
+                                        ErisConfigTemplate.KEYS.stream()
+                                                .filter(k -> !k.commentedOut())
+                                                .count()
+                                + 1); // the icanhasbukkit alias of the open table
         assertThat(config.tableLines().keySet())
                 .containsExactly(
                         "spark",
@@ -72,7 +73,10 @@ class ErisConfigTemplateTest {
                         "spigot",
                         "spigot.messages",
                         "spigot.commands",
-                        "spigot.attribute");
+                        "spigot.attribute",
+                        "permissions",
+                        "commands.aliases",
+                        "permissions.nodes");
     }
 
     @Test
@@ -237,6 +241,8 @@ class ErisConfigTemplateTest {
     @Test
     void aTestOpenTableIsNotPartOfTheDefaultFile() {
         assertThat(ErisConfigTemplate.defaultText()).doesNotContain("test.aliases");
-        assertThat(ErisConfigTemplate.openTables).isEmpty();
+        assertThat(ErisConfigTemplate.openTables)
+                .extracting(ErisConfigTemplate.OpenTable::prefix)
+                .containsExactly("commands.aliases", "permissions.nodes");
     }
 }

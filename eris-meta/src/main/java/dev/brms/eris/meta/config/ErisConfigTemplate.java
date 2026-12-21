@@ -73,7 +73,34 @@ public final class ErisConfigTemplate {
     static volatile List<OpenTable> openTables = builtInOpenTables();
 
     private static List<OpenTable> builtInOpenTables() {
-        return List.of();
+        return List.of(
+                new OpenTable(
+                        ErisConfigDefaults.COMMANDS_ALIASES,
+                        List.of(
+                                "# [commands.aliases] Command aliases, as in Paper's commands.yml. Each line is",
+                                "# alias = [\"command $1-\", ...]: typing the alias runs every command of the",
+                                "# list, and $1- stands for what the player typed after the alias. An alias",
+                                "# never replaces another plugin's command, and it yields to a vanilla or mod",
+                                "# command under the [commands] plugin-overrides-* rules. Add your own lines.",
+                                "# Type: array of strings   Default: the icanhasbukkit line below"),
+                        List.of(),
+                        ErisConfigDefaults.DEFAULT_ALIAS,
+                        Value.ofStringList(ErisConfigDefaults.DEFAULT_ALIAS_TARGETS)),
+                new OpenTable(
+                        ErisConfigDefaults.PERMISSIONS_NODES,
+                        List.of(
+                                "# [permissions.nodes.\"some.node\"] Declares a permission node, as Paper's",
+                                "# permissions.yml does. Write one table per node: description is a string, default",
+                                "# is \"true\", \"false\", \"op\" or \"not op\", and [permissions.nodes.\"some.node\".children]",
+                                "# lists child nodes as \"child.node\" = true or false. A node that a plugin or a",
+                                "# mod already declares keeps its owner and this entry is skipped with a warning.",
+                                "# None is declared by default. Example, as three lines in this file:",
+                                "#   [permissions.nodes.\"myserver.vip\"]",
+                                "#   description = \"Members of the VIP rank\"",
+                                "#   default = \"op\""),
+                        List.of(),
+                        null,
+                        null));
     }
 
     /** Whether {@code table} is an open table or lies below one. */
@@ -158,6 +185,11 @@ public final class ErisConfigTemplate {
                 ErisConfigDefaults.SPIGOT_COMMANDS,
                 List.of("# [spigot.commands] The spigot.yml command settings that plugins read."));
         out.put(
+                ErisConfigDefaults.PERMISSIONS,
+                List.of(
+                        "# [permissions] Permission nodes that Eris registers for plugins, the way Paper",
+                        "# reads permissions.yml. Eris never reads or writes a permissions.yml file."));
+        out.put(
                 ErisConfigDefaults.SPIGOT_ATTRIBUTE,
                 List.of(
                         "# [spigot.attribute] The attribute maximums of spigot.yml. Reported to plugins",
@@ -181,7 +213,8 @@ public final class ErisConfigTemplate {
                     ErisConfigDefaults.SPIGOT,
                     ErisConfigDefaults.SPIGOT_MESSAGES,
                     ErisConfigDefaults.SPIGOT_COMMANDS,
-                    ErisConfigDefaults.SPIGOT_ATTRIBUTE);
+                    ErisConfigDefaults.SPIGOT_ATTRIBUTE,
+                    ErisConfigDefaults.PERMISSIONS);
 
     /** Every key of the file, in the order it is written. */
     static final List<KeyDoc> KEYS = keys();
@@ -590,6 +623,16 @@ public final class ErisConfigTemplate {
                         "vanilla command names without the slash",
                         "replace-commands = [\"setblock\", \"summon\"]",
                         "What plugins read as spigot.yml commands.replace-commands. Only reported."));
+
+        keys.add(
+                bool(
+                        ErisConfigDefaults.PERMISSIONS,
+                        "load-before-plugins",
+                        ErisConfigDefaults.PERMISSIONS_LOAD_BEFORE_PLUGINS,
+                        "load-before-plugins = false",
+                        "true registers the nodes of [permissions.nodes] before the plugins load, as",
+                        "Paper does with permissions.yml (misc.load-permissions-yml-before-plugins).",
+                        "false registers them after all plugins have loaded."));
 
         String sa = ErisConfigDefaults.SPIGOT_ATTRIBUTE;
         attribute(keys, sa, "max-absorption", "maxAbsorption");
