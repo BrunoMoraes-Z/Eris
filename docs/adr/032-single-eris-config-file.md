@@ -139,3 +139,16 @@ Arclight and Mohist ship their own `*.yml`/`*.conf` and still generate `bukkit.y
 4. **stability-perf-engineer:** system test `ParityTest` and `SparkBundledTest` updated; a startup-time check that the config read adds no measurable cost.
 
 Dependency rules (ARCHITECTURE 6.2) are unchanged: the shared class has no Minecraft, NeoForge or Paper import.
+
+## Implementation notes, track 1 (server-loader-engineer)
+
+**Placement: `eris-meta`, package `dev.brms.eris.meta.config`.** Checked against the rules: `bootstrap-core` is out (`noBootstrapImports` forbids `dev.brms.eris.bootstrap..` in the platform and the binding, and the class does file I/O); `eris-meta` is `CORE` profile, imports nothing, and no ArchUnit rule forbids `bootstrap-core -> eris-meta` or `paper -> eris-meta`. Two build edges are new: `bootstrap-core` has `api project(':eris-meta')`, and the paper binding has `implementation project(':eris-meta')` **and packs the `eris-meta` jar into the plugin layer** (the layer's parent gate serves only `dev.brms.eris.bridge.*` and `dev.brms.eris.plugin.*`, so without the copy the binding would not find the class at run time). The platform already ships `eris-meta` in the game layer. Two copies of a stateless utility in two layers are harmless; the class has no static state besides a write lock, which only serialises writes inside one layer's copy (the temp-file-plus-move write is still safe across copies).
+
+**Public API (`dev.brms.eris.meta.config`):**
+
+- `ErisConfigFile.read(Path)`, `parse(String)`, `empty()`: never throw for bad content; `problems()` lists lines that were skipped. `entries()`, `tableLines()`, `contains`, `raw`, `unknownKeys()`.
+- Typed getters, two families per type (`Boolean`, `Integer`/`int`, `String`, `StringList`): `getX(table, key)` returns an `Optional` and throws `ErisConfigFile.TypeMismatch` for a present key of the wrong type (the bootstrap turns it into a `UsageError`); `getX(table, key, fallback)` never throws.
+- Writing: `ErisConfigFile.set(Path, table, key, Value)` and `apply(Path, List<Edit>)` return `false` and log `SEVERE` on logger `Eris` when they change nothing; `edited(String, List<Edit>)` is the pure form. `Value.ofBoolean/ofInteger/ofString/ofStringList/ofRaw`.
+- `ErisConfigDefaults`: one constant per key (the fallbacks readers must use). `ErisConfigTemplate.defaultText()` and `writeIfAbsent(Path)`: the commented default file.
+
+**Behaviour fixed by the tests.** A missing file passed to `set` is created from the commented default, so `[bukkit] spawn-radius` lands in a documented file. A key inserted into an existing file brings the template comment for known keys. The bootstrap creates the file, migrates and warns about unknown keys in `ErisConfigSetup`, only when the platform is on (`--eris-no-platform`, `--eris-prepare-only` and `--eris-verify` write nothing). Until tracks 2 and 3 land, the platform and the binding still read the old files, which the migration renames: land the tracks together.
