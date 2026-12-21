@@ -2,25 +2,24 @@
 
 package dev.brms.eris.mc1211.platform;
 
-import com.electronwill.nightconfig.core.Config;
-import com.electronwill.nightconfig.toml.TomlParser;
+import dev.brms.eris.meta.config.ErisConfigDefaults;
+import dev.brms.eris.meta.config.ErisConfigFile;
 import dev.brms.eris.plugin.loader.LibraryConfig;
 import java.io.IOException;
-import java.io.Reader;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 import org.slf4j.Logger;
 
 /**
- * How plugin libraries are resolved (ADR-026), read from {@code config/eris/libraries.toml} when
- * the plugins start. The file is never created, so a server without plugins touches nothing, and an
- * absent file means the defaults, which follow Paper (Maven Central, plain HTTP allowed) with a
- * three-minute request timeout instead of the resolver's thirty:
+ * How plugin libraries are resolved (ADR-026), read from the {@code [libraries]} table of {@code
+ * eris.toml} (ADR-032) when the plugins start. The file is never created here, so a server without
+ * plugins touches nothing, and an absent file or key means the defaults, which follow Paper (Maven
+ * Central, plain HTTP allowed) with a three-minute request timeout instead of the resolver's
+ * thirty:
  *
  * <pre>
+ * [libraries]
  * # Replaces Maven Central for plugin libraries (an http:// or https:// URL).
  * mirror = ""
  * connect-timeout-seconds = 10
@@ -35,24 +34,21 @@ import org.slf4j.Logger;
  */
 final class LibrarySettings {
 
-    /** The file below {@code config/eris}. */
-    static final String FILE = "libraries.toml";
+    /** The table of {@code eris.toml}. */
+    static final String TABLE = ErisConfigDefaults.LIBRARIES;
 
     private LibrarySettings() {}
 
     /**
-     * @param file {@code config/eris/libraries.toml}, which may not exist
+     * @param file {@code eris.toml} in the server root, which may not exist
      * @param directory the local repository, {@code <server>/.eris/plugin-libraries}
      */
     static LibraryConfig load(Path file, Path directory, Logger logger) {
         LibraryConfig defaults = LibraryConfig.defaults(directory);
-        if (!Files.isRegularFile(file)) {
-            return defaults;
-        }
-        Config config;
-        try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-            config = new TomlParser().parse(reader);
-        } catch (IOException | RuntimeException | LinkageError e) {
+        ErisConfigFile config;
+        try {
+            config = ErisConfigFile.read(file);
+        } catch (IOException | RuntimeException e) {
             logger.warn("Eris could not read {}; using the default library settings", file, e);
             return defaults;
         }
@@ -62,28 +58,33 @@ final class LibrarySettings {
                 seconds(
                         config,
                         "connect-timeout-seconds",
-                        defaults.connectTimeoutSeconds(),
+                        ErisConfigDefaults.LIBRARIES_CONNECT_TIMEOUT_SECONDS,
                         file,
                         logger),
                 seconds(
                         config,
                         "request-timeout-seconds",
-                        defaults.requestTimeoutSeconds(),
+                        ErisConfigDefaults.LIBRARIES_REQUEST_TIMEOUT_SECONDS,
                         file,
                         logger),
-                flag(config, "offline", defaults.offline(), file, logger),
-                flag(config, "allow-insecure", defaults.allowInsecure(), file, logger));
+                flag(config, "offline", ErisConfigDefaults.LIBRARIES_OFFLINE, file, logger),
+                flag(
+                        config,
+                        "allow-insecure",
+                        ErisConfigDefaults.LIBRARIES_ALLOW_INSECURE,
+                        file,
+                        logger));
     }
 
-    private static String mirror(Config config, Path file, Logger logger) {
-        Object value = config.get("mirror");
-        if (value == null) {
-            return "";
+    private static String mirror(ErisConfigFile config, Path file, Logger logger) {
+        if (!config.contains(TABLE, "mirror")) {
+            return ErisConfigDefaults.LIBRARIES_MIRROR;
         }
-        if (value instanceof String text) {
+        String text = config.getString(TABLE, "mirror", null);
+        if (text != null) {
             String trimmed = text.trim();
             if (trimmed.isEmpty()) {
-                return "";
+                return ErisConfigDefaults.LIBRARIES_MIRROR;
             }
             String lower = trimmed.toLowerCase(Locale.ROOT);
             try {
@@ -98,42 +99,50 @@ final class LibrarySettings {
             }
         }
         logger.warn(
-                "{}: mirror must be an http:// or https:// URL, not {}; using Maven Central",
+                "{}: [{}] mirror must be an http:// or https:// URL, not {}; using Maven Central",
                 file,
-                value);
-        return "";
+                TABLE,
+                config.raw(TABLE, "mirror").orElse(""));
+        return ErisConfigDefaults.LIBRARIES_MIRROR;
     }
 
-    private static int seconds(Config config, String key, int fallback, Path file, Logger logger) {
-        Object value = config.get(key);
-        if (value == null) {
+    private static int seconds(
+            ErisConfigFile config, String key, int fallback, Path file, Logger logger) {
+        if (!config.contains(TABLE, key)) {
             return fallback;
         }
-        if (value instanceof Number number
-                && !(value instanceof Double)
-                && number.longValue() >= 1
-                && number.longValue() <= 86_400) {
-            return number.intValue();
+        try {
+            long value = config.getInteger(TABLE, key).orElse((long) fallback);
+            if (value >= ErisConfigDefaults.LIBRARIES_TIMEOUT_MIN_SECONDS
+                    && value <= ErisConfigDefaults.LIBRARIES_TIMEOUT_MAX_SECONDS) {
+                return (int) value;
+            }
+        } catch (ErisConfigFile.TypeMismatch e) {
+            // Falls through to the warning.
         }
         logger.warn(
-                "{}: {} must be a whole number of seconds from 1 to 86400, not {}; using {}",
+                "{}: [{}] {} must be a whole number of seconds from 1 to 86400, not {}; using {}",
                 file,
+                TABLE,
                 key,
-                value,
+                config.raw(TABLE, key).orElse(""),
                 fallback);
         return fallback;
     }
 
     private static boolean flag(
-            Config config, String key, boolean fallback, Path file, Logger logger) {
-        Object value = config.get(key);
-        if (value == null) {
+            ErisConfigFile config, String key, boolean fallback, Path file, Logger logger) {
+        try {
+            return config.getBoolean(TABLE, key).orElse(fallback);
+        } catch (ErisConfigFile.TypeMismatch e) {
+            logger.warn(
+                    "{}: [{}] {} must be true or false, not {}; using {}",
+                    file,
+                    TABLE,
+                    key,
+                    e.found(),
+                    fallback);
             return fallback;
         }
-        if (value instanceof Boolean flag) {
-            return flag;
-        }
-        logger.warn("{}: {} must be true or false, not {}; using {}", file, key, value, fallback);
-        return fallback;
     }
 }

@@ -12,6 +12,7 @@ import dev.brms.eris.bridge.CommandSenderBridge;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.command.CommandPolicy;
 import dev.brms.eris.mc1211.platform.command.ErisRootNode;
+import dev.brms.eris.meta.config.ErisConfigFile;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -95,11 +96,7 @@ final class BrigadierCommands implements CommandBridge {
                 server,
                 senders,
                 CommandPolicy.load(
-                        server.getServerDirectory()
-                                .resolve("config")
-                                .resolve("eris")
-                                .resolve(CommandPolicy.FILE),
-                        LOGGER));
+                        server.getServerDirectory().resolve(ErisConfigFile.FILE_NAME), LOGGER));
     }
 
     BrigadierCommands(
@@ -316,9 +313,9 @@ final class BrigadierCommands implements CommandBridge {
         if (!vanilla && reported.add(label)) {
             LOGGER.info(
                     "Plugin command /{} replaces a mod command with the same name, as"
-                            + " config/eris/{} asks; the mod command stays available as /{}",
+                            + " [commands] of {} asks; the mod command stays available as /{}",
                     label,
-                    CommandPolicy.FILE,
+                    ErisConfigFile.FILE_NAME,
                     aliasName);
         }
         return true;
@@ -347,13 +344,13 @@ final class BrigadierCommands implements CommandBridge {
         LOGGER.info(
                 "Plugin command /{} collides with a {} command of the same name: the {} command"
                         + " keeps /{}, the plugin command is available as /{}"
-                        + " (config/eris/{} decides who wins)",
+                        + " ([commands] of {} decides who wins)",
                 label,
                 owner,
                 owner,
                 label,
                 plugin == null ? "<plugin>:" + label : plugin + ":" + label,
-                CommandPolicy.FILE);
+                ErisConfigFile.FILE_NAME);
     }
 
     private com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> literal(

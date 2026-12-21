@@ -19,14 +19,14 @@ class CommandPolicyTest {
     @TempDir Path dir;
 
     private CommandPolicy load(String content) throws IOException {
-        Path file = dir.resolve(CommandPolicy.FILE);
-        Files.writeString(file, content);
+        Path file = dir.resolve("eris.toml");
+        Files.writeString(file, "[commands]\n" + content);
         return CommandPolicy.load(file, LOGGER);
     }
 
     @Test
     void anAbsentFileGivesPapersDefaultsAndIsNotCreated() {
-        Path file = dir.resolve(CommandPolicy.FILE);
+        Path file = dir.resolve("eris.toml");
         assertThat(CommandPolicy.load(file, LOGGER)).isEqualTo(new CommandPolicy(true, false));
         assertThat(file).doesNotExist();
     }
@@ -37,6 +37,13 @@ class CommandPolicyTest {
                 .isEqualTo(new CommandPolicy(false, true));
         assertThat(load("# comment\nplugin-overrides-mod = true # trailing\n"))
                 .isEqualTo(new CommandPolicy(true, true));
+    }
+
+    @Test
+    void otherTablesAreNotRead() throws IOException {
+        Path file = dir.resolve("eris.toml");
+        Files.writeString(file, "[libraries]\nplugin-overrides-vanilla = false\n[commands]\n");
+        assertThat(CommandPolicy.load(file, LOGGER)).isEqualTo(CommandPolicy.defaults());
     }
 
     @Test

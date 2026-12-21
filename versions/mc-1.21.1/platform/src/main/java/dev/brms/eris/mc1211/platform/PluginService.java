@@ -363,7 +363,7 @@ public final class PluginService {
             // this method is not reached, and a plugin without libraries never opens the directory.
             binding.libraries(
                     LibrarySettings.load(
-                            root.resolve("config").resolve("eris").resolve(LibrarySettings.FILE),
+                            root.resolve(ErisConfigFile.FILE_NAME),
                             root.resolve(".eris").resolve("plugin-libraries"),
                             LOGGER));
             System.Logger logger = new Slf4jSystemLogger("eris");
