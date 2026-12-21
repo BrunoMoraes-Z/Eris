@@ -73,6 +73,7 @@ dependencies {
     runtimeOnly project(':eris-permission-api')
     compileOnly project(':plugin-runtime')
     runtimeOnly project(':plugin-runtime')
+    testImplementation project(':eris-meta')
     testImplementation project(':bridge-api')
     testImplementation project(':plugin-runtime')
 }

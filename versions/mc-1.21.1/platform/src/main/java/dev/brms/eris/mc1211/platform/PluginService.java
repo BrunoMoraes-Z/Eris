@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform;
 
 import dev.brms.eris.mc1211.platform.bridge.ErisGameBridge;
+import dev.brms.eris.mc1211.platform.bridge.VetoSettings;
 import dev.brms.eris.meta.config.ErisConfigDefaults;
 import dev.brms.eris.meta.config.ErisConfigFile;
 import dev.brms.eris.plugin.BuiltIn;
@@ -366,6 +367,8 @@ public final class PluginService {
                             root.resolve(ErisConfigFile.FILE_NAME),
                             root.resolve(".eris").resolve("plugin-libraries"),
                             LOGGER));
+            // ADR-031: which plugin cancels are final against mods, read before any plugin event.
+            VetoSettings.load(root.resolve(ErisConfigFile.FILE_NAME), LOGGER);
             System.Logger logger = new Slf4jSystemLogger("eris");
             bridge = new ErisGameBridge(server, logger);
             if (nms == null && builtIns.isEmpty()) {

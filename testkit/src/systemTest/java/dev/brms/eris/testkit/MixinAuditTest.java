@@ -46,6 +46,14 @@ class MixinAuditTest {
                 .contains("ServerPlayerMoveMixin -> net.minecraft.server.level.ServerPlayer")
                 .contains("PlayerListMoveMixin -> net.minecraft.server.players.PlayerList")
                 .contains("LivingEntityAccess -> net.minecraft.world.entity.LivingEntity")
+                // ADR-031: the plugin-cancel-is-final wraps. CommonHooks and EventHooks are
+                // NeoForge
+                // classes in the game layer; this is the proof Mixin can transform them there.
+                .contains("FinalVetoCommonHooksMixin -> net.neoforged.neoforge.common.CommonHooks")
+                .contains("FinalVetoEventHooksMixin -> net.neoforged.neoforge.event.EventHooks")
+                .contains(
+                        "FinalVetoEntitySectionMixin ->"
+                                + " net.minecraft.world.level.entity.PersistentEntitySectionManager")
                 // The Mixin really substituted the dispatcher, and no node stayed a stock node.
                 .containsPattern("command nodes: (\\d+) of \\1 nodes are Eris nodes");
 
@@ -56,6 +64,11 @@ class MixinAuditTest {
                                 .map(LogNormalizer::key))
                 .as("Mixin warnings or errors")
                 .isEmpty();
+
+        // ADR-031: the wraps are require = 0, so a wrap that did not apply is only a WARN.
+        assertThat(eris.entries().stream().map(LogNormalizer::key))
+                .as("a final-veto wrap that did not apply")
+                .noneMatch(key -> key.contains("could not wrap"));
 
         ParityComparison comparison =
                 ParityComparison.compare(official.entries(), eris.entries(), true);

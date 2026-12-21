@@ -37,6 +37,8 @@ public final class ErisPlatform {
         // The permission service first: the plugin bridge shares it.
         NeoForge.EVENT_BUS.addListener(PermissionService::onAboutToStart);
         NeoForge.EVENT_BUS.addListener(PermissionService::onStopped);
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStartedEvent e) ->
+                MixinAudit.checkWraps(LOGGER));
         NeoForge.EVENT_BUS.addListener(PluginService::onAboutToStart);
         NeoForge.EVENT_BUS.addListener(PluginService::onStarting);
         NeoForge.EVENT_BUS.addListener(PluginService::onStopping);

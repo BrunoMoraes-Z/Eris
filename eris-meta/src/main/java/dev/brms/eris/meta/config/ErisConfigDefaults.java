@@ -47,7 +47,7 @@ public final class ErisConfigDefaults {
     public static final List<String> NMS_PLUGINS = List.of();
 
     // ---- [plugins.veto] ------------------------------------------------------------------
-    // Not written to eris.toml yet: ADR-031 has no reader. The keys join the template when it does.
+    // Read by the platform's VetoSettings (ADR-031); there is deliberately no movement key.
 
     public static final boolean VETO_BLOCKS = true;
     public static final boolean VETO_INTERACT = true;

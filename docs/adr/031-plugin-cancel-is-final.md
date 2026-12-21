@@ -59,11 +59,15 @@ Resync is applied only on the final-veto path (verdict re-asserted a cancel that
 | 17 | item toss | (b) | `CommonHooks.onPlayerTossEvent`, `post(ItemTossEvent)` returning `null` on cancel [verified, 413-428; consumers `Player.drop`, `ServerPlayer.drop`] | the dropped entity is never added | inventory resync; **the stack must go back to the player** (Paper does; today the cancelled toss returns `null` after `removeFromSelected`, a finding to confirm at implementation, question 3) |
 | 18 | item pickup | (b), bit `DENY_PICKUP` | `EventHooks.fireItemPickupPre`, `post(ItemEntityPickupEvent.Pre)` [verified, 557-559; consumer `ItemEntity.playerTouch` patch: `if (result.isFalse()) return;`] | `canPickup FALSE` returns before any stack move | none; the wrap re-applies `setCanPickup(TriState.FALSE)` after the post, so a `LOWEST` mod's `TRUE` no longer wins. The ADR-028 decision that a mod-denied pickup is not relayed is unchanged. Hot path (see cost) |
 | 19 | click, drag, creative, held slot | (c), unchanged | Mixins | | existing resyncs |
-| 20 | mob target (ADR-027) | (b), born with this contract | `EventHooks.onLivingChangeTarget` [to verify the name], `post(LivingChangeTargetEvent)` | target not changed | none |
+| 20 | mob target (ADR-027) | **none yet**: no bridged plugin event exists, so there is nothing to record or re-assert. The hook is `CommonHooks.onLivingChangeTarget` (verified), not `EventHooks`. A wrap joins the day a plugin-visible target event is bridged | `CommonHooks.onLivingChangeTarget`, `post(LivingChangeTargetEvent)` | target not changed | none |
 | 21 | block dispense | (c), unchanged | `DispenserMixin` | | |
 | 22 | join, quit, login, kick | none | not cancellable | | |
 
 Reading of the table: 12 of the cancellable rows get one wrap each; the ADR-028 "no NeoForge event" rows and the not-cancellable rows are final already because nothing runs after the plugin. Rows 1 and 9 are the ones where the resync matters most, because their cancel path leaves the client with a predicted state.
+
+#### Mixin `require` policy (reviewer ruling, mod stability first)
+
+The wraps sit on `post` calls of shared NeoForge classes, so a mod that `@Redirect`s or replaces one of those calls would make a `require >= 1` wrap fail and stop the server from booting. Every wrap therefore uses `require = 0`. An Eris regression is still caught: `ErisMixinPlugin` keeps the target node, and at `ServerStartedEvent` `MixinAudit.checkWraps` inspects it (MixinExtras applies the wraps after the plugin's `postApply`, to the same node). One WARN per wrap that did not apply names the hook and says plugin cancels on that event are not final against mods on this server. `MixinAuditTest` and the GameTest `theFinalVetoMixinsApplied` assert that all 21 wraps apply in our own setups.
 
 ### 3. Safe failure when a mod expected success
 
@@ -88,7 +92,7 @@ The un-cancel is detected for free: the verdict is present and the event is no l
 |-----|------|
 | `blocks` | 1 break, 2 drops, 3 place, 13 piston |
 | `interact` | 9 interact block/item, 10 interact entity |
-| `entities` | 4 spawn, 6 non-player teleport, 11 damage, 20 mob target |
+| `entities` | 4 spawn, 6 non-player teleport, 11 damage (row 20, mob target, has no bridge yet and is not covered) |
 | `inventory` | 17 toss, 18 pickup |
 | `chat` | 7 chat |
 | `world` | 12 explosion |
