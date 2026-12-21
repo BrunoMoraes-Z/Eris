@@ -26,12 +26,12 @@ class WorldGuardDifferentialTest {
                     // WorldGuard logs through the global JUL logger com.sk89q.worldguard: these
                     // lines reach the server log only when the JUL root is routed to it.
                     .awaitConsole(
-                            "world configuration", ".*\\[WorldGuard\\] \\(world\\) TNT ignition.*")
+                            "world configuration",
+                            ".*\\[WorldGuard\\] \\(world\\) TNT ignition is PERMITTED\\.")
                     .awaitConsole(
                             "world loaded",
-                            ".*\\[WorldGuard\\] Loaded configuration for world 'world'.*")
-                    .awaitConsole(
-                            "region data", ".*\\[WorldGuard\\] Loading region data\\.\\.\\..*")
+                            ".*\\[WorldGuard\\] Loaded configuration for world 'world'")
+                    .awaitConsole("region data", ".*\\[WorldGuard\\] Loading region data\\.\\.\\.")
                     .join("ErisBot")
                     .stop()
                     .build();
