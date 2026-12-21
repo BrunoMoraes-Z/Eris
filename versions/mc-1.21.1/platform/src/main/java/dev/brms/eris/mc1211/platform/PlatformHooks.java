@@ -26,6 +26,18 @@ public final class PlatformHooks {
     /** The kick hook; see {@link #LOGIN}. */
     public static final Hook KICK = new Hook();
 
+    /**
+     * The player move hook (ADR-030): on while a plugin subscribes to {@code player.move}. The move
+     * Mixin starts with this check and touches nothing else while it is off.
+     */
+    public static final Hook MOVE = new Hook();
+
+    /**
+     * The teleport and dimension-change gates (ADR-030): on while a plugin subscribes to {@code
+     * entity.teleport}. Both gates start with this check.
+     */
+    public static final Hook TELEPORT = new Hook();
+
     private PlatformHooks() {}
 
     /** Whether any hook is active. */

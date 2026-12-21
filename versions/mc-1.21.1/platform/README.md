@@ -43,6 +43,23 @@ holds a jar. `ServerTickEvent.Pre` is registered on the first tick subscription.
 | quit | `PlayerLoggedOutEvent` | fires before removal from the player list; the bridge wrapper is dropped after the hook |
 | chat | `ServerChatEvent`, `EventPriority.LOW`, not received when a mod cancelled it | main thread (`handleChat` goes through `server.execute`); `setCanceled`, and `setMessage` only when the text changed |
 
+## Player movement (ADR-030)
+
+Plugins decide player movement after every mod. Three gates, each a no-op while
+`PlatformHooks.MOVE` / `TELEPORT` are off (no plugin subscribed):
+
+| Gate | Where | Decides |
+|---|---|---|
+| move hook | `@Inject` in `ServerGamePacketListenerImpl#handleMovePlayer`, after the second `absMoveTo` | Paper's `PlayerMoveEvent` threshold (`MoveThreshold`); cancel puts the player back, a changed `to` becomes a PLUGIN teleport |
+| G1 | `@WrapMethod` on `ServerGamePacketListenerImpl#teleport(DDDFFSet)` | every same-level move (`/tp`, chorus fruit, mod `teleportTo`, ...) |
+| G2 | `@WrapMethod` + `@WrapOperation` on `ServerPlayer#changeDimension` | every cross-level move and the ender pearl, after NeoForge's `EntityTravelToDimensionEvent` |
+
+The gates are the outermost wrappers (Mixin priority `MoveMixinPriority.VALUE`; MixinExtras nests a
+higher priority further out, verified by `MoveGameTests#gateWrapsOutsideModWrappers`). Exempt:
+vanilla corrections (moved wrongly/too quickly, accept-teleport resend), join, respawn, Eris's own
+resync and bridge teleports, fake players. The LOW `EntityTeleportEvent` listener only records the
+cause for players. The coordination state lives in `MoveSupport` (main thread).
+
 ## Commands
 
 See ARCHITECTURE 8.1 (`RegisterCommandsEvent` timing and dynamic registration).
