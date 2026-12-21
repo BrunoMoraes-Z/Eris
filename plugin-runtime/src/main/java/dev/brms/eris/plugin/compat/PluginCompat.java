@@ -51,9 +51,14 @@ public record PluginCompat(
         nmsDetail = List.copyOf(nmsDetail);
     }
 
-    /** Whether auto mode took part in either verdict, so the plugin gets its INFO line. */
+    /**
+     * Whether auto mode took part in the decision, so the plugin gets its INFO line: the NMS
+     * verdict came from the database, the scan or neither (auto looked and found nothing), or the
+     * database decided the identity. A plugin the admin lists decided keeps the pre-ADR-036 line.
+     */
     public boolean autoTookPart() {
-        return !nmsSource.adminList() || !identitySource.adminList();
+        return !nmsSource.adminList() && nmsSource != Source.AUTO_OFF
+                || identitySource == Source.DATABASE;
     }
 
     /** The ADR-036 item 6 line. */
