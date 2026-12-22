@@ -35,6 +35,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.network.payload.AdvancedAddEntityPayload;
 import net.neoforged.neoforge.network.payload.MinecraftRegisterPayload;
 import net.neoforged.neoforge.network.payload.MinecraftUnregisterPayload;
 import net.neoforged.neoforge.network.registration.NetworkRegistry;
@@ -449,20 +450,30 @@ public final class PluginMessagingGameTests {
         helper.succeed();
     }
 
+    /** A NeoForge channel a plugin names is decoded and written by its own codec. */
+    @SuppressWarnings("deprecation") // the plain decorator is what a test needs
     @GameTest(template = "empty")
     public static void aModChannelIsIgnoredByMessaging(GameTestHelper helper) {
         messaging().updateIncomingChannels(Set.of(MOD_CHANNEL));
         try {
-            var codec =
-                    NetworkRegistry.getCodec(
-                            ResourceLocation.parse(MOD_CHANNEL),
-                            ConnectionProtocol.PLAY,
-                            PacketFlow.CLIENTBOUND);
-            require(helper, codec != null, "the mod payload has no codec");
+            // AdvancedAddEntityPayload: entity id 5, then a byte array holding one 9.
+            byte[] data = {5, 1, 9};
+            RegistryFriendlyByteBuf buf =
+                    RegistryFriendlyByteBuf.decorator(server(helper).registryAccess())
+                            .apply(Unpooled.buffer());
+            buf.writeResourceLocation(ResourceLocation.parse(MOD_CHANNEL));
+            buf.writeBytes(data);
+            var packet = ClientboundCustomPayloadPacket.GAMEPLAY_STREAM_CODEC.decode(buf);
             require(
                     helper,
-                    !codec.getClass().getName().contains("ErisRawPayload"),
-                    "a mod channel was shadowed");
+                    packet.payload() instanceof AdvancedAddEntityPayload entity
+                            && entity.entityId() == 5,
+                    "not decoded by the mod codec: " + packet.payload());
+            ClientboundCustomPayloadPacket.GAMEPLAY_STREAM_CODEC.encode(buf, packet);
+            buf.readResourceLocation();
+            byte[] written = new byte[buf.readableBytes()];
+            buf.readBytes(written);
+            require(helper, Arrays.equals(written, data), "written: " + Arrays.toString(written));
             require(helper, messaging().isReserved(MOD_CHANNEL), "not reported as owned");
             require(helper, PluginChannels.announced().isEmpty(), "announced a mod channel");
         } finally {
@@ -471,22 +482,12 @@ public final class PluginMessagingGameTests {
         helper.succeed();
     }
 
-    /** D2 core: a payload a mod registered keeps NeoForge's codec, whatever a plugin says. */
+    /** D2 core: a payload a mod registered keeps its own codec, whatever a plugin says. */
     @GameTest(template = "empty")
     public static void aRegisteredModPayloadKeepsItsOwnCodec(GameTestHelper helper) {
         messaging().updateIncomingChannels(Set.of(TestModPayloads.CHANNEL));
         try {
-            var id = ResourceLocation.parse(TestModPayloads.CHANNEL);
-            var codec =
-                    NetworkRegistry.getCodec(id, ConnectionProtocol.PLAY, PacketFlow.SERVERBOUND);
-            require(helper, codec != null, "the test mod payload has no codec");
-            require(
-                    helper,
-                    !codec.getClass().getName().contains("ErisRawPayload"),
-                    "the mod payload was served by the raw codec");
-            Object decoded =
-                    codec.decode(
-                            new FriendlyByteBuf(Unpooled.wrappedBuffer(new byte[] {0, 0, 0, 7})));
+            Object decoded = decode(TestModPayloads.CHANNEL, new byte[] {0, 0, 0, 7}).payload();
             require(
                     helper,
                     decoded instanceof TestModPayloads.Ping ping && ping.value() == 7,

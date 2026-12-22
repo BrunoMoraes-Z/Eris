@@ -176,6 +176,8 @@ Remove the `getCodec` `@WrapMethod`. New Mixin on `CustomPacketPayload$1` (same 
 
 **Ownership for `isReserved` and `send`.** Owned means `reserved(id)` or `NetworkRegistry.getCodec` returns non-null; that call is now a pure query of the game and the mods. `isReserved` claims the id, asks for both flows and both phases, and drops the claim if the id is owned. `send` asks for both flows in PLAY on every message, so a mod that arrives late also wins outbound; a probe that throws counts as owned. The join `minecraft:register` leaves out ids owned at that moment.
 
+**Remaining risk.** The target class `CustomPacketPayload$1` loads at the first login, not at boot, so if another mod breaks `CustomPayloadCodecMixin` the failure shows at that login, not at start-up.
+
 | Case | Result |
 |---|---|
 | Codec supplied before the claim, either flow | The mod's codec **[spike]** |
@@ -207,7 +209,7 @@ The per-connection state of B.2 is the only source, and **one main-thread method
 Paper's serverbound codec list is empty, so the brand arrives as raw bytes and reaches `dispatchIncomingMessage`; `StandardMessenger` reserves only `minecraft:register` and `minecraft:unregister` **[bytecode]**. Listening for the brand is therefore supported API.
 
 - **Decision: match for listening.** While `minecraft:brand` is in the incoming set, plugins receive the brand re-encoded as a length-prefixed string. The game's `BrandPayload` and codec are untouched and mods still see it. No new Mixin: the existing `isModdedPayload` hook adds one type test.
-- The client sends it when CONFIGURATION starts **[source]**, before the player exists on Eris. It is stored on the connection and delivered at join (Paper: during configuration). Later brands are delivered as they arrive.
+- The client sends it when CONFIGURATION starts **[source]**, before the player exists on Eris. It is stored on the connection and delivered at join (Paper: during configuration). A later brand is delivered by the next main-thread run: of several that arrive between two runs, only the last one is delivered.
 - **Sending stays refused**, as Paper's gate does in practice for a client that never registers the channel. Every other `minecraft:*` id stays reserved in both directions.
 - `isReserved("minecraft:brand")` returns `false`, because it answers "would listening be ignored".
 - Cost of matching: one stored string per connection on plugin servers, and later delivery than Paper. Cost of not matching: brand-detection plugins get a WARN and silently see nothing.

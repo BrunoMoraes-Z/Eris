@@ -31,6 +31,7 @@ import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.BrandPayload;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.protocol.game.ServerboundConfigurationAcknowledgedPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -424,6 +425,63 @@ public final class PluginMessagingAmendmentGameTests {
                     subscriptions.forEach(Subscription::close);
                     quit(helper, player);
                     require(helper, seen.equals(List.of("+eris_test:later")), "events: " + seen);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * PLAY, CONFIGURATION and PLAY again, as a reconfiguration does. Paper keeps the player object:
+     * a channel already reported is not announced again, and one registered or unregistered in
+     * between is reported once.
+     */
+    // Its own batch: the player leaves and joins again over several ticks.
+    @GameTest(template = "empty", batch = "messaging_reconfiguration")
+    public static void aReconfigurationReportsOnlyWhatChanged(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        Connection connection = player.connection.getConnection();
+        List<String> seen = new CopyOnWriteArrayList<>();
+        Subscription subscription = changesOf(player, seen);
+        ServerPlayer[] current = {player};
+        NetworkRegistry.onMinecraftRegister(connection, ids("eris_re:kept"));
+        NetworkRegistry.onMinecraftRegister(connection, ids("eris_re:gone"));
+        helper.startSequence()
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    require(helper, seen.size() == 2, "first play: " + seen);
+                    seen.clear();
+                    // The server asks for the switch and the client acknowledges it.
+                    current[0].connection.switchToConfig();
+                    current[0].connection.handleConfigurationAcknowledged(
+                            ServerboundConfigurationAcknowledgedPacket.INSTANCE);
+                    require(
+                            helper,
+                            connection.getPacketListener()
+                                    instanceof ServerConfigurationPacketListenerImpl,
+                            "not in the configuration phase");
+                    NetworkRegistry.onMinecraftUnregister(connection, ids("eris_re:gone"));
+                    NetworkRegistry.onMinecraftRegister(connection, ids("eris_re:new"));
+                })
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    require(helper, seen.isEmpty(), "fired during configuration: " + seen);
+                    ServerPlayer again =
+                            player(
+                                    helper,
+                                    CommonListenerCookie.createInitial(
+                                            player.getGameProfile(), false));
+                    current[0] = place(helper, connection, again);
+                })
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    subscription.close();
+                    quit(helper, current[0]);
+                    require(
+                            helper,
+                            seen.stream()
+                                    .sorted()
+                                    .toList()
+                                    .equals(List.of("+eris_re:new", "-eris_re:gone")),
+                            "after the second join: " + seen);
                 })
                 .thenSucceed();
     }
