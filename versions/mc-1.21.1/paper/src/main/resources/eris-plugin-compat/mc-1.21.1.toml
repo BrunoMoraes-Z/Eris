@@ -160,6 +160,6 @@ tested = "5.5.96"
 nms = "facade"
 identity = "off"
 facade-sensitive = false
-evidence = "LuckPermsDifferentialTest: enable, /lp user and group permission changes with inheritance, /lp sync and the H2 storage match Paper build 133, no ERROR on either server, zero configuration."
+evidence = "LuckPermsDifferentialTest: enable, /lp user and group permission changes with inheritance, /lp sync, the H2 storage and plugin.yml defaults match Paper build 133, no ERROR on either server, zero configuration."
 needs = "Facade-only tier: PermissibleInjector reflects on org.bukkit.craftbukkit.entity.CraftHumanEntity#perm (the only CraftBukkit class it names; no net.minecraft, no NMS shim, no remap). Identity off: it probes no Paper marker class."
 verified = "2026-12-21"

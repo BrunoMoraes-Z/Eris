@@ -90,11 +90,6 @@ public final class CompatDecisions {
         return decision != null && decision.facadeOnly();
     }
 
-    /** Whether any plugin holds the facade-only tier. */
-    public boolean anyFacadeOnly() {
-        return !facadeNames.isEmpty();
-    }
-
     /** The lower-cased names of the facade-only plugins. */
     public Set<String> facadeOnlyNames() {
         return facadeNames;

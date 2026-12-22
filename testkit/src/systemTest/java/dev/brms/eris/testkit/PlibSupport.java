@@ -132,6 +132,19 @@ final class PlibSupport {
             List<String> jvmArgs,
             Scenario<T> scenario)
             throws Exception {
+        return runEris(name, plugins, files, granted, jvmArgs, dir -> {}, scenario);
+    }
+
+    /** Like the six argument form; {@code prepare} touches the server directory before boot. */
+    static <T> Run<T> runEris(
+            String name,
+            List<Path> plugins,
+            java.util.Map<String, String> files,
+            List<String> granted,
+            List<String> jvmArgs,
+            java.util.function.Consumer<Path> prepare,
+            Scenario<T> scenario)
+            throws Exception {
         Path dir = Boots.prepared(name, LaunchMode.ERIS, false);
         Path pluginsDir = java.nio.file.Files.createDirectories(dir.resolve("plugins"));
         for (Path jar : plugins) {
@@ -145,6 +158,7 @@ final class PlibSupport {
         if (!granted.isEmpty()) {
             ErisTomlFixture.grantNms(dir, granted.toArray(String[]::new));
         }
+        prepare.accept(dir);
         T result;
         int exit;
         List<String> log;

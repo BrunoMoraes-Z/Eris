@@ -287,12 +287,12 @@ public final class PluginService {
         return mods != null && mods.isLoaded("spark");
     }
 
-    /** The enabled plugins that hold the NMS grant, in load order. */
     /** Whether the negotiation guard is armed: only a full NMS grant reaches the pipeline. */
     static boolean guardNeeded(NmsGrants grants) {
         return !grants.isEmpty();
     }
 
+    /** The enabled plugins that hold the NMS grant, in load order. */
     private static List<String> enabledGranted(NmsGrants grants) {
         return plugins().stream()
                 .filter(plugin -> plugin.state() == dev.brms.eris.plugin.PluginState.ENABLED)
@@ -357,8 +357,9 @@ public final class PluginService {
                         LAYER_INDEX,
                         root.resolve(".eris").resolve("runtime").resolve("plugin-layer"));
         ClassLoader gameLayer = PluginService.class.getClassLoader();
-        // The CraftBukkit facade exists only when the admin granted at least one plugin NMS access
-        // (ADR-012, ADR-013): without grants nothing below is extracted, loaded or logged.
+        // The CraftBukkit facade exists only when at least one plugin holds a full or facade-only
+        // grant, from the lists or from auto mode (ADR-012, ADR-013, ADR-036): without one nothing
+        // below is extracted, loaded or logged.
         CompatSettings settings = compatSettings(root);
         System.Logger compatLogger = new Slf4jSystemLogger("eris");
         CompatDecisions decisions = decideCompat(jars, gameLayer, plugins, settings, compatLogger);
