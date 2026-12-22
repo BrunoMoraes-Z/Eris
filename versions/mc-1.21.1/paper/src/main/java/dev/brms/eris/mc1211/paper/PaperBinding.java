@@ -359,7 +359,11 @@ public final class PaperBinding implements AutoCloseable {
         dev.brms.eris.mc1211.paper.library.LibrarySupport.uninstall();
         LazyDriver.deregister(drivers);
         drivers = List.of();
+        // Async tasks still waiting for a thread get one while their plugin is still enabled, and
+        // after the plugins are disabled the server waits for them, as Paper does.
+        scheduler.startQueuedAsync();
         runtime.disableAll();
+        awaitAsyncTasks();
         if (rootBridge != null) {
             rootBridge.uninstall(java.util.logging.Logger.getLogger(""));
             rootBridge = null;
@@ -383,7 +387,27 @@ public final class PaperBinding implements AutoCloseable {
         subscriptions.clear();
         inventorySubscriptions.values().forEach(Subscription::close);
         inventorySubscriptions.clear();
-        scheduler.close();
+    }
+
+    /** Waits for the async tasks and names the plugins whose tasks are still running, as Paper. */
+    private void awaitAsyncTasks() {
+        for (FailureBoundary owner : scheduler.shutdown(Scheduler.SHUTDOWN_GRACE)) {
+            runtime.plugin(owner.plugin())
+                    .ifPresent(plugin ->
+                            logger.log(
+                                    System.Logger.Level.ERROR,
+                                    "Nag author(s): '"
+                                            + plugin.descriptor().authors()
+                                            + "' of '"
+                                            + plugin.name()
+                                            + " v"
+                                            + plugin.descriptor().version()
+                                            + "' about the following: This plugin is not"
+                                            + " properly shutting down its async tasks when"
+                                            + " it is being shut down. This task may throw"
+                                            + " errors during the final shutdown logs and"
+                                            + " might not complete before process dies."));
+        }
     }
 
     /** The plugin runtime, for diagnostics and {@code /eris plugins}. */

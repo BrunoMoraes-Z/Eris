@@ -164,6 +164,15 @@ public final class FailureBoundary {
     }
 
     /**
+     * Runs a task that was accepted while the plugin was enabled and has been waiting for a thread
+     * since: {@link #retire()} does not drop it (on Paper it would already be running), a trip
+     * does.
+     */
+    public boolean runAccepted(Runnable task) {
+        return !tripped.get() && lifecycle("task", task::run);
+    }
+
+    /**
      * Runs a plugin-facing step that may throw a checked exception (for example a command), unless
      * the boundary has tripped or been retired. Returns false when it threw or was skipped.
      */
