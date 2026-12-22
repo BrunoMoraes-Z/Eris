@@ -325,31 +325,103 @@ public final class LpDrivePlugin extends JavaPlugin implements Listener {
     private final java.util.Map<String, Boolean> modAnswers =
             new java.util.concurrent.ConcurrentHashMap<>();
 
+    /**
+     * The plugin governs where it has an explicit answer, the mod where it has none, on a mod node
+     * (spark's), a command node and a plugin node, for a non-operator and an operator.
+     */
     private void modsSteps() {
-        // LuckPerms sets x.y and denies command.gamemode; the "mod" answers around it.
-        add("lp answers", "lp user " + BOT + " permission set x.y false", "x.y=false");
         steps.add(
                 new Step(
-                        "lp denies gamemode",
-                        console("lp user " + BOT + " permission set command.gamemode false"),
-                        node("command.gamemode", false),
-                        0));
+                        "mod registers", this::registerModProvider, answers("lpd.false=false"), 4));
+        // LuckPerms says nothing: the mod decides, whatever the player's operator state.
+        mod(
+                "silent plugin, mod grants, non-op",
+                true,
+                "spark.profiler",
+                "command.kick",
+                "lpd.false");
+        steps.add(new Step("op", console("op " + BOT), answers("lpd.op=true"), 4));
+        mod("silent plugin, mod denies, op", false, "spark.profiler", "command.kick", "lpd.op");
+        steps.add(new Step("deop", console("deop " + BOT), answers("lpd.false=true"), 4));
+        // Explicit plugin grant against a mod denial.
+        lp(
+                "explicit grant beats a mod denial",
+                true,
+                List.of("spark.profiler", "command.kick", "lpd.false"),
+                false);
+        // Explicit plugin denial against a mod grant.
+        lp(
+                "explicit denial beats a mod grant",
+                false,
+                List.of("spark.tps", "command.ban", "lpd.true"),
+                true);
+        // The command check of the game itself: the mod denies, LuckPerms grants.
         steps.add(
                 new Step(
-                        "mod registers",
+                        "gate grant",
                         bot -> {
-                            modAnswers.put("lpd.false", true);
-                            modAnswers.put("lpd.true", false);
-                            modAnswers.put("x.y", true);
-                            modAnswers.put("command.gamemode", true);
-                            registerModProvider(bot);
+                            modAnswers.put("command.gamemode", false);
+                            console("lp user " + BOT + " permission set command.gamemode true")
+                                    .accept(bot);
                         },
-                        answers(
-                                "lpd.false=true",
-                                "lpd.true=false",
-                                "x.y=false",
-                                "command.gamemode=true"),
+                        node("command.gamemode", true),
                         4));
+        steps.add(new Step("gate runs", typed("gamemode creative"), mode(GameMode.CREATIVE), 0));
+        // A wildcard grant is an explicit plugin answer too.
+        steps.add(
+                new Step(
+                        "wildcard grant beats a mod denial",
+                        bot -> {
+                            for (String node :
+                                    List.of("spark.health", "command.whitelist", "lpd.wild")) {
+                                modAnswers.put(node, false);
+                            }
+                            console("lp user " + BOT + " permission set * true").accept(bot);
+                        },
+                        answers("spark.health=true", "command.whitelist=true", "lpd.wild=true"),
+                        4));
+    }
+
+    private void mod(String label, boolean value, String... nodes) {
+        steps.add(
+                new Step(
+                        label,
+                        bot -> {
+                            for (String node : nodes) {
+                                modAnswers.put(node, value);
+                            }
+                        },
+                        answers(each(nodes, value)),
+                        4));
+    }
+
+    private void lp(String label, boolean granted, List<String> nodes, boolean modValue) {
+        steps.add(
+                new Step(
+                        label,
+                        bot -> {
+                            for (String node : nodes) {
+                                modAnswers.put(node, modValue);
+                                console(
+                                                "lp user "
+                                                        + BOT
+                                                        + " permission set "
+                                                        + node
+                                                        + " "
+                                                        + granted)
+                                        .accept(bot);
+                            }
+                        },
+                        answers(each(nodes.toArray(String[]::new), granted)),
+                        4));
+    }
+
+    private static String[] each(String[] nodes, boolean value) {
+        String[] pairs = new String[nodes.length];
+        for (int i = 0; i < nodes.length; i++) {
+            pairs[i] = nodes[i] + "=" + value;
+        }
+        return pairs;
     }
 
     private Probe answers(String... expect) {
@@ -370,12 +442,7 @@ public final class LpDrivePlugin extends JavaPlugin implements Listener {
                 StringBuilder line = new StringBuilder();
                 for (String pair : expect) {
                     String node = pair.split("=")[0];
-                    line.append(' ')
-                            .append(node)
-                            .append('=')
-                            .append(bot.hasPermission(node))
-                            .append('/')
-                            .append(bot.isPermissionSet(node));
+                    line.append(' ').append(node).append('=').append(bot.hasPermission(node));
                 }
                 return line.toString();
             }

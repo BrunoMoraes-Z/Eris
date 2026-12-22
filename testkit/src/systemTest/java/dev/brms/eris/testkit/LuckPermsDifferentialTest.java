@@ -206,26 +206,47 @@ class LuckPermsDifferentialTest {
         assertQuietLog("diff-luckperms-defaults-eris");
     }
 
+    /** The steps of the {@code mods} scenario with what each must print. */
+    private static final List<String> MOD_STEPS =
+            List.of(
+                    "mod registers: lpd.false=false",
+                    "silent plugin, mod grants, non-op: spark.profiler=true command.kick=true"
+                            + " lpd.false=true",
+                    "op: lpd.op=true",
+                    "silent plugin, mod denies, op: spark.profiler=false command.kick=false"
+                            + " lpd.op=false",
+                    "deop: lpd.false=true",
+                    "explicit grant beats a mod denial: spark.profiler=true command.kick=true"
+                            + " lpd.false=true",
+                    "explicit denial beats a mod grant: spark.tps=false command.ban=false"
+                            + " lpd.true=false",
+                    "gate grant: command.gamemode=true",
+                    "gate runs: gamemode=CREATIVE",
+                    "wildcard grant beats a mod denial: spark.health=true command.whitelist=true"
+                            + " lpd.wild=true");
+
     /**
-     * ADR-014 Amendment D.7, Eris only: a mod provider grants and denies plugin nodes LuckPerms
-     * does not set, loses to an explicit LuckPerms answer on a plugin node and wins on a mod-owned
-     * one.
+     * ADR-014 Amendment D, Eris only: a mod provider against the real LuckPerms on a mod node, a
+     * command node and a plugin node. An explicit LuckPerms grant or denial, a wildcard included,
+     * beats the mod; where LuckPerms says nothing the mod decides, for a non-operator and for an
+     * operator.
      */
     @Test
-    void aModProviderIsAskedWhileLuckPermsOwnsThePermissible() throws Exception {
-        String expected =
-                "lpdrive: mod registers: lpd.false=true/true lpd.true=false/true x.y=false/true"
-                        + " command.gamemode=true/true ok";
+    void theRealLuckPermsGovernsAgainstAModProviderWhereItHasAnOpinion() throws Exception {
         FixtureScript.Builder script =
                 base("luckperms-mods")
                         .file("plugins/LpDrive/mode.txt", "mods")
                         .awaitConsole("luckperms enabled", "Successfully enabled\\.")
-                        .joinAndStay(
+                        .joinAndWalk(
                                 "ErisBot",
                                 Duration.ofMinutes(3),
                                 "lpdrive: welcome",
                                 "lpdrive: scenario done");
-        script.awaitConsole("mods", "lpdrive: mod registers: .*");
+        for (String step : MOD_STEPS) {
+            String label = step.substring(0, step.indexOf(':'));
+            script.awaitConsole(label, "lpdrive: " + java.util.regex.Pattern.quote(label) + ":.*");
+        }
+        script.awaitConsole("scenario done", "lpdrive: scenario done");
         DifferentialRun.Observed eris =
                 DifferentialRun.run(script.stop().build(), DifferentialRun.Target.ERIS);
         keepLibraries("diff-luckperms-mods-eris");
@@ -233,7 +254,10 @@ class LuckPermsDifferentialTest {
         assertThat(eris.exitCode()).isZero();
         assertThat(eris.observations())
                 .extracting(DifferentialRun.Observation::text)
-                .contains("console: " + expected);
+                .containsSubsequence(
+                        MOD_STEPS.stream()
+                                .map(step -> "console: lpdrive: " + step + " ok")
+                                .toList());
         assertQuietLog("diff-luckperms-mods-eris");
     }
 
