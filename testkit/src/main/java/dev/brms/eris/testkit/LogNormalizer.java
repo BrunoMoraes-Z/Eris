@@ -26,6 +26,9 @@ public final class LogNormalizer {
             Pattern.compile(
                     "\\b\\d+(?:\\.\\d+)?\\s?(?:ms|s|min|seconds|milliseconds|[\\u00b5\\u03bc\\ufffd?]s)\\b");
 
+    /** The tick count of the overload WARN, which varies with its duration on every run. */
+    private static final Pattern TICKS_BEHIND = Pattern.compile("\\bor \\d+ ticks behind\\b");
+
     private static final Pattern DURATION = Pattern.compile("\\b\\d+(?:\\.\\d+)?\\s?(?:ms|s)\\b");
 
     /**
@@ -195,6 +198,7 @@ public final class LogNormalizer {
             return DURATION.matcher(result).replaceAll("<duration>");
         }
         result = DURATION_MODPACK.matcher(result).replaceAll("<duration>");
+        result = TICKS_BEHIND.matcher(result).replaceAll("or <n> ticks behind");
         result =
                 IDENTITY_HASH
                         .matcher(result)
