@@ -69,6 +69,10 @@ neoForge {
             systemProperty 'neoforge.enabledGameTestNamespaces', 'eris_alloc'
             systemProperty 'eris.debug', 'true'
             systemProperty 'mixin.debug.verify', 'true'
+            // -Xbatch: foreground compilation, so that background-compilation timing is not part of
+            // the measurement (without it some JVMs read one 24 B object more in a gate). Production
+            // servers do not run this way, so the gates do not show what those JVMs allocate.
+            jvmArgument '-Xbatch'
             def extraJvm2 = providers.gradleProperty('eris.gametest.jvmArgs').orNull
             if (extraJvm2 != null) {
                 jvmArguments.addAll(extraJvm2.trim().split(/\s+/).toList())

@@ -43,6 +43,10 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  *       asserted.
  * </ul>
  *
+ * <p>The run uses {@code -Xbatch}: compilation happens in the foreground, so the background
+ * compiler's timing is not part of the measurement. Production servers do not run this way, so
+ * these gates no longer show the extra 24 B that some JVMs with background compilation read.
+ *
  * <p>They run alone in a fresh JVM and world ({@code ./gradlew
  * :versions:mc-1.21.1:platform:runAllocationGameTestServer}), not with the other GameTests: those
  * switch hooks on (a hidden player installs the tracker handler for the rest of the JVM, the move
