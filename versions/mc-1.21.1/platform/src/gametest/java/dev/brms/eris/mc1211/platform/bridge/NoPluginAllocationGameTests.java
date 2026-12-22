@@ -83,6 +83,14 @@ public final class NoPluginAllocationGameTests {
     static final long RIGHT_CLICK_ITEM_BUDGET_BYTES = 48;
 
     /**
+     * ADR-018 Amendment C.2: a play-phase {@code send} of a ping, measured with the Mixin left out
+     * (48 B/call, the game's own) and with it (48 B/call). A first version with the whole decision
+     * in the handler read 64 B: the handler was too big to inline, so the {@code Operation}
+     * escaped; the slow path is now a separate method behind a one-line shell.
+     */
+    static final long SEND_BUDGET_BYTES = 48;
+
+    /**
      * A creative {@code setBlock} plus {@code destroyBlock}, per call, with the ADR-031 Amendment B
      * wrap left out of the run: 1704 B on 21.1.268; with the wrap the same call read 1704 B and, in
      * one earlier run, 1680 B, so the wrap adds nothing.
@@ -269,6 +277,43 @@ public final class NoPluginAllocationGameTests {
                                                     0, 0, ClickType.PICKUP, player))));
             if (bytes > CLICK_BUDGET_BYTES) {
                 helper.fail("clicked allocates " + bytes + " B/call, budget " + CLICK_BUDGET_BYTES);
+            }
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-018 Amendment C.2: {@code ConfigSendOrderMixin} wraps every clientbound send. With no
+     * grant ({@code NegotiationGuardState} off) the wrap must add nothing to the game's own
+     * allocation of the same send (measured with and without the Mixin: {@code
+     * -Peris.gametest.skipMixins=ConfigSendOrderMixin}); an escaping {@code Operation} would add 16
+     * B or more. The packet is a play-phase ping and the channel's outbound queue is drained in the
+     * call, so only the send itself is measured.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void sendAllocatesNothingWithoutAGrant(GameTestHelper helper) {
+        Runnable restore = suspendPlugins();
+        ServerPlayer player = player(helper);
+        try {
+            EmbeddedChannel channel = (EmbeddedChannel) player.connection.getConnection().channel();
+            while (channel.readOutbound() != null) {
+                // the join packets
+            }
+            net.minecraft.network.protocol.common.ClientboundPingPacket packet =
+                    new net.minecraft.network.protocol.common.ClientboundPingPacket(1);
+            Runnable call =
+                    () -> {
+                        player.connection.send(packet);
+                        channel.readOutbound();
+                    };
+            long bytes = bytesPerCall(call);
+            System.out.println("ERIS-ALLOC send bytes/call=" + bytes);
+            System.out.println("ERIS-ALLOC-CALL send " + describe(perCall(call)));
+            if (bytes > SEND_BUDGET_BYTES) {
+                helper.fail("send allocates " + bytes + " B/call, budget " + SEND_BUDGET_BYTES);
             }
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(player);

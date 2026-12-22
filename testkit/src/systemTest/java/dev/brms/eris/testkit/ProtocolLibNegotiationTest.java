@@ -88,8 +88,10 @@ class ProtocolLibNegotiationTest {
     }
 
     @org.junit.jupiter.api.Disabled(
-            "G3: with a CUSTOM_PAYLOAD listener ProtocolLib thread-hops NeoForge's Netty-thread config payloads;"
-                    + " observed loss, not only reorder; re-enable with ADR-018 Amendment C.")
+            "G3, inbound half: the listener also sees the client's configuration payloads, ProtocolLib"
+                    + " hands them to the main thread and the unobserved pong overtakes the client's"
+                    + " minecraft:register, so NeoForge never registers the c:version/c:register tasks."
+                    + " Not covered by ADR-018 Amendment C.2 (send path only); awaiting a ruling.")
     @Test
     void protocolLibAndAnObservingListenerLeaveTheNegotiationAlone() throws Exception {
         Run<Negotiation> alone = run("plib-t3-alone", false, null);
@@ -107,7 +109,7 @@ class ProtocolLibNegotiationTest {
         assertThat(plib.result()).as("ProtocolLib without a listener").isEqualTo(alone.result());
         // The observing listener (ADR-018 T3): the join completes, NeoForge reaches the same
         // result, the same packets arrive and the listener saw every payload id. What does not
-        // hold is the order (gap G3, the disabled test below): it is not asserted here.
+        // hold is the order (gap G3, fixed in Amendment C.2): the strict test below asserts it.
         Negotiation seen = observer.result();
         assertThat(seen.joined()).isTrue();
         assertThat(seen.serverSetup())
@@ -142,8 +144,10 @@ class ProtocolLibNegotiationTest {
     }
 
     @org.junit.jupiter.api.Disabled(
-            "G3: with a CUSTOM_PAYLOAD listener ProtocolLib thread-hops NeoForge's Netty-thread config payloads;"
-                    + " observed loss, not only reorder; re-enable with ADR-018 Amendment C.")
+            "G3, inbound half: the listener also sees the client's configuration payloads, ProtocolLib"
+                    + " hands them to the main thread and the unobserved pong overtakes the client's"
+                    + " minecraft:register, so NeoForge never registers the c:version/c:register tasks."
+                    + " Not covered by ADR-018 Amendment C.2 (send path only); awaiting a ruling.")
     @Test
     void cancellingCRegisterBreaksTheJoinAsExpected() throws Exception {
         Run<String> control =
@@ -195,15 +199,42 @@ class ProtocolLibNegotiationTest {
      * with a no-op listener equal the baseline, and so does the whole configuration trace. They do
      * not, and not the same way twice: a run showed the three payloads before the ping behind it,
      * another showed all seven payloads after the registry data with {@code c:version} first. See
-     * {@code docs/PLUGIN-ROADMAP.md} 5.3b.
+     * {@code docs/PLUGIN-ROADMAP.md} 5.3b. Fixed by the send queue of ADR-018 Amendment C.2 ({@code
+     * ConfigSendOrderMixin}), which fixes the send half. The test is disabled for the inbound half
+     * (a listener that also watches the client's payloads), ADR-018 Amendment D.
      */
     @org.junit.jupiter.api.Disabled(
-            "Eris gap G3: observed configuration payloads are delivered out of order")
+            "G3, inbound half: the listener also sees the client's configuration payloads, ProtocolLib"
+                    + " hands them to the main thread and the unobserved pong overtakes the client's"
+                    + " minecraft:register, so NeoForge never registers the c:version/c:register tasks."
+                    + " Not covered by ADR-018 Amendment C.2 (send path only); awaiting a ruling.")
     @Test
     void anObservingListenerKeepsTheNegotiationOrder() throws Exception {
         Run<Negotiation> alone = run("plib-g3-alone", false, null);
         Run<Negotiation> observer = run("plib-g3-observer", true, "noop-payload");
         assertThat(observer.result().channels()).isEqualTo(alone.result().channels());
         assertThat(observer.result().trace()).isEqualTo(alone.result().trace());
+    }
+
+    /**
+     * The send half of gap G3 (ADR-018 Amendment C.2, {@code ConfigSendOrderMixin}): a listener on
+     * the clientbound {@code CUSTOM_PAYLOAD} only. NeoForge sends its payloads from the Netty
+     * thread and ProtocolLib moves the observed ones to the main thread; the send queue keeps the
+     * wire order, so the ids and the whole configuration trace equal the baseline.
+     */
+    @Test
+    void anOutboundObservingListenerKeepsTheNegotiationOrder() throws Exception {
+        Run<Negotiation> alone = run("plib-g3-out-alone", false, null);
+        Run<Negotiation> observer = run("plib-g3-out-observer", true, "noop-payload-out");
+        assertThat(alone.result().channels()).contains("c:version", "c:register");
+        assertThat(observer.result().channels()).isEqualTo(alone.result().channels());
+        assertThat(observer.result().trace()).isEqualTo(alone.result().trace());
+        assertThat(
+                        probeLines(observer, "thread out ").stream()
+                                .filter(line -> !line.contains("auxiliary_light_data"))
+                                .toList())
+                .as("every configuration payload reached the listener on the server thread")
+                .isNotEmpty()
+                .allMatch(line -> line.endsWith("Server thread"));
     }
 }
