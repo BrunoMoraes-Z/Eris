@@ -44,8 +44,9 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * </ul>
  *
  * <p>The run uses {@code -Xbatch}: compilation happens in the foreground, so the background
- * compiler's timing is not part of the measurement. Production servers do not run this way, so
- * these gates no longer show the extra 24 B that some JVMs with background compilation read.
+ * compiler's timing is not part of the measurement. It hides one real cost: until C2 compiles the
+ * call site, Eris's own {@code Object[]} (final-veto wraps) or {@code CallbackInfo} ({@code
+ * clicked}) adds 24 B per call, with no plugin (ADR-031 B.5).
  *
  * <p>They run alone in a fresh JVM and world ({@code ./gradlew
  * :versions:mc-1.21.1:platform:runAllocationGameTestServer}), not with the other GameTests: those
@@ -99,7 +100,8 @@ public final class NoPluginAllocationGameTests {
      * gate on Eris's hook (that one is exact). On 21.1.268 with the hook installed the call read
      * 1656 to 1816 B, and alternating runs with and without the hook ranged from 1680 to 1864 B.
      * One JVM, with the hook installed, read 2408 B for every call (and 56 B in {@code
-     * fireItemPickupPre}); that outlier is unexplained. 3072 is above it.
+     * fireItemPickupPre}); the likely cause is code that C2 had not finished compiling. 3072 is
+     * above it.
      */
     static final long DESTROY_BLOCK_CEILING_BYTES = 3072;
 
