@@ -28,6 +28,12 @@ final class FakeBlocks implements BlockBridge {
     final FakeBridge.FakeHook<dev.brms.eris.bridge.BlockDispense> dispenseHook =
             new FakeBridge.FakeHook<>();
     final FakeBridge.FakeHook<BlockPlace> placeHook = new FakeBridge.FakeHook<>();
+    final FakeBridge.FakeHook<dev.brms.eris.bridge.BlockIgnite> igniteHook =
+            new FakeBridge.FakeHook<>();
+    final FakeBridge.FakeHook<dev.brms.eris.bridge.BlockBurn> burnHook =
+            new FakeBridge.FakeHook<>();
+    final FakeBridge.FakeHook<dev.brms.eris.bridge.BlockSpread> spreadHook =
+            new FakeBridge.FakeHook<>();
     final FakeBridge.FakeHook<dev.brms.eris.bridge.PlayerInteract> interactHook =
             new FakeBridge.FakeHook<>();
     final FakeBridge.FakeHook<dev.brms.eris.bridge.EntityInteract> interactEntityHook =
@@ -46,6 +52,7 @@ final class FakeBlocks implements BlockBridge {
         add("stone", Map.of(), false, true, true, false, "minecraft:stone");
         add("dirt", Map.of(), false, true, true, false, "minecraft:dirt");
         add("water", Map.of("level", range(0, 15)), false, false, false, false, null);
+        add("fire", Map.of("age", range(0, 15)), false, false, false, false, null);
         add(
                 "oak_log",
                 Map.of("axis", List.of("y", "x", "z")),
@@ -251,6 +258,21 @@ final class FakeBlocks implements BlockBridge {
             @Override
             public HookPoint<dev.brms.eris.bridge.BlockDispense> dispense() {
                 return dispenseHook;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.BlockIgnite> ignite() {
+                return igniteHook;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.BlockBurn> burn() {
+                return burnHook;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.BlockSpread> spread() {
+                return spreadHook;
             }
         };
     }

@@ -751,6 +751,17 @@ public final class PaperBinding implements AutoCloseable {
                                                 manager.hasCancelAwareListeners(
                                                         org.bukkit.event.block.BlockDispenseEvent
                                                                 .class)));
+        // ADR-039: one hook per event, so a plugin that only listens to ignition pays for no
+        // spread or burn payload.
+        follow(
+                org.bukkit.event.block.BlockIgniteEvent.class,
+                () -> blockHooks.ignite().subscribe(blockEvents::onIgnite));
+        follow(
+                org.bukkit.event.block.BlockBurnEvent.class,
+                () -> blockHooks.burn().subscribe(blockEvents::onBurn));
+        follow(
+                org.bukkit.event.block.BlockSpreadEvent.class,
+                () -> blockHooks.spread().subscribe(blockEvents::onSpread));
         var gameplay = server.bridge().blocks().gameplay();
         follow(
                 org.bukkit.event.player.PlayerInteractEvent.class,
@@ -857,6 +868,9 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.block.BlockDropItemEvent.class,
                     org.bukkit.event.block.BlockPlaceEvent.class,
                     org.bukkit.event.block.BlockDispenseEvent.class,
+                    org.bukkit.event.block.BlockIgniteEvent.class,
+                    org.bukkit.event.block.BlockBurnEvent.class,
+                    org.bukkit.event.block.BlockSpreadEvent.class,
                     org.bukkit.event.player.PlayerInteractEntityEvent.class,
                     org.bukkit.event.player.PlayerInteractAtEntityEvent.class,
                     org.bukkit.event.entity.EntityDamageEvent.class,

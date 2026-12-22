@@ -3,19 +3,29 @@
 package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.BlockBreak;
+import dev.brms.eris.bridge.BlockBurn;
+import dev.brms.eris.bridge.BlockCoord;
 import dev.brms.eris.bridge.BlockDispense;
 import dev.brms.eris.bridge.BlockDropItems;
+import dev.brms.eris.bridge.BlockIgnite;
 import dev.brms.eris.bridge.BlockPlace;
+import dev.brms.eris.bridge.BlockSpread;
+import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.Vec3d;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockState;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockBurnEvent;
 import org.bukkit.event.block.BlockDispenseEvent;
 import org.bukkit.event.block.BlockDropItemEvent;
+import org.bukkit.event.block.BlockIgniteEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.block.BlockSpreadEvent;
 import org.bukkit.inventory.EquipmentSlot;
 
 /**
@@ -30,8 +40,23 @@ import org.bukkit.inventory.EquipmentSlot;
  * ErisDropItem}), fires for a creative or wrong-tool break after the block is gone with an empty
  * list, and a plugin adds an item to its list only through {@code World#dropItem}, which is already
  * in the world: an item that is not one of the listed drops is left alone.
+ *
+ * <p>Fire (ADR-039): the three events fire for every source, with the causes, order and constructor
+ * arguments of Paper 1.21.1 build 133. {@code BlockSpreadEvent} fires for spreading fire only, and
+ * the entity of a fireball is a {@code Projectile} that is not a {@code Fireball}.
  */
 final class BlockEvents {
+
+    private static final BlockIgniteEvent.IgniteCause[] CAUSES = causes();
+
+    private static BlockIgniteEvent.IgniteCause[] causes() {
+        BlockIgnite.Cause[] ours = BlockIgnite.Cause.values();
+        BlockIgniteEvent.IgniteCause[] theirs = new BlockIgniteEvent.IgniteCause[ours.length];
+        for (int i = 0; i < ours.length; i++) {
+            theirs[i] = BlockIgniteEvent.IgniteCause.valueOf(ours[i].name());
+        }
+        return theirs;
+    }
 
     private final ErisServer server;
     private final ErisPluginManager manager;
@@ -175,6 +200,117 @@ final class BlockEvents {
             if (!now.equals(hook.original(i))) {
                 hook.replace(i, now);
             }
+        }
+    }
+
+    private static Block block(ErisWorld world, BlockCoord at) {
+        return world.getBlockAt(at.x(), at.y(), at.z());
+    }
+
+    void onIgnite(BlockIgnite hook) {
+        if (!manager.hasListeners(BlockIgniteEvent.class)) {
+            return;
+        }
+        ErisWorld world = server.objects().worldByKey(hook.worldKey());
+        if (world == null) {
+            return;
+        }
+        Block source = null;
+        if (hook.source().isPresent()) {
+            source = block(world, hook.source().get());
+        }
+        Entity entity = null;
+        if (hook.entity().isPresent()) {
+            EntityBridge igniter = hook.entity().get();
+            entity = server.objects().entity(igniter);
+        }
+        BlockIgniteEvent event =
+                new BlockIgniteEvent(
+                        block(world, hook.position()),
+                        CAUSES[hook.cause().ordinal()],
+                        entity,
+                        source);
+        manager.callEvent(event);
+        if (event.isCancelled()) {
+            hook.cancelled(true);
+        }
+    }
+
+    void onBurn(BlockBurn hook) {
+        if (!manager.hasListeners(BlockBurnEvent.class)) {
+            return;
+        }
+        ErisWorld world = server.objects().worldByKey(hook.worldKey());
+        if (world == null) {
+            return;
+        }
+        BlockBurnEvent event =
+                new BlockBurnEvent(block(world, hook.position()), block(world, hook.source()));
+        manager.callEvent(event);
+        if (event.isCancelled()) {
+            hook.cancelled(true);
+        }
+    }
+
+    /**
+     * The new state is written back only when a plugin read it and left it different: the game then
+     * sets its own state object and no text is parsed.
+     */
+    void onSpread(BlockSpread hook) {
+        if (!manager.hasListeners(BlockSpreadEvent.class)) {
+            return;
+        }
+        ErisWorld world = server.objects().worldByKey(hook.worldKey());
+        if (world == null) {
+            return;
+        }
+        LazySpreadEvent event =
+                new LazySpreadEvent(
+                        block(world, hook.position()), block(world, hook.source()), hook);
+        manager.callEvent(event);
+        if (event.isCancelled()) {
+            hook.cancelled(true);
+            return;
+        }
+        if (event.state != null) {
+            String now = ((ErisBlockData) event.state.getBlockData()).state();
+            if (!now.equals(hook.newState())) {
+                hook.newState(now);
+            }
+        }
+    }
+
+    /**
+     * {@code BlockSpreadEvent} whose new state is built on the first read (ADR-039 section 9): a
+     * listener that only looks at positions costs no state text and no snapshot. The event name and
+     * the handler list stay those of {@code BlockSpreadEvent}.
+     */
+    private final class LazySpreadEvent extends BlockSpreadEvent {
+
+        private final BlockSpread hook;
+        private ErisBlockState state;
+
+        LazySpreadEvent(Block block, Block source, BlockSpread hook) {
+            super(block, source, null);
+            this.hook = hook;
+        }
+
+        @Override
+        public BlockState getNewState() {
+            if (state == null) {
+                state =
+                        server.objects()
+                                .blockState(
+                                        (ErisBlock) getBlock(),
+                                        server.blocks().data(hook.newState()),
+                                        true);
+            }
+            return state;
+        }
+
+        @Override
+        public String getEventName() {
+            return "BlockSpreadEvent";
         }
     }
 
