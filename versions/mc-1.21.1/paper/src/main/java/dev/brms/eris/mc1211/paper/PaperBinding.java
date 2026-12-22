@@ -178,6 +178,9 @@ public final class PaperBinding implements AutoCloseable {
                         logger,
                         LegacyApiRewriter.enabled(pluginsDirectory),
                         reflectionRemap);
+        if (nms != null) {
+            host.nmsGrants(nms.grants()::granted);
+        }
         this.runtime =
                 new PluginRuntime(
                         host, pluginLayer, bus, scheduler, bridge.ticks()::isMainThread, logger);
@@ -205,6 +208,11 @@ public final class PaperBinding implements AutoCloseable {
         if (builtIns.stream().anyMatch(b -> b.name().equals("spark"))) {
             sparkService = new SparkService(server.getServicesManager(), logger);
         }
+    }
+
+    /** The host, for the tests of its wiring. */
+    PaperPluginHost host() {
+        return host;
     }
 
     /**
@@ -243,7 +251,7 @@ public final class PaperBinding implements AutoCloseable {
         if (nms.decisions() != null) {
             stage.jarHashes(nms.decisions()::sha256); // one hash per jar per start (ADR-036)
         }
-        host.remapStage(stage, nms.grants()::granted);
+        host.remapStage(stage);
     }
 
     /**

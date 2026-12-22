@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.paper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.brms.eris.bridge.ChunkBridge;
+import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.GameBridge;
+import dev.brms.eris.bridge.LivingEntityBridge;
+import dev.brms.eris.bridge.MappingsProvider;
+import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.bridge.WorldBridge;
+import dev.brms.eris.plugin.NmsAccess;
+import dev.brms.eris.plugin.loader.FacadeLoader;
+import dev.brms.eris.plugin.loader.NmsGrants;
+import dev.brms.eris.plugin.loader.PluginClassTransformer;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+
+/** The NMS shims follow the grant, whether or not a Spigot remap stage exists. */
+class NmsShimWiringTest {
+
+    private static final String CONNECTION =
+            "net/minecraft/server/network/ServerGamePacketListenerImpl";
+
+    @TempDir Path root;
+
+    /** A facade that only provides the server; found through {@code ServiceLoader}. */
+    public static final class OnlyServer implements CraftFacade {
+        @Override
+        public ErisServer newServer(GameBridge bridge, Object serverHandle) {
+            return new ErisServer(bridge);
+        }
+
+        @Override
+        public Player newPlayer(ErisServer server, PlayerBridge player) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public ErisWorld newWorld(ErisServer server, WorldBridge world) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public ErisChunk newChunk(ErisServer server, ChunkBridge chunk) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Entity newEntity(ErisServer server, EntityBridge entity, EntityShape shape) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public LivingEntity newLivingEntity(
+                ErisServer server, LivingEntityBridge entity, EntityShape shape) {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    private static byte[] teleportCaller() {
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "T", null, "java/lang/Object", null);
+        MethodVisitor m = writer.visitMethod(Opcodes.ACC_STATIC, "m", "()V", null, null);
+        m.visitCode();
+        m.visitInsn(Opcodes.ACONST_NULL);
+        m.visitInsn(Opcodes.ACONST_NULL);
+        m.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL, CONNECTION, "teleport", "(Lorg/bukkit/Location;)V", false);
+        m.visitInsn(Opcodes.RETURN);
+        m.visitMaxs(2, 0);
+        m.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private void check(String erisToml, MappingsProvider provider) throws IOException {
+        Path services = root.resolve("facade/META-INF/services");
+        Files.createDirectories(services);
+        Files.writeString(
+                services.resolve(CraftFacade.class.getName()),
+                OnlyServer.class.getName() + "\n",
+                StandardCharsets.UTF_8);
+        Files.writeString(root.resolve("eris.toml"), erisToml);
+        ClassLoader layer = getClass().getClassLoader();
+        try (FacadeLoader facade =
+                new FacadeLoader(List.of(root.resolve("facade")), layer, layer)) {
+            PaperBinding binding =
+                    new PaperBinding(
+                            new FakeBridge(),
+                            layer,
+                            root.resolve("plugins"),
+                            System.getLogger("eris-test"),
+                            new NmsAccess(
+                                    facade, new Object(), NmsGrants.parse(List.of("Granted"))));
+            try {
+                binding.mappings(provider);
+                byte[] input = teleportCaller();
+
+                PluginClassTransformer granted = binding.host().transformers("Granted", "Granted");
+                PluginClassTransformer other = binding.host().transformers("Other", "Other");
+
+                assertThat(granted.transform("T", input)).isNotEqualTo(input);
+                assertThat(other.transform("T", input)).isEqualTo(input);
+                assertThat(binding.host().remapping()).isFalse();
+            } finally {
+                binding.close();
+            }
+        }
+    }
+
+    @Test
+    void aGrantedPluginKeepsItsShimsWithTheRemapperOff() throws IOException {
+        check("[plugins]\nremap-spigot = false\n", () -> Optional.empty());
+    }
+
+    @Test
+    void aGrantedPluginKeepsItsShimsWithoutAMappingsProvider() throws IOException {
+        check("", null);
+    }
+}
