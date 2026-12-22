@@ -22,6 +22,9 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
+import java.util.zip.ZipFile;
 
 /**
  * The compatibility pass of ADR-036: one SHA-256 per plugin jar, the database lookup, the scan, the
@@ -73,6 +76,7 @@ public final class CompatLoader {
         long decideNanos = 0;
         for (PluginDescriptor descriptor : found.plan().order()) {
             Path jar = found.jars().get(descriptor.name());
+            warnIfTooNew(jar, descriptor, log);
             String sha = null;
             long t0 = System.nanoTime();
             try {
@@ -124,6 +128,44 @@ public final class CompatLoader {
                             + " ms");
         }
         return CompatDecisions.of(settings, decisions, hashes);
+    }
+
+    /**
+     * One WARN for a plugin whose main class was compiled for a later Java than this one; other
+     * newer classes are skipped silently by the scan. Anything else wrong with the class is left to
+     * the plugin loader to report.
+     */
+    private static void warnIfTooNew(Path jar, PluginDescriptor plugin, System.Logger log) {
+        int running = Runtime.version().feature();
+        // The versioned view: what a class loader would take from a multi-release jar.
+        try (JarFile file =
+                new JarFile(jar.toFile(), false, ZipFile.OPEN_READ, Runtime.version())) {
+            JarEntry main = file.getJarEntry(plugin.main().replace('.', '/') + ".class");
+            if (main == null) {
+                return;
+            }
+            int needed;
+            try (InputStream in = file.getInputStream(main)) {
+                needed = CompatScanner.requiredJava(in.readNBytes(8));
+            }
+            if (needed > running) {
+                log.log(
+                        System.Logger.Level.WARNING,
+                        "Plugin "
+                                + plugin.name()
+                                + " "
+                                + plugin.version()
+                                + " cannot load on this Java: its main class needs Java "
+                                + needed
+                                + " or newer, and the server runs Java "
+                                + running
+                                + ". Use a build of the plugin made for Java "
+                                + running
+                                + ".");
+            }
+        } catch (IOException | RuntimeException e) {
+            log.log(System.Logger.Level.DEBUG, "Eris could not read the main class of " + jar, e);
+        }
     }
 
     private static CompatSettings listsOnly(CompatSettings s) {

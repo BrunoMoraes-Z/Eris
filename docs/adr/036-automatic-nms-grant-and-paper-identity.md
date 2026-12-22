@@ -235,7 +235,7 @@ Rules the implementation now follows. They change items 2 to 6 and Amendment A w
 
 - A class entry is read up to 4 MiB and the class entries of one jar up to 128 MiB (`ClassReadLimits`), checked against the declared sizes first and then against the bytes really read. The largest class in the surveyed plugins is under 400 KiB and the largest jar holds about 31 MiB of classes.
 - Over a limit the jar is not scanned: no grant by scan, whatever was found before, one WARN. The remap stage applies the same limits: a jar over them is not remapped (one WARN), or fails to load if the limit is hit while remapping a granted plugin.
-- A damaged or unreadable class entry is skipped; earlier and later hits count; one WARN per jar. A class compiled for a later Java release counts as unreadable.
+- A damaged or unreadable class entry is skipped; earlier and later hits count; one WARN per jar. A class compiled for a later Java release is not a damaged entry: see Amendment E.
 - Neither result is cached, so a warm start warns again. A failure, `Error` included, is contained per jar: that jar falls back to the admin lists and the other plugins keep their decisions.
 
 ### D2. Which names are signals (scanner version 2)
@@ -260,3 +260,12 @@ When `eris.toml` cannot be read, or one of `nms-auto`, `paper-identity-auto`, `n
 ### D6. Log lines
 
 A deny list that decided gets its INFO line. The follow-up lines describe the final decision: compatibility is presumed only when a database verdict is applied and the plugin is not denied, "newer than" only for a higher version (otherwise "another build of the tested version"), and "the scan decided" only when a scan ran.
+
+## Amendment E (2026-12-22): classes compiled for a newer Java
+
+Some plugins ship adapters compiled for a later Java than the server runs (DecentHolograms 2.10.2 holds 48 Java 25 classes), and counting them as unreadable warned and rescanned on every start. This changes D1.
+
+- A class whose class-file version is newer than the running Java can never load. The scan skips it without a message; the other classes still count, and the result is cached. The read limits still cover it.
+- A cached result records the Java release that made it and is scanned again under another one (scanner version 3).
+- A plugin whose main class itself needs a newer Java gets one WARN per start in the compatibility pass, naming the Java it needs, whatever decided its grant. With both automatic modes off there is no pass, and the load error alone reports it.
+- Damaged or unreadable entries keep the D1 rule. So does a class that the running Java could load but the bytecode reader cannot parse yet.
