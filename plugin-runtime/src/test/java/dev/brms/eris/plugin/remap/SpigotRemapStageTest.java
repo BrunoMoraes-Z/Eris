@@ -229,6 +229,8 @@ class SpigotRemapStageTest {
                 .matches(
                         "WorldEdit-[0-9a-f]{8}-[0-9a-f]{64}-[0-9a-f]{64}-"
                                 + SpigotRemapStage.REMAPPER_VERSION
+                                + "-java"
+                                + Runtime.version().feature()
                                 + "\\.jar");
         assertThat(read(out, "a/Main.class")).isEqualTo(NMS_CLASS + "|remapped");
         assertThat(read(out, "data.txt")).isEqualTo("hello");
@@ -238,6 +240,19 @@ class SpigotRemapStageTest {
                 .contains(MappingNamespace.MANIFEST_KEY + ": mojang+yarn");
         assertThat(read(jar, "a/Main.class")).isEqualTo(NMS_CLASS); // the original is untouched
         assertThat(lines).hasSize(2).allMatch(l -> l.startsWith("INFO"));
+    }
+
+    @Test
+    void anotherJavaReleaseMakesItsOwnCacheEntry() throws IOException {
+        Path jar = jar("w", "spigot", false, NMS_CLASS);
+        Path first = stage(true, "W").prepare("W", jar);
+        SpigotRemapStage later = stage(true, "W");
+        later.javaRelease(Runtime.version().feature() + 4);
+
+        Path second = later.prepare("W", jar);
+
+        assertThat(second).isNotEqualTo(first);
+        assertThat(engineCalls).hasValue(2);
     }
 
     @Test

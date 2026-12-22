@@ -10,6 +10,7 @@ import dev.brms.eris.plugin.descriptor.DescriptorFormat;
 import dev.brms.eris.plugin.descriptor.PluginDependency;
 import dev.brms.eris.plugin.descriptor.YamlTreeParser;
 import dev.brms.eris.plugin.loader.PluginClassLoader;
+import dev.brms.eris.plugin.loader.PluginClassTransformer;
 import io.papermc.paper.plugin.configuration.PluginMeta;
 import java.io.IOException;
 import java.io.InputStream;
@@ -43,11 +44,13 @@ final class PaperPluginHost implements PluginHost {
     /** Whether a plugin holds the NMS grant (ADR-013); only a granted plugin gets the NMS shims. */
     private java.util.function.Predicate<String> nmsGranted = name -> false;
 
-    void remapStage(
-            dev.brms.eris.plugin.remap.SpigotRemapStage stage,
-            java.util.function.Predicate<String> nmsGranted) {
+    void remapStage(dev.brms.eris.plugin.remap.SpigotRemapStage stage) {
         this.remap = stage;
-        this.nmsGranted = nmsGranted;
+    }
+
+    /** The shims follow the grant alone: a Mojang-mapped plugin needs them without any remap. */
+    void nmsGrants(java.util.function.Predicate<String> granted) {
+        this.nmsGranted = granted;
     }
 
     /** Drops what the stage holds once every plugin has been prepared. */
@@ -130,12 +133,18 @@ final class PaperPluginHost implements PluginHost {
                 parent,
                 visible,
                 registry,
-                PluginTransformers.forPlugin(
-                        description.getName(),
-                        legacyRewrite,
-                        reflectionRemap,
-                        nmsGranted.test(plugin.name()),
-                        log));
+                transformers(plugin.name(), description.getName()));
+    }
+
+    /** The class transformers of one plugin's loader. */
+    PluginClassTransformer transformers(String name, String descriptionName) {
+        return PluginTransformers.forPlugin(
+                descriptionName, legacyRewrite, reflectionRemap, nmsGranted.test(name), log);
+    }
+
+    /** Whether a remap stage exists. */
+    boolean remapping() {
+        return remap != null;
     }
 
     /**

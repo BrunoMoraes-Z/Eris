@@ -10,6 +10,7 @@ import dev.brms.eris.plugin.compat.CompatSettings;
 import dev.brms.eris.plugin.compat.PluginCompat;
 import dev.brms.eris.plugin.descriptor.PluginDescriptor;
 import dev.brms.eris.plugin.descriptor.YamlTreeParser;
+import dev.brms.eris.plugin.loader.ClassReadLimits;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -146,7 +147,7 @@ public final class CompatLoader {
             }
             int needed;
             try (InputStream in = file.getInputStream(main)) {
-                needed = CompatScanner.requiredJava(in.readNBytes(8));
+                needed = ClassReadLimits.requiredJava(in.readNBytes(8));
             }
             if (needed > running) {
                 log.log(

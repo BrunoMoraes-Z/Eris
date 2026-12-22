@@ -46,7 +46,7 @@ public final class SpigotRemapper implements ClassSetRemapper {
         }
         JarMapping jar = new JarMapping(mappings, game, shapes::get);
         Remapper remapper =
-                new Remapper() {
+                new Remapper(Opcodes.ASM9) {
                     @Override
                     public String map(String internalName) {
                         return jar.mapClass(internalName);
