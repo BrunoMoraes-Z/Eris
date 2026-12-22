@@ -9,9 +9,9 @@ import net.minecraft.resources.ResourceLocation;
 
 /**
  * A plugin message (ADR-037): a custom payload that keeps its bytes, which NeoForge's {@code
- * DiscardedPayload} does not. It is never registered with NeoForge. {@link PluginChannels} hands
- * its codec to {@code NetworkRegistry#getCodec} only for a channel that NeoForge has no
- * registration for, in the PLAY phase.
+ * DiscardedPayload} does not. It is never registered with NeoForge. It carries everything its
+ * encoder needs: {@code CustomPayloadCodecMixin} writes it by class, whatever the channel registry
+ * says and even after the plugin bridge closed.
  */
 public final class ErisRawPayload implements CustomPacketPayload {
 
@@ -20,12 +20,12 @@ public final class ErisRawPayload implements CustomPacketPayload {
     private final byte[] data;
 
     /**
-     * @param data the payload bytes; {@code null} marks an inbound message over the size limit,
-     *     whose bytes were skipped
+     * @param data the payload bytes; {@code null} marks a message over the size limit, whose bytes
+     *     were skipped
      */
-    ErisRawPayload(ResourceLocation id, Type<ErisRawPayload> type, byte[] data) {
+    ErisRawPayload(ResourceLocation id, byte[] data) {
         this.id = id;
-        this.type = type;
+        this.type = new Type<>(id);
         this.data = data;
     }
 
@@ -44,43 +44,55 @@ public final class ErisRawPayload implements CustomPacketPayload {
     }
 
     /**
-     * The codec of one channel. Decoding never throws: a payload over {@link
-     * PluginChannels#MAX_INBOUND} is skipped and returned without data (a decode exception would
-     * disconnect the player; ADR-037 decision 4). Encoding writes the bytes of an {@link
-     * ErisRawPayload} and nothing for any other payload, which is what {@code DiscardedPayload}'s
-     * codec does for them.
+     * Writes the id and the bytes, as NeoForge's own codec lays a custom payload out. A payload
+     * whose bytes were skipped cannot be written: it fails loudly instead of writing 0 bytes.
+     */
+    public void write(FriendlyByteBuf buf) {
+        if (data == null) {
+            throw new IllegalStateException(
+                    "The plugin message on " + id + " was over the size limit and has no bytes");
+        }
+        buf.writeResourceLocation(id);
+        buf.writeBytes(data);
+    }
+
+    /**
+     * The codec of one channel nobody else serves, in place of NeoForge's discard codec. Decoding
+     * never throws: a payload over the limit is skipped and returned without data (a decode
+     * exception would disconnect the player; ADR-037 decision 4). Only decoding is Eris's: {@link
+     * ErisRawPayload} is written before the codec lookup, so whatever reaches {@code encode} is a
+     * foreign payload and goes to the replaced codec, which fails as on official NeoForge.
      */
     static final class Codec implements StreamCodec<FriendlyByteBuf, CustomPacketPayload> {
 
         private final ResourceLocation id;
-        private final Type<ErisRawPayload> type;
+        private final int limit;
+        private final StreamCodec<FriendlyByteBuf, CustomPacketPayload> replaced;
 
-        Codec(ResourceLocation id) {
+        Codec(
+                ResourceLocation id,
+                int limit,
+                StreamCodec<FriendlyByteBuf, CustomPacketPayload> replaced) {
             this.id = id;
-            this.type = new Type<>(id);
-        }
-
-        ErisRawPayload create(byte[] data) {
-            return new ErisRawPayload(id, type, data);
+            this.limit = limit;
+            this.replaced = replaced;
         }
 
         @Override
         public CustomPacketPayload decode(FriendlyByteBuf buf) {
             int size = buf.readableBytes();
-            if (size > PluginChannels.MAX_INBOUND) {
+            if (size > limit) {
                 buf.skipBytes(size);
-                return new ErisRawPayload(id, type, null);
+                return new ErisRawPayload(id, null);
             }
             byte[] data = new byte[size];
             buf.readBytes(data);
-            return new ErisRawPayload(id, type, data);
+            return new ErisRawPayload(id, data);
         }
 
         @Override
         public void encode(FriendlyByteBuf buf, CustomPacketPayload payload) {
-            if (payload instanceof ErisRawPayload raw && raw.data != null) {
-                buf.writeBytes(raw.data);
-            }
+            replaced.encode(buf, payload);
         }
     }
 }

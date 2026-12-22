@@ -3,20 +3,19 @@
 package dev.brms.eris.mc1211.platform.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
 import dev.brms.eris.mc1211.platform.messaging.PluginChannels;
 import java.util.Set;
 import net.minecraft.network.Connection;
 import net.minecraft.network.ConnectionProtocol;
-import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.registration.NetworkRegistry;
+import org.slf4j.Logger;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -26,42 +25,36 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Plugin messaging (ADR-037) on NeoForge's payload registry. Targets and reasons:
  *
  * <ul>
- *   <li>{@code getCodec}: NeoForge decodes an unregistered channel into a {@code DiscardedPayload}
- *       that keeps no bytes. For a channel plugins listen on or send on, and that NeoForge has no
- *       registration for, the wrapper returns the raw codec of {@code ErisRawPayload}. Anything
- *       else, including every mod and vanilla channel, goes to the original untouched. The original
- *       is not called first for a served channel: it would log NeoForge's "No registration" WARN on
- *       every message; {@code PluginChannels#reserved} already knows whether NeoForge has a
- *       registration.
- *   <li>{@code register} (tail): records the id of every payload a mod registers, so a plugin can
- *       never shadow a mod channel.
+ *   <li>the "No registration" WARN of {@code getCodec}: it is skipped for an id plugins use, which
+ *       the lookup asks about on every message. Cosmetic, so {@code require = 0}: it must not stop
+ *       a boot. A mod's injection at the same call still runs first (a late injector). Without
+ *       plugins the log equals stock NeoForge.
+ *   <li>{@code register} (tail): records the id of every payload a mod registers, a cheap first
+ *       answer to "does a mod own this id".
  *   <li>{@code onMinecraftRegister} and {@code onMinecraftUnregister} (the {@code addAll} and
  *       {@code removeAll} results on NeoForge's ad-hoc channel set): the client's channel list
- *       changed; the platform keeps its own immutable copy per connection and fires the
- *       channel-change hook after NeoForge's own change.
+ *       changed.
  * </ul>
  *
- * With no plugins {@link PlatformHooks#MESSAGING} is off and the wrapper and the two registration
- * hooks return on that read; {@code register} runs once per payload at startup.
+ * With no plugins {@link PlatformHooks#MESSAGING} is off and the WARN and registration hooks return
+ * on that read; {@code register} runs once per payload at startup.
  */
 @Mixin(value = NetworkRegistry.class, priority = 1000)
 abstract class NetworkRegistryMixin {
 
-    @WrapMethod(method = "getCodec", require = 1)
-    private static StreamCodec<? super FriendlyByteBuf, ? extends CustomPacketPayload> eris$codec(
-            ResourceLocation id,
-            ConnectionProtocol protocol,
-            PacketFlow flow,
-            Operation<StreamCodec<? super FriendlyByteBuf, ? extends CustomPacketPayload>>
-                    original) {
-        if (PlatformHooks.MESSAGING.active()) {
-            StreamCodec<? super FriendlyByteBuf, ? extends CustomPacketPayload> raw =
-                    PluginChannels.codecFor(id, protocol, flow);
-            if (raw != null) {
-                return raw;
-            }
-        }
-        return original.call(id, protocol, flow);
+    @WrapWithCondition(
+            method = "getCodec",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lorg/slf4j/Logger;warn(Ljava/lang/String;Ljava/lang/Object;)V",
+                            ordinal = 0),
+            require = 0)
+    private static boolean eris$noRegistrationWarn(Logger logger, String message, Object id) {
+        return !(PlatformHooks.MESSAGING.active()
+                && id instanceof ResourceLocation channel
+                && PluginChannels.claimed(channel));
     }
 
     @Inject(

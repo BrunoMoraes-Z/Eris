@@ -3,12 +3,14 @@
 package dev.brms.eris.mc1211.platform.messaging;
 
 import dev.brms.eris.mc1211.platform.PlatformHooks;
+import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
 import io.netty.util.AttributeKey;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.network.Connection;
@@ -19,26 +21,28 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerCommonPacketListenerImpl;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.neoforged.neoforge.network.registration.NetworkRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The platform side of plugin messaging (ADR-037): which channels plugins use, which channels each
- * client registered, and the raw codec NeoForge asks for. The Mixins call only this class; the
- * bridge ({@code McPluginMessaging}) installs the {@link Sink} that reaches plugin code.
+ * The platform side of plugin messaging (ADR-037 and its amendment B): which channels plugins use,
+ * what each client registered, and when Eris may serve a channel. The Mixins call only this class;
+ * the bridge ({@code McPluginMessaging}) installs the {@link Sink} that reaches plugin code.
  *
  * <p>Everything starts at {@link PlatformHooks#MESSAGING}, which is on only while the plugin bridge
- * is open: a server without plugins runs none of it. While it is on, the client's registrations are
- * tracked for every connection (a plugin that only sends needs them for the send gate, as on
- * Paper); the codec lookup stays a map miss until a plugin listens on or sends on a channel.
+ * is open. The one thing not gated on it is writing an {@link ErisRawPayload}, which exists only if
+ * a plugin sent it.
  *
- * <p>A channel is served only if NeoForge has no registration for it and it is not built in ({@link
- * #reserved}). Registrations are captured from {@code NetworkRegistry#register}, because NeoForge
- * has no public "is this id registered" query and asking {@code getCodec} logs a WARN per
- * unregistered id and message. A mod therefore always wins a channel, by construction.
+ * <p>A mod wins a channel however it registers. Outbound, Eris acts on the payload's class only.
+ * Inbound, it serves a raw codec only where the game would discard the message, after the vanilla
+ * codecs and {@code NetworkRegistry#getCodec} with every mod's injection returned nothing. Nothing
+ * is cached about who owns an id: {@link #owned} asks again every time.
  */
 public final class PluginChannels {
 
@@ -48,10 +52,15 @@ public final class PluginChannels {
     /** Paper's clientbound limit. */
     public static final int MAX_OUTBOUND = 1048576;
 
+    /** The most register events one run fires (what one Paper client can hold). */
+    static final int EVENTS_PER_RUN = 128;
+
+    /** Listening is supported, as on Paper; sending stays refused (ADR-037 amendment B.5). */
+    private static final ResourceLocation BRAND = ResourceLocation.withDefaultNamespace("brand");
+
     private static final Logger LOGGER = LoggerFactory.getLogger("eris");
 
-    /** The registered channels of one client, an immutable {@code Set<String>} of wire ids. */
-    private static final AttributeKey<Set<String>> CLIENT_CHANNELS =
+    private static final AttributeKey<ClientChannels> CLIENT_CHANNELS =
             AttributeKey.valueOf("eris:plugin_channels");
 
     /** Where messages and registration changes go; set by the bridge, cleared when it closes. */
@@ -64,14 +73,16 @@ public final class PluginChannels {
     }
 
     private static final Set<ResourceLocation> MOD_OWNED = ConcurrentHashMap.newKeySet();
-    private static final Map<ResourceLocation, ErisRawPayload.Codec> CODECS =
-            new ConcurrentHashMap<>();
-    private static final Set<ResourceLocation> SENT = ConcurrentHashMap.newKeySet();
-    private static final Set<String> WARNED = ConcurrentHashMap.newKeySet();
+
+    /**
+     * The ids plugins registered or sent on. It decides log noise and clientbound decoding only,
+     * never precedence.
+     */
+    private static final Set<ResourceLocation> CLAIMED = ConcurrentHashMap.newKeySet();
+
     private static final Object LOCK = new Object();
 
     private static volatile Set<ResourceLocation> incoming = Set.of();
-    private static volatile boolean watching;
     private static volatile Sink sink;
 
     private PluginChannels() {}
@@ -88,7 +99,7 @@ public final class PluginChannels {
                 return false;
             }
             sink = newSink;
-            refresh();
+            PlatformHooks.MESSAGING.setActive(true);
             return true;
         }
     }
@@ -101,57 +112,48 @@ public final class PluginChannels {
             }
             sink = null;
             incoming = Set.of();
-            watching = false;
-            CODECS.clear();
-            SENT.clear();
-            WARNED.clear();
-            refresh();
-        }
-    }
-
-    /** Whether a plugin subscribed to the registration changes. */
-    public static void watching(boolean on) {
-        synchronized (LOCK) {
-            watching = on;
-            refresh();
+            CLAIMED.clear();
+            PlatformHooks.MESSAGING.setActive(false);
         }
     }
 
     /**
      * Replaces the channels plugins listen on (ADR-037 decision 2). Wire ids that are invalid or
-     * reserved are ignored; the ignored ids are returned so the caller can log them.
+     * reserved are ignored ({@code minecraft:brand} is accepted: it can be listened to).
      */
-    public static List<String> updateIncoming(Set<String> channels) {
-        List<String> ignored = new ArrayList<>();
+    public static void updateIncoming(Set<String> channels) {
         Set<ResourceLocation> accepted = new HashSet<>();
         for (String channel : channels) {
             ResourceLocation id = ResourceLocation.tryParse(channel);
-            if (id == null || reserved(id)) {
-                ignored.add(channel);
-                if (WARNED.add(channel)) {
-                    // The binding warns with the plugin's name (isReserved); the platform cannot.
-                    LOGGER.debug(
-                            "The plugin channel {} is owned by a mod or the game, or is not a valid"
-                                    + " id; it is not served",
-                            channel);
-                }
+            if (id == null || (!BRAND.equals(id) && reserved(id))) {
+                // The binding warns with the plugin's name (isReserved); the platform cannot.
+                LOGGER.debug(
+                        "The plugin channel {} is owned by a mod or the game, or is not a valid"
+                                + " id; it is not served",
+                        channel);
                 continue;
             }
             accepted.add(id);
         }
         synchronized (LOCK) {
             for (ResourceLocation id : accepted) {
-                CODECS.computeIfAbsent(id, ErisRawPayload.Codec::new);
+                if (!BRAND.equals(id)) {
+                    CLAIMED.add(id);
+                }
             }
-            CODECS.keySet().removeIf(id -> !accepted.contains(id) && !SENT.contains(id));
             incoming = Set.copyOf(accepted);
-            refresh();
         }
-        return ignored;
     }
 
-    private static void refresh() {
-        PlatformHooks.MESSAGING.setActive(sink != null);
+    /** The listened channels a joining client is told about: those nobody else owns right now. */
+    public static Set<ResourceLocation> announced() {
+        Set<ResourceLocation> channels = new HashSet<>();
+        for (ResourceLocation id : incoming) {
+            if (!owned(id)) {
+                channels.add(id);
+            }
+        }
+        return channels;
     }
 
     // --- Channel ownership ----------------------------------------------------------------
@@ -164,11 +166,11 @@ public final class PluginChannels {
     }
 
     /**
-     * Whether NeoForge or the game owns {@code id}: the {@code minecraft} and {@code neoforge}
-     * namespaces (NeoForge's built-in payloads are not all listed by {@code
-     * getInitialListeningChannels}), a built-in negotiation payload or a mod registration.
+     * Whether {@code id} is known to belong to NeoForge or the game: the {@code minecraft} and
+     * {@code neoforge} namespaces, a built-in payload or a mod registration through {@code
+     * register}. A mod may own an id by other means; {@link #owned} asks for that.
      */
-    public static boolean reserved(ResourceLocation id) {
+    static boolean reserved(ResourceLocation id) {
         String namespace = id.getNamespace();
         return "minecraft".equals(namespace)
                 || "neoforge".equals(namespace)
@@ -176,26 +178,76 @@ public final class PluginChannels {
                 || NetworkRegistry.getInitialListeningChannels(PacketFlow.SERVERBOUND).contains(id);
     }
 
-    // --- Codec lookup (the getCodec wrapper) ----------------------------------------------
+    /** Whether a plugin used {@code id}: the WARN of the lookup is then noise. */
+    public static boolean claimed(ResourceLocation id) {
+        return CLAIMED.contains(id);
+    }
 
     /**
-     * The raw codec for {@code id} when plugin messaging serves it, otherwise {@code null} and the
-     * caller runs NeoForge's own lookup. Serverbound: only channels in the incoming set, PLAY phase
-     * only. Clientbound: only channels a plugin sent on or listens on.
+     * Whether a mod or the game owns {@code id} right now, for any phase and flow. The claim comes
+     * first so that the lookups do not log "No registration"; an owned id drops it again.
      */
-    public static StreamCodec<? super FriendlyByteBuf, ? extends CustomPacketPayload> codecFor(
-            ResourceLocation id, ConnectionProtocol protocol, PacketFlow flow) {
-        if (protocol != ConnectionProtocol.PLAY || CODECS.isEmpty()) {
-            return null;
+    private static boolean owned(ResourceLocation id) {
+        if (reserved(id)) {
+            return true;
         }
-        if (flow == PacketFlow.SERVERBOUND && !incoming.contains(id)) {
-            return null;
+        CLAIMED.add(id);
+        boolean owned =
+                hasCodec(id, ConnectionProtocol.PLAY)
+                        || hasCodec(id, ConnectionProtocol.CONFIGURATION);
+        if (owned) {
+            CLAIMED.remove(id);
         }
-        ErisRawPayload.Codec codec = CODECS.get(id);
-        if (codec == null || reserved(id)) {
-            return null;
+        return owned;
+    }
+
+    /** A lookup that throws counts as owned. */
+    private static boolean hasCodec(ResourceLocation id, ConnectionProtocol protocol) {
+        try {
+            return NetworkRegistry.getCodec(id, protocol, PacketFlow.SERVERBOUND) != null
+                    || NetworkRegistry.getCodec(id, protocol, PacketFlow.CLIENTBOUND) != null;
+        } catch (RuntimeException failure) {
+            LOGGER.debug("The codec lookup of {} failed; the channel is left alone", id, failure);
+            return true;
         }
-        return codec;
+    }
+
+    /**
+     * Whether a plugin that listens on {@code channel} would be ignored (ADR-037 amendment B). A
+     * diagnostic at registration time, not the guarantee. {@code minecraft:brand} is not reserved.
+     */
+    public static boolean isReserved(String channel) {
+        ResourceLocation id = ResourceLocation.tryParse(channel);
+        if (id == null) {
+            return true;
+        }
+        return !BRAND.equals(id) && owned(id);
+    }
+
+    // --- Decoding (CustomPayloadCodecMixin) -------------------------------------------------
+
+    /**
+     * The codec to use where the game would discard a custom payload: {@code discard} unless plugin
+     * messaging serves the id. PLAY only and never a reserved id; serverbound, a listened channel;
+     * clientbound, a claimed one (a tool with an NMS grant may clone a packet through its codec).
+     */
+    @SuppressWarnings("unchecked")
+    public static StreamCodec<?, ?> codecFor(
+            ResourceLocation id,
+            ConnectionProtocol protocol,
+            PacketFlow flow,
+            StreamCodec<?, ?> discard) {
+        if (protocol != ConnectionProtocol.PLAY) {
+            return discard;
+        }
+        boolean serverbound = flow == PacketFlow.SERVERBOUND;
+        if (!(serverbound ? incoming : CLAIMED).contains(id) || reserved(id)) {
+            return discard;
+        }
+        return new ErisRawPayload.Codec(
+                id,
+                serverbound ? MAX_INBOUND : MAX_OUTBOUND,
+                (StreamCodec<FriendlyByteBuf, CustomPacketPayload>) discard);
     }
 
     // --- Inbound ---------------------------------------------------------------------------
@@ -211,8 +263,10 @@ public final class PluginChannels {
         if (target == null || player == null) {
             return;
         }
-        if (raw.data() == null) {
-            if (WARNED.add(player.getUUID() + "|" + raw.id())) {
+        byte[] data = raw.data();
+        if (data == null) {
+            ClientChannels state = state(listener.getConnection());
+            if (state != null && state.oversized.add(raw.id())) {
                 LOGGER.warn(
                         "Dropped a plugin message from {} on {}: more than {} bytes",
                         player.getGameProfile().getName(),
@@ -222,69 +276,185 @@ public final class PluginChannels {
             return;
         }
         String channel = raw.id().toString();
-        byte[] data = raw.data();
         player.server.execute(() -> {
             if (listener.getConnection().isConnected()) {
-                target.inbound(player, channel, data);
+                // Resolved when the task runs: a respawn replaces the player.
+                target.inbound(listener.player, channel, data);
             }
         });
     }
 
+    /**
+     * The client announced its brand (network thread). It arrives in CONFIGURATION, before there is
+     * a player, so it is kept on the connection and delivered by {@link #reconcile}.
+     */
+    public static void brand(ServerCommonPacketListenerImpl listener, String brand) {
+        Connection connection = listener.getConnection();
+        ClientChannels state = state(connection);
+        if (state == null) {
+            return;
+        }
+        synchronized (state) {
+            state.brand = brand;
+            schedule(connection, state);
+        }
+    }
+
     // --- Per-connection channel sets -------------------------------------------------------
 
-    /** The channels a client registered, an immutable snapshot, empty when none. */
-    public static Set<String> clientChannels(Connection connection) {
+    private static ClientChannels state(Connection connection) {
         Channel channel = connection.channel();
-        Set<String> known = channel == null ? null : channel.attr(CLIENT_CHANNELS).get();
-        return known == null ? Set.of() : known;
+        if (channel == null) {
+            return null;
+        }
+        var attribute = channel.attr(CLIENT_CHANNELS);
+        ClientChannels known = attribute.get();
+        if (known != null) {
+            return known;
+        }
+        ClientChannels created = new ClientChannels();
+        ClientChannels raced = attribute.setIfAbsent(created);
+        return raced != null ? raced : created;
+    }
+
+    private static ClientChannels known(Connection connection) {
+        Channel channel = connection.channel();
+        return channel == null ? null : channel.attr(CLIENT_CHANNELS).get();
+    }
+
+    /** The channels a client registered, a copy, empty when none. */
+    public static Set<String> clientChannels(Connection connection) {
+        ClientChannels state = known(connection);
+        if (state == null) {
+            return Set.of();
+        }
+        Set<String> names = new HashSet<>();
+        for (ResourceLocation id : state.held) {
+            names.add(id.toString());
+        }
+        return java.util.Collections.unmodifiableSet(names);
     }
 
     /**
      * A {@code minecraft:register} or {@code minecraft:unregister} was handled by NeoForge, on the
-     * network thread. Tracks both phases; the change is delivered to plugins only in PLAY, where a
-     * player exists.
+     * network thread. Tracks both phases; the cost is the ids in the packet, not the ids held.
      */
     public static void clientRegistered(
-            Connection connection, java.util.Collection<ResourceLocation> ids, boolean registered) {
-        Channel channel = connection.channel();
-        if (channel == null || ids.isEmpty()) {
+            Connection connection, Collection<ResourceLocation> ids, boolean registered) {
+        if (ids.isEmpty()) {
             return;
         }
-        Set<String> before = clientChannels(connection);
-        Set<String> after = new HashSet<>(before);
-        List<String> changed = new ArrayList<>(ids.size());
-        for (ResourceLocation id : ids) {
-            String name = id.toString();
-            if (registered ? after.add(name) : after.remove(name)) {
-                changed.add(name);
-            }
-        }
-        if (changed.isEmpty()) {
+        ClientChannels state = state(connection);
+        if (state == null) {
             return;
         }
-        channel.attr(CLIENT_CHANNELS).set(Set.copyOf(after));
-        Sink target = sink;
-        if (target != null
-                && watching
-                && connection.getPacketListener() instanceof ServerGamePacketListenerImpl game) {
-            ServerPlayer player = game.player;
-            player.server.execute(() -> {
-                if (game.getConnection().isConnected()) {
-                    for (String name : changed) {
-                        target.channelChange(player, name, registered);
+        synchronized (state) {
+            for (ResourceLocation id : ids) {
+                if (registered ? state.held.add(id) : state.held.remove(id)) {
+                    // A second change of one id before the main thread looked cancels the first.
+                    if (!state.dirty.add(id)) {
+                        state.dirty.remove(id);
                     }
                 }
-            });
+            }
+            if (!state.dirty.isEmpty()) {
+                schedule(connection, state);
+            }
+        }
+    }
+
+    /** The player of {@code connection} joined (server thread): report what arrived before. */
+    public static void join(ServerPlayer player) {
+        Connection connection = player.connection.getConnection();
+        ClientChannels state = state(connection);
+        if (state == null) {
+            return;
+        }
+        synchronized (state) {
+            state.server = player.server;
+        }
+        reconcile(connection);
+    }
+
+    /** At most one task per connection is pending. Called with the state's lock held. */
+    private static void schedule(Connection connection, ClientChannels state) {
+        MinecraftServer server = state.server;
+        if (server == null || state.scheduled) {
+            return;
+        }
+        state.scheduled = true;
+        // Always queued, never "execute", which runs inline on the server thread outside a task.
+        server.tell(new TickTask(server.getTickCount(), () -> reconcile(connection)));
+    }
+
+    /**
+     * The only emitter of register events and brand deliveries (server thread). It fires at most
+     * {@link #EVENTS_PER_RUN} events and queues itself again for the rest. The changes are cleared
+     * whether or not a plugin listens, so a later subscriber gets no backlog.
+     */
+    public static void reconcile(Connection connection) {
+        ClientChannels state = known(connection);
+        if (state == null) {
+            return;
+        }
+        List<ResourceLocation> changed = new ArrayList<>();
+        List<Boolean> registered = new ArrayList<>();
+        String brand;
+        ServerPlayer player;
+        synchronized (state) {
+            state.scheduled = false;
+            if (state.server == null
+                    || !(connection.getPacketListener()
+                            instanceof ServerGamePacketListenerImpl game)
+                    || !connection.isConnected()) {
+                return;
+            }
+            player = game.player;
+            Iterator<ResourceLocation> pending = state.dirty.iterator();
+            while (changed.size() < EVENTS_PER_RUN && pending.hasNext()) {
+                ResourceLocation id = pending.next();
+                pending.remove();
+                changed.add(id);
+                registered.add(state.held.contains(id));
+            }
+            brand = state.brand;
+            state.brand = null;
+            if (!state.dirty.isEmpty()) {
+                schedule(connection, state);
+            }
+        }
+        Sink target = sink;
+        if (target == null) {
+            return;
+        }
+        if (brand != null && incoming.contains(BRAND)) {
+            target.inbound(player, BRAND.toString(), encodeBrand(brand));
+        }
+        for (int i = 0; i < changed.size(); i++) {
+            target.channelChange(player, changed.get(i).toString(), registered.get(i));
+        }
+    }
+
+    /** The brand as the client wrote it: a length-prefixed string. */
+    private static byte[] encodeBrand(String brand) {
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            buf.writeUtf(brand);
+            byte[] data = new byte[buf.readableBytes()];
+            buf.readBytes(data);
+            return data;
+        } finally {
+            buf.release();
         }
     }
 
     // --- Outbound --------------------------------------------------------------------------
 
     /**
-     * Sends one plugin message (ADR-037 decision 2.5). Callable from any thread: the gate reads
-     * immutable snapshots and the connection hops to the network thread itself. The answer is a
-     * racy snapshot: the client may unregister the channel before the packet is written. Returns
-     * false, sending nothing, when the id is invalid, a mod or the game owns it, the client did not
+     * Sends one plugin message (ADR-037 decision 2.5). Callable from any thread: the gate reads a
+     * concurrent set and the connection hops to the network thread itself. The answer is a racy
+     * snapshot: the client may unregister the channel before the packet is written. Returns false,
+     * sending nothing, when the id is invalid, a mod or the game owns it, the client did not
      * register it, or the data exceeds {@link #MAX_OUTBOUND}.
      */
     public static boolean send(ServerPlayer player, String channel, byte[] data) {
@@ -297,23 +467,22 @@ public final class PluginChannels {
             return false;
         }
         Connection connection = listener.getConnection();
-        if (!connection.isConnected() || !clientChannels(connection).contains(id.toString())) {
+        ClientChannels state = known(connection);
+        if (!connection.isConnected() || state == null || !state.held.contains(id)) {
             return false;
         }
-        ErisRawPayload.Codec codec = SENT.contains(id) ? CODECS.get(id) : null;
-        if (codec == null) {
-            synchronized (LOCK) {
-                SENT.add(id);
-                codec = CODECS.computeIfAbsent(id, ErisRawPayload.Codec::new);
-                refresh();
-            }
+        // Asked on every message, so a mod that arrives late also wins outbound.
+        CLAIMED.add(id);
+        if (hasCodec(id, ConnectionProtocol.PLAY)) {
+            CLAIMED.remove(id);
+            return false;
         }
         // The packet is encoded later on the network thread: the caller's array must be copied.
         // Through the listener's send, as Paper does, so the G3 send hook, other mods' injections
         // and packet listeners see it. NeoForge's checkPacket reads a set the network thread
         // writes; a failed check answers false.
         try {
-            listener.send(new ClientboundCustomPayloadPacket(codec.create(data.clone())));
+            listener.send(new ClientboundCustomPayloadPacket(new ErisRawPayload(id, data.clone())));
         } catch (UnsupportedOperationException refused) {
             return false;
         }

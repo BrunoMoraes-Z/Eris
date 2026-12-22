@@ -136,15 +136,32 @@ public final class PluginMessagingGameTests {
                         new ServerboundCustomPayloadPacket(new MinecraftRegisterPayload(ids))));
     }
 
+    private static void clientUnregisters(ServerPlayer player, String channel) {
+        onNetworkThread(() ->
+                player.connection.handleCustomPayload(
+                        new ServerboundCustomPayloadPacket(
+                                new MinecraftUnregisterPayload(
+                                        Set.of(ResourceLocation.parse(channel))))));
+    }
+
     // --- mixins and codec ------------------------------------------------------------------
 
     @GameTest(template = "empty")
     public static void messagingMixinsApplied(GameTestHelper helper) {
         for (String mixin :
-                List.of("NetworkRegistryMixin", "ServerCommonPacketListenerImplPayloadMixin")) {
+                List.of(
+                        "CustomPayloadCodecMixin",
+                        "NetworkRegistryMixin",
+                        "OrderProbePayloadCodecHighMixin",
+                        "OrderProbePayloadCodecLowMixin",
+                        "ServerCommonPacketListenerImplPayloadMixin")) {
             require(helper, MixinAudit.isApplied(mixin), mixin + " was not applied");
         }
         helper.succeed();
+    }
+
+    private static boolean raw(Object payload) {
+        return payload instanceof dev.brms.eris.mc1211.platform.messaging.ErisRawPayload;
     }
 
     /** The switch follows the bridge; a channel is served only once a plugin names it. */
@@ -152,59 +169,55 @@ public final class PluginMessagingGameTests {
     public static void theCodecIsServedOnlyOnceAChannelIsNamed(GameTestHelper helper) {
         require(helper, PlatformHooks.MESSAGING.active(), "off while the bridge is open");
         messaging().updateIncomingChannels(Set.of());
-        ResourceLocation id = ResourceLocation.parse(CHANNEL);
-        require(
-                helper,
-                PluginChannels.codecFor(id, ConnectionProtocol.PLAY, PacketFlow.SERVERBOUND)
-                        == null,
-                "served with no channel named");
+        require(helper, !raw(decode(CHANNEL, new byte[] {1}).payload()), "served with none named");
         messaging().updateIncomingChannels(Set.of(CHANNEL));
         try {
-            require(
-                    helper,
-                    PluginChannels.codecFor(id, ConnectionProtocol.PLAY, PacketFlow.SERVERBOUND)
-                            != null,
-                    "not served for a named channel");
+            require(helper, raw(decode(CHANNEL, new byte[] {1}).payload()), "not served");
         } finally {
             messaging().updateIncomingChannels(Set.of());
         }
         helper.succeed();
     }
 
-    /** P1: the raw codec for a free channel, NeoForge's own answer for everything else. */
+    /**
+     * P1: the raw codec replaces only the discard fallback of a free channel; {@code getCodec}
+     * never returns it, and every other channel and phase keeps the game's answer.
+     */
     @GameTest(template = "empty")
     public static void theRawCodecIsServedOnlyForFreeChannels(GameTestHelper helper) {
         messaging().updateIncomingChannels(Set.of(CHANNEL, MOD_CHANNEL, "minecraft:brand"));
         try {
-            var play = ConnectionProtocol.PLAY;
-            var raw =
+            require(
+                    helper,
                     NetworkRegistry.getCodec(
-                            ResourceLocation.parse(CHANNEL), play, PacketFlow.SERVERBOUND);
-            require(helper, raw != null, "no codec for a free incoming channel");
-            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.wrappedBuffer(new byte[] {1, 2, 3}));
-            Object payload = raw.decode(buf);
+                                    ResourceLocation.parse(CHANNEL),
+                                    ConnectionProtocol.PLAY,
+                                    PacketFlow.SERVERBOUND)
+                            == null,
+                    "getCodec answers for a plugin channel");
+            Object payload = decode(CHANNEL, new byte[] {1, 2, 3}).payload();
             require(
                     helper,
                     payload instanceof dev.brms.eris.mc1211.platform.messaging.ErisRawPayload r
                             && Arrays.equals(r.data(), new byte[] {1, 2, 3}),
                     "the raw codec did not keep the bytes: " + payload);
-
-            var mod =
-                    NetworkRegistry.getCodec(
-                            ResourceLocation.parse(MOD_CHANNEL), play, PacketFlow.CLIENTBOUND);
-            require(helper, mod != null, "the mod payload has no codec");
+            FriendlyByteBuf brand = new FriendlyByteBuf(Unpooled.buffer());
+            brand.writeResourceLocation(BrandPayload.TYPE.id());
+            brand.writeUtf("x");
             require(
                     helper,
-                    !mod.getClass().getName().contains("ErisRawPayload"),
-                    "a mod channel was served by the raw codec");
-            // The configuration phase and an unknown channel keep NeoForge's answer (null).
+                    ServerboundCustomPayloadPacket.STREAM_CODEC.decode(brand).payload()
+                            instanceof BrandPayload,
+                    "the brand no longer reaches the game");
+            FriendlyByteBuf config = new FriendlyByteBuf(Unpooled.buffer());
+            config.writeResourceLocation(ResourceLocation.parse(CHANNEL));
+            config.writeByte(1);
             require(
                     helper,
-                    NetworkRegistry.getCodec(
-                                    ResourceLocation.parse(CHANNEL),
-                                    ConnectionProtocol.CONFIGURATION,
-                                    PacketFlow.SERVERBOUND)
-                            == null,
+                    !raw(
+                            ServerboundCustomPayloadPacket.CONFIG_STREAM_CODEC
+                                    .decode(config)
+                                    .payload()),
                     "the configuration phase was served");
         } finally {
             messaging().updateIncomingChannels(Set.of());
@@ -256,25 +269,27 @@ public final class PluginMessagingGameTests {
         ServerPlayer player = join(helper);
         List<PluginMessageIn> received = new CopyOnWriteArrayList<>();
         Subscription subscription = messaging().inbound().subscribe(received::add);
-        try {
-            // Decoded to a DiscardedPayload by NeoForge: no bytes, nothing to deliver.
-            ServerboundCustomPayloadPacket packet = decode(OTHER, new byte[] {1});
-            require(
-                    helper,
-                    !(packet.payload()
-                            instanceof dev.brms.eris.mc1211.platform.messaging.ErisRawPayload),
-                    "an unlistened channel was decoded as raw");
-        } finally {
-            subscription.close();
-            messaging().updateIncomingChannels(Set.of());
-        }
-        require(helper, received.isEmpty(), "delivered");
-        require(
-                helper,
-                player.connection.getConnection().isConnected(),
-                "the player was disconnected");
-        quit(helper, player);
-        helper.succeed();
+        // NeoForge decodes it into a DiscardedPayload, which its handler ignores.
+        ServerboundCustomPayloadPacket packet = decode(OTHER, new byte[] {1});
+        require(helper, !raw(packet.payload()), "an unlistened channel was decoded as raw");
+        onNetworkThread(() -> player.connection.handleCustomPayload(packet));
+        helper.runAfterDelay(
+                5,
+                () -> {
+                    subscription.close();
+                    messaging().updateIncomingChannels(Set.of());
+                    require(
+                            helper,
+                            received.stream()
+                                    .noneMatch(e -> e.player().uuid().equals(player.getUUID())),
+                            "delivered");
+                    require(
+                            helper,
+                            player.connection.getConnection().isConnected(),
+                            "the player was disconnected");
+                    quit(helper, player);
+                    helper.succeed();
+                });
     }
 
     @GameTest(template = "empty")
@@ -302,54 +317,50 @@ public final class PluginMessagingGameTests {
 
     // --- registrations -----------------------------------------------------------------------
 
+    /**
+     * A register and an unregister of one channel before the main thread looked cancel out, which
+     * is the recorded difference from Paper (ADR-037 B.2); once it looked, both are reported.
+     */
     @GameTest(template = "empty")
     public static void registrationsAreTrackedAndFiredOncePerChannel(GameTestHelper helper) {
-        List<PluginChannelChange> changes = new CopyOnWriteArrayList<>();
+        List<String> seen = new CopyOnWriteArrayList<>();
         List<Boolean> onServerThread = new CopyOnWriteArrayList<>();
+        ServerPlayer player = join(helper);
         Subscription subscription =
                 messaging()
                         .channelChange()
                         .subscribe(change -> {
-                            changes.add(change);
-                            onServerThread.add(server(helper).isSameThread());
+                            if (change.player().uuid().equals(player.getUUID())) {
+                                seen.add((change.registered() ? "+" : "-") + change.channel());
+                                onServerThread.add(server(helper).isSameThread());
+                            }
                         });
-        ServerPlayer player = join(helper);
         clientRegisters(player, CHANNEL, OTHER);
         clientRegisters(player, CHANNEL);
-        require(
-                helper,
-                wrapper(player).pluginChannels().containsAll(Set.of(CHANNEL, OTHER)),
-                "channels not tracked: " + wrapper(player).pluginChannels());
-        onNetworkThread(() ->
-                player.connection.handleCustomPayload(
-                        new ServerboundCustomPayloadPacket(
-                                new MinecraftUnregisterPayload(
-                                        Set.of(ResourceLocation.parse(OTHER))))));
+        clientUnregisters(player, OTHER);
         require(
                 helper,
                 wrapper(player).pluginChannels().equals(Set.of(CHANNEL)),
-                "unregister not tracked: " + wrapper(player).pluginChannels());
-        helper.runAfterDelay(
-                5,
-                () -> {
+                "not tracked: " + wrapper(player).pluginChannels());
+        helper.startSequence()
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    require(helper, seen.equals(List.of("+" + CHANNEL)), "changes: " + seen);
+                    clientRegisters(player, OTHER);
+                })
+                .thenIdle(5)
+                .thenExecute(() -> clientUnregisters(player, OTHER))
+                .thenIdle(5)
+                .thenExecute(() -> {
                     subscription.close();
-                    List<String> seen = new ArrayList<>();
-                    for (PluginChannelChange change : changes) {
-                        if (change.player().uuid().equals(player.getUUID())) {
-                            seen.add((change.registered() ? "+" : "-") + change.channel());
-                        }
-                    }
                     require(
                             helper,
                             seen.equals(List.of("+" + CHANNEL, "+" + OTHER, "-" + OTHER)),
                             "changes: " + seen);
-                    require(
-                            helper,
-                            !onServerThread.contains(false),
-                            "a change was delivered off the server thread");
+                    require(helper, !onServerThread.contains(false), "off the server thread");
                     quit(helper, player);
-                    helper.succeed();
-                });
+                })
+                .thenSucceed();
     }
 
     /** A registration made in CONFIGURATION is tracked, and plugins learn of it at join. */
@@ -383,10 +394,12 @@ public final class PluginMessagingGameTests {
                     subscription.close();
                     boolean announced =
                             changes.stream()
-                                    .anyMatch(c ->
-                                            c.registered()
-                                                    && c.channel().equals(CHANNEL)
-                                                    && c.player().uuid().equals(id));
+                                            .filter(c ->
+                                                    c.registered()
+                                                            && c.channel().equals(CHANNEL)
+                                                            && c.player().uuid().equals(id))
+                                            .count()
+                                    == 1;
                     quit(helper, player);
                     require(helper, announced, "the channel was not announced at join: " + changes);
                     helper.succeed();
@@ -444,11 +457,14 @@ public final class PluginMessagingGameTests {
                     NetworkRegistry.getCodec(
                             ResourceLocation.parse(MOD_CHANNEL),
                             ConnectionProtocol.PLAY,
-                            PacketFlow.SERVERBOUND);
+                            PacketFlow.CLIENTBOUND);
+            require(helper, codec != null, "the mod payload has no codec");
             require(
                     helper,
-                    codec == null || !codec.getClass().getName().contains("ErisRawPayload"),
+                    !codec.getClass().getName().contains("ErisRawPayload"),
                     "a mod channel was shadowed");
+            require(helper, messaging().isReserved(MOD_CHANNEL), "not reported as owned");
+            require(helper, PluginChannels.announced().isEmpty(), "announced a mod channel");
         } finally {
             messaging().updateIncomingChannels(Set.of());
         }
@@ -484,7 +500,8 @@ public final class PluginMessagingGameTests {
 
     @GameTest(template = "empty")
     public static void reservedChannelsAreReported(GameTestHelper helper) {
-        require(helper, messaging().isReserved("minecraft:brand"), "minecraft namespace");
+        require(helper, !messaging().isReserved("minecraft:brand"), "the brand can be listened to");
+        require(helper, messaging().isReserved("minecraft:register"), "minecraft namespace");
         require(helper, messaging().isReserved("neoforge:anything"), "neoforge namespace");
         require(helper, messaging().isReserved(MOD_CHANNEL), "neoforge payload");
         require(helper, messaging().isReserved("Not A Channel"), "an unparseable id");

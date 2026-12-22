@@ -611,10 +611,11 @@ public final class NoPluginAllocationGameTests {
     }
 
     /**
-     * ADR-037: with no plugin messaging, the {@code getCodec} wrapper, the {@code isModdedPayload}
-     * value hook and the registration tails must add nothing to what NeoForge allocates. Measured
-     * against the same call with {@code NetworkRegistryMixin} (and, for the payload hook, {@code
-     * ServerCommonPacketListenerImplPayloadMixin}) left out of the run.
+     * ADR-037: with no plugin messaging, the custom payload codec Mixin, the {@code
+     * isModdedPayload} value hook and the registration tails must add nothing to what the game
+     * allocates. Measured against the same calls with {@code CustomPayloadCodecMixin}, {@code
+     * NetworkRegistryMixin} and {@code ServerCommonPacketListenerImplPayloadMixin} left out of the
+     * run.
      */
     @GameTest(template = "empty", batch = "eris_alloc")
     public static void pluginMessagingAllocatesNothingWithoutPlugins(GameTestHelper helper) {
@@ -633,6 +634,25 @@ public final class NoPluginAllocationGameTests {
                                     PacketFlow.SERVERBOUND);
             long[] codecStats = perCall(codec);
             System.out.println("ERIS-ALLOC-CALL getCodec " + describe(codecStats));
+
+            // The encode of a custom payload, into one buffer that is cleared each time.
+            var encoded =
+                    new net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket(
+                            new net.minecraft.network.protocol.common.custom.BrandPayload("eris"));
+            var buffer =
+                    new net.minecraft.network.RegistryFriendlyByteBuf(
+                            io.netty.buffer.Unpooled.buffer(256),
+                            helper.getLevel().registryAccess(),
+                            net.neoforged.neoforge.network.connection.ConnectionType.OTHER);
+            Runnable encode =
+                    () -> {
+                        buffer.clear();
+                        net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket
+                                .GAMEPLAY_STREAM_CODEC
+                                .encode(buffer, encoded);
+                    };
+            long[] encodeStats = perCall(encode);
+            System.out.println("ERIS-ALLOC-CALL encode " + describe(encodeStats));
 
             var brand =
                     new net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket(
@@ -661,6 +681,9 @@ public final class NoPluginAllocationGameTests {
             if (codecStats[2] > MESSAGING_CODEC_BUDGET_BYTES) {
                 helper.fail("getCodec allocates " + codecStats[2] + " B/call");
             }
+            if (encodeStats[2] > MESSAGING_ENCODE_BUDGET_BYTES) {
+                helper.fail("encoding a custom payload allocates " + encodeStats[2] + " B/call");
+            }
             if (payloadStats[2] > MESSAGING_PAYLOAD_BUDGET_BYTES) {
                 helper.fail("handleCustomPayload allocates " + payloadStats[2] + " B/call");
             }
@@ -679,5 +702,6 @@ public final class NoPluginAllocationGameTests {
     static final long MESSAGING_CODEC_BUDGET_BYTES = 0;
 
     static final long MESSAGING_PAYLOAD_BUDGET_BYTES = 0;
+    static final long MESSAGING_ENCODE_BUDGET_BYTES = 480;
     static final long MESSAGING_REGISTER_BUDGET_BYTES = 24;
 }
