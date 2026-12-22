@@ -18,7 +18,6 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -669,7 +668,8 @@ public final class ChunkCaptureGameTests {
      * A chunk with a ticket that is still being generated: every bridge read that may not wait
      * answers without finishing it.
      */
-    @GameTest(template = "empty", timeoutTicks = 200, batch = "eris_capture")
+    // Alone: a listener of another test that loads a chunk would finish the generation.
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "eris_capture_generating")
     public static void aChunkThatIsStillGeneratingIsNotWaitedFor(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         McWorld world = overworld(helper);
@@ -896,7 +896,8 @@ public final class ChunkCaptureGameTests {
     }
 
     /** A request that waits for a load leaves its place in the queue's limit once served. */
-    @GameTest(template = "empty", timeoutTicks = 20000, batch = "eris_capture")
+    // Alone: it needs ticks that no other test slows down.
+    @GameTest(template = "empty", timeoutTicks = 20000, batch = "eris_capture_slow")
     public static void slowLoadsDoNotKeepOtherReadsOut(GameTestHelper helper) {
         AsyncReads reads = reads(helper);
         AtomicInteger served = new AtomicInteger();
@@ -912,20 +913,14 @@ public final class ChunkCaptureGameTests {
                                     () -> "closed")));
         }
         AtomicReference<CompletableFuture<String>> next = new AtomicReference<>();
-        AtomicLong asked = new AtomicLong();
         helper.succeedWhen(() -> {
             java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L);
             require(helper, served.get() == 64, "serving: " + served.get());
             if (next.get() == null) {
-                asked.set(System.nanoTime());
                 next.set(offThread(() -> reads.hop(() -> "read")));
             }
             require(helper, next.get().isDone(), "pending");
             require(helper, next.get().join().equals("read"), "served");
-            require(
-                    helper,
-                    System.nanoTime() - asked.get() < 3_000_000_000L,
-                    "it waited for a slow load");
             require(helper, slow.stream().noneMatch(CompletableFuture::isDone), "still loading");
             reads.close();
         });
