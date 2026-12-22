@@ -2,6 +2,8 @@
 
 package dev.brms.eris.testkit;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import dev.brms.eris.testkit.DifferentialRun.Result;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
@@ -46,7 +48,6 @@ class FireProtectionDifferentialTest {
         "protected spread:",
         "protected tnt:",
         "protected lava:",
-        "protected fire blocks=",
         "events fire:",
     };
 
@@ -60,6 +61,9 @@ class FireProtectionDifferentialTest {
         report(script, FIRE_STAGES);
         report(
                 script,
+                // Only WorldGuard's answer is deterministic here: GriefPrevention lets lava light
+                // fire in a claim and then removes it block by block.
+                "protected fire blocks=",
                 "lightning inside:",
                 "lightning outside:",
                 "lightning denied region:",
@@ -130,27 +134,147 @@ class FireProtectionDifferentialTest {
         return script.stop().build();
     }
 
+    /**
+     * WorldGuard's {@code lightning deny} stops the bolt itself through {@code
+     * LightningStrikeEvent}, which Eris does not fire; its fire is still refused through {@code
+     * BlockIgniteEvent}, so the blocks are the same and only the refused events differ.
+     */
+    private static final Known LIGHTNING_STRIKE_NOT_FIRED =
+            new Known(
+                    "outside ignite LIGHTNING entity=LIGHTNING_BOLT cancelled=false .",
+                    "outside ignite LIGHTNING entity=LIGHTNING_BOLT cancelled=false ; storm ignite"
+                            + " LIGHTNING entity=LIGHTNING_BOLT cancelled=true .");
+
+    /** Eris's wrapper of a fireball is a {@code Projectile} and not a {@code Fireball}. */
+    private static final Known FIREBALL_WRAPPER =
+            new Known(
+                    "entity=SMALL_FIREBALL fireball=true", "entity=SMALL_FIREBALL fireball=false");
+
+    /** A text of a Paper row and what the same row reads on Eris. */
+    private record Known(String paper, String eris) {}
+
+    /** The WorldEdit line about its missing Bukkit adapter, which only Eris shows (ADR-012). */
+    private static final String ADAPTER_NOTICE = "enginehub.org";
+
+    private static List<String> rows(DifferentialRun.Observed side) {
+        return side.observations().stream()
+                .map(DifferentialRun.Observation::text)
+                .filter(text -> !text.contains(ADAPTER_NOTICE))
+                .toList();
+    }
+
+    /**
+     * Every step happened on both servers and every row is equal, except the {@code known} texts,
+     * each of which must be found exactly once; the Eris log holds no error.
+     */
+    private static void requireSame(Result result, Known... known) throws java.io.IOException {
+        System.out.println(result.markdown());
+        assertThat(result.failures()).isEmpty();
+        List<String> paper = rows(result.reference());
+        List<String> eris = new java.util.ArrayList<>(rows(result.eris()));
+        for (Known difference : known) {
+            List<Integer> found = new java.util.ArrayList<>();
+            for (int i = 0; i < eris.size() && i < paper.size(); i++) {
+                if (paper.get(i).contains(difference.paper())
+                        && eris.get(i).contains(difference.eris())) {
+                    found.add(i);
+                }
+            }
+            assertThat(found).as("known difference %s", difference).hasSize(1);
+            int row = found.get(0);
+            eris.set(row, eris.get(row).replace(difference.eris(), difference.paper()));
+        }
+        assertThat(eris).containsExactlyElementsOf(paper);
+        assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
+    }
+
+    /**
+     * Both servers show each of these texts: equal rows alone would also pass if nothing burned.
+     */
+    private static void requireOnBoth(Result result, String... texts) {
+        for (DifferentialRun.Observed side : List.of(result.reference(), result.eris())) {
+            for (String text : texts) {
+                assertThat(rows(side))
+                        .as("%s on %s", text, side.target())
+                        .anyMatch(row -> row.contains(text));
+            }
+        }
+    }
+
+    private static final String[] BURNED_AND_PROTECTED = {
+        "control burn: burnt=true",
+        "control spread: burnt=true",
+        "control tnt: gone=true",
+        "control lava: burnt=true",
+        "protected burn: wool=12/12",
+        "protected spread: wool=6/6",
+        "protected tnt: TNT",
+        "protected lava: wool=9/9",
+        "inside burn cancelled=true",
+        "outside burn cancelled=false",
+        "outside ignite SPREAD entity=- cancelled=false",
+        "outside ignite LAVA entity=- cancelled=false",
+        "outside spread cancelled=false",
+    };
+
     @Test
     void worldGuardStopsTheSameFireOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(worldGuard());
-        System.out.println(result.markdown());
 
-        result.requireMatch();
+        requireSame(result, LIGHTNING_STRIKE_NOT_FIRED);
+        requireOnBoth(result, BURNED_AND_PROTECTED);
+        requireOnBoth(
+                result,
+                "protected fire blocks=0",
+                "inside ignite SPREAD entity=- cancelled=true",
+                "inside ignite LAVA entity=- cancelled=true",
+                "lightning denied region: AIR",
+                "fireball inside: AIR",
+                "fireball outside: FIRE",
+                "nolighter ignite FLINT_AND_STEEL entity=PLAYER cancelled=true",
+                "nolighter ignite FIREBALL entity=PLAYER cancelled=true",
+                "stranger flint: above=AIR",
+                "member flint: above=FIRE",
+                "member charge: above=FIRE",
+                "member without lighter flint: above=AIR damage=0",
+                "member without lighter charge: above=AIR count=4");
     }
 
     @Test
     void griefPreventionStopsTheSameFireOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(griefPrevention());
-        System.out.println(result.markdown());
 
-        result.requireMatch();
+        requireSame(result);
+        requireOnBoth(result, BURNED_AND_PROTECTED);
+        requireOnBoth(
+                result,
+                "inside spread cancelled=true",
+                "lightning inside: AIR",
+                "lightning outside: FIRE",
+                "inside ignite LIGHTNING entity=LIGHTNING_BOLT cancelled=true",
+                "stranger flint: above=AIR",
+                "member flint: above=FIRE",
+                "outside flint: above=FIRE");
     }
 
     @Test
     void theFireEventsCarryTheSameFieldsOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(fields());
-        System.out.println(result.markdown());
 
-        result.requireMatch();
+        requireSame(result, FIREBALL_WRAPPER);
+        requireOnBoth(
+                result,
+                "spread wool gone=true",
+                "lava wool gone=true",
+                "replaced spread: GLASS wool=WHITE_WOOL",
+                "cancelled spread: AIR wool=WHITE_WOOL",
+                "spread ignite SPREAD at=201,209,200 from=200,209,200",
+                "spread burn at=202,209,200",
+                "lava ignite LAVA at=212,210,200 from=212,209,200 fromType=LAVA",
+                "bolt ignite LIGHTNING",
+                "owned ignite FIREBALL",
+                "blast ignite EXPLOSION entity=FIREBALL",
+                "refused by the listener flint: above=AIR damage=0",
+                "refused by the listener charge: above=AIR count=4");
     }
 }

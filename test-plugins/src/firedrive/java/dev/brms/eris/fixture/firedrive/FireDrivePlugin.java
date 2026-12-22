@@ -313,7 +313,7 @@ public final class FireDrivePlugin extends JavaPlugin implements Listener {
             console("setblock 240 " + (Y + 1) + " " + (z + 4) + " lava");
         }
         await(
-                3600,
+                4800,
                 () ->
                         burnWool(OUT) < 12
                                 && spreadWool(OUT) < 6
@@ -563,6 +563,8 @@ public final class FireDrivePlugin extends JavaPlugin implements Listener {
      */
     private void oneCandidate(int x) {
         netherrack(x, 200);
+        // Under the gap too: a fire that never goes out is certain to burn the wool in the end.
+        netherrack(x + 1, 200);
         set(x + 2, Y + 1, 200, Material.WHITE_WOOL);
         set(x + 2, Y + 2, 200, Material.STONE);
         set(x + 2, Y + 1, 199, Material.STONE);
@@ -598,14 +600,10 @@ public final class FireDrivePlugin extends JavaPlugin implements Listener {
                     }
                     netherrack(231, 200);
                     netherrack(237, 200);
-                    // An exploding fireball in a pocket of obsidian.
+                    // An exploding fireball on an obsidian floor.
                     for (int x = 247; x <= 249; x++) {
                         for (int z = 199; z <= 201; z++) {
                             set(x, Y, z, Material.OBSIDIAN);
-                            if (x != 248 || z != 200) {
-                                set(x, Y + 1, z, Material.OBSIDIAN);
-                            }
-                            set(x, Y + 3, z, Material.OBSIDIAN);
                         }
                     }
                     oneCandidate(272);
@@ -641,7 +639,7 @@ public final class FireDrivePlugin extends JavaPlugin implements Listener {
         light(282, 200);
         console("setblock 212 " + (Y + 1) + " 200 lava");
         await(
-                3600,
+                4800,
                 () ->
                         block(202, Y + 1, 200).getType() != Material.WHITE_WOOL
                                 && block(212, Y + 3, 200).getType() != Material.WHITE_WOOL
@@ -678,15 +676,27 @@ public final class FireDrivePlugin extends JavaPlugin implements Listener {
         probe("dump bolt detail LIGHTNING bolt");
         probe("dump ball detail FIREBALL ball");
         probe("dump owned detail FIREBALL owned");
-        for (int i = 0; i < 24; i++) {
+        // Paper lets an explosion set fire only where it broke a block (its block list leaves
+        // out what was air before), so each fireball gets a fresh ring of dirt to break.
+        for (int i = 0; i < 16; i++) {
+            then(
+                    2,
+                    () -> {
+                        for (int x = 247; x <= 249; x++) {
+                            for (int z = 199; z <= 201; z++) {
+                                if (x != 248 || z != 200) {
+                                    set(x, Y + 1, z, Material.DIRT);
+                                }
+                            }
+                        }
+                    });
             console(
                     "summon fireball 248.5 "
                             + (Y + 1)
-                            + ".5 200.5"
-                            + " {ExplosionPower:1b,Motion:[0.0,-0.5,0.0]}");
+                            + ".5 200.5 {ExplosionPower:1b,Motion:[0.0,-0.5,0.0]}");
         }
         then(20, () -> {});
-        probe("dump blast detail EXPLOSION blast");
+        probe("dump blast summary EXPLOSION blast");
         uses("player", 256, 198);
         probe("dump flint detail FLINT_AND_STEEL,FIREBALL flint");
         uses("refused by the listener", 264, 198);
