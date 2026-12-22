@@ -20,6 +20,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -212,7 +213,7 @@ public final class Scheduler implements AutoCloseable {
         if (stopping || (owner != null && owner.tripped())) {
             return;
         }
-        grow(owner, System.nanoTime() + GROWTH_LIMIT.toNanos());
+        grow(owner, System.nanoTime() + GROWTH_LIMIT.toNanos(), true);
     }
 
     /**
@@ -354,9 +355,16 @@ public final class Scheduler implements AutoCloseable {
      * call and the server tick go on. The threads there are take the task from the queue.
      */
     private void threadRefusedOnSubmit(Submitted submitted, Throwable cause) {
-        boolean queued = async.getQueue().contains(submitted);
-        if (!queued && async.getPoolSize() > 0 && !async.isShutdown()) {
-            queued = async.getQueue().offer(submitted);
+        // A thread may take the task between any two of these looks. Offering it again is then
+        // harmless: whoever runs it first claims it, and the second copy does nothing.
+        boolean queued =
+                async.getQueue().contains(submitted)
+                        || (!submitted.claimed.get()
+                                && async.getPoolSize() > 0
+                                && !async.isShutdown()
+                                && async.getQueue().offer(submitted));
+        if (!queued && !submitted.claim()) {
+            queued = true;
         }
         String task =
                 "async task " + submitted.task.id() + " of " + submitted.task.owner().plugin();
@@ -372,49 +380,52 @@ public final class Scheduler implements AutoCloseable {
     }
 
     private void growForStop(long deadline) {
-        if (!refusedWhileStopping) {
-            refusedWhileStopping = !grow(null, deadline);
-        }
+        refusedWhileStopping |= !grow(null, deadline, !refusedWhileStopping);
     }
 
     /**
      * The one growth routine. Each step at most doubles the pool; the queue is first in, first out,
-     * so for one owner the tasks ahead of its last one need threads too.
+     * so for one owner the tasks ahead of its last one need threads too. After a refused thread, or
+     * without {@code mayRaise}, it goes on waiting while the threads there are drain the queue.
      *
      * @return false when a thread could not be started
      */
-    private boolean grow(FailureBoundary owner, long deadline) {
+    private boolean grow(FailureBoundary owner, long deadline, boolean mayRaise) {
         boolean interrupted = false;
-        try {
-            int ahead = lastPosition(owner);
-            while (ahead > 0 && System.nanoTime() < deadline) {
-                int live = async.getPoolSize();
-                raise(Math.min(Math.max(1, live) * 2, live + ahead), deadline);
-                long pause = Math.min(GROWTH_STEP_NANOS, deadline - System.nanoTime());
-                if (lastPosition(owner) > 0 && pause > 0) {
-                    interrupted |= Thread.interrupted();
-                    try {
-                        TimeUnit.NANOSECONDS.sleep(pause);
-                    } catch (InterruptedException e) {
-                        interrupted = true;
-                    }
+        boolean raising = mayRaise;
+        boolean refused = false;
+        int ahead = lastPosition(owner);
+        while (ahead > 0 && System.nanoTime() < deadline && (raising || async.getPoolSize() > 0)) {
+            if (raising) {
+                try {
+                    int live = async.getPoolSize();
+                    raise(Math.min(Math.max(1, live) * 2, live + ahead), deadline);
+                } catch (Throwable t) {
+                    raising = false;
+                    refused = true;
+                    keepLiveThreads();
+                    logger.log(
+                            System.Logger.Level.WARNING,
+                            "Could not start another async thread; the queued tasks go on with "
+                                    + async.getPoolSize(),
+                            t);
                 }
-                ahead = lastPosition(owner);
             }
-            return true;
-        } catch (Throwable t) {
-            keepLiveThreads();
-            logger.log(
-                    System.Logger.Level.WARNING,
-                    "Could not start another async thread; the queued tasks go on with "
-                            + async.getPoolSize(),
-                    t);
-            return false;
-        } finally {
-            if (interrupted) {
-                Thread.currentThread().interrupt();
+            long pause = Math.min(GROWTH_STEP_NANOS, deadline - System.nanoTime());
+            if (lastPosition(owner) > 0 && pause > 0) {
+                interrupted |= Thread.interrupted();
+                try {
+                    TimeUnit.NANOSECONDS.sleep(pause);
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                }
             }
+            ahead = lastPosition(owner);
         }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
+        return !refused;
     }
 
     /**
@@ -484,7 +495,9 @@ public final class Scheduler implements AutoCloseable {
         for (Runnable waiting : async.getQueue()) {
             position++;
             Submitted submitted = (Submitted) waiting;
-            if (submitted.task.owner() == owner && !submitted.task.isCancelled()) {
+            if (submitted.task.owner() == owner
+                    && !submitted.task.isCancelled()
+                    && !submitted.claimed.get()) {
                 last = position;
             }
         }
@@ -497,7 +510,9 @@ public final class Scheduler implements AutoCloseable {
         for (Runnable waiting : async.getQueue()) {
             Submitted submitted = (Submitted) waiting;
             // A thread may have taken it meanwhile: then it runs and is not ours.
-            if (submitted.task.owner() == owner && async.getQueue().remove(submitted)) {
+            if (submitted.task.owner() == owner
+                    && async.getQueue().remove(submitted)
+                    && submitted.claim()) {
                 submitted.release();
                 if (!submitted.task.isCancelled()) {
                     count++;
@@ -542,6 +557,9 @@ public final class Scheduler implements AutoCloseable {
     }
 
     private void run(Submitted submitted) {
+        if (!submitted.claim()) {
+            return;
+        }
         ScheduledTask task = submitted.task;
         if (submitted.waitedFor) {
             running.put(Thread.currentThread(), task.owner());
@@ -569,12 +587,14 @@ public final class Scheduler implements AutoCloseable {
 
     /**
      * An async task handed to the pool. The pool queues the object itself, so the queue can be
-     * searched by owner; whoever takes it out of the queue, a thread or a withdrawal, releases it.
+     * searched by owner. The one thread or withdrawal that claims it runs or drops it, and releases
+     * it.
      */
     private final class Submitted implements Runnable {
 
         private final ScheduledTask task;
         private final boolean waitedFor;
+        private final AtomicBoolean claimed = new AtomicBoolean();
 
         Submitted(ScheduledTask task, boolean waitedFor) {
             this.task = task;
@@ -584,6 +604,10 @@ public final class Scheduler implements AutoCloseable {
         @Override
         public void run() {
             Scheduler.this.run(this);
+        }
+
+        boolean claim() {
+            return claimed.compareAndSet(false, true);
         }
 
         void release() {

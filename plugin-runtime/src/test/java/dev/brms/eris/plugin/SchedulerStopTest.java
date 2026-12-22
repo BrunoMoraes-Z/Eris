@@ -301,6 +301,45 @@ class SchedulerStopTest {
         assertThatCode(() -> scheduler.startQueuedAsync(owner)).doesNotThrowAnyException();
     }
 
+    @Test
+    void afterARefusedThreadTheThreadsThereAreGoOnDrainingWithinTheLimit() throws Exception {
+        failAfter(THREADS);
+        submit(owner, THREADS, this::awaitReleaseAndCount);
+        submit(owner, 4, ran::incrementAndGet);
+        new Thread(
+                        () -> {
+                            pause(500);
+                            release.countDown();
+                        })
+                .start();
+
+        disableStep();
+
+        assertThat(pool().getQueue()).isEmpty();
+        assertThat(scheduler.releaseAsync(owner)).isTrue();
+        assertThat(log).noneMatch(l -> l.contains("did not run"));
+        assertThat(scheduler.shutdown(Duration.ofSeconds(10))).isEmpty();
+        assertThat(ran.get()).isEqualTo(THREADS + 4);
+    }
+
+    @Test
+    void aTaskQueuedTwiceRunsOnce() throws Exception {
+        CountDownLatch held = new CountDownLatch(1);
+        submit(owner, THREADS, () -> await(held));
+        submit(owner, 1, ran::incrementAndGet);
+        // What a submit whose thread was refused does when a thread took the task meanwhile.
+        Runnable queued = pool().getQueue().peek();
+        pool().getQueue().add(queued);
+        held.countDown();
+
+        long start = System.nanoTime();
+        assertThat(scheduler.shutdown(Duration.ofSeconds(10))).isEmpty();
+
+        assertThat(System.nanoTime() - start).isLessThan(TimeUnit.SECONDS.toNanos(5));
+        assertThat(pool().awaitTermination(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(ran.get()).isEqualTo(1);
+    }
+
     private void submit(FailureBoundary boundary, int count, Runnable body) {
         for (int i = 0; i < count; i++) {
             scheduler.runTaskAsync(boundary, body);
