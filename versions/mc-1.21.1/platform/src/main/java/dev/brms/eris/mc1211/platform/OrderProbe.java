@@ -3,8 +3,14 @@
 package dev.brms.eris.mc1211.platform;
 
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * Counters of the two test-only probe Mixins that stand in for another mod injecting at the head of
@@ -28,6 +34,15 @@ public final class OrderProbe {
      * higher Mixin priority (ADR-030).
      */
     public static final List<String> TRACE = new CopyOnWriteArrayList<>();
+
+    /**
+     * Codecs the two {@code NetworkRegistry#getCodec} probes answer with at its "No registration"
+     * point, as Forgified Fabric API does with its own type registry (ADR-037 amendment B). The
+     * path of the id picks the probe: {@code high...} or {@code low...}. Empty outside the
+     * GameTests.
+     */
+    public static final Map<ResourceLocation, StreamCodec<FriendlyByteBuf, CustomPacketPayload>>
+            PAYLOAD_CODECS = new ConcurrentHashMap<>();
 
     private OrderProbe() {}
 }

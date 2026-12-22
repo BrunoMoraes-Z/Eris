@@ -149,6 +149,25 @@ class LogNormalizerTest {
                 .isEqualTo(modpackKey(only("[01:00:00] [main/INFO] [owo/]: remember to update")));
     }
 
+    /** ModernFix switches from seconds to minutes when a boot is slow. */
+    @Test
+    void aDurationInMinutesMatchesTheSameLineInSeconds() {
+        assertThat(modpackText("Initial datapack load took 1.220 min"))
+                .isEqualTo(modpackText("Initial datapack load took 50.36 s"))
+                .isEqualTo("Initial datapack load took <duration>");
+        assertThat(modpackText("5 minecarts")).isEqualTo("5 minecarts");
+    }
+
+    /** Observed on ATM10: official NeoForge logged 48 ticks and Eris 40, for the same WARN. */
+    @Test
+    void theOverloadWarningMatchesWhateverItsTickCount() {
+        String text = "Can't keep up! Is the server overloaded? Running %s or %d ticks behind";
+        assertThat(modpackText(String.format(text, "2403ms", 48)))
+                .isEqualTo(modpackText(String.format(text, "2010ms", 40)))
+                .isEqualTo(
+                        "Can't keep up! Is the server overloaded? Running <duration> or <n> ticks behind");
+    }
+
     @Test
     void identityKeyedDumpRowsAreDropped() {
         assertThat(

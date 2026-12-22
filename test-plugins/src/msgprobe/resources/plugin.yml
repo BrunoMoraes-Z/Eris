@@ -1,0 +1,5 @@
+name: MsgProbe
+version: 1.0.0
+main: dev.brms.eris.fixture.msgprobe.MsgProbePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-037 D1) that listens on BungeeCord, answers every message and logs channel registrations.
