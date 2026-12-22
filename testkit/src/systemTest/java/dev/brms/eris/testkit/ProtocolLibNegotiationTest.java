@@ -199,8 +199,8 @@ class ProtocolLibNegotiationTest {
      * another showed all seven payloads after the registry data with {@code c:version} first. See
      * {@code docs/PLUGIN-ROADMAP.md} 5.3b. Fixed by the send queue of ADR-018 Amendment C.2 ({@code
      * ConfigSendOrderMixin}), which fixes the send half. The inbound half (a listener that also
-     * watches the client's payloads) is fixed by the pong hold of ADR-018 Amendment D ({@code
-     * ConfigPongHoldMixin}).
+     * watches the client's payloads) is addressed by the pong hold of ADR-018 Amendment D ({@code
+     * ConfigPongHoldMixin}); it is not proven until a real NeoForge client has run (T4).
      */
     @Test
     void anObservingListenerKeepsTheNegotiationOrder() throws Exception {

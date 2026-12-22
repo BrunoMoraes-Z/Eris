@@ -148,6 +148,39 @@ public final class ConfigArmingGameTests {
     }
 
     /**
+     * E.3 item 4: {@code ServerStoppedEvent} disarms too, because a crash skips {@code
+     * ServerStoppingEvent}. The handler is called directly; the GameTest server is not a dedicated
+     * server, so it does nothing else here.
+     */
+    @GameTest(template = "empty", batch = "eris_config_arming_runtime")
+    public static void aStoppedServerDisarms(GameTestHelper helper) {
+        require(
+                helper,
+                !(helper.getLevel().getServer()
+                        instanceof net.minecraft.server.dedicated.DedicatedServer),
+                "the handler would go on to the exit watchdog");
+        Saved saved = Saved.take();
+        boolean stopLoop = PlatformHooks.STOP_LOOP.active();
+        boolean flag;
+        ConfigurationOrderPort port;
+        try {
+            ConfigPongHold.publish(Runnable::run);
+            NegotiationGuardState.set(true);
+            PluginService.onStopped(
+                    new net.neoforged.neoforge.event.server.ServerStoppedEvent(
+                            helper.getLevel().getServer()));
+            flag = NegotiationGuardState.grantedPluginEnabled();
+            port = ConfigPongHold.published();
+        } finally {
+            saved.restore();
+            PlatformHooks.STOP_LOOP.setActive(stopLoop);
+        }
+        require(helper, !flag, "still armed");
+        require(helper, port == null, "the pong port stayed");
+        helper.succeed();
+    }
+
+    /**
      * E.3 item 6: a listener that has a queue keeps using it, for sends and for the kick, whatever
      * the flag says, so a direct send cannot overtake what is queued.
      */
