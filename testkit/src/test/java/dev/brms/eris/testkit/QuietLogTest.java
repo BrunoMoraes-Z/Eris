@@ -15,6 +15,8 @@ class QuietLogTest {
                 List.of(
                         "[01:00:00] [Server thread/ERROR] [eris/]: Plugin threw",
                         "[01:00:00 ERROR]: Could not pass event",
+                        "[01:00:00] [Server thread/FATAL] [eris/]: Preparing crash report",
+                        "[01:00:00 FATAL]: Error executing task",
                         "[01:00:00] [Server thread/WARN] [eris/]: java.lang"
                                 + ".UnsupportedOperationException: Player#locale()",
                         "java.lang.UnsupportedOperationException: nope",
@@ -48,7 +50,8 @@ class QuietLogTest {
 
     private static final List<QuietLog.Expected> EXPECTED =
             List.of(
-                    QuietLog.Expected.thrown("the gap", 1, 1, "Plugin P threw", "getChunkSnapshot"),
+                    QuietLog.Expected.thrown("the gap", 1, 1, "Plugin P threw", "getChunkSnapshot")
+                            .causedBy("IllegalStateException: why"),
                     QuietLog.Expected.line("the notice", 1, "\\[P] not supported"));
 
     @Test
@@ -66,6 +69,25 @@ class QuietLogTest {
                 .containsExactly(
                         "java.lang.NullPointerException: printed, not logged\n"
                                 + "\tat a.C.run(C.java:2)");
+    }
+
+    @Test
+    void anUndeclaredCauseOrSuppressedThrowableUnderAnExpectedRecordIsUnexplained() {
+        for (String nested :
+                List.of(
+                        "Caused by: java.lang.NoClassDefFoundError: a/B",
+                        "\tSuppressed: java.io.IOException: disk full",
+                        "\t\tCaused by: java.lang.NullPointerException")) {
+            List<String> lines = new java.util.ArrayList<>(KNOWN);
+            lines.add(5, nested);
+
+            assertThat(QuietLog.unexplained(lines, EXPECTED))
+                    .as(nested)
+                    .hasSize(2)
+                    .first()
+                    .asString()
+                    .contains(nested);
+        }
     }
 
     @Test

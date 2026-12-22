@@ -36,7 +36,8 @@ final class KnownLogs {
                     java.util.regex.Pattern.compile("ERROR.*Nag author\\(s\\).* of 'Essentials v"),
                     null,
                     0,
-                    1);
+                    1,
+                    java.util.List.of());
 
     private KnownLogs() {}
 }

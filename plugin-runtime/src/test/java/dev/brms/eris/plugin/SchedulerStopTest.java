@@ -138,7 +138,7 @@ class SchedulerStopTest {
         long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
 
         // 600 threads at 20 ms each take 12 s in one resize.
-        assertThat(millis).isBetween(1_900L, 3_500L);
+        assertThat(millis).isBetween(1_900L, 2_600L);
         assertThat(pool().getQueue()).isNotEmpty();
         release.countDown();
     }
@@ -223,7 +223,15 @@ class SchedulerStopTest {
 
     @Test
     void tasksDroppedByATrippedBoundaryAtStopAreCounted() {
-        submit(owner, THREADS, this::awaitReleaseAndCount);
+        CountDownLatch started = new CountDownLatch(THREADS);
+        submit(
+                owner,
+                THREADS,
+                () -> {
+                    started.countDown();
+                    awaitReleaseAndCount();
+                });
+        await(started);
         submit(owner, 5, ran::incrementAndGet);
         for (int i = 0; i < FailureBoundary.DEFAULT_THRESHOLD; i++) {
             owner.run(() -> {

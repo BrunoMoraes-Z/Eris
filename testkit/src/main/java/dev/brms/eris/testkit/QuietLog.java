@@ -13,10 +13,10 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * What a server's output must not contain for a plugin scenario to count as clean: ERROR lines, any
- * mention of {@code UnsupportedOperationException} (a plugin may catch it and log it at any level)
- * and stack trace frames, whether or not a logger printed them ({@code printStackTrace} has no
- * level).
+ * What a server's output must not contain for a plugin scenario to count as clean: ERROR and FATAL
+ * lines, any mention of {@code UnsupportedOperationException} (a plugin may catch it and log it at
+ * any level) and stack trace frames, whether or not a logger printed them ({@code printStackTrace}
+ * has no level).
  */
 public final class QuietLog {
 
@@ -28,6 +28,11 @@ public final class QuietLog {
     /** A top-level throwable: not a cause, not a suppressed one, not a frame. */
     private static final Pattern THROWN =
             Pattern.compile("^([\\w$]+\\.)+[\\w$]*(Exception|Error|Throwable)[\\w$]*(:.*)?$");
+
+    /** A throwable under another one; suppressed ones, and their causes, are indented. */
+    private static final Pattern NESTED = Pattern.compile("^\\s*(Caused by|Suppressed): ");
+
+    private static final Pattern SEVERE = Pattern.compile("[/ ](ERROR|FATAL)]");
 
     /** What the JVM prints before the trace of an exception nobody caught, on the same line. */
     private static final String UNCAUGHT = "Exception in thread ";
@@ -43,21 +48,44 @@ public final class QuietLog {
      * @param thrown found in the record's throwable line; null means the record has no stack trace
      * @param min how often it must occur at least
      * @param max how often it may occur at most
+     * @param causes what may be under the throwable: every {@code Caused by} and {@code Suppressed}
+     *     line of the record must contain one of them
      */
-    public record Expected(String why, Pattern header, Pattern thrown, int min, int max) {
+    public record Expected(
+            String why, Pattern header, Pattern thrown, int min, int max, List<Pattern> causes) {
 
         /** A record without a throwable that occurs exactly {@code count} times. */
         public static Expected line(String why, int count, String header) {
-            return new Expected(why, Pattern.compile(header), null, count, count);
+            return new Expected(why, Pattern.compile(header), null, count, count, List.of());
         }
 
         /** A record with a throwable that occurs between {@code min} and {@code max} times. */
         public static Expected thrown(String why, int min, int max, String header, String thrown) {
-            return new Expected(why, Pattern.compile(header), Pattern.compile(thrown), min, max);
+            return new Expected(
+                    why, Pattern.compile(header), Pattern.compile(thrown), min, max, List.of());
+        }
+
+        /** The same expectation, with the causes and suppressed throwables it may carry. */
+        public Expected causedBy(String... patterns) {
+            return new Expected(
+                    why,
+                    header,
+                    thrown,
+                    min,
+                    max,
+                    java.util.Arrays.stream(patterns).map(Pattern::compile).toList());
         }
 
         private boolean matches(List<String> record) {
             if (!header.matcher(record.getFirst()).find()) {
+                return false;
+            }
+            boolean unexpectedCause =
+                    record.stream()
+                            .filter(line -> NESTED.matcher(line).find())
+                            .anyMatch(
+                                    line -> causes.stream().noneMatch(c -> c.matcher(line).find()));
+            if (unexpectedCause) {
                 return false;
             }
             Optional<String> first =
@@ -139,8 +167,7 @@ public final class QuietLog {
     public static List<String> problems(List<String> lines) {
         return lines.stream()
                 .filter(line ->
-                        line.contains("/ERROR]")
-                                || line.contains(" ERROR]")
+                        SEVERE.matcher(line).find()
                                 || line.contains("UnsupportedOperationException")
                                 || FRAME.matcher(line).find())
                 .toList();

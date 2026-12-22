@@ -60,6 +60,39 @@ class AsyncShutdownDifferentialTest {
         assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
     }
 
+    /**
+     * The task connects eight seconds after the plugins were disabled, three after the server gave
+     * up on it: the drivers must still be there, as Paper never removes them.
+     */
+    @Test
+    void aTaskOutlivingTheWaitStillOpensAConnectionOnBoth() throws Exception {
+        DifferentialRun.Result result =
+                DifferentialRun.both(
+                        script("async-tail-late", "late")
+                                .prepare((target, directory) -> {
+                                    if (target == DifferentialRun.Target.ERIS) {
+                                        Path marker =
+                                                directory.resolve(
+                                                        "plugins/AsyncTail/jdbc-used-before");
+                                        Files.createDirectories(marker.getParent());
+                                        Files.createFile(marker);
+                                    }
+                                })
+                                .awaitFile("plugins/AsyncTail/jdbc-late.txt", "jdbc-late=.*")
+                                .build());
+        System.out.println(result.markdown());
+
+        result.requireMatch();
+        assertThat(result.eris().observations())
+                .extracting(DifferentialRun.Observation::text)
+                .contains("file plugins/AsyncTail/jdbc-late.txt: jdbc-late=ok;");
+        for (String side : List.of("paper", "eris")) {
+            assertThat(output("async-tail-late", side))
+                    .as(side)
+                    .anyMatch(line -> line.matches(".*" + NAG + ".*"));
+        }
+    }
+
     @Test
     void aTaskOutlivingTheWaitIsNamedAndNotInterruptedOnBoth() throws Exception {
         Result result = DifferentialRun.both(script("async-tail-long", "long").build());

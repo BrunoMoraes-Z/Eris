@@ -6,6 +6,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -14,18 +16,27 @@ import org.bukkit.plugin.java.JavaPlugin;
 /**
  * Fixture: async tasks that write their result only after a while, the way a save does, so that a
  * {@code stop} finds them running. Far more tasks than any server's scheduler pool has threads:
- * Paper starts them all at once. {@code /asynctail short} starts {@value #TASKS} tasks of {@value
- * #SHORT_MILLIS} ms, inside Paper's wait of five seconds; {@code /asynctail long} starts one that
- * outlives it, and {@code /asynctail detached} the same one on the {@code AsyncScheduler}.
+ * Paper starts them all at once. {@code /asynctail short} starts {@value #TASKS} tasks that write
+ * only once every one of them is running and the plugin is disabled, so none finishes unless each
+ * has a thread, and no result depends on how fast the machine is; {@code /asynctail long} starts
+ * one that outlives it, and {@code /asynctail detached} the same one on the {@code AsyncScheduler}.
+ * {@code /asynctail late} starts one that connects to a database only after the plugins were
+ * disabled and the wait ran out.
  */
 public final class AsyncTailPlugin extends JavaPlugin {
 
     static final int TASKS = 200;
-    static final long SHORT_MILLIS = 3_000;
     static final long LONG_MILLIS = 20_000;
+    // Past the five seconds a stopping server waits.
+    static final long LATE_MILLIS = 8_000;
 
     private final AtomicInteger written = new AtomicInteger();
     private final AtomicInteger interrupted = new AtomicInteger();
+    private final CountDownLatch disabling = new CountDownLatch(1);
+    private final CountDownLatch allStarted = new CountDownLatch(TASKS);
+    private final CountDownLatch lateDone = new CountDownLatch(1);
+    private final java.util.concurrent.atomic.AtomicBoolean connects =
+            new java.util.concurrent.atomic.AtomicBoolean();
 
     /**
      * With the file {@code jdbc-used-before} in the data folder, initialises {@code DriverManager}
@@ -56,12 +67,17 @@ public final class AsyncTailPlugin extends JavaPlugin {
             armLater();
             return true;
         }
-        boolean longRun = args.length > 0 && args[0].equals("long");
-        int tasks = longRun ? 1 : TASKS;
-        long millis = longRun ? LONG_MILLIS : SHORT_MILLIS;
         Path folder = getDataFolder().toPath();
-        for (int i = 0; i < tasks; i++) {
-            getServer().getScheduler().runTaskAsynchronously(this, () -> work(folder, millis));
+        var scheduler = getServer().getScheduler();
+        if (args.length > 0 && args[0].equals("long")) {
+            scheduler.runTaskAsynchronously(this, () -> work(folder, LONG_MILLIS));
+        } else if (args.length > 0 && args[0].equals("late")) {
+            keepTheProcessUntilTheLateTaskEnds();
+            scheduler.runTaskAsynchronously(this, () -> late(folder));
+        } else {
+            for (int i = 0; i < TASKS; i++) {
+                scheduler.runTaskAsynchronously(this, () -> held(folder));
+            }
         }
         armLater();
         return true;
@@ -78,6 +94,51 @@ public final class AsyncTailPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         database(getDataFolder().toPath(), "jdbc-disable");
+        disabling.countDown();
+    }
+
+    /**
+     * Without it the JVM may end before the late task runs: the scheduler's threads are daemons. A
+     * shutdown hook waits for the task, at most half a minute, as a plugin with its own pool would.
+     */
+    private void keepTheProcessUntilTheLateTaskEnds() {
+        Runtime.getRuntime()
+                .addShutdownHook(
+                        new Thread(() -> {
+                            try {
+                                lateDone.await(30, TimeUnit.SECONDS);
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                            }
+                        }));
+    }
+
+    private void late(Path folder) {
+        try {
+            disabling.await();
+            Thread.sleep(LATE_MILLIS);
+            database(folder, "jdbc-late");
+        } catch (InterruptedException e) {
+            report(folder, "interrupted", interrupted);
+        } finally {
+            lateDone.countDown();
+        }
+    }
+
+    /** One of many tasks: held until all run and the plugin is disabled; one of them connects. */
+    private void held(Path folder) {
+        try {
+            allStarted.countDown();
+            allStarted.await();
+            disabling.await();
+        } catch (InterruptedException e) {
+            report(folder, "interrupted", interrupted);
+            return;
+        }
+        if (connects.compareAndSet(false, true)) {
+            database(folder, "jdbc-async");
+        }
+        report(folder, "written", written);
     }
 
     /** Whether the server's SQLite driver still answers: a save to a database would need it. */
@@ -104,7 +165,6 @@ public final class AsyncTailPlugin extends JavaPlugin {
             report(folder, "interrupted", interrupted);
             return;
         }
-        database(folder, "jdbc-async");
         report(folder, "written", written);
     }
 

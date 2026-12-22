@@ -54,9 +54,6 @@ public final class Scheduler implements AutoCloseable {
 
     private static final long GROWTH_STEP_NANOS = TimeUnit.MILLISECONDS.toNanos(50);
 
-    // Threads started between two looks at the clock, so that one step cannot overrun the limit.
-    private static final int GROWTH_CHUNK = 64;
-
     private final PriorityQueue<ScheduledTask> queue = new PriorityQueue<>(DUE_ORDER);
     private final Object lock = new Object();
     private final AtomicInteger ids = new AtomicInteger();
@@ -420,24 +417,23 @@ public final class Scheduler implements AutoCloseable {
         }
     }
 
-    /** Starts threads up to {@code target} while tasks wait and the deadline allows. */
+    /**
+     * Starts threads up to {@code target} while tasks wait, one at a time: a single resize to the
+     * target would start them all before the clock is looked at again.
+     */
     private void raise(int target, long deadline) {
         int live = async.getPoolSize();
         while (live < target && !async.getQueue().isEmpty() && System.nanoTime() < deadline) {
-            int next = Math.min(target, live + GROWTH_CHUNK);
+            int next = live + 1;
             // Growing: the maximum first, the core size cannot exceed it.
             if (next > async.getMaximumPoolSize()) {
                 async.setMaximumPoolSize(next);
             }
+            // setCorePoolSize starts a thread only for a raise of the core size itself.
             if (next > async.getCorePoolSize()) {
                 async.setCorePoolSize(next);
-            }
-            // setCorePoolSize counts from the old core size, not from the threads that exist.
-            while (async.getPoolSize() < next
-                    && !async.getQueue().isEmpty()
-                    && System.nanoTime() < deadline
-                    && async.prestartCoreThread()) {
-                Thread.onSpinWait();
+            } else {
+                async.prestartCoreThread();
             }
             int now = async.getPoolSize();
             if (now <= live) {
