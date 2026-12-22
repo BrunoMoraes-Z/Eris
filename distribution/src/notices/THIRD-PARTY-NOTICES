@@ -4,9 +4,10 @@ Eris third-party notices
 Eris itself is licensed under the GNU General Public License, version 3 only
 (see LICENSE in the Eris repository).
 
-This jar carries the following third-party binary, unmodified, as the separate
-file eris-spark.jar. Eris starts it as an ordinary NeoForge mod next to the
-Eris platform; it is not linked into Eris classes.
+This jar carries third-party binaries, unmodified. spark, below, is the
+separate file eris-spark.jar: Eris starts it as an ordinary NeoForge mod next
+to the Eris platform; it is not linked into Eris classes. ASM, further below, is
+part of the plugin layer.
 
 spark (profiler and performance monitor)
 ----------------------------------------
@@ -38,6 +39,42 @@ licence (to our knowledge Apache-2.0, BSD-3-Clause or MIT); the licence texts an
 notices of these components are NOT included in this jar, because spark's jar carries
 none and the Eris project has not verified what each upstream requires to travel
 with a binary. See the project's THIRD-PARTY.md for the open item.
+
+ASM (bytecode library), in the plugin layer
+--------------------------------------------
+  Files:           asm-9.10.1.jar, asm-commons-9.10.1.jar, asm-tree-9.10.1.jar
+                   (unmodified data files of the plugin layer, inside
+                   eris-platform.jar under eris/plugin-layer/)
+  Project:         https://asm.ow2.io/
+  Licence:         BSD 3-Clause. The jars hold no licence file, so the notice of
+                   their source files is reproduced here:
+
+  Copyright (c) 2000-2011 INRIA, France Telecom
+  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions
+  are met:
+  1. Redistributions of source code must retain the above copyright
+     notice, this list of conditions and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+  3. Neither the name of the copyright holders nor the names of its
+     contributors may be used to endorse or promote products derived from
+     this software without specific prior written permission.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+  ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+  THE POSSIBILITY OF SUCH DAMAGE.
 
 The full text of the GNU General Public License, version 3, is at
 https://www.gnu.org/licenses/gpl-3.0.txt

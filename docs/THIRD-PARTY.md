@@ -61,7 +61,7 @@ spark build newer than 1.10.124 exists for Minecraft 1.21.1.
 ## Added with milestone M4
 
 - GriefPrevention 16.18.5 and ChestShop 3.12.2 are downloaded by the test harness into `local/cache/service-plugins`, verified by SHA-256, used as black boxes and never redistributed (ADR-011 tier C).
-- ASM 9.10.1 (`org.ow2.asm:asm`, BSD-3-Clause per the artifact's pom) is in the plugin layer as a dependency of paper-api (raised to the NeoForge version, ADR-024) and is used by the legacy API rewriter (ADR-024). It is a binary dependency of the layer jars, which carry their own hashes in `layer.sha256`.
+- ASM 9.10.1 (`org.ow2.asm:asm`, `asm-commons` and `asm-tree`, BSD-3-Clause per the artifacts' poms) is in the plugin layer as a dependency of paper-api (raised to the NeoForge version, ADR-024). The three are unmodified layer jars, with hashes in `layer.sha256`. They hold no licence file, so their notice is in `distribution/src/notices/THIRD-PARTY-NOTICES`.
 - sqlite-jdbc 3.46.0.0 (`org.xerial:sqlite-jdbc`, Apache-2.0 per the jar's pom; the embedded SQLite engine is in the public domain, https://www.sqlite.org/copyright.html) is in the plugin layer for plugins that open a SQLite database, as on Paper (ADR-007 amendment).
   The jar is shipped unmodified (a data file of the plugin layer, hash in `layer.sha256`) with its own `META-INF/maven/org.xerial/sqlite-jdbc/LICENSE` (Apache-2.0) and `LICENSE.zentus` retained. `LICENSE.zentus` is the BSD notice of the driver code it descends from: "Copyright (c) 2006, David Crawshaw. All rights reserved.", redistribution permitted with the copyright notice, the conditions and the disclaimer reproduced, which the retained file does.
 
