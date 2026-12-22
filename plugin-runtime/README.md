@@ -18,7 +18,10 @@ loaders, event bus, scheduler and failure boundary. Depends only on `bridge-api`
 `PluginLayerLoader` is generic: it takes the layer jars and the game-layer loader. Its parent gate
 delegates `dev.brms.eris.bridge.*` and `dev.brms.eris.plugin.*` to the game layer and everything else
 only to the JDK platform class loader, so JDK classes (including `sun.misc.Unsafe` for Guava) are
-visible and no game-layer, mod or application class is. `FailureBoundary` installs the layer loader as
+visible and no game-layer or mod class is. Observed on real servers (2026-12-22, awaiting an
+architect's decision): that loader also resolves some boot-layer modules, so every plugin can see
+`cpw.mods.securejarhandler`, `cpw.mods.bootstraplauncher`, `JarJarFileSystems` and all of ASM.
+ModLauncher, FML, Mixin and nightconfig stay hidden, and Minecraft is hidden without a grant. `FailureBoundary` installs the layer loader as
 the thread context class loader around every call into a plugin.
 
 ## YAML

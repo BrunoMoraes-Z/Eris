@@ -1,46 +1,1518 @@
 Eris third-party notices
 ========================
 
-Eris itself is licensed under the GNU General Public License, version 3 only
-(see LICENSE in the Eris repository).
+Eris itself is licensed under the GNU General Public License, version 3 only.
+The full text is in the file LICENSE of this jar.
 
-This jar carries the following third-party binary, unmodified, as the separate
-file eris-spark.jar. Eris starts it as an ordinary NeoForge mod next to the
-Eris platform; it is not linked into Eris classes.
+This jar carries third-party binaries, each under its own licence. The
+third-party jars are unmodified. The classes on "Class:" lines are derived from
+another project and were modified for Eris.
+Most are data files of the plugin layer (inside eris-platform.jar under
+eris/plugin-layer/); spark is the separate file eris-spark.jar, which Eris starts
+as an ordinary NeoForge mod. Licence and NOTICE files that a jar carries stay
+inside it. Longer licence texts are in the licenses/ directory of this jar.
+
+Eris does not contain Minecraft code. Minecraft and NeoForge are downloaded at
+first start from their official servers. The exception to "no Mojang material"
+is listed under "BungeeCord chat API": that jar carries Mojang translation files.
+Brigadier is Mojang's MIT-licensed library.
+
+The lines "File:", "Class:" and "Licence-Text:" below are read by the build,
+which fails when a shipped third-party jar or class has no entry here.
+
 
 spark (profiler and performance monitor)
 ----------------------------------------
-  File:            eris-spark.jar (spark-1.10.124-neoforge.jar, as published)
-  Version:         1.10.124 (NeoForge build for Minecraft 1.21.1)
-  Copyright:       Copyright (c) lucko (Luck) <luck@lucko.me>
-                   Copyright (c) contributors
-                   (the file header of spark's HEADER.txt at the source commit)
-  Licence:         GNU General Public License, version 3 or (at your option)
-                   any later version; the spark-api module is MIT licensed.
-  Project:         https://spark.lucko.me/  https://github.com/lucko/spark
-  Download:        https://modrinth.com/mod/spark/version/1.10.124-neoforge
-  SHA-256:         647e8a81afbe414dba1df4ba15fd06c5d32d4cb544e68828405e8e074c2e16db
-  Source commit:   509aa7ac42023a536bc173bbe3ce75ef600c71c1 (lucko/spark,
-                   "Fix standalone attach on Windows"; 124 commits after v1.10)
+File: eris-spark.jar sha256:647e8a81afbe414dba1df4ba15fd06c5d32d4cb544e68828405e8e074c2e16db
 
-Corresponding source (GPL-3.0 section 6): every Eris release attaches the
-source archive of that commit, spark-509aa7ac42023a536bc173bbe3ce75ef600c71c1-source.zip,
+Version:   1.10.124 (NeoForge build for Minecraft 1.21.1), published file
+           spark-1.10.124-neoforge.jar, unmodified
+Copyright: Copyright (c) lucko (Luck) <luck@lucko.me>
+           Copyright (c) contributors
+Licence:   GNU General Public License, version 3 or (at your option) any later
+           version (full text in LICENSE); the spark-api module is MIT licensed.
+Project:   https://spark.lucko.me/  https://github.com/lucko/spark
+Download:  https://modrinth.com/mod/spark/version/1.10.124-neoforge
+Source commit: 509aa7ac42023a536bc173bbe3ce75ef600c71c1 (lucko/spark)
+
+Corresponding source (GPL-3.0 section 6): every Eris release attaches the source
+archive of that commit, spark-509aa7ac42023a536bc173bbe3ce75ef600c71c1-source.zip,
 as a release asset next to the Eris jar. The same archive is available from
 https://github.com/lucko/spark/archive/509aa7ac42023a536bc173bbe3ce75ef600c71c1.zip
 
-The spark jar itself shades other components, relocated under me.lucko.spark.lib.*,
-whose coordinates are those declared in spark-common/build.gradle at the source
-commit: tools.profiler:async-profiler:3.0 (with its native libraries),
-org.ow2.asm:asm:9.7, net.bytebuddy:byte-buddy-agent:1.14.17,
-com.google.protobuf:protobuf-javalite:4.28.2, me.lucko:bytesocks-java-client (with
-Java-WebSocket) and net.kyori adventure components. Each is distributed under its own
-licence (to our knowledge Apache-2.0, BSD-3-Clause or MIT); the licence texts and
-notices of these components are NOT included in this jar, because spark's jar carries
-none and the Eris project has not verified what each upstream requires to travel
-with a binary. See the project's THIRD-PARTY.md for the open item.
+spark-api is under the MIT licence:
 
-The full text of the GNU General Public License, version 3, is at
-https://www.gnu.org/licenses/gpl-3.0.txt
+  MIT License
 
-Eris does not contain Mojang code. Minecraft and NeoForge are downloaded at first
-start from their official servers.
+  Copyright (c) lucko (Luck) <luck@lucko.me>
+  Copyright (c) contributors
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+The spark jar shades the components below, relocated under me.lucko.spark.lib.*.
+Their versions are those declared in the build files of the source commit, except
+Java-WebSocket, which bytesocks-java-client brings in.
+
+
+async-profiler 3.0, inside eris-spark.jar (with its native libraries)
+---------------------------------------------------------------------
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0 (also for the JFR reader classes that spark
+         copied into me/lucko/spark/common/sampler/async/jfr)
+Copyright: The async-profiler authors
+Source:  https://github.com/async-profiler/async-profiler/tree/v3.0
+The native libraries are committed in spark's repository; its build file names
+async-profiler commit 3cf733d for them. They were not compared with an upstream
+binary.
+
+
+Byte Buddy agent 1.14.17, inside eris-spark.jar (with its Windows attach libraries)
+-----------------------------------------------------------------------------------
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://github.com/raphw/byte-buddy/tree/byte-buddy-1.14.17
+
+NOTICE file of byte-buddy-agent-1.14.17.jar:
+
+  Copyright 2014 - Present Rafael Winterhalter
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+
+
+ASM 9.7, inside eris-spark.jar
+------------------------------
+
+Licence: BSD 3-Clause
+Source:  https://gitlab.ow2.org/asm/asm/-/tree/ASM_9_7
+
+   ASM: a very small and fast Java bytecode manipulation framework
+   Copyright (c) 2000-2011 INRIA, France Telecom
+   All rights reserved.
+
+   Redistribution and use in source and binary forms, with or without
+   modification, are permitted provided that the following conditions
+   are met:
+   1. Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+   2. Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+   3. Neither the name of the copyright holders nor the names of its
+      contributors may be used to endorse or promote products derived from
+      this software without specific prior written permission.
+
+   THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+   AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+   IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+   ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+   LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+   CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+   SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+   INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+   CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+   ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+   THE POSSIBILITY OF SUCH DAMAGE.
+
+
+Protocol Buffers (protobuf-javalite) 4.28.2, inside eris-spark.jar
+------------------------------------------------------------------
+
+Licence: BSD 3-Clause
+Source:  https://github.com/protocolbuffers/protobuf/tree/v28.2
+
+  Copyright 2008 Google Inc.  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions are
+  met:
+
+      * Redistributions of source code must retain the above copyright
+  notice, this list of conditions and the following disclaimer.
+      * Redistributions in binary form must reproduce the above
+  copyright notice, this list of conditions and the following disclaimer
+  in the documentation and/or other materials provided with the
+  distribution.
+      * Neither the name of Google Inc. nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+  "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+  LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+  A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+  OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+  SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+  LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+  DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+  THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+  OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+  Code generated by the Protocol Buffer compiler is owned by the owner
+  of the input file used when generating it.  This code is not
+  standalone and requires a support library to be linked with it.  This
+  support library is itself covered by the above license.
+
+
+bytesocks-java-client 1.0, inside eris-spark.jar
+------------------------------------------------
+
+Licence: MIT
+Source:  https://github.com/lucko/bytesocks-java-client
+
+  MIT License
+
+  Copyright (c) lucko (Luck) <luck@lucko.me>
+  Copyright (c) contributors
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+
+Java-WebSocket 1.5.4 (inferred version), inside eris-spark.jar
+--------------------------------------------------------------
+
+Licence: MIT
+Source:  https://github.com/TooTallNate/Java-WebSocket/tree/v1.5.4
+The version is inferred: the classes in the jar match 1.5.4, and they also match
+1.6.0. No file of the spark build states it.
+
+  MIT License
+
+  Copyright (c) 2010-2020 Nathan Rajlich
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+
+adventure 4.17.0, examination, option and adventure-text-feature-pagination 4.0.0, inside eris-spark.jar
+--------------------------------------------------------------------------------------------------------
+
+Licence: MIT (full text under "adventure" below)
+Source:  https://github.com/KyoriPowered
+
+  Copyright (c) 2017-2023 KyoriPowered (adventure)
+  Copyright (c) 2018-2019 KyoriPowered (examination)
+  Copyright (c) 2023 KyoriPowered (option)
+  Copyright (c) 2017-2020 KyoriPowered (adventure-text-feature-pagination)
+
+
+adventure 4.17.0
+----------------
+File: adventure-api-4.17.0.jar
+File: adventure-key-4.17.0.jar
+File: adventure-text-logger-slf4j-4.17.0.jar
+File: adventure-text-minimessage-4.17.0.jar
+File: adventure-text-serializer-gson-4.17.0.jar
+File: adventure-text-serializer-json-4.17.0.jar
+File: adventure-text-serializer-legacy-4.17.0.jar
+File: adventure-text-serializer-plain-4.17.0.jar
+
+Licence: MIT
+Source:  https://github.com/KyoriPowered/adventure/tree/v4.17.0
+(the file headers give the years 2017-2024)
+
+  MIT License
+
+  Copyright (c) 2017-2023 KyoriPowered
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+
+examination 1.3.0
+-----------------
+File: examination-api-1.3.0.jar
+File: examination-string-1.3.0.jar
+
+Licence: MIT
+Source:  https://github.com/KyoriPowered/examination/tree/v1.3.0
+(the file headers give the years 2018-2021)
+
+  MIT License
+
+  Copyright (c) 2018-2019 KyoriPowered
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+
+option 1.0.0
+------------
+File: option-1.0.0.jar
+
+Licence: MIT
+Source:  https://github.com/KyoriPowered/option/tree/v1.0.0
+
+  MIT License
+
+  Copyright (c) 2023 KyoriPowered
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+
+ASM 9.10.1
+----------
+File: asm-9.10.1.jar
+File: asm-commons-9.10.1.jar
+File: asm-tree-9.10.1.jar
+
+Licence: BSD 3-Clause
+Source:  https://asm.ow2.io/
+
+   ASM: a very small and fast Java bytecode manipulation framework
+   Copyright (c) 2000-2011 INRIA, France Telecom
+   All rights reserved.
+
+   Redistribution and use in source and binary forms, with or without
+   modification, are permitted provided that the following conditions
+   are met:
+   1. Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+   2. Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+   3. Neither the name of the copyright holders nor the names of its
+      contributors may be used to endorse or promote products derived from
+      this software without specific prior written permission.
+
+   THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+   AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+   IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+   ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+   LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+   CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+   SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+   INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+   CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+   ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+   THE POSSIBILITY OF SUCH DAMAGE.
+
+
+Brigadier 1.2.9
+---------------
+File: brigadier-1.2.9.jar
+
+Licence: MIT
+Source:  https://github.com/Mojang/brigadier (the file headers of the 1.2.9 sources
+         jar read "Copyright (c) Microsoft Corporation. All rights reserved.
+         Licensed under the MIT license.")
+
+  MIT License
+
+  Copyright (c) Microsoft Corporation. All rights reserved.
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+
+BungeeCord chat API 1.20-R0.2-deprecated+build.18
+-------------------------------------------------
+File: bungeecord-chat-1.20-R0.2-deprecated+build.18.jar
+
+Licence: the BungeeCord licence, a BSD-style licence with an additional clause
+         on commercial hosting services (reproduced in full below)
+Source:  https://github.com/SpigotMC/BungeeCord
+The jar comes from Paper's Maven repository and carries no licence file; the text
+below is the LICENSE of SpigotMC/BungeeCord's master branch, last changed in 2013.
+
+The jar also carries mojang-translations/en_US.properties and
+mojang-translations/en_us.json. The first is headed "(c) 2017 Mojang AB", the
+second "(c) 2019 Mojang AB". They are Mojang's files, not covered by the licence
+above.
+
+  Copyright (c) 2012, md_5. All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions are met:
+
+  Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+  Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+  The name of the author may not be used to endorse or promote products derived
+  from this software without specific prior written permission.
+
+  You may not use the software for commercial software hosting services without
+  written permission from the author.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+  ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  POSSIBILITY OF SUCH DAMAGE.
+
+
+Checker Framework qualifiers 3.33.0
+-----------------------------------
+File: checker-qual-3.33.0.jar
+
+Licence: MIT
+Source:  https://github.com/typetools/checker-framework
+
+  Checker Framework qualifiers
+  Copyright 2004-present by the Checker Framework developers
+
+  MIT License:
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+  THE SOFTWARE.
+
+
+Apache Commons Codec 1.16.0
+---------------------------
+File: commons-codec-1.16.0.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://commons.apache.org/proper/commons-codec/
+
+NOTICE file of commons-codec-1.16.0.jar:
+
+  Apache Commons Codec
+  Copyright 2002-2023 The Apache Software Foundation
+
+  This product includes software developed at
+  The Apache Software Foundation (https://www.apache.org/).
+
+
+Apache Commons Lang 2.6
+-----------------------
+File: commons-lang-2.6.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://commons.apache.org/proper/commons-lang/
+
+NOTICE file of commons-lang-2.6.jar:
+
+  Apache Commons Lang
+  Copyright 2001-2011 The Apache Software Foundation
+
+  This product includes software developed by
+  The Apache Software Foundation (http://www.apache.org/).
+
+
+Apache Commons Lang 3.12.0
+--------------------------
+File: commons-lang3-3.12.0.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://commons.apache.org/proper/commons-lang/
+
+NOTICE file of commons-lang3-3.12.0.jar:
+
+  Apache Commons Lang
+  Copyright 2001-2021 The Apache Software Foundation
+
+  This product includes software developed at
+  The Apache Software Foundation (https://www.apache.org/).
+
+
+Error Prone annotations 2.18.0
+------------------------------
+File: error_prone_annotations-2.18.0.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://github.com/google/error-prone/tree/v2.18.0
+Copyright: The Error Prone Authors
+
+
+Guava 32.1.2-jre, failureaccess 1.0.1 and listenablefuture
+----------------------------------------------------------
+File: guava-32.1.2-jre.jar
+File: failureaccess-1.0.1.jar
+File: listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://github.com/google/guava/tree/v32.1.2
+Copyright: The Guava Authors
+The com.google.thirdparty.publicsuffix classes of guava hold generated public
+suffix data. Guava's InternetDomainName documentation names the Public Suffix
+List (https://publicsuffix.org/), which is under the Mozilla Public License 2.0
+(licenses/MPL-2.0.txt); the generated file's own header states Apache-2.0.
+
+
+fastutil 8.5.6
+--------------
+File: fastutil-8.5.6.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://github.com/vigna/fastutil/tree/8.5.6
+Copyright: Copyright (C) 2002-2021 Sebastiano Vigna
+           Copyright (C) 2003-2021 Paolo Boldi and Sebastiano Vigna
+Some files also carry this notice, for their sorting and binary search code:
+
+  Copyright (C) 1999 CERN - European Organization for Nuclear Research.
+
+  Permission to use, copy, modify, distribute and sell this software and
+  its documentation for any purpose is hereby granted without fee,
+  provided that the above copyright notice appear in all copies and that
+  both that copyright notice and this permission notice appear in
+  supporting documentation. CERN makes no representations about the
+  suitability of this software for any purpose. It is provided "as is"
+  without expressed or implied warranty.
+
+
+Gson 2.10.1
+-----------
+File: gson-2.10.1.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://github.com/google/gson/tree/gson-parent-2.10.1
+Copyright: Google Inc., The Gson authors, The Android Open Source Project
+
+
+Apache HttpClient 4.5.14
+------------------------
+File: httpclient-4.5.14.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://hc.apache.org/
+
+NOTICE file of httpclient-4.5.14.jar:
+
+  Apache HttpClient
+  Copyright 1999-2022 The Apache Software Foundation
+
+  This product includes software developed at
+  The Apache Software Foundation (http://www.apache.org/).
+
+The jar carries mozilla/public-suffix-list.txt, the Public Suffix List, under the
+Mozilla Public License 2.0 (licenses/MPL-2.0.txt). The file in the jar is its
+source form; the current list is at https://publicsuffix.org/list/.
+
+
+Public Suffix List (inside httpclient and, as generated code, guava)
+--------------------------------------------------------------------
+Licence-Text: licenses/MPL-2.0.txt
+
+Licence: Mozilla Public License, Version 2.0
+Source:  https://publicsuffix.org/list/public_suffix_list.dat
+
+
+Apache HttpCore 4.4.16
+----------------------
+File: httpcore-4.4.16.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://hc.apache.org/
+
+NOTICE file of httpcore-4.4.16.jar:
+
+  Apache HttpCore
+  Copyright 2005-2022 The Apache Software Foundation
+
+  This product includes software developed at
+  The Apache Software Foundation (http://www.apache.org/).
+
+
+javax.inject 1
+--------------
+File: javax.inject-1.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://github.com/javax-inject/javax-inject
+Copyright: Copyright (C) 2009 The JSR-330 Expert Group
+
+
+jcl-over-slf4j 1.7.36
+---------------------
+File: jcl-over-slf4j-1.7.36.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://github.com/qos-ch/slf4j/tree/v_1.7.36/jcl-over-slf4j
+Copyright: Copyright 2001-2004 The Apache Software Foundation.
+
+
+SLF4J 2.0.9 (slf4j-api and slf4j-nop)
+-------------------------------------
+File: slf4j-api-2.0.9.jar
+File: slf4j-nop-2.0.9.jar
+
+Licence: MIT
+Source:  https://github.com/qos-ch/slf4j
+
+  Copyright (c) 2004-2022 QOS.ch Sarl (Switzerland)
+  All rights reserved.
+
+  Permission is hereby granted, free  of charge, to any person obtaining
+  a  copy  of this  software  and  associated  documentation files  (the
+  "Software"), to  deal in  the Software without  restriction, including
+  without limitation  the rights to  use, copy, modify,  merge, publish,
+  distribute,  sublicense, and/or sell  copies of  the Software,  and to
+  permit persons to whom the Software  is furnished to do so, subject to
+  the following conditions:
+
+  The  above  copyright  notice  and  this permission  notice  shall  be
+  included in all copies or substantial portions of the Software.
+
+  THE  SOFTWARE IS  PROVIDED  "AS  IS", WITHOUT  WARRANTY  OF ANY  KIND,
+  EXPRESS OR  IMPLIED, INCLUDING  BUT NOT LIMITED  TO THE  WARRANTIES OF
+  MERCHANTABILITY,    FITNESS    FOR    A   PARTICULAR    PURPOSE    AND
+  NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+  LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+  OF CONTRACT, TORT OR OTHERWISE,  ARISING FROM, OUT OF OR IN CONNECTION
+  WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+JOML 1.10.5
+-----------
+File: joml-1.10.5.jar
+
+Licence: MIT
+Source:  https://github.com/JOML-CI/JOML
+
+  The MIT License (MIT)
+
+  Copyright (c) 2015-2022 JOML
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+
+JSON.simple 1.1.1
+-----------------
+File: json-simple-1.1.1.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://github.com/fangyidong/json-simple/tree/tag_release_1_1_1
+
+
+JSpecify annotations 1.0.0
+--------------------------
+File: jspecify-1.0.0.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://github.com/jspecify/jspecify/tree/v1.0.0
+Copyright: The JSpecify Authors
+
+
+JSR 305 annotations (FindBugs jsr305) 3.0.2
+-------------------------------------------
+File: jsr305-3.0.2.jar
+Licence-Text: licenses/Apache-2.0.txt
+Licence-Text: licenses/CC-BY-2.5.txt
+
+Licence: Apache License, Version 2.0 (per the artifact's pom), except the
+         javax.annotation.concurrent annotations, whose file headers read:
+
+  Copyright (c) 2005 Brian Goetz
+  Released under the Creative Commons Attribution License
+    (http://creativecommons.org/licenses/by/2.5)
+  Official home: http://www.jcip.net
+
+Source:  https://repo1.maven.org/maven2/com/google/code/findbugs/jsr305/3.0.2/
+
+
+Apache Maven artifact 3.9.6
+---------------------------
+File: maven-artifact-3.9.6.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://github.com/apache/maven/tree/maven-3.9.6
+
+NOTICE file of maven-artifact-3.9.6.jar:
+
+  Maven Artifact
+  Copyright 2001-2023 The Apache Software Foundation
+
+
+  This product includes software developed at
+  The Apache Software Foundation (http://www.apache.org/).
+
+
+Apache Maven builder-support 3.9.6
+----------------------------------
+File: maven-builder-support-3.9.6.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://github.com/apache/maven/tree/maven-3.9.6
+
+NOTICE file of maven-builder-support-3.9.6.jar:
+
+  Maven Builder Support
+  Copyright 2001-2023 The Apache Software Foundation
+
+
+  This product includes software developed at
+  The Apache Software Foundation (http://www.apache.org/).
+
+
+Apache Maven model 3.9.6
+------------------------
+File: maven-model-3.9.6.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://github.com/apache/maven/tree/maven-3.9.6
+
+NOTICE file of maven-model-3.9.6.jar:
+
+  Maven Model
+  Copyright 2001-2023 The Apache Software Foundation
+
+
+  This product includes software developed at
+  The Apache Software Foundation (http://www.apache.org/).
+
+
+Apache Maven model-builder 3.9.6
+--------------------------------
+File: maven-model-builder-3.9.6.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://github.com/apache/maven/tree/maven-3.9.6
+
+NOTICE file of maven-model-builder-3.9.6.jar:
+
+  Maven Model Builder
+  Copyright 2001-2023 The Apache Software Foundation
+
+
+  This product includes software developed at
+  The Apache Software Foundation (http://www.apache.org/).
+
+
+Apache Maven repository-metadata 3.9.6
+--------------------------------------
+File: maven-repository-metadata-3.9.6.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://github.com/apache/maven/tree/maven-3.9.6
+
+NOTICE file of maven-repository-metadata-3.9.6.jar:
+
+  Maven Repository Metadata Model
+  Copyright 2001-2023 The Apache Software Foundation
+
+
+  This product includes software developed at
+  The Apache Software Foundation (http://www.apache.org/).
+
+
+Apache Maven resolver-provider 3.9.6
+------------------------------------
+File: maven-resolver-provider-3.9.6.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://github.com/apache/maven/tree/maven-3.9.6
+
+NOTICE file of maven-resolver-provider-3.9.6.jar:
+
+  Maven Artifact Resolver Provider
+  Copyright 2001-2023 The Apache Software Foundation
+
+
+  This product includes software developed at
+  The Apache Software Foundation (http://www.apache.org/).
+
+
+Apache Maven Resolver api 1.9.18
+--------------------------------
+File: maven-resolver-api-1.9.18.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://github.com/apache/maven-resolver/tree/maven-resolver-1.9.18
+
+NOTICE file of maven-resolver-api-1.9.18.jar:
+
+  Maven Artifact Resolver API
+  Copyright 2010-2023 The Apache Software Foundation
+
+
+  This product includes software developed at
+  The Apache Software Foundation (http://www.apache.org/).
+
+
+Apache Maven Resolver connector-basic 1.9.18
+--------------------------------------------
+File: maven-resolver-connector-basic-1.9.18.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://github.com/apache/maven-resolver/tree/maven-resolver-1.9.18
+
+NOTICE file of maven-resolver-connector-basic-1.9.18.jar:
+
+  Maven Artifact Resolver Connector Basic
+  Copyright 2010-2023 The Apache Software Foundation
+
+
+  This product includes software developed at
+  The Apache Software Foundation (http://www.apache.org/).
+
+
+Apache Maven Resolver impl 1.9.18
+---------------------------------
+File: maven-resolver-impl-1.9.18.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://github.com/apache/maven-resolver/tree/maven-resolver-1.9.18
+
+NOTICE file of maven-resolver-impl-1.9.18.jar:
+
+  Maven Artifact Resolver Implementation
+  Copyright 2010-2023 The Apache Software Foundation
+
+
+  This product includes software developed at
+  The Apache Software Foundation (http://www.apache.org/).
+
+
+Apache Maven Resolver named-locks 1.9.18
+----------------------------------------
+File: maven-resolver-named-locks-1.9.18.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://github.com/apache/maven-resolver/tree/maven-resolver-1.9.18
+
+NOTICE file of maven-resolver-named-locks-1.9.18.jar:
+
+  Maven Artifact Resolver Named Locks
+  Copyright 2010-2023 The Apache Software Foundation
+
+
+  This product includes software developed at
+  The Apache Software Foundation (http://www.apache.org/).
+
+
+Apache Maven Resolver spi 1.9.18
+--------------------------------
+File: maven-resolver-spi-1.9.18.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://github.com/apache/maven-resolver/tree/maven-resolver-1.9.18
+
+NOTICE file of maven-resolver-spi-1.9.18.jar:
+
+  Maven Artifact Resolver SPI
+  Copyright 2010-2023 The Apache Software Foundation
+
+
+  This product includes software developed at
+  The Apache Software Foundation (http://www.apache.org/).
+
+
+Apache Maven Resolver transport-http 1.9.18
+-------------------------------------------
+File: maven-resolver-transport-http-1.9.18.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://github.com/apache/maven-resolver/tree/maven-resolver-1.9.18
+
+NOTICE file of maven-resolver-transport-http-1.9.18.jar:
+
+  Maven Artifact Resolver Transport HTTP
+  Copyright 2010-2023 The Apache Software Foundation
+
+
+  This product includes software developed at
+  The Apache Software Foundation (http://www.apache.org/).
+
+
+Apache Maven Resolver util 1.9.18
+---------------------------------
+File: maven-resolver-util-1.9.18.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://github.com/apache/maven-resolver/tree/maven-resolver-1.9.18
+
+NOTICE file of maven-resolver-util-1.9.18.jar:
+
+  Maven Artifact Resolver Utilities
+  Copyright 2010-2023 The Apache Software Foundation
+
+
+  This product includes software developed at
+  The Apache Software Foundation (http://www.apache.org/).
+
+
+Eclipse Sisu (org.eclipse.sisu.inject) 0.9.0.M2
+-----------------------------------------------
+File: org.eclipse.sisu.inject-0.9.0.M2.jar
+Licence-Text: licenses/EPL-1.0.txt
+
+Licence: Eclipse Public License, Version 1.0 (licenses/EPL-1.0.txt)
+Source:  the source code of this component is available under the EPL-1.0 from
+         https://github.com/eclipse-sisu/sisu-project/tree/milestones/0.9.0.M2
+         and from Maven Central (org.eclipse.sisu:org.eclipse.sisu.inject:0.9.0.M2,
+         classifier "sources"). It is distributed here as an unmodified binary.
+The contributors to this component disclaim all warranties and conditions,
+express or implied, and all liability for damages, as sections 5 and 6 of the
+EPL state. Anything in this distribution that differs from the EPL is offered by
+the Eris project alone and not by any contributor to Sisu.
+
+The jar repackages a subset of ASM (org/eclipse/sisu/space/asm), BSD 3-Clause.
+Its about.html says ASM 9.2; a comparison of the sources shows 9.5 (31 of 32
+files equal 9.5):
+
+   ASM: a very small and fast Java bytecode manipulation framework
+   Copyright (c) 2000-2011 INRIA, France Telecom
+   All rights reserved.
+
+   Redistribution and use in source and binary forms, with or without
+   modification, are permitted provided that the following conditions
+   are met:
+   1. Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+   2. Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+   3. Neither the name of the copyright holders nor the names of its
+      contributors may be used to endorse or promote products derived from
+      this software without specific prior written permission.
+
+   THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+   AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+   IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+   ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+   LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+   CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+   SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+   INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+   CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+   ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+   THE POSSIBILITY OF SUCH DAMAGE.
+
+
+plexus-interpolation 1.26
+-------------------------
+File: plexus-interpolation-1.26.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0 (per the artifact's pom); some files carry
+         other licences in their headers:
+           Apache Software License, Version 1.1 (InterpolatorFilterReader,
+           MultiDelimiterInterpolatorFilterReader, Os, StringUtils)
+           MIT, Copyright (c) 2004, The Codehaus (OperatingSystemUtils)
+Source:  https://github.com/codehaus-plexus/plexus-interpolation
+Copyright: Codehaus Foundation; The Apache Software Foundation
+
+This product includes software developed by the Apache Software Foundation
+(http://www.apache.org/) and (http://www.codehaus.org/).
+
+  MIT License
+
+  Copyright (c) 2004, The Codehaus
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+Apache Software License 1.1, as in the file headers (copyright lines of the
+files: 2001-2003 and 2002-2003 The Apache Software Foundation):
+
+  The Apache Software License, Version 1.1
+
+  Copyright (c) 2002 The Apache Software Foundation.  All rights
+  reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions
+  are met:
+
+  1. Redistributions of source code must retain the above copyright
+     notice, this list of conditions and the following disclaimer.
+
+  2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in
+     the documentation and/or other materials provided with the
+     distribution.
+
+  3. The end-user documentation included with the redistribution, if
+     any, must include the following acknowlegement:
+        "This product includes software developed by the
+         Apache Software Foundation (http://www.codehaus.org/)."
+     Alternately, this acknowlegement may appear in the software itself,
+     if and wherever such third-party acknowlegements normally appear.
+
+  4. The names "The Jakarta Project", "Commons", and "Apache Software
+     Foundation" must not be used to endorse or promote products derived
+     from this software without prior written permission. For written
+     permission, please contact codehaus@codehaus.org.
+
+  5. Products derived from this software may not be called "Apache"
+     nor may "Apache" appear in their names without prior written
+     permission of the Apache Software Foundation.
+
+  THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESSED OR IMPLIED
+  WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+  OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+  DISCLAIMED.  IN NO EVENT SHALL THE APACHE SOFTWARE FOUNDATION OR
+  ITS CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+  SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+  LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF
+  USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+  ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+  OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+  OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+  SUCH DAMAGE.
+  ====================================================================
+
+  This software consists of voluntary contributions made by many
+  individuals on behalf of the Apache Software Foundation.  For more
+  information on the Apache Software Foundation, please see
+  <http://www.codehaus.org/>.
+
+
+plexus-utils 3.5.1
+------------------
+File: plexus-utils-3.5.1.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0; some files carry the Apache Software
+         License 1.1 (text under "plexus-interpolation" above) or the licences
+         below
+Source:  https://github.com/codehaus-plexus/plexus-utils
+
+From the file headers of the 3.5.1 sources jar:
+
+  Apache Software License 1.1:
+    Copyright (c) 2000-2002, 2000-2003, 2001, 2001-2003, 2002 and 2002-2003
+    The Apache Software Foundation. All rights reserved.
+  Indiana University Extreme! Lab Software License, version 1.2 (MXParser; text
+  below):
+    Copyright (C) 2003 The Trustees of Indiana University.
+    Copyright (c) 2003 Extreme! Lab, Indiana University. All rights reserved.
+  ThoughtWorks BSD licence (Commandline, StreamConsumer, StreamPumper):
+    Copyright (c) 2001-2003 and 2003, ThoughtWorks, Inc.
+  Apache-2.0:
+    Copyright 2003-2004 The Apache Software Foundation.
+    Copyright 2004 Sun Microsystems, Inc.
+    Copyright 2007 The Codehaus Foundation.
+  CachedMap, FastMap and TypeFormat (Javolution) state that they are public
+  domain. The XmlPull classes refer to a LICENSE.txt at http://www.xmlpull.org/.
+
+This product includes software developed by the Apache Software Foundation
+(http://www.apache.org/) and (http://www.codehaus.org/).
+
+NOTICE file of plexus-utils-3.5.1.jar:
+
+  This product includes software developed by the Indiana University
+    Extreme! Lab (http://www.extreme.indiana.edu/).
+
+  This product includes software developed by
+  The Apache Software Foundation (http://www.apache.org/).
+
+  This product includes software developed by
+  ThoughtWorks (http://www.thoughtworks.com).
+
+  This product includes software developed by
+  javolution (http://javolution.org/).
+
+  This product includes software developed by
+  Rome (https://rome.dev.java.net/).
+
+This product includes software developed by the Indiana University Extreme! Lab.
+For further information please visit http://www.extreme.indiana.edu/
+
+The licence in the footer of MXParser.java (3.5.1 sources jar):
+
+  Indiana University Extreme! Lab Software License, Version 1.2 Copyright (C) 2003 The Trustees of Indiana University.
+  All rights reserved. Redistribution and use in source and binary forms, with or without modification, are permitted
+  provided that the following conditions are met: 1) All redistributions of source code must retain the above copyright
+  notice, the list of authors in the original source code, this list of conditions and the disclaimer listed in this
+  license; 2) All redistributions in binary form must reproduce the above copyright notice, this list of conditions and
+  the disclaimer listed in this license in the documentation and/or other materials provided with the distribution; 3)
+  Any documentation included with all redistributions must include the following acknowledgement: "This product
+  includes software developed by the Indiana University Extreme! Lab. For further information please visit
+  http://www.extreme.indiana.edu/" Alternatively, this acknowledgment may appear in the software itself, and wherever
+  such third-party acknowledgments normally appear. 4) The name "Indiana University" or "Indiana University Extreme!
+  Lab" shall not be used to endorse or promote products derived from this software without prior written permission
+  from Indiana University. For written permission, please contact http://www.extreme.indiana.edu/. 5) Products derived
+  from this software may not use "Indiana University" name nor may "Indiana University" appear in their name, without
+  prior written permission of the Indiana University. Indiana University provides no reassurances that the source code
+  provided does not infringe the patent or any other intellectual property rights of any other entity. Indiana
+  University disclaims any liability to any recipient for claims brought by any other entity based on infringement of
+  intellectual property rights or otherwise. LICENSEE UNDERSTANDS THAT SOFTWARE IS PROVIDED "AS IS" FOR WHICH NO
+  WARRANTIES AS TO CAPABILITIES OR ACCURACY ARE MADE. INDIANA UNIVERSITY GIVES NO WARRANTIES AND MAKES NO
+  REPRESENTATION THAT SOFTWARE IS FREE OF INFRINGEMENT OF THIRD PARTY PATENT, COPYRIGHT, OR OTHER PROPRIETARY RIGHTS.
+  INDIANA UNIVERSITY MAKES NO WARRANTIES THAT SOFTWARE IS FREE FROM "BUGS", "VIRUSES", "TROJAN HORSES", "TRAP
+  DOORS", "WORMS", OR OTHER HARMFUL CODE. LICENSEE ASSUMES THE ENTIRE RISK AS TO THE PERFORMANCE OF SOFTWARE AND/OR
+  ASSOCIATED MATERIALS, AND TO THE PERFORMANCE AND VALIDITY OF INFORMATION GENERATED USING SOFTWARE.
+
+The jar also carries licenses/extreme.indiana.edu.license.TXT, version 1.1.1 of
+that licence; no source header of this release states that version:
+
+  Indiana University Extreme! Lab Software License
+
+  Version 1.1.1
+
+  Copyright (c) 2002 Extreme! Lab, Indiana University. All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions
+  are met:
+
+  1. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+
+  2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in
+     the documentation and/or other materials provided with the distribution.
+
+  3. The end-user documentation included with the redistribution, if any,
+     must include the following acknowledgment:
+
+    "This product includes software developed by the Indiana University
+    Extreme! Lab (http://www.extreme.indiana.edu/)."
+
+  Alternately, this acknowledgment may appear in the software itself,
+  if and wherever such third-party acknowledgments normally appear.
+
+  4. The names "Indiana University" and "Indiana University Extreme! Lab"
+  must not be used to endorse or promote products derived from this
+  software without prior written permission. For written permission,
+  please contact http://www.extreme.indiana.edu/.
+
+  5. Products derived from this software may not use "Indiana University"
+  name nor may "Indiana University" appear in their name, without prior
+  written permission of the Indiana University.
+
+  THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESSED OR IMPLIED
+  WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+  MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+  IN NO EVENT SHALL THE AUTHORS, COPYRIGHT HOLDERS OR ITS CONTRIBUTORS
+  BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+  BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+  WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+  OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
+  ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+licenses/javolution.license.TXT:
+
+  Javolution - Java(TM) Solution for Real-Time and Embedded Systems
+  Copyright (c) 2006, Javolution (http://javolution.org)
+  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without modification,
+  are permitted provided that the following conditions are met:
+
+      * Redistributions of source code must retain the above copyright notice,
+        this list of conditions and the following disclaimer.
+      * Redistributions in binary form must reproduce the above copyright notice,
+        this list of conditions and the following disclaimer in the documentation
+        and/or other materials provided with the distribution.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+  ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+  WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+  ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+  (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+  LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+  ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+licenses/thoughtworks.TXT:
+
+  /********************************************************************************
+   * CruiseControl, a Continuous Integration Toolkit
+   * Copyright (c) 2001-2003, ThoughtWorks, Inc.
+   * 651 W Washington Ave. Suite 500
+   * Chicago, IL 60661 USA
+   * All rights reserved.
+   *
+   * Redistribution and use in source and binary forms, with or without
+   * modification, are permitted provided that the following conditions
+   * are met:
+   *
+   *     + Redistributions of source code must retain the above copyright
+   *       notice, this list of conditions and the following disclaimer.
+   *
+   *     + Redistributions in binary form must reproduce the above
+   *       copyright notice, this list of conditions and the following
+   *       disclaimer in the documentation and/or other materials provided
+   *       with the distribution.
+   *
+   *     + Neither the name of ThoughtWorks, Inc., CruiseControl, nor the
+   *       names of its contributors may be used to endorse or promote
+   *       products derived from this software without specific prior
+   *       written permission.
+   *
+   * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+   * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+   * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+   * A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE REGENTS OR
+   * CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+   * EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+   * PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+   * PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+   * LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+   * NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+   * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+   ********************************************************************************/
+
+
+MySQL Connector/J 8.4.0
+-----------------------
+File: mysql-connector-j-8.4.0.jar
+
+Copyright: Copyright (c) 2017, 2024, Oracle and/or its affiliates.
+Licence: GNU General Public License, version 2.0, with the additional permissions
+         and the Universal FOSS Exception, version 1.0, that Oracle states in
+         the file LICENSE inside the jar (GPL-2.0 text and third-party notices
+         included there). README is also kept in the jar.
+Corresponding source: https://github.com/mysql/mysql-connector-j, tag 8.4.0
+         (commit 1c3f5c149e0bfe31c7fbeb24e2d260cd890972c4, from the jar's
+         INFO_SRC), also from https://dev.mysql.com/downloads/connector/j/
+
+
+Paper API 1.21.1-R0.1-SNAPSHOT (build 128)
+------------------------------------------
+File: paper-api-1.21.1-R0.1-SNAPSHOT.jar sha256:b8df3e7f2739e21072a5263e41b307bd30cfa8d8f72258ce27973167f8ad07c0
+
+Licence: GNU General Public License, version 3 (full text in LICENSE),
+         inherited from Bukkit, CraftBukkit and Spigot (Paper's LICENSE.md).
+         Contributors listed there released their work under the MIT licence.
+Source:  the sources jar of this exact build,
+         https://repo.papermc.io/repository/maven-public/io/papermc/paper/paper-api/
+         1.21.1-R0.1-SNAPSHOT/paper-api-1.21.1-R0.1-20250328.161643-128-sources.jar
+         Also https://github.com/PaperMC/Paper (branch ver/1.21.1, patches/api over
+         Bukkit). This jar is byte-identical to the one embedded in Paper build
+         133's Paperclip download (listed there as
+         com.destroystokyo.paper:paper-mojangapi), whose commit is
+         3cb8529bdbeeec9ff51df2c94e93dbe7e41bb811.
+
+Files in co/aikar and com/destroystokyo carry the MIT licence in their headers,
+with these copyright lines:
+
+  MIT License
+
+  Copyright (c) 2014 Daniel Ennis <http://aikar.co>
+  Copyright (c) 2017 Daniel Ennis (Aikar)
+  Copyright (c) 2017 - Daniel Ennis (Aikar)
+  Copyright (c) 2018 Daniel Ennis (Aikar)
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+The header of co/aikar/util/LoadingIntMap reads:
+
+  Copyright (c) 2015. Starlis LLC / dba Empire Minecraft
+  This source code is proprietary software and must not be redistributed without
+  Starlis LLC's approval
+
+
+Paper code in the Eris plugin layer (MavenLibraryResolver)
+----------------------------------------------------------
+Class: io/papermc/paper/plugin/loader/library/impl/MavenLibraryResolver.class
+
+Licence: GNU General Public License, version 3 (full text in LICENSE)
+Source:  derived from PaperMC/Paper paper-api
+         io/papermc/paper/plugin/loader/library/impl/MavenLibraryResolver.java at
+         commit 3cb8529, modified for Eris: rebuilt from the published class
+         (bytecode, not source) of build 128. The modified source is in the Eris
+         repository, versions/mc-1.21.1/paper/src/shadow/java.
+The files under served-defaults/ in the same jar hold configuration values taken
+from the files Paper 1.21.1 generates on first start.
+
+
+Protocol Buffers (protobuf-java) 3.25.1
+---------------------------------------
+File: protobuf-java-3.25.1.jar
+
+Licence: BSD 3-Clause
+Source:  https://github.com/protocolbuffers/protobuf/tree/v25.1
+
+  Copyright 2008 Google Inc.  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions are
+  met:
+
+      * Redistributions of source code must retain the above copyright
+  notice, this list of conditions and the following disclaimer.
+      * Redistributions in binary form must reproduce the above
+  copyright notice, this list of conditions and the following disclaimer
+  in the documentation and/or other materials provided with the
+  distribution.
+      * Neither the name of Google Inc. nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+  "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+  LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+  A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+  OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+  SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+  LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+  DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+  THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+  OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+  Code generated by the Protocol Buffer compiler is owned by the owner
+  of the input file used when generating it.  This code is not
+  standalone and requires a support library to be linked with it.  This
+  support library is itself covered by the above license.
+
+
+SnakeYAML 2.2
+-------------
+File: snakeyaml-2.2.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0
+Source:  https://bitbucket.org/snakeyaml/snakeyaml
+Copyright: Copyright (c) 2008, SnakeYAML
+It includes PercentEscaper (Copyright (c) 2008 Google Inc., Apache-2.0) and
+Base64Coder (Copyright 2003-2010 Christian d'Heureuse, Inventec Informatik AG;
+multi-licensed, used here under the Apache License 2.0).
+
+
+SQLite JDBC 3.46.0.0
+--------------------
+File: sqlite-jdbc-3.46.0.0.jar
+Licence-Text: licenses/Apache-2.0.txt
+
+Licence: Apache License, Version 2.0; parts descend from the Zentus driver
+         (BSD, notice below). NestedVM (Apache License 2.0) is used inside its SQLite
+         build (NOTICE below). The native libraries embed SQLite, which is in the
+         public domain (https://www.sqlite.org/copyright.html).
+Source:  https://github.com/xerial/sqlite-jdbc/tree/3.46.0.0
+
+NOTICE file of the project at tag 3.46.0.0:
+
+  This product includes the following softwares developed by David Crawshaw.
+  See LICENSE.zentus file.
+
+  And also, NestedVM (Apache License Version 2.0) is used inside sqlite
+
+  Copyright (c) 2006, David Crawshaw.  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions
+  are met:
+
+  1. Redistributions of source code must retain the above copyright
+     notice, this list of conditions and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+
+  THIS SOFTWARE IS PROVIDED BY THE REGENTS AND CONTRIBUTORS ``AS IS'' AND
+  ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+  ARE DISCLAIMED.  IN NO EVENT SHALL THE REGENTS OR CONTRIBUTORS BE LIABLE
+  FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+  OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+  HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+  LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+  OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+  SUCH DAMAGE.
