@@ -114,7 +114,7 @@ class FacadeTierBootTest {
         assertThat(matching(run, "facade is on"))
                 .singleElement()
                 .asString()
-                .contains("LuckPerms (facade-only)", "protocollib");
+                .contains("LuckPerms (facade-only)", "ProtocolLib");
         assertThat(matching(run, GUARD))
                 .singleElement()
                 .asString()
