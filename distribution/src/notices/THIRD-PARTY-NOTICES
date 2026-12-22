@@ -4,7 +4,9 @@ Eris third-party notices
 Eris itself is licensed under the GNU General Public License, version 3 only.
 The full text is in the file LICENSE of this jar.
 
-This jar carries third-party binaries, unmodified, each under its own licence.
+This jar carries third-party binaries, each under its own licence. The
+third-party jars are unmodified. The classes on "Class:" lines are derived from
+another project and were modified for Eris.
 Most are data files of the plugin layer (inside eris-platform.jar under
 eris/plugin-layer/); spark is the separate file eris-spark.jar, which Eris starts
 as an ordinary NeoForge mod. Licence and NOTICE files that a jar carries stay
@@ -210,12 +212,13 @@ Source:  https://github.com/lucko/bytesocks-java-client
   SOFTWARE.
 
 
-Java-WebSocket 1.5.4, inside eris-spark.jar
--------------------------------------------
+Java-WebSocket 1.5.4 (inferred version), inside eris-spark.jar
+--------------------------------------------------------------
 
 Licence: MIT
 Source:  https://github.com/TooTallNate/Java-WebSocket/tree/v1.5.4
-(the version in bytesocks' pom at its last commit before the snapshot spark uses)
+The version is inferred: the classes in the jar match 1.5.4, and they also match
+1.6.0. No file of the spark build states it.
 
   MIT License
 
@@ -433,8 +436,9 @@ The jar comes from Paper's Maven repository and carries no licence file; the tex
 below is the LICENSE of SpigotMC/BungeeCord's master branch, last changed in 2013.
 
 The jar also carries mojang-translations/en_US.properties and
-mojang-translations/en_us.json. The first is headed "(c) 2017 Mojang AB". They
-are Mojang's files, not covered by the licence above.
+mojang-translations/en_us.json. The first is headed "(c) 2017 Mojang AB", the
+second "(c) 2019 Mojang AB". They are Mojang's files, not covered by the licence
+above.
 
   Copyright (c) 2012, md_5. All rights reserved.
 
@@ -1019,7 +1023,9 @@ express or implied, and all liability for damages, as sections 5 and 6 of the
 EPL state. Anything in this distribution that differs from the EPL is offered by
 the Eris project alone and not by any contributor to Sisu.
 
-The jar repackages a subset of ASM 9.2 (org/eclipse/sisu/space/asm), BSD 3-Clause:
+The jar repackages a subset of ASM (org/eclipse/sisu/space/asm), BSD 3-Clause.
+Its about.html says ASM 9.2; a comparison of the sources shows 9.5 (31 of 32
+files equal 9.5):
 
    ASM: a very small and fast Java bytecode manipulation framework
    Copyright (c) 2000-2011 INRIA, France Telecom
@@ -1159,7 +1165,8 @@ From the file headers of the 3.5.1 sources jar:
   Apache Software License 1.1:
     Copyright (c) 2000-2002, 2000-2003, 2001, 2001-2003, 2002 and 2002-2003
     The Apache Software Foundation. All rights reserved.
-  Indiana University Extreme! Lab licence (MXParser):
+  Indiana University Extreme! Lab Software License, version 1.2 (MXParser; text
+  below):
     Copyright (C) 2003 The Trustees of Indiana University.
     Copyright (c) 2003 Extreme! Lab, Indiana University. All rights reserved.
   ThoughtWorks BSD licence (Commandline, StreamConsumer, StreamPumper):
@@ -1191,7 +1198,36 @@ NOTICE file of plexus-utils-3.5.1.jar:
   This product includes software developed by
   Rome (https://rome.dev.java.net/).
 
-licenses/extreme.indiana.edu.license.TXT:
+This product includes software developed by the Indiana University Extreme! Lab.
+For further information please visit http://www.extreme.indiana.edu/
+
+The licence in the footer of MXParser.java (3.5.1 sources jar):
+
+  Indiana University Extreme! Lab Software License, Version 1.2 Copyright (C) 2003 The Trustees of Indiana University.
+  All rights reserved. Redistribution and use in source and binary forms, with or without modification, are permitted
+  provided that the following conditions are met: 1) All redistributions of source code must retain the above copyright
+  notice, the list of authors in the original source code, this list of conditions and the disclaimer listed in this
+  license; 2) All redistributions in binary form must reproduce the above copyright notice, this list of conditions and
+  the disclaimer listed in this license in the documentation and/or other materials provided with the distribution; 3)
+  Any documentation included with all redistributions must include the following acknowledgement: "This product
+  includes software developed by the Indiana University Extreme! Lab. For further information please visit
+  http://www.extreme.indiana.edu/" Alternatively, this acknowledgment may appear in the software itself, and wherever
+  such third-party acknowledgments normally appear. 4) The name "Indiana University" or "Indiana University Extreme!
+  Lab" shall not be used to endorse or promote products derived from this software without prior written permission
+  from Indiana University. For written permission, please contact http://www.extreme.indiana.edu/. 5) Products derived
+  from this software may not use "Indiana University" name nor may "Indiana University" appear in their name, without
+  prior written permission of the Indiana University. Indiana University provides no reassurances that the source code
+  provided does not infringe the patent or any other intellectual property rights of any other entity. Indiana
+  University disclaims any liability to any recipient for claims brought by any other entity based on infringement of
+  intellectual property rights or otherwise. LICENSEE UNDERSTANDS THAT SOFTWARE IS PROVIDED "AS IS" FOR WHICH NO
+  WARRANTIES AS TO CAPABILITIES OR ACCURACY ARE MADE. INDIANA UNIVERSITY GIVES NO WARRANTIES AND MAKES NO
+  REPRESENTATION THAT SOFTWARE IS FREE OF INFRINGEMENT OF THIRD PARTY PATENT, COPYRIGHT, OR OTHER PROPRIETARY RIGHTS.
+  INDIANA UNIVERSITY MAKES NO WARRANTIES THAT SOFTWARE IS FREE FROM "BUGS", "VIRUSES", "TROJAN HORSES", "TRAP
+  DOORS", "WORMS", OR OTHER HARMFUL CODE. LICENSEE ASSUMES THE ENTIRE RISK AS TO THE PERFORMANCE OF SOFTWARE AND/OR
+  ASSOCIATED MATERIALS, AND TO THE PERFORMANCE AND VALIDITY OF INFORMATION GENERATED USING SOFTWARE.
+
+The jar also carries licenses/extreme.indiana.edu.license.TXT, version 1.1.1 of
+that licence; no source header of this release states that version:
 
   Indiana University Extreme! Lab Software License
 
@@ -1331,9 +1367,10 @@ Source:  the sources jar of this exact build,
          https://repo.papermc.io/repository/maven-public/io/papermc/paper/paper-api/
          1.21.1-R0.1-SNAPSHOT/paper-api-1.21.1-R0.1-20250328.161643-128-sources.jar
          Also https://github.com/PaperMC/Paper (branch ver/1.21.1, patches/api over
-         Bukkit). Commit 3cb8529bdbeeec9ff51df2c94e93dbe7e41bb811 is Paper build 133,
-         made at the same minute as this snapshot; that it built the snapshot is
-         inferred from the times.
+         Bukkit). This jar is byte-identical to the one embedded in Paper build
+         133's Paperclip download (listed there as
+         com.destroystokyo.paper:paper-mojangapi), whose commit is
+         3cb8529bdbeeec9ff51df2c94e93dbe7e41bb811.
 
 Files in co/aikar and com/destroystokyo carry the MIT licence in their headers,
 with these copyright lines:
@@ -1377,7 +1414,8 @@ Class: io/papermc/paper/plugin/loader/library/impl/MavenLibraryResolver.class
 Licence: GNU General Public License, version 3 (full text in LICENSE)
 Source:  derived from PaperMC/Paper paper-api
          io/papermc/paper/plugin/loader/library/impl/MavenLibraryResolver.java at
-         commit 3cb8529, modified for Eris. The modified source is in the Eris
+         commit 3cb8529, modified for Eris: rebuilt from the published class
+         (bytecode, not source) of build 128. The modified source is in the Eris
          repository, versions/mc-1.21.1/paper/src/shadow/java.
 The files under served-defaults/ in the same jar hold configuration values taken
 from the files Paper 1.21.1 generates on first start.
@@ -1443,9 +1481,17 @@ File: sqlite-jdbc-3.46.0.0.jar
 Licence-Text: licenses/Apache-2.0.txt
 
 Licence: Apache License, Version 2.0; parts descend from the Zentus driver
-         (BSD, notice below). The native libraries embed SQLite, which is in the
+         (BSD, notice below). NestedVM (Apache License 2.0) is used inside its SQLite
+         build (NOTICE below). The native libraries embed SQLite, which is in the
          public domain (https://www.sqlite.org/copyright.html).
 Source:  https://github.com/xerial/sqlite-jdbc/tree/3.46.0.0
+
+NOTICE file of the project at tag 3.46.0.0:
+
+  This product includes the following softwares developed by David Crawshaw.
+  See LICENSE.zentus file.
+
+  And also, NestedVM (Apache License Version 2.0) is used inside sqlite
 
   Copyright (c) 2006, David Crawshaw.  All rights reserved.
 
