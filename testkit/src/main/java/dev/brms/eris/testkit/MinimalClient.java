@@ -122,21 +122,36 @@ public final class MinimalClient implements AutoCloseable {
      *     returns a not-joined result, or null for the socket timeout only
      * @param channels plugin-message channels announced in {@code minecraft:register} besides the
      *     two common ones (a server only sends a plugin message on a channel the client registered)
+     * @param moddedChannel a mandatory play channel the client declares when the server sends
+     *     NeoForge's mod query ({@code neoforge:register}), as a NeoForge client with a mod the
+     *     server lacks does, or null for a client that ignores the query
      */
     public record Behaviour(
-            boolean commonNegotiation, String silentOn, Duration giveUp, List<String> channels) {
+            boolean commonNegotiation,
+            String silentOn,
+            Duration giveUp,
+            List<String> channels,
+            String moddedChannel) {
 
         public Behaviour {
             channels = List.copyOf(channels);
         }
 
         public Behaviour(boolean commonNegotiation, String silentOn, Duration giveUp) {
-            this(commonNegotiation, silentOn, giveUp, List.of());
+            this(commonNegotiation, silentOn, giveUp, List.of(), null);
+        }
+
+        /**
+         * A NeoForge client that has a mod the server does not: it answers the mod query with the
+         * mandatory play channel {@code channel}, so the negotiation fails.
+         */
+        public static Behaviour moddedWith(String channel) {
+            return new Behaviour(false, null, null, List.of(), channel);
         }
 
         /** Like {@link #COMMON}, and registers these plugin-message channels too. */
         public static Behaviour registering(String... channels) {
-            return new Behaviour(true, null, null, List.of(channels));
+            return new Behaviour(true, null, null, List.of(channels), null);
         }
 
         /** A vanilla client: answers nothing but keep-alives, pings and known packs. */
@@ -256,13 +271,22 @@ public final class MinimalClient implements AutoCloseable {
                             new DataInputStream(new ByteArrayInputStream(packet.data()));
                     String channel = readString(data);
                     channels.add(channel);
+                    if (channel.equals("neoforge:register") && behaviour.moddedChannel() != null) {
+                        sendPayload("neoforge:register", moddedQuery(behaviour.moddedChannel()));
+                    } else if (channel.equals("neoforge:modded_network_setup_failed")) {
+                        readSetupFailure(data);
+                    }
                     if (behaviour.commonNegotiation() && !channel.equals(behaviour.silentOn())) {
                         answerCommon(channel);
                     }
                 }
                 case 0x02 -> {
                     // Disconnect (configuration): the reason is a network-NBT component.
-                    return new JoinResult(false, nbtText(packet), trace, channels);
+                    String reason = nbtText(packet);
+                    if (behaviour.moddedChannel() != null) {
+                        awaitClose();
+                    }
+                    return new JoinResult(false, reason, trace, channels);
                 }
                 case 0x03 -> {
                     send(0x03, new byte[0]); // Acknowledge Finish Configuration
@@ -281,6 +305,63 @@ public final class MinimalClient implements AutoCloseable {
                 }
             }
         }
+    }
+
+    private final List<String> setupFailures = new ArrayList<>();
+    private long closedAfterMillis = -1;
+
+    /**
+     * The entries of the last {@code neoforge:modded_network_setup_failed} payload, as {@code mod
+     * channel: reason}: the list of missing or incompatible mods the player is shown. Empty when no
+     * such payload arrived.
+     */
+    public List<String> setupFailures() {
+        return List.copyOf(setupFailures);
+    }
+
+    /**
+     * For a {@link Behaviour#moddedWith} client that was disconnected: how long after the
+     * disconnect packet the server closed the connection, or -1 when it did not within 20 s.
+     */
+    public long closedAfterMillis() {
+        return closedAfterMillis;
+    }
+
+    private void awaitClose() throws IOException {
+        long start = System.nanoTime();
+        socket.setSoTimeout(20_000);
+        try {
+            while (in.read() >= 0) {
+                // whatever still arrives is of no interest: only the end of the stream is
+            }
+        } catch (java.net.SocketTimeoutException e) {
+            return;
+        } catch (IOException reset) {
+            // closed all the same
+        }
+        closedAfterMillis = (System.nanoTime() - start) / 1_000_000;
+    }
+
+    private void readSetupFailure(DataInputStream data) throws IOException {
+        int count = readVarInt(data);
+        for (int i = 0; i < count; i++) {
+            String id = readString(data);
+            setupFailures.add(id + ": " + NbtText.read(data));
+        }
+    }
+
+    /** NeoForge's {@code ModdedNetworkQueryPayload}: one mandatory play component. */
+    private static byte[] moddedQuery(String channel) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream data = new DataOutputStream(bytes);
+        writeVarInt(data, 1); // one protocol
+        writeVarInt(data, 1); // ConnectionProtocol.PLAY (its ordinal)
+        writeVarInt(data, 1); // one component
+        writeString(data, channel);
+        writeString(data, "1"); // version
+        data.writeBoolean(false); // no flow
+        data.writeBoolean(false); // not optional
+        return bytes.toByteArray();
     }
 
     /** NeoForge's replies to the two common payloads (see {@code NetworkRegistry}). */

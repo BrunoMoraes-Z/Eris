@@ -41,6 +41,11 @@ public final class ConfigPongHold {
         port = null;
     }
 
+    /** The published port, for the tests that put it back. */
+    static ConfigurationOrderPort published() {
+        return port;
+    }
+
     /** Called by {@code ConfigPongHoldMixin} for an armed pong with id 0. */
     public static void hold(
             ServerConfigurationPacketListenerImpl listener,
@@ -77,8 +82,11 @@ public final class ConfigPongHold {
                 .channel()
                 .eventLoop()
                 .execute(() -> {
-                    // The connection closed, or moved on to another listener: drop.
-                    if (!connection.isConnected() || connection.getPacketListener() != listener) {
+                    // The connection closed, moved on to another listener, or a kick waits in
+                    // the send queue (ADR-018 E.6): drop.
+                    if (!connection.isConnected()
+                            || connection.getPacketListener() != listener
+                            || !listener.isAcceptingMessages()) {
                         return;
                     }
                     try {

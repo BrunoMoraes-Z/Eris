@@ -73,13 +73,15 @@ public final class ConfigPongHoldGameTests {
 
     /** Runs {@code body} with the guard flag on and the given port published, then restores. */
     private static void armed(ConfigurationOrderPort port, Runnable body) {
-        NegotiationGuardState.set(true);
+        boolean before = NegotiationGuardState.grantedPluginEnabled();
+        ConfigurationOrderPort previous = ConfigPongHold.published();
         ConfigPongHold.publish(port);
+        NegotiationGuardState.set(true);
         try {
             body.run();
         } finally {
-            ConfigPongHold.clear();
-            NegotiationGuardState.set(false);
+            ConfigPongHold.publish(previous);
+            NegotiationGuardState.set(before);
         }
     }
 
@@ -133,8 +135,16 @@ public final class ConfigPongHoldGameTests {
                             }
                         },
                         "eris-test-other");
-        other.start();
-        other.join(10_000);
+        // The released handler sends from the other thread: unarmed here, so that the sends are
+        // written at once and not queued for this thread.
+        boolean before = NegotiationGuardState.grantedPluginEnabled();
+        NegotiationGuardState.set(false);
+        try {
+            other.start();
+            other.join(10_000);
+        } finally {
+            NegotiationGuardState.set(before);
+        }
         require(helper, failure.get() == null, "the release failed: " + failure.get());
         require(
                 helper,
@@ -182,6 +192,29 @@ public final class ConfigPongHoldGameTests {
                 helper,
                 written(setup.channel()).isEmpty(),
                 "the handler ran on a closed connection");
+        helper.succeed();
+    }
+
+    /** E.6: a kick waits in the send queue: the released pong is dropped. */
+    @GameTest(template = "empty", batch = "eris_config_pong")
+    public static void aHeldPongIsDroppedWhileADisconnectWaits(GameTestHelper helper) {
+        Setup setup = configuration(helper);
+        List<Runnable> queued = new ArrayList<>();
+        armed(queued::add, () -> setup.listener().handlePong(new ServerboundPongPacket(0)));
+        TestArming.arm();
+        try {
+            ConfigTestConnections.offThread(
+                    helper,
+                    () ->
+                            setup.listener()
+                                    .disconnect(net.minecraft.network.chat.Component.empty()));
+        } finally {
+            TestArming.disarm();
+        }
+        require(helper, setup.connection().isConnected(), "closed already");
+        queued.get(0).run();
+        setup.channel().runPendingTasks();
+        require(helper, written(setup.channel()).isEmpty(), "the handler ran on a kicked one");
         helper.succeed();
     }
 

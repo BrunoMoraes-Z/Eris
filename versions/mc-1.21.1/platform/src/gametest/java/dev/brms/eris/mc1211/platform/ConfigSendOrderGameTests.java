@@ -7,7 +7,6 @@ import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -33,32 +32,14 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * FIFO order. A real {@code ServerConfigurationPacketListenerImpl} over an embedded channel; the
  * Netty thread is a plain thread, and what the connection wrote is read from the channel.
  *
- * <p>Rules covered: 2 (the scope), 3 (eager validation), 4 (FIFO, server-thread sends join the
- * queue), 6 (a disconnect bypasses and discards), 7 (a packet queued past the phase is dropped),
- * and 1 (unarmed: nothing is deferred).
+ * <p>Rules covered: 2 (the scope), 3 (eager validation), 4 (FIFO; a server-thread send drains the
+ * queue and then sends, E.4), a disconnect packet keeps its place (E.2), a packet queued past the
+ * phase is dropped, and unarmed nothing is deferred. The disconnects themselves are in {@link
+ * ConfigDisconnectGameTests}.
  */
 @GameTestHolder(ErisPlatform.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class ConfigSendOrderGameTests {
-
-    private static final AtomicInteger ARMED = new AtomicInteger();
-
-    private ConfigSendOrderGameTests() {}
-
-    /**
-     * The tests share a JVM and run in parallel ticks: the flag is on while any of them needs it.
-     */
-    private static void arm() {
-        if (ARMED.getAndIncrement() == 0) {
-            NegotiationGuardState.set(true);
-        }
-    }
-
-    private static void disarm() {
-        if (ARMED.decrementAndGet() == 0) {
-            NegotiationGuardState.set(false);
-        }
-    }
 
     private record Setup(ServerConfigurationPacketListenerImpl listener, EmbeddedChannel channel) {}
 
@@ -122,7 +103,7 @@ public final class ConfigSendOrderGameTests {
     @GameTest(template = "empty", batch = "eris_config_send")
     public static void sendsKeepCallOrderAcrossThreads(GameTestHelper helper)
             throws InterruptedException {
-        arm();
+        TestArming.arm();
         try {
             Setup setup = configuration(helper);
             Throwable failure =
@@ -131,23 +112,19 @@ public final class ConfigSendOrderGameTests {
                         setup.listener().send(new ClientboundPingPacket(2));
                     });
             require(helper, failure == null, "off-thread send failed: " + failure);
-            // Rule 4: the server thread joins the queue behind the deferred sends.
+            // E.4: the server thread drains the queue inline and then sends directly.
             setup.listener().send(new ClientboundPingPacket(3));
-            require(
-                    helper,
-                    written(setup.channel()).isEmpty(),
-                    "a send reached the wire before the server thread drained the queue");
+            List<Integer> first = pingIds(written(setup.channel()));
+            require(helper, first.equals(List.of(1, 2, 3)), "wire order " + first);
             failure = offThread(() -> setup.listener().send(new ClientboundPingPacket(4)));
             require(helper, failure == null, "off-thread send failed: " + failure);
+            require(helper, written(setup.channel()).isEmpty(), "an off-thread send went direct");
             helper.runAfterDelay(
                     4,
                     () -> {
                         try {
                             List<Integer> ids = pingIds(written(setup.channel()));
-                            require(
-                                    helper,
-                                    ids.equals(List.of(1, 2, 3, 4)),
-                                    "wire order " + ids + ", call order [1, 2, 3, 4]");
+                            require(helper, ids.equals(List.of(4)), "after the drain " + ids);
                             // Drained: the server thread goes straight through again.
                             setup.listener().send(new ClientboundPingPacket(5));
                             require(
@@ -156,11 +133,11 @@ public final class ConfigSendOrderGameTests {
                                     "a server-thread send with an empty queue was deferred");
                             helper.succeed();
                         } finally {
-                            disarm();
+                            TestArming.disarm();
                         }
                     });
         } catch (Throwable t) {
-            disarm();
+            TestArming.disarm();
             throw t;
         }
     }
@@ -169,7 +146,7 @@ public final class ConfigSendOrderGameTests {
     @GameTest(template = "empty", batch = "eris_config_send")
     public static void validationThrowsOnTheCallerThread(GameTestHelper helper)
             throws InterruptedException {
-        arm();
+        TestArming.arm();
         try {
             Setup setup = configuration(helper);
             Thread[] caller = new Thread[1];
@@ -199,20 +176,20 @@ public final class ConfigSendOrderGameTests {
                                     "the rejected payload was sent anyway");
                             helper.succeed();
                         } finally {
-                            disarm();
+                            TestArming.disarm();
                         }
                     });
         } catch (Throwable t) {
-            disarm();
+            TestArming.disarm();
             throw t;
         }
     }
 
-    /** Rule 6: a disconnect packet bypasses the queue and the queued sends are discarded. */
+    /** E.2 item 5: a disconnect packet sent through {@code send} is an ordinary entry. */
     @GameTest(template = "empty", batch = "eris_config_send")
-    public static void aDisconnectPacketBypassesAndDiscards(GameTestHelper helper)
+    public static void aDisconnectPacketKeepsItsPlace(GameTestHelper helper)
             throws InterruptedException {
-        arm();
+        TestArming.arm();
         try {
             Setup setup = configuration(helper);
             Throwable failure =
@@ -223,55 +200,7 @@ public final class ConfigSendOrderGameTests {
                                 .send(new ClientboundDisconnectPacket(Component.literal("kicked")));
                     });
             require(helper, failure == null, "off-thread send failed: " + failure);
-            List<Object> now = written(setup.channel());
-            require(
-                    helper,
-                    now.size() == 1 && now.get(0) instanceof ClientboundDisconnectPacket,
-                    "the disconnect did not go straight through: " + now);
-            helper.runAfterDelay(
-                    4,
-                    () -> {
-                        try {
-                            require(
-                                    helper,
-                                    written(setup.channel()).isEmpty(),
-                                    "a queued send was delivered after the disconnect");
-                            helper.succeed();
-                        } finally {
-                            disarm();
-                        }
-                    });
-        } catch (Throwable t) {
-            disarm();
-            throw t;
-        }
-    }
-
-    /** Rule 6: {@code disconnect(...)} called off the server thread discards the queue too. */
-    @GameTest(template = "empty", batch = "eris_config_send")
-    public static void disconnectCalledOffThreadDiscardsTheQueue(GameTestHelper helper)
-            throws InterruptedException {
-        arm();
-        try {
-            Setup setup = configuration(helper);
-            Throwable failure =
-                    offThread(() -> setup.listener().send(new ClientboundPingPacket(1)));
-            require(helper, failure == null, "off-thread send failed: " + failure);
-            // disconnect() blocks its caller until the server thread runs a task, so the server
-            // thread must not wait for it: it is released when this test method returns.
-            Thread caller =
-                    new Thread(
-                            () -> setup.listener().disconnect(Component.literal("kicked")),
-                            "eris-test-netty-disconnect");
-            caller.start();
-            long deadline = System.nanoTime() + 5_000_000_000L;
-            while (caller.getState() == Thread.State.RUNNABLE
-                    || caller.getState() == Thread.State.NEW) {
-                if (System.nanoTime() > deadline) {
-                    helper.fail("the disconnect did not reach the server thread wait");
-                }
-                Thread.onSpinWait();
-            }
+            require(helper, written(setup.channel()).isEmpty(), "something went direct");
             helper.runAfterDelay(
                     4,
                     () -> {
@@ -279,21 +208,17 @@ public final class ConfigSendOrderGameTests {
                             List<Object> all = written(setup.channel());
                             require(
                                     helper,
-                                    pingIds(all).isEmpty(),
-                                    "a queued send was delivered after the disconnect: " + all);
-                            require(
-                                    helper,
-                                    all.stream()
-                                            .anyMatch(
-                                                    p -> p instanceof ClientboundDisconnectPacket),
-                                    "the disconnect was not sent: " + all);
+                                    all.size() == 3
+                                            && pingIds(all.subList(0, 2)).equals(List.of(1, 2))
+                                            && all.get(2) instanceof ClientboundDisconnectPacket,
+                                    "wire " + all);
                             helper.succeed();
                         } finally {
-                            disarm();
+                            TestArming.disarm();
                         }
                     });
         } catch (Throwable t) {
-            disarm();
+            TestArming.disarm();
             throw t;
         }
     }
@@ -302,7 +227,7 @@ public final class ConfigSendOrderGameTests {
     @GameTest(template = "empty", batch = "eris_config_send")
     public static void aSendQueuedPastTheConfigurationPhaseIsDropped(GameTestHelper helper)
             throws InterruptedException {
-        arm();
+        TestArming.arm();
         try {
             Setup setup = configuration(helper);
             // The outbound protocol is no longer CONFIGURATION (the game's encoder stands in).
@@ -322,11 +247,11 @@ public final class ConfigSendOrderGameTests {
                                     "a configuration packet was written after the phase ended");
                             helper.succeed();
                         } finally {
-                            disarm();
+                            TestArming.disarm();
                         }
                     });
         } catch (Throwable t) {
-            disarm();
+            TestArming.disarm();
             throw t;
         }
     }
@@ -335,7 +260,7 @@ public final class ConfigSendOrderGameTests {
     @GameTest(template = "empty", batch = "eris_config_send")
     public static void aSendInTheConfigurationPhaseIsWritten(GameTestHelper helper)
             throws InterruptedException {
-        arm();
+        TestArming.arm();
         try {
             Setup setup = configuration(helper);
             setup.channel()
@@ -354,11 +279,11 @@ public final class ConfigSendOrderGameTests {
                                     "the deferred configuration packet was never written");
                             helper.succeed();
                         } finally {
-                            disarm();
+                            TestArming.disarm();
                         }
                     });
         } catch (Throwable t) {
-            disarm();
+            TestArming.disarm();
             throw t;
         }
     }
@@ -367,15 +292,18 @@ public final class ConfigSendOrderGameTests {
     @GameTest(template = "empty", batch = "eris_config_send_unarmed")
     public static void withoutAGrantNothingIsDeferred(GameTestHelper helper)
             throws InterruptedException {
-        require(
-                helper,
-                !NegotiationGuardState.grantedPluginEnabled(),
-                "the platform is armed in this batch");
-        Setup setup = configuration(helper);
-        Throwable failure = offThread(() -> setup.listener().send(new ClientboundPingPacket(1)));
-        require(helper, failure == null, "off-thread send failed: " + failure);
-        List<Object> now = written(setup.channel());
-        require(helper, pingIds(now).equals(List.of(1)), "the send was deferred: " + now);
+        boolean before = NegotiationGuardState.grantedPluginEnabled();
+        NegotiationGuardState.set(false);
+        try {
+            Setup setup = configuration(helper);
+            Throwable failure =
+                    offThread(() -> setup.listener().send(new ClientboundPingPacket(1)));
+            require(helper, failure == null, "off-thread send failed: " + failure);
+            List<Object> now = written(setup.channel());
+            require(helper, pingIds(now).equals(List.of(1)), "the send was deferred: " + now);
+        } finally {
+            NegotiationGuardState.set(before);
+        }
         helper.succeed();
     }
 
