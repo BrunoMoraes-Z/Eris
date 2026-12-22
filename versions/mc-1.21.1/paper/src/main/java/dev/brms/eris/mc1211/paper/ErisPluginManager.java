@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import org.bukkit.event.Cancellable;
 import org.bukkit.event.Event;
@@ -50,14 +49,17 @@ final class ErisPluginManager extends UnsupportedPluginManager {
     private final java.util.logging.Logger logger;
     private final java.util.concurrent.atomic.AtomicBoolean recancelWarned =
             new java.util.concurrent.atomic.AtomicBoolean();
-    private final ConcurrentHashMap<String, Permission> permissions = new ConcurrentHashMap<>();
-    // Permissions granted by default, keyed by "for operators" (OP, TRUE) and "for others"
-    // (NOT_OP, TRUE); the subscribers are the permissibles to recalculate when they change.
-    private final Map<Boolean, Set<Permission>> defaultPerms =
-            Map.of(true, ConcurrentHashMap.newKeySet(), false, ConcurrentHashMap.newKeySet());
-    private final Map<Boolean, Set<Permissible>> defaultSubs =
-            Map.of(true, ConcurrentHashMap.newKeySet(), false, ConcurrentHashMap.newKeySet());
-    private final ConcurrentHashMap<String, Set<Permissible>> permSubs = new ConcurrentHashMap<>();
+
+    /**
+     * The {@code SimplePluginManager} plugins are handed. Its four public fields <em>are</em> the
+     * permission registry (ADR-014, Amendment D.3): a permission plugin replaces them by
+     * reflection, so every operation reads the field again.
+     */
+    @SuppressWarnings("removal") // deprecated for removal in the API; plugins still cast to it
+    private final org.bukkit.plugin.SimplePluginManager simple;
+
+    private Map<?, ?> seenPermissions;
+    private Map<?, ?> seenDefaults;
     private final ClassValue<Class<?>> registrationClasses =
             new ClassValue<>() {
                 @Override
@@ -76,11 +78,25 @@ final class ErisPluginManager extends UnsupportedPluginManager {
     private volatile PluginRuntime runtime;
     private volatile java.util.function.Consumer<Class<?>> registrationListener = type -> {};
 
+    @SuppressWarnings({"removal", "this-escape"})
     ErisPluginManager(ErisServer server, EventBus bus) {
         this.server = server;
         this.bus = bus;
         this.logger = server.getLogger();
         this.commandMap = server.simpleCommandMap();
+        // Paper hands plugins a real SimplePluginManager that delegates to its own manager through
+        // the public field paperPluginManager (SkinsRestorer casts to SimplePluginManager, and the
+        // class is final, so a subclass cannot stand in); Eris does the same with this manager.
+        this.simple = new org.bukkit.plugin.SimplePluginManager(server, server.simpleCommandMap());
+        this.simple.paperPluginManager = this;
+        this.seenPermissions = simple.permissions;
+        this.seenDefaults = simple.defaultPerms;
+    }
+
+    /** What {@code Server#getPluginManager} returns. */
+    @SuppressWarnings("removal")
+    org.bukkit.plugin.SimplePluginManager simple() {
+        return simple;
     }
 
     void attach(PluginRuntime runtime) {
@@ -385,40 +401,109 @@ final class ErisPluginManager extends UnsupportedPluginManager {
     }
 
     // --- Permission registry and default subscriptions (Bukkit's SimplePluginManager) ----------
+    //
+    // The maps are read from the fields of the SimplePluginManager on every operation and used
+    // with exactly the calls Paper's PaperPermissionManager makes: a permission plugin that
+    // replaces them (LuckPerms) supports no other (ADR-014, Amendment D.2).
+
+    /**
+     * Whether {@code container} is one of the plain JDK classes Eris and Bukkit create. Only those
+     * are synchronised on: a plugin's container is foreign code that takes its own locks and may
+     * call back, so it is called without any Eris lock (Amendment D.3.5).
+     */
+    private static boolean plain(Object container) {
+        Class<?> type = container.getClass();
+        return type == java.util.HashMap.class
+                || type == java.util.LinkedHashMap.class
+                || type == java.util.LinkedHashSet.class
+                || type == java.util.WeakHashMap.class;
+    }
+
+    private static <T> T guarded(Object container, java.util.function.Supplier<T> body) {
+        if (plain(container)) {
+            synchronized (container) {
+                return body.get();
+            }
+        }
+        return body.get();
+    }
+
+    private static String lower(String name) {
+        return name.toLowerCase(Locale.ROOT);
+    }
+
+    /** Whether a plugin replaced the permission or default map since the last look. */
+    @SuppressWarnings("removal")
+    synchronized boolean registryReplaced() {
+        if (simple.permissions == seenPermissions && simple.defaultPerms == seenDefaults) {
+            return false;
+        }
+        seenPermissions = simple.permissions;
+        seenDefaults = simple.defaultPerms;
+        return true;
+    }
+
+    private void changed(java.util.Collection<String> names) {
+        registryReplaced(); // this change is read from the current maps
+        server.permissions().registryChanged(names);
+    }
 
     @Override
+    @SuppressWarnings("removal")
     public Permission getPermission(String name) {
-        return permissions.get(name.toLowerCase(Locale.ROOT));
+        Map<String, Permission> map = simple.permissions;
+        String key = lower(name);
+        return guarded(map, () -> map.get(key));
     }
 
     @Override
     public void addPermission(Permission permission) {
-        define(permission, true);
+        String name = define(permission);
+        changed(List.of(name));
+        dirtyDefaults(permission);
     }
 
     @Override
     public void addPermissions(List perms) {
-        for (Object permission : perms) {
-            define((Permission) permission, false);
+        List<String> names = new ArrayList<>();
+        try {
+            for (Object permission : perms) {
+                names.add(define((Permission) permission));
+            }
+        } finally {
+            changed(names);
         }
         dirtyPermissibles();
     }
 
-    /** Registers one permission; a duplicate is an error, as in Bukkit. */
-    private void define(Permission permission, boolean dirty) {
-        String name = permission.getName().toLowerCase(Locale.ROOT);
-        if (permissions.putIfAbsent(name, permission) != null) {
+    /** Puts one permission into the registry; a duplicate is an error, as in Bukkit. */
+    @SuppressWarnings("removal")
+    private String define(Permission permission) {
+        String name = lower(permission.getName());
+        Map<String, Permission> map = simple.permissions;
+        boolean added =
+                guarded(
+                        map,
+                        () -> {
+                            if (map.containsKey(name)) {
+                                return false;
+                            }
+                            map.put(name, permission);
+                            return true;
+                        });
+        if (!added) {
             throw new IllegalArgumentException("The permission " + name + " is already defined!");
         }
-        calculatePermissionDefault(permission, dirty);
-        server.permissions().registerNode(permission);
+        addDefault(permission);
+        return name;
     }
 
     /** Registers the permissions a plugin declares, logging (not throwing) on a duplicate. */
     void addPluginPermissions(Plugin plugin, List<Permission> declared) {
+        List<String> names = new ArrayList<>();
         for (Permission permission : declared) {
             try {
-                define(permission, false);
+                names.add(define(permission));
             } catch (IllegalArgumentException duplicate) {
                 logger.log(
                         Level.WARNING,
@@ -429,6 +514,7 @@ final class ErisPluginManager extends UnsupportedPluginManager {
                                 + "' but it's already registered");
             }
         }
+        changed(names);
         dirtyPermissibles();
     }
 
@@ -437,62 +523,104 @@ final class ErisPluginManager extends UnsupportedPluginManager {
         removePermission(permission.getName());
     }
 
+    /**
+     * Only the permission map changes, as on Paper: a removed permission that was a default stays
+     * one and nobody is recalculated (Amendment D.3.4).
+     */
     @Override
+    @SuppressWarnings("removal")
     public void removePermission(String name) {
-        String key = name.toLowerCase(Locale.ROOT);
-        Permission removed = permissions.remove(key);
-        if (removed != null) {
-            defaultPerms.get(true).remove(removed);
-            defaultPerms.get(false).remove(removed);
-            server.permissions().unregisterNode(key);
-            dirtyPermissibles();
+        String key = lower(name);
+        Map<String, Permission> map = simple.permissions;
+        if (guarded(map, () -> map.remove(key)) != null) {
+            changed(List.of(key));
         }
     }
 
     @Override
+    @SuppressWarnings("removal")
     public void clearPermissions() {
-        for (String name : List.copyOf(permissions.keySet())) {
-            server.permissions().unregisterNode(name);
-        }
-        permissions.clear();
-        defaultPerms.get(true).clear();
-        defaultPerms.get(false).clear();
-        dirtyPermissibles();
+        Map<String, Permission> map = simple.permissions;
+        List<String> names = new ArrayList<>();
+        guarded(
+                map,
+                () -> {
+                    for (Permission permission : map.values()) {
+                        names.add(lower(permission.getName()));
+                    }
+                    map.clear();
+                    return null;
+                });
+        Map<Boolean, Set<Permission>> defaults = simple.defaultPerms;
+        guarded(
+                defaults,
+                () -> {
+                    defaults.get(true).clear();
+                    defaults.get(false).clear();
+                    return null;
+                });
+        changed(names);
     }
 
     @Override
+    @SuppressWarnings("removal")
     public Set getPermissions() {
-        return Set.copyOf(permissions.values());
+        Map<String, Permission> map = simple.permissions;
+        return guarded(map, () -> com.google.common.collect.ImmutableSet.copyOf(map.values()));
     }
 
     @Override
+    @SuppressWarnings("removal")
     public Set getDefaultPermissions(boolean op) {
-        return Set.copyOf(defaultPerms.get(op));
+        Map<Boolean, Set<Permission>> defaults = simple.defaultPerms;
+        return guarded(
+                defaults, () -> com.google.common.collect.ImmutableSet.copyOf(defaults.get(op)));
     }
 
     @Override
+    @SuppressWarnings("removal")
     public void recalculatePermissionDefaults(Permission permission) {
-        if (permission != null
-                && permissions.containsKey(permission.getName().toLowerCase(Locale.ROOT))) {
-            defaultPerms.get(true).remove(permission);
-            defaultPerms.get(false).remove(permission);
-            calculatePermissionDefault(permission, true);
-            server.permissions().registerNode(permission);
+        if (permission == null) {
+            return;
         }
+        String name = lower(permission.getName());
+        Map<String, Permission> map = simple.permissions;
+        if (!guarded(map, () -> map.containsKey(name))) {
+            return;
+        }
+        Map<Boolean, Set<Permission>> defaults = simple.defaultPerms;
+        guarded(
+                defaults,
+                () -> {
+                    defaults.get(true).remove(permission);
+                    defaults.get(false).remove(permission);
+                    return null;
+                });
+        addDefault(permission);
+        changed(List.of(name));
+        dirtyDefaults(permission);
     }
 
-    private void calculatePermissionDefault(Permission permission, boolean dirty) {
+    private static boolean defaultFor(Permission permission, boolean op) {
         PermissionDefault value = permission.getDefault();
-        if (value == PermissionDefault.OP || value == PermissionDefault.TRUE) {
-            defaultPerms.get(true).add(permission);
-            if (dirty) {
-                dirtyPermissibles(true);
+        return value == PermissionDefault.TRUE
+                || value == (op ? PermissionDefault.OP : PermissionDefault.NOT_OP);
+    }
+
+    @SuppressWarnings("removal")
+    private void addDefault(Permission permission) {
+        Map<Boolean, Set<Permission>> defaults = simple.defaultPerms;
+        for (boolean op : new boolean[] {true, false}) {
+            if (defaultFor(permission, op)) {
+                guarded(defaults, () -> defaults.get(op).add(permission));
             }
         }
-        if (value == PermissionDefault.NOT_OP || value == PermissionDefault.TRUE) {
-            defaultPerms.get(false).add(permission);
-            if (dirty) {
-                dirtyPermissibles(false);
+    }
+
+    private void dirtyDefaults(Permission permission) {
+        for (boolean op : new boolean[] {true, false}) {
+            if (defaultFor(permission, op)) {
+                dirtyPermissibles(op);
             }
         }
     }
@@ -503,50 +631,85 @@ final class ErisPluginManager extends UnsupportedPluginManager {
     }
 
     private void dirtyPermissibles(boolean op) {
-        for (Permissible permissible : defaultSubs.get(op)) {
-            permissible.recalculatePermissions();
+        // A copy: the permissibles are called with no lock held.
+        for (Object permissible : getDefaultPermSubscriptions(op)) {
+            ((Permissible) permissible).recalculatePermissions();
         }
         server.permissions().refreshAll();
     }
 
     @Override
+    @SuppressWarnings("removal")
     public void subscribeToPermission(String permission, Permissible permissible) {
-        permSubs.computeIfAbsent(
-                        permission.toLowerCase(Locale.ROOT), k -> ConcurrentHashMap.newKeySet())
-                .add(permissible);
+        Map<String, Map<Permissible, Boolean>> subs = simple.permSubs;
+        String key = lower(permission);
+        guarded(
+                subs,
+                () ->
+                        subs.computeIfAbsent(key, k -> new java.util.WeakHashMap<>())
+                                .put(permissible, true));
     }
 
     @Override
+    @SuppressWarnings("removal")
     public void unsubscribeFromPermission(String permission, Permissible permissible) {
-        String key = permission.toLowerCase(Locale.ROOT);
-        Set<Permissible> subscribers = permSubs.get(key);
-        if (subscribers != null) {
-            subscribers.remove(permissible);
-            if (subscribers.isEmpty()) {
-                permSubs.remove(key, subscribers);
-            }
-        }
+        unsubscribe(simple.permSubs, lower(permission), permissible);
     }
 
     @Override
+    @SuppressWarnings("removal")
     public Set getPermissionSubscriptions(String permission) {
-        Set<Permissible> subscribers = permSubs.get(permission.toLowerCase(Locale.ROOT));
-        return subscribers == null ? Set.of() : Set.copyOf(subscribers);
+        return subscribers(simple.permSubs, lower(permission));
     }
 
     @Override
+    @SuppressWarnings("removal")
     public void subscribeToDefaultPerms(boolean op, Permissible permissible) {
-        defaultSubs.get(op).add(permissible);
+        Map<Boolean, Map<Permissible, Boolean>> subs = simple.defSubs;
+        guarded(
+                subs,
+                () ->
+                        subs.computeIfAbsent(op, k -> new java.util.WeakHashMap<>())
+                                .put(permissible, true));
     }
 
     @Override
+    @SuppressWarnings("removal")
     public void unsubscribeFromDefaultPerms(boolean op, Permissible permissible) {
-        defaultSubs.get(op).remove(permissible);
+        unsubscribe(simple.defSubs, op, permissible);
     }
 
     @Override
+    @SuppressWarnings("removal")
     public Set getDefaultPermSubscriptions(boolean op) {
-        return Set.copyOf(defaultSubs.get(op));
+        return subscribers(simple.defSubs, op);
+    }
+
+    private static <K> void unsubscribe(
+            Map<K, Map<Permissible, Boolean>> subs, K key, Permissible permissible) {
+        guarded(
+                subs,
+                () -> {
+                    Map<Permissible, Boolean> map = subs.get(key);
+                    if (map != null) {
+                        map.remove(permissible);
+                        if (map.isEmpty()) {
+                            subs.remove(key);
+                        }
+                    }
+                    return null;
+                });
+    }
+
+    private static <K> Set<Permissible> subscribers(Map<K, Map<Permissible, Boolean>> subs, K key) {
+        return guarded(
+                subs,
+                () -> {
+                    Map<Permissible, Boolean> map = subs.get(key);
+                    return map == null
+                            ? Set.of()
+                            : com.google.common.collect.ImmutableSet.copyOf(map.keySet());
+                });
     }
 
     @Override

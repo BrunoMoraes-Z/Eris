@@ -109,13 +109,7 @@ public class ErisServer extends UnsupportedServer {
     @SuppressWarnings("removal")
     void install(ErisPluginManager pluginManager, ErisScheduler scheduler) {
         this.pluginManager = pluginManager;
-        // Paper hands plugins a real SimplePluginManager that delegates to its own manager through
-        // the public field paperPluginManager (SkinsRestorer casts to SimplePluginManager, and the
-        // class is final, so a subclass cannot stand in); Eris does the same with its manager.
-        org.bukkit.plugin.SimplePluginManager simple =
-                new org.bukkit.plugin.SimplePluginManager(this, commandMap);
-        simple.paperPluginManager = pluginManager;
-        this.simplePluginManager = simple;
+        this.simplePluginManager = pluginManager.simple();
         this.scheduler = scheduler;
         this.threaded = new ErisThreadedSchedulers(scheduler);
     }

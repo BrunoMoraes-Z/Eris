@@ -82,6 +82,29 @@ public class ErisPlayer extends UnsupportedPlayer {
         server.permissions().invalidate(bridge.uuid());
     }
 
+    /**
+     * {@code hasPermission} while a plugin's permissible replaced Eris's: mods are still asked
+     * (ADR-014, Amendment D.5; facade use).
+     */
+    public final boolean replacedHasPermission(PermissibleBase replacement, String name) {
+        return server.permissions().replacedHas(bridge.uuid(), replacement, name);
+    }
+
+    /** The {@code Permission} overload of {@link #replacedHasPermission}. */
+    public final boolean replacedHasPermission(PermissibleBase replacement, Permission perm) {
+        return server.permissions().replacedHas(bridge.uuid(), replacement, perm);
+    }
+
+    /** {@code isPermissionSet} while the permissible is replaced (facade use). */
+    public final boolean replacedIsPermissionSet(PermissibleBase replacement, String name) {
+        return server.permissions().replacedIsSet(bridge.uuid(), replacement, name);
+    }
+
+    /** The {@code Permission} overload of {@link #replacedIsPermissionSet}. */
+    public final boolean replacedIsPermissionSet(PermissibleBase replacement, Permission perm) {
+        return server.permissions().replacedIsSet(bridge.uuid(), replacement, perm);
+    }
+
     /** Drops the permission answers the bridge cached for this player (facade use). */
     public final void invalidatePermissions() {
         server.permissions().invalidate(bridge.uuid());

@@ -1046,6 +1046,10 @@ public final class PaperBinding implements AutoCloseable {
 
     private void onTick() {
         server.mainQueue().drain();
+        if (manager.registryReplaced()) {
+            server.permissions().registryChanged(java.util.List.of());
+        }
+        server.permissions().tick();
         if (!loadEventFired) {
             loadEventFired = true;
             if (manager.hasListeners(ServerLoadEvent.class)) {
