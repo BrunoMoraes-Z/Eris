@@ -221,6 +221,7 @@ public final class BlockDropItemsGameTests {
                     "the real total is 2: " + orbValue(helper, pos));
         }
         clearArea(helper, pos);
+        require(helper, merged > 0, "no orb merged in " + trials + " awards: nothing was proved");
         System.out.println(
                 "ERIS-ORB-MERGE awards whose getValue() sum lost an orb: " + merged + "/" + trials);
         helper.succeed();
@@ -244,7 +245,7 @@ public final class BlockDropItemsGameTests {
     // --- Audit --------------------------------------------------------------------------------
 
     @GameTest(template = "empty", batch = "eris_drops")
-    public static void theDestroyBlockWrapIsApplied(GameTestHelper helper) {
+    public static void theDestroyBlockHookIsApplied(GameTestHelper helper) {
         require(
                 helper,
                 MixinAudit.isApplied("ServerPlayerGameModeDestroyMixin"),
@@ -688,7 +689,10 @@ public final class BlockDropItemsGameTests {
                             .dropItems()
                             .subscribe((BlockDropItems event) -> fired.incrementAndGet());
             try {
-                require(helper, BlockDropMixinSupport.handler() != null, "the wrap handler is on");
+                require(
+                        helper,
+                        BlockDropMixinSupport.handler() != null,
+                        "the destroyBlock handler is on");
                 player.gameMode.destroyBlock(pos);
                 require(helper, fired.get() == 1, "the event fired once: " + fired.get());
                 require(helper, items(helper, pos).size() == 1, "the dirt dropped");
