@@ -88,6 +88,8 @@ public final class FireProbePlugin extends JavaPlugin implements Listener {
         }
         if (cancelSpreads.contains(zone.name)) {
             event.setCancelled(true);
+            // A mark for the driver, so that it can wait for a refusal that leaves no trace.
+            event.getBlock().getRelative(0, 10, 0).setType(Material.GOLD_BLOCK);
             return;
         }
         Material replacement = replacements.get(zone.name);

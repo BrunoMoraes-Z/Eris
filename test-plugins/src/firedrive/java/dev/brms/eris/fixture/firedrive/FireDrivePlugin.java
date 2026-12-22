@@ -643,7 +643,8 @@ public final class FireDrivePlugin extends JavaPlugin implements Listener {
                 () ->
                         block(202, Y + 1, 200).getType() != Material.WHITE_WOOL
                                 && block(212, Y + 3, 200).getType() != Material.WHITE_WOOL
-                                && block(273, Y + 1, 200).getType() == Material.GLASS);
+                                && block(273, Y + 1, 200).getType() == Material.GLASS
+                                && block(283, Y + 11, 200).getType() == Material.GOLD_BLOCK);
         then(600, () -> {});
         then(
                 1,
