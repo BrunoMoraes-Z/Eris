@@ -8,10 +8,14 @@ import java.util.Optional;
  * Fire is about to appear at {@code position}, fired on the main thread before the block changes
  * (ADR-039; Bukkit {@code BlockIgniteEvent}). A cancel leaves the block as it is.
  *
- * <p>World-driven causes fire for every source, mod fluids and mod explosions included. {@link
- * Cause#FLINT_AND_STEEL} with a player fires for real players only (ADR-016). It is decided at the
- * action site after every mod listener, so it is not {@link Vetoable}: when a mod prevented the
- * ignition there is nothing to deliver.
+ * <p>World-driven causes fire for every source, mod fluids and mod explosions included. The two
+ * items a player lights a fire with fire for real players only (ADR-016), with the player as the
+ * entity: flint and steel as {@link Cause#FLINT_AND_STEEL}, a fire charge as {@link
+ * Cause#FIREBALL}, as on Paper. A {@code FIREBALL} is therefore either a flying fireball or a
+ * player's charge.
+ *
+ * <p>It is decided at the action site after every mod listener, so it is not {@link Vetoable}: when
+ * a mod prevented the ignition there is nothing to deliver.
  *
  * <p>Main-thread confined: a handler must not retain the instance.
  */
