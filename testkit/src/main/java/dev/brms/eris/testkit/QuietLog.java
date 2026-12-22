@@ -29,6 +29,9 @@ public final class QuietLog {
     private static final Pattern THROWN =
             Pattern.compile("^([\\w$]+\\.)+[\\w$]*(Exception|Error|Throwable)[\\w$]*(:.*)?$");
 
+    /** What the JVM prints before the trace of an exception nobody caught, on the same line. */
+    private static final String UNCAUGHT = "Exception in thread ";
+
     private QuietLog() {}
 
     /**
@@ -112,13 +115,16 @@ public final class QuietLog {
         boolean thrown = false;
         for (String line : lines) {
             boolean throwable = THROWN.matcher(line).find();
-            if (record == null || LOGGED.matcher(line).find() || (throwable && thrown)) {
+            if (record == null
+                    || LOGGED.matcher(line).find()
+                    || line.startsWith(UNCAUGHT)
+                    || (throwable && thrown)) {
                 record = new ArrayList<>();
                 records.add(record);
                 thrown = false;
             }
             record.add(line);
-            thrown |= throwable;
+            thrown |= throwable || line.startsWith(UNCAUGHT);
         }
         return records;
     }

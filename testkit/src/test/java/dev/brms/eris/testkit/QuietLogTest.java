@@ -107,4 +107,16 @@ class QuietLogTest {
                                                 "offline", 1, 1, "lookup failed", "disabled$"))))
                 .isEmpty();
     }
+
+    @Test
+    void anUncaughtExceptionAfterAnExpectedTraceIsUnexplained() {
+        List<String> lines = new java.util.ArrayList<>(KNOWN);
+        lines.add(6, "Exception in thread \"worker\" java.lang.NullPointerException");
+        lines.add(7, "\tat a.C.run(C.java:2)");
+
+        assertThat(QuietLog.unexplained(lines, EXPECTED))
+                .containsExactly(
+                        "Exception in thread \"worker\" java.lang.NullPointerException\n"
+                                + "\tat a.C.run(C.java:2)");
+    }
 }
