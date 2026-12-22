@@ -50,7 +50,9 @@ plugin-owned, unregistered and mod-owned nodes, commands included:
 
 This holds for commands and `Player#hasPermission`. A direct `PermissionAPI.getPermission` call reaches
 the plugin only when the operator sets `permissionHandler = "eris:bridge"` (`config/neoforge-server.toml`);
-with any other handler that handler alone answers. With a permission plugin such as LuckPerms and the
+with any other handler that handler alone answers. With `eris:bridge`, only an explicit provider answer
+overrides the wrapped handler. A `command.*` node with no opinion answers as under the default handler
+(false). Fake players are never given provider answers. With a permission plugin such as LuckPerms and the
 default handler, Eris says so in one INFO line at start. So when a LuckPerms entry and your group file disagree, LuckPerms wins, and that includes its
 wildcards: a `*` granted there overrides your denials. Where the plugin has no entry, your mod
 decides. A default from `plugin.yml` is never an explicit answer, so your mod can override it. A
