@@ -340,6 +340,7 @@ The platform is a server-side mod and must never make a client without Eris refu
 - Explicit thread contract on every method (`@MainThread`/`@AnyThread`, checked by tests that scan the whole package). `@AnyThread` on a read means a racy snapshot as Paper gives; mutations are `@MainThread`; violations throw Paper's `Asynchronous <op>!` ([ADR-009](adr/009-threading-model.md)).
 - Every hook fires on the server thread except `PlayerHooks#preLogin()`, the one exception (ADR-009 Amendment A): it runs on a bounded daemon pool that exists only while a plugin listens to `AsyncPlayerPreLoginEvent`, never on the network or server thread, and `ThreadContractTest` keeps the set of off-thread hooks closed. The login, pre-login and kick hooks are subscribed lazily, only while a plugin listens to the matching Paper event, and change the vanilla login flow only then.
 - Game objects (`PlayerBridge`, `EntityBridge`, `WorldBridge`, `ChunkBridge`) are identified by UUID or key and expose an opaque `nativeHandle()` (`@MainThread`, `null` when gone, never cached; platform and CraftBukkit layer only).
+- `ChunkBridge#capture` gives an immutable copy of a chunk for reading on any thread. It never generates a chunk ([ADR-022](adr/022-blocks-and-player-state.md) Amendment E).
 - Grows only on demand from the Paper binding.
 
 ### 9.3 `plugin-runtime`
@@ -347,7 +348,7 @@ The platform is a server-side mod and must never make a client without Eris refu
 - **Descriptors:** parsed into Eris records; graph with topological ordering and cycle detection.
 - **Class loaders:** one per plugin; parent = the plugin layer (9.5); plugins see each other only through declared dependencies (ADR-007).
 - **Events:** copy-on-write arrays per type; invokers built with `LambdaMetafactory`; allocation-free dispatch when there are no listeners.
-- **Scheduler:** per-tick queue on the server thread; async on a bounded platform-thread pool (no virtual threads on Java 21 because of `synchronized` pinning; revisit on 26.1 / Java 25).
+- **Scheduler:** per-tick queue on the server thread; async on a bounded platform-thread pool (no virtual threads on Java 21 because of `synchronized` pinning; revisit on 26.1 / Java 25). At shutdown it follows Paper's `waitForAsyncTasksShutdown` ([ADR-009](adr/009-threading-model.md) Amendment C): while submitted tasks still wait for a thread the pool grows in steps, a thread that cannot be started never stops the plugins from being disabled, no task is interrupted, the server waits up to 5 s and names the plugins whose tasks are still running, and counts those that never started; tasks of the Paper `AsyncScheduler` are not waited for. A plugin disabled while the server runs gets the same growth before `onDisable`, and on a dedicated server a task that outlives the wait keeps the drivers and the plugin layer. Paper's scheduler cancels a task still pending since the last tick; Eris runs every submitted task.
 - **Failure boundary:** every call into a plugin is caught, timed and counted; the plugin is disabled past a threshold.
 
 ### 9.4 Hybrid semantics (ADR-008)

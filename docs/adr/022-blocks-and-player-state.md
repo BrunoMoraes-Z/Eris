@@ -114,3 +114,79 @@ Ruling (ADR-009 threading):
 1. Approved: `ServerInfoBridge#allowNether()` (`@AnyThread boolean`) and `playerIdleTimeout()` (`@AnyThread int`, minutes, 0 = none). Racy snapshot reads of plain fields, like the other server properties. The platform reads `MinecraftServer#isNetherEnabled()` and `getPlayerIdleTimeout()` live.
 2. Approved: `ServerInfoBridge#setPlayerIdleTimeout(int)` (`@MainThread`), in memory only. This matches Paper and is the opposite of `setSpawnRadius` (Amendment C), because Paper's idle setter mutates the game value. It is never persisted, so a restart restores `player-idle-timeout`. The binding must call it on the main thread (queue it off-thread with one WARN, as for other mutations).
 3. No `setAllowNether`: Paper has none.
+
+## Amendment E: chunk capture, stored biome and pending loot (2026-12-22, ruling of `eris-architect`)
+
+GriefPrevention 16.18.5 needs `Chunk#getChunkSnapshot`: after a claim is made, `AutoExtendClaimTask` copies the claim's loaded chunks on the server thread and scans the copies in an async task.
+
+### Facts
+
+Read with `javap` on Paper 1.21.1 build 133 and the GriefPrevention jar, and in the NeoForge 21.1.268 sources:
+
+1. `CraftChunk#getChunkSnapshot` has no thread guard. It takes `getHandle(ChunkStatus.FULL)`, which loads **and generates** the chunk. It copies the block palettes of the sections that are not all air, and the biome palettes, height map (`MOTION_BLOCKING`) and light when asked. The three-argument overload passes `includeLight = true`; its third argument is the biome *temperature*, which only makes it copy the biomes.
+2. `getCaptureFullTime` is `World#getFullTime`, which is `WorldBridge#dayTimeTotal()`. `WorldBridge#fullTime()` is the world age, a different number.
+3. `contains(...)` is `PalettedContainer#maybeHas`: it answers from the palette, which keeps replaced entries, and `GlobalPalette#maybeHas` is always `true`.
+4. `getRawBiomeTemperature` calls `Biome#getTemperature(BlockPos)` at the world position (`chunkX << 4 | x`, y, `chunkZ << 4 | z`). The method is private in the game and caches per thread.
+5. `Biome` is an enum in the 1.21.1 API. A biome with no constant is `Biome.CUSTOM`.
+6. `World#getBiome` reads the stored cell (`getNoiseBiome(x >> 2, y >> 2, z >> 2)`) and never loads a chunk: without one it asks the generator (`getUncachedNoiseBiome`). `getComputedBiome` is the blended one.
+7. `DataLayer#getData()` allocates into the live layer when the layer is uniform. `DataLayer#copy()` does not.
+8. `AutoExtendClaimTask.scheduleAsync` calls `getTileEntities()` and tests `state instanceof Lootable && getLootTable() == null` **before** `getChunkSnapshot(false, true, false)`. `ErisChest` already is a `Lootable` (through `Chest`), and its generated `getLootTable()` throws. **So with the snapshot alone, a claim with a chest in one of its chunks would still fail.** The scan then reads `getBlockType` and `getBiome` for every cell.
+9. On Paper `Lootable` covers chest, trapped chest, barrel, hopper, dispenser, dropper, shulker box, crafter, decorated pot and brushable block; not furnaces or brewing stands. All but the brushable block implement the game's `RandomizableContainer`.
+
+### Ruling 1: the capture
+
+Accepted with changes: `ChunkBridge#capture(boolean heightMap, boolean biomes, boolean light)`, `@AnyThread`, returning `Optional<ChunkCapture>`.
+
+| Point | Decision |
+|---|---|
+| Shape | An interface, as proposed. `fullTime` is renamed `dayTimeTotal` (fact 2) |
+| Loading | Loaded: copied. Saved as fully generated but not loaded: loaded with `generate = false`. Never generated, world unloaded or server stopping: empty, and nothing is generated. The binding turns empty into an `IllegalStateException` that names the chunk; an all-air snapshot would be a wrong answer |
+| Threads | The copy is always made on the server thread. Another thread takes the bounded hop of section 2, as `blockEntities` does and for the same reason: a palette copied during a resize can be wrong without failing, and would only show when a cell is read, too late to retry. Off-thread, a missing chunk is loaded through the asynchronous path and copied on completion, so the tick does not block on disk; the same five second bound covers it |
+| States | Strings, no palette form. `blockState` and `biome` must return the same `String` instance for the same value and allocate nothing |
+| Precision of `contains*` | As Paper (fact 3): `false` is certain, `true` may be stale |
+| Data not captured | `IllegalStateException`; the binding uses Paper's messages |
+
+**Strings are fast enough if the binding keeps a map.** Simulated on JDK 21 with plain maps (200,000 interned states, 100 in the chunk), 65,536 cells:
+
+| Binding | Time | Allocation |
+|---|---|---|
+| Cuts the key out of the state on every read | about 5 to 7 ms | 4 MB |
+| Map from state string to `Material` | about 0.7 ms | none |
+
+The palette read itself is not in these numbers. The second form is required, in `Blocks`, so that ADR-029 changes one place. A per-palette form would save one map read per cell and put palette indices in the contract; it can be added later without breaking anything if a map renderer needs it.
+
+**Memory** (computed from the storage layout, 24 sections, not measured): 2 to 4 KB per section for blocks, so up to about 100 KB per snapshot; at worst about 260 KB, when every section has more than 256 states and the pack needs 20 bits per state. Light adds up to 96 KB, and Bukkit's shorter overload always asks for it. The plugin owns the snapshot, so nothing caps how many it keeps; Paper does not either.
+
+**Modded content.** The bridge always gives the real key. The Bukkit enums cannot: a mod's biome is `Biome.CUSTOM`, as Paper answers for a datapack biome, and a mod's block is the placeholder `STRUCTURE_VOID` until ADR-029. GriefPrevention's list of player blocks never contains `STRUCTURE_VOID`: it does not name it, and the 35 tags it adds (`PLANKS`, `LOGS`, ...) come from `ErisMaterialTag`, which drops members without a `Material` constant instead of answering the placeholder. So modded terrain never drags a claim down, and **a claim is not extended to a build made only of modded blocks**. That is a known difference that ADR-029 may change.
+
+### Ruling 2: pending loot
+
+`WorldBridge#blockLoot(x, y, z)`, `@AnyThread`, returns `Optional<BlockLoot>`: empty when the block cannot hold a loot table, present with a `null` table when none is pending, otherwise the key and the seed. It keys on the game's `RandomizableContainer`, so mod containers are covered, and only reads the field: going through the inventory would roll the loot.
+
+The binding reads it once, when the state is made, and only for a block with a block entity (`BlockTypeInfo#hasBlockEntity`):
+
+- `ErisChest` answers `getLootTable`, `hasLootTable` and `getSeed` from it.
+- Any other block with a present value gets one generic state that implements `Lootable` and nothing more. `Barrel`, `Hopper` and the other typed states stay out, and so does `TileState`, whose data container would throw.
+- `getLootTable` returns a small `LootTable` with a working `getKey`; rolling it and all setters keep the clear error.
+- With the CraftBukkit facade the generic state must come from a `CraftFacade` factory and extend `CraftBlockState`, because `CraftBlockStates#getBlockState` casts to it. By reading, that cast already fails for chests and signs, which are created before the facade is asked; the same slice should fix it.
+
+Known difference: a brushable block (suspicious sand or gravel) is not `Lootable`.
+
+### Ruling 3: milestones
+
+- **`World#getBiome` and `Block#getBiome`** fit now: they are a listed gap of EssentialsX and share the biome key. `WorldBridge#biome(x, y, z)` is added with the semantics of fact 6. Off the server thread it must not use `Level#getChunk`, which waits for the server thread: published chunk, else the generator.
+- **`ChunkSnapshot`** is covered completely by `ChunkCapture`: every method of the 1.21.1 interface has a source, except the legacy `getData`, which stays unsupported.
+- **`getComputedBiome`, `setBiome`, `World#getEmptyChunkSnapshot` and the biome registry** stay in M6. Each is an addition, not a change of these methods.
+
+### Work and acceptance
+
+The three new methods are `default` and throw only so that this contract compiles before its implementation. **The slice is not done until those defaults are removed.** `capture`, `blockLoot` and the binding work land together (fact 8).
+
+| Module | Work | Tests |
+|---|---|---|
+| `versions/*/platform` | `McChunk#capture` with `PalettedContainer#copy()`, `DataLayer#copy()` and a height map copy; `McWorld#blockLoot` and `biome`; one access transformer line for `Biome#getTemperature`; no Mixin | GameTests: a later write does not change the capture; a modded state and biome keep their keys; capture from another thread; an ungenerated chunk gives empty and stays ungenerated; the same `String` instance twice; `blockLoot` on a dungeon chest, a placed barrel, a furnace and a mod container, with the loot still pending afterwards |
+| `versions/*/paper` | `ErisChunkSnapshot`, `Chunk#getChunkSnapshot` (three overloads; `biomes = includeBiome or includeTemperature`), the state and biome maps, the loot states, `World#getBiome` and `Block#getBiome` | Fake-bridge unit tests: a tag with modded members never contains the placeholder, flag mapping, Paper's messages, `CUSTOM`, coordinate checks, empty to `IllegalStateException` |
+| `versions/*/craftbukkit` | Factory for the lootable state; the `CraftBlockStates` cast | `getBlockState` on a chest, a sign and a barrel |
+| `testkit` | `ProtectionDifferentialTest`: the claim depth step becomes equal to Paper; add a buried chest and a buried barrel | The GriefPrevention scenario logs no exception, with and without an NMS grant |
+
+With no plugin nothing calls any of this, so the idle cost is zero.

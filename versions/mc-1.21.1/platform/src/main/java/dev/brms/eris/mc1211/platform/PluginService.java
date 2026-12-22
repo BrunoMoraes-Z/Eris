@@ -499,6 +499,9 @@ public final class PluginService {
             } else {
                 binding.start(bridge, layer, plugins, logger, nms, builtIns);
             }
+            if (server instanceof DedicatedServer) {
+                binding.processEndsAfterClose();
+            }
             PluginService service = new PluginService(layer, facade, binding, bridge);
             if (guardNeeded(grants)) {
                 // Only a full grant reaches the pipeline; a server whose only tier is facade-only
@@ -574,6 +577,10 @@ public final class PluginService {
         }
         if (bridge != null) {
             bridge.close();
+        }
+        if (binding != null && binding.layerStillInUse()) {
+            // Tasks that outlived the wait still load classes; the process is ending.
+            return;
         }
         try {
             if (facade != null) {

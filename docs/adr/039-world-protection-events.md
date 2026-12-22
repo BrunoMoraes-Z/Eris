@@ -82,7 +82,7 @@ Every hook changes one boolean or number **the game already tests**, so a refusa
 - `BlockSpread#getNewState` is writable on Paper. A replaced state is parsed and set by the handler, which then answers "do not place"; an unparsable state is ignored with one WARN.
 - **Known differences from Paper:**
   - *Refused lava fire.* When lava looks for a place above itself, Paper goes on to its next random position after a refusal; NeoForge's `randomTick` returns after the first one it tried. Eris therefore asks less often and never places more fire.
-  - *Refused items.* Paper wears the lighter by one use and uses up the charge (outside creative) even when refused; Eris does neither. Kept on purpose: the player loses nothing.
+  - *Refused items: no difference.* A refused lighter or charge costs nothing on Paper either: `ItemStack#useOn` restores the stack after a `PASS` (observed on build 133 by `FireProtectionDifferentialTest`).
   - *Changed spread state.* When a listener changes the state to be set, Eris writes it itself, so a mod's wrap of that `setBlock` does not run for that block.
 - Not fired: `ENDER_CRYSTAL` (dragon fight only), a dispenser with flint and steel (Paper fires ignite there; on Eris the plugin gets `BlockDispense` and can refuse that), `ARROW`, and lighting campfires and candles, which Paper does report (later, with `EntityChangeBlock`; the player's click on them can already be refused through `PlayerInteract`).
 
@@ -115,7 +115,7 @@ Every hook changes one boolean or number **the game already tests**, so a refusa
   - A plugin that places a second block with the same bucket from inside the event gets two blocks for one bucket, as on Paper. One empty bucket comes back.
   - Real players only, and only for a plugin's refusal. When a *mod* cancels the placement the bucket is still lost, as on official NeoForge.
 - Not covered: cauldrons and milking (the click is refusable through `PlayerInteract`), and mod tanks that place fluid themselves.
-- **Found by the differential (T2b).** Paper carries a refused block click over to the item use that follows, so no bucket event is built; Eris builds it, and a refusal made only at `PlayerInteract` does not stop the bucket. Lily pads and frogspawn post no NeoForge place event, so `BlockPlace` does not report them. Both are open.
+- **Found by the differential (T2b).** Paper reuses the result of a refused block click for the item use that follows **[verified: `handleUseItem`, build 133]**, so no bucket event is built; Eris builds it, and a refusal made only at `PlayerInteract` would not stop the bucket **[inferred]**. Lily pads and frogspawn post no NeoForge place event, so `BlockPlace` does not report them. Both are open.
 
 ### 4. Hoppers (T3)
 

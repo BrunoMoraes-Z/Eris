@@ -5,12 +5,15 @@ package dev.brms.eris.plugin;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.brms.eris.plugin.boundary.FailureBoundary;
+import dev.brms.eris.plugin.scheduler.DetachedTask;
 import dev.brms.eris.plugin.scheduler.ScheduledTask;
 import dev.brms.eris.plugin.scheduler.Scheduler;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -147,6 +150,144 @@ class SchedulerTest {
         assertThat(owner.stats().failures()).isEqualTo(2);
         assertThat(owner.stats().calls()).isEqualTo(3);
         assertThat(seen.get()).isSameAs(layer);
+    }
+
+    @Test
+    void shutdownNeverInterruptsAndWaitsForARunningTask() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicReference<String> outcome = new AtomicReference<>();
+        scheduler.runTaskAsync(
+                owner,
+                () -> {
+                    started.countDown();
+                    try {
+                        release.await();
+                        outcome.set("saved");
+                    } catch (InterruptedException e) {
+                        outcome.set("interrupted");
+                    }
+                });
+        assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+        Thread releaser =
+                new Thread(() -> {
+                    sleep(200);
+                    release.countDown();
+                });
+        releaser.start();
+
+        assertThat(scheduler.shutdown(Duration.ofSeconds(10))).isEmpty();
+
+        assertThat(outcome.get()).isEqualTo("saved");
+    }
+
+    @Test
+    void tasksWaitingForAThreadStillRunAfterTheOwnerIsDisabled() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger saved = new AtomicInteger();
+        for (int i = 0; i < 10; i++) {
+            scheduler.runTaskAsync(
+                    owner,
+                    () -> {
+                        try {
+                            release.await();
+                            saved.incrementAndGet();
+                        } catch (InterruptedException e) {
+                            throw new AssertionError(e);
+                        }
+                    });
+        }
+
+        // The order of a server stop: every waiting task gets a thread, then the plugin is
+        // disabled, then the scheduler waits.
+        scheduler.startQueuedAsync();
+        owner.retire();
+        release.countDown();
+
+        assertThat(scheduler.shutdown(Duration.ofSeconds(10))).isEmpty();
+        assertThat(saved.get()).isEqualTo(10);
+    }
+
+    @Test
+    void aWaitingTaskOfADisabledPluginIsNotDropped() {
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger saved = new AtomicInteger();
+        for (int i = 0; i < 5; i++) {
+            scheduler.runTaskAsync(
+                    owner,
+                    () -> {
+                        try {
+                            release.await();
+                            saved.incrementAndGet();
+                        } catch (InterruptedException e) {
+                            throw new AssertionError(e);
+                        }
+                    });
+        }
+        owner.retire();
+        release.countDown();
+
+        assertThat(scheduler.shutdown(Duration.ofSeconds(10))).isEmpty();
+        assertThat(saved.get()).isEqualTo(5);
+    }
+
+    @Test
+    void shutdownGivesUpAfterTheGraceAndNamesTheOwnerStillRunning() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        scheduler.runTaskAsync(
+                owner,
+                () -> {
+                    started.countDown();
+                    try {
+                        release.await();
+                    } catch (InterruptedException e) {
+                        throw new AssertionError(e);
+                    }
+                });
+        assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+
+        assertThat(scheduler.shutdown(Duration.ofMillis(100))).containsExactly(owner);
+
+        release.countDown();
+    }
+
+    @Test
+    void shutdownDoesNotWaitForADetachedTaskAndDoesNotInterruptIt() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(1);
+        AtomicReference<String> outcome = new AtomicReference<>();
+        scheduler.runTaskAsync(
+                owner,
+                (DetachedTask)
+                        () -> {
+                            started.countDown();
+                            try {
+                                release.await();
+                                outcome.set("finished");
+                            } catch (InterruptedException e) {
+                                outcome.set("interrupted");
+                            }
+                            done.countDown();
+                        });
+        assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+
+        // Far longer than the test may take: the call must not wait for the task at all.
+        assertThat(scheduler.shutdown(Duration.ofMinutes(5))).isEmpty();
+        assertThat(outcome.get()).isNull();
+
+        release.countDown();
+        assertThat(done.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(outcome.get()).isEqualTo("finished");
+    }
+
+    private static void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            throw new AssertionError(e);
+        }
     }
 
     @Test

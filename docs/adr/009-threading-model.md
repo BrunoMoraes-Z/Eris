@@ -151,3 +151,58 @@ In `versions/mc-1.21.1/platform/src/main/java/dev/brms/eris/mc1211/platform/brid
 - ProtocolLib 5.3.0 enables and a client joins (to be proven by `ProtocolLibEnableTest` once re-enabled); no ProtocolLib-specific code exists.
 - The thread guard on the item handle copies is gone for every plugin, as on Paper. A plugin that writes a stack in a slot from an async task races exactly as on Paper.
 - Mod stability: no new access to world, entity or container state off-thread; the codec reads only frozen registries. With no plugins nothing calls these methods.
+
+## Amendment C: the async pool when the server stops (2026-12-22, ruling of `eris-architect`)
+
+### Context
+
+The async pool is bounded while the server runs (half the processors, at least two threads, and a queue of 4096). Paper's pool has no limit (`CraftAsyncScheduler`: a `SynchronousQueue` and up to `Integer.MAX_VALUE` threads), so on Paper a submitted task is already running when the server stops, and `waitForAsyncTasksShutdown` waits up to 5 s for it. To lose no task, the first implementation (`Scheduler#startQueuedAsync`) resizes the pool to one thread per waiting task in one step, before the plugins are disabled.
+
+Problems with that step:
+
+- **It can skip every `onDisable`** (read in the code, not reproduced). When the system refuses a thread, for example under a container's process limit, the `OutOfMemoryError` leaves `ThreadPoolExecutor#setCorePoolSize` (JDK 21 source: `addWorker` has no catch). It leaves `PaperBinding#close` before `runtime.disableAll()`, and `PluginService` only logs it. No plugin then saves its data.
+- **It is slow on the server thread.** Measured on the development machine (Windows, JDK 21): about 4 s to reach 4096 threads, 0.25 s to reach 256. The world is saved after this.
+- **It is rarely needed.** Short tasks drain through a few threads faster than thousands of threads can be made.
+
+### Options
+
+1. Accept the one-step growth. Rejected for the reasons above.
+2. A fixed cap at stop. Rejected: if the tasks holding the cap all block, the ones behind them are lost.
+3. Virtual threads for the overflow. Rejected on Java 21: `synchronized` pins them (Decision, ARCHITECTURE 9.3).
+4. **Growth in steps while tasks still wait. Chosen.**
+
+### Ruling
+
+The pool is bounded while the server runs. At stop:
+
+1. Before the plugins are disabled, and while a submitted task still waits for a thread, the pool doubles every 50 ms, never beyond one thread per unfinished task. When nothing waits, this returns at once and adds no thread.
+2. The step ends when the queue is empty, so every task starts while its plugin's classes can still load.
+3. A thread that cannot be started never escapes this step. Catch the error, set the pool's core and maximum back to the threads it has, log one warning and go on draining with those.
+4. The step takes at most 2 s, then `disableAll` runs in every case. The wait after it keeps the full 5 s of `SHUTDOWN_GRACE`, as Paper gives running tasks. The two waits together are at most 7 s.
+5. Tasks still waiting after the step stay in the queue. `Scheduler#shutdown`, which calls `startQueuedAsync` a second time today, continues the same guarded growth inside its 5 s and has no growth code of its own, so the one-step resize is gone from both places. Any task that never started is counted and reported per plugin, next to the existing message for tasks still running.
+6. No task is interrupted. `DetachedTask`s get a thread like the others but are not waited for once they run.
+
+**What this guarantees.** Tasks that block, even on each other, all get a thread, as on Paper: from 8 threads, 4096 take nine steps. A task can fail to start only if the system refuses more threads, or if the queue does not empty in the time given; Paper would have met the first case earlier, while running. Neither is silent. No bounded rule can promise more, because the world save must not wait without a limit.
+
+### Work and acceptance
+
+`plugin-runtime` (`Scheduler`) and `versions/*/paper` (`PaperBinding#close`). Required before the branch `protection-plugin-gaps` merges:
+
+- a full queue of short tasks drains, and the largest pool size stays well below the number of tasks;
+- more blocked tasks than threads, waiting on one still in the queue, all finish;
+- a thread factory that fails after N threads: no error escapes, the queue drains, `disableAll` runs;
+- tasks that never start are counted per plugin;
+- `AsyncShutdownDifferentialTest` stays green.
+
+### Additions from the implementation (2026-12-22, **for `eris-architect` to review**)
+
+The review of the first implementation and the implementation of this amendment found cases the ruling does not cover. The code does the following.
+
+1. **A plugin disabled while the server runs** (`disablePlugin`, a failed `onEnable`) takes the same growth before its `onDisable`, limited to the steps its own queued tasks need (the queue is first in, first out, so tasks ahead of its last one get threads too). Afterwards its tasks that still have no thread are withdrawn, counted in one line and never run, the class loader closes, and the pool returns to its configured size (only idle threads end). `disablePlugins` at run time takes one step for all plugins. Before this, the loader closed under queued tasks, which then failed with `NoClassDefFoundError`; on Paper they would already be running. A plugin disabled because its boundary **tripped** takes no growth: its tasks do not run anyway, so they are withdrawn and counted as dropped.
+2. **Class loaders at stop.** Item 5 leaves tasks queued through `disableAll`, which would run them against a closed loader. A plugin that still has queued tasks keeps its loader open until the scheduler's wait is over. Tasks still queued then are withdrawn before the count is reported, so a counted task cannot run later.
+3. **Tripped boundary.** A task skipped because its plugin's boundary tripped is counted in the same line, separately from the tasks that got no thread.
+4. **Pool sizes.** Growing sets the maximum before the core size; shrinking sets the core size before the maximum, which may not go below it. Threads are started one at a time: one `setCorePoolSize` for a whole doubling starts them all before the clock is read, so the 2 s of item 4 would not hold.
+5. **A thread refused inside `execute`**, which the growth makes possible (the core size may be above the threads that exist), never escapes to the plugin or the server tick. The task goes to the queue for the threads there are; with no thread at all it is logged as not run.
+6. **After a refused thread at stop** `shutdown` does not try to grow again: it drains with the threads there are. This reads item 5 ("continues the same guarded growth") together with item 3 ("go on draining with those").
+7. **Interrupts** do not shorten the growth or the wait, as Paper's loop swallows them; the flag is restored.
+8. **What late tasks use.** On a dedicated server, if a task is still running after the wait (a `DetachedTask` included), the JDBC drivers, the library resolver, the facade and the plugin layer are left in place until the process ends; Paper never removes its driver. A server whose process goes on releases them as before. The port for this is in `plugin-runtime` (`PluginBinding#processEndsAfterClose`, `#layerStillInUse`), not in `bridge-api`.

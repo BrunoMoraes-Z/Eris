@@ -2,6 +2,8 @@
 
 package dev.brms.eris.testkit;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import dev.brms.eris.testkit.DifferentialRun.Result;
 import dev.brms.eris.testkit.FixtureScript.ClientCommand;
 import org.junit.jupiter.api.Test;
@@ -77,6 +79,7 @@ class EssentialsDifferentialTest {
         System.out.println(result.markdown());
 
         result.requireMatch();
+        requireOnlyTheKnownProblems(result);
     }
 
     @Test
@@ -85,6 +88,7 @@ class EssentialsDifferentialTest {
         System.out.println(result.markdown());
 
         result.requireMatch();
+        requireOnlyTheKnownProblems(result);
     }
 
     /**
@@ -132,5 +136,18 @@ class EssentialsDifferentialTest {
         System.out.println(result.markdown());
 
         result.requireMatch();
+        requireOnlyTheKnownProblems(result);
+    }
+
+    private static void requireOnlyTheKnownProblems(Result result) throws java.io.IOException {
+        assertThat(
+                        QuietLog.ofErisRun(
+                                result.script().name(),
+                                java.util.List.of(
+                                        KnownLogs.ESSENTIALS_SERVER_NOTICE,
+                                        KnownLogs.ESSENTIALS_UPDATE_CHECK,
+                                        KnownLogs.ESSENTIALS_SLOW_UPDATE_CHECK)))
+                .as("Eris log")
+                .isEmpty();
     }
 }
