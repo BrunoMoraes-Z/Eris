@@ -145,7 +145,8 @@ class EssentialsDifferentialTest {
                                 result.script().name(),
                                 java.util.List.of(
                                         KnownLogs.ESSENTIALS_SERVER_NOTICE,
-                                        KnownLogs.ESSENTIALS_UPDATE_CHECK)))
+                                        KnownLogs.ESSENTIALS_UPDATE_CHECK,
+                                        KnownLogs.ESSENTIALS_SLOW_UPDATE_CHECK)))
                 .as("Eris log")
                 .isEmpty();
     }

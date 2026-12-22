@@ -44,7 +44,8 @@ class ProtectionDifferentialTest {
                                 result.script().name(),
                                 List.of(
                                         KnownLogs.ESSENTIALS_SERVER_NOTICE,
-                                        KnownLogs.ESSENTIALS_UPDATE_CHECK)))
+                                        KnownLogs.ESSENTIALS_UPDATE_CHECK,
+                                        KnownLogs.ESSENTIALS_SLOW_UPDATE_CHECK)))
                 .as("Eris log")
                 .isEmpty();
     }
@@ -182,6 +183,7 @@ class ProtectionDifferentialTest {
                                 List.of(
                                         KnownLogs.ESSENTIALS_SERVER_NOTICE,
                                         KnownLogs.ESSENTIALS_UPDATE_CHECK,
+                                        KnownLogs.ESSENTIALS_SLOW_UPDATE_CHECK,
                                         QuietLog.Expected.thrown(
                                                 "GriefPrevention's auto-extension needs chunk"
                                                         + " snapshots, not implemented yet",
