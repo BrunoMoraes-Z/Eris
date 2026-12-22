@@ -1967,6 +1967,36 @@ public final class FluidGameTests {
                         },
                         "0 17 1",
                         "1 16 0"),
+                // A full copy that a plugin makes elsewhere stays, as on Paper.
+                new Action(
+                        "copied to another slot, hand cleared",
+                        player -> {
+                            player.getInventory().setItem(5, player.getMainHandItem().copy());
+                            player.setItemInHand(main, ItemStack.EMPTY);
+                        },
+                        "1 1 1",
+                        "1 0 0"),
+                new Action(
+                        "copied to another slot, empty buckets in hand",
+                        player -> {
+                            player.getInventory().setItem(5, player.getMainHandItem().copy());
+                            player.setItemInHand(main, new ItemStack(Items.BUCKET, 16));
+                        },
+                        "1 17 1",
+                        "1 16 0"),
+                // The plugin gives a second full bucket and swaps the two by copies: the one in
+                // the hand is used up.
+                new Action(
+                        "second full bucket swapped in by copies",
+                        player -> {
+                            player.getInventory()
+                                    .setItem(3, new ItemStack(Items.POWDER_SNOW_BUCKET));
+                            ItemStack first = player.getMainHandItem().copy();
+                            player.setItemInHand(main, player.getInventory().getItem(3).copy());
+                            player.getInventory().setItem(3, first);
+                        },
+                        "1 1 1",
+                        "2 0 0"),
                 // Two blocks from one bucket, as on Paper, and one bucket back.
                 new Action(
                         "nested use",
