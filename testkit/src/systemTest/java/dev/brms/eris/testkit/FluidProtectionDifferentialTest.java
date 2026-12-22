@@ -242,6 +242,74 @@ class FluidProtectionDifferentialTest {
         assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
     }
 
+    /**
+     * The Eris log is quiet apart from one known gap of GriefPrevention (docs/PLUGIN-ROADMAP.md):
+     * after a claim is made its auto-extend task asks for {@code Chunk#getChunkSnapshot}, which is
+     * not implemented. Each of the three claims of the script logs it once, and nothing else may be
+     * logged.
+     */
+    private static void requireQuietButForChunkSnapshots(Result result) throws java.io.IOException {
+        List<String> lines =
+                QuietLog.output(
+                        java.nio.file.Path.of(
+                                System.getProperty("eris.test.work"),
+                                "servers",
+                                "diff-" + result.script().name() + "-eris"));
+        List<String> rest = new ArrayList<>();
+        int gaps = 0;
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).contains("Plugin GriefPrevention threw while handling")
+                    && i + 1 < lines.size()
+                    && lines.get(i + 1).contains("Chunk#getChunkSnapshot")) {
+                gaps++;
+                i++;
+                while (i + 1 < lines.size() && lines.get(i + 1).matches("\\s+(at |\\.\\.\\.).*")) {
+                    i++;
+                }
+            } else {
+                rest.add(lines.get(i));
+            }
+        }
+        assertThat(gaps).as("claims whose auto-extend task failed").isEqualTo(3);
+        assertThat(QuietLog.problems(rest)).as("quiet Eris log apart from the known gap").isEmpty();
+    }
+
+    /** Both servers show each of these rows: equal rows alone would also pass if nothing ran. */
+    private static void requireOnBoth(Result result, String... texts) {
+        for (DifferentialRun.Observed side : List.of(result.reference(), result.eris())) {
+            for (String text : texts) {
+                assertThat(rows(side))
+                        .as("%s on %s", text, side.target())
+                        .anyMatch(row -> row.contains(text));
+            }
+        }
+    }
+
+    /** What both plugins refuse a stranger and allow a member and the wilderness. */
+    private static final String[] BUCKETS_PROTECTED = {
+        "stranger pour water: pit=. above=. main=WATER_BUCKETx1",
+        "stranger pour lava off hand: pit=. above=. main=- off=LAVA_BUCKETx1",
+        "stranger fill lava: pit=l0 above=. main=BUCKETx1",
+        "stranger fill water from a stack off hand: pit=w0 above=. main=- off=BUCKETx16",
+        "stranger creative pour water: pit=. above=.",
+        "stranger creative fill water: pit=w0 above=.",
+        "stranger waterlog a slab: pit=oak_slab[type=bottom,waterlogged=false]",
+        "stranger empty a waterlogged slab: pit=oak_slab[type=bottom,waterlogged=true]",
+        "stranger pour a fish: pit=. above=. main=COD_BUCKETx1 off=- rest=[] cod=0",
+        "stranger place powder snow: pit=. above=. main=POWDER_SNOW_BUCKETx1",
+        "stranger place powder snow off hand: pit=. above=. main=- off=POWDER_SNOW_BUCKETx1",
+        "stranger wall torch: air",
+        "member pour water: pit=w0 above=. main=BUCKETx1",
+        "member fill water from a stack off hand: pit=. above=. main=WATER_BUCKETx1 off=BUCKETx15",
+        "member pour a fish: pit=w0 above=. main=BUCKETx1 off=- rest=[] cod=1",
+        "member place powder snow: pit=powder_snow above=. main=BUCKETx1",
+        "member wall torch: wall_torch[facing=west]",
+        "outside pour water: pit=w0 above=. main=BUCKETx1",
+        "outside pour lava off hand: pit=l0 above=. main=- off=BUCKETx1",
+        "water control: w0 w1 w2 w3 w4 w5 w6 w7 .",
+        "lava control: l0 l2 l4 l6 .",
+    };
+
     @Test
     void worldGuardProtectsFluidsAndBucketsAlikeOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(worldGuard());
@@ -265,6 +333,13 @@ class FluidProtectionDifferentialTest {
                         "HAND",
                         "WATER_BUCKETx1"));
         requireQuiet(result);
+        requireOnBoth(result, BUCKETS_PROTECTED);
+        requireOnBoth(
+                result,
+                "water into: w0 w1 w2 . . .",
+                "lava into: l0 l2 l4 . .",
+                "water from above: . w8 w8 w8 w0",
+                "walled flow cancelled=true");
     }
 
     @Test
@@ -272,7 +347,15 @@ class FluidProtectionDifferentialTest {
         Result result = DifferentialRun.both(griefPrevention());
 
         requireSame(result);
-        requireQuiet(result);
+        requireQuietButForChunkSnapshots(result);
+        requireOnBoth(result, BUCKETS_PROTECTED);
+        requireOnBoth(
+                result,
+                "water into: w0 w1 . . .",
+                "lava into: l0 l2 . . .",
+                "water inside: w0 w1 w2 w3 w4 w5 w6 w7 .",
+                "walled flow cancelled=true",
+                "You don't have an administrator's permission to build here.");
     }
 
     @Test
@@ -281,5 +364,18 @@ class FluidProtectionDifferentialTest {
 
         requireSame(result, SAME_MATERIAL_AGAINST, LILY_PAD_NOT_REPORTED);
         requireQuiet(result);
+        requireOnBoth(
+                result,
+                "cancelled flow: w0 . . . .",
+                "cancelled down flow: below=. beside=.",
+                "open down flow: below=w8 beside=w1",
+                "free obsidian: obsidian w0 cobblestone",
+                "free stone: stone l0",
+                "free basalt: basalt[axis=y] blue_ice",
+                "replaced obsidian: glass w0 glass",
+                "refused cobblestone: l0 l2 l4 l6 w0 w1",
+                "free empty block=273,208,203",
+                "cancel fill block=304,208,204",
+                "cancel place powder snow: pit=. above=. main=POWDER_SNOW_BUCKETx1");
     }
 }
