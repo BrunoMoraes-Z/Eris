@@ -168,10 +168,39 @@ class FluidProtectionDifferentialTest {
                 .toList();
     }
 
-    private static void requireSame(Result result) throws java.io.IOException {
+    /**
+     * The platform looks for the block a player placed against among the neighbours by state,
+     * starting below, so on a floor of the same block as the pillar it names the floor (a known
+     * difference of the {@code BlockPlaceEvent} bridge, ADR-022).
+     */
+    private static final Known SAME_MATERIAL_AGAINST =
+            new Known("against=322,209,235 STONE", "against=321,208,235 STONE");
+
+    /** A text of a Paper row and what the same row reads on Eris. */
+    private record Known(String paper, String eris) {}
+
+    /**
+     * Every step happened on both servers and every row is equal, except the {@code known} texts,
+     * each of which must be found exactly once.
+     */
+    private static void requireSame(Result result, Known... known) throws java.io.IOException {
         System.out.println(result.markdown());
         assertThat(result.failures()).isEmpty();
-        assertThat(rows(result.eris())).containsExactlyElementsOf(rows(result.reference()));
+        List<String> paper = rows(result.reference());
+        List<String> eris = new ArrayList<>(rows(result.eris()));
+        for (Known difference : known) {
+            List<Integer> found = new ArrayList<>();
+            for (int i = 0; i < eris.size() && i < paper.size(); i++) {
+                if (paper.get(i).contains(difference.paper())
+                        && eris.get(i).contains(difference.eris())) {
+                    found.add(i);
+                }
+            }
+            assertThat(found).as("known difference %s", difference).hasSize(1);
+            int row = found.get(0);
+            eris.set(row, eris.get(row).replace(difference.eris(), difference.paper()));
+        }
+        assertThat(eris).containsExactlyElementsOf(paper);
     }
 
     private static void requireQuiet(Result result) throws java.io.IOException {
@@ -198,7 +227,7 @@ class FluidProtectionDifferentialTest {
     void theFluidEventsCarryTheSameFieldsOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(fields());
 
-        requireSame(result);
+        requireSame(result, SAME_MATERIAL_AGAINST);
         requireQuiet(result);
     }
 }

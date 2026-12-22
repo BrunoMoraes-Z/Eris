@@ -51,11 +51,11 @@ import org.bukkit.inventory.ItemStack;
  * wait for ADR-016's policy API); {@code BlockPlaceEvent} fires after the game placed the block and
  * a cancel restores it, where Paper fires before; {@code BlockMultiPlaceEvent} is a plain {@code
  * BlockPlaceEvent} at the first position; {@code getBlockAgainst} is found among the six neighbours
- * by state (powder snow, lily pads and frogspawn excepted, see {@code PLACED_AGAINST_ITSELF}); {@code
- * BlockDropItemEvent} lists drops that are not entities yet (see {@link
- * ErisDropItem}), fires for a creative or wrong-tool break after the block is gone with an empty
- * list, and a plugin adds an item to its list only through {@code World#dropItem}, which is already
- * in the world: an item that is not one of the listed drops is left alone.
+ * by state (powder snow, lily pads and frogspawn excepted, see {@code PLACED_AGAINST_ITSELF});
+ * {@code BlockDropItemEvent} lists drops that are not entities yet (see {@link ErisDropItem}),
+ * fires for a creative or wrong-tool break after the block is gone with an empty list, and a plugin
+ * adds an item to its list only through {@code World#dropItem}, which is already in the world: an
+ * item that is not one of the listed drops is left alone.
  *
  * <p>Fire (ADR-039): the three events fire for every source, with the causes, order and constructor
  * arguments of Paper 1.21.1 build 133. {@code BlockSpreadEvent} fires for spreading fire only, and
@@ -141,11 +141,7 @@ final class BlockEvents {
         Block against =
                 PLACED_AGAINST_ITSELF.contains(hook.item().typeKey())
                         ? block
-                        : block(
-                                hook.worldKey(),
-                                hook.againstX(),
-                                hook.againstY(),
-                                hook.againstZ());
+                        : block(hook.worldKey(), hook.againstX(), hook.againstY(), hook.againstZ());
         Player player = server.objects().player(hook.player());
         if (block == null || against == null) {
             return;
