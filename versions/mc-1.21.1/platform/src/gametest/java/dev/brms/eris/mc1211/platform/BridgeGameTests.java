@@ -508,7 +508,7 @@ public final class BridgeGameTests {
      * charge (op level 4 for spark), and a denial reaches an operator.
      */
     @GameTest(template = "empty")
-    @SuppressWarnings("removal")
+    @SuppressWarnings({"removal", "try"}) // try: a subscription that only needs to be open
     public static void bridgeHandlerAnswersModNodesLikeSpark(GameTestHelper helper) {
         PermissionsBridge permissions = bridge(helper).permissions();
         String sparkNode = "eristestspark.tps";
@@ -549,6 +549,13 @@ public final class BridgeGameTests {
             grant.close();
             grant = permissions.addProvider(ProviderKind.PLUGIN, answers(sparkNode, Tri.FALSE));
             require(helper, !handler.getPermission(player, mod), "plugin manager denies");
+            try (Subscription permissionMod =
+                    permissions.addProvider(ProviderKind.MOD, answers(sparkNode, Tri.TRUE))) {
+                require(
+                        helper,
+                        !handler.getPermission(player, mod),
+                        "the plugin outranks a mod provider through the handler too");
+            }
             grant.close();
             grant = null;
             require(

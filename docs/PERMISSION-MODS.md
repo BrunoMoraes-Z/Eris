@@ -48,7 +48,9 @@ plugin-owned, unregistered and mod-owned nodes, commands included:
 3. the default (the `plugin.yml` default, your node's own default, or the command's requirement);
 4. operator status.
 
-So when a LuckPerms entry and your group file disagree, LuckPerms wins, and that includes its
+This holds for commands and `Player#hasPermission`. A direct `PermissionAPI.getPermission` call reaches
+the plugin only when the operator sets `permissionHandler = "eris:bridge"`; with any other handler that
+handler alone answers. So when a LuckPerms entry and your group file disagree, LuckPerms wins, and that includes its
 wildcards: a `*` granted there overrides your denials. Where the plugin has no entry, your mod
 decides. A default from `plugin.yml` is never an explicit answer, so your mod can override it. A
 plugin's explicit entry equal to that default cannot be told from it, so your mod overrides that
