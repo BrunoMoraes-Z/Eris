@@ -343,9 +343,13 @@ public final class ErisConfigTemplate {
                         "Lets Eris decide by itself which plugins get access to Minecraft's internal",
                         "classes, so you do not have to know. Per plugin, the first rule that applies",
                         "wins: 1. nms-deny (never), 2. nms-plugins (always), 3. Eris's curated list of",
-                        "tested plugin jars, 4. a conservative scan of the jar for clear signs that it",
-                        "needs the access, 5. otherwise no access. The scan applies to NMS only. Eris",
-                        "logs one INFO line per plugin showing the decision and what it was based on.",
+                        "tested plugins (the tested jar, or a later version of the same plugin), 4. a",
+                        "conservative scan of the jar for clear signs that it needs the access, 5.",
+                        "otherwise no access. The scan applies to NMS only, and never grants a plugin",
+                        "the list says needs no access, whatever its version. Eris logs one INFO line",
+                        "per plugin showing the decision and what it was based on. If nms-deny,",
+                        "paper-identity-deny or one of the two -auto switches cannot be read, both",
+                        "automatic modes are off for that start.",
                         "false: only nms-plugins grants access, as before automatic mode existed."));
         keys.add(
                 new KeyDoc(
@@ -372,9 +376,10 @@ public final class ErisConfigTemplate {
                         "Lets Eris tell the plugins that were tested as Paper-aware that the server is",
                         "Paper, so you do not have to know. Per plugin, the first rule that applies",
                         "wins: 1. paper-identity-deny (never), 2. paper-identity (always), 3. Eris's",
-                        "curated list of tested plugin jars, 4. otherwise no. Unlike nms-auto there is",
-                        "no scan: the Paper identity is never guessed from a jar. Eris logs one INFO",
-                        "line per plugin showing the decision and what it was based on.",
+                        "curated list of tested plugin jars (that exact jar only), 4. otherwise no.",
+                        "Unlike nms-auto there is no scan: the Paper identity is never guessed from a",
+                        "jar. Eris logs one INFO line per plugin showing the decision and what it was",
+                        "based on.",
                         "false: only paper-identity decides, as before automatic mode existed."));
         keys.add(
                 new KeyDoc(

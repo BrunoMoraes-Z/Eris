@@ -213,7 +213,7 @@ class CompatPolicyTest {
                                 false));
     }
 
-    /** ADR-035 Amendment E: the Spigot marker follows the identity switches. */
+    /** ADR-035 Amendment F: the switches can block the Spigot marker, never grant it. */
     @Test
     void theSpigotMarkerComesFromTheDatabaseAndIsCarriedByAnAssumedMatch() {
         assertThat(
@@ -248,12 +248,37 @@ class CompatPolicyTest {
                 .isFalse();
         CompatSettings force = settings(true, List.of(), List.of(), true, List.of("P"), List.of());
         assertThat(CompatPolicy.decide(force, "P", JAR, ID, EMPTY, grantingScan).spigotConfig())
+                .as("the force list never grants it")
+                .isFalse();
+        assertThat(
+                        CompatPolicy.decide(force, "P", JAR, ID, spigot(false), grantingScan)
+                                .spigotConfig())
                 .isTrue();
         CompatSettings off = settings(true, List.of(), List.of(), false, List.of(), List.of());
         assertThat(
                         CompatPolicy.decide(off, "P", JAR, ID, spigot(false), grantingScan)
                                 .spigotConfig())
                 .isFalse();
+    }
+
+    @Test
+    void aForceListedPluginWithoutTheSpigotFieldDoesNotGetTheMarker() {
+        CompatSettings force = settings(true, List.of(), List.of(), true, List.of("P"), List.of());
+        CompatPolicy.Database fieldOff =
+                id ->
+                        Optional.of(
+                                new Match(
+                                        new Verdict(Verdict.Nms.ON, false, false, "entry", false),
+                                        false,
+                                        "1.0",
+                                        "1.0",
+                                        false));
+        PluginCompat decision = CompatPolicy.decide(force, "P", JAR, ID, fieldOff, grantingScan);
+        assertThat(decision.identity()).as("the identity itself is still forced").isTrue();
+        assertThat(decision.spigotConfig()).isFalse();
+        CompatDecisions listsOnly = CompatDecisions.listsOnly(force);
+        assertThat(listsOnly.spigotConfig("P")).isFalse();
+        assertThat(listsOnly.anySpigotConfig()).isFalse();
     }
 
     @Test

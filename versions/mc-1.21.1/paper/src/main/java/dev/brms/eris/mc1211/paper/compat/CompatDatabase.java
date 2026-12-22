@@ -21,8 +21,9 @@ import java.util.Set;
 
 /**
  * The curated compatibility database of ADR-036 item 3: a resource of the Paper binding, matched by
- * jar SHA-256 only, strictly parsed. A malformed file throws {@link IOException}; the loader then
- * logs one ERROR and runs without the database.
+ * jar SHA-256, or by descriptor name, main class and version range (Amendment A), strictly parsed.
+ * A malformed file throws {@link IOException}; the loader then logs one ERROR and runs without the
+ * database.
  *
  * <p>The file is a small TOML subset: comments, {@code [[plugin]]} tables, and {@code key =
  * "string"} or {@code key = true|false} lines. Anything else is an error with its line number.
@@ -373,6 +374,55 @@ public final class CompatDatabase implements CompatPolicy.Database {
         }
         return Optional.of(
                 lowest == null ? "version not comparable" : "older than tested " + lowest.tested());
+    }
+
+    @Override
+    public Optional<String> scanVeto(PluginIdentity jar) {
+        Optional<CompatVersion> found = CompatVersion.parse(jar.version());
+        // The entry nearest to the version: the highest tested one not above it, else the lowest.
+        Entry below = null;
+        Entry lowest = null;
+        Entry notNeeded = null;
+        for (Entry entry : entries) {
+            if (!entry.name().equalsIgnoreCase(jar.name()) || !entry.main().equals(jar.main())) {
+                continue;
+            }
+            if (refusesNms(entry)) {
+                notNeeded = entry;
+            }
+            Optional<CompatVersion> tested = CompatVersion.parse(entry.tested());
+            if (tested.isEmpty() || found.isEmpty()) {
+                continue;
+            }
+            if (lowest == null || tested.get().compareTo(version(lowest)) < 0) {
+                lowest = entry;
+            }
+            if (tested.get().compareTo(found.get()) <= 0
+                    && (below == null || tested.get().compareTo(version(below)) > 0)) {
+                below = entry;
+            }
+        }
+        Entry nearest = below != null ? below : lowest;
+        // With no comparable version, any such entry holds.
+        Entry deciding = nearest == null ? notNeeded : refusesNms(nearest) ? nearest : null;
+        return deciding == null
+                ? Optional.empty()
+                : Optional.of(
+                        deciding.verdict().describe()
+                                + " needs no grant; version "
+                                + jar.version()
+                                + " is outside its range, so no scan");
+    }
+
+    private static boolean refusesNms(Entry entry) {
+        // A facade entry too: the scan could give more than the entry ever meant (Amendment D3).
+        return entry.nms() == Verdict.Nms.OFF
+                || entry.nms() == Verdict.Nms.UNVERIFIED
+                || entry.nms() == Verdict.Nms.FACADE;
+    }
+
+    private static CompatVersion version(Entry entry) {
+        return CompatVersion.parse(entry.tested()).orElseThrow();
     }
 
     /** Whether some entry has this plugin name. */

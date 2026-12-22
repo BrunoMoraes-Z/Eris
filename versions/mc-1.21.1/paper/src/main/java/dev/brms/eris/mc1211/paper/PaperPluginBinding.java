@@ -65,6 +65,15 @@ public final class PaperPluginBinding implements PluginBinding {
             Path pluginsDirectory,
             dev.brms.eris.plugin.compat.CompatSettings settings,
             System.Logger logger) {
+        return compat(pluginsDirectory, settings, Set.of(), logger);
+    }
+
+    @Override
+    public dev.brms.eris.plugin.compat.CompatDecisions compat(
+            Path pluginsDirectory,
+            dev.brms.eris.plugin.compat.CompatSettings settings,
+            Set<BuiltIn> builtIns,
+            System.Logger logger) {
         dev.brms.eris.mc1211.paper.compat.CompatDatabase database = null;
         try {
             database = dev.brms.eris.mc1211.paper.compat.CompatDatabase.load();
@@ -82,7 +91,9 @@ public final class PaperPluginBinding implements PluginBinding {
                 PaperPluginHost.yamlParser(),
                 database,
                 new dev.brms.eris.mc1211.paper.compat.CompatScanner(
-                        (root == null ? Path.of(".") : root).resolve(".eris").resolve("compat")),
+                        (root == null ? Path.of(".") : root).resolve(".eris").resolve("compat"),
+                        message -> logger.log(System.Logger.Level.WARNING, message)),
+                builtIns,
                 logger);
     }
 

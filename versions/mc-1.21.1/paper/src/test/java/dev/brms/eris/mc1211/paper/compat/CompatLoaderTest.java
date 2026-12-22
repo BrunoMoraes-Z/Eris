@@ -118,7 +118,11 @@ class CompatLoaderTest {
         assertThat(
                         root.resolve(".eris")
                                 .resolve("compat")
-                                .resolve(needy.sha256() + "-1.properties"))
+                                .resolve(
+                                        needy.sha256()
+                                                + "-"
+                                                + CompatScanner.VERSION
+                                                + ".properties"))
                 .exists();
     }
 

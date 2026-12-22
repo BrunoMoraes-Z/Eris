@@ -92,7 +92,7 @@ class FacadeTierBootTest {
         assertThat(matching(run, "facade is on"))
                 .singleElement()
                 .asString()
-                .contains("luckperms (facade-only)");
+                .contains("LuckPerms (facade-only)");
         assertThat(matching(run, GUARD)).isEmpty();
         assertThat(matching(run, STAGE)).isEmpty();
         assertThat(serverFile("tier-facade-only", ".eris/mappings")).doesNotExist();
@@ -114,7 +114,7 @@ class FacadeTierBootTest {
         assertThat(matching(run, "facade is on"))
                 .singleElement()
                 .asString()
-                .contains("luckperms (facade-only)", "protocollib");
+                .contains("LuckPerms (facade-only)", "protocollib");
         assertThat(matching(run, GUARD))
                 .singleElement()
                 .asString()

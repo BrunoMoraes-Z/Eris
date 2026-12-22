@@ -2,6 +2,7 @@
 
 package dev.brms.eris.plugin.loader;
 
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -21,12 +22,14 @@ import java.util.Set;
  */
 public final class NmsGrants {
 
-    private static final NmsGrants NONE = new NmsGrants(Set.of());
+    private static final NmsGrants NONE = new NmsGrants(Set.of(), false);
 
     private final Set<String> names;
+    private final boolean exact;
 
-    private NmsGrants(Set<String> names) {
+    private NmsGrants(Set<String> names, boolean exact) {
         this.names = names;
+        this.exact = exact;
     }
 
     /** No plugin is granted. */
@@ -34,17 +37,33 @@ public final class NmsGrants {
         return NONE;
     }
 
-    /** The grants of the names in {@code [plugins] nms-plugins}; blank names are ignored. */
+    /**
+     * The grants of the names in an admin list such as {@code [plugins] nms-plugins}; blank names
+     * are ignored. Names are compared ignoring case, and a space equals an underscore, as the
+     * descriptor parser turns the spaces of a plugin name into underscores.
+     */
     public static NmsGrants parse(List<String> lines) {
         Set<String> names = new HashSet<>();
         for (String line : lines) {
             int comment = line.indexOf('#');
             String name = (comment >= 0 ? line.substring(0, comment) : line).strip();
             if (!name.isEmpty()) {
-                names.add(name.toLowerCase(Locale.ROOT));
+                names.add(normalise(name));
             }
         }
-        return names.isEmpty() ? NONE : new NmsGrants(Set.copyOf(names));
+        return names.isEmpty() ? NONE : new NmsGrants(Set.copyOf(names), false);
+    }
+
+    /**
+     * The grants of exactly these loaded plugins, by descriptor name: two plugins whose names
+     * differ only in case are two plugins (ADR-036 Amendment D).
+     */
+    public static NmsGrants exact(Collection<String> names) {
+        return names.isEmpty() ? NONE : new NmsGrants(Set.copyOf(names), true);
+    }
+
+    private static String normalise(String name) {
+        return name.replace(' ', '_').toLowerCase(Locale.ROOT);
     }
 
     /** Whether no plugin is granted. */
@@ -54,10 +73,10 @@ public final class NmsGrants {
 
     /** Whether the plugin called {@code pluginName} holds the grant. */
     public boolean granted(String pluginName) {
-        return names.contains(pluginName.toLowerCase(Locale.ROOT));
+        return names.contains(exact ? pluginName : normalise(pluginName));
     }
 
-    /** The lower-cased names, for logging. */
+    /** The names, lower-cased for an admin list, for logging. */
     public Set<String> names() {
         return names;
     }

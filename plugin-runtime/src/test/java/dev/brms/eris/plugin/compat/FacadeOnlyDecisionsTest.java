@@ -36,16 +36,26 @@ class FacadeOnlyDecisionsTest {
     void facadeOnlyAloneHasNoFullGrant() {
         CompatDecisions d = decisions(decision("LuckPerms", false, true));
         assertThat(d.nmsGrants().isEmpty()).isTrue();
-        assertThat(d.facadeOnlyGrants().granted("luckperms")).isTrue();
+        assertThat(d.facadeOnlyGrants().granted("LuckPerms")).isTrue();
         assertThat(d.anyNms()).isFalse();
+    }
+
+    /** Amendment D5: the decisions of a pass are keyed by the exact descriptor name. */
+    @Test
+    void theTierIsLookedUpByTheExactDescriptorName() {
+        CompatDecisions d = decisions(decision("LuckPerms", false, true));
+        assertThat(d.facadeOnly("LuckPerms")).isTrue();
+        assertThat(d.facadeOnlyNames()).containsExactly("LuckPerms");
+        assertThat(d.facadeOnly("luckperms")).as("another plugin").isFalse();
+        assertThat(d.facadeOnlyGrants().granted("luckperms")).isFalse();
     }
 
     @Test
     void mixedKeepsTheTiersApart() {
         CompatDecisions d =
                 decisions(decision("LuckPerms", false, true), decision("ProtocolLib", true, false));
-        assertThat(d.nmsGrants().granted("protocollib")).isTrue();
-        assertThat(d.nmsGrants().granted("luckperms")).isFalse();
-        assertThat(d.facadeOnlyGrants().granted("protocollib")).isFalse();
+        assertThat(d.nmsGrants().granted("ProtocolLib")).isTrue();
+        assertThat(d.nmsGrants().granted("LuckPerms")).isFalse();
+        assertThat(d.facadeOnlyGrants().granted("ProtocolLib")).isFalse();
     }
 }

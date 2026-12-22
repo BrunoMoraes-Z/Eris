@@ -2,7 +2,8 @@
 # An entry is added only in the same change as a passing differential or enable-and-join test
 # (ADR-036 item 3a). nms: on | off | facade | unverified (off and unverified are final).
 # identity: on | off (on is carried by an exact-hash match only). Matching is ADR-036 Amendment A:
-# exact sha256 is verified; same name and main with tested <= found < bound is assumed.
+# exact sha256 is verified; same name and main with tested <= found < bound is assumed. Outside
+# that range an off or unverified entry still keeps the scan from granting (Amendment D).
 # spigot-config: on | off (optional, default off): serve org.spigotmc.SpigotConfig to this plugin
 # only (ADR-035 Amendment E); carried by assumed matches.
 # Moving the cut-off to a newer jar follows ADR-036 Amendment A7. Optional keys: until, assume.
@@ -134,7 +135,7 @@ tested = "16.18.5"
 nms = "off"
 identity = "off"
 facade-sensitive = false
-evidence = "ProtectionDifferentialTest: claims, livestock, pet and arrow rules match Paper only with no plugin holding a grant."
+evidence = "ProtectionDifferentialTest: claims, livestock, pet and arrow rules match Paper, with and without a grant."
 needs = "Needs no NMS. Not facade-sensitive since ADR-036 Amendment B: the facade entities keep the Animals, Monster and Tameable interfaces its livestock rule needs."
 verified = "2026-12-21"
 

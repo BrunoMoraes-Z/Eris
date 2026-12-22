@@ -3,14 +3,11 @@
 package dev.brms.eris.plugin;
 
 import dev.brms.eris.plugin.boundary.FailureBoundary;
-import dev.brms.eris.plugin.descriptor.DescriptorException;
-import dev.brms.eris.plugin.descriptor.DescriptorParser;
 import dev.brms.eris.plugin.descriptor.LoadOrder;
 import dev.brms.eris.plugin.descriptor.LoadStage;
 import dev.brms.eris.plugin.descriptor.PluginDependency;
 import dev.brms.eris.plugin.descriptor.PluginDescriptor;
 import dev.brms.eris.plugin.event.EventBus;
-import dev.brms.eris.plugin.graph.DependencyGraph;
 import dev.brms.eris.plugin.graph.LoadPlan;
 import dev.brms.eris.plugin.loader.LibraryClassLoader;
 import dev.brms.eris.plugin.loader.LibraryRepository;
@@ -18,8 +15,6 @@ import dev.brms.eris.plugin.loader.PluginClassLoader;
 import dev.brms.eris.plugin.loader.PluginLibraries;
 import dev.brms.eris.plugin.scheduler.Scheduler;
 import java.io.IOException;
-import java.nio.file.DirectoryStream;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -30,7 +25,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
-import java.util.stream.Collectors;
 
 /**
  * Discovers, loads, enables and disables plugins. It owns the load order, the per-plugin class
@@ -125,45 +119,12 @@ public final class PluginRuntime {
      * constructs plugins and runs their load hooks. Nothing is enabled yet.
      */
     public List<LoadedPlugin> loadAll(Path directory) throws IOException {
-        Map<String, Path> jars = new LinkedHashMap<>();
-        List<PluginDescriptor> descriptors = new ArrayList<>();
-        List<Path> candidates = new ArrayList<>();
-        if (Files.isDirectory(directory)) {
-            try (DirectoryStream<Path> stream = Files.newDirectoryStream(directory, "*.jar")) {
-                stream.forEach(candidates::add);
-            }
+        PluginDiscovery.Result found = PluginDiscovery.discover(directory, host.yaml(), builtIns);
+        for (PluginDiscovery.Note note : found.notes()) {
+            logger.log(note.level(), note.message(), note.cause());
         }
-        Collections.sort(candidates);
-        for (Path jar : candidates) {
-            try {
-                PluginDescriptor descriptor = DescriptorParser.readJar(jar, host.yaml());
-                BuiltIn refused = refusedBy(descriptor);
-                if (refused != null) {
-                    logger.log(System.Logger.Level.INFO, refused.refusal());
-                    continue;
-                }
-                if (jars.putIfAbsent(descriptor.name(), jar) == null) {
-                    descriptors.add(descriptor);
-                } else {
-                    logger.log(
-                            System.Logger.Level.ERROR,
-                            "Ambiguous plugin name "
-                                    + descriptor.name()
-                                    + " in "
-                                    + jar.getFileName());
-                }
-            } catch (DescriptorException e) {
-                logger.log(
-                        System.Logger.Level.ERROR,
-                        "Invalid plugin " + jar.getFileName() + ": " + e.getMessage(),
-                        e.getCause());
-            }
-        }
-
-        LoadPlan plan =
-                DependencyGraph.plan(
-                        descriptors,
-                        builtIns.stream().map(BuiltIn::name).collect(Collectors.toSet()));
+        LoadPlan plan = found.plan();
+        Map<String, Path> jars = found.jars();
         plan.rejected()
                 .forEach((name, reason) ->
                         logger.log(
@@ -401,21 +362,11 @@ public final class PluginRuntime {
 
     /**
      * Only a required dependency that loads before this plugin has to be ready first. Presence of
-     * the others (OMIT, AFTER) was already checked by {@link DependencyGraph}, and they impose no
+     * the others (OMIT, AFTER) was already checked by the dependency graph, and they impose no
      * order, so their state at this point proves nothing.
      */
     private static boolean mustBeReady(PluginDependency dependency) {
         return dependency.required() && dependency.load() == LoadOrder.BEFORE;
-    }
-
-    private BuiltIn refusedBy(PluginDescriptor descriptor) {
-        for (BuiltIn builtIn : builtIns) {
-            if (builtIn.name().equals(descriptor.name())
-                    && builtIn.refusedMain().equals(descriptor.main())) {
-                return builtIn;
-            }
-        }
-        return null;
     }
 
     private LoadedPlugin providerOf(String name) {

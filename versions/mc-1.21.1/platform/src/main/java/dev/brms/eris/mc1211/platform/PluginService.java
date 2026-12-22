@@ -302,16 +302,12 @@ public final class PluginService {
     }
 
     /**
-     * The six {@code [plugins]} keys of ADR-036; an absent or unreadable file gives the defaults.
+     * The six {@code [plugins]} keys of ADR-036; an absent file gives the defaults, an unreadable
+     * one turns the automatic modes off.
      */
     private static CompatSettings compatSettings(Path root) {
-        ErisConfigFile config;
-        try {
-            config = ErisConfigFile.read(root.resolve(ErisConfigFile.FILE_NAME));
-        } catch (IOException | RuntimeException unreadable) {
-            config = ErisConfigFile.empty();
-        }
-        PluginGrantSettings keys = PluginGrantSettings.read(config, LOGGER::warn);
+        PluginGrantSettings keys =
+                PluginGrantSettings.load(root.resolve(ErisConfigFile.FILE_NAME), LOGGER::warn);
         return new CompatSettings(
                 keys.nmsAuto(),
                 NmsGrants.parse(keys.nmsPlugins()),
@@ -331,6 +327,7 @@ public final class PluginService {
             ClassLoader gameLayer,
             Path plugins,
             CompatSettings settings,
+            Set<BuiltIn> builtIns,
             System.Logger logger)
             throws IOException {
         if (!settings.anyAuto()) {
@@ -343,7 +340,7 @@ public final class PluginService {
             return ServiceLoader.load(PluginBinding.class, scratch)
                     .findFirst()
                     .orElseThrow(() -> new IOException("The plugin layer has no PluginBinding"))
-                    .compat(plugins, settings, logger);
+                    .compat(plugins, settings, builtIns, logger);
         } finally {
             thread.setContextClassLoader(previous);
         }
@@ -362,7 +359,10 @@ public final class PluginService {
         // below is extracted, loaded or logged.
         CompatSettings settings = compatSettings(root);
         System.Logger compatLogger = new Slf4jSystemLogger("eris");
-        CompatDecisions decisions = decideCompat(jars, gameLayer, plugins, settings, compatLogger);
+        // A spark mod is the one instance, so the spark plugin is refused (ADR-021).
+        Set<BuiltIn> builtIns = sparkLoaded() ? Set.of(SPARK) : Set.of();
+        CompatDecisions decisions =
+                decideCompat(jars, gameLayer, plugins, settings, builtIns, compatLogger);
         NmsGrants grants = decisions.nmsGrants();
         // ADR-036 item 5: plugins on the facade-only tier see the facade classes but not Minecraft.
         NmsGrants facadeOnly = decisions.facadeOnlyGrants();
@@ -373,7 +373,6 @@ public final class PluginService {
         // A spark mod (the bundled copy or the pack's own) is the one instance: its API is served
         // by the game layer, so SparkProvider is a single class, and the spark plugin is refused
         // (ADR-021, ADR-007 amendment). With no spark mod none of this applies.
-        Set<BuiltIn> builtIns = sparkLoaded() ? Set.of(SPARK) : Set.of();
         if (!builtIns.isEmpty()) {
             policy = policy.withShared(SPARK.sharedPrefixes());
         }
@@ -484,6 +483,7 @@ public final class PluginService {
                             plugin.name(),
                             GRANTS_SOURCE);
                 }
+                decisions.denyLines(plugin.name()).forEach(LOGGER::info);
                 if (decisions.identity(plugin.name()) && listDecided(decisions, plugin)) {
                     LOGGER.info(
                             "Eris tells plugin {} that this server is Paper ({}): the plugin takes"
@@ -501,10 +501,10 @@ public final class PluginService {
         }
     }
 
-    /** Whether no automatic decision took part for the plugin (lists only, or no pass ran). */
+    /** Whether the compatibility pass logged no line for the plugin (or no pass ran). */
     private static boolean listDecided(CompatDecisions decisions, LoadedPlugin plugin) {
         return decisions.all().stream()
-                .noneMatch(d -> d.name().equalsIgnoreCase(plugin.name()) && d.autoTookPart());
+                .noneMatch(d -> d.name().equals(plugin.name()) && d.loggedByPass());
     }
 
     private void stop() {
