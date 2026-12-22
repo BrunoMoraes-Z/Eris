@@ -165,6 +165,30 @@ public final class ConfigCancelledKickGameTests {
                 });
     }
 
+    /**
+     * E.12 item 1, "if no task is current": another start ran between the cancel and the resume.
+     * The resume then does nothing instead of failing on the running task.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void theResumeLeavesARunningTaskAlone(GameTestHelper helper) {
+        TestArming.arm();
+        Embedded setup = queued(helper);
+        offThread(helper, () -> setup.queue().disconnect(reason("no"), cancels(() -> {})));
+        setup.listener().returnToWorld(); // skipped
+        later(
+                helper,
+                () -> {
+                    setup.listener().returnToWorld(); // starts the task before the resume runs
+                    setup.channel().runPendingTasks();
+                    require(helper, setup.connection().isConnected(), "the connection was closed");
+                    requireEquals(
+                            helper,
+                            setup.written(),
+                            List.of("ping 1", "ClientboundFinishConfigurationPacket"),
+                            "the wire");
+                });
+    }
+
     /** E.12 test 3: the second kick is carried out: no task starts, its reason arrives. */
     @GameTest(template = "empty", batch = BATCH)
     public static void aSecondKickThatIsCarriedOutStartsNothing(GameTestHelper helper) {
@@ -277,6 +301,37 @@ public final class ConfigCancelledKickGameTests {
                             && !wired.received.contains("disconnect one"),
                     "received " + wired.received);
         } finally {
+            wired.close();
+            TestArming.disarm();
+        }
+        helper.succeed();
+    }
+
+    /** E.12 item 2: two waiting kicks and a stalled server: one bypass, with the first reason. */
+    @GameTest(template = "empty", batch = "eris_config_cancel_stall3", timeoutTicks = 400)
+    public static void aQueueIsBypassedOnce(GameTestHelper helper) {
+        TestArming.arm();
+        Wired wired = new Wired(helper);
+        List<String> warnings = new java.util.concurrent.CopyOnWriteArrayList<>();
+        var appender = ConfigDisconnectGameTests.capture("did not disconnect", warnings);
+        try {
+            offThread(
+                    helper,
+                    () -> {
+                        wired.listener.send(new ClientboundPingPacket(1));
+                        wired.queue().disconnect(reason("one"), cancels(() -> {}));
+                        wired.queue().disconnect(reason("two"), cancels(() -> {}));
+                    });
+            require(helper, Wired.await(wired.closed, 7), "not closed");
+            sleep(1_000); // the second check has had its turn
+            requireEquals(
+                    helper,
+                    new ArrayList<>(wired.received),
+                    List.of("ping 1", "disconnect one"),
+                    "received");
+            require(helper, warnings.size() == 1, "bypasses " + warnings);
+        } finally {
+            ConfigDisconnectGameTests.release(appender);
             wired.close();
             TestArming.disarm();
         }

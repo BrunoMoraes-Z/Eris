@@ -363,7 +363,7 @@ public final class ConfigDisconnectGameTests {
         helper.succeed();
     }
 
-    private static Appender capture(String part, List<String> into) {
+    static Appender capture(String part, List<String> into) {
         Appender appender =
                 new AbstractAppender(
                         "eris-cancel-capture", (Filter) null, null, true, Property.EMPTY_ARRAY) {
@@ -382,7 +382,7 @@ public final class ConfigDisconnectGameTests {
         return appender;
     }
 
-    private static void release(Appender appender) {
+    static void release(Appender appender) {
         LoggerContext context = (LoggerContext) LogManager.getContext(false);
         context.getConfiguration().getRootLogger().removeAppender(appender.getName());
         context.updateLoggers();
