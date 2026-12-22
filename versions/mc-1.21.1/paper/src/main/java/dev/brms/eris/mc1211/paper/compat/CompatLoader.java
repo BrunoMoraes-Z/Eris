@@ -2,16 +2,16 @@
 
 package dev.brms.eris.mc1211.paper.compat;
 
+import dev.brms.eris.plugin.BuiltIn;
+import dev.brms.eris.plugin.PluginDiscovery;
 import dev.brms.eris.plugin.compat.CompatDecisions;
 import dev.brms.eris.plugin.compat.CompatPolicy;
 import dev.brms.eris.plugin.compat.CompatSettings;
 import dev.brms.eris.plugin.compat.PluginCompat;
-import dev.brms.eris.plugin.descriptor.DescriptorParser;
 import dev.brms.eris.plugin.descriptor.PluginDescriptor;
 import dev.brms.eris.plugin.descriptor.YamlTreeParser;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The compatibility pass of ADR-036: one SHA-256 per plugin jar, the database lookup, the scan, the
@@ -31,13 +32,7 @@ public final class CompatLoader {
 
     private CompatLoader() {}
 
-    /**
-     * @param pluginsDirectory where the jars are
-     * @param settings the six keys
-     * @param yaml the descriptor parser (snakeyaml lives in the plugin layer)
-     * @param database the curated database, or null when it could not be read
-     * @param scanner the scan
-     */
+    /** A pass where the server provides nothing under a plugin name. */
     public static CompatDecisions decide(
             Path pluginsDirectory,
             CompatSettings settings,
@@ -45,28 +40,39 @@ public final class CompatLoader {
             CompatDatabase database,
             CompatPolicy.Scanner scanner,
             System.Logger log) {
-        List<Path> jars = new ArrayList<>();
-        try (DirectoryStream<Path> stream = Files.newDirectoryStream(pluginsDirectory, "*.jar")) {
-            stream.forEach(jars::add);
+        return decide(pluginsDirectory, settings, yaml, database, scanner, Set.of(), log);
+    }
+
+    /**
+     * @param pluginsDirectory where the jars are
+     * @param settings the six keys
+     * @param yaml the descriptor parser (snakeyaml lives in the plugin layer)
+     * @param database the curated database, or null when it could not be read
+     * @param scanner the scan
+     * @param builtIns what the server provides under plugin names
+     */
+    public static CompatDecisions decide(
+            Path pluginsDirectory,
+            CompatSettings settings,
+            YamlTreeParser yaml,
+            CompatDatabase database,
+            CompatPolicy.Scanner scanner,
+            Set<BuiltIn> builtIns,
+            System.Logger log) {
+        // Only what will load is decided: the runtime plans the same way, and logs the rest.
+        PluginDiscovery.Result found;
+        try {
+            found = PluginDiscovery.discover(pluginsDirectory, yaml, builtIns);
         } catch (IOException e) {
             log.log(System.Logger.Level.WARNING, "Eris could not list the plugin jars", e);
             return CompatDecisions.listsOnly(settings);
         }
-        if (jars.isEmpty()) {
-            return CompatDecisions.listsOnly(settings);
-        }
-        jars.sort(null);
         List<PluginCompat> decisions = new ArrayList<>();
         Map<Path, String> hashes = new HashMap<>();
         long hashNanos = 0;
         long decideNanos = 0;
-        for (Path jar : jars) {
-            PluginDescriptor descriptor;
-            try {
-                descriptor = DescriptorParser.readJar(jar, yaml);
-            } catch (Exception invalid) {
-                continue; // the runtime reports an invalid descriptor when it loads the jar
-            }
+        for (PluginDescriptor descriptor : found.plan().order()) {
+            Path jar = found.jars().get(descriptor.name());
             String sha = null;
             long t0 = System.nanoTime();
             try {
@@ -104,15 +110,17 @@ public final class CompatLoader {
             decisions.add(decision);
             report(decision, identity, database, log);
         }
-        log.log(
-                System.Logger.Level.DEBUG,
-                "Compatibility pass: "
-                        + decisions.size()
-                        + " plugin(s), hash "
-                        + hashNanos / 1_000_000
-                        + " ms, database and scan "
-                        + decideNanos / 1_000_000
-                        + " ms");
+        if (!decisions.isEmpty()) {
+            log.log(
+                    System.Logger.Level.DEBUG,
+                    "Compatibility pass: "
+                            + decisions.size()
+                            + " plugin(s), hash "
+                            + hashNanos / 1_000_000
+                            + " ms, database and scan "
+                            + decideNanos / 1_000_000
+                            + " ms");
+        }
         return CompatDecisions.of(settings, decisions, hashes);
     }
 

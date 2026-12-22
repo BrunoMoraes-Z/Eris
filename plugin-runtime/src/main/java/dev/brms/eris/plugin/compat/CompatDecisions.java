@@ -7,34 +7,38 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * The compatibility decisions of one start (ADR-036), by plugin name (case-insensitive), plus the
- * one SHA-256 per jar computed for them, which the remap stage reuses. Immutable.
+ * The compatibility decisions of one start (ADR-036), plus the one SHA-256 per jar computed for
+ * them, which the remap stage reuses. Immutable.
  *
- * <p>A plugin the pass never saw falls back to the admin lists alone, so a binding that does not
- * know the compatibility pass behaves as before ADR-036.
+ * <p>A pass decides for the plugins of the load plan only, so a jar that will not load grants
+ * nothing, and it keys them by their exact descriptor name, which the load plan makes unique: a
+ * second jar whose name differs only in case has its own decision (Amendment D). The admin lists
+ * stay case-insensitive. Without a pass the lists alone decide, as in ADR-013.
  */
 public final class CompatDecisions {
 
     private final CompatSettings settings;
+    private final boolean passRan;
     private final Map<String, PluginCompat> byName;
     private final Map<Path, String> jarHashes;
     private final Set<String> nmsNames;
 
     private CompatDecisions(
             CompatSettings settings,
+            boolean passRan,
             Map<String, PluginCompat> byName,
             Map<Path, String> jarHashes) {
         this.settings = settings;
+        this.passRan = passRan;
         this.byName = byName;
         this.jarHashes = jarHashes;
         Set<String> names = new TreeSet<>();
-        if (byName.isEmpty()) {
+        if (!passRan) {
             for (String name : settings.nmsPlugins().names()) {
                 if (!settings.nmsDeny().granted(name)) {
                     names.add(name);
@@ -43,7 +47,7 @@ public final class CompatDecisions {
         }
         for (PluginCompat decision : byName.values()) {
             if (decision.nms()) {
-                names.add(decision.name().toLowerCase(Locale.ROOT));
+                names.add(decision.name());
             }
         }
         this.nmsNames = Set.copyOf(names);
@@ -51,22 +55,22 @@ public final class CompatDecisions {
 
     /** Decisions from the admin lists alone (no pass ran). */
     public static CompatDecisions listsOnly(CompatSettings settings) {
-        return new CompatDecisions(settings, Map.of(), Map.of());
+        return new CompatDecisions(settings, false, Map.of(), Map.of());
     }
 
-    /** Decisions of a pass over the plugin jars. */
+    /** Decisions of a pass over the plugins that will load. */
     public static CompatDecisions of(
             CompatSettings settings, List<PluginCompat> decisions, Map<Path, String> jarHashes) {
         Map<String, PluginCompat> map = new HashMap<>();
         for (PluginCompat decision : decisions) {
-            map.putIfAbsent(decision.name().toLowerCase(Locale.ROOT), decision);
+            map.putIfAbsent(decision.name(), decision);
         }
-        return new CompatDecisions(settings, Map.copyOf(map), Map.copyOf(jarHashes));
+        return new CompatDecisions(settings, true, Map.copyOf(map), Map.copyOf(jarHashes));
     }
 
     /** Whether the plugin holds the NMS grant. */
     public boolean nms(String pluginName) {
-        PluginCompat decision = byName.get(pluginName.toLowerCase(Locale.ROOT));
+        PluginCompat decision = byName.get(pluginName);
         if (decision != null) {
             return decision.nms();
         }
@@ -75,7 +79,7 @@ public final class CompatDecisions {
 
     /** Whether the plugin is told the server is Paper. */
     public boolean identity(String pluginName) {
-        PluginCompat decision = byName.get(pluginName.toLowerCase(Locale.ROOT));
+        PluginCompat decision = byName.get(pluginName);
         if (decision != null) {
             return decision.identity();
         }
@@ -88,7 +92,7 @@ public final class CompatDecisions {
      * Amendment F), never an admin list.
      */
     public boolean spigotConfig(String pluginName) {
-        PluginCompat decision = byName.get(pluginName.toLowerCase(Locale.ROOT));
+        PluginCompat decision = byName.get(pluginName);
         return decision != null && decision.spigotConfig();
     }
 
@@ -104,20 +108,20 @@ public final class CompatDecisions {
 
     /** Whether any plugin is told the server is Paper. */
     public boolean anyIdentity() {
-        if (byName.isEmpty()) {
+        if (!passRan) {
             return !settings.identityPlugins().isEmpty();
         }
         return byName.values().stream().anyMatch(PluginCompat::identity);
     }
 
-    /** The lower-cased names of the granted plugins, for the grant set and for logging. */
+    /** The names of the granted plugins, for logging. */
     public Set<String> nmsNames() {
         return nmsNames;
     }
 
     /** The grants as the loader and the remap stage know them. */
     public NmsGrants nmsGrants() {
-        return NmsGrants.parse(new ArrayList<>(nmsNames));
+        return passRan ? NmsGrants.exact(nmsNames) : NmsGrants.parse(new ArrayList<>(nmsNames));
     }
 
     /** The decisions of the pass, in no particular order; empty for {@link #listsOnly}. */

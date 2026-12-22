@@ -35,6 +35,18 @@ public interface PluginBinding extends AutoCloseable {
     }
 
     /**
+     * As {@link #compat(Path, CompatSettings, System.Logger)}, knowing what the server provides
+     * under plugin names, so that a refused plugin decides nothing (ADR-036 Amendment D).
+     */
+    default CompatDecisions compat(
+            Path pluginsDirectory,
+            CompatSettings settings,
+            Set<BuiltIn> builtIns,
+            System.Logger logger) {
+        return compat(pluginsDirectory, settings, logger);
+    }
+
+    /**
      * Wires the binding to the game and runs the plugins found in {@code pluginsDirectory}:
      * discovery, load, then enable in dependency order. Called on the server main thread. A plugin
      * that fails is contained and recorded; only a failure of the binding itself throws.
