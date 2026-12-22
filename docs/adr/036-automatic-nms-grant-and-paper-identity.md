@@ -285,7 +285,7 @@ When the descriptor name and main class are those of an entry whose NMS verdict 
 
 ### D4. Deny lists fail closed
 
-An `eris.toml` that cannot be read, or is not UTF-8, stops the bootstrap with exit code 12 (`--eris-no-platform` never reads it). When the file is readable but one of the four control keys (`nms-auto`, `paper-identity-auto`, `nms-deny`, `paper-identity-deny`), or text that may hold them (text in `[plugins]`, a broken header that may be it, or an unterminated value), cannot be understood (a wrong type included), both automatic modes are off for that start and a WARN says so. The force lists still apply. `PluginGrantSettings.load` keeps the same fallback for a file it cannot read, as a second layer.
+An `eris.toml` that cannot be read, or is not UTF-8, stops the bootstrap with exit code 12 (`--eris-no-platform` never reads it). When the file is readable but one of the four control keys (`nms-auto`, `paper-identity-auto`, `nms-deny`, `paper-identity-deny`), or text that may hold them (text in `[plugins]`, a broken header that may be it, or an unterminated value), cannot be understood (a wrong type included), both automatic modes are off for that start and a WARN says so. A duplicate `[plugins]` table, or a duplicate key in it, does the same. The force lists still apply. As a second layer, `PluginGrantSettings.load` turns both automatic modes off for a file it cannot read, and returns empty force lists, since it cannot know what they hold.
 
 ### D5. Grants come from the load plan, by exact name
 

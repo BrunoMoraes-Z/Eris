@@ -6,8 +6,8 @@ slf4j = "2.0.19"
 # The slf4j-api the plugin layer holds (paper-api 1.21.1 depends on 2.0.9); its no-op provider must match.
 slf4j-layer = "2.0.9"
 snakeyaml = "2.2"
-# The version paper-api 1.21.1 itself depends on, so the plugin layer holds one copy (ADR-024).
 # The version NeoForge puts in the boot layer, which is what plugins get at run time (ADR-024).
+# AsmVersionTest in the platform module fails when a NeoForge update moves it.
 asm = "9.10.1"
 # The SQLite JDBC driver Paper ships in its server libraries (3.46.0.0 in build 133), for plugins that
 # open a database without bundling a driver (ChestShop).
