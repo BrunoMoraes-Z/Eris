@@ -47,14 +47,15 @@ public final class AsyncTailPlugin extends JavaPlugin {
         try {
             Thread.sleep(millis);
         } catch (InterruptedException e) {
-            report(folder, "interrupted", interrupted.incrementAndGet());
+            report(folder, "interrupted", interrupted);
             return;
         }
-        report(folder, "written", written.incrementAndGet());
+        report(folder, "written", written);
     }
 
     /** One line per task, appended; the line count is the result. */
-    private synchronized void report(Path folder, String file, int count) {
+    private synchronized void report(Path folder, String file, AtomicInteger counter) {
+        int count = counter.incrementAndGet();
         try {
             Files.createDirectories(folder);
             Files.writeString(folder.resolve(file + ".txt"), file + "=" + count + ";");
