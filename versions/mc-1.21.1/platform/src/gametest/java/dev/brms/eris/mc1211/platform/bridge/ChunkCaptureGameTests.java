@@ -732,6 +732,18 @@ public final class ChunkCaptureGameTests {
                     if (event.getLevel() != level || seen.containsKey(pos)) {
                         return;
                     }
+                    if (!pos.equals(captured) && !pos.equals(loaded)) {
+                        return;
+                    }
+                    // Loading another chunk makes the game publish its chunk map, so that the
+                    // unloading chunk is no longer found in it: the case that would read the file.
+                    ChunkPos other = farChunk();
+                    level.getChunk(other.x, other.z);
+                    if (level.getChunkSource().getChunkNow(pos.x, pos.z) != null) {
+                        // Recorded, not thrown: this runs inside the game's unload.
+                        seen.put(pos, "premise: the game still finds the chunk");
+                        return;
+                    }
                     if (pos.equals(captured)) {
                         seen.put(
                                 pos,
