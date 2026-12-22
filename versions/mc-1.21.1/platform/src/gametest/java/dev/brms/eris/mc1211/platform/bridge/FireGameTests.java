@@ -21,6 +21,7 @@ import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -52,6 +53,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FireBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -801,12 +803,15 @@ public final class FireGameTests {
         }
     }
 
-    /** Twenty bolts, so that the positions around the strike are certainly tried. */
+    /**
+     * A hundred bolts: each tries four random cells, so a given neighbour of the strike is missed
+     * by all of them once in ten million runs.
+     */
     private static void strike(GameTestHelper helper, BlockPos center, boolean visualOnly) {
         ServerLevel level = helper.getLevel();
         boolean before = fireTick(level, true);
         try {
-            for (int i = 0; i < 20; i++) {
+            for (int i = 0; i < 100; i++) {
                 LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(level);
                 bolt.moveTo(Vec3.atBottomCenterOf(center));
                 bolt.setVisualOnly(visualOnly);
@@ -1077,7 +1082,7 @@ public final class FireGameTests {
 
     // --- cost with a listener (ADR-039 section 9) ---------------------------------------------
 
-    private static final int LOAD_SWEEPS = 12;
+    private static final int LOAD_SWEEPS = 30;
     private static final int LOAD_RUNS = 9;
 
     private record Load(long nanos, long bytes, int events) {}
@@ -1142,12 +1147,12 @@ public final class FireGameTests {
     }
 
     /**
-     * The burning cube without a listener and with empty ignite, burn and spread listeners: the
-     * difference per event is Eris's share. The allocation budget of 400 B per event is asserted;
-     * times are only reported.
+     * The burning cube without a listener and with empty ignite, burn and spread listeners. Only
+     * reported: the game's own allocation of the same work (about 29 MB) varies by more than the
+     * events cost, which {@link #eachEventStaysInItsBudget} measures on its own.
      */
     @GameTest(template = "empty", batch = "eris_fire_load", timeoutTicks = 1200)
-    public static void aBurningWoolCubeStaysInTheEventBudget(GameTestHelper helper) {
+    public static void aBurningWoolCube(GameTestHelper helper) {
         BlockPos base = helper.absolutePos(new BlockPos(0, 40, 0));
         AtomicInteger events = new AtomicInteger();
         BlockHooks hooks = hooks(helper);
@@ -1160,11 +1165,11 @@ public final class FireGameTests {
                     Subscription spread = hooks.spread().subscribe(e -> events.incrementAndGet())) {
                 listened = best(helper, base, events);
             }
-            require(helper, listened.events() > 1000, "too few events: " + listened.events());
-            long bytes = (listened.bytes() - none.bytes()) / listened.events();
-            long nanos = (listened.nanos() - none.nanos()) / listened.events();
+            require(helper, listened.events() > 300, "too few events: " + listened.events());
             System.out.println(
-                    "ERIS-LOAD fire cube events="
+                    "ERIS-LOAD fire cube sweeps="
+                            + LOAD_SWEEPS
+                            + " events="
                             + listened.events()
                             + " none[ns="
                             + none.nanos()
@@ -1174,19 +1179,96 @@ public final class FireGameTests {
                             + listened.nanos()
                             + " B="
                             + listened.bytes()
-                            + "] perEvent[ns="
-                            + nanos
-                            + " B="
-                            + bytes
-                            + "] sweeps="
-                            + LOAD_SWEEPS);
-            require(helper, bytes <= 400, "an event costs " + bytes + " B, budget 400");
+                            + "]");
         } finally {
             fireTick(helper.getLevel(), before);
             for (BlockPos pos :
                     BlockPos.betweenClosed(base.offset(-3, -2, -3), base.offset(12, 16, 12))) {
                 helper.getLevel().setBlock(pos, Blocks.AIR.defaultBlockState(), 2 | 16);
             }
+        }
+        helper.succeed();
+    }
+
+    private static final int EVENT_CALLS = 100_000;
+
+    /** Keeps the measured answers alive. */
+    private static volatile boolean answer;
+
+    /** Smallest of several rounds of {@code call}, as {@code {bytes, nanos}} per call. */
+    private static long[] perEvent(Runnable call) {
+        var bean = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        for (int i = 0; i < 3 * EVENT_CALLS; i++) {
+            call.run();
+        }
+        long bytes = Long.MAX_VALUE;
+        long nanos = Long.MAX_VALUE;
+        for (int round = 0; round < 5; round++) {
+            long allocated = bean.getCurrentThreadAllocatedBytes();
+            long start = System.nanoTime();
+            for (int i = 0; i < EVENT_CALLS; i++) {
+                call.run();
+            }
+            nanos = Math.min(nanos, System.nanoTime() - start);
+            bytes = Math.min(bytes, bean.getCurrentThreadAllocatedBytes() - allocated);
+        }
+        return new long[] {bytes / EVENT_CALLS, nanos / EVENT_CALLS};
+    }
+
+    /**
+     * Eris's share of one fire event with an empty plugin handler (ADR-039 section 9: 400 B and 1
+     * us). The bytes are asserted, the times only reported.
+     */
+    @GameTest(template = "empty", batch = "eris_fire_load", timeoutTicks = 1200)
+    public static void eachEventStaysInItsBudget(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos fire = spreadScene(helper);
+        BlockPos target = fire.offset(1, 3, 0);
+        BlockState state = BaseFireBlock.getState(level, target);
+        LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(level);
+        BlockHooks hooks = hooks(helper);
+        try (Subscription ignite = hooks.ignite().subscribe(e -> {});
+                Subscription burn = hooks.burn().subscribe(e -> {});
+                Subscription spread = hooks.spread().subscribe(e -> {})) {
+            FireMixinSupport.Handler handler = FireMixinSupport.spreading();
+            Map<String, Runnable> events = new LinkedHashMap<>();
+            events.put(
+                    "burn", () -> answer = handler.burnRefused(level, fire.east(), Direction.WEST));
+            events.put(
+                    "ignite from a block",
+                    () ->
+                            answer =
+                                    handler.igniteRefused(
+                                            level, target, BlockIgnite.Cause.LAVA, fire, null));
+            events.put(
+                    "ignite from an entity",
+                    () ->
+                            answer =
+                                    handler.igniteRefused(
+                                            level,
+                                            target,
+                                            BlockIgnite.Cause.LIGHTNING,
+                                            null,
+                                            bolt));
+            // One spread is two events, ignite and spread.
+            events.put(
+                    "ignite and spread",
+                    () -> answer = handler.spread(level, target, state, 3, fire));
+            for (var entry : events.entrySet()) {
+                long[] cost = perEvent(entry.getValue());
+                System.out.println(
+                        "ERIS-LOAD fire event '"
+                                + entry.getKey()
+                                + "' B="
+                                + cost[0]
+                                + " ns="
+                                + cost[1]);
+                long budget = entry.getKey().equals("ignite and spread") ? 800 : 400;
+                require(helper, cost[0] <= budget, entry.getKey() + " costs " + cost[0] + " B");
+            }
+            require(helper, level.getBlockState(target).isAir(), "the measurement changed blocks");
+        } finally {
+            clear(helper, fire);
         }
         helper.succeed();
     }

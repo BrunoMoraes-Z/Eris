@@ -138,12 +138,18 @@ final class ErisFireHooks implements FireMixinSupport.Handler {
         try {
             BlockState placed = state;
             if (igniteHook.hasSubscribers() && !level.getBlockState(target).is(Blocks.FIRE)) {
+                // A listener may change blocks, and Paper reads the state after this event. Only
+                // a change of what the world itself would give replaces the state the game
+                // built, so a mod's own change of that state stands.
+                BlockState before = reread(level, target, state);
                 // The position of the fire loop is mutable: the payloads copy its coordinates.
                 if (igniteRefused(level, target, BlockIgnite.Cause.SPREAD, source, null)) {
                     return false;
                 }
-                // A listener may have changed blocks: read the state again, as Paper does.
-                placed = reread(level, target, state);
+                BlockState after = reread(level, target, state);
+                if (after != before) {
+                    placed = after;
+                }
             }
             if (spreadHook.hasSubscribers()) {
                 BlockState proposed = placed;

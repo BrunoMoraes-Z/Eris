@@ -122,8 +122,11 @@ public final class FireMixinSupport {
         if (!refused) {
             return false;
         }
-        player.connection.send(new ClientboundBlockUpdatePacket(level, pos));
-        player.containerMenu.sendAllDataToRemote();
+        // A mod may build a player that is no FakePlayer and still has no connection.
+        if (player.connection != null) {
+            player.connection.send(new ClientboundBlockUpdatePacket(level, pos));
+            player.containerMenu.sendAllDataToRemote();
+        }
         return true;
     }
 }

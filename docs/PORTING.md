@@ -13,7 +13,7 @@ Everything version-specific lives in `versions/mc-<version>/` (`boot`, `platform
 2. Copy `versions/mc-<previous>` to `versions/mc-<new>` and register the projects in `settings.gradle`.
 3. Update the pinned components (Minecraft, NeoForge, Paper API) and the toolchain.
 4. `boot`: recapture the launch arguments; re-run the boot-layer graft canary.
-5. `platform`: fix compilation; re-verify every Mixin target; run the Mixin audit.
+5. `platform`: fix compilation; re-verify every Mixin target; run the Mixin audit. The fire hooks (ADR-039) are pinned to call ordinals and local ordinals of 21.1.268: the second `setBlock` of `FireBlock#tick`, the first `nextInt` and the third `int` local of `FireBlock#checkBurnOut`, both `canSurvive` of `LightningBolt#spawnFire`; also `EventHooks#fireFluidPlaceBlockEvent`, `SmallFireball#onHitBlock`, `Explosion#finalizeExplosion` and `useOn` of flint and steel and fire charge.
 6. `paper`: fix compilation against the new Paper API. Re-derive `MavenLibraryResolver` (`src/shadow/java`, ADR-026) from the new paper-api class, and check the resolver chain versions against the target Paper's `libraries.list`. Later Paper versions add `MavenLibraryResolver.MAVEN_CENTRAL_DEFAULT_MIRROR`; when the target has it, the `mirror` key of `config/eris/libraries.toml` becomes its default.
 7. Run the full suite: unit, contract, parity, stress, fixture plugins, benchmarks.
 8. Promote code that turned out identical in both versions into `bridge-api` or `plugin-runtime` (only when stable).
