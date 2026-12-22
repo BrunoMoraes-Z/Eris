@@ -166,7 +166,7 @@ Ruling of `eris-architect` on G2 of `docs/PLUGIN-ROADMAP.md` 5.3b. Evidence tags
 
 1. **Marker.** `ParentPolicy#withSpigotConfig` and `PluginClassLoader` serve exactly `org.spigotmc.SpigotConfig`, as a stub from the `eris-gate-stubs` resources, to a plugin whose decision says so. The stub has no link to Minecraft and is an empty public class with a public no-argument constructor, served to ProtocolLib only (ProtocolLib never reads a field). and is never handed to a dependent or the global group (same refusal rule as the identity stubs). It is not identity and not a grant: a plugin that gets it without a grant still gets the grant-hint `ClassNotFoundException` for `net.minecraft.*`.
 2. **Database field.** The `[[plugin]]` entry of ADR-036 A3 gains `spigot-config` (`on` | `off`, default `off`, loader-read). The guard test checks the value set. ProtocolLib 5.3.0 gets `spigot-config = "on"`; every other entry stays `off`.
-3. **No new `eris.toml` key.** The switch follows `paper-identity-auto` (default `true`) and is blocked by `paper-identity-deny`; the force list `paper-identity` also turns it on for a listed plugin. This keeps zero configuration for the owner and adds nothing to the ADR-032 table. The two names are read as "Paper-likeness".
+3. **No new `eris.toml` key (the force-list half is withdrawn by Amendment F).** The switch follows `paper-identity-auto` (default `true`) and is blocked by `paper-identity-deny`; the force list `paper-identity` also turns it on for a listed plugin. This keeps zero configuration for the owner and adds nothing to the ADR-032 table. The two names are read as "Paper-likeness".
 4. **Assumed matches (ADR-036 A4).** `spigot-config = on` **is carried** to assumed matches, unlike identity `on`. The condition (the stub changes no game or packet logic) is **met**: the two readers are the updater branch and a metrics-brand read that runs only when the server name is "CraftBukkit"; the worst case is one HTTP GET, and the ERROR would otherwise reappear on every ProtocolLib update. If a later ProtocolLib release adds a reader that touches game or packet logic, the field becomes verified-only like identity; the database refresh (ADR-036) re-checks the readers of each new ProtocolLib line before it is listed as verified.
 5. **Logging.** The one INFO identity line of ADR-036 item 6 gains `Spigot config: yes|no`; no extra line.
 6. **Network.** The 12 h update GET is ProtocolLib's own behaviour, exactly as on Paper. The server owner can disable it in ProtocolLib's `config.yml`; Eris does not suppress it.
@@ -179,3 +179,17 @@ Should ProtocolLib be told it runs on Spigot (so its updater runs and logs no er
 ### Impact
 
 `paper-plugin-engineer`: loader, stub, database field, strict parser and `CompatDatabaseTest`, README table line. No `bridge-api`, bootstrap or `ReleaseManifest` change. Cost with no plugins: zero.
+
+## Amendment F (2026-12-21): the force list does not grant the Spigot marker
+
+Amendment E contradicts itself: its title, the widening note and item 1 say ProtocolLib only, while item 3 lets the `paper-identity` force list turn the marker on. The code follows item 3, so every plugin an admin lists there also gets the empty `SpigotConfig` stub, with or without a database entry. A listed Floodgate would read `SpigotConfig.bungee` from a class that has no such field, the case the widening note forbids.
+
+**Decision.** Item 3 now reads: only the database field `spigot-config = "on"` grants the marker, and the switches can only block it.
+
+- `CompatPolicy`: `spigotConfig` is true only when the plugin is not in `paper-identity-deny`, `paper-identity-auto` is on, and a database entry (verified or assumed, item 4 unchanged) has the field on. The force list is not read.
+- `CompatDecisions`: with no pass, and for a plugin the pass did not see, `spigotConfig` and `anySpigotConfig` are false.
+- `paper-identity` keeps its meaning for the Paper identity.
+
+**Consequence.** With `paper-identity-auto = false`, ProtocolLib logs its one updater ERROR per start again, even if listed in `paper-identity`. That is the conservative side, and an owner who turned the automatic mode off can turn it on.
+
+**Tests.** The force case of `CompatPolicyTest.theSpigotMarkerObeysDenyForceAndAutoOff` expects false, with and without a database entry that has the field off; a listed plugin whose entry has it on still gets it; `CompatDecisions.listsOnly` gives false. Owner of the change: `paper-plugin-engineer` (track P3-b of ADR-018 Amendment E).
