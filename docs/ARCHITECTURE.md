@@ -345,7 +345,7 @@ The platform is a server-side mod and must never make a client without Eris refu
 - **Descriptors:** parsed into Eris records; graph with topological ordering and cycle detection.
 - **Class loaders:** one per plugin; parent = the plugin layer (9.5); plugins see each other only through declared dependencies (ADR-007).
 - **Events:** copy-on-write arrays per type; invokers built with `LambdaMetafactory`; allocation-free dispatch when there are no listeners.
-- **Scheduler:** per-tick queue on the server thread; async on a bounded platform-thread pool (no virtual threads on Java 21 because of `synchronized` pinning; revisit on 26.1 / Java 25).
+- **Scheduler:** per-tick queue on the server thread; async on a bounded platform-thread pool (no virtual threads on Java 21 because of `synchronized` pinning; revisit on 26.1 / Java 25). At shutdown the pool follows Paper's `waitForAsyncTasksShutdown`: every submitted task gets a thread (the pool grows beyond its bound for that moment), none is interrupted, the server waits up to 5 s for them and names the plugins still running; tasks of the Paper `AsyncScheduler` are not waited for.
 - **Failure boundary:** every call into a plugin is caught, timed and counted; the plugin is disabled past a threshold.
 
 ### 9.4 Hybrid semantics (ADR-008)
