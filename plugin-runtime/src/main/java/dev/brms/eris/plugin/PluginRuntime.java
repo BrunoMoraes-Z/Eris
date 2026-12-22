@@ -49,6 +49,8 @@ public final class PluginRuntime {
             Collections.synchronizedMap(new LinkedHashMap<>());
     private final Map<String, PluginClassLoader> loaders = new ConcurrentHashMap<>();
     private final List<LoadedPlugin> loadOrder = new ArrayList<>();
+    // Disabled during the server stop with tasks still queued; their loaders stay open for them.
+    private final List<LoadedPlugin> deferredLoaders = new ArrayList<>();
     // Owner of runtime housekeeping tasks. Not a plugin boundary: a tripped plugin must still be
     // disabled, and its own boundary skips every task it owns.
     private final FailureBoundary system;
@@ -237,6 +239,7 @@ public final class PluginRuntime {
             logger.log(
                     System.Logger.Level.ERROR,
                     "Error occurred while enabling " + plugin.name() + "; disabling it");
+            startQueuedAsync(plugin.boundary());
             cleanup(plugin);
             fail(plugin, "onEnable threw");
             return false;
@@ -245,23 +248,61 @@ public final class PluginRuntime {
         return true;
     }
 
-    /** Disables every enabled plugin, dependents first. */
+    /**
+     * Disables every enabled plugin, dependents first. The async tasks that wait for a thread get
+     * one first, in one step for all plugins; a plugin that fails to be disabled never keeps the
+     * others enabled.
+     */
     public void disableAll() {
+        startQueuedAsync(null);
         List<LoadedPlugin> reversed = new ArrayList<>(loadOrder);
         Collections.reverse(reversed);
         for (LoadedPlugin plugin : reversed) {
-            disable(plugin, "server shutdown");
+            try {
+                disableNow(plugin, "server shutdown");
+            } catch (Throwable t) {
+                logger.log(System.Logger.Level.ERROR, "Disabling " + plugin.name() + " failed", t);
+            }
         }
     }
 
-    /** Disables one plugin and releases everything registered for it. Idempotent. */
+    /**
+     * Disables one plugin and releases everything registered for it. Idempotent. Its async tasks
+     * that wait for a thread get one before {@code onDisable} (ADR-009 Amendment C).
+     */
     public void disable(LoadedPlugin plugin, String reason) {
+        if (plugin.state() != PluginState.ENABLED) {
+            return;
+        }
+        startQueuedAsync(plugin.boundary());
+        disableNow(plugin, reason);
+    }
+
+    /**
+     * Closes the class loaders left open for tasks that were still queued when their plugin was
+     * disabled during the server stop. Call after the scheduler's shutdown.
+     */
+    public void closeDeferredLoaders() {
+        deferredLoaders.forEach(this::closeLoader);
+        deferredLoaders.clear();
+    }
+
+    private void disableNow(LoadedPlugin plugin, String reason) {
         if (plugin.state() != PluginState.ENABLED) {
             return;
         }
         logger.log(System.Logger.Level.INFO, "Disabling " + plugin.name() + " (" + reason + ")");
         cleanup(plugin);
         plugin.state(PluginState.DISABLED);
+    }
+
+    // Never lets the growth of the async pool keep a plugin from being disabled.
+    private void startQueuedAsync(FailureBoundary owner) {
+        try {
+            scheduler.startQueuedAsync(owner);
+        } catch (Throwable t) {
+            logger.log(System.Logger.Level.WARNING, "Could not start the queued async tasks", t);
+        }
     }
 
     private LoadedPlugin create(PluginDescriptor descriptor, Path jar, Path directory) {
@@ -394,7 +435,11 @@ public final class PluginRuntime {
         plugin.boundary().retire();
         events.unregisterAll(plugin.boundary());
         scheduler.cancelAll(plugin.boundary());
-        closeLoader(plugin);
+        if (scheduler.releaseAsync(plugin.boundary())) {
+            closeLoader(plugin);
+        } else {
+            deferredLoaders.add(plugin);
+        }
     }
 
     private void closeLoader(LoadedPlugin plugin) {
