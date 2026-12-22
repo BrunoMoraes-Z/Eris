@@ -149,7 +149,7 @@ class WorldGuardDifferentialTest {
     /**
      * The steps that differ today, each documented in docs/PLUGIN-ROADMAP.md (WorldGuard block).
      */
-    static final List<String> KNOWN_DIFFERENCES = List.of("join message", "adapter notices");
+    static final List<String> KNOWN_DIFFERENCES = List.of("adapter notices");
 
     /**
      * The scripted region run. Every difference must be in {@link #KNOWN_DIFFERENCES}; the PvP rows
@@ -164,6 +164,7 @@ class WorldGuardDifferentialTest {
         System.out.println(result.markdown());
 
         org.junit.jupiter.api.Assertions.assertEquals(List.of(), result.failures());
+        assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
         java.util.regex.Pattern label =
                 java.util.regex.Pattern.compile(
                         "Paper 'console: wg: (.+?)( ran=| cancelled=| lines=|=| entity=| at=| heard=\\d)");
