@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.fixture.asynctail;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/**
+ * Fixture: async tasks that write their result only after a while, the way a save does, so that a
+ * {@code stop} finds them running. Far more tasks than any server's scheduler pool has threads:
+ * Paper starts them all at once. {@code /asynctail short} starts {@value #TASKS} tasks of {@value
+ * #SHORT_MILLIS} ms, inside Paper's wait of five seconds; {@code /asynctail long} starts one that
+ * outlives it.
+ */
+public final class AsyncTailPlugin extends JavaPlugin {
+
+    static final int TASKS = 200;
+    static final long SHORT_MILLIS = 3_000;
+    static final long LONG_MILLIS = 20_000;
+
+    private final AtomicInteger written = new AtomicInteger();
+    private final AtomicInteger interrupted = new AtomicInteger();
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        boolean longRun = args.length > 0 && args[0].equals("long");
+        int tasks = longRun ? 1 : TASKS;
+        long millis = longRun ? LONG_MILLIS : SHORT_MILLIS;
+        Path folder = getDataFolder().toPath();
+        for (int i = 0; i < tasks; i++) {
+            getServer().getScheduler().runTaskAsynchronously(this, () -> work(folder, millis));
+        }
+        // Printed a second later, when every task that can start has started.
+        getServer()
+                .getScheduler()
+                .runTaskLater(this, () -> getLogger().info("asynctail: armed"), 20);
+        return true;
+    }
+
+    private void work(Path folder, long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            report(folder, "interrupted", interrupted.incrementAndGet());
+            return;
+        }
+        report(folder, "written", written.incrementAndGet());
+    }
+
+    /** One line per task, appended; the line count is the result. */
+    private synchronized void report(Path folder, String file, int count) {
+        try {
+            Files.createDirectories(folder);
+            Files.writeString(folder.resolve(file + ".txt"), file + "=" + count + ";");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+}

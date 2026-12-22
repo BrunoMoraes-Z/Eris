@@ -58,6 +58,14 @@ public final class TestEnvironment {
     }
 
     /**
+     * The async-tail fixture plugin jar ({@code eris.test.fixture.asynctail}): async tasks still
+     * running when the server stops.
+     */
+    public static Path asyncTailPlugin() {
+        return required("eris.test.fixture.asynctail");
+    }
+
+    /**
      * The login fixture plugin jar ({@code eris.test.fixture.login}): reports and steers the
      * pre-login, login and kick events by player name.
      */
