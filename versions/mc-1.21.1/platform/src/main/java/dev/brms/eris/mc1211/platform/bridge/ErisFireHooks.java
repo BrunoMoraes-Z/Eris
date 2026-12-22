@@ -84,7 +84,7 @@ final class ErisFireHooks implements FireMixinSupport.Handler {
 
     synchronized void close() {
         closed = true;
-        FireMixinSupport.set(null, null, null);
+        FireMixinSupport.clear(this);
     }
 
     private void failed(String what, Throwable t) {

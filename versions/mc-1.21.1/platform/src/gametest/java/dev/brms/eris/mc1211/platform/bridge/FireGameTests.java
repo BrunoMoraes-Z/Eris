@@ -50,6 +50,7 @@ import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.projectile.SmallFireball;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
@@ -1075,6 +1076,97 @@ public final class FireGameTests {
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(mock.player());
             level.removeBlock(written, false);
+            clear(helper, floor);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The value hooks against other mods' hooks of the same value, at a lower and a higher Mixin
+     * priority. The {@code @ModifyExpressionValue} hooks run after both, so a refusal is final. The
+     * fluid {@code @ModifyReturnValue} runs after a lower priority and before a higher one.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void valueHooksRunInPriorityOrder(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos floor = helper.absolutePos(new BlockPos(2, 2, 2));
+        clear(helper, floor);
+        level.setBlock(floor, Blocks.STONE.defaultBlockState(), 2 | 16);
+        try (Subscription ignite =
+                hooks(helper)
+                        .ignite()
+                        .subscribe((BlockIgnite e) -> {
+                            OrderProbe.TRACE.add("plugin");
+                            e.cancelled(true);
+                        })) {
+            OrderProbe.TRACE.clear();
+            OrderProbe.FIRE_ARMED = true;
+            new ModFireball(level, floor).hit(floor);
+            List<String> value = List.copyOf(OrderProbe.TRACE);
+            OrderProbe.TRACE.clear();
+            place(level, floor.above(), Blocks.FIRE.defaultBlockState());
+            List<String> returned = List.copyOf(OrderProbe.TRACE);
+            require(
+                    helper,
+                    value.equals(List.of("ValueHigh:true", "ValueLow:true", "plugin"))
+                            && returned.equals(
+                                    List.of("ReturnLow:false", "plugin", "ReturnHigh:true")),
+                    "value order " + value + " return order " + returned);
+        } finally {
+            OrderProbe.FIRE_ARMED = false;
+            OrderProbe.TRACE.clear();
+            clear(helper, floor);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aModsOwnFireStateSurvivesAPassiveListener(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos fire = spreadScene(helper);
+        BlockPos target = fire.offset(1, 3, 0);
+        // What a mod that changes the state the game built would hand to setBlock.
+        BlockState modState = Blocks.FIRE.defaultBlockState().setValue(FireBlock.UP, true);
+        try (Subscription ignite = hooks(helper).ignite().subscribe(e -> {})) {
+            require(
+                    helper,
+                    FireMixinSupport.spreading().spread(level, target, modState, 3, fire),
+                    "the handler wrote its own state over the mod's");
+            require(helper, level.getBlockState(target).isAir(), "the handler wrote a block");
+        } finally {
+            clear(helper, fire);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aPlayerWithoutAConnectionIsRefusedWithoutAnError(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos floor = helper.absolutePos(new BlockPos(2, 2, 2));
+        clear(helper, floor);
+        level.setBlock(floor, Blocks.STONE.defaultBlockState(), 2 | 16);
+        // A mod's own player object: no FakePlayer, and nothing to send to.
+        GameProfile profile = new GameProfile(UUID.randomUUID(), "eris-f-noconn");
+        ServerPlayer player =
+                new ServerPlayer(
+                        level.getServer(),
+                        level,
+                        profile,
+                        CommonListenerCookie.createInitial(profile, false).clientInformation());
+        try (Subscription ignite =
+                hooks(helper).ignite().subscribe((BlockIgnite e) -> e.cancelled(true))) {
+            UseOnContext context =
+                    new UseOnContext(
+                            level,
+                            player,
+                            InteractionHand.MAIN_HAND,
+                            new ItemStack(Items.FLINT_AND_STEEL),
+                            new BlockHitResult(Vec3.atCenterOf(floor), Direction.UP, floor, false));
+            require(
+                    helper,
+                    FireMixinSupport.useRefused(context, BlockIgnite.Cause.FLINT_AND_STEEL),
+                    "not refused");
+        } finally {
             clear(helper, floor);
         }
         helper.succeed();

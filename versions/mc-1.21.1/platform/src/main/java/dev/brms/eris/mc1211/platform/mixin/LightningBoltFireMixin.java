@@ -33,7 +33,8 @@ abstract class LightningBoltFireMixin {
                             target =
                                     "Lnet/minecraft/world/level/block/state/BlockState;canSurvive(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Z",
                             ordinal = 0),
-            require = 1)
+            require = 1,
+            order = FireMixinPriority.VALUE_ORDER)
     private boolean eris$strike(boolean survives, @Local(ordinal = 0) BlockPos pos) {
         return eris$allowed(survives, pos);
     }
@@ -50,7 +51,8 @@ abstract class LightningBoltFireMixin {
                             target =
                                     "Lnet/minecraft/world/level/block/state/BlockState;canSurvive(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Z",
                             ordinal = 1),
-            require = 1)
+            require = 1,
+            order = FireMixinPriority.VALUE_ORDER)
     private boolean eris$around(boolean survives, @Local(ordinal = 1) BlockPos pos) {
         return eris$allowed(survives, pos);
     }

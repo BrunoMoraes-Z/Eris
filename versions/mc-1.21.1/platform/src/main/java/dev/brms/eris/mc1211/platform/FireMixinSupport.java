@@ -71,6 +71,19 @@ public final class FireMixinSupport {
         return burn;
     }
 
+    /** Switches off what {@code handler} still holds; a newer handler's switches stay. */
+    public static void clear(Handler handler) {
+        if (ignite == handler) {
+            ignite = null;
+        }
+        if (spreading == handler) {
+            spreading = null;
+        }
+        if (burn == handler) {
+            burn = null;
+        }
+    }
+
     public static void set(Handler igniteHandler, Handler spreadHandler, Handler burnHandler) {
         ignite = igniteHandler;
         spreading = spreadHandler;

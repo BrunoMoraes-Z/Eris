@@ -28,7 +28,8 @@ abstract class SmallFireballFireMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/level/Level;isEmptyBlock(Lnet/minecraft/core/BlockPos;)Z"),
-            require = 1)
+            require = 1,
+            order = FireMixinPriority.VALUE_ORDER)
     private boolean eris$ignite(boolean empty, @Local BlockPos pos) {
         FireMixinSupport.Handler handler = FireMixinSupport.ignite();
         if (handler == null || !empty) {

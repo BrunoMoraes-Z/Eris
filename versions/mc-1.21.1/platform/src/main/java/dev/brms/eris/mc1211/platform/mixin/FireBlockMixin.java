@@ -63,7 +63,8 @@ abstract class FireBlockMixin {
                             value = "INVOKE",
                             target = "Lnet/minecraft/util/RandomSource;nextInt(I)I",
                             ordinal = 0),
-            require = 1)
+            require = 1,
+            order = FireMixinPriority.VALUE_ORDER)
     private int eris$burn(
             int roll,
             @Local(argsOnly = true) Level level,

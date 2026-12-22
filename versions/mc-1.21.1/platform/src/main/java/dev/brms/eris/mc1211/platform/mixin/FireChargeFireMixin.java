@@ -32,7 +32,8 @@ abstract class FireChargeFireMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/level/block/BaseFireBlock;canBePlacedAt(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)Z"),
-            require = 1)
+            require = 1,
+            order = FireMixinPriority.VALUE_ORDER)
     private boolean eris$ignite(boolean canPlace, @Local(argsOnly = true) UseOnContext context) {
         return canPlace && !FireMixinSupport.useRefused(context, BlockIgnite.Cause.FIREBALL);
     }

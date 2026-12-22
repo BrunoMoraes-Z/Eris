@@ -6,15 +6,25 @@ package dev.brms.eris.mc1211.platform.mixin;
  * The explicit Mixin priority of the ADR-039 fire hooks, above the default 1000 that mods use
  * (Supplementaries wraps the fire spread {@code setBlock} at 1000).
  *
- * <p>The chaining with such a wrap does not depend on it: MixinExtras decides a
- * {@code @WrapWithCondition} before any {@code @WrapOperation} of the same call is entered, seen
- * with the Eris priority both below and above the probe wraps ({@code
- * FireGameTests#spreadWrapOrder}). So a refused spread runs no mod wrapper, which may change the
- * target before it calls on.
+ * <p>What the priority does depends on the injector, seen with probe Mixins of a lower and a higher
+ * priority ({@code FireGameTests#spreadWrapOrder}, {@code #valueHooksRunInPriorityOrder}):
+ *
+ * <ul>
+ *   <li>{@code @WrapWithCondition} is decided before any {@code @WrapOperation} of the same call is
+ *       entered, whatever the priorities, so a refused spread runs no mod wrapper.
+ *   <li>{@code @ModifyReturnValue}: the higher priority runs later, so Eris has the last word.
+ *   <li>{@code @ModifyExpressionValue}: the higher priority runs <em>earlier</em>. Those hooks
+ *       therefore also set {@link #VALUE_ORDER}, which applies them before the hooks of mods (the
+ *       default order is 1000), so they run after them and a mod cannot turn a refusal back into a
+ *       "yes".
+ * </ul>
  */
 final class FireMixinPriority {
 
     static final int VALUE = 1_000_000;
+
+    /** The injector {@code order} of the Eris {@code @ModifyExpressionValue} fire hooks. */
+    static final int VALUE_ORDER = 100;
 
     private FireMixinPriority() {}
 }

@@ -35,7 +35,8 @@ abstract class ExplosionFireMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/level/block/state/BlockState;isSolidRender(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Z"),
-            require = 1)
+            require = 1,
+            order = FireMixinPriority.VALUE_ORDER)
     private boolean eris$ignite(boolean solid, @Local BlockPos pos) {
         FireMixinSupport.Handler handler = FireMixinSupport.ignite();
         if (handler == null || !solid) {
