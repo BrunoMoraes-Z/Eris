@@ -43,7 +43,10 @@ import net.neoforged.neoforge.server.permission.nodes.PermissionDynamicContextKe
 import net.neoforged.neoforge.server.permission.nodes.PermissionNode;
 import net.neoforged.neoforge.server.permission.nodes.PermissionTypes;
 
-/** The {@code eris:bridge} handler over a recording delegate (ADR-014, Amendment E.4). */
+/**
+ * The {@code eris:bridge} handler over a recording delegate (ADR-014, Amendment E.4) and the gate
+ * names of {@code hasPermission} (D.9).
+ */
 @GameTestHolder(ErisPlatform.MOD_ID)
 @PrefixGameTestTemplate(false)
 @SuppressWarnings("try") // try: a subscription that only needs to be open
@@ -549,5 +552,117 @@ public final class PermissionHandlerGameTests {
             throw new AssertionError(); // keeps the loop alive
         }
         return new double[] {(double) elapsed / iterations, (double) bytes / iterations};
+    }
+
+    // ---- D.9 -----------------------------------------------------------------------------------
+
+    /** An answer on the Paper name alone is seen by {@code hasPermission} of the gate name. */
+    @GameTest(template = "empty")
+    public static void gateNameSeesThePaperName(GameTestHelper helper) {
+        PermissionsBridge permissions = permissions();
+        ServerPlayer player = join(helper);
+        UUID id = player.getUUID();
+        try {
+            require(
+                    helper,
+                    permissions.check(id, "command.gamemode") == Tri.FALSE,
+                    "default, not op");
+            try (Subscription grant =
+                    permissions.addProvider(
+                            ProviderKind.PLUGIN,
+                            only("minecraft.command.gamemode", id, Tri.TRUE))) {
+                require(helper, permissions.check(id, "command.gamemode") == Tri.TRUE, "grant");
+                require(
+                        helper,
+                        permissions.check(id, "Command.GameMode") == Tri.TRUE,
+                        "mixed case");
+                require(
+                        helper,
+                        permissions.check(id, "minecraft.command.gamemode") == Tri.TRUE,
+                        "the Paper name");
+                require(
+                        helper,
+                        permissions.checkExplicit(id, "command.gamemode") == Tri.UNDEFINED,
+                        "checkExplicit stays about the literal name");
+            }
+            server(helper).getPlayerList().op(player.getGameProfile());
+            require(helper, permissions.check(id, "command.gamemode") == Tri.TRUE, "default, op");
+            try (Subscription deny =
+                    permissions.addProvider(
+                            ProviderKind.PLUGIN,
+                            only("minecraft.command.gamemode", id, Tri.FALSE))) {
+                require(helper, permissions.check(id, "command.gamemode") == Tri.FALSE, "denial");
+            }
+            // tell is an alias of msg.
+            try (Subscription alias =
+                    permissions.addProvider(
+                            ProviderKind.PLUGIN, only("minecraft.command.msg", id, Tri.FALSE))) {
+                require(helper, permissions.check(id, "command.tell") == Tri.FALSE, "alias");
+            }
+            // The plugin on either name beats the mod on the other.
+            try (Subscription mod =
+                            permissions.addProvider(
+                                    ProviderKind.MOD, only("command.gamemode", id, Tri.TRUE));
+                    Subscription plugin =
+                            permissions.addProvider(
+                                    ProviderKind.PLUGIN,
+                                    only("minecraft.command.gamemode", id, Tri.FALSE))) {
+                require(
+                        helper,
+                        permissions.check(id, "command.gamemode") == Tri.FALSE,
+                        "Paper name");
+            }
+            try (Subscription mod =
+                            permissions.addProvider(
+                                    ProviderKind.MOD,
+                                    only("minecraft.command.gamemode", id, Tri.FALSE));
+                    Subscription plugin =
+                            permissions.addProvider(
+                                    ProviderKind.PLUGIN, only("command.gamemode", id, Tri.TRUE))) {
+                require(helper, permissions.check(id, "command.gamemode") == Tri.TRUE, "gate name");
+            }
+        } finally {
+            server(helper).getPlayerList().deop(player.getGameProfile());
+            leave(helper, player);
+        }
+        helper.succeed();
+    }
+
+    /** Only the gate name of a real root command has a second name. */
+    @GameTest(template = "empty")
+    public static void otherCommandNamesAskOneName(GameTestHelper helper) {
+        PermissionsBridge permissions = permissions();
+        UUID id = UUID.randomUUID();
+        Set<String> asked = new HashSet<>();
+        McPermissions service = (McPermissions) permissions;
+        permissions.check(id, "command.gamemode");
+        int cached = service.cachedPaperNames();
+        try (Subscription recorder =
+                permissions.addProvider(
+                        ProviderKind.PLUGIN,
+                        (subject, node) -> {
+                            if (subject.equals(id)) {
+                                asked.add(node);
+                            }
+                            return Tri.UNDEFINED;
+                        })) {
+            for (String node :
+                    List.of(
+                            "command.gamemode.gamemode",
+                            "command.eristestnope",
+                            "command.a:gamemode")) {
+                asked.clear();
+                permissions.check(id, node);
+                require(helper, asked.equals(Set.of(node)), node + " asked " + asked);
+            }
+            asked.clear();
+            permissions.check(id, "command.gamemode");
+            require(
+                    helper,
+                    asked.equals(Set.of("command.gamemode", "minecraft.command.gamemode")),
+                    "command.gamemode asked " + asked);
+        }
+        require(helper, service.cachedPaperNames() == cached, "made-up names were cached");
+        helper.succeed();
     }
 }

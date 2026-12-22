@@ -301,12 +301,58 @@ final class McPermissions implements PermissionsBridge {
         return check(subject, GATE_PREFIX + label);
     }
 
+    /**
+     * {@code hasPermission} of the gate name of a root command (ADR-014, Amendment D.9): the
+     * explicit answer covers both names of the gate, as the gate itself does, then the node default
+     * as for any node. Null for every other name, which takes the ordinary check.
+     */
+    private Tri gateNameAnswer(UUID subject, String node) {
+        String gate = key(node);
+        if (gate.indexOf('.', GATE_PREFIX.length()) >= 0
+                || gate.indexOf(':', GATE_PREFIX.length()) >= 0
+                || !isRootCommand(gate)) {
+            return null;
+        }
+        Tri explicit = commandAnswer(subject, gate);
+        return explicit.isDefined() ? explicit : checkKind(ProviderKind.DEFAULT, subject, node);
+    }
+
+    /**
+     * Checked before {@link #paperNodeOf}, which caches every name it is given: made-up names must
+     * not grow it. A cached Paper name already proves the child, without cutting the label out.
+     */
+    private boolean isRootCommand(String gate) {
+        ErisRootNode root = erisRoot();
+        if (root == null) {
+            return false;
+        }
+        PaperNames names = paperNames;
+        if (names.root() == root) {
+            String cached = names.byGate().get(gate);
+            if (cached != null && !cached.isEmpty()) {
+                return true;
+            }
+        }
+        return root.rawChild(gate.substring(GATE_PREFIX.length())) != null;
+    }
+
+    /** How many gate names {@link #paperNodeOf} remembers; for tests. */
+    int cachedPaperNames() {
+        return paperNames.byGate().size();
+    }
+
     @Override
     public Tri check(UUID subject, String node) {
         if (node.regionMatches(true, 0, PAPER_PREFIX, 0, PAPER_PREFIX.length())) {
             Tri real = paperNameAnswer(subject, node);
             if (real != null) {
                 return real;
+            }
+        }
+        if (node.regionMatches(true, 0, GATE_PREFIX, 0, GATE_PREFIX.length())) {
+            Tri gate = gateNameAnswer(subject, node);
+            if (gate != null) {
+                return gate;
             }
         }
         Optional<PermissionNodeSpec> spec = Optional.ofNullable(nodes.get(key(node)));
