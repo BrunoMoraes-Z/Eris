@@ -49,6 +49,7 @@ class FireProtectionDifferentialTest {
         "protected spread:",
         "protected tnt:",
         "protected lava:",
+        "protected gap fire=",
         "events fire:",
     };
 
@@ -142,14 +143,9 @@ class FireProtectionDifferentialTest {
      */
     private static final Known LIGHTNING_STRIKE_NOT_FIRED =
             new Known(
-                    "outside ignite LIGHTNING entity=LIGHTNING_BOLT cancelled=false .",
-                    "outside ignite LIGHTNING entity=LIGHTNING_BOLT cancelled=false ; storm ignite"
+                    "outside ignite LIGHTNING entity=LIGHTNING_BOLT kind=- cancelled=false .",
+                    "outside ignite LIGHTNING entity=LIGHTNING_BOLT kind=- cancelled=false ; storm ignite"
                             + " LIGHTNING entity=LIGHTNING_BOLT cancelled=true .");
-
-    /** Eris's wrapper of a fireball is a {@code Projectile} and not a {@code Fireball}. */
-    private static final Known FIREBALL_WRAPPER =
-            new Known(
-                    "entity=SMALL_FIREBALL fireball=true", "entity=SMALL_FIREBALL fireball=false");
 
     /** A text of a Paper row and what the same row reads on Eris. */
     private record Known(String paper, String eris) {}
@@ -249,10 +245,11 @@ class FireProtectionDifferentialTest {
         "protected spread: wool=6/6",
         "protected tnt: TNT",
         "protected lava: wool=9/9",
+        "protected gap fire=0",
         "inside burn cancelled=true",
         "outside burn cancelled=false",
-        "outside ignite SPREAD entity=- cancelled=false",
-        "outside ignite LAVA entity=- cancelled=false",
+        "outside ignite SPREAD entity=- kind=- cancelled=false",
+        "outside ignite LAVA entity=- kind=- cancelled=false",
         "outside spread cancelled=false",
     };
 
@@ -266,13 +263,13 @@ class FireProtectionDifferentialTest {
         requireOnBoth(
                 result,
                 "protected fire blocks=0",
-                "inside ignite SPREAD entity=- cancelled=true",
-                "inside ignite LAVA entity=- cancelled=true",
+                "inside ignite SPREAD entity=- kind=- cancelled=true",
+                "inside ignite LAVA entity=- kind=- cancelled=true",
                 "lightning denied region: AIR",
                 "fireball inside: AIR",
                 "fireball outside: FIRE",
-                "nolighter ignite FLINT_AND_STEEL entity=PLAYER cancelled=true",
-                "nolighter ignite FIREBALL entity=PLAYER cancelled=true",
+                "nolighter ignite FLINT_AND_STEEL entity=PLAYER kind=- cancelled=true",
+                "nolighter ignite FIREBALL entity=PLAYER kind=- cancelled=true",
                 "stranger flint: above=AIR",
                 "member flint: above=FIRE",
                 "member charge: above=FIRE",
@@ -292,7 +289,7 @@ class FireProtectionDifferentialTest {
                 "inside spread cancelled=true",
                 "lightning inside: AIR",
                 "lightning outside: FIRE",
-                "inside ignite LIGHTNING entity=LIGHTNING_BOLT cancelled=true",
+                "inside ignite LIGHTNING entity=LIGHTNING_BOLT kind=- cancelled=true",
                 "stranger flint: above=AIR",
                 "member flint: above=FIRE",
                 "outside flint: above=FIRE");
@@ -302,7 +299,7 @@ class FireProtectionDifferentialTest {
     void theFireEventsCarryTheSameFieldsOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(fields());
 
-        requireSame(result, FIREBALL_WRAPPER);
+        requireSame(result);
         requireQuiet(result);
         requireOnBoth(
                 result,
@@ -310,12 +307,13 @@ class FireProtectionDifferentialTest {
                 "lava wool gone=true",
                 "replaced spread: GLASS wool=WHITE_WOOL",
                 "cancelled spread: AIR wool=WHITE_WOOL",
-                "spread ignite SPREAD entity=- at=201,209,200 from=200,209,200",
+                "spread ignite SPREAD entity=- kind=- at=201,209,200 from=200,209,200",
                 "spread burn at=202,209,200",
-                "lava ignite LAVA entity=- at=212,210,200 from=212,209,200 fromType=LAVA",
+                "lava ignite LAVA entity=- kind=- at=212,210,200 from=212,209,200 fromType=LAVA",
                 "bolt ignite LIGHTNING",
                 "owned ignite FIREBALL",
-                "blast ignite EXPLOSION entity=FIREBALL",
+                "ball ignite FIREBALL entity=SMALL_FIREBALL kind=SmallFireball",
+                "blast ignite EXPLOSION entity=FIREBALL kind=LargeFireball",
                 "refused by the listener flint: above=AIR damage=0",
                 "refused by the listener charge: above=AIR count=4");
     }

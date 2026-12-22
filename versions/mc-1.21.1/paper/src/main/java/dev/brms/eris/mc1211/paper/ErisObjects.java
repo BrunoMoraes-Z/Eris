@@ -228,6 +228,12 @@ final class ErisObjects {
                     ? livingOf(living)
                     : facade.newLivingEntity(server, living, shapeOf(living));
         }
+        if (facade == null && "minecraft:small_fireball".equals(entity.typeKey())) {
+            return new ErisSmallFireball(server, entity);
+        }
+        if (facade == null && "minecraft:fireball".equals(entity.typeKey())) {
+            return new ErisLargeFireball(server, entity);
+        }
         if (facade == null && shapeOf(entity) == EntityShape.PROJECTILE) {
             return new ErisProjectile(server, entity);
         }

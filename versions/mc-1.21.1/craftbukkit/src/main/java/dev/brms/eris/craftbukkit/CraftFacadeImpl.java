@@ -67,6 +67,12 @@ public final class CraftFacadeImpl implements CraftFacade {
     @Override
     public Entity newEntity(ErisServer server, EntityBridge entity, EntityShape shape) {
         CraftServer craft = (CraftServer) server;
+        if ("minecraft:small_fireball".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftSmallFireball(craft, entity);
+        }
+        if ("minecraft:fireball".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftLargeFireball(craft, entity);
+        }
         return shape == EntityShape.PROJECTILE
                 ? new CraftProjectile(craft, entity)
                 : new CraftEntity(craft, entity);

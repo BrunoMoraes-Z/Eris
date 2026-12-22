@@ -291,17 +291,6 @@ public final class FireDrivePlugin extends JavaPlugin implements Listener {
     }
 
     private void lightAndReport() {
-        then(
-                1,
-                () ->
-                        getLogger()
-                                .info(
-                                        "stand at="
-                                                + bot.getLocation().getBlockX()
-                                                + ","
-                                                + bot.getLocation().getBlockZ()
-                                                + " loaded="
-                                                + world.isChunkLoaded(12, 12)));
         for (int z : new int[] {IN, OUT}) {
             for (int x = 200; x <= 202; x++) {
                 light(x, z);
@@ -334,6 +323,10 @@ public final class FireDrivePlugin extends JavaPlugin implements Listener {
                     say("protected spread: wool=" + spreadWool(IN) + "/6");
                     say("protected tnt: " + block(224, Y + 1, IN + 1).getType());
                     say("protected lava: wool=" + lavaWool(IN) + "/9");
+                    // Where only spreading fire can get to: empty when the spread was refused.
+                    say(
+                            "protected gap fire="
+                                    + count(Material.FIRE, 212, 214, Y + 1, Y + 1, IN + 1, IN + 1));
                     say(
                             "protected fire blocks="
                                     + count(
@@ -623,17 +616,6 @@ public final class FireDrivePlugin extends JavaPlugin implements Listener {
         probe("cancelspread nospread");
         probe("cancelplayer cancel");
         then(20, () -> bot.setOp(false));
-        then(
-                1,
-                () ->
-                        getLogger()
-                                .info(
-                                        "stand at="
-                                                + bot.getLocation().getBlockX()
-                                                + ","
-                                                + bot.getLocation().getBlockZ()
-                                                + " loaded="
-                                                + world.isChunkLoaded(12, 12)));
         light(200, 200);
         light(272, 200);
         light(282, 200);

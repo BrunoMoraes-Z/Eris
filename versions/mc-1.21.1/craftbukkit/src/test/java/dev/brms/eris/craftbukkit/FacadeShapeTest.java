@@ -142,6 +142,12 @@ class FacadeShapeTest {
         assertThat(org.bukkit.entity.Animals.class).isAssignableFrom(animals);
         assertThat(org.bukkit.entity.Tameable.class).isAssignableFrom(tameable);
         assertThat(org.bukkit.entity.Projectile.class).isAssignableFrom(projectile);
+        Class<?> small = load(pkg + "CraftSmallFireball");
+        Class<?> large = load(pkg + "CraftLargeFireball");
+        assertThat(projectile).isAssignableFrom(small);
+        assertThat(projectile).isAssignableFrom(large);
+        assertThat(org.bukkit.entity.SmallFireball.class).isAssignableFrom(small);
+        assertThat(org.bukkit.entity.LargeFireball.class).isAssignableFrom(large);
         // A monster is not an animal and a plain living entity is neither.
         assertThat(org.bukkit.entity.Animals.class.isAssignableFrom(monster)).isFalse();
         assertThat(org.bukkit.entity.Monster.class.isAssignableFrom(animals)).isFalse();

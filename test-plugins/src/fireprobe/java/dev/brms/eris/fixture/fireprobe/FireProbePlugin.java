@@ -71,6 +71,18 @@ public final class FireProbePlugin extends JavaPlugin implements Listener {
         return block == null ? "-" : block.getX() + "," + block.getY() + "," + block.getZ();
     }
 
+    /** Which fireball interfaces the igniting entity answers, as a protection plugin tests. */
+    private static String kind(BlockIgniteEvent event) {
+        org.bukkit.entity.Entity entity = event.getIgnitingEntity();
+        if (entity instanceof org.bukkit.entity.SmallFireball) {
+            return entity instanceof org.bukkit.entity.Fireball ? "SmallFireball" : "?";
+        }
+        if (entity instanceof org.bukkit.entity.LargeFireball) {
+            return entity instanceof org.bukkit.entity.Fireball ? "LargeFireball" : "?";
+        }
+        return entity instanceof org.bukkit.entity.Fireball ? "Fireball" : "-";
+    }
+
     /** Before the recording handlers: what a protection plugin would decide. */
     @EventHandler(priority = EventPriority.NORMAL)
     public void decide(BlockIgniteEvent event) {
@@ -116,7 +128,7 @@ public final class FireProbePlugin extends JavaPlugin implements Listener {
         record(
                 zone,
                 cause,
-                "ignite " + cause + " entity=" + entity,
+                "ignite " + cause + " entity=" + entity + " kind=" + kind(event),
                 event.isCancelled(),
                 "at="
                         + at(event.getBlock())
@@ -126,8 +138,6 @@ public final class FireProbePlugin extends JavaPlugin implements Listener {
                         + (source == null ? "-" : source.getType().name())
                         + " entity="
                         + entity
-                        + " fireball="
-                        + (event.getIgnitingEntity() instanceof org.bukkit.entity.Fireball)
                         + " player="
                         + player);
     }

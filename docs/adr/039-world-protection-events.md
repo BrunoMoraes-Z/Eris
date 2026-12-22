@@ -82,7 +82,7 @@ Every hook changes one boolean or number **the game already tests**, so a refusa
 - `BlockSpread#getNewState` is writable on Paper. A replaced state is parsed and set by the handler, which then answers "do not place"; an unparsable state is ignored with one WARN.
 - **Known differences from Paper:**
   - *Refused lava fire.* When lava looks for a place above itself, Paper goes on to its next random position after a refusal; NeoForge's `randomTick` returns after the first one it tried. Eris therefore asks less often and never places more fire.
-  - *Refused items: no difference.* A refused lighter or charge costs nothing on Paper either: `ItemStack#useOn` restores the stack after a `PASS` (observed on build 133 by `FireProtectionDifferentialTest`).
+  - *Refused items are not a difference.* A refused flint and steel is not worn and a refused fire charge is not used up on either server: Paper's `ItemStack#useOn` restores the count and the components of the stack after a failed use (measured by the T1b differential).
   - *Changed spread state.* When a listener changes the state to be set, Eris writes it itself, so a mod's wrap of that `setBlock` does not run for that block.
 - Not fired: `ENDER_CRYSTAL` (dragon fight only), a dispenser with flint and steel (Paper fires ignite there; on Eris the plugin gets `BlockDispense` and can refuse that), `ARROW`, and lighting campfires and candles, which Paper does report (later, with `EntityChangeBlock`; the player's click on them can already be refused through `PlayerInteract`).
 
