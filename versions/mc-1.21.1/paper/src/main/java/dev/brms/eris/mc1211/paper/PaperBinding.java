@@ -27,6 +27,7 @@ import dev.brms.eris.bridge.WorldUnload;
 import dev.brms.eris.plugin.BuiltIn;
 import dev.brms.eris.plugin.NmsAccess;
 import dev.brms.eris.plugin.PluginRuntime;
+import dev.brms.eris.plugin.boundary.FailureBoundary;
 import dev.brms.eris.plugin.event.EventBus;
 import dev.brms.eris.plugin.scheduler.Scheduler;
 import java.io.IOException;
