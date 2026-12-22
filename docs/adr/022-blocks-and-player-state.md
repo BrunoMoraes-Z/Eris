@@ -182,6 +182,8 @@ Known difference: a brushable block (suspicious sand or gravel) is not `Lootable
 
 The three new methods are `default` and throw only so that this contract compiles before its implementation. **The slice is not done until those defaults are removed.** `capture`, `blockLoot` and the binding work land together (fact 8).
 
+Status: the platform half is implemented and the defaults are removed; the binding, facade and claim test are pending. A missing light layer answers as Paper's snapshot does (sky 15 in a dimension with sky light, block 0), which can differ from `WorldBridge#light`, where the live engine reads the layer above.
+
 | Module | Work | Tests |
 |---|---|---|
 | `versions/*/platform` | `McChunk#capture` with `PalettedContainer#copy()`, `DataLayer#copy()` and a height map copy; `McWorld#blockLoot` and `biome`; one access transformer line for `Biome#getTemperature`; no Mixin | GameTests: a later write does not change the capture; a modded state and biome keep their keys; capture from another thread; an ungenerated chunk gives empty and stays ungenerated; the same `String` instance twice; `blockLoot` on a dungeon chest, a placed barrel, a furnace and a mod container, with the loot still pending afterwards |
