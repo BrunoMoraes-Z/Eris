@@ -143,6 +143,20 @@ public interface PluginBinding extends AutoCloseable {
     /** Every plugin the runtime knows about, in load order, including failed ones. */
     List<LoadedPlugin> plugins();
 
+    /**
+     * The process ends soon after {@link #close()}: called once by a dedicated server. A binding
+     * may then leave in place what tasks still running at close need.
+     */
+    default void processEndsAfterClose() {}
+
+    /**
+     * Whether, after {@link #close()}, the plugin layer must stay open because plugin tasks are
+     * still running in a process that is ending.
+     */
+    default boolean layerStillInUse() {
+        return false;
+    }
+
     /** Disables every plugin in reverse order and releases hooks and schedulers. Idempotent. */
     @Override
     void close();

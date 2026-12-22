@@ -100,6 +100,8 @@ public final class PaperBinding implements AutoCloseable {
     private List<java.sql.Driver> drivers = List.of();
     private final System.Logger logger;
     private final ClassLoader pluginLayer;
+    private boolean processEnds;
+    private boolean layerStillInUse;
     private boolean loadEventFired;
     private volatile boolean hooksReady;
     private Subscription preLoginSubscription;
@@ -358,15 +360,17 @@ public final class PaperBinding implements AutoCloseable {
     public synchronized void close() {
         server.markStopping();
         // Async tasks still waiting for a thread get one while their plugin is still enabled, and
-        // after the plugins are disabled the server waits for them, as Paper does.
-        scheduler.startQueuedAsync();
-        runtime.disableAll();
+        // after the plugins are disabled the server waits for them, as Paper does (ADR-009
+        // Amendment C). Nothing may keep a plugin from being disabled.
+        try {
+            scheduler.startQueuedAsync();
+        } catch (Throwable t) {
+            logger.log(System.Logger.Level.WARNING, "Could not start the queued async tasks", t);
+        } finally {
+            runtime.disableAll();
+        }
         awaitAsyncTasks();
-        // Only now: onDisable and the tasks just waited for may still load libraries or open a
-        // database connection.
-        dev.brms.eris.mc1211.paper.library.LibrarySupport.uninstall();
-        LazyDriver.deregister(drivers);
-        drivers = List.of();
+        releaseWhatTasksUse();
         if (rootBridge != null) {
             rootBridge.uninstall(java.util.logging.Logger.getLogger(""));
             rootBridge = null;
@@ -390,6 +394,36 @@ public final class PaperBinding implements AutoCloseable {
         subscriptions.clear();
         inventorySubscriptions.values().forEach(Subscription::close);
         inventorySubscriptions.clear();
+    }
+
+    /**
+     * Only after the wait: onDisable and the tasks waited for may still load classes and libraries
+     * or open a database connection. A task that outlived the wait in a process that is ending
+     * keeps all of that, as on Paper, which never removes its drivers.
+     */
+    private void releaseWhatTasksUse() {
+        layerStillInUse = processEnds && scheduler.asyncTasksRunning();
+        if (layerStillInUse) {
+            logger.log(
+                    System.Logger.Level.INFO,
+                    "Async tasks are still running: keeping the database drivers, the library"
+                            + " resolver and the plugin layer until the process ends");
+            return;
+        }
+        runtime.closeDeferredLoaders();
+        dev.brms.eris.mc1211.paper.library.LibrarySupport.uninstall();
+        LazyDriver.deregister(drivers);
+        drivers = List.of();
+    }
+
+    /** See {@code PluginBinding#processEndsAfterClose}. */
+    void processEndsAfterClose() {
+        processEnds = true;
+    }
+
+    /** See {@code PluginBinding#layerStillInUse}. */
+    boolean layerStillInUse() {
+        return layerStillInUse;
     }
 
     /** Waits for the async tasks and names the plugins whose tasks are still running, as Paper. */

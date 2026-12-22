@@ -88,11 +88,12 @@ class SkinsRestorerDifferentialTest {
      */
     private static QuietLog.Expected noNetwork(int atLeast) {
         return QuietLog.Expected.thrown(
-                "SkinsRestorer's lookups with its connections disabled",
-                atLeast,
-                Integer.MAX_VALUE,
-                "SkinsRestorer",
-                "Connections are disabled\\.$");
+                        "SkinsRestorer's lookups with its connections disabled",
+                        atLeast,
+                        Integer.MAX_VALUE,
+                        "SkinsRestorer",
+                        "Connections are disabled\\.$")
+                .causedBy("Connections are disabled\\.$");
     }
 
     static final FixtureScript SCENARIO =
@@ -203,11 +204,14 @@ class SkinsRestorerDifferentialTest {
                                 List.of(
                                         noNetwork(1),
                                         QuietLog.Expected.thrown(
-                                                "SkinB has no stored skin and cannot be looked up",
-                                                0,
-                                                Integer.MAX_VALUE,
-                                                "SkinsRestorer",
-                                                "Failed to get UUID for player: SkinB$"))))
+                                                        "SkinB has no stored skin and cannot be looked up",
+                                                        0,
+                                                        Integer.MAX_VALUE,
+                                                        "SkinsRestorer",
+                                                        "Failed to get UUID for player: SkinB$")
+                                                .causedBy(
+                                                        "Connections are disabled\\.$",
+                                                        "Failed to get UUID for player: SkinB$"))))
                 .as("Eris log")
                 .isEmpty();
         // Neither server may log an error for this run (the plugin's WARN lines about the

@@ -44,6 +44,7 @@ public final class FailureBoundary {
     private final LongAccumulator maxNanos = new LongAccumulator(Math::max, 0L);
     private final AtomicBoolean tripped = new AtomicBoolean();
     private volatile boolean retired;
+    private volatile boolean disabling;
     private volatile ClassLoader contextLoader;
 
     private final Object windowLock = new Object();
@@ -207,6 +208,15 @@ public final class FailureBoundary {
         return true;
     }
 
+    /**
+     * The plugin is being disabled: from here its failures are logged and counted but never trip
+     * the boundary. A task still running then fails on calls a disabled plugin may not make, as on
+     * Paper, and a trip would drop the plugin's other tasks, which still have to save.
+     */
+    public void disabling() {
+        disabling = true;
+    }
+
     /** Stops all further handler and task calls; used when the plugin is disabled. */
     public void retire() {
         retired = true;
@@ -257,7 +267,7 @@ public final class FailureBoundary {
                 windowFailures = 0;
             }
             windowFailures++;
-            if (windowFailures >= threshold && tripped.compareAndSet(false, true)) {
+            if (windowFailures >= threshold && !disabling && tripped.compareAndSet(false, true)) {
                 trip = true;
             }
         }
