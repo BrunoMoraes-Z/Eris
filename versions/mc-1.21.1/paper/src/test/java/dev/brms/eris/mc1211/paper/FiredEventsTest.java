@@ -202,6 +202,27 @@ class FiredEventsTest {
                             fireFrom,
                             () -> "minecraft:fire[age=0]"));
 
+            // ADR-039: the fluid and bucket hooks.
+            bridge.blocks.flowHook.fire(
+                    new dev.brms.eris.bridge.BlockFlow(
+                            "minecraft:overworld", fireAt, dev.brms.eris.bridge.BlockSide.DOWN));
+            bridge.blocks.formHook.fire(
+                    new dev.brms.eris.bridge.BlockForm(
+                            "minecraft:overworld", fireAt, () -> "minecraft:stone"));
+            for (var kind : dev.brms.eris.bridge.PlayerBucket.Kind.values()) {
+                bridge.bucket.fire(
+                        new dev.brms.eris.bridge.PlayerBucket(
+                                player,
+                                kind,
+                                "minecraft:overworld",
+                                fireAt,
+                                fireFrom,
+                                dev.brms.eris.bridge.BlockSide.UP,
+                                "minecraft:diamond",
+                                "minecraft:diamond",
+                                false));
+            }
+
             // M4: the gameplay hooks.
             var world = "minecraft:overworld";
             bridge.blocks.interactHook.fire(

@@ -772,6 +772,18 @@ public final class PaperBinding implements AutoCloseable {
         follow(
                 org.bukkit.event.block.BlockSpreadEvent.class,
                 () -> blockHooks.spread().subscribe(blockEvents::onSpread));
+        // ADR-039: fluids are the hottest of these hooks.
+        follow(
+                org.bukkit.event.block.BlockFromToEvent.class,
+                () -> blockHooks.flow().subscribe(blockEvents::onFlow));
+        follow(
+                org.bukkit.event.block.BlockFormEvent.class,
+                () -> blockHooks.form().subscribe(blockEvents::onForm));
+        followAny(
+                org.bukkit.event.player.PlayerBucketEmptyEvent.class,
+                () -> server.bridge().hooks().bucket().subscribe(blockEvents::onBucket),
+                org.bukkit.event.player.PlayerBucketEmptyEvent.class,
+                org.bukkit.event.player.PlayerBucketFillEvent.class);
         var gameplay = server.bridge().blocks().gameplay();
         follow(
                 org.bukkit.event.player.PlayerInteractEvent.class,
@@ -881,6 +893,10 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.block.BlockIgniteEvent.class,
                     org.bukkit.event.block.BlockBurnEvent.class,
                     org.bukkit.event.block.BlockSpreadEvent.class,
+                    org.bukkit.event.block.BlockFromToEvent.class,
+                    org.bukkit.event.block.BlockFormEvent.class,
+                    org.bukkit.event.player.PlayerBucketEmptyEvent.class,
+                    org.bukkit.event.player.PlayerBucketFillEvent.class,
                     org.bukkit.event.player.PlayerInteractEntityEvent.class,
                     org.bukkit.event.player.PlayerInteractAtEntityEvent.class,
                     org.bukkit.event.entity.EntityDamageEvent.class,

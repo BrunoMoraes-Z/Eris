@@ -34,6 +34,10 @@ final class FakeBlocks implements BlockBridge {
             new FakeBridge.FakeHook<>();
     final FakeBridge.FakeHook<dev.brms.eris.bridge.BlockSpread> spreadHook =
             new FakeBridge.FakeHook<>();
+    final FakeBridge.FakeHook<dev.brms.eris.bridge.BlockFlow> flowHook =
+            new FakeBridge.FakeHook<>();
+    final FakeBridge.FakeHook<dev.brms.eris.bridge.BlockForm> formHook =
+            new FakeBridge.FakeHook<>();
     final FakeBridge.FakeHook<dev.brms.eris.bridge.PlayerInteract> interactHook =
             new FakeBridge.FakeHook<>();
     final FakeBridge.FakeHook<dev.brms.eris.bridge.EntityInteract> interactEntityHook =
@@ -273,6 +277,16 @@ final class FakeBlocks implements BlockBridge {
             @Override
             public HookPoint<dev.brms.eris.bridge.BlockSpread> spread() {
                 return spreadHook;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.BlockFlow> flow() {
+                return flowHook;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.BlockForm> form() {
+                return formHook;
             }
         };
     }

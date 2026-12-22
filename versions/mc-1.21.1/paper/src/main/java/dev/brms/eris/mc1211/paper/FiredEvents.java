@@ -80,6 +80,11 @@ public final class FiredEvents {
                     org.bukkit.event.block.BlockIgniteEvent.class,
                     org.bukkit.event.block.BlockBurnEvent.class,
                     org.bukkit.event.block.BlockSpreadEvent.class,
+                    // ADR-039: fluids and buckets
+                    org.bukkit.event.block.BlockFromToEvent.class,
+                    org.bukkit.event.block.BlockFormEvent.class,
+                    org.bukkit.event.player.PlayerBucketEmptyEvent.class,
+                    org.bukkit.event.player.PlayerBucketFillEvent.class,
                     // M4 gameplay
                     org.bukkit.event.player.PlayerInteractEvent.class,
                     org.bukkit.event.player.PlayerInteractEntityEvent.class,

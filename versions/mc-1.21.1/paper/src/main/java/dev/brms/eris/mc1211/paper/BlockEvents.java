@@ -7,14 +7,23 @@ import dev.brms.eris.bridge.BlockBurn;
 import dev.brms.eris.bridge.BlockCoord;
 import dev.brms.eris.bridge.BlockDispense;
 import dev.brms.eris.bridge.BlockDropItems;
+import dev.brms.eris.bridge.BlockFlow;
+import dev.brms.eris.bridge.BlockForm;
 import dev.brms.eris.bridge.BlockIgnite;
 import dev.brms.eris.bridge.BlockPlace;
+import dev.brms.eris.bridge.BlockSide;
 import dev.brms.eris.bridge.BlockSpread;
 import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.PlayerBucket;
 import dev.brms.eris.bridge.Vec3d;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import org.bukkit.Material;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
@@ -23,10 +32,16 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockBurnEvent;
 import org.bukkit.event.block.BlockDispenseEvent;
 import org.bukkit.event.block.BlockDropItemEvent;
+import org.bukkit.event.block.BlockFormEvent;
+import org.bukkit.event.block.BlockFromToEvent;
 import org.bukkit.event.block.BlockIgniteEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.block.BlockSpreadEvent;
+import org.bukkit.event.player.PlayerBucketEmptyEvent;
+import org.bukkit.event.player.PlayerBucketEvent;
+import org.bukkit.event.player.PlayerBucketFillEvent;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
 
 /**
  * The Bukkit events behind the block hooks (ADR-022). Each handler checks for a listener before it
@@ -44,6 +59,11 @@ import org.bukkit.inventory.EquipmentSlot;
  * <p>Fire (ADR-039): the three events fire for every source, with the causes, order and constructor
  * arguments of Paper 1.21.1 build 133. {@code BlockSpreadEvent} fires for spreading fire only, and
  * the entity of a fireball is a {@code Projectile} that is not a {@code Fireball}.
+ *
+ * <p>Fluids and buckets (ADR-039): {@code BlockFromToEvent}, the {@code BlockFormEvent} of two
+ * fluids meeting and the two bucket events, with the constructor arguments of the same build. The
+ * item of a bucket event cannot be replaced ({@code setItemStack} or an edit is ignored with one
+ * WARN per plugin). Cauldrons, milking and the dragon egg's {@code BlockFromToEvent} are not fired.
  */
 final class BlockEvents {
 
@@ -58,8 +78,20 @@ final class BlockEvents {
         return theirs;
     }
 
+    private static final BlockFace[] FACES = faces();
+
+    private static BlockFace[] faces() {
+        BlockSide[] ours = BlockSide.values();
+        BlockFace[] theirs = new BlockFace[ours.length];
+        for (int i = 0; i < ours.length; i++) {
+            theirs[i] = BlockFace.valueOf(ours[i].name());
+        }
+        return theirs;
+    }
+
     private final ErisServer server;
     private final ErisPluginManager manager;
+    private final Set<String> replacedBucketItems = ConcurrentHashMap.newKeySet();
 
     BlockEvents(ErisServer server, ErisPluginManager manager) {
         this.server = server;
@@ -277,6 +309,192 @@ final class BlockEvents {
             if (!now.equals(hook.newState())) {
                 hook.newState(now);
             }
+        }
+    }
+
+    /** Hot path: the event builds its target block only when a plugin asks for it. */
+    void onFlow(BlockFlow hook) {
+        if (!manager.hasListeners(BlockFromToEvent.class)) {
+            return;
+        }
+        ErisWorld world = server.objects().worldByKey(hook.worldKey());
+        if (world == null) {
+            return;
+        }
+        BlockFromToEvent event =
+                new BlockFromToEvent(
+                        block(world, hook.source()), FACES[hook.direction().ordinal()]);
+        manager.callEvent(event);
+        if (event.isCancelled()) {
+            hook.cancelled(true);
+        }
+    }
+
+    /** As {@link #onSpread}: the state is written back only when a plugin left it different. */
+    void onForm(BlockForm hook) {
+        if (!manager.hasListeners(BlockFormEvent.class)) {
+            return;
+        }
+        ErisWorld world = server.objects().worldByKey(hook.worldKey());
+        if (world == null) {
+            return;
+        }
+        LazyFormEvent event = new LazyFormEvent(block(world, hook.position()), hook);
+        manager.callEvent(event);
+        if (event.isCancelled()) {
+            hook.cancelled(true);
+            return;
+        }
+        if (event.state != null) {
+            String now = ((ErisBlockData) event.state.getBlockData()).state();
+            if (!now.equals(hook.newState())) {
+                hook.newState(now);
+            }
+        }
+    }
+
+    /**
+     * {@code PlayerBucketFillEvent} and {@code PlayerBucketEmptyEvent} as Paper builds them: the
+     * material is the item in the hand, the item is the bucket that results, a fresh stack of one.
+     */
+    void onBucket(PlayerBucket hook) {
+        boolean fill = hook.kind() == PlayerBucket.Kind.FILL;
+        if (!manager.hasListeners(
+                fill ? PlayerBucketFillEvent.class : PlayerBucketEmptyEvent.class)) {
+            return;
+        }
+        ErisWorld world = server.objects().worldByKey(hook.worldKey());
+        if (world == null) {
+            return;
+        }
+        Player player = server.objects().player(hook.player());
+        Block block = block(world, hook.position());
+        Block clicked = block(world, hook.clicked());
+        BlockFace face = FACES[hook.face().ordinal()];
+        Material bucket = server.items().materialOf(hook.bucketKey());
+        boolean nothing = ItemSnapshot.EMPTY_KEY.equals(hook.resultKey());
+        ItemSnapshot result = ItemSnapshot.of(hook.resultKey(), nothing ? 0 : 1);
+        ItemStack item = server.items().stack(result);
+        EquipmentSlot hand = hook.offHand() ? EquipmentSlot.OFF_HAND : EquipmentSlot.HAND;
+        PlayerBucketEvent event =
+                fill
+                        ? new FillEvent(player, block, clicked, face, bucket, item, hand)
+                        : new EmptyEvent(player, block, clicked, face, bucket, item, hand);
+        manager.callEvent(event);
+        if (event.isCancelled()) {
+            hook.cancelled(true);
+        } else if (changed(event.getItemStack(), result)) {
+            warnReplacedBucketItem(null);
+        }
+    }
+
+    private boolean changed(ItemStack now, ItemSnapshot result) {
+        ItemSnapshot snapshot = server.items().snapshotOf(now);
+        return snapshot.isEmpty() ? !result.isEmpty() : !snapshot.equals(result);
+    }
+
+    /**
+     * ADR-039 section 3: once per plugin. An edit made in place is noticed only after the dispatch,
+     * when no plugin can be named; it is not warned about again when a named one already was.
+     */
+    private void warnReplacedBucketItem(String plugin) {
+        if (plugin == null && !replacedBucketItems.isEmpty()) {
+            return;
+        }
+        String name = plugin == null ? "A plugin" : plugin;
+        if (replacedBucketItems.add(name)) {
+            server.getLogger()
+                    .warning(
+                            name
+                                    + " changed the item of a bucket event, which Eris does not"
+                                    + " support: the game's own bucket is used (ADR-039).");
+        }
+    }
+
+    private void itemSet(PlayerBucketEvent event, ItemStack item) {
+        ItemSnapshot before = server.items().snapshotOf(event.getItemStack());
+        if (changed(item, before)) {
+            warnReplacedBucketItem(CallerPlugin.name());
+        }
+    }
+
+    private final class FillEvent extends PlayerBucketFillEvent {
+
+        FillEvent(
+                Player player,
+                Block block,
+                Block clicked,
+                BlockFace face,
+                Material bucket,
+                ItemStack item,
+                EquipmentSlot hand) {
+            super(player, block, clicked, face, bucket, item, hand);
+        }
+
+        @Override
+        public void setItemStack(ItemStack item) {
+            itemSet(this, item);
+            super.setItemStack(item);
+        }
+
+        @Override
+        public String getEventName() {
+            return "PlayerBucketFillEvent";
+        }
+    }
+
+    private final class EmptyEvent extends PlayerBucketEmptyEvent {
+
+        EmptyEvent(
+                Player player,
+                Block block,
+                Block clicked,
+                BlockFace face,
+                Material bucket,
+                ItemStack item,
+                EquipmentSlot hand) {
+            super(player, block, clicked, face, bucket, item, hand);
+        }
+
+        @Override
+        public void setItemStack(ItemStack item) {
+            itemSet(this, item);
+            super.setItemStack(item);
+        }
+
+        @Override
+        public String getEventName() {
+            return "PlayerBucketEmptyEvent";
+        }
+    }
+
+    /** {@code BlockFormEvent} whose new state is built on the first read (ADR-039 section 9). */
+    private final class LazyFormEvent extends BlockFormEvent {
+
+        private final BlockForm hook;
+        private ErisBlockState state;
+
+        LazyFormEvent(Block block, BlockForm hook) {
+            super(block, null);
+            this.hook = hook;
+        }
+
+        @Override
+        public BlockState getNewState() {
+            if (state == null) {
+                state =
+                        server.objects()
+                                .blockState(
+                                        (ErisBlock) getBlock(),
+                                        server.blocks().data(hook.newState()),
+                                        true);
+            }
+            return state;
+        }
+
+        @Override
+        public String getEventName() {
+            return "BlockFormEvent";
         }
     }
 
