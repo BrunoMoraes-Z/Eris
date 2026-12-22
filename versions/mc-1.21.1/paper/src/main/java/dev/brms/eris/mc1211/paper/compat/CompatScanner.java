@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.paper.compat;
 
 import dev.brms.eris.plugin.compat.CompatPolicy;
 import dev.brms.eris.plugin.compat.CompatPolicy.ScanResult;
+import dev.brms.eris.plugin.loader.ClassReadLimits;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -17,6 +18,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Properties;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -68,12 +71,27 @@ public final class CompatScanner implements CompatPolicy.Scanner {
     private static final int LDC_WINDOW = 4;
 
     private final Path cacheDirectory;
+    private final Consumer<String> warn;
+    private final Supplier<ClassReadLimits> limits;
 
     /**
      * @param cacheDirectory {@code .eris/compat}, created on the first write; null for no cache
      */
     public CompatScanner(Path cacheDirectory) {
+        this(cacheDirectory, message -> {});
+    }
+
+    /**
+     * @param warn receives one message for each jar that was not, or not fully, scanned
+     */
+    public CompatScanner(Path cacheDirectory, Consumer<String> warn) {
+        this(cacheDirectory, warn, ClassReadLimits::new);
+    }
+
+    CompatScanner(Path cacheDirectory, Consumer<String> warn, Supplier<ClassReadLimits> limits) {
         this.cacheDirectory = cacheDirectory;
+        this.warn = warn;
+        this.limits = limits;
     }
 
     @Override
@@ -85,30 +103,70 @@ public final class CompatScanner implements CompatPolicy.Scanner {
                 return hit;
             }
         }
-        ScanResult result = scanJar(jar);
-        if (cached != null) {
-            writeCache(cached, result);
+        Outcome outcome;
+        try {
+            outcome = inspect(jar, limits.get());
+        } catch (ClassReadLimits.TooLarge over) {
+            return notScanned(jar, over.getMessage());
+        } catch (IOException | RuntimeException | Error e) {
+            return notScanned(jar, e.toString());
         }
-        return result;
+        if (outcome.damaged() != null) {
+            // Not cached: a warm start must warn again.
+            warn.accept(
+                    "Eris could not read every class of "
+                            + jar.getFileName()
+                            + " while scanning it; the other classes still count: "
+                            + outcome.damaged());
+        } else if (cached != null) {
+            writeCache(cached, outcome.result());
+        }
+        return outcome.result();
     }
+
+    private ScanResult notScanned(Path jar, String why) {
+        warn.accept(
+                "Eris did not scan "
+                        + jar.getFileName()
+                        + " and grants it nothing by scan: "
+                        + why);
+        return new ScanResult(false, List.of("not scanned: " + why));
+    }
+
+    private record Outcome(ScanResult result, String damaged) {}
 
     /** Scans a jar without touching the cache. */
     public static ScanResult scanJar(Path jar) throws IOException {
+        return inspect(jar, new ClassReadLimits()).result();
+    }
+
+    private static Outcome inspect(Path jar, ClassReadLimits limits) throws IOException {
         Hits hits = new Hits();
+        int damaged = 0;
+        String first = null;
         try (ZipFile zip = new ZipFile(jar.toFile())) {
+            List<ZipEntry> classes = new ArrayList<>();
             Enumeration<? extends ZipEntry> entries = zip.entries();
-            while (entries.hasMoreElements() && !hits.full()) {
+            while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
-                String name = entry.getName();
-                if (entry.isDirectory()
-                        || !name.endsWith(".class")
-                        || name.endsWith("module-info.class")) {
-                    continue;
+                if (!entry.isDirectory() && scanned(entry.getName())) {
+                    limits.checkDeclared(entry);
+                    classes.add(entry);
                 }
-                try (InputStream in = zip.getInputStream(entry)) {
-                    scanClass(in.readAllBytes(), hits);
-                } catch (RuntimeException unreadable) {
-                    // A class ASM cannot read is skipped: the scan only ever grants on evidence.
+            }
+            for (ZipEntry entry : classes) {
+                if (hits.full()) {
+                    break;
+                }
+                try {
+                    scanClass(limits.read(zip, entry), hits);
+                } catch (ClassReadLimits.TooLarge over) {
+                    throw over;
+                } catch (IOException | RuntimeException | StackOverflowError unreadable) {
+                    damaged++;
+                    if (first == null) {
+                        first = entry.getName() + " (" + unreadable + ")";
+                    }
                 }
             }
         }
@@ -122,7 +180,13 @@ public final class CompatScanner implements CompatPolicy.Scanner {
                             + hits.craftOnly.iterator().next()
                             + "\")");
         }
-        return new ScanResult(!hits.full.isEmpty(), signals);
+        return new Outcome(
+                new ScanResult(!hits.full.isEmpty(), signals),
+                damaged == 0 ? null : damaged + " unreadable, first " + first);
+    }
+
+    private static boolean scanned(String name) {
+        return name.endsWith(".class") && !name.endsWith("module-info.class");
     }
 
     /** Scans one class file; exposed for the unit tests. */

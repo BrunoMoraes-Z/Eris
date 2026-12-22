@@ -3,6 +3,7 @@
 package dev.brms.eris.plugin.remap;
 
 import dev.brms.eris.bridge.MappingsProvider;
+import dev.brms.eris.plugin.loader.ClassReadLimits;
 import dev.brms.eris.plugin.loader.NmsGrants;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -86,6 +87,7 @@ public final class SpigotRemapStage {
     private volatile java.util.function.Function<Path, String> jarHashes;
     private final Path localTiny; // where the provider keeps the file; null: not known
     private boolean offlineWarned;
+    private java.util.function.Supplier<ClassReadLimits> limits = ClassReadLimits::new;
 
     private Optional<Path> tinyFile; // null until asked
     private String tinySha;
@@ -203,7 +205,12 @@ public final class SpigotRemapStage {
             return jar;
         }
         try (ZipFile zip = new ZipFile(jar.toFile())) {
-            String namespace = readNamespace(zip);
+            String namespace;
+            try {
+                namespace = readNamespace(zip);
+            } catch (ClassReadLimits.TooLarge over) {
+                return tooLarge(pluginName, jar, over);
+            }
             boolean paperPlugin = zip.getEntry("paper-plugin.yml") != null;
             MappingNamespace.Action action = MappingNamespace.decide(namespace, kind, paperPlugin);
             switch (action) {
@@ -222,8 +229,12 @@ public final class SpigotRemapStage {
                     return jar;
                 }
             }
-            if (!mentionsGame(zip)) {
-                return jar;
+            try {
+                if (!mentionsGame(zip, limits.get())) {
+                    return jar;
+                }
+            } catch (ClassReadLimits.TooLarge over) {
+                return tooLarge(pluginName, jar, over);
             }
             if (!grants.granted(pluginName)) {
                 log.log(
@@ -238,6 +249,22 @@ public final class SpigotRemapStage {
             }
             return remapGranted(pluginName, jar, zip);
         }
+    }
+
+    /** Over a read limit: the jar is not inspected, so it is not remapped (ADR-036 Amendment D). */
+    private Path tooLarge(String pluginName, Path jar, ClassReadLimits.TooLarge over) {
+        log.log(
+                System.Logger.Level.WARNING,
+                "Plugin "
+                        + pluginName
+                        + " is not checked for Spigot names and is not remapped: "
+                        + over.getMessage());
+        return jar;
+    }
+
+    /** Tests lower the read limits. */
+    void readLimits(java.util.function.Supplier<ClassReadLimits> supplier) {
+        this.limits = supplier;
     }
 
     /**
@@ -388,13 +415,12 @@ public final class SpigotRemapStage {
 
     private int write(ZipFile zip, Path out, SpigotMappings mappings) throws IOException {
         Map<String, byte[]> classes = new LinkedHashMap<>();
+        ClassReadLimits read = limits.get();
         Enumeration<? extends ZipEntry> entries = zip.entries();
         while (entries.hasMoreElements()) {
             ZipEntry e = entries.nextElement();
             if (!e.isDirectory() && isClass(e.getName())) {
-                try (InputStream in = zip.getInputStream(e)) {
-                    classes.put(e.getName(), in.readAllBytes());
-                }
+                classes.put(e.getName(), read.read(zip, e));
             }
         }
         Map<String, byte[]> remapped = remapper.remap(mappings, game, classes);
@@ -477,23 +503,21 @@ public final class SpigotRemapStage {
         if (entry == null) {
             return null;
         }
-        try (InputStream in = zip.getInputStream(entry)) {
-            return new Manifest(in).getMainAttributes().getValue(MappingNamespace.MANIFEST_KEY);
-        }
+        byte[] bytes = new ClassReadLimits().read(zip, entry);
+        return new Manifest(new java.io.ByteArrayInputStream(bytes))
+                .getMainAttributes()
+                .getValue(MappingNamespace.MANIFEST_KEY);
     }
 
     /** Whether any class file mentions the game's or CraftBukkit's package. Stops at the first. */
-    private static boolean mentionsGame(ZipFile zip) throws IOException {
+    private static boolean mentionsGame(ZipFile zip, ClassReadLimits read) throws IOException {
         Enumeration<? extends ZipEntry> entries = zip.entries();
         while (entries.hasMoreElements()) {
             ZipEntry e = entries.nextElement();
             if (e.isDirectory() || !e.getName().endsWith(".class")) {
                 continue;
             }
-            byte[] bytes;
-            try (InputStream in = zip.getInputStream(e)) {
-                bytes = in.readAllBytes();
-            }
+            byte[] bytes = read.read(zip, e);
             for (byte[] needle : GAME_NAMES) {
                 if (indexOf(bytes, needle) >= 0) {
                     return true;

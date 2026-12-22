@@ -83,9 +83,23 @@ public final class CompatLoader {
             CompatPolicy.PluginIdentity identity =
                     new CompatPolicy.PluginIdentity(
                             descriptor.name(), descriptor.main(), descriptor.version(), sha);
-            PluginCompat decision =
-                    CompatPolicy.decide(
-                            settings, descriptor.name(), jar, identity, database, scanner);
+            PluginCompat decision;
+            try {
+                decision =
+                        CompatPolicy.decide(
+                                settings, descriptor.name(), jar, identity, database, scanner);
+            } catch (RuntimeException | Error e) {
+                // One jar must not take the decisions of the others with it: lists only for it.
+                log.log(
+                        System.Logger.Level.WARNING,
+                        "Eris could not inspect "
+                                + jar.getFileName()
+                                + "; only the admin lists apply to it: "
+                                + e);
+                decision =
+                        CompatPolicy.decide(
+                                listsOnly(settings), descriptor.name(), jar, identity, null, null);
+            }
             decideNanos += System.nanoTime() - t1;
             decisions.add(decision);
             report(decision, identity, database, log);
@@ -100,6 +114,11 @@ public final class CompatLoader {
                         + decideNanos / 1_000_000
                         + " ms");
         return CompatDecisions.of(settings, decisions, hashes);
+    }
+
+    private static CompatSettings listsOnly(CompatSettings s) {
+        return new CompatSettings(
+                false, s.nmsPlugins(), s.nmsDeny(), false, s.identityPlugins(), s.identityDeny());
     }
 
     private static void report(

@@ -82,7 +82,8 @@ public final class PaperPluginBinding implements PluginBinding {
                 PaperPluginHost.yamlParser(),
                 database,
                 new dev.brms.eris.mc1211.paper.compat.CompatScanner(
-                        (root == null ? Path.of(".") : root).resolve(".eris").resolve("compat")),
+                        (root == null ? Path.of(".") : root).resolve(".eris").resolve("compat"),
+                        message -> logger.log(System.Logger.Level.WARNING, message)),
                 logger);
     }
 

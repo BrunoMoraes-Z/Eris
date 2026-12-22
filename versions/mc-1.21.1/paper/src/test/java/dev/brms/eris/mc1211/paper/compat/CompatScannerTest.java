@@ -248,7 +248,7 @@ class CompatScannerTest {
         // another scanner version is another file
         assertThat(cache.resolve("abc-0.properties")).doesNotExist();
         Files.writeString(file, "garbage without keys");
-        org.junit.jupiter.api.Assertions.assertThrows(
-                IOException.class, () -> scanner.scan(jar, "abc"));
+        // regenerated from the jar, which is gone: nothing is granted
+        assertThat(scanner.scan(jar, "abc").grant()).isFalse();
     }
 }
