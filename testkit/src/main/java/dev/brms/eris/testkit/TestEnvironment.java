@@ -203,6 +203,16 @@ public final class TestEnvironment {
         return required("eris.test.fixture.wedrive");
     }
 
+    /** The {@code firedrive} fixture plugin: stages fire and reports what is left (ADR-039). */
+    public static Path fireDrivePlugin() {
+        return required("eris.test.fixture.firedrive");
+    }
+
+    /** The {@code fireprobe} fixture plugin: logs the fields of the fire events. */
+    public static Path fireProbePlugin() {
+        return required("eris.test.fixture.fireprobe");
+    }
+
     /** The {@code wgdrive} fixture plugin: drives WorldGuard regions and flags as the bot. */
     public static Path wgdrivePlugin() {
         return required("eris.test.fixture.wgdrive");

@@ -74,6 +74,12 @@ public final class FiredEvents {
                     // M3 blocks half
                     org.bukkit.event.block.BlockBreakEvent.class,
                     org.bukkit.event.block.BlockPlaceEvent.class,
+                    org.bukkit.event.block.BlockDispenseEvent.class,
+                    org.bukkit.event.block.BlockDropItemEvent.class,
+                    // ADR-039: fire
+                    org.bukkit.event.block.BlockIgniteEvent.class,
+                    org.bukkit.event.block.BlockBurnEvent.class,
+                    org.bukkit.event.block.BlockSpreadEvent.class,
                     // M4 gameplay
                     org.bukkit.event.player.PlayerInteractEvent.class,
                     org.bukkit.event.player.PlayerInteractEntityEvent.class,

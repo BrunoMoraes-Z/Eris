@@ -35,9 +35,10 @@ public class ErisBlockState extends UnsupportedBlockState {
         return block;
     }
 
+    /** A copy, as Paper: changing it does not change the snapshot until it is set back. */
     @Override
     public BlockData getBlockData() {
-        return data;
+        return data.clone();
     }
 
     @Override
@@ -45,7 +46,7 @@ public class ErisBlockState extends UnsupportedBlockState {
         if (blockData == null) {
             throw new IllegalArgumentException("blockData");
         }
-        this.data = ErisBlockData.asErisData(blockData);
+        this.data = (ErisBlockData) ErisBlockData.asErisData(blockData).clone();
     }
 
     @Override

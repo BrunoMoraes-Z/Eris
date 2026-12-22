@@ -69,7 +69,13 @@ final class FakeWorlds implements WorldDirectory {
 
     @Override
     public Optional<WorldBridge> byKey(String key) {
-        return list().stream().filter(w -> w.key().equals(key)).findFirst();
+        // Allocation like the platform's map lookup, so allocation tests measure the binding.
+        for (FakeWorld world : worlds) {
+            if (world.loaded && world.key.equals(key)) {
+                return Optional.of(world);
+            }
+        }
+        return Optional.empty();
     }
 
     @Override

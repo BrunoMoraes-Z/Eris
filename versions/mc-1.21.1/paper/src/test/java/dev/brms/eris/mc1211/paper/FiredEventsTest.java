@@ -166,6 +166,42 @@ class FiredEventsTest {
                             dropped.stack,
                             false));
 
+            bridge.blocks.dispenseHook.fire(
+                    new dev.brms.eris.bridge.BlockDispense(
+                            "minecraft:overworld",
+                            new dev.brms.eris.bridge.BlockCoord(0, 62, 0),
+                            dropped.stack,
+                            new dev.brms.eris.bridge.Vec3d(0, 0, 1)));
+            bridge.blocks.dropItemsHook.fire(
+                    new dev.brms.eris.bridge.BlockDropItems(
+                            player,
+                            "minecraft:overworld",
+                            0,
+                            62,
+                            0,
+                            "minecraft:stone",
+                            java.util.List.of(dropped.stack),
+                            false));
+
+            // ADR-039: the fire hooks.
+            var fireAt = new dev.brms.eris.bridge.BlockCoord(0, 63, 0);
+            var fireFrom = new dev.brms.eris.bridge.BlockCoord(1, 63, 0);
+            bridge.blocks.igniteHook.fire(
+                    new dev.brms.eris.bridge.BlockIgnite(
+                            "minecraft:overworld",
+                            fireAt,
+                            dev.brms.eris.bridge.BlockIgnite.Cause.SPREAD,
+                            Optional.of(fireFrom),
+                            Optional.empty()));
+            bridge.blocks.burnHook.fire(
+                    new dev.brms.eris.bridge.BlockBurn("minecraft:overworld", fireAt, fireFrom));
+            bridge.blocks.spreadHook.fire(
+                    new dev.brms.eris.bridge.BlockSpread(
+                            "minecraft:overworld",
+                            fireAt,
+                            fireFrom,
+                            () -> "minecraft:fire[age=0]"));
+
             // M4: the gameplay hooks.
             var world = "minecraft:overworld";
             bridge.blocks.interactHook.fire(

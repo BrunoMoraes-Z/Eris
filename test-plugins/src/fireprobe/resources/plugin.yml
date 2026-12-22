@@ -1,0 +1,8 @@
+name: FireProbe
+version: 1.0.0
+main: dev.brms.eris.fixture.fireprobe.FireProbePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-039) that logs the fields of the three fire events.
+commands:
+  fireprobe:
+    description: Declares zones and prints what the fire events carried there.
