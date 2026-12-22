@@ -224,6 +224,27 @@ class SpigotRemapStageTest {
     }
 
     @Test
+    void aClassForANewerJavaDoesNotHideTheGameNamesOfALoadableOne() throws IOException {
+        Path jar = dir.resolve("mixed.jar");
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(jar))) {
+            // Java 206 first, as a multi-release or optional class would be.
+            entry(
+                    zip,
+                    "a/Newer.class",
+                    "\u00ca\u00fe\u00ba\u00be\0\0\0\u00fa".getBytes(StandardCharsets.ISO_8859_1));
+            entry(zip, "b/Loadable.class", NMS_CLASS.getBytes(StandardCharsets.ISO_8859_1));
+            entry(
+                    zip,
+                    JarFile.MANIFEST_NAME,
+                    "Manifest-Version: 1.0\npaperweight-mappings-namespace: spigot\n\n"
+                            .getBytes(StandardCharsets.UTF_8));
+        }
+
+        assertThat(stage(true).prepare("W", jar)).isEqualTo(jar);
+        assertThat(lines).singleElement().asString().startsWith("INFO").contains("nms-plugins");
+    }
+
+    @Test
     void grantIsPerPluginAndCaseInsensitive() throws IOException {
         Path jar = jar("w", "spigot", false, NMS_CLASS);
         Path out = stage(true, "worldedit").prepare("WorldEdit", jar);
