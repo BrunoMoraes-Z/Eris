@@ -27,6 +27,26 @@ public final class AsyncTailPlugin extends JavaPlugin {
     private final AtomicInteger written = new AtomicInteger();
     private final AtomicInteger interrupted = new AtomicInteger();
 
+    /**
+     * With the file {@code jdbc-used-before} in the data folder, initialises {@code DriverManager}
+     * without the server's drivers in sight, as an earlier use of JDBC by a mod does on Eris, so
+     * that a later connection depends on the server's own registration.
+     */
+    @Override
+    public void onEnable() {
+        if (!Files.exists(getDataFolder().toPath().resolve("jdbc-used-before"))) {
+            return;
+        }
+        Thread thread = Thread.currentThread();
+        ClassLoader context = thread.getContextClassLoader();
+        thread.setContextClassLoader(ClassLoader.getPlatformClassLoader());
+        try {
+            java.sql.DriverManager.getDrivers();
+        } finally {
+            thread.setContextClassLoader(context);
+        }
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length > 0 && args[0].equals("detached")) {
@@ -54,6 +74,29 @@ public final class AsyncTailPlugin extends JavaPlugin {
                 .runTaskLater(this, () -> getLogger().info("asynctail: armed"), 20);
     }
 
+    /** A save in {@code onDisable}, through the server's SQLite driver. */
+    @Override
+    public void onDisable() {
+        database(getDataFolder().toPath(), "jdbc-disable");
+    }
+
+    /** Whether the server's SQLite driver still answers: a save to a database would need it. */
+    private synchronized void database(Path folder, String file) {
+        String result = "ok";
+        try (java.sql.Connection connection =
+                java.sql.DriverManager.getConnection("jdbc:sqlite::memory:")) {
+            connection.getAutoCommit();
+        } catch (java.sql.SQLException e) {
+            result = e.getMessage();
+        }
+        try {
+            Files.createDirectories(folder);
+            Files.writeString(folder.resolve(file + ".txt"), file + "=" + result + ";");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     private void work(Path folder, long millis) {
         try {
             Thread.sleep(millis);
@@ -61,6 +104,7 @@ public final class AsyncTailPlugin extends JavaPlugin {
             report(folder, "interrupted", interrupted);
             return;
         }
+        database(folder, "jdbc-async");
         report(folder, "written", written);
     }
 

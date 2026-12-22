@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.brms.eris.testkit.DifferentialRun.Result;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -33,11 +35,28 @@ class AsyncShutdownDifferentialTest {
         Result result =
                 DifferentialRun.both(
                         script("async-tail", "short")
+                                // Only Eris has a plugin layer the JVM's own lookup cannot see.
+                                .prepare((target, directory) -> {
+                                    if (target == DifferentialRun.Target.ERIS) {
+                                        Path marker =
+                                                directory.resolve(
+                                                        "plugins/AsyncTail/jdbc-used-before");
+                                        Files.createDirectories(marker.getParent());
+                                        Files.createFile(marker);
+                                    }
+                                })
                                 .awaitFile("plugins/AsyncTail/written.txt", "written=200;")
+                                .awaitFile("plugins/AsyncTail/jdbc-disable.txt", "jdbc-disable=.*")
+                                .awaitFile("plugins/AsyncTail/jdbc-async.txt", "jdbc-async=.*")
                                 .build());
         System.out.println(result.markdown());
 
         result.requireMatch();
+        assertThat(result.eris().observations())
+                .extracting(DifferentialRun.Observation::text)
+                .contains(
+                        "file plugins/AsyncTail/jdbc-disable.txt: jdbc-disable=ok;",
+                        "file plugins/AsyncTail/jdbc-async.txt: jdbc-async=ok;");
         assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
     }
 
