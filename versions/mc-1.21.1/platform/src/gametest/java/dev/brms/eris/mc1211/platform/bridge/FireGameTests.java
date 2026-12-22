@@ -223,8 +223,8 @@ public final class FireGameTests {
     }
 
     @GameTest(template = "empty", batch = BATCH)
-    public static void fluidPlaceFireMixinApplied(GameTestHelper helper) {
-        applied(helper, "FluidPlaceFireMixin");
+    public static void fluidPlaceMixinApplied(GameTestHelper helper) {
+        applied(helper, "FluidPlaceMixin");
     }
 
     @GameTest(template = "empty", batch = BATCH)

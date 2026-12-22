@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import com.mojang.authlib.GameProfile;
 import dev.brms.eris.mc1211.platform.FireMixinSupport;
+import dev.brms.eris.mc1211.platform.FluidMixinSupport;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
 import dev.brms.eris.mc1211.platform.PluginService;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -220,6 +221,10 @@ public final class NoPluginAllocationGameTests {
         var spreading = FireMixinSupport.spreading();
         var burn = FireMixinSupport.burn();
         FireMixinSupport.set(null, null, null);
+        var place = FluidMixinSupport.place();
+        var flow = FluidMixinSupport.flow();
+        var bucket = FluidMixinSupport.bucket();
+        FluidMixinSupport.set(null, null, null);
         dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler(null);
         dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(null);
         dev.brms.eris.mc1211.platform.BlockDropMixinSupport.handler(null);
@@ -232,6 +237,7 @@ public final class NoPluginAllocationGameTests {
             PlatformHooks.MOVE.setActive(move);
             PlatformHooks.TELEPORT.setActive(teleport);
             FireMixinSupport.set(ignite, spreading, burn);
+            FluidMixinSupport.set(place, flow, bucket);
         };
     }
 
@@ -804,7 +810,6 @@ public final class NoPluginAllocationGameTests {
 
             var spread = merged(net.minecraft.world.level.block.FireBlock.class, "eris$spread");
             var burn = merged(net.minecraft.world.level.block.FireBlock.class, "eris$burn");
-            var lava = lavaHook(level, pos, other);
             var fireball =
                     merged(
                             net.minecraft.world.entity.projectile.SmallFireball.class,
@@ -836,18 +841,6 @@ public final class NoPluginAllocationGameTests {
                                                 pos,
                                                 face,
                                                 20);
-                    });
-            calls.put(
-                    "lava",
-                    () -> {
-                        sink =
-                                (net.minecraft.world.level.block.state.BlockState)
-                                        lava.invokeExact(
-                                                fire,
-                                                (net.minecraft.world.level.LevelAccessor) level,
-                                                pos,
-                                                other,
-                                                fire);
                     });
             calls.put(
                     "fireball",
@@ -918,41 +911,35 @@ public final class NoPluginAllocationGameTests {
     }
 
     /**
-     * The merged lava hook. {@code EventHooks} cannot be reflected over on a dedicated server (one
-     * of its methods names a client class), so the hook's name is read from the stack while it
-     * asks.
+     * The merged fluid placement hook. {@code EventHooks} cannot be reflected over on a dedicated
+     * server (one of its methods names a client class), so the hook's name is read from the stack
+     * while it asks.
      */
-    private static java.lang.invoke.MethodHandle lavaHook(
+    private static java.lang.invoke.MethodHandle placeHook(
             net.minecraft.server.level.ServerLevel level,
             net.minecraft.core.BlockPos pos,
             net.minecraft.core.BlockPos other)
             throws ReflectiveOperationException {
         String[] name = {null};
-        FireMixinSupport.Handler probe =
-                new AllocatingFireHandler() {
-                    @Override
-                    public boolean igniteRefused(
-                            net.minecraft.server.level.ServerLevel l,
-                            net.minecraft.core.BlockPos p,
-                            dev.brms.eris.bridge.BlockIgnite.Cause cause,
-                            net.minecraft.core.BlockPos source,
-                            net.minecraft.world.entity.Entity entity) {
-                        StackWalker.getInstance()
-                                .walk(frames ->
-                                        frames.map(StackWalker.StackFrame::getMethodName)
-                                                .filter(n -> n.endsWith("eris$lavaFire"))
-                                                .findFirst())
-                                .ifPresent(found -> name[0] = found);
-                        return false;
-                    }
+        FluidMixinSupport.Place probe =
+                (l, p, liquid, placed) -> {
+                    StackWalker.getInstance()
+                            .walk(frames ->
+                                    frames.map(StackWalker.StackFrame::getMethodName)
+                                            .filter(n -> n.endsWith("eris$fluidPlace"))
+                                            .findFirst())
+                            .ifPresent(found -> name[0] = found);
+                    return placed;
                 };
-        FireMixinSupport.set(probe, probe, probe);
-        level.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2 | 16);
+        FluidMixinSupport.set(probe, null, null);
         net.neoforged.neoforge.event.EventHooks.fireFluidPlaceBlockEvent(
-                level, pos, other, net.minecraft.world.level.block.Blocks.FIRE.defaultBlockState());
-        FireMixinSupport.set(null, null, null);
+                level,
+                pos,
+                other,
+                net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+        FluidMixinSupport.set(null, null, null);
         if (name[0] == null) {
-            throw new IllegalStateException("the lava hook did not ask");
+            throw new IllegalStateException("the fluid placement hook did not ask");
         }
         var state = net.minecraft.world.level.block.state.BlockState.class;
         var type =
@@ -967,6 +954,163 @@ public final class NoPluginAllocationGameTests {
                         net.neoforged.neoforge.event.EventHooks.class,
                         java.lang.invoke.MethodHandles.lookup())
                 .findStatic(net.neoforged.neoforge.event.EventHooks.class, name[0], type);
+    }
+
+    /**
+     * ADR-039 section 9: the fluid and bucket hooks, measured on the merged method alone, with no
+     * plugin allocate 0 B. The control installs handlers that allocate one 16 B object, which must
+     * be seen through every hook that has a switch. Run also with C1 only.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void fluidHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        Runnable restore = suspendPlugins();
+        ServerPlayer player = player(helper);
+        try {
+            var level = helper.getLevel();
+            var pos = helper.absolutePos(new net.minecraft.core.BlockPos(2, 3, 2));
+            var other = pos.east();
+            var stone = net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+            var down = net.minecraft.core.Direction.DOWN;
+            var side = net.minecraft.core.Direction.EAST;
+            var water = net.minecraft.world.level.material.Fluids.WATER;
+            var state = water.defaultFluidState();
+            var bucket =
+                    (net.minecraft.world.item.BucketItem)
+                            net.minecraft.world.item.Items.WATER_BUCKET;
+            var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+            var hit =
+                    new net.minecraft.world.phys.BlockHitResult(
+                            net.minecraft.world.phys.Vec3.atCenterOf(pos), side, pos, false);
+            var type = net.minecraft.world.level.material.FlowingFluid.class;
+            var flowDown = merged(type, "eris$flowDown");
+            var flowSide = merged(type, "eris$flowSide");
+            var after = merged(type, "eris$afterRefusedFlow");
+            var use = merged(net.minecraft.world.item.BucketItem.class, "eris$bucket");
+            var place = placeHook(level, pos, other);
+
+            java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
+            calls.put(
+                    "flow down",
+                    () -> {
+                        intSink =
+                                (boolean)
+                                                flowDown.invokeExact(
+                                                        water,
+                                                        water,
+                                                        (net.minecraft.world.level.LevelAccessor)
+                                                                level,
+                                                        pos,
+                                                        stone,
+                                                        down,
+                                                        state,
+                                                        other)
+                                        ? 1
+                                        : 0;
+                    });
+            calls.put(
+                    "flow side",
+                    () -> {
+                        intSink =
+                                (boolean)
+                                                flowSide.invokeExact(
+                                                        water,
+                                                        water,
+                                                        (net.minecraft.world.level.LevelAccessor)
+                                                                level,
+                                                        pos,
+                                                        stone,
+                                                        side,
+                                                        state,
+                                                        other)
+                                        ? 1
+                                        : 0;
+                    });
+            calls.put(
+                    "place",
+                    () -> {
+                        sink =
+                                (net.minecraft.world.level.block.state.BlockState)
+                                        place.invokeExact(
+                                                stone,
+                                                (net.minecraft.world.level.LevelAccessor) level,
+                                                pos,
+                                                other,
+                                                stone);
+                    });
+            calls.put(
+                    "bucket",
+                    () -> {
+                        intSink =
+                                (boolean)
+                                                use.invokeExact(
+                                                        bucket,
+                                                        true,
+                                                        (net.minecraft.world.level.Level) level,
+                                                        (net.minecraft.world.entity.player.Player)
+                                                                player,
+                                                        hand,
+                                                        hit)
+                                        ? 1
+                                        : 0;
+                    });
+
+            java.util.List<String> failures = new java.util.ArrayList<>();
+            // The source count hook has no switch: it reads one flag the flow hook set.
+            long count =
+                    smallestRound(() ->
+                            intSink =
+                                    (int)
+                                            after.invokeExact(
+                                                    water,
+                                                    3,
+                                                    (net.minecraft.world.level.Level) level));
+            System.out.println("ERIS-ALLOC fluid source count idle bytes=" + count);
+            if (count != 0) {
+                failures.add("source count allocates " + count + " B with no plugin");
+            }
+            for (var entry : calls.entrySet()) {
+                long idle = smallestRound(entry.getValue());
+                System.out.println(
+                        "ERIS-ALLOC fluid "
+                                + entry.getKey()
+                                + " idle bytes="
+                                + idle
+                                + "/"
+                                + PER_CALL_SAMPLES);
+                if (idle != 0) {
+                    failures.add(entry.getKey() + " allocates " + idle + " B with no plugin");
+                }
+            }
+            FluidMixinSupport.set(
+                    (l, p, liquid, placed) -> {
+                        sink = new Object();
+                        return placed;
+                    },
+                    (l, source, direction) -> {
+                        sink = new Object();
+                        return false;
+                    },
+                    (p, l, h, result, holds) -> {
+                        sink = new Object();
+                        return false;
+                    });
+            for (var entry : calls.entrySet()) {
+                long read = smallestRound(entry.getValue()) / PER_CALL_SAMPLES;
+                System.out.println(
+                        "ERIS-ALLOC fluid " + entry.getKey() + " control bytes/call=" + read);
+                if (read < 16) {
+                    failures.add(entry.getKey() + " control reads " + read + " B/call");
+                }
+            }
+            if (!failures.isEmpty()) {
+                helper.fail(String.join("; ", failures));
+            }
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            restore.run();
+        }
+        helper.succeed();
     }
 
     /** The control of the fire measurement: one 16 B object per question, and no refusal. */
