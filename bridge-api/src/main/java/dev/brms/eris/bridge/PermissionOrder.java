@@ -28,10 +28,14 @@ public record PermissionOrder(List<ProviderKind> order) {
             new PermissionOrder(
                     List.of(ProviderKind.PLUGIN, ProviderKind.MOD, ProviderKind.DEFAULT));
 
-    /** Order for mod-owned nodes. */
+    /**
+     * Order for mod-owned nodes. The same as for plugin-owned ones: when a permission plugin and a
+     * permission mod both have an opinion, the plugin governs (owner decision 2026-12-22, ADR-014
+     * Amendment D). A plugin that has no opinion answers {@link Tri#UNDEFINED}, so the mod decides.
+     */
     public static final PermissionOrder FOR_MOD_NODES =
             new PermissionOrder(
-                    List.of(ProviderKind.MOD, ProviderKind.PLUGIN, ProviderKind.DEFAULT));
+                    List.of(ProviderKind.PLUGIN, ProviderKind.MOD, ProviderKind.DEFAULT));
 
     /**
      * Normalises the order: {@link ProviderKind#DEFAULT} is removed wherever it appears and

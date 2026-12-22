@@ -43,6 +43,14 @@ public interface PermissionsBridge {
     @AnyThread
     Tri checkExplicit(UUID subject, String node);
 
+    /**
+     * The first defined answer of the providers of one kind, in registration order; never consults
+     * another kind. Allocates nothing when no provider of the kind has an opinion (ADR-014,
+     * Amendment D.5).
+     */
+    @AnyThread
+    Tri checkKind(ProviderKind kind, UUID subject, String node);
+
     /** Whether {@code subject} is an operator. */
     @AnyThread
     boolean isOp(UUID subject);

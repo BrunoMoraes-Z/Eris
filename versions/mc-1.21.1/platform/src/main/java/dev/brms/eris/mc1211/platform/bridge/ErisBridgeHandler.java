@@ -20,10 +20,10 @@ import net.neoforged.neoforge.server.permission.nodes.PermissionNode;
  * untouched.
  *
  * <p>Amendment (ADR-014, spark): the plain boolean nodes that mods registered (spark's {@code
- * spark.profiler} is the first real one) take the same road with the MOD-first order, so a plugin
- * permission manager that grants {@code spark.*} reaches a mod that asks {@code PermissionAPI}
- * directly. When nobody has an opinion the node's own default resolver decides, exactly as without
- * the handler (op level 4 for spark).
+ * spark.profiler} is the first real one) take the same road (plugin, then mod, then default), so a
+ * plugin permission manager that grants {@code spark.*} reaches a mod that asks {@code
+ * PermissionAPI} directly. When nobody has an opinion the node's own default resolver decides,
+ * exactly as without the handler (op level 4 for spark).
  *
  * <p>It is never selected by default: the operator sets {@code permissionHandler = "eris:bridge"}
  * in {@code neoforge-server.toml}. The handler it wraps is the one named by the system property

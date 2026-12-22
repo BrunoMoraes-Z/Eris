@@ -138,12 +138,11 @@ final class NeoForgePermissions {
 
     /**
      * Mirrors the {@code command.<path>} nodes of the dispatcher (ADR-014, Amendment A.3) into the
-     * bridge registry (MOD-owned, so mod providers are asked first) and into {@code PermissionAPI}
-     * as boolean nodes, so a permission handler mod can manage them. The value a handler returns
-     * equal to {@link #NO_DEFAULT} counts as "no opinion" (see {@link #modAnswer}), so a handler
-     * can grant a command but its default {@code false} never denies one; a denial comes from the
-     * public provider API. The substituted dispatcher is required; with the kill switch off there
-     * is nothing to mirror.
+     * bridge registry (MOD-owned) and into {@code PermissionAPI} as boolean nodes, so a permission
+     * handler mod can manage them. The value a handler returns equal to {@link #NO_DEFAULT} counts
+     * as "no opinion" (see {@link #modAnswer}), so a handler can grant a command but its default
+     * {@code false} never denies one; a denial comes from the public provider API. The substituted
+     * dispatcher is required; with the kill switch off there is nothing to mirror.
      */
     private void addCommandNodes(PermissionGatherEvent.Nodes event, Set<String> existing) {
         if (!(permissions.server().getCommands().getDispatcher().getRoot()
