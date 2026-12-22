@@ -434,18 +434,18 @@ E.2 with system test 1 lands first. No `bridge-api`, bootstrap or `ReleaseManife
 
 - The whole amendment is a design from source; the listed tests are the proof.
 - The MixinExtras `Operation` of `disconnect` called later from another thread. The pong hold already does this in a passing GameTest; the same is **[inferred]** here.
-- Whether any ATM10 mod injects into `disconnect`, `isAcceptingMessages` or the `Connection#send` call (`MixinAuditTest`).
+- The `MixinAuditTest` run on ATM10. Which mods inject into `disconnect` is answered by the scan in E.12.
 - The 256, 8192 and 5 s values against ATM10.
 
 ### E.12 Correction (2026-12-22): a kick that another mod cancels
 
 Ruling of `eris-architect` on two defects found while implementing E.2 (`86e1a19`). Read from source; neither was reproduced.
 
-**Can a mod cancel a configuration kick?** Technically yes, by a cancellable injection or a wrap on `ServerCommonPacketListenerImpl#disconnect(DisconnectionDetails)`. NeoForge has no event for it. A cancel on the `disconnect(Component)` overload happens before Eris's wrap, so nothing is queued and nothing changes. **No mod known to do it**: in a bytecode scan of the ATM10 server mods (468 files in `mods`, 634 jars with the nested ones) only Connectivity 7.7 injects into `disconnect`, at `RETURN` and without cancelling; it closes the channel from the event loop if it is still open, which is compatible with E.2 **[verified by scan]**. The likely shape in another pack is a mod that lets vanilla clients in: it cancels the kick of a NeoForge check and finishes that task itself.
+**Can a mod cancel a configuration kick?** Technically yes, by a cancellable injection or a wrap on `ServerCommonPacketListenerImpl#disconnect(DisconnectionDetails)`. NeoForge has no event for it. A cancel on the `disconnect(Component)` overload happens before Eris's wrap, so nothing is queued and nothing changes. **No mod known to do it**: in a bytecode scan of the ATM10 server mods (468 files in `mods`, 634 jars with the nested ones) no Mixin cancels it. Only Connectivity 7.7 injects into `disconnect`, at `RETURN` and without cancelling; it closes the channel from the event loop if it is still open, which is compatible with E.2 **[verified by scan]**. The scan covers Mixin classes that name either listener class, not coremods or class transformers. The likely shape in another pack is a mod that lets vanilla clients in: it cancels the kick of a NeoForge check and finishes that task itself.
 
 **Defect 1, the skipped task.** That shape fails today. The injection runs inside `original`, while the kick still counts as pending, so `finishCurrentTask` clears the current task and `startNextTask` starts nothing. NeoForge would have started the next task. The same happens when the caller goes on after its own kick (`checkCommonVersion`).
 
-**Defect 2, the 5 s check.** One flag covers all kicks of a queue. After a cancelled kick the old check stays scheduled, so it can bypass a later kick too early. The reverse is worse: a second kick queued while the first is pending gets no check, and cancelling the first leaves the second without a time limit.
+**Defect 2, the 5 s check.** One flag covers all kicks of a queue. After a cancelled kick the old check stays scheduled, so it can bypass a later kick too early. A second kick queued while the first is still pending gets no check of its own. If the first check has not fired, it bypasses the second kick on the first one's clock and with the first one's reason. If it has already fired and found nothing waiting (the first kick's `original` was running), the second kick has no time limit at all.
 
 **Decision.**
 
@@ -458,14 +458,15 @@ Ruling of `eris-architect` on two defects found while implementing E.2 (`86e1a19
 
 **Code, `versions/mc-1.21.1/platform`, owner `neoforge-platform-engineer`.**
 
-- `ConfigSendQueue`: remove `fallbackArmed` and `fallbackDetails`. Every off-thread `Disconnect` schedules `fallbackCheck(kick)`. The check looks for that entry by identity (a record compares by value), and a `bypassed` flag under the lock makes the bypass single. The event-loop runnable may capture the queue and the `Disconnect`, never a field typed `Packet` or `Object`. Add `skipTaskStart()`: under the lock, false if nothing is pending, otherwise record and return true. In `kick`, the cancelled branch takes the record under the same lock as the decrement, logs the WARN and submits the resume.
+- `ConfigSendQueue`: remove `fallbackArmed` and `fallbackDetails`. Every off-thread `Disconnect` schedules `fallbackCheck(kick)`. The check looks for that entry by identity (a record compares by value), and a `bypassed` flag under the lock makes the bypass single. The event-loop runnable may capture the queue and the `Disconnect`, never a field typed `Packet` or `Object`. Add `skipTaskStart()`: under the lock, false if nothing is pending, otherwise record and return true. In `kick`, the cancelled branch takes the record under the same lock as the decrement, logs the WARN and submits the resume through a callback given to the constructor. `forceClose` gets its `DisconnectionDetails` as a captured value.
+- `ConfigSendOrderMixin`: passes that callback, bound to `this` listener, when it creates the queue. Do not find the listener through `connection.getPacketListener()`: it may have changed, and test listeners are not always installed there. If the listener does not implement the interface below (the Mixin was left out of a run), the callback does nothing.
 - `ConfigDisconnectPendingMixin`: `@ModifyExpressionValue` (`require = 1`) on the `isAcceptingMessages()` call inside `startNextTask`. If the queue exists, `skipTaskStart()` decides: true gives false, otherwise the value is `connection.isConnected()`. Without a queue the value is unchanged. It also implements a one-method platform interface that calls the shadowed `startNextTask` when `currentTask` is null. An exception there goes to `fireExceptionCaught`, as in `ConfigPongHold`.
 
 **Tests (GameTests).**
 
 1. A cancelled kick whose `original` calls `finishCurrentTask`, as such a mod would: the next task starts once, on the event loop. It fails on `86e1a19`.
-2. `returnToWorld()` while a kick waits that is then cancelled: the join task starts once. With no skipped start, a cancelled kick starts nothing.
+2. `returnToWorld()` while a kick waits that is then cancelled: the join task starts once (fails on `86e1a19`). With no skipped start, a cancelled kick starts nothing.
 3. Two kicks, the first cancelled, the second carried out: no task starts, the second reason arrives.
-4. On a real event loop: kick 1 cancelled, kick 2 queued 4 s later with the server thread blocked. The channel is still open 2 s after kick 2 and closed within 7 s of it.
-5. As 4, but kick 2 is queued before kick 1 is cancelled: it is still closed within 7 s of being queued.
+4. On a real event loop: kick 1 cancelled, kick 2 queued 4 s later with the server thread blocked. The channel is still open 2 s after kick 2 and closed within 7 s of it, with the reason of kick 2. It fails on `86e1a19`.
+5. On a real event loop: the `original` of kick 1 blocks the server thread, and kick 2 is queued from another thread more than 5 s after kick 1. The channel closes within 7 s of kick 2, with the reason of kick 2, while the server thread is still blocked. On `86e1a19` it does not close.
 6. `aCancelledDisconnectLeavesTheConnectionUsable` stays and also expects the WARN. `whileADisconnectWaitsNothingElseStarts` is unchanged.
