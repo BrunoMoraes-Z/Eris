@@ -1,6 +1,6 @@
 # ADR-016: Plugin control over events caused by fake players and mod machines
 
-- Status: accepted for the requirement (user decision 2026-12-19); API shape proposed
+- Status: superseded by [ADR-040](040-mod-machines-in-protected-land.md) (owner decision 2026-12-22). The policy API below was never built
 - Date: 2026-12-19
 - Relates to: ADR-008 (hybrid event semantics), roadmap M4
 

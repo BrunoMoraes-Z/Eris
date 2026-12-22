@@ -390,7 +390,7 @@ Numbers were reassigned when the ADRs were written (earlier draft: 011 CB, 012 v
 | **013** | Plugin class visibility of Minecraft (amends 007) | Per-plugin NMS grant, `ParentPolicy` overlay | Proposed; implemented in N1, architect sign-off pending |
 | **014** | Bidirectional permission bridge | Providers, priority, handler wiring | Accepted (requirement), spike in M1 |
 | **015** | Modded content and world naming | Key-based parallel API, `world`/`world_nether`/`world_the_end`, `namespace_path` | Accepted |
-| **016** | Fake player and machine event policy | `ActorPolicy`, safe default `SKIP` | Accepted (requirement), API before M4 |
+| **016** | Fake player and machine event policy | `ActorPolicy`, safe default `SKIP` | Superseded by ADR-040 |
 | **017** | Plugin remapper | Mappings source, per-jar stage, cache, sunset | Accepted; L1 |
 | 018 | Packet access and Netty pipeline | `PacketBridge` vs raw channel | Reserved; before N3 |
 | 019 | PDC storage format | tag key, portability | Reserved; before M5 |
@@ -441,7 +441,7 @@ Total to "F5 list works excluding ProtocolLib and NMS adapters" (M0-M5): about 2
 |---|---|---|---|
 | 1 | Material enum vs modded content | Key-based parallel API first (`NamespacedKey`/`ItemType`); enum extension at plugin-layer load, mandatory, ADR-029 (proposed) | ADR-015, ADR-029 |
 | 2 | World naming | `world`, `world_nether`, `world_the_end`; modded `namespace_path` | ADR-015 |
-| 3 | Fake players and machines | Plugins decide through an `ActorPolicy` API; safe default `SKIP`; zero cost without subscribers | ADR-016 |
+| 3 | Fake players and machines | Protection plugins decide; owned machines have their player's rights, shared identities are refused by default; unchanged without a protection plugin | ADR-040 |
 | 4 | Licence and clean-room line | Delegated; tiered policy decided | ADR-011 (lawyer items below) |
 | 5 | Reference Paper in CI | Yes, pinned 1.21.1 jar downloaded at test time, never shipped | G10, ADR-011 |
 | 6 | NMS/CraftBukkit timing | As early as possible: tracks N0-N2 start with M1; ProtocolLib (N3) remains the late stretch | ADR-012, ADR-013, section 3.1 |

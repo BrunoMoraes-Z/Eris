@@ -388,7 +388,7 @@ A mod that asks NeoForge's `PermissionAPI` (spark, Mekanism, CC: Tweaked) is ans
 
 1. `getPermission` for a mod node runs `PermissionsBridge.check`, whose DEFAULT step calls the resolver with the player Eris tracks by UUID, or **null** when it tracks none (during login, a fake player). Resolvers such as Mekanism's answer false for a null player where the default handler would have used the real one. The branch for nodes Eris created has the same flaw and a second one: a `command.*` node with no opinion answers `OP` through the bridge and `false` through the default handler. In **both** branches use the explicit answer (`commandAnswer` for a root command gate, else `checkExplicit`), then the delegate with the original arguments.
 2. `withLateNodes` returns an `AbstractSet` without `contains`, so every `PermissionAPI` query copies and walks every node (thousands of command nodes on ATM10). Override `contains` with the two underlying sets' lookups.
-3. Fake players go to the delegate: they often carry the owner's UUID, and a machine must not gain its owner's wildcard.
+3. Fake players go to the delegate: they often carry the owner's UUID, and a machine must not gain its owner's wildcard. The command gate does not make this distinction yet; ADR-040 section 6 adds it.
 
 ### E.5 Risk for mods, and verdict
 

@@ -7,7 +7,8 @@ import java.util.UUID;
 
 /**
  * A connected player. Identity is the UUID, never a game object. A player is a living entity: the
- * entity members (location, teleport, health) come from {@link LivingEntityBridge}.
+ * entity members (location, teleport, health) come from {@link LivingEntityBridge}. The one
+ * exception is a mod machine, which has {@link #machine()} (ADR-040).
  */
 public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
 
@@ -372,5 +373,17 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
     @AnyThread
     default java.util.Set<String> pluginChannels() {
         return java.util.Set.of();
+    }
+
+    /**
+     * The identity of the mod machine behind this object, or empty for a connected player
+     * (ADR-040). Fixed when the object is made. When present, {@link #uuid()} and {@link #name()}
+     * are those of the identity, and the UUID may be the one of a player who is online: such an
+     * object must never be looked up, cached or attached to permissions by UUID, or the machine
+     * becomes its owner.
+     */
+    @AnyThread
+    default Optional<MachineIdentity> machine() {
+        return Optional.empty();
     }
 }

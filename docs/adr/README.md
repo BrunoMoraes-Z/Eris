@@ -21,7 +21,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [013](013-plugin-nms-class-visibility.md) | Plugin class visibility of Minecraft (amends 007) | Proposed (implemented in N1, sign-off pending); decision 4 superseded by ADR-036 |
 | [014](014-permission-bridge.md) | Bidirectional permission bridge | Accepted; Amendment D (live plugin registry, defaults against explicit grants, mods on a replaced permissible; D.8 the permission plugin governs over a permission mod) implemented; D.9 decided, not implemented; Amendment E (select `eris:bridge` automatically) proposed, awaiting the owner |
 | [015](015-modded-content-and-world-naming.md) | Modded items/blocks and world naming | Accepted |
-| [016](016-fake-player-and-machine-event-policy.md) | Plugin control over fake-player and machine events | Accepted (requirement); API proposed |
+| [016](016-fake-player-and-machine-event-policy.md) | Plugin control over fake-player and machine events | Superseded by ADR-040 |
 | [017](017-spigot-mapped-plugin-remapper.md) | Spigot-mapped plugin remapper (L1): licences, per-jar stage, cache |  Accepted |
 | 019 | PDC and Bukkit data storage format in world data | Reserved, not written |
 | [018](018-packet-access-and-netty-pipeline.md) | Packet access and the Netty pipeline (ProtocolLib): real channel for NMS-granted plugins, `MinecraftServer#getServer` accessor Mixin as an exception to the M5 member rule, `CraftChatMessage`, negotiation guard (no payload hiding, decided by owner 2026-12-21), configuration send queue and pong hold for granted plugins (Amendments C to E) | Accepted |
@@ -43,6 +43,8 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [035](035-live-profile-write-and-paper-identity.md) | `PlayerBridge#setProfileProperties` for `Player#setPlayerProfile` (Paper's refresh sequence, mod-safety) and the Paper identity probe (stay non-Paper; per-plugin list only when needed) | Accepted |
 | [036](036-automatic-nms-grant-and-paper-identity.md) | Automatic NMS grant and Paper identity: six `[plugins]` keys, deny and force lists, a curated database (exact jar hash, or a later version of the same plugin), a conservative bytecode scan (grant only), a facade-only tier; supersedes ADR-013 decision 4, amends ADR-017 and ADR-035 item 2 | Accepted |
 | [037](037-plugin-messaging-bridge.md) | Plugin messaging bridge (`Player#sendPluginMessage`, `PluginMessageEvent` source, BungeeCord/Velocity channels) over NeoForge payloads, never shadowing a mod channel; `PluginMessagingBridge` in `bridge-api` | Accepted |
+| 038, 039 | Plugin access to non-public game members; world-protection events | On other branches |
+| [040](040-mod-machines-in-protected-land.md) | Mod machines (fake players) in plugin-protected land: owned machines act with their player's rights, shared identities are refused by default, only protection plugins are asked; `/eris fakeplayers`; supersedes ADR-016 | Accepted; contracts landed, not implemented |
 
 ## Template
 

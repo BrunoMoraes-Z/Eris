@@ -53,8 +53,8 @@ the plugin only when the operator sets `permissionHandler = "eris:bridge"` (`con
 with any other handler that handler alone answers. With `eris:bridge`, only an explicit provider answer
 overrides the wrapped handler. A `command.*` node with no opinion answers as under the default handler
 (false). That handler never gives a fake player a provider answer. The gate of a command does not make this
-distinction: it asks by UUID, so a machine that runs commands under its owner's UUID gets the owner's
-answers. With a permission plugin such as LuckPerms and the
+distinction yet: it asks by UUID, so a machine that runs commands under its owner's UUID gets the owner's
+answers. ADR-040 (decided, not implemented) ends that: no provider will be asked for a machine. With a permission plugin such as LuckPerms and the
 default handler, Eris says so in one INFO line at start. So when a LuckPerms entry and your group file disagree, LuckPerms wins, and that includes its
 wildcards: a `*` granted there overrides your denials. Where the plugin has no entry, your mod
 decides. A default from `plugin.yml` is never an explicit answer, so your mod can override it. A
