@@ -57,6 +57,10 @@ public class ErisServer extends UnsupportedServer {
     private final Logger logger = Logger.getLogger("Minecraft");
     private final ErisUnsafeValues unsafe = new ErisUnsafeValues();
     private final ServicesManager services = new ErisServicesManager(this);
+    // Held over read, filter and push of the incoming channels (ADR-037 amendment B.6): without it
+    // a
+    // slower thread could push an older set last. Declared before the messenger that uses it.
+    private final Object incomingChannelsLock = new Object();
     private final PluginMessaging.Messenger messenger =
             new PluginMessaging.Messenger(
                     this::incomingChannelsChanged, this::pluginChannelReserved, logger);
@@ -1242,16 +1246,18 @@ public class ErisServer extends UnsupportedServer {
 
     /** Tells the platform which channels plugins listen on (ADR-037); callable from any thread. */
     private void incomingChannelsChanged() {
-        try {
-            // A channel a mod owns is left out (ADR-037 amendment A); the Messenger warned.
-            Set<String> wire = PluginMessaging.toWire(messenger.getIncomingChannels());
-            wire.removeIf(this::pluginChannelReserved);
-            bridge.pluginMessaging().updateIncomingChannels(wire);
-        } catch (RuntimeException failure) {
-            logger.log(
-                    java.util.logging.Level.WARNING,
-                    "Eris could not update the plugin message channels",
-                    failure);
+        synchronized (incomingChannelsLock) {
+            try {
+                // A channel a mod owns is left out (ADR-037 amendment A); the Messenger warned.
+                Set<String> wire = PluginMessaging.toWire(messenger.getIncomingChannels());
+                wire.removeIf(this::pluginChannelReserved);
+                bridge.pluginMessaging().updateIncomingChannels(wire);
+            } catch (RuntimeException failure) {
+                logger.log(
+                        java.util.logging.Level.WARNING,
+                        "Eris could not update the plugin message channels",
+                        failure);
+            }
         }
     }
 
@@ -1268,7 +1274,8 @@ public class ErisServer extends UnsupportedServer {
             logger.log(
                     java.util.logging.Level.INFO,
                     "A plugin message from {0} on {1} was not sent: the client did not register"
-                            + " the channel, a mod owns it, or the message is too large",
+                            + " the channel, a mod or the game owns it, the message is too large,"
+                            + " or the player was not available (for example while respawning)",
                     new Object[] {source.getName(), channel});
         }
     }

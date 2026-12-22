@@ -220,4 +220,43 @@ class PluginMessagingTest {
             messenger.unregisterOutgoingPluginChannel(hello);
         }
     }
+
+    /** ADR-037 B.6: two threads registering at once must not let the older set be pushed last. */
+    @Test
+    void concurrentRegistrationsNeverLoseAChannel() throws Exception {
+        PluginMessageListener listener = (channel, from, message) -> {};
+        java.util.Set<String> before = bridge.pluginMessaging.incoming;
+        java.util.concurrent.CyclicBarrier barrier = new java.util.concurrent.CyclicBarrier(2);
+        java.util.concurrent.ExecutorService threads =
+                java.util.concurrent.Executors.newFixedThreadPool(2);
+        int lost = 0;
+        try {
+            for (int round = 0; round < 20_000; round++) {
+                List<java.util.concurrent.Future<?>> both = new ArrayList<>();
+                for (int k = 0; k < 2; k++) {
+                    String channel = "race:c" + k;
+                    both.add(
+                            threads.submit(() -> {
+                                barrier.await();
+                                Bukkit.getMessenger()
+                                        .registerIncomingPluginChannel(hello, channel, listener);
+                                return null;
+                            }));
+                }
+                for (java.util.concurrent.Future<?> done : both) {
+                    done.get();
+                }
+                if (!bridge.pluginMessaging.incoming.containsAll(Set.of("race:c0", "race:c1"))) {
+                    lost++;
+                }
+                Bukkit.getMessenger().unregisterIncomingPluginChannel(hello, "race:c0");
+                Bukkit.getMessenger().unregisterIncomingPluginChannel(hello, "race:c1");
+                bridge.pluginMessaging.updates.clear();
+            }
+        } finally {
+            threads.shutdownNow();
+        }
+        assertThat(lost).as("registrations lost of 20000").isZero();
+        assertThat(bridge.pluginMessaging.incoming).isEqualTo(before);
+    }
 }
