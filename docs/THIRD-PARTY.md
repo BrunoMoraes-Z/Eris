@@ -19,17 +19,15 @@ pinned hash and licence, and the build verifies the hash.
   `f86ce34f2759c69df82578c397ff55b666c84626229a98f598458b960c21b38c95d6bfef4772af7f963c4f4868e5e2d9aef6b99c1d51bab55bf45e0e6e6b5ed4`,
   sha1 `9430cc2ab64ff89d698be593769fb9f9ee4efae6`, size 3 642 581, checked in full against `api.modrinth.com/v2/version/v5qtqRQi`); the build downloads it, compares SHA-256 and size with `release.json` and
   fails on any difference (`./gradlew :distribution:fetchSpark`).
-- Shaded inside the jar (coordinates from `spark-common/build.gradle` at the pinned commit),
-  relocated under `me.lucko.spark.lib.*`: `tools.profiler:async-profiler:3.0` (with the native
-  libraries), `org.ow2.asm:asm:9.7`, `net.bytebuddy:byte-buddy-agent:1.14.17`,
-  `com.google.protobuf:protobuf-javalite:4.28.2`, `me.lucko:bytesocks-java-client` (with
-  Java-WebSocket) and net.kyori adventure components. Their licences (believed Apache-2.0,
-  BSD-3-Clause and MIT) were **not verified** here. The jar carries no `LICENSE` or `NOTICE` file,
-  and spark's source tree is not known to carry the NOTICE texts either. **Open item for the
-  project owner:** decide whether async-profiler, byte-buddy and the others need their notices to
-  travel with the binary, and add them to `THIRD-PARTY-NOTICES` if so.
+- Shaded inside the jar, relocated under `me.lucko.spark.lib.*`, with the versions declared in the
+  build files of the pinned commit: async-profiler 3.0 (with its native libraries, Apache-2.0),
+  byte-buddy-agent 1.14.17 (with its Windows attach libraries, Apache-2.0), ASM 9.7 (BSD-3-Clause),
+  protobuf-javalite 4.28.2 (BSD-3-Clause), bytesocks-java-client 1.0 (MIT), Java-WebSocket 1.5.4
+  (MIT; version from bytesocks' pom at its last commit of 2023-08-28, not read from the snapshot),
+  adventure 4.17.0, examination, option and adventure-text-feature-pagination (MIT). Each was read
+  in the project's repository at that tag, and the texts are in `THIRD-PARTY-NOTICES`.
 - The jar's `THIRD-PARTY-NOTICES` resource carries the copyright lines (from spark's `HEADER.txt`),
-  the GPLv3 pointer, the coordinates of the shaded components and the source location.
+  the shaded components with their licences and the source location.
 
 ### Corresponding source (GPL-3.0 section 6)
 
@@ -67,7 +65,7 @@ spark build newer than 1.10.124 exists for Minecraft 1.21.1.
 
 ## Added with ADR-026 (plugin libraries and JDBC drivers)
 
-The jars below are layer jars (data files of the plugin layer, hashes in `layer.sha256`), shipped unmodified, each with the `LICENSE` and `NOTICE` files it carries. Their versions and SHA-256 are the ones of Paper 1.21.1 build 133's `META-INF/libraries.list` (read in `local/systemtest/paper-base/paper.jar`), and the build puts the same bytes in the layer.
+The jars below are layer jars (data files of the plugin layer, hashes in `layer.sha256`), shipped unmodified. Some carry `LICENSE` and `NOTICE` files, which stay inside; that alone is not the notice, which is in `THIRD-PARTY-NOTICES` for every one of them. Their versions and SHA-256 are the ones of Paper 1.21.1 build 133's `META-INF/libraries.list` (read in `local/systemtest/paper-base/paper.jar`), and the build puts the same bytes in the layer.
 
 | Component | File in the layer | Version | Origin | SHA-256 | Licence |
 |---|---|---|---|---|---|
@@ -79,7 +77,7 @@ The jars below are layer jars (data files of the plugin layer, hashes in `layer.
 | httpcore | `httpcore-4.4.16.jar` | 4.4.16 | Maven Central | `6c9b3dd142a09dc468e23ad39aad6f75a0f2b85125104469f026e52a474e464f` | Apache-2.0 |
 | commons-codec | `commons-codec-1.16.0.jar` | 1.16.0 | Maven Central | `56595fb20b0b85bc91d0d503dad50bb7f1b9afc0eed5dffa6cbb25929000484d` | Apache-2.0 |
 | commons-lang | `commons-lang-2.6.jar` | 2.6 | Maven Central (`commons-lang:commons-lang:2.6`; Paper keeps it on its server class path for legacy plugins, ADR-018) | `50f11b09f877c294d56f24463f47d28f929cf5044f648661c0f0cfbae9a2f49c` | Apache-2.0 |
-| jcl-over-slf4j | `jcl-over-slf4j-1.7.36.jar` | 1.7.36 | Maven Central | `ab57ca8fd223772c17365d121f59e94ecbf0ae59d08c03a3cb5b81071c019195` | MIT (SLF4J; the jar carries no licence file) |
+| jcl-over-slf4j | `jcl-over-slf4j-1.7.36.jar` | 1.7.36 | Maven Central | `ab57ca8fd223772c17365d121f59e94ecbf0ae59d08c03a3cb5b81071c019195` | Apache-2.0 (the pom, the module's `LICENSE.txt` at tag `v_1.7.36` and the sources headers; the rest of SLF4J is MIT) |
 | slf4j-nop | `slf4j-nop-2.0.9.jar` | 2.0.9 | Maven Central (same version as the layer's slf4j-api; Paper has a log4j binding instead) | `5612367b12bac3eacf4e6ff4e06ce5ba1c83c4d8d6d5e2ea5f924635717a6d83` | MIT |
 | `MavenLibraryResolver` replacement | `io/papermc/paper/plugin/loader/library/impl/MavenLibraryResolver.class` in `eris-paper-binding-*.jar` | Paper 1.21.1 build 133 | PaperMC/Paper `paper-api` `io/papermc/paper/plugin/loader/library/impl/MavenLibraryResolver.java` @ `3cb8529` (ver/1.21.1) | built from `versions/mc-1.21.1/paper/src/shadow/java` | GPL-3.0 (ADR-011 tier B; modified for Eris; provenance header in the file) |
 
@@ -135,3 +133,70 @@ When a Spigot-mapped, NMS-granted plugin needs remapping, the server downloads t
 
 
 The bootstrap logs one WARN line when it first obtains the file: it names the source (PaperMC with the pinned URL and hash, or the local jar), says the file holds Mojang mappings that Mojang's licence does not allow to redistribute "complete and unmodified", that it stays in `.eris/mappings/` on this machine, and how to turn the stage off. `[plugins] remap-spigot-paper-jar = "<path>"` reads the file from a local Paper patched server jar, a dev-bundle zip or a Paperclip launcher (run once, patch-only, in a short-lived child process) instead; it is accepted only when the sha256 of the extracted `reobf.tiny` matches the pinned value (any Paper build carrying the identical file works), otherwise the download is used.
+
+## Everything the jar ships
+
+`distribution/src/notices/THIRD-PARTY-NOTICES` (with `licenses/` and the root `LICENSE`) is the list
+that travels with the jar, one entry per component. `:distribution:verifyThirdPartyNotices`, part of
+`check`, reads the built jar, nested jars included, and fails when a third-party jar or class has no
+entry, when an entry is stale, when the pinned SHA-256 of `eris-spark.jar` or of a SNAPSHOT differs,
+or when a dependency's classes or resources were merged into a first-party jar. It does not read what
+is shaded inside a third-party jar: **review the nested components by hand on every bump**. No Mixin
+jar ships; Mixin is downloaded by the NeoForge installer.
+
+The inventory was taken from the built artifact on 2026-12-22.
+
+| Licence | Shipped components |
+|---|---|
+| GPL-3.0 | paper-api 1.21.1-R0.1-SNAPSHOT (build 128); spark 1.10.124 (or later versions; spark-api MIT); the `MavenLibraryResolver` replacement |
+| GPL-2.0 with exceptions | mysql-connector-j 8.4.0 |
+| Apache-2.0 | commons-codec 1.16.0, commons-lang 2.6, commons-lang3 3.12.0, error_prone_annotations 2.18.0, guava 32.1.2-jre, failureaccess 1.0.1, listenablefuture, fastutil 8.5.6, gson 2.10.1, httpclient 4.5.14, httpcore 4.4.16, javax.inject 1, jcl-over-slf4j 1.7.36, json-simple 1.1.1, jspecify 1.0.0, jsr305 3.0.2, maven 3.9.6 (6 jars), maven-resolver 1.9.18 (7 jars), plexus-interpolation 1.26, plexus-utils 3.5.1, snakeyaml 2.2, sqlite-jdbc 3.46.0.0; in spark: async-profiler, byte-buddy-agent |
+| MIT | adventure 4.17.0 (8 jars), examination 1.3.0, option 1.0.0, brigadier 1.2.9, checker-qual 3.33.0, joml 1.10.5, slf4j 2.0.9; in spark: bytesocks, Java-WebSocket, adventure |
+| BSD-3-Clause | ASM 9.10.1 (3 jars), protobuf-java 3.25.1; in spark: ASM 9.7, protobuf-javalite |
+| BSD-style with an extra clause | bungeecord-chat 1.20-R0.2-deprecated+build.18 |
+| EPL-1.0 | org.eclipse.sisu.inject 0.9.0.M2 (repackages ASM 9.2, BSD-3-Clause) |
+
+## Downloaded at run time (never shipped)
+
+Eris does not convey these; they arrive on the operator's machine from their publishers. The NeoForge
+library licences are the ones their poms declare (followed to parent poms), read for the list in the
+pinned installer's `version.json` and `install_profile.json`.
+
+| Download | Licence |
+|---|---|
+| Minecraft `server.jar` 1.21.1 and the libraries bundled in it (not itemised) | Minecraft EULA (proprietary) and the libraries' own |
+| NeoForge 21.1.268 installer; neoforge, bus, coremods, mergetool, JarJar*, installertools, AutoRenamingTool, srgutils (both) | LGPL-2.1 |
+| night-config 3.8.3 | LGPL-3.0 |
+| accesstransformers, securejarhandler, sponge-mixin 0.16.4, terminalconsoleappender, jopt-simple, slf4j, fastcsv, checker-qual | MIT |
+| maven-artifact, typetools, commons-*, log4j, guava, gson, noexception, plexus-utils, j2objc, jsr305, error_prone, opencsv | Apache-2.0 |
+| ASM, antlr4-runtime, jline, SpecialSource | BSD |
+| nashorn-core 15.4 | GPL-2.0 with the Classpath exception |
+| neoform 1.21.1-20240808.144430 | pom: "All Rights Reserved, No redistribution." |
+| FML earlydisplay and loader, modlauncher, bootstraplauncher, com.mojang:logging | **not established** (their poms declare none) |
+| Paper 1.21.1 dev-bundle 128 or Paperclip 133, only for NMS remapping (`reobf.tiny`, above) | GPL-3.0; the mappings also carry Mojang's terms |
+| Libraries that plugins declare, from Maven Central or the operator's mirror | whatever each library states |
+
+## Open questions for the owner
+
+None of these was decided here, and nothing was removed, replaced or upgraded. Nobody involved is a
+lawyer; "incompatible" below quotes the FSF's licence list (https://www.gnu.org/licenses/license-list.html)
+or the licence's own words.
+
+1. `bungeecord-chat` ships `mojang-translations/en_US.properties` ("(c) 2017 Mojang AB") and
+   `en_us.json`: Mojang files inside the Eris jar, against the "no Mojang" rule and ADR-001.
+2. The BungeeCord licence says "You may not use the software for commercial software hosting services
+   without written permission from the author." That is a restriction GPL-3.0 does not have (its
+   sections 7 and 10). paper-api depends on this jar.
+3. `co/aikar/util/LoadingIntMap` in paper-api is headed "proprietary software and must not be
+   redistributed without Starlis LLC's approval". Paper publishes the same class.
+4. EPL-1.0 (sisu) is listed by the FSF as incompatible with the GPL.
+5. Apache Software License 1.1 files are in plexus-interpolation and plexus-utils (FSF: incompatible
+   with the GPL). plexus-utils also has the Indiana University Extreme! Lab licence (an
+   acknowledgment clause; not on the FSF list under that name).
+6. `javax.annotation.concurrent` in jsr305 is CC-BY 2.5. The FSF lists CC-BY 4.0 as compatible and
+   advises against Creative Commons licences for software; it says nothing of 2.5 there.
+7. Corresponding source for GPL binaries: only spark has a release archive. paper-api (commit
+   `3cb8529`) and mysql-connector-j (tag `8.4.0`) have pointers to their publishers' repositories.
+   Decide whether releases should attach those archives too.
+8. Eris (GPL-3.0-only, no linking exception) runs in one JVM with the proprietary Minecraft server.
+
