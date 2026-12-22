@@ -23,9 +23,10 @@ class AsyncDisableRefusedThreadTest {
                     throw new OutOfMemoryError("unable to create native thread (simulated)");
                 });
         server.submitSaves();
-        AtomicBoolean savedBeforeClose = new AtomicBoolean();
-        AsyncStopFixture.onDisable(
-                () -> savedBeforeClose.set(AsyncStopFixture.awaitSaves(AsyncStopFixture.SAVES)));
+        // Looked at on entry, without waiting: an onDisable that waited would let the tasks drain
+        // by itself and prove nothing about the growth step.
+        AtomicBoolean queueDrained = new AtomicBoolean();
+        AsyncStopFixture.onDisable(() -> queueDrained.set(server.pool().getQueue().isEmpty()));
         new Thread(
                         () -> {
                             try {
@@ -39,7 +40,8 @@ class AsyncDisableRefusedThreadTest {
 
         Bukkit.getPluginManager().disablePlugin(server.plugin);
 
-        assertThat(savedBeforeClose).isTrue();
+        assertThat(queueDrained).isTrue();
+        assertThat(AsyncStopFixture.awaitSaves(AsyncStopFixture.SAVES)).isTrue();
         assertThat(server.log).noneMatch(line -> line.contains("did not run"));
         server.binding.close();
     }
