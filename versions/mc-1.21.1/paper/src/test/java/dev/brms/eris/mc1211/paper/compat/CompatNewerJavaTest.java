@@ -68,6 +68,16 @@ class CompatNewerJavaTest {
     }
 
     @Test
+    void versionedEntriesCountUpToTheRunningJava() throws IOException {
+        Map<String, byte[]> entries =
+                Map.of("META-INF/versions/25/p/M.class", clazz("p/M", MINECRAFT));
+        Path jar = CompatJars.jar(root.resolve("p.jar"), "P", "p.M", "1", entries);
+
+        assertThat(scanner(21).scan(jar, "a").grant()).isFalse();
+        assertThat(scanner(25).scan(jar, "a").grant()).isTrue();
+    }
+
+    @Test
     void aCachedResultDoesNotOutliveTheJavaThatMadeIt() throws IOException {
         Map<String, byte[]> entries =
                 Map.of("p/M.class", compiledFor(RUNNING + 1, clazz("p/M", MINECRAFT)));
