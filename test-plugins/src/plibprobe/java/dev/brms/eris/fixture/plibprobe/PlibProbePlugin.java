@@ -69,10 +69,11 @@ public final class PlibProbePlugin extends JavaPlugin implements Listener {
         switch (mode) {
             case "observe" -> registerChat(false);
             case "rewrite" -> registerChat(true);
-            case "noop-payload" -> registerPayloads(false, false);
-            case "noop-payload-async" -> registerPayloads(false, true);
+            case "noop-payload" -> registerPayloads(false, false, true);
+            case "noop-payload-out" -> registerPayloads(false, false, false);
+            case "noop-payload-async" -> registerPayloads(false, true, true);
             case "payload-phases" -> registerPhases();
-            case "cancel-register" -> registerPayloads(true, false);
+            case "cancel-register" -> registerPayloads(true, false, true);
             case "chunk" -> registerChunk();
             case "spigot" ->
                     // ADR-035 Amendment E (G2): ProtocolLib's own view of the server brand.
@@ -190,21 +191,26 @@ public final class PlibProbePlugin extends JavaPlugin implements Listener {
     // ---- T3: configuration-phase payloads
     // ---------------------------------------------------------
 
-    private void registerPayloads(boolean cancelRegister, boolean async) {
+    private static PacketType[] payloadTypes(boolean inbound) {
+        return inbound
+                ? new PacketType[] {
+                    PacketType.Configuration.Server.CUSTOM_PAYLOAD,
+                    PacketType.Configuration.Client.CUSTOM_PAYLOAD
+                }
+                : new PacketType[] {PacketType.Configuration.Server.CUSTOM_PAYLOAD};
+    }
+
+    private void registerPayloads(boolean cancelRegister, boolean async, boolean inbound) {
         PacketAdapter adapter =
                 new PacketAdapter(
                         async
                                 ? PacketAdapter.params()
                                         .plugin(this)
-                                        .types(
-                                                PacketType.Configuration.Server.CUSTOM_PAYLOAD,
-                                                PacketType.Configuration.Client.CUSTOM_PAYLOAD)
+                                        .types(payloadTypes(inbound))
                                         .optionAsync()
                                 : PacketAdapter.params()
                                         .plugin(this)
-                                        .types(
-                                                PacketType.Configuration.Server.CUSTOM_PAYLOAD,
-                                                PacketType.Configuration.Client.CUSTOM_PAYLOAD)
+                                        .types(payloadTypes(inbound))
                                         .optionSync()) {
                     @Override
                     public void onPacketSending(PacketEvent event) {

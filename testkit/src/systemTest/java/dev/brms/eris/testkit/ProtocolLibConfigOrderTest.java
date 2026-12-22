@@ -93,10 +93,9 @@ class ProtocolLibConfigOrderTest {
      * (trace {@code 0x5 0xc 0xe 0x1 0x1 0x1 ...} against {@code 0x1 0x1 0x1 0x5 ...}). The ids and
      * their order are unchanged; the interleaving is not. NeoForge uses the ping as the barrier
      * after which it expects the client's answer to the {@code neoforge:network} query, so this is
-     * the stall shape of ADR-018. Disabled until the cause is found (see the T3 report).
+     * the stall shape of ADR-018. Fixed by the send queue of ADR-018 Amendment C.2
+     * (ConfigSendOrderMixin).
      */
-    @org.junit.jupiter.api.Disabled(
-            "Eris gap G3: observed configuration payloads are delivered after later unobserved packets")
     @Test
     void aListenerKeepsThePayloadsAheadOfThePing() throws Exception {
         String[] traces = traces();

@@ -49,10 +49,12 @@ public final class NegotiationGuard {
      */
     static void arm(Supplier<List<String>> grantedPlugins) {
         plugins = grantedPlugins;
+        NegotiationGuardState.set(true);
     }
 
     /** Disarms the guard and forgets every connection. */
     static void disarm() {
+        NegotiationGuardState.set(false);
         plugins = null;
         WATCH.clear();
     }
