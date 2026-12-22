@@ -1019,6 +1019,19 @@ public class ErisPlayer extends UnsupportedPlayer {
         return bridge.locale();
     }
 
+    /**
+     * Paper's {@code Player#locale()}: the language of the client settings, parsed by Adventure,
+     * {@code en_US} when it does not parse (Paper 1.21.1 build 133, {@code
+     * ServerPlayer#updateOptionsNoEvents}, {@code javap}). The bridge reads the live settings, so a
+     * change in the client's options is seen at once. {@code PlayerLocaleChangeEvent} is not fired.
+     */
+    @Override
+    public java.util.Locale locale() {
+        java.util.Locale parsed =
+                net.kyori.adventure.translation.Translator.parseLocale(bridge.locale());
+        return parsed != null ? parsed : java.util.Locale.US;
+    }
+
     @Override
     public void chat(String message) {
         if (message == null) {

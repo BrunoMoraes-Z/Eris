@@ -89,6 +89,9 @@ final class NbtText {
             Object translate = compound.entries().get("translate");
             if (plain != null) {
                 text.append(flatten(plain));
+            } else if (compound.entries().containsKey("")) {
+                // A plain string inside a list of compounds is wrapped under the empty key.
+                text.append(flatten(compound.entries().get("")));
             } else if (translate != null) {
                 // The key stands in for the translated text; its arguments follow.
                 text.append('<').append(flatten(translate));

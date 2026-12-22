@@ -178,6 +178,31 @@ public record FixtureScript(
      */
     public record Client(String label, ClientAction action) implements Step {}
 
+    /**
+     * Joins as {@code player} and keeps the client connected, reading in the background, while the
+     * later steps run (console commands included), until {@link Restart} or the end of the script.
+     */
+    public record Hold(String player) implements Step {}
+
+    /**
+     * The held {@code player} types {@code line} (no slash) in the chat box; each expected text
+     * must arrive afterwards as system chat to that player.
+     */
+    public record Type(String player, String line, List<String> expectedChat) implements Step {
+        public Type {
+            expectedChat = List.copyOf(expectedChat);
+        }
+    }
+
+    /** Sends the client settings of a held {@code player} with this language, mid-session. */
+    public record Language(String player, String code) implements Step {}
+
+    /**
+     * Disconnects the held clients, stops the server through the console and starts it again on the
+     * same directory. The observation is the exit code of the first stop.
+     */
+    public record Restart() implements Step {}
+
     /** Stops the server through the console; the observation is the exit code. */
     public record Stop() implements Step {}
 
@@ -280,6 +305,26 @@ public record FixtureScript(
 
         public Builder awaitFile(String relativePath, String contentRegex) {
             steps.add(new AwaitFile(relativePath, Pattern.compile(contentRegex)));
+            return this;
+        }
+
+        public Builder hold(String player) {
+            steps.add(new Hold(player));
+            return this;
+        }
+
+        public Builder type(String player, String line, String... expectedChat) {
+            steps.add(new Type(player, line, List.of(expectedChat)));
+            return this;
+        }
+
+        public Builder language(String player, String code) {
+            steps.add(new Language(player, code));
+            return this;
+        }
+
+        public Builder restart() {
+            steps.add(new Restart());
             return this;
         }
 
