@@ -24,8 +24,11 @@ pinned hash and licence, and the build verifies the hash.
   byte-buddy-agent 1.14.17 (with its Windows attach libraries, Apache-2.0), ASM 9.7 (BSD-3-Clause),
   protobuf-javalite 4.28.2 (BSD-3-Clause), bytesocks-java-client 1.0 (MIT), Java-WebSocket 1.5.4
   (MIT; version from bytesocks' pom at its last commit of 2023-08-28, not read from the snapshot),
-  adventure 4.17.0, examination, option and adventure-text-feature-pagination (MIT). Each was read
-  in the project's repository at that tag, and the texts are in `THIRD-PARTY-NOTICES`.
+  adventure 4.17.0, examination, option and adventure-text-feature-pagination (MIT). The licences
+  were read in each project's repository, at the version's tag except for bytesocks (default
+  branch), pagination (`master`) and protobuf (`v28.2`); the texts are in `THIRD-PARTY-NOTICES`.
+  The async-profiler natives are committed in spark's repository (built from commit `3cf733d` per
+  its build file) and were not compared with an upstream binary.
 - The jar's `THIRD-PARTY-NOTICES` resource carries the copyright lines (from spark's `HEADER.txt`),
   the shaded components with their licences and the source location.
 
@@ -140,7 +143,8 @@ The bootstrap logs one WARN line when it first obtains the file: it names the so
 that travels with the jar, one entry per component. `:distribution:verifyThirdPartyNotices`, part of
 `check`, reads the built jar, nested jars included, and fails when a third-party jar or class has no
 entry, when an entry is stale, when the pinned SHA-256 of `eris-spark.jar` or of a SNAPSHOT differs,
-or when a dependency's classes or resources were merged into a first-party jar. It does not read what
+or when a first-party jar (the outer one or a nested one) holds a class or resource outside its
+allowlist, as merged dependency content would. It does not read what
 is shaded inside a third-party jar: **review the nested components by hand on every bump**. No Mixin
 jar ships; Mixin is downloaded by the NeoForge installer.
 
@@ -158,21 +162,27 @@ The inventory was taken from the built artifact on 2026-12-22.
 
 ## Downloaded at run time (never shipped)
 
-Eris does not convey these; they arrive on the operator's machine from their publishers. The NeoForge
-library licences are the ones their poms declare (followed to parent poms), read for the list in the
-pinned installer's `version.json` and `install_profile.json`.
+Eris does not convey these; they arrive on the operator's machine from their publishers. The library
+lists are the pinned NeoForge installer's `version.json` and `install_profile.json`, and
+`META-INF/libraries.list` of the pinned `server.jar`. Licences are those the poms declare (followed
+to parent poms) unless a repository is named.
 
 | Download | Licence |
 |---|---|
-| Minecraft `server.jar` 1.21.1 and the libraries bundled in it (not itemised) | Minecraft EULA (proprietary) and the libraries' own |
+| Minecraft `server.jar` 1.21.1 itself | Minecraft EULA (proprietary) |
+| Mojang libraries: authlib 6.0.54, logging 1.2.7 | **not established** (no licence in the pom, no public repository found) |
+| datafixerupper 8.0.16; brigadier 1.3.10 | MIT (the Mojang/DataFixerUpper and Mojang/brigadier repositories; not read at these versions) |
 | NeoForge 21.1.268 installer; neoforge, bus, coremods, mergetool, JarJar*, installertools, AutoRenamingTool, srgutils (both) | LGPL-2.1 |
+| FML loader and earlydisplay 4.0.45 | LGPL-2.1 (`LICENSE.txt` of neoforged/FancyModLoader at `44982c69`) |
+| modlauncher 11.0.5, bootstraplauncher 2.0.2 | LGPL-3.0 (`LICENSE` of the McModLauncher repositories at `901c6ea8` and `863489e5`) |
 | night-config 3.8.3 | LGPL-3.0 |
-| accesstransformers, securejarhandler, sponge-mixin 0.16.4, terminalconsoleappender, jopt-simple, slf4j, fastcsv, checker-qual | MIT |
-| maven-artifact, typetools, commons-*, log4j, guava, gson, noexception, plexus-utils, j2objc, jsr305, error_prone, opencsv | Apache-2.0 |
+| accesstransformers, securejarhandler, sponge-mixin 0.16.4, terminalconsoleappender, jopt-simple, slf4j 2.0.9, fastcsv, checker-qual, oshi-core 6.4.10 | MIT |
+| netty 4.1.97.Final, lz4-java 1.8.0, fastutil 8.5.12, maven-artifact, typetools, commons-*, log4j 2.22.1, guava, failureaccess, listenablefuture, gson, noexception, plexus-utils, j2objc, jsr305, error_prone, opencsv | Apache-2.0 |
+| jna and jna-platform 5.14.0 | LGPL-2.1-or-later or Apache-2.0 |
+| joml 1.10.5 | MIT |
 | ASM, antlr4-runtime, jline, SpecialSource | BSD |
 | nashorn-core 15.4 | GPL-2.0 with the Classpath exception |
 | neoform 1.21.1-20240808.144430 | pom: "All Rights Reserved, No redistribution." |
-| FML earlydisplay and loader, modlauncher, bootstraplauncher, com.mojang:logging | **not established** (their poms declare none) |
 | Paper 1.21.1 dev-bundle 128 or Paperclip 133, only for NMS remapping (`reobf.tiny`, above) | GPL-3.0; the mappings also carry Mojang's terms |
 | Libraries that plugins declare, from Maven Central or the operator's mirror | whatever each library states |
 
@@ -183,7 +193,8 @@ lawyer; "incompatible" below quotes the FSF's licence list (https://www.gnu.org/
 or the licence's own words.
 
 1. `bungeecord-chat` ships `mojang-translations/en_US.properties` ("(c) 2017 Mojang AB") and
-   `en_us.json`: Mojang files inside the Eris jar, against the "no Mojang" rule and ADR-001.
+   `en_us.json`: Mojang files inside the Eris jar, against ADR-011 ("no Mojang-derived text or data,
+   ever"), and against the spirit of ADR-001 and CLAUDE.md, which speak of code.
 2. The BungeeCord licence says "You may not use the software for commercial software hosting services
    without written permission from the author." That is a restriction GPL-3.0 does not have (its
    sections 7 and 10). paper-api depends on this jar.
@@ -195,8 +206,8 @@ or the licence's own words.
    acknowledgment clause; not on the FSF list under that name).
 6. `javax.annotation.concurrent` in jsr305 is CC-BY 2.5. The FSF lists CC-BY 4.0 as compatible and
    advises against Creative Commons licences for software; it says nothing of 2.5 there.
-7. Corresponding source for GPL binaries: only spark has a release archive. paper-api (commit
-   `3cb8529`) and mysql-connector-j (tag `8.4.0`) have pointers to their publishers' repositories.
+7. Corresponding source for GPL binaries: only spark has a release archive. paper-api (its
+   published sources jar) and mysql-connector-j (tag `8.4.0`) have pointers to their publishers' repositories.
    Decide whether releases should attach those archives too.
 8. Eris (GPL-3.0-only, no linking exception) runs in one JVM with the proprietary Minecraft server.
 

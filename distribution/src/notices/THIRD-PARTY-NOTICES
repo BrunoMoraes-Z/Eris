@@ -64,7 +64,8 @@ spark-api is under the MIT licence:
   SOFTWARE.
 
 The spark jar shades the components below, relocated under me.lucko.spark.lib.*.
-Their versions are those declared in the build files of the source commit.
+Their versions are those declared in the build files of the source commit, except
+Java-WebSocket, which bytesocks-java-client brings in.
 
 
 async-profiler 3.0, inside eris-spark.jar (with its native libraries)
@@ -75,6 +76,9 @@ Licence: Apache License, Version 2.0 (also for the JFR reader classes that spark
          copied into me/lucko/spark/common/sampler/async/jfr)
 Copyright: The async-profiler authors
 Source:  https://github.com/async-profiler/async-profiler/tree/v3.0
+The native libraries are committed in spark's repository; its build file names
+async-profiler commit 3cf733d for them. They were not compared with an upstream
+binary.
 
 
 Byte Buddy agent 1.14.17, inside eris-spark.jar (with its Windows attach libraries)
@@ -211,6 +215,7 @@ Java-WebSocket 1.5.4, inside eris-spark.jar
 
 Licence: MIT
 Source:  https://github.com/TooTallNate/Java-WebSocket/tree/v1.5.4
+(the version in bytesocks' pom at its last commit before the snapshot spark uses)
 
   MIT License
 
@@ -424,6 +429,8 @@ File: bungeecord-chat-1.20-R0.2-deprecated+build.18.jar
 Licence: the BungeeCord licence, a BSD-style licence with an additional clause
          on commercial hosting services (reproduced in full below)
 Source:  https://github.com/SpigotMC/BungeeCord
+The jar comes from Paper's Maven repository and carries no licence file; the text
+below is the LICENSE of SpigotMC/BungeeCord's master branch, last changed in 2013.
 
 The jar also carries mojang-translations/en_US.properties and
 mojang-translations/en_us.json. The first is headed "(c) 2017 Mojang AB". They
@@ -562,9 +569,10 @@ Licence-Text: licenses/Apache-2.0.txt
 Licence: Apache License, Version 2.0
 Source:  https://github.com/google/guava/tree/v32.1.2
 Copyright: The Guava Authors
-The com.google.thirdparty.publicsuffix classes of guava are generated from the
-Public Suffix List (https://publicsuffix.org/), Mozilla Public License 2.0
-(licenses/MPL-2.0.txt).
+The com.google.thirdparty.publicsuffix classes of guava hold generated public
+suffix data. Guava's InternetDomainName documentation names the Public Suffix
+List (https://publicsuffix.org/), which is under the Mozilla Public License 2.0
+(licenses/MPL-2.0.txt); the generated file's own header states Apache-2.0.
 
 
 fastutil 8.5.6
@@ -576,15 +584,17 @@ Licence: Apache License, Version 2.0
 Source:  https://github.com/vigna/fastutil/tree/8.5.6
 Copyright: Copyright (C) 2002-2021 Sebastiano Vigna
            Copyright (C) 2003-2021 Paolo Boldi and Sebastiano Vigna
-Some classes derive from the COLT library and keep this notice:
+Some files also carry this notice, for their sorting and binary search code:
 
   Copyright (C) 1999 CERN - European Organization for Nuclear Research.
-  Permission to use, copy, modify, distribute and sell this software and its
-  documentation for any purpose is hereby granted without fee, provided that the
-  above copyright notice appear in all copies and that both that copyright notice
-  and this permission notice appear in supporting documentation. CERN makes no
-  representations about the suitability of this software for any purpose. It is
-  provided "as is" without expressed or implied warranty.
+
+  Permission to use, copy, modify, distribute and sell this software and
+  its documentation for any purpose is hereby granted without fee,
+  provided that the above copyright notice appear in all copies and that
+  both that copyright notice and this permission notice appear in
+  supporting documentation. CERN makes no representations about the
+  suitability of this software for any purpose. It is provided "as is"
+  without expressed or implied warranty.
 
 
 Gson 2.10.1
@@ -1049,7 +1059,7 @@ Licence: Apache License, Version 2.0 (per the artifact's pom); some files carry
          other licences in their headers:
            Apache Software License, Version 1.1 (InterpolatorFilterReader,
            MultiDelimiterInterpolatorFilterReader, Os, StringUtils)
-           MIT, Copyright (c) 2004, The Codehaus (OperatingSystemUtils and others)
+           MIT, Copyright (c) 2004, The Codehaus (OperatingSystemUtils)
 Source:  https://github.com/codehaus-plexus/plexus-interpolation
 Copyright: Codehaus Foundation; The Apache Software Foundation
 
@@ -1143,6 +1153,26 @@ Licence: Apache License, Version 2.0; some files carry the Apache Software
          License 1.1 (text under "plexus-interpolation" above) or the licences
          below
 Source:  https://github.com/codehaus-plexus/plexus-utils
+
+From the file headers of the 3.5.1 sources jar:
+
+  Apache Software License 1.1:
+    Copyright (c) 2000-2002, 2000-2003, 2001, 2001-2003, 2002 and 2002-2003
+    The Apache Software Foundation. All rights reserved.
+  Indiana University Extreme! Lab licence (MXParser):
+    Copyright (C) 2003 The Trustees of Indiana University.
+    Copyright (c) 2003 Extreme! Lab, Indiana University. All rights reserved.
+  ThoughtWorks BSD licence (Commandline, StreamConsumer, StreamPumper):
+    Copyright (c) 2001-2003 and 2003, ThoughtWorks, Inc.
+  Apache-2.0:
+    Copyright 2003-2004 The Apache Software Foundation.
+    Copyright 2004 Sun Microsystems, Inc.
+    Copyright 2007 The Codehaus Foundation.
+  CachedMap, FastMap and TypeFormat (Javolution) state that they are public
+  domain. The XmlPull classes refer to a LICENSE.txt at http://www.xmlpull.org/.
+
+This product includes software developed by the Apache Software Foundation
+(http://www.apache.org/) and (http://www.codehaus.org/).
 
 NOTICE file of plexus-utils-3.5.1.jar:
 
@@ -1297,18 +1327,23 @@ File: paper-api-1.21.1-R0.1-SNAPSHOT.jar sha256:b8df3e7f2739e21072a5263e41b307bd
 Licence: GNU General Public License, version 3 (full text in LICENSE),
          inherited from Bukkit, CraftBukkit and Spigot (Paper's LICENSE.md).
          Contributors listed there released their work under the MIT licence.
-Source:  https://github.com/PaperMC/Paper at commit
-         3cb8529bdbeeec9ff51df2c94e93dbe7e41bb811 (branch ver/1.21.1), directory
-         paper-api; sources jar at https://repo.papermc.io/repository/maven-public/
-         io/papermc/paper/paper-api/1.21.1-R0.1-SNAPSHOT/
-         paper-api-1.21.1-R0.1-20250328.161643-128-sources.jar
+Source:  the sources jar of this exact build,
+         https://repo.papermc.io/repository/maven-public/io/papermc/paper/paper-api/
+         1.21.1-R0.1-SNAPSHOT/paper-api-1.21.1-R0.1-20250328.161643-128-sources.jar
+         Also https://github.com/PaperMC/Paper (branch ver/1.21.1, patches/api over
+         Bukkit). Commit 3cb8529bdbeeec9ff51df2c94e93dbe7e41bb811 is Paper build 133,
+         made at the same minute as this snapshot; that it built the snapshot is
+         inferred from the times.
 
-Files by Daniel Ennis (Aikar) in co/aikar and com/destroystokyo carry the MIT
-licence in their headers:
+Files in co/aikar and com/destroystokyo carry the MIT licence in their headers,
+with these copyright lines:
 
   MIT License
 
-  Copyright (c) 2014-2018 Daniel Ennis <http://aikar.co>
+  Copyright (c) 2014 Daniel Ennis <http://aikar.co>
+  Copyright (c) 2017 Daniel Ennis (Aikar)
+  Copyright (c) 2017 - Daniel Ennis (Aikar)
+  Copyright (c) 2018 Daniel Ennis (Aikar)
 
   Permission is hereby granted, free of charge, to any person obtaining a copy
   of this software and associated documentation files (the "Software"), to deal
