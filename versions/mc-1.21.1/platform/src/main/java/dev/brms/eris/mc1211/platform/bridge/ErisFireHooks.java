@@ -91,7 +91,10 @@ final class ErisFireHooks implements FireMixinSupport.Handler {
         if (failures.add(what)) {
             logger.log(
                     System.Logger.Level.WARNING,
-                    "Eris fire hook '" + what + "' failed and was skipped (the game goes on): " + t);
+                    "Eris fire hook '"
+                            + what
+                            + "' failed and was skipped (the game goes on): "
+                            + t);
         }
     }
 

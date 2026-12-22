@@ -5,11 +5,15 @@ package dev.brms.eris.mc1211.platform;
 import dev.brms.eris.bridge.BlockIgnite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.common.util.FakePlayer;
 
 /**
  * Entry of the fire Mixins into the bridge (ADR-039). Each hook switch is one volatile handler
@@ -85,5 +89,41 @@ public final class FireMixinSupport {
         return level instanceof ServerLevel server && server.getServer().isSameThread()
                 ? server
                 : null;
+    }
+
+    /**
+     * A flint and steel or a fire charge is about to place fire at the clicked face: whether a
+     * plugin refused it. Real players only (ADR-016): a fake player, a dispenser or a machine
+     * without a player keeps the game's behaviour. On a refusal the client, which predicted the
+     * fire and the item use, is sent the block and its inventory again.
+     */
+    public static boolean useRefused(UseOnContext context, BlockIgnite.Cause cause) {
+        Handler handler = ignite;
+        if (handler == null
+                || !(context.getPlayer() instanceof ServerPlayer player)
+                || player instanceof FakePlayer) {
+            return false;
+        }
+        ServerLevel level = serverLevel(context.getLevel());
+        if (level == null) {
+            return false;
+        }
+        BlockPos pos = context.getClickedPos().relative(context.getClickedFace());
+        // The game records block snapshots while an item is used: a plugin's own writes during
+        // the event must not become part of this placement, or be left unsent when it fails.
+        boolean capturing = level.captureBlockSnapshots;
+        level.captureBlockSnapshots = false;
+        boolean refused;
+        try {
+            refused = handler.igniteRefused(level, pos, cause, null, player);
+        } finally {
+            level.captureBlockSnapshots = capturing;
+        }
+        if (!refused) {
+            return false;
+        }
+        player.connection.send(new ClientboundBlockUpdatePacket(level, pos));
+        player.containerMenu.sendAllDataToRemote();
+        return true;
     }
 }

@@ -14,6 +14,9 @@ public final class ScriptedRandom implements RandomSource {
     /** Rolls taken, so a test can see that two runs consumed the same ones. */
     public int rolls;
 
+    /** What the first bounded roll answers, to pick a branch; later ones answer 0. */
+    public int first;
+
     @Override
     public RandomSource fork() {
         return this;
@@ -36,7 +39,9 @@ public final class ScriptedRandom implements RandomSource {
     @Override
     public int nextInt(int bound) {
         rolls++;
-        return 0;
+        int answer = first;
+        first = 0;
+        return answer;
     }
 
     @Override

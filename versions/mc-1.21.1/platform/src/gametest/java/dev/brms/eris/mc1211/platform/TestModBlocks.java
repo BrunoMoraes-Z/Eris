@@ -54,6 +54,13 @@ public final class TestModBlocks {
 
     static volatile BlockEntityType<MachineEntity> MACHINE_ENTITY;
 
+    /** A mod's own flammable block, which reacts to fire in code of its own. */
+    public static volatile KindlingBlock KINDLING;
+
+    /** Times {@code onCaughtFire} of the kindling ran. */
+    public static final java.util.concurrent.atomic.AtomicInteger CAUGHT =
+            new java.util.concurrent.atomic.AtomicInteger();
+
     private TestModBlocks() {}
 
     @SubscribeEvent
@@ -63,6 +70,11 @@ public final class TestModBlocks {
                 helper -> {
                     MACHINE = new MachineBlock(BlockBehaviour.Properties.of().strength(1.0f));
                     helper.register(MACHINE_ID, MACHINE);
+                    KINDLING =
+                            new KindlingBlock(
+                                    BlockBehaviour.Properties.of().strength(1.0f).ignitedByLava());
+                    helper.register(
+                            ResourceLocation.fromNamespaceAndPath("erismod", "kindling"), KINDLING);
                 });
         event.register(
                 Registries.BLOCK_ENTITY_TYPE,
@@ -71,6 +83,42 @@ public final class TestModBlocks {
                             BlockEntityType.Builder.of(MachineEntity::new, MACHINE).build(null);
                     helper.register(MACHINE_ID, MACHINE_ENTITY);
                 });
+    }
+
+    /** Flammability comes from the block's own methods, not from the fire block's tables. */
+    public static final class KindlingBlock extends net.minecraft.world.level.block.Block {
+
+        KindlingBlock(BlockBehaviour.Properties properties) {
+            super(properties);
+        }
+
+        @Override
+        public int getFlammability(
+                BlockState state,
+                net.minecraft.world.level.BlockGetter level,
+                BlockPos pos,
+                net.minecraft.core.Direction direction) {
+            return 20;
+        }
+
+        @Override
+        public int getFireSpreadSpeed(
+                BlockState state,
+                net.minecraft.world.level.BlockGetter level,
+                BlockPos pos,
+                net.minecraft.core.Direction direction) {
+            return 5;
+        }
+
+        @Override
+        public void onCaughtFire(
+                BlockState state,
+                Level level,
+                BlockPos pos,
+                net.minecraft.core.Direction direction,
+                net.minecraft.world.entity.LivingEntity igniter) {
+            CAUGHT.incrementAndGet();
+        }
     }
 
     /** The machine block. */
