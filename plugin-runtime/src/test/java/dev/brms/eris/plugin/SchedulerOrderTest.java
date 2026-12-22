@@ -11,6 +11,7 @@ import dev.brms.eris.plugin.scheduler.SchedulerConfigurationOrder;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.RejectedExecutionException;
 import org.junit.jupiter.api.Test;
 
@@ -60,6 +61,48 @@ class SchedulerOrderTest {
         ticks.tick(1);
         assertThat(ran).containsExactly("port");
         scheduler.close();
+    }
+
+    /** ADR-018 E.6: Eris's own failing tasks never stop the next one. */
+    @Test
+    void failingServerTasksNeverStopTheNextOne() {
+        List<String> ran = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            port.afterPluginInboundHops(() -> {
+                throw new IllegalStateException("expected by the test");
+            });
+        }
+        ticks.tick(1);
+        port.afterPluginInboundHops(() -> ran.add("thirteenth"));
+        ticks.tick(1);
+        assertThat(ran).containsExactly("thirteenth");
+        scheduler.close();
+    }
+
+    /** ADR-018 E.6: a task added while the scheduler closes is refused or cleared, never kept. */
+    @Test
+    void addingDuringCloseLeavesNothingBehind() throws Exception {
+        for (int i = 0; i < 2_000; i++) {
+            Scheduler closing = new Scheduler(new ManualTicks(), 1, 4, System.getLogger("test"));
+            SchedulerConfigurationOrder order = new SchedulerConfigurationOrder(closing);
+            CountDownLatch adding = new CountDownLatch(1);
+            Thread network =
+                    new Thread(() -> {
+                        try {
+                            for (; ; ) {
+                                order.afterPluginInboundHops(() -> {});
+                                adding.countDown();
+                            }
+                        } catch (RejectedExecutionException closed) {
+                            // the scheduler closed
+                        }
+                    });
+            network.start();
+            adding.await();
+            closing.close();
+            network.join();
+            assertThat(closing.pendingTasks()).as("round " + i).isZero();
+        }
     }
 
     @Test
