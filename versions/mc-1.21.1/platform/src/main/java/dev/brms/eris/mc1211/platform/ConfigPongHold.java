@@ -6,7 +6,9 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.brms.eris.bridge.ConfigurationOrderPort;
 import java.util.concurrent.RejectedExecutionException;
 import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.ServerboundPongPacket;
+import net.minecraft.server.RunningOnDifferentThreadException;
 import net.minecraft.server.network.ServerConfigurationPacketListenerImpl;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,17 +48,24 @@ public final class ConfigPongHold {
         return port;
     }
 
-    /** Called by {@code ConfigPongHoldMixin} for an armed pong with id 0. */
+    /**
+     * Called by {@code ConfigPongHoldMixin} for an armed pong with id 0. Only a call on the
+     * connection's event loop is held. A handler that ends in {@code
+     * PacketUtils.ensureRunningOnSameThread} is run again by the server thread, through this same
+     * wrapper: holding that second call would hold the pong for ever.
+     */
     public static void hold(
             ServerConfigurationPacketListenerImpl listener,
             ServerboundPongPacket packet,
             Operation<Void> original) {
         ConfigurationOrderPort order = port;
-        if (order == null) {
+        Connection connection = listener.getConnection();
+        if (order == null
+                || connection.channel() == null
+                || !connection.channel().eventLoop().inEventLoop()) {
             original.call(packet);
             return;
         }
-        Connection connection = listener.getConnection();
         try {
             order.afterPluginInboundHops(() -> release(connection, listener, packet, original));
         } catch (RuntimeException e) { // RejectedExecutionException, or any scheduling failure
@@ -69,32 +78,48 @@ public final class ConfigPongHold {
         }
     }
 
-    /** Server thread: the original handler goes back to the event loop, behind the re-injected. */
+    /**
+     * Server thread: the original handler goes back to the event loop, behind the re-injected. It
+     * runs as a task of the plugin scheduler, so nothing may escape it.
+     */
     private static void release(
             Connection connection,
             ServerConfigurationPacketListenerImpl listener,
             ServerboundPongPacket packet,
             Operation<Void> original) {
-        if (connection.channel() == null) {
+        try {
+            connection
+                    .channel()
+                    .eventLoop()
+                    .execute(() -> handle(connection, listener, packet, original));
+        } catch (Throwable t) {
+            LOGGER.warn("Could not release the pong of {}", connection.getRemoteAddress(), t);
+        }
+    }
+
+    /** Event loop: what {@code Connection#channelRead0} does around the handler. */
+    private static void handle(
+            Connection connection,
+            ServerConfigurationPacketListenerImpl listener,
+            ServerboundPongPacket packet,
+            Operation<Void> original) {
+        // The connection moved on to another listener, closed, or a kick waits in the send queue
+        // (ADR-018 E.6): drop.
+        if (connection.getPacketListener() != listener || !listener.isAcceptingMessages()) {
             return;
         }
-        connection
-                .channel()
-                .eventLoop()
-                .execute(() -> {
-                    // The connection closed, moved on to another listener, or a kick waits in
-                    // the send queue (ADR-018 E.6): drop.
-                    if (!connection.isConnected()
-                            || connection.getPacketListener() != listener
-                            || !listener.isAcceptingMessages()) {
-                        return;
-                    }
-                    try {
-                        original.call(packet);
-                    } catch (Throwable t) {
-                        // As if the handler had thrown in the pipeline.
-                        connection.channel().pipeline().fireExceptionCaught(t);
-                    }
-                });
+        try {
+            original.call(packet);
+        } catch (RunningOnDifferentThreadException handedToTheServerThread) {
+            // As vanilla: not an error.
+        } catch (RejectedExecutionException shuttingDown) {
+            connection.disconnect(Component.translatable("multiplayer.disconnect.server_shutdown"));
+        } catch (ClassCastException invalid) {
+            LOGGER.error("Received {} that couldn't be processed", packet.getClass(), invalid);
+            connection.disconnect(Component.translatable("multiplayer.disconnect.invalid_packet"));
+        } catch (Throwable t) {
+            // As if the handler had thrown in the pipeline.
+            connection.channel().pipeline().fireExceptionCaught(t);
+        }
     }
 }

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -179,19 +180,196 @@ public final class ConfigPongHoldGameTests {
         helper.succeed();
     }
 
+    /** An {@code original} that records that it ran, and on which thread. */
+    private static final class Recorded
+            implements com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> {
+        final AtomicInteger calls = new AtomicInteger();
+        final AtomicReference<Boolean> onEventLoop = new AtomicReference<>();
+        private final Connection connection;
+        private final RuntimeException thrown;
+
+        Recorded(Connection connection, RuntimeException thrown) {
+            this.connection = connection;
+            this.thrown = thrown;
+        }
+
+        @Override
+        public Void call(Object... args) {
+            calls.incrementAndGet();
+            onEventLoop.set(connection.channel().eventLoop().inEventLoop());
+            if (thrown != null) {
+                throw thrown;
+            }
+            return null;
+        }
+    }
+
+    /** Holds a pong of {@code setup} and returns the task that releases it. */
+    private static Runnable held(GameTestHelper helper, Setup setup, Recorded original) {
+        List<Runnable> queued = new ArrayList<>();
+        armed(
+                queued::add,
+                () ->
+                        ConfigPongHold.hold(
+                                setup.listener(), new ServerboundPongPacket(0), original));
+        require(helper, queued.size() == 1 && original.calls.get() == 0, "the pong was not held");
+        return queued.get(0);
+    }
+
     /** D.5-2 / D.3 rule 6: a connection that closed before the release drops the pong. */
     @GameTest(template = "empty", batch = "eris_config_pong")
     public static void aClosedConnectionDropsTheHeldPong(GameTestHelper helper) {
         Setup setup = configuration(helper);
-        List<Runnable> queued = new ArrayList<>();
-        armed(queued::add, () -> setup.listener().handlePong(new ServerboundPongPacket(0)));
+        Recorded original = new Recorded(setup.connection(), null);
+        Runnable release = held(helper, setup, original);
         setup.channel().close();
-        queued.get(0).run();
+        release.run();
         setup.channel().runPendingTasks();
+        require(helper, original.calls.get() == 0, "the handler ran on a closed connection");
+        helper.succeed();
+    }
+
+    /** D.3 rule 6: the connection moved on to another listener before the release. */
+    @GameTest(template = "empty", batch = "eris_config_pong")
+    public static void anotherPacketListenerDropsTheHeldPong(GameTestHelper helper) {
+        Setup setup = configuration(helper);
+        Recorded original = new Recorded(setup.connection(), null);
+        Runnable release = held(helper, setup, original);
+        setup.connection()
+                .setupInboundProtocol(
+                        ConfigurationProtocols.SERVERBOUND,
+                        ConfigTestConnections.listener(helper, setup.connection()));
+        release.run();
+        setup.channel().runPendingTasks();
+        require(helper, original.calls.get() == 0, "the handler of a replaced listener ran");
+        helper.succeed();
+    }
+
+    /** D.3 rule 4: the released handler runs on the connection's event loop, not on the server. */
+    @GameTest(template = "empty", batch = "eris_config_pong")
+    public static void theReleasedHandlerRunsOnTheEventLoop(GameTestHelper helper) {
+        ConfigTestConnections.Wired wired = new ConfigTestConnections.Wired(helper);
+        try {
+            wired.connection.setupInboundProtocol(
+                    ConfigurationProtocols.SERVERBOUND, wired.listener);
+            Recorded original = new Recorded(wired.connection, null);
+            List<Runnable> queued = new ArrayList<>();
+            java.util.concurrent.CountDownLatch held = new java.util.concurrent.CountDownLatch(1);
+            armed(
+                    queued::add,
+                    () -> {
+                        wired.connection
+                                .channel()
+                                .eventLoop()
+                                .execute(() -> {
+                                    ConfigPongHold.hold(
+                                            wired.listener, new ServerboundPongPacket(0), original);
+                                    held.countDown();
+                                });
+                        require(
+                                helper,
+                                ConfigTestConnections.Wired.await(held, 5),
+                                "the event loop did not run");
+                    });
+            require(helper, queued.size() == 1 && original.calls.get() == 0, "not held");
+            queued.get(0).run(); // the server thread
+            wired.connection.channel().eventLoop().submit(() -> {}).syncUninterruptibly();
+            require(helper, original.calls.get() == 1, "calls " + original.calls);
+            require(helper, original.onEventLoop.get(), "the handler left the event loop");
+        } finally {
+            wired.close();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A handler that hands itself to the server thread is run there again through the same method:
+     * a call off the event loop is not held, or it would be held for ever.
+     */
+    @GameTest(template = "empty", batch = "eris_config_pong")
+    public static void aCallOffTheEventLoopIsNotHeld(GameTestHelper helper) {
+        ConfigTestConnections.Wired wired = new ConfigTestConnections.Wired(helper);
+        try {
+            Recorded original = new Recorded(wired.connection, null);
+            List<Runnable> queued = new ArrayList<>();
+            armed(
+                    queued::add,
+                    () ->
+                            ConfigPongHold.hold(
+                                    wired.listener, new ServerboundPongPacket(0), original));
+            require(helper, queued.isEmpty(), "held again on the server thread");
+            require(helper, original.calls.get() == 1, "the handler did not run");
+        } finally {
+            wired.close();
+        }
+        helper.succeed();
+    }
+
+    /** What {@code Connection#channelRead0} does: swallowed, and the connection stays open. */
+    @GameTest(template = "empty", batch = "eris_config_pong")
+    public static void aReleasedHandlerThatMovesThreadsKeepsTheConnection(GameTestHelper helper) {
+        Setup setup =
+                releasedThrowing(
+                        helper,
+                        net.minecraft.server.RunningOnDifferentThreadException
+                                .RUNNING_ON_DIFFERENT_THREAD);
+        require(helper, setup.connection().isConnected(), "the connection was closed");
+        require(helper, written(setup.channel()).isEmpty(), "something was sent");
+        helper.succeed();
+    }
+
+    /** As vanilla: {@code server_shutdown}. */
+    @GameTest(template = "empty", batch = "eris_config_pong")
+    public static void aReleasedHandlerThatIsRejectedDisconnects(GameTestHelper helper) {
+        requireDisconnected(
+                helper,
+                releasedThrowing(helper, new RejectedExecutionException("test")),
+                "multiplayer.disconnect.server_shutdown");
+    }
+
+    /** As vanilla: {@code invalid_packet}. */
+    @GameTest(template = "empty", batch = "eris_config_pong")
+    public static void aReleasedHandlerWithAClassCastDisconnects(GameTestHelper helper) {
+        requireDisconnected(
+                helper,
+                releasedThrowing(helper, new ClassCastException("expected by the test")),
+                "multiplayer.disconnect.invalid_packet");
+    }
+
+    /** Anything else reaches {@code exceptionCaught}, which tells the client and closes. */
+    @GameTest(template = "empty", batch = "eris_config_pong")
+    public static void aReleasedHandlerThatFailsEndsAsInThePipeline(GameTestHelper helper) {
+        Setup setup = releasedThrowing(helper, new IllegalStateException("expected by the test"));
+        // With no outbound protocol set up, vanilla sends the login form of the packet.
         require(
                 helper,
-                written(setup.channel()).isEmpty(),
-                "the handler ran on a closed connection");
+                written(setup.channel()).stream()
+                        .anyMatch(p -> p.getClass().getSimpleName().endsWith("DisconnectPacket")),
+                "no disconnect was sent");
+        require(helper, !setup.connection().isConnected(), "still connected");
+        helper.succeed();
+    }
+
+    private static Setup releasedThrowing(GameTestHelper helper, RuntimeException thrown) {
+        Setup setup = configuration(helper);
+        Recorded original = new Recorded(setup.connection(), thrown);
+        held(helper, setup, original).run();
+        setup.channel().runPendingTasks();
+        require(helper, original.calls.get() == 1, "the handler did not run");
+        return setup;
+    }
+
+    private static void requireDisconnected(GameTestHelper helper, Setup setup, String key) {
+        require(helper, !setup.connection().isConnected(), "still connected");
+        var details = setup.connection().getDisconnectionDetails();
+        require(
+                helper,
+                details != null
+                        && details.reason().getContents()
+                                instanceof
+                                net.minecraft.network.chat.contents.TranslatableContents text
+                        && text.getKey().equals(key),
+                "reason " + details);
         helper.succeed();
     }
 
