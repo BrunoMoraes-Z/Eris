@@ -400,6 +400,9 @@ public final class ConfigSendQueue {
             drain(Integer.MAX_VALUE);
             return;
         }
+        if (!connection.isConnected()) {
+            return; // the client left while the kick waited: nothing to close, nothing to say
+        }
         Disconnect first;
         for (; ; ) {
             Entry head;
