@@ -101,7 +101,7 @@ Milestones (details in PLUGIN-ROADMAP §3):
 - [ ] **M5** Scoreboards, boss bars, persistent data, skins. ADR-034 track 3 (Paper side) done: `Bukkit.dispatchCommand` runs vanilla and mod commands (ADR-034): `tp`, `give`, `minecraft:*` and mod labels reach the game, a plugin command keeps its real sender, an unknown label is false, the async call throws as on Paper; the game's commands show in `getCommand` and `getKnownCommands` as read-only wrappers (permission `minecraft.command.<root>`, `tell` gives `msg`); RCON, command-block and `/execute as` entity senders reach `onCommand` as Paper's types; `commands.yml` aliases may point at vanilla commands. Differences: the wrappers skip Paper's own permission test and let the game refuse, no "Unknown command" line is printed for an unknown label, RCON `getAddress()` is null, off the main thread the wrapper view shows only labels a main-thread call saw, `/execute as` entities do not receive messages (as on Paper), `FeedbackForwardingSender` is not exposed. 
 - [ ] **M6** Remaining event families, recipes, loot, world generation hooks.
 
-Known gaps already measured: outgoing plugin messages are dropped; region and entity schedulers run on the main thread or are missing; `Block` and `BlockState` objects do not exist yet, so any plugin touching them fails with an "unsupported" error naming the method.
+Known gaps already measured: region and entity schedulers run on the main thread or are missing; `Block` and `BlockState` objects do not exist yet, so any plugin touching them fails with an "unsupported" error naming the method.
 
 ## Paper events
 
@@ -288,7 +288,7 @@ Missing:
 - [x] ADR-018 for packet access written (proposed 2026-12-21; owner question Q1 gates only Phase B).
 - [x] Netty pipeline access for NMS-granted plugins, with the PLAY handler names recorded (T0).
 - [x] `NegotiationGuard` (D2): one WARN for a connection stuck in CONFIGURATION.
-- [ ] G3 and G4 of (G1, G2 and G5 are fixed) `docs/PLUGIN-ROADMAP.md` 5.3b fixed. G5 (plugin messaging, ADR-037) is not merged: the review found that a mod registering payloads outside `NetworkRegistry#register` can be shadowed, and ADR-037 Amendment B must be implemented first. Done so far: platform and binding, D1 matches Paper, D4 passes, ATM10 audit and boot pass; D2 (full differential) and D5 (real Velocity) are open.
+- [ ] G3 and G4 of (G1, G2 and G5 are fixed) `docs/PLUGIN-ROADMAP.md` 5.3b fixed. G5 (plugin messaging, ADR-037) is not merged yet: ADR-037 Amendment B (a mod wins however it registers, bounded channel tracking, brand observation) is implemented and waits for review and for the ATM10 Mixin audit with the new `CustomPacketPayload$1` target. The ATM10 audit and boot of the first implementation passed. D2 (full differential), D5 (real Velocity) and a run with the real Forgified Fabric API jar are open.
 - [ ] ProtocolLib listener on chat and player-info packets on ATM10 with a modded client.
 
 ---

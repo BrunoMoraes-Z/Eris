@@ -63,20 +63,26 @@ cause for players. The coordination state lives in `MoveSupport` (main thread).
 ## Plugin messaging (ADR-037)
 
 `Player#sendPluginMessage` and the incoming channels of `Messenger` work as on Paper. NeoForge
-decodes an unregistered channel into a `DiscardedPayload` that keeps no bytes, so the platform
-serves its own `ErisRawPayload`, never registered with NeoForge, for a channel only when a plugin
-listens or sends on it, the client announced it in `minecraft:register`, NeoForge has no
-registration for it and it is not built in. A mod channel always wins (the plugin gets one WARN and
-no messages), and the PLAY phase only is served.
+decodes an unregistered channel into a `DiscardedPayload` that keeps no bytes, so the platform has
+its own `ErisRawPayload`, never registered with NeoForge. A mod wins a channel however it registers
+its codec (ADR-037 amendment B): outbound, Eris acts only on its own payload class; inbound, only
+where the game would discard the message. It serves PLAY only, a channel a plugin listens on, and
+sends only on a channel the client announced in `minecraft:register` and no mod answers for. The
+client's brand (`minecraft:brand`) can be listened for, as on Paper.
 
 | Mixin | Target | What it does |
 |---|---|---|
-| `NetworkRegistryMixin` | `NetworkRegistry` | `@WrapMethod getCodec` (raw codec for a free channel, the original for everything else); tail of `register` records the mod channels; `@ModifyExpressionValue` on the `addAll` and `removeAll` of `onMinecraftRegister` and `onMinecraftUnregister` tracks each client's channels |
-| `ServerCommonPacketListenerImplPayloadMixin` | `ServerCommonPacketListenerImpl#handleCustomPayload` | `@ModifyExpressionValue` on the `isModdedPayload` call: a raw payload is queued to the server thread and does not reach NeoForge's modded branch, which would disconnect the player |
+| `CustomPayloadCodecMixin` | `CustomPacketPayload$1` | `@WrapWithCondition` on the `writeCap` call of `encode`: an `ErisRawPayload` writes itself; `@ModifyExpressionValue` on the discard fallback of `findCodec`: the raw codec for a free channel |
+| `NetworkRegistryMixin` | `NetworkRegistry` | `@WrapWithCondition` on the "No registration" WARN of `getCodec` (`require = 0`), skipped for an id plugins use; tail of `register` records the mod channels; `@ModifyExpressionValue` on the `addAll` and `removeAll` of `onMinecraftRegister` and `onMinecraftUnregister` tracks each client's channels |
+| `ServerCommonPacketListenerImplPayloadMixin` | `ServerCommonPacketListenerImpl#handleCustomPayload` | `@ModifyExpressionValue` on the `isModdedPayload` call: a raw payload is queued to the server thread and does not reach NeoForge's modded branch, which would disconnect the player; the brand is observed |
 
-An inbound message over 32767 bytes is dropped with one WARN per player and channel, never a
-disconnect. `PlatformHooks.MESSAGING` is on only while plugins run; without plugins the three
-hooks return on that read and allocate nothing (`NoPluginAllocationGameTests`).
+Register events come from one place, `PluginChannels#reconcile`, on the server thread after the
+join: at most 128 per run, and a register and unregister of one channel between two runs cancel out
+(Paper fires both). Eris adds no channel limit of its own: NeoForge's `maxAdhocChannelLimit` is the
+bound. An inbound message over 32767 bytes is dropped with one WARN per player and channel, never a
+disconnect. `PlatformHooks.MESSAGING` is on only while plugins run; without plugins the hooks return
+on that read, or on a type test for the encode, and add no allocation
+(`NoPluginAllocationGameTests`).
 
 ## A plugin's cancel is final (ADR-031)
 
