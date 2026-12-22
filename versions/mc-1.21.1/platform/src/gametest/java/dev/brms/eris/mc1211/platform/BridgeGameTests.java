@@ -16,15 +16,19 @@ import dev.brms.eris.bridge.TickStats;
 import dev.brms.eris.bridge.Tri;
 import dev.brms.eris.mc1211.platform.bridge.ErisGameBridge;
 import dev.brms.eris.mc1211.platform.bridge.PermissionService;
+import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.players.IpBanListEntry;
 import net.minecraft.server.players.UserBanListEntry;
 import net.minecraft.server.players.UserWhiteListEntry;
@@ -725,12 +729,32 @@ public final class BridgeGameTests {
         helper.succeed();
     }
 
+    /** A mock player with a name no other one has. */
+    private static ServerPlayer namedPlayer(GameTestHelper helper) {
+        UUID id = UUID.randomUUID();
+        CommonListenerCookie cookie =
+                CommonListenerCookie.createInitial(
+                        new GameProfile(id, "eris-o-" + id.toString().substring(0, 8)), false);
+        ServerPlayer player =
+                new ServerPlayer(
+                        server(helper),
+                        helper.getLevel(),
+                        cookie.gameProfile(),
+                        cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        server(helper).getPlayerList().placeNewPlayer(connection, player, cookie);
+        return player;
+    }
+
     /** A player that is online is found by name and UUID, with its live profile. */
     @GameTest(template = "empty")
     @SuppressWarnings("removal")
     public static void onlinePlayersAreVisibleOffline(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        // The game's mock players all have one name and some stay online; byName needs its
+        // own.
+        ServerPlayer player = namedPlayer(helper);
         try {
             OfflinePlayerBridge offline = bridge.offlinePlayers().byUuid(player.getUUID());
             // Paper decides hasPlayedBefore at join: a brand-new player is "not played before" for
