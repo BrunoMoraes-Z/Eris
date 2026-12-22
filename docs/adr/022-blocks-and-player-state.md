@@ -182,7 +182,7 @@ Known difference: a brushable block (suspicious sand or gravel) is not `Lootable
 
 The three new methods are `default` and throw only so that this contract compiles before its implementation. **The slice is not done until those defaults are removed.** `capture`, `blockLoot` and the binding work land together (fact 8).
 
-Status: the platform half is implemented and the defaults are removed; the binding, facade and claim test are pending. A missing light layer answers as Paper's snapshot does (sky 15 in a dimension with sky light, block 0), which can differ from `WorldBridge#light`, where the live engine reads the layer above.
+Status: implemented. In the binding, `getBlockType` and `getBiome` of a snapshot allocate nothing (`ChunkSnapshotAllocationTest`); `getBlockData` answers a new object per call, as Paper does, because a `BlockData` is mutable, so only the material and biome maps are kept. With the facade, signs, chests and lootable blocks are `CraftBlockState`s from `CraftFacade` factories (`NmsFacadeTest`). A missing light layer answers as Paper's snapshot does (sky 15 in a dimension with sky light, block 0), which can differ from `WorldBridge#light`, where the live engine reads the layer above.
 
 | Module | Work | Tests |
 |---|---|---|
