@@ -28,8 +28,8 @@ import org.objectweb.asm.commons.Remapper;
  * JarMapping}. Strings are left alone: names that plugins pass to reflection are mapped at run time
  * by the call-site redirects ({@link ReflectionRedirects}, {@link SpigotReflection}), which covers
  * names built at run time too, and mapping a constant here as well would map it twice (ADR-017
- * Amendment C). ASM is the plugin layer's copy (ADR-024); this class is why the engine is split
- * between {@code plugin-runtime} (no ASM) and this module.
+ * Amendment C). At run time ASM is NeoForge's boot-layer copy (ADR-024); this class is why the
+ * engine is split between {@code plugin-runtime} (no ASM) and this module.
  *
  * <p>No frame computation: names change but stack shapes do not, and {@code getCommonSuperClass}
  * would load classes. Stateless and thread-safe.

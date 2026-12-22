@@ -235,7 +235,7 @@ public final class SpigotRemapStage {
                 }
             }
             try {
-                if (!mentionsGame(zip, limits.get())) {
+                if (!mentionsGame(zip, limits.get(), java)) {
                     return jar;
                 }
             } catch (ClassReadLimits.TooLarge over) {
@@ -530,8 +530,12 @@ public final class SpigotRemapStage {
                 .getValue(MappingNamespace.MANIFEST_KEY);
     }
 
-    /** Whether any class file mentions the game's or CraftBukkit's package. Stops at the first. */
-    private static boolean mentionsGame(ZipFile zip, ClassReadLimits read) throws IOException {
+    /**
+     * Whether any class file the running Java can load mentions the game's or CraftBukkit's
+     * package. Stops at the first.
+     */
+    private static boolean mentionsGame(ZipFile zip, ClassReadLimits read, int java)
+            throws IOException {
         Enumeration<? extends ZipEntry> entries = zip.entries();
         while (entries.hasMoreElements()) {
             ZipEntry e = entries.nextElement();
@@ -539,6 +543,9 @@ public final class SpigotRemapStage {
                 continue;
             }
             byte[] bytes = read.read(zip, e);
+            if (ClassReadLimits.requiredJava(bytes) > java) {
+                continue;
+            }
             for (byte[] needle : GAME_NAMES) {
                 if (indexOf(bytes, needle) >= 0) {
                     return true;

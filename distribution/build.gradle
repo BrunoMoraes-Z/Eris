@@ -2,6 +2,7 @@
 // architecture check would find no classes). Everything it packs is checked in its own module.
 plugins {
     id 'java'
+    id 'eris.third-party-notices'
 }
 
 description = 'Assembles the executable eris-<minecraft>-<version>.jar.'
@@ -123,7 +124,9 @@ jar {
     from(configurations.sparkJar) {
         rename { 'eris-spark.jar' }
     }
-    from('src/notices/THIRD-PARTY-NOTICES')
+    // THIRD-PARTY-NOTICES and licenses/, plus the GPL-3.0 text the notices refer to.
+    from('src/notices')
+    from(rootProject.file('LICENSE'))
 
     manifest {
         attributes(
@@ -228,6 +231,10 @@ def verifyDistribution = tasks.register('verifyDistribution') {
     }
 }
 
+tasks.named('verifyThirdPartyNotices') {
+    distributionJar = tasks.named('jar').flatMap { it.archiveFile }
+}
+
 tasks.named('check') {
-    dependsOn verifyDistribution
+    dependsOn verifyDistribution, 'verifyThirdPartyNotices'
 }

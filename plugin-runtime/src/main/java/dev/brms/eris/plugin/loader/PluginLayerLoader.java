@@ -21,13 +21,17 @@ import java.util.List;
  *       so the platform and the binding share one {@code GameBridge} and one {@code PluginBinding};
  *   <li>classes of the JDK itself (every {@code java.*}, {@code javax.*}, {@code jdk.*}, {@code
  *       sun.*} and {@code org.w3c.*}-style class that lives in a JDK module) come from the platform
- *       class loader, which sees JDK modules and nothing else. Nothing is decided by package
- *       prefix: a {@code javax.annotation} from jsr305 or {@code javax.inject} is not a JDK class,
- *       so it is loaded from the layer's own jar, never from the game layer's copy. Guava needs
- *       {@code sun.misc.Unsafe}, which is why {@code sun.*}/{@code jdk.*} are not blocked;
+ *       class loader. Nothing is decided by package prefix: a {@code javax.annotation} from jsr305
+ *       or {@code javax.inject} is not a JDK class, so it is loaded from the layer's own jar, never
+ *       from the game layer's copy. Guava needs {@code sun.misc.Unsafe}, which is why {@code
+ *       sun.*}/{@code jdk.*} are not blocked;
  *   <li>everything else is a {@link ClassNotFoundException} at the parent, so the layer falls back
  *       to its own jars. Minecraft, NeoForge, mods and the Guava/Gson/Log4j of the game layer are
- *       never reachable from a plugin.
+ *       never reachable from a plugin. The exception, observed on real servers (2026-12-22) and
+ *       awaiting an architect's decision: the platform class loader also resolves some boot-layer
+ *       modules, so every plugin can see {@code cpw.mods.securejarhandler}, {@code
+ *       cpw.mods.bootstraplauncher}, {@code JarJarFileSystems} and all of ASM. ModLauncher, FML,
+ *       Mixin and nightconfig stay hidden, and Minecraft is hidden without a grant.
  * </ul>
  *
  * <p>The allow-list and the per-plugin overlay hook are a {@link ParentPolicy}.
@@ -95,7 +99,8 @@ public final class PluginLayerLoader extends URLClassLoader {
             if (policy.shared(name)) {
                 return gameLayer.loadClass(name);
             }
-            // Boot and platform modules only: never the application class path or the game layer.
+            // Never the game layer. Besides the JDK this also reaches some boot-layer modules
+            // (see the class Javadoc; awaiting an architect's decision).
             return ClassLoader.getPlatformClassLoader().loadClass(name);
         }
 

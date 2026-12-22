@@ -201,7 +201,7 @@ Status of the ADR stays Accepted. Evidence: ADR-017 and Amendment A, ADR-024, AR
 
 The ASM-free half (model, detection table, stage, cache) in `plugin-runtime` package `dev.brms.eris.plugin.remap`, and the ASM half (`ClassRemapper`, reflection pass, game-class hierarchy) in `versions/mc-1.21.1/paper`, replace the "engine in `plugin-runtime`" sentence of "Design / Where it lives".
 
-- Reason: ADR-024 fixed that ASM 9.7.1 lives in the plugin layer; `plugin-runtime` is game layer (9.5), where the only ASM is NeoForge's, which Eris must not use. `dev.brms.eris.plugin.*` is the parent-delegated prefix, so the plugin layer sees the ASM-free types.
+- Reason: `plugin-runtime` is game layer (9.5) and declares no ASM dependency. `dev.brms.eris.plugin.*` is the parent-delegated prefix, so the plugin layer sees the ASM-free types. (Corrected 2026-12-22: this said ASM 9.7.1 lives in the plugin layer and that Eris must not use NeoForge's copy; at run time the binding gets NeoForge's ASM, ADR-024.)
 - Conditions the engineers must meet:
   1. Every type crossing the `plugin-runtime` / paper boundary is ASM-free and Minecraft-free: JDK types and Eris types only (internal names as `String`, bytes as `byte[]`, `Path`). An architecture rule asserts that `plugin-runtime` imports no `org.objectweb.asm` and no `net.minecraft`.
   2. The hierarchy: the plugin layer does not delegate resources, so the paper module cannot read game classes with its own loader. The game-class bytes come through an ASM-free port that is implemented where the game layer is visible (`plugin-runtime`, reading the platform loader with `getResourceAsStream`, as "Where it lives" says). Mojang bytes are read and discarded in the stage; nothing is cached on disk.
@@ -329,7 +329,7 @@ The proxy never imports a Minecraft type: receivers are `Class<?>`, names are `S
 | Run-time shape | generates the holder class at start (`ProxyGenerator`, `Lookup.defineClass`), which must sit in a package of the defining loader | none; the proxy is a plain class |
 | Caller loader | stack walk per `forName` | `ldc owner`, no walk |
 | Caching | none (section 1) | `ClassValue` views, pass-through fast path |
-| Version coupling | 0.0.x, API not promised; tied to its ASM level | ASM 9.7.1, already in the plugin layer (ADR-024) |
+| Version coupling | 0.0.x, API not promised; tied to its ASM level | ASM, NeoForge's copy at run time (9.10.1, ADR-024) |
 | Licence work | THIRD-PARTY row, NOTICE, tag check | none |
 | Parity risk | the same semantics by construction | proven by the differential test (section 5) |
 
