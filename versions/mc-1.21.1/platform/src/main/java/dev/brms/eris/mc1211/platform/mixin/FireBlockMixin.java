@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.At;
  * ADR-039 fire: spread ({@code BlockIgniteEvent} and {@code BlockSpreadEvent}) and burning ({@code
  * BlockBurnEvent}). No NeoForge event exists for either.
  */
-@Mixin(value = FireBlock.class, priority = FireMixinPriority.VALUE)
+@Mixin(value = FireBlock.class, priority = ProtectionMixinPriority.VALUE)
 abstract class FireBlockMixin {
 
     /**
@@ -64,7 +64,7 @@ abstract class FireBlockMixin {
                             target = "Lnet/minecraft/util/RandomSource;nextInt(I)I",
                             ordinal = 0),
             require = 1,
-            order = FireMixinPriority.VALUE_ORDER)
+            order = ProtectionMixinPriority.VALUE_ORDER)
     private int eris$burn(
             int roll,
             @Local(argsOnly = true) Level level,

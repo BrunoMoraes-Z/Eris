@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /** ADR-039 fire: a small fireball that hits a block fires {@code BlockIgniteEvent} first. */
-@Mixin(value = SmallFireball.class, priority = FireMixinPriority.VALUE)
+@Mixin(value = SmallFireball.class, priority = ProtectionMixinPriority.VALUE)
 abstract class SmallFireballFireMixin {
 
     /**
@@ -29,7 +29,7 @@ abstract class SmallFireballFireMixin {
                             target =
                                     "Lnet/minecraft/world/level/Level;isEmptyBlock(Lnet/minecraft/core/BlockPos;)Z"),
             require = 1,
-            order = FireMixinPriority.VALUE_ORDER)
+            order = ProtectionMixinPriority.VALUE_ORDER)
     private boolean eris$ignite(boolean empty, @Local BlockPos pos) {
         FireMixinSupport.Handler handler = FireMixinSupport.ignite();
         if (handler == null || !empty) {

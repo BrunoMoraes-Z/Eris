@@ -47,5 +47,11 @@ public final class OrderProbe {
     /** Turns the fire spread probes' recording on (ADR-039); off outside their one test. */
     public static volatile boolean FIRE_ARMED;
 
+    /**
+     * Turns the fluid and bucket value probes on (ADR-039): they record what they receive and try
+     * to answer "go on"; off outside their one test.
+     */
+    public static volatile boolean FLUID_ARMED;
+
     private OrderProbe() {}
 }

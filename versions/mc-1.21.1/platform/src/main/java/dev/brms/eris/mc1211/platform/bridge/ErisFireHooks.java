@@ -49,6 +49,8 @@ final class ErisFireHooks implements FireMixinSupport.Handler {
     private final Map<ResourceKey<Level>, String> worldKeys = new ConcurrentHashMap<>();
     // Guarded by this.
     private boolean closed;
+    // Told when the ignite subscribers may have changed: the fluid placement site serves them too.
+    private Runnable igniteChanged = () -> {};
 
     ErisFireHooks(ErisGameBridge bridge, System.Logger logger) {
         this.bridge = bridge;
@@ -73,15 +75,27 @@ final class ErisFireHooks implements FireMixinSupport.Handler {
         return spreadActive;
     }
 
-    private synchronized void sync() {
-        if (closed) {
-            return;
+    boolean hasIgniteSubscribers() {
+        return igniteHook.hasSubscribers();
+    }
+
+    void whenIgniteChanges(Runnable listener) {
+        this.igniteChanged = listener;
+    }
+
+    private void sync() {
+        synchronized (this) {
+            if (closed) {
+                return;
+            }
+            boolean ignites = igniteHook.hasSubscribers();
+            FireMixinSupport.set(
+                    ignites ? this : null,
+                    ignites || spreadHook.hasSubscribers() ? this : null,
+                    burnHook.hasSubscribers() ? this : null);
         }
-        boolean ignites = igniteHook.hasSubscribers();
-        FireMixinSupport.set(
-                ignites ? this : null,
-                ignites || spreadHook.hasSubscribers() ? this : null,
-                burnHook.hasSubscribers() ? this : null);
+        // Outside the lock: the listener takes its own.
+        igniteChanged.run();
     }
 
     synchronized void close() {

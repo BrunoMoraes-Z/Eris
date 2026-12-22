@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.At;
  * NeoForge's placement event. The cause is {@code FIREBALL}, as Paper 1.21.1 build 133 reports a
  * fire charge.
  */
-@Mixin(value = FireChargeItem.class, priority = FireMixinPriority.VALUE)
+@Mixin(value = FireChargeItem.class, priority = ProtectionMixinPriority.VALUE)
 abstract class FireChargeFireMixin {
 
     /**
@@ -33,7 +33,7 @@ abstract class FireChargeFireMixin {
                             target =
                                     "Lnet/minecraft/world/level/block/BaseFireBlock;canBePlacedAt(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)Z"),
             require = 1,
-            order = FireMixinPriority.VALUE_ORDER)
+            order = ProtectionMixinPriority.VALUE_ORDER)
     private boolean eris$ignite(boolean canPlace, @Local(argsOnly = true) UseOnContext context) {
         return canPlace && !FireMixinSupport.useRefused(context, BlockIgnite.Cause.FIREBALL);
     }

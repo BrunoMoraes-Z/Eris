@@ -3,25 +3,26 @@
 package dev.brms.eris.mc1211.platform.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
-import dev.brms.eris.bridge.BlockIgnite;
 import dev.brms.eris.mc1211.platform.FireMixinSupport;
+import dev.brms.eris.mc1211.platform.FluidMixinSupport;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.LevelAccessor;
-import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.event.EventHooks;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * ADR-039 fire: fire set by a fluid (lava, and any fluid interaction declared with a fire result)
- * fires {@code BlockIgniteEvent} with cause {@code LAVA}. NeoForge's {@code FluidPlaceBlockEvent}
- * ignores a cancel, so the hook is on the value its hook method returns, after every listener. A
- * result that is not fire is left alone (formation is a later track).
+ * ADR-039: what a fluid is about to set. A fire result (lava, and any fluid interaction declared
+ * with one) is {@code BlockIgniteEvent} with cause {@code LAVA}; any other result (stone,
+ * cobblestone, obsidian, basalt, a mod fluid's own) is {@code BlockFormEvent}. NeoForge's {@code
+ * FluidPlaceBlockEvent} ignores a cancel, so the hook is on the value its hook method returns,
+ * after every listener. A mod that registers its own interaction code and sets the block itself
+ * does not come through here.
  */
-@Mixin(value = EventHooks.class, priority = FireMixinPriority.VALUE)
-abstract class FluidPlaceFireMixin {
+@Mixin(value = EventHooks.class, priority = ProtectionMixinPriority.VALUE)
+abstract class FluidPlaceMixin {
 
     /**
      * Target: the return of {@code EventHooks#fireFluidPlaceBlockEvent}. Reason: a refusal answers
@@ -32,25 +33,17 @@ abstract class FluidPlaceFireMixin {
                     "fireFluidPlaceBlockEvent(Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)Lnet/minecraft/world/level/block/state/BlockState;",
             at = @At("RETURN"),
             require = 1)
-    private static BlockState eris$lavaFire(
+    private static BlockState eris$fluidPlace(
             BlockState placed,
             LevelAccessor level,
             BlockPos pos,
             BlockPos liquidPos,
             BlockState proposed) {
-        FireMixinSupport.Handler handler = FireMixinSupport.ignite();
-        if (handler == null || !(placed.getBlock() instanceof BaseFireBlock)) {
+        FluidMixinSupport.Place handler = FluidMixinSupport.place();
+        if (handler == null) {
             return placed;
         }
         ServerLevel server = FireMixinSupport.serverLevel(level);
-        if (server == null) {
-            return placed;
-        }
-        BlockState current = server.getBlockState(pos);
-        return current != placed
-                        && handler.igniteRefused(
-                                server, pos, BlockIgnite.Cause.LAVA, liquidPos, null)
-                ? server.getBlockState(pos)
-                : placed;
+        return server == null ? placed : handler.placed(server, pos, liquidPos, placed);
     }
 }

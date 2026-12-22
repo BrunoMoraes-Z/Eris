@@ -74,6 +74,7 @@ final class ErisBlockHooks
     private final Consumer<BlockEvent.EntityPlaceEvent> placeListener = this::onPlace;
     private final Consumer<BlockDropsEvent> dropsListener = this::onDrops;
     private final ErisFireHooks fire;
+    private final ErisFluidHooks fluids;
     private final java.util.Set<String> failures = ConcurrentHashMap.newKeySet();
     // Guarded by this.
     private boolean breakOn;
@@ -106,6 +107,8 @@ final class ErisBlockHooks
         this.placeActive = new ActivatingHookPoint<>(placeHook, this::sync);
         this.dropActive = new ActivatingHookPoint<>(dropHook, this::sync);
         this.fire = new ErisFireHooks(bridge, logger);
+        this.fluids = new ErisFluidHooks(bridge, logger, fire);
+        fire.whenIgniteChanges(fluids::sync);
     }
 
     /**
@@ -148,6 +151,7 @@ final class ErisBlockHooks
     synchronized void close() {
         closed = true;
         fire.close();
+        fluids.close();
         dev.brms.eris.mc1211.platform.DispenserMixinSupport.clear(this);
         dev.brms.eris.mc1211.platform.BlockDropMixinSupport.clear(this);
         if (breakOn) {
@@ -199,6 +203,20 @@ final class ErisBlockHooks
     @Override
     public HookPoint<dev.brms.eris.bridge.BlockSpread> spread() {
         return fire.spread();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BlockForm> form() {
+        return fluids.form();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BlockFlow> flow() {
+        return fluids.flow();
+    }
+
+    HookPoint<dev.brms.eris.bridge.PlayerBucket> bucket() {
+        return fluids.bucket();
     }
 
     // ADR-027 section 6: fired from the dispenser Mixin, which asks Handler#fire first.
@@ -642,6 +660,7 @@ final class ErisBlockHooks
             placeHook.fire(payload);
             if (!mod && payload.cancelled()) {
                 event.setCanceled(true);
+                dev.brms.eris.mc1211.platform.FluidMixinSupport.placeRefused(player);
                 if (VetoSettings.blocks) {
                     FinalVerdicts.record(event, FinalVerdicts.CANCEL);
                 }

@@ -8,6 +8,7 @@ import dev.brms.eris.bridge.CommandSenderBridge;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityHooks;
 import dev.brms.eris.bridge.GameBridge;
+import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.InventoryHooks;
 import dev.brms.eris.bridge.ItemBridge;
 import dev.brms.eris.bridge.LivingEntityBridge;
@@ -352,6 +353,11 @@ public final class ErisGameBridge implements GameBridge {
     @Override
     public TickSource ticks() {
         return ticks;
+    }
+
+    /** The bucket hook lives with the other fluid hooks, behind the block hooks. */
+    HookPoint<dev.brms.eris.bridge.PlayerBucket> bucketHook() {
+        return blocks.hooksImpl().bucket();
     }
 
     @Override

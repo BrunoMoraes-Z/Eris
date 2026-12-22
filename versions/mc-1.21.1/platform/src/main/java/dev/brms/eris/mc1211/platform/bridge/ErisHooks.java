@@ -235,6 +235,11 @@ final class ErisHooks implements PlayerHooks {
         return moveActive;
     }
 
+    @Override
+    public HookPoint<dev.brms.eris.bridge.PlayerBucket> bucket() {
+        return bridge.bucketHook();
+    }
+
     /** The plain hook point the move gate fires (ADR-030). */
     SimpleHookPoint<PlayerMove> moveHook() {
         return move;

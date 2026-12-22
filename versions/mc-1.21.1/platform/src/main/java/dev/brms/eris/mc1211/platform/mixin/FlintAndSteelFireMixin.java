@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.At;
  * before the block and the item change; the {@code BlockPlaceEvent} of the same click follows from
  * NeoForge's placement event.
  */
-@Mixin(value = FlintAndSteelItem.class, priority = FireMixinPriority.VALUE)
+@Mixin(value = FlintAndSteelItem.class, priority = ProtectionMixinPriority.VALUE)
 abstract class FlintAndSteelFireMixin {
 
     /**
@@ -32,7 +32,7 @@ abstract class FlintAndSteelFireMixin {
                             target =
                                     "Lnet/minecraft/world/level/block/BaseFireBlock;canBePlacedAt(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)Z"),
             require = 1,
-            order = FireMixinPriority.VALUE_ORDER)
+            order = ProtectionMixinPriority.VALUE_ORDER)
     private boolean eris$ignite(boolean canPlace, @Local(argsOnly = true) UseOnContext context) {
         return canPlace && !FireMixinSupport.useRefused(context, BlockIgnite.Cause.FLINT_AND_STEEL);
     }

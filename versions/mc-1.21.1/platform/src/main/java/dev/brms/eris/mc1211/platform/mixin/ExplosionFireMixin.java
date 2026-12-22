@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.At;
 /**
  * ADR-039 fire: each fire an incendiary explosion is about to set fires {@code BlockIgniteEvent}.
  */
-@Mixin(value = Explosion.class, priority = FireMixinPriority.VALUE)
+@Mixin(value = Explosion.class, priority = ProtectionMixinPriority.VALUE)
 abstract class ExplosionFireMixin {
 
     @Shadow @Final private Level level;
@@ -36,7 +36,7 @@ abstract class ExplosionFireMixin {
                             target =
                                     "Lnet/minecraft/world/level/block/state/BlockState;isSolidRender(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Z"),
             require = 1,
-            order = FireMixinPriority.VALUE_ORDER)
+            order = ProtectionMixinPriority.VALUE_ORDER)
     private boolean eris$ignite(boolean solid, @Local BlockPos pos) {
         FireMixinSupport.Handler handler = FireMixinSupport.ignite();
         if (handler == null || !solid) {
