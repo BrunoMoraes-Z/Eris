@@ -87,6 +87,14 @@ class ProtocolLibNegotiationTest {
                 .toList();
     }
 
+    /**
+     * What this proves about the pong hold (ADR-018 Amendment D) is limited: the inbound defect is
+     * a race between ProtocolLib's scheduler hop and the client's pong. With {@code
+     * ConfigPongHoldMixin} left out of the run this test and {@code
+     * anObservingListenerKeepsTheNegotiationOrder} failed in 3 of 3 runs on 2026-12-21, but a
+     * passing run is not a proof. The deterministic proof is {@code ConfigPongHoldGameTests} and
+     * {@code SchedulerOrderTest}; a real NeoForge client (T4) has not run.
+     */
     @Test
     void protocolLibAndAnObservingListenerLeaveTheNegotiationAlone() throws Exception {
         Run<Negotiation> alone = run("plib-t3-alone", false, null);

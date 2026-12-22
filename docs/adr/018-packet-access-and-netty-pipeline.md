@@ -310,7 +310,7 @@ Implemented in `plugin-runtime` over `Scheduler` (delay 0, internal owner), publ
 
 ## Amendment E (2026-12-21): disconnects keep the queue, arming follows enabled plugins, corrections to C and D
 
-Ruling of `eris-architect` after a full review of the G3 code. It replaces C.2 rules 1, 2, 4 (server-thread half), 6 and 7, and D.3 rule 2 (arming) and rule 6; everything else in C and D stands. Evidence: **[source]** read for this amendment in the decompiled sources of NeoForge 21.1.268 or in ProtocolLib 5.3.0 (tag `5.3.0`); **[Eris]** read in the Eris code; **[inferred]** not run or measured. Nothing here has been implemented or tested yet.
+Ruling of `eris-architect` after a full review of the G3 code. It replaces C.2 rules 1, 2, 4 (server-thread half), 6 and 7, and D.3 rule 2 (arming) and rule 6; everything else in C and D stands. Evidence: **[source]** read for this amendment in the decompiled sources of NeoForge 21.1.268 or in ProtocolLib 5.3.0 (tag `5.3.0`); **[Eris]** read in the Eris code; **[inferred]** not run or measured. Nothing here had been implemented or tested when it was written.
 
 ### E.1 Facts
 
@@ -382,6 +382,7 @@ Ruling of `eris-architect` after a full review of the G3 code. It replaces C.2 r
 | Arming, failed start | Same flag, same defects | Fixed by E.3 |
 | Stalled server | The pong waits for the scheduler. Nothing is lost, and the login needs the server thread anyway | No timeout. The read timeout is the limit |
 | Tripped boundary **[Eris]** | `Scheduler.runServerTask` runs under the "Eris" `FailureBoundary` with the default trip limit. Ten failures in a minute trip it for good; every later pong is then dropped and every login hangs | The server-owned boundary must never trip, and `release` catches and logs what it throws |
+| Exceptions of the released handler | A held handler no longer runs inside `Connection#channelRead0` | `release` ends them as vanilla does (`RunningOnDifferentThreadException` is ignored, `RejectedExecutionException` and `ClassCastException` disconnect with vanilla's reasons, anything else goes to `exceptionCaught`), nothing escapes into the scheduler, and only a pong handled on the event loop is held, so a handler that moves to the server thread is not held again |
 | Closed scheduler **[Eris]** | `runServerTask` reads `closed` outside the lock; a task added during `close` is lost without the exception that D.3 rule 7 needs | Check `closed` inside the lock |
 
 ### E.7 Spigot marker (I3)
