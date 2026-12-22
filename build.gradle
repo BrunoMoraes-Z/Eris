@@ -1,5 +1,11 @@
-// Root project: intentionally empty. Every module applies the `eris.java-conventions` plugin
-// from build-logic; running `./gradlew build` at the root builds all of them.
+// Root project: no code. Every module applies the `eris.java-conventions` plugin from build-logic;
+// running `./gradlew build` at the root builds all of them.
+apply plugin: 'base'
+
+// The tests of an included build do not run with the root build unless asked for.
+tasks.named('check') {
+    dependsOn gradle.includedBuild('build-logic').task(':test')
+}
 
 // Repository guard. settings.gradle uses PREFER_PROJECT because ModDevGradle needs project-level
 // repositories, which would also let any other module add one silently. Only the platform modules

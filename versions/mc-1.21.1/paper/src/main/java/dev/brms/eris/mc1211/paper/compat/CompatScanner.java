@@ -48,14 +48,18 @@ import org.objectweb.asm.Opcodes;
  * markers), and every name the plugin layer already serves to every plugin ({@code
  * com.mojang.brigadier.*}: a literal Brigadier probe is not a signal).
  *
+ * <p>A class compiled for a Java newer than the running one can never load, so it is skipped
+ * without a message.
+ *
  * <p>The constant pool of each class is read first; code is parsed only for a class that mentions
  * {@code forName} or {@code loadClass}. The verdict is cached in {@code
- * <cache>/<sha256>-<VERSION>.properties}, written to a temp file and renamed.
+ * <cache>/<sha256>-<VERSION>.properties}, written to a temp file and renamed; it holds only for the
+ * Java release that made it.
  */
 public final class CompatScanner implements CompatPolicy.Scanner {
 
     /** Bumped with any change of the rules above: it is part of the cache file name. */
-    public static final String VERSION = "2";
+    public static final String VERSION = "3";
 
     private static final Set<String> EXEMPT =
             Set.of(
@@ -80,6 +84,7 @@ public final class CompatScanner implements CompatPolicy.Scanner {
     private final Path cacheDirectory;
     private final Consumer<String> warn;
     private final Supplier<ClassReadLimits> limits;
+    private final int java;
 
     /**
      * @param cacheDirectory {@code .eris/compat}, created on the first write; null for no cache
@@ -96,6 +101,18 @@ public final class CompatScanner implements CompatPolicy.Scanner {
     }
 
     CompatScanner(Path cacheDirectory, Consumer<String> warn, Supplier<ClassReadLimits> limits) {
+        this(cacheDirectory, warn, limits, Runtime.version().feature());
+    }
+
+    /**
+     * @param java the Java release the server runs on; tests change it
+     */
+    CompatScanner(
+            Path cacheDirectory,
+            Consumer<String> warn,
+            Supplier<ClassReadLimits> limits,
+            int java) {
+        this.java = java;
         this.cacheDirectory = cacheDirectory;
         this.warn = warn;
         this.limits = limits;
@@ -105,14 +122,14 @@ public final class CompatScanner implements CompatPolicy.Scanner {
     public ScanResult scan(Path jar, String sha256) throws IOException {
         Path cached = cacheDirectory == null || sha256 == null ? null : cache(sha256);
         if (cached != null) {
-            ScanResult hit = readCache(cached);
+            ScanResult hit = readCache(cached, java);
             if (hit != null) {
                 return hit;
             }
         }
         Outcome outcome;
         try {
-            outcome = inspect(jar, limits.get());
+            outcome = inspect(jar, limits.get(), java);
         } catch (ClassReadLimits.TooLarge over) {
             return notScanned(jar, over.getMessage());
         } catch (IOException | RuntimeException | Error e) {
@@ -144,10 +161,10 @@ public final class CompatScanner implements CompatPolicy.Scanner {
 
     /** Scans a jar without touching the cache. */
     public static ScanResult scanJar(Path jar) throws IOException {
-        return inspect(jar, new ClassReadLimits()).result();
+        return inspect(jar, new ClassReadLimits(), Runtime.version().feature()).result();
     }
 
-    private static Outcome inspect(Path jar, ClassReadLimits limits) throws IOException {
+    private static Outcome inspect(Path jar, ClassReadLimits limits, int java) throws IOException {
         Hits hits = new Hits();
         int damaged = 0;
         String first = null;
@@ -166,7 +183,10 @@ public final class CompatScanner implements CompatPolicy.Scanner {
                     break;
                 }
                 try {
-                    scanClass(limits.read(zip, entry), hits);
+                    byte[] bytes = limits.read(zip, entry);
+                    if (requiredJava(bytes) <= java) {
+                        scanClass(bytes, hits);
+                    }
                 } catch (ClassReadLimits.TooLarge over) {
                     throw over;
                 } catch (IOException | RuntimeException | StackOverflowError unreadable) {
@@ -190,6 +210,21 @@ public final class CompatScanner implements CompatPolicy.Scanner {
         return new Outcome(
                 new ScanResult(!hits.full.isEmpty(), signals),
                 damaged == 0 ? null : damaged + " unreadable, first " + first);
+    }
+
+    /**
+     * The Java release a class file was compiled for, from its first eight bytes; 0 when they are
+     * not the header of a class file.
+     */
+    static int requiredJava(byte[] header) {
+        if (header.length < 8
+                || header[0] != (byte) 0xCA
+                || header[1] != (byte) 0xFE
+                || header[2] != (byte) 0xBA
+                || header[3] != (byte) 0xBE) {
+            return 0;
+        }
+        return ((header[6] & 0xFF) << 8 | header[7] & 0xFF) - 44;
     }
 
     private static boolean scanned(String name) {
@@ -455,7 +490,7 @@ public final class CompatScanner implements CompatPolicy.Scanner {
         return cacheDirectory.resolve(sha256 + "-" + VERSION + ".properties");
     }
 
-    private static ScanResult readCache(Path file) {
+    private static ScanResult readCache(Path file, int java) {
         if (!Files.isRegularFile(file)) {
             return null;
         }
@@ -465,6 +500,9 @@ public final class CompatScanner implements CompatPolicy.Scanner {
             String grant = p.getProperty("grant");
             if (!"true".equals(grant) && !"false".equals(grant)) {
                 return null; // corrupt: regenerated
+            }
+            if (!Integer.toString(java).equals(p.getProperty("java"))) {
+                return null; // another Java reads other classes: scanned again
             }
             String signals = p.getProperty("signals", "");
             List<String> list = signals.isEmpty() ? List.of() : List.of(signals.split("\\|", -1));
@@ -482,6 +520,7 @@ public final class CompatScanner implements CompatPolicy.Scanner {
                 Properties p = new Properties();
                 p.setProperty("grant", Boolean.toString(result.grant()));
                 p.setProperty("signals", String.join("|", result.signals()));
+                p.setProperty("java", Integer.toString(java));
                 try (OutputStream out = Files.newOutputStream(temp)) {
                     p.store(out, "Eris compat scan, scanner version " + VERSION);
                 }
