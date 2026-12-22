@@ -76,22 +76,24 @@ class SkinsRestorerDifferentialTest {
         Result result = DifferentialRun.both(ENABLE);
         System.out.println(result.markdown());
         result.requireMatch();
-        assertThat(QuietLog.ofErisRun(result.script().name(), List.of(NO_NETWORK)))
+        assertThat(QuietLog.ofErisRun(result.script().name(), List.of(noNetwork(0))))
                 .as("Eris log")
                 .isEmpty();
     }
 
     /**
      * {@link #CONFIG} turns the plugin's network access off, and it logs a stack trace for every
-     * lookup that then fails. How many depends on its batching and retries.
+     * lookup that then fails. How many depends on its batching and retries; the enable run stops a
+     * second after the join, which may be before the first lookup has run.
      */
-    private static final QuietLog.Expected NO_NETWORK =
-            QuietLog.Expected.thrown(
-                    "SkinsRestorer's lookups with its connections disabled",
-                    1,
-                    Integer.MAX_VALUE,
-                    "SkinsRestorer",
-                    "Connections are disabled\\.$");
+    private static QuietLog.Expected noNetwork(int atLeast) {
+        return QuietLog.Expected.thrown(
+                "SkinsRestorer's lookups with its connections disabled",
+                atLeast,
+                Integer.MAX_VALUE,
+                "SkinsRestorer",
+                "Connections are disabled\\.$");
+    }
 
     static final FixtureScript SCENARIO =
             base("skinsrestorer-skins")
@@ -199,7 +201,7 @@ class SkinsRestorerDifferentialTest {
                         QuietLog.ofErisRun(
                                 result.script().name(),
                                 List.of(
-                                        NO_NETWORK,
+                                        noNetwork(1),
                                         QuietLog.Expected.thrown(
                                                 "SkinB has no stored skin and cannot be looked up",
                                                 0,
