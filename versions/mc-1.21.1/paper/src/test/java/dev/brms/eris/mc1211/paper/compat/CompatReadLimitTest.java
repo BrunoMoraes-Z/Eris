@@ -149,7 +149,8 @@ class CompatReadLimitTest {
         CompatPolicy.Scanner stub =
                 (jar, sha) -> {
                     if (jar.getFileName().toString().equals("a.jar")) {
-                        throw new OutOfMemoryError("stub");
+                        throw new StackOverflowError(
+                                "stub"); // an OOM would abort, not fail, the test
                     }
                     return new ScanResult(true, List.of("x"));
                 };
