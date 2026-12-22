@@ -107,10 +107,12 @@ final class ErisPluginManager extends UnsupportedPluginManager {
     }
 
     FailureBoundary boundaryOf(Plugin plugin) {
-        return runtime.plugin(plugin.getName())
-                .orElseThrow(() ->
-                        new IllegalPluginAccessException("Unknown plugin " + plugin.getName()))
-                .boundary();
+        // No Optional and no lambda: permission checks of a replaced permissible come through here.
+        LoadedPlugin loaded = runtime.find(plugin.getName());
+        if (loaded == null) {
+            throw new IllegalPluginAccessException("Unknown plugin " + plugin.getName());
+        }
+        return loaded.boundary();
     }
 
     private static Plugin bukkitPlugin(LoadedPlugin loaded) {

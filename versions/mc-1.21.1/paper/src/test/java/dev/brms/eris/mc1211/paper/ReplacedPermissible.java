@@ -40,7 +40,10 @@ public class ReplacedPermissible extends PermissibleBase {
 
     @Override
     public boolean hasPermission(String name) {
-        calls.add("string " + name);
+        // No call list: the allocation test must measure Eris, not this script.
+        if (calls != null) {
+            calls.add("string " + name);
+        }
         return set.getOrDefault(name.toLowerCase(Locale.ROOT), operator.isOp());
     }
 

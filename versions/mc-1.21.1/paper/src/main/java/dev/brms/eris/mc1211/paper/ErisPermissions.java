@@ -9,6 +9,7 @@ import dev.brms.eris.bridge.ProviderKind;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.Tri;
 import dev.brms.eris.plugin.boundary.FailureBoundary;
+import dev.brms.eris.plugin.boundary.ThrowingRunnable;
 import io.papermc.paper.plugin.provider.classloader.ConfiguredPluginClassLoader;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -82,7 +83,7 @@ final class ErisPermissions {
     private final ConcurrentHashMap<UUID, Subject> subjects = new ConcurrentHashMap<>();
     private final List<Subscription> subscriptions = new ArrayList<>();
     private final java.util.Set<String> reportedMod = ConcurrentHashMap.newKeySet();
-    private final ThreadLocal<boolean[]> inProvider = ThreadLocal.withInitial(() -> new boolean[1]);
+    private final ThreadLocal<ProviderCall> inProvider = ThreadLocal.withInitial(ProviderCall::new);
     private volatile List<RegisteredServiceProvider<PermissionProvider>> serviceProviders =
             List.of();
 
@@ -330,7 +331,8 @@ final class ErisPermissions {
 
     // --- Providers ------------------------------------------------------------------------
 
-    private Tri explicitAnswer(UUID subject, String node) {
+    /** The PLUGIN provider for attachments and a replaced permissible (tests measure it). */
+    Tri explicitAnswer(UUID subject, String node) {
         Subject state = subjects.get(subject);
         if (state == null) {
             return Tri.UNDEFINED;
@@ -373,27 +375,53 @@ final class ErisPermissions {
      */
     private Tri replacementAnswer(UUID uuid, PermissibleBase current, String node) {
         FailureBoundary boundary = boundaryOf(current);
-        boolean[] guard = inProvider.get();
-        if (boundary == null || guard[0]) {
+        ProviderCall call = inProvider.get();
+        if (boundary == null || call.busy) {
             return Tri.UNDEFINED;
         }
-        guard[0] = true;
+        call.busy = true;
+        call.uuid = uuid;
+        call.current = current;
+        call.node = node;
+        call.answer = Tri.UNDEFINED;
         try {
-            Tri[] answer = {Tri.UNDEFINED};
-            boundary.guarded(
-                    "replaced permissible",
-                    () -> {
-                        if (current.isPermissionSet(node)) {
-                            boolean value = current.hasPermission(node);
-                            String key = node.toLowerCase(Locale.ROOT);
-                            if (!defaults.get().canGive(bridge.isOp(uuid), key, value)) {
-                                answer[0] = Tri.of(value);
-                            }
-                        }
-                    });
-            return answer[0];
+            boundary.guarded("replaced permissible", call);
+            return call.answer;
         } finally {
-            guard[0] = false;
+            call.busy = false;
+            call.current = null;
+            call.node = null;
+        }
+    }
+
+    /**
+     * One per thread, reused: it keeps a provider from being entered again from inside itself, and
+     * carries the arguments and the answer of a call into a replaced permissible, so that the call
+     * allocates nothing (it runs for every permission check of a player LuckPerms manages).
+     */
+    private final class ProviderCall implements ThrowingRunnable {
+        private boolean busy;
+        private UUID uuid;
+        private PermissibleBase current;
+        private String node;
+        private Tri answer;
+
+        @Override
+        public void run() {
+            if (!current.isPermissionSet(node)) {
+                return;
+            }
+            boolean value = current.hasPermission(node);
+            String key = node.toLowerCase(Locale.ROOT);
+            ExpandedDefaults expanded = defaults.get();
+            boolean forOthers = expanded.canGive(false, key, value);
+            boolean forOperators = expanded.canGive(true, key, value);
+            // The operator state is only asked when it changes what the defaults can give.
+            boolean byDefault =
+                    forOthers == forOperators || !bridge.isOp(uuid) ? forOthers : forOperators;
+            if (!byDefault) {
+                answer = Tri.of(value);
+            }
         }
     }
 
@@ -402,11 +430,11 @@ final class ErisPermissions {
         if (providers.isEmpty()) {
             return Tri.UNDEFINED;
         }
-        boolean[] guard = inProvider.get();
-        if (guard[0]) {
+        ProviderCall guard = inProvider.get();
+        if (guard.busy) {
             return Tri.UNDEFINED;
         }
-        guard[0] = true;
+        guard.busy = true;
         try {
             for (RegisteredServiceProvider<PermissionProvider> registration : providers) {
                 Tri[] answer = {Tri.UNDEFINED};
@@ -428,7 +456,7 @@ final class ErisPermissions {
             }
             return Tri.UNDEFINED;
         } finally {
-            guard[0] = false;
+            guard.busy = false;
         }
     }
 
