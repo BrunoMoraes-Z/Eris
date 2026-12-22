@@ -123,7 +123,9 @@ jar {
     from(configurations.sparkJar) {
         rename { 'eris-spark.jar' }
     }
-    from('src/notices/THIRD-PARTY-NOTICES')
+    // THIRD-PARTY-NOTICES and licenses/, plus the GPL-3.0 text the notices refer to.
+    from('src/notices')
+    from(rootProject.file('LICENSE'))
 
     manifest {
         attributes(
