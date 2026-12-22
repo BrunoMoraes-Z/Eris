@@ -12,10 +12,10 @@ import org.junit.jupiter.api.Test;
 
 /**
  * ADR-018 Amendment C.2 rule 1: with no plugin holding the NMS grant the configuration send queue
- * ({@code ConfigSendOrderMixin}) does nothing. The same join, with the Mixin left out of the run
- * ({@code -Deris.test.skipMixins}, which stands for the server before the change) and with it, must
- * leave the byte-identical configuration trace and payload ids, and the same server log lines apart
- * from time stamps and the Mixin audit.
+ * ({@code ConfigSendOrderMixin} and {@code ConfigDisconnectPendingMixin}) does nothing. The same
+ * join, with the Mixins left out of the run ({@code -Deris.test.skipMixins}, which stands for the
+ * server before the change) and with it, must leave the byte-identical configuration trace and
+ * payload ids, and the same server log lines apart from time stamps and the Mixin audit.
  */
 class ConfigSendOrderNoGrantTest {
 
@@ -47,7 +47,9 @@ class ConfigSendOrderNoGrantTest {
         Run<Seen> without =
                 run(
                         "cfgsend-nogrant-without",
-                        List.of("-Deris.test.skipMixins=ConfigSendOrderMixin"));
+                        List.of(
+                                "-Deris.test.skipMixins=ConfigSendOrderMixin,"
+                                        + "ConfigDisconnectPendingMixin"));
         Run<Seen> with = run("cfgsend-nogrant-with", List.of());
         System.out.println("NOGRANT without Mixin: " + without.result());
         System.out.println("NOGRANT with Mixin   : " + with.result());

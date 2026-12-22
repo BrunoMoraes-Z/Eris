@@ -87,11 +87,14 @@ class ProtocolLibNegotiationTest {
                 .toList();
     }
 
-    @org.junit.jupiter.api.Disabled(
-            "G3, inbound half: the listener also sees the client's configuration payloads, ProtocolLib"
-                    + " hands them to the main thread and the unobserved pong overtakes the client's"
-                    + " minecraft:register, so NeoForge never registers the c:version/c:register tasks."
-                    + " Not covered by ADR-018 Amendment C.2 (send path only); awaiting a ruling.")
+    /**
+     * What this proves about the pong hold (ADR-018 Amendment D) is limited: the inbound defect is
+     * a race between ProtocolLib's scheduler hop and the client's pong. With {@code
+     * ConfigPongHoldMixin} left out of the run this test and {@code
+     * anObservingListenerKeepsTheNegotiationOrder} failed in 3 of 3 runs on 2026-12-21, but a
+     * passing run is not a proof. The deterministic proof is {@code ConfigPongHoldGameTests} and
+     * {@code SchedulerOrderTest}; a real NeoForge client (T4) has not run.
+     */
     @Test
     void protocolLibAndAnObservingListenerLeaveTheNegotiationAlone() throws Exception {
         Run<Negotiation> alone = run("plib-t3-alone", false, null);
@@ -143,11 +146,6 @@ class ProtocolLibNegotiationTest {
         }
     }
 
-    @org.junit.jupiter.api.Disabled(
-            "G3, inbound half: the listener also sees the client's configuration payloads, ProtocolLib"
-                    + " hands them to the main thread and the unobserved pong overtakes the client's"
-                    + " minecraft:register, so NeoForge never registers the c:version/c:register tasks."
-                    + " Not covered by ADR-018 Amendment C.2 (send path only); awaiting a ruling.")
     @Test
     void cancellingCRegisterBreaksTheJoinAsExpected() throws Exception {
         Run<String> control =
@@ -200,14 +198,10 @@ class ProtocolLibNegotiationTest {
      * not, and not the same way twice: a run showed the three payloads before the ping behind it,
      * another showed all seven payloads after the registry data with {@code c:version} first. See
      * {@code docs/PLUGIN-ROADMAP.md} 5.3b. Fixed by the send queue of ADR-018 Amendment C.2 ({@code
-     * ConfigSendOrderMixin}), which fixes the send half. The test is disabled for the inbound half
-     * (a listener that also watches the client's payloads), ADR-018 Amendment D.
+     * ConfigSendOrderMixin}), which fixes the send half. The inbound half (a listener that also
+     * watches the client's payloads) is addressed by the pong hold of ADR-018 Amendment D ({@code
+     * ConfigPongHoldMixin}); it is not proven until a real NeoForge client has run (T4).
      */
-    @org.junit.jupiter.api.Disabled(
-            "G3, inbound half: the listener also sees the client's configuration payloads, ProtocolLib"
-                    + " hands them to the main thread and the unobserved pong overtakes the client's"
-                    + " minecraft:register, so NeoForge never registers the c:version/c:register tasks."
-                    + " Not covered by ADR-018 Amendment C.2 (send path only); awaiting a ruling.")
     @Test
     void anObservingListenerKeepsTheNegotiationOrder() throws Exception {
         Run<Negotiation> alone = run("plib-g3-alone", false, null);

@@ -277,7 +277,7 @@ Rules the implementation now follows. They change items 2 to 6 and Amendment A w
 ### D2. Which names are signals (scanner version 2)
 
 - `v1_21`, `v1_21_0`, `v1_21_1` and `v1_21_R1` are the running version. Only names of another real Minecraft version are ignored: another `1.7` to `1.21` release or revision, the `_R` form without a `v` (`Wrapper1_19_R1`), year versions (`v26_1`) and the compact `v121_3` form. Inner classes follow their outer name. A token that names no Minecraft version (`v2_0`) is not one.
-- Fabric intermediary names (`net.minecraft.class_N`) and entries under `META-INF/versions/N` with N above 21 are not signals.
+- Fabric intermediary names (`net.minecraft.class_N`) and entries under `META-INF/versions/N` with N above the running Java are not signals.
 
 ### D3. An `off` or `facade` verdict outside its range
 
@@ -285,7 +285,7 @@ When the descriptor name and main class are those of an entry whose NMS verdict 
 
 ### D4. Deny lists fail closed
 
-When `eris.toml` cannot be read, or one of `nms-auto`, `paper-identity-auto`, `nms-deny`, `paper-identity-deny` cannot be read (wrong type, or text in `[plugins]`, a broken header that may be it, or an unterminated value, that does not parse), both automatic modes are off for that start and a WARN says so. The force lists still apply.
+An `eris.toml` that cannot be read, or is not UTF-8, stops the bootstrap with exit code 12 (`--eris-no-platform` never reads it). When the file is readable but one of the four control keys (`nms-auto`, `paper-identity-auto`, `nms-deny`, `paper-identity-deny`), or text that may hold them (text in `[plugins]`, a broken header that may be it, or an unterminated value), cannot be understood (a wrong type included), both automatic modes are off for that start and a WARN says so. The force lists still apply. `PluginGrantSettings.load` keeps the same fallback for a file it cannot read, as a second layer.
 
 ### D5. Grants come from the load plan, by exact name
 
@@ -302,6 +302,7 @@ A deny list that decided gets its INFO line. The follow-up lines describe the fi
 Some plugins ship adapters compiled for a later Java than the server runs (DecentHolograms 2.10.2 holds 48 Java 25 classes), and counting them as unreadable warned and rescanned on every start. This changes D1.
 
 - A class whose class-file version is newer than the running Java can never load. The scan skips it without a message; the other classes still count, and the result is cached. The read limits still cover it.
-- A cached result records the Java release that made it and is scanned again under another one (scanner version 3).
+- A cached result records the Java release that made it and is scanned again under another one (scanner version 4).
 - A plugin whose main class itself needs a newer Java gets one WARN per start in the compatibility pass, naming the Java it needs, whatever decided its grant. With both automatic modes off there is no pass, and the load error alone reports it.
-- Damaged or unreadable entries keep the D1 rule. So does a class that the running Java could load but the bytecode reader cannot parse yet.
+- Damaged or unreadable entries keep the D1 rule. So does a class that the running Java could load but the bytecode reader (ASM, ADR-024) cannot parse yet.
+- The remap stage (ADR-017) copies a class newer than the running Java into its output unchanged, under its original name, and its cache is keyed by the Java release too.

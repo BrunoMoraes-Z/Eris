@@ -59,7 +59,7 @@ import org.objectweb.asm.Opcodes;
 public final class CompatScanner implements CompatPolicy.Scanner {
 
     /** Bumped with any change of the rules above: it is part of the cache file name. */
-    public static final String VERSION = "3";
+    public static final String VERSION = "4";
 
     private static final Set<String> EXEMPT =
             Set.of(
@@ -75,8 +75,6 @@ public final class CompatScanner implements CompatPolicy.Scanner {
                             + "(?![A-Za-z0-9])");
     // Fabric intermediary names (net/minecraft/class_3222) are not Mojang names.
     private static final Pattern INTERMEDIARY = Pattern.compile("[/$]class_\\d+(?![A-Za-z0-9_])");
-    // The class-file release of the server's Java; later META-INF/versions are never loaded.
-    private static final int MAX_RELEASE = 21;
     private static final Pattern RELEASE_ENTRY = Pattern.compile("META-INF/versions/(\\d{1,9})/.*");
     private static final int MAX_SIGNALS = 3;
     private static final int LDC_WINDOW = 4;
@@ -173,7 +171,7 @@ public final class CompatScanner implements CompatPolicy.Scanner {
             Enumeration<? extends ZipEntry> entries = zip.entries();
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
-                if (!entry.isDirectory() && scanned(entry.getName())) {
+                if (!entry.isDirectory() && scanned(entry.getName(), java)) {
                     limits.checkDeclared(entry);
                     classes.add(entry);
                 }
@@ -184,7 +182,7 @@ public final class CompatScanner implements CompatPolicy.Scanner {
                 }
                 try {
                     byte[] bytes = limits.read(zip, entry);
-                    if (requiredJava(bytes) <= java) {
+                    if (ClassReadLimits.requiredJava(bytes) <= java) {
                         scanClass(bytes, hits);
                     }
                 } catch (ClassReadLimits.TooLarge over) {
@@ -212,27 +210,13 @@ public final class CompatScanner implements CompatPolicy.Scanner {
                 damaged == 0 ? null : damaged + " unreadable, first " + first);
     }
 
-    /**
-     * The Java release a class file was compiled for, from its first eight bytes; 0 when they are
-     * not the header of a class file.
-     */
-    static int requiredJava(byte[] header) {
-        if (header.length < 8
-                || header[0] != (byte) 0xCA
-                || header[1] != (byte) 0xFE
-                || header[2] != (byte) 0xBA
-                || header[3] != (byte) 0xBE) {
-            return 0;
-        }
-        return ((header[6] & 0xFF) << 8 | header[7] & 0xFF) - 44;
-    }
-
-    private static boolean scanned(String name) {
+    // Entries of a later META-INF/versions than the running Java are never loaded.
+    private static boolean scanned(String name, int java) {
         if (!name.endsWith(".class") || name.endsWith("module-info.class")) {
             return false;
         }
         var release = RELEASE_ENTRY.matcher(name);
-        return !release.matches() || Integer.parseInt(release.group(1)) <= MAX_RELEASE;
+        return !release.matches() || Integer.parseInt(release.group(1)) <= java;
     }
 
     /** Scans one class file; exposed for the unit tests. */

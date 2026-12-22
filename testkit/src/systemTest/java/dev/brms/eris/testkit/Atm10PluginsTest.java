@@ -39,7 +39,7 @@ class Atm10PluginsTest {
             new Command("eris plugins", line -> line.contains("Plugins ("));
 
     private static final String FACADE_NOTICE =
-            "The CraftBukkit facade is on (granted: nmsgranted): plugins see CraftBukkit entity"
+            "The CraftBukkit facade is on (granted: NmsGranted): plugins see CraftBukkit entity"
                     + " classes that forward to the Eris entities";
 
     @Test

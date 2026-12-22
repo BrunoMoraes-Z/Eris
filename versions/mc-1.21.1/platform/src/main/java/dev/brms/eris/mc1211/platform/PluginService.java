@@ -12,6 +12,7 @@ import dev.brms.eris.plugin.NmsAccess;
 import dev.brms.eris.plugin.PluginBinding;
 import dev.brms.eris.plugin.compat.CompatDecisions;
 import dev.brms.eris.plugin.compat.CompatSettings;
+import dev.brms.eris.plugin.descriptor.LoadStage;
 import dev.brms.eris.plugin.loader.FacadeLoader;
 import dev.brms.eris.plugin.loader.LayerFiles;
 import dev.brms.eris.plugin.loader.NmsGrants;
@@ -25,6 +26,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.ServiceLoader;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -110,6 +112,7 @@ public final class PluginService {
         PlatformHooks.STOP_LOOP.setActive(false);
         ran = false; // per server instance: a flag left by an earlier server never leaks into
         // this one
+        NegotiationGuard.disarm(); // nor the armed flag (ADR-018 E.3)
         MinecraftServer server = event.getServer();
         Path root = server.getServerDirectory();
         Path plugins = root.resolve("plugins");
@@ -119,13 +122,31 @@ public final class PluginService {
         if (!hasJars(plugins)) {
             return;
         }
-        try {
+        startOrDisarm(() -> {
             running = start(server, root, plugins);
             ran = true;
             PlatformHooks.STOP_LOOP.setActive(true);
+            return null;
+        });
+    }
+
+    /** A failed start leaves nothing armed, whatever it had armed before it failed. */
+    static void startOrDisarm(Callable<Void> start) {
+        try {
+            start.call();
         } catch (Throwable t) {
+            NegotiationGuard.disarm();
             LOGGER.error(
                     "Eris could not start the plugin layer; the server runs without plugins", t);
+        }
+    }
+
+    /** Enables one stage and arms for what it enabled, also when it failed part-way (E.3). */
+    static void enableAndArm(PluginBinding binding, LoadStage stage) {
+        try {
+            binding.enable(stage);
+        } finally {
+            NegotiationGuard.recompute();
         }
     }
 
@@ -144,7 +165,7 @@ public final class PluginService {
         ClassLoader previous = thread.getContextClassLoader();
         thread.setContextClassLoader(service.layer);
         try {
-            service.binding.enable(dev.brms.eris.plugin.descriptor.LoadStage.POSTWORLD);
+            enableAndArm(service.binding, LoadStage.POSTWORLD);
             int enabled = 0;
             List<LoadedPlugin> all = service.binding.plugins();
             for (LoadedPlugin plugin : all) {
@@ -218,6 +239,7 @@ public final class PluginService {
      */
     static void onStopped(ServerStoppedEvent event) {
         PlatformHooks.STOP_LOOP.setActive(false);
+        NegotiationGuard.disarm(); // a crash skips ServerStoppingEvent
         if (!ran || !(event.getServer() instanceof DedicatedServer)) {
             return;
         }
@@ -313,15 +335,6 @@ public final class PluginService {
     /** Whether the negotiation guard is armed: only a full NMS grant reaches the pipeline. */
     static boolean guardNeeded(NmsGrants grants) {
         return !grants.isEmpty();
-    }
-
-    /** The enabled plugins that hold the NMS grant, in load order. */
-    private static List<String> enabledGranted(NmsGrants grants) {
-        return plugins().stream()
-                .filter(plugin -> plugin.state() == dev.brms.eris.plugin.PluginState.ENABLED)
-                .map(LoadedPlugin::name)
-                .filter(grants::granted)
-                .toList();
     }
 
     /**
@@ -488,12 +501,18 @@ public final class PluginService {
             }
             PluginService service = new PluginService(layer, facade, binding, bridge);
             if (guardNeeded(grants)) {
-                // ADR-018 D2: a plugin with the full grant can reach the pipeline. A server whose
-                // only tier is facade-only (ADR-036 item 5) has no such plugin.
-                NegotiationGuard.arm(() -> enabledGranted(grants));
+                // Only a full grant reaches the pipeline; a server whose only tier is facade-only
+                // (ADR-036 item 5) has no such plugin.
+                // ADR-018 Amendment D: the hold behind the plugins' inbound hops. Published
+                // before the flag can be set (E.3).
+                binding.configurationOrder().ifPresent(ConfigPongHold::publish);
+                // ADR-018 D2 and E.3: armed once a granted plugin is enabled.
+                PluginBinding started = binding;
+                NegotiationGuard.expect(
+                        () -> NegotiationGuard.enabledGranted(started.plugins(), grants::granted));
             }
             // STARTUP plugins enable now, with no world (Paper: before the worlds load).
-            binding.enable(dev.brms.eris.plugin.descriptor.LoadStage.STARTUP);
+            enableAndArm(binding, LoadStage.STARTUP);
             for (LoadedPlugin plugin : binding.plugins()) {
                 // ADR-036 item 6: a plugin auto mode took part in was logged by the pass; one an
                 // admin list decided keeps its pre-ADR-036 line.

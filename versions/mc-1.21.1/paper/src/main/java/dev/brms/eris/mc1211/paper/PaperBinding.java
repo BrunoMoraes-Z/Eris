@@ -178,11 +178,19 @@ public final class PaperBinding implements AutoCloseable {
                         logger,
                         LegacyApiRewriter.enabled(pluginsDirectory),
                         reflectionRemap);
+        if (nms != null) {
+            host.nmsGrants(nms.grants()::granted);
+        }
         this.runtime =
                 new PluginRuntime(
                         host, pluginLayer, bus, scheduler, bridge.ticks()::isMainThread, logger);
         manager.attach(runtime);
         server.install(manager, new ErisScheduler(scheduler, manager::boundaryOf));
+    }
+
+    /** The plugin scheduler, for the configuration-order port. */
+    Scheduler scheduler() {
+        return scheduler;
     }
 
     private static ErisServer facadeServer(GameBridge bridge, NmsAccess nms) {
@@ -210,6 +218,11 @@ public final class PaperBinding implements AutoCloseable {
     /** Only a full NMS grant is remapped; the facade-only tier (ADR-036 item 5) never is. */
     static boolean remapApplies(NmsAccess nms) {
         return nms != null && !nms.grants().isEmpty();
+    }
+
+    /** The host, for the tests of its wiring. */
+    PaperPluginHost host() {
+        return host;
     }
 
     /**
@@ -248,7 +261,7 @@ public final class PaperBinding implements AutoCloseable {
         if (nms.decisions() != null) {
             stage.jarHashes(nms.decisions()::sha256); // one hash per jar per start (ADR-036)
         }
-        host.remapStage(stage, nms.grants()::granted);
+        host.remapStage(stage);
     }
 
     /**

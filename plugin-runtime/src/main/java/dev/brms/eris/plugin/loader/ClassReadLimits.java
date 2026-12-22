@@ -60,6 +60,21 @@ public final class ClassReadLimits {
         }
     }
 
+    /**
+     * The Java release a class file was compiled for, from its first eight bytes; 0 when they are
+     * not the header of a class file.
+     */
+    public static int requiredJava(byte[] header) {
+        if (header.length < 8
+                || header[0] != (byte) 0xCA
+                || header[1] != (byte) 0xFE
+                || header[2] != (byte) 0xBA
+                || header[3] != (byte) 0xBE) {
+            return 0;
+        }
+        return ((header[6] & 0xFF) << 8 | header[7] & 0xFF) - 44;
+    }
+
     /** Reads one class entry within the limits. */
     public byte[] read(ZipFile zip, ZipEntry entry) throws IOException {
         byte[] bytes;

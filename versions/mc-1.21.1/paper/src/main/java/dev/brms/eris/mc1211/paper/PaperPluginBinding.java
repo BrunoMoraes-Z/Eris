@@ -61,6 +61,16 @@ public final class PaperPluginBinding implements PluginBinding {
     }
 
     @Override
+    public java.util.Optional<dev.brms.eris.bridge.ConfigurationOrderPort> configurationOrder() {
+        PaperBinding started = binding;
+        return started == null
+                ? java.util.Optional.empty()
+                : java.util.Optional.of(
+                        new dev.brms.eris.plugin.scheduler.SchedulerConfigurationOrder(
+                                started.scheduler()));
+    }
+
+    @Override
     public dev.brms.eris.plugin.compat.CompatDecisions compat(
             Path pluginsDirectory,
             dev.brms.eris.plugin.compat.CompatSettings settings,

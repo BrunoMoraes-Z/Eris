@@ -53,6 +53,10 @@ import java.util.zip.ZipOutputStream;
  *       remap.
  * </ol>
  *
+ * <p>A class compiled for a Java newer than the running one can never load: it is copied into the
+ * output unchanged, under its original name, instead of being given to the engine. The cache entry
+ * is therefore also keyed by the running Java release.
+ *
  * <p>A failure while remapping throws {@link IOException}: the plugin fails to load with that
  * message and nothing half-remapped is loaded. The original jar is never modified. Not thread-safe;
  * the runtime loads plugins on one thread.
@@ -60,7 +64,7 @@ import java.util.zip.ZipOutputStream;
 public final class SpigotRemapStage {
 
     /** Part of every cache file name: bump it when the remapper's output changes. */
-    public static final String REMAPPER_VERSION = "2";
+    public static final String REMAPPER_VERSION = "3";
 
     // A golden test in the Paper binding (SpigotRemapGoldenTest) fails when the engine's output
     // for a fixed jar changes while this constant stays the same.
@@ -88,6 +92,7 @@ public final class SpigotRemapStage {
     private final Path localTiny; // where the provider keeps the file; null: not known
     private boolean offlineWarned;
     private java.util.function.Supplier<ClassReadLimits> limits = ClassReadLimits::new;
+    private int java = Runtime.version().feature();
 
     private Optional<Path> tinyFile; // null until asked
     private String tinySha;
@@ -267,6 +272,16 @@ public final class SpigotRemapStage {
         this.limits = supplier;
     }
 
+    /** Tests change the Java release the server runs on. */
+    void javaRelease(int release) {
+        this.java = release;
+    }
+
+    /** The end of a cache file name: what, besides the jar and the mappings, shaped the output. */
+    private String cacheVersion() {
+        return REMAPPER_VERSION + "-java" + java;
+    }
+
     /**
      * Drops the parsed mappings; call after the last plugin has been prepared. The published {@link
      * ReflectionIndex} stays: the run-time proxy needs it for as long as the server runs.
@@ -320,7 +335,7 @@ public final class SpigotRemapStage {
         String safe = pluginName.replaceAll("[^A-Za-z0-9._-]", "_") + "-" + nameHash(pluginName);
         Path target =
                 cacheDirectory.resolve(
-                        safe + "-" + jarSha + "-" + tinySha + "-" + REMAPPER_VERSION + ".jar");
+                        safe + "-" + jarSha + "-" + tinySha + "-" + cacheVersion() + ".jar");
         if (validEntry(target)) {
             return target;
         }
@@ -401,7 +416,7 @@ public final class SpigotRemapStage {
                                 + "-"
                                 + jarSha(jar)
                                 + "-[0-9a-f]{64}-"
-                                + Pattern.quote(REMAPPER_VERSION)
+                                + Pattern.quote(cacheVersion())
                                 + "\\.jar");
         try (DirectoryStream<Path> files = Files.newDirectoryStream(cacheDirectory)) {
             for (Path file : files) {
@@ -415,12 +430,15 @@ public final class SpigotRemapStage {
 
     private int write(ZipFile zip, Path out, SpigotMappings mappings) throws IOException {
         Map<String, byte[]> classes = new LinkedHashMap<>();
+        Map<String, byte[]> newer = new LinkedHashMap<>();
         ClassReadLimits read = limits.get();
         Enumeration<? extends ZipEntry> entries = zip.entries();
         while (entries.hasMoreElements()) {
             ZipEntry e = entries.nextElement();
             if (!e.isDirectory() && isClass(e.getName())) {
-                classes.put(e.getName(), read.read(zip, e));
+                byte[] bytes = read.read(zip, e);
+                (ClassReadLimits.requiredJava(bytes) > java ? newer : classes)
+                        .put(e.getName(), bytes);
             }
         }
         Map<String, byte[]> remapped = remapper.remap(mappings, game, classes);
@@ -454,6 +472,9 @@ public final class SpigotRemapStage {
                 put(zos, JarFile.MANIFEST_NAME, b.toByteArray());
             }
             for (Map.Entry<String, byte[]> c : remapped.entrySet()) {
+                put(zos, c.getKey(), c.getValue());
+            }
+            for (Map.Entry<String, byte[]> c : newer.entrySet()) {
                 put(zos, c.getKey(), c.getValue());
             }
         }

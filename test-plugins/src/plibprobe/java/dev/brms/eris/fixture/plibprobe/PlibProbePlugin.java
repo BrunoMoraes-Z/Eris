@@ -37,6 +37,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  *       tab-list display name of every entry.
  *   <li>{@code noop-payload} (T3): a listener on {@code CUSTOM_PAYLOAD} of the configuration phase
  *       (both directions) that only records the payload ids, in order.
+ *   <li>{@code noop-disconnect} (ADR-018 E.8-1): a synchronous listener on the configuration
+ *       disconnect packet, which only records it.
  *   <li>{@code cancel-register} (T3 negative control): cancels {@code c:register} payloads.
  *   <li>{@code spigot} (G2): logs {@code Util.isUsingSpigot()}, nothing else.
  *   <li>{@code chunk} (T5): a listener on an inbound play packet that asks for a chunk, which runs
@@ -72,6 +74,7 @@ public final class PlibProbePlugin extends JavaPlugin implements Listener {
             case "noop-payload" -> registerPayloads(false, false, true);
             case "noop-payload-out" -> registerPayloads(false, false, false);
             case "noop-payload-async" -> registerPayloads(false, true, true);
+            case "noop-disconnect" -> registerDisconnect();
             case "payload-phases" -> registerPhases();
             case "cancel-register" -> registerPayloads(true, false, true);
             case "chunk" -> registerChunk();
@@ -230,6 +233,22 @@ public final class PlibProbePlugin extends JavaPlugin implements Listener {
         } else {
             ProtocolLibrary.getProtocolManager().addPacketListener(adapter);
         }
+    }
+
+    private void registerDisconnect() {
+        ProtocolLibrary.getProtocolManager()
+                .addPacketListener(
+                        new PacketAdapter(
+                                this,
+                                ListenerPriority.NORMAL,
+                                PacketType.Configuration.Server.DISCONNECT) {
+                            @Override
+                            public void onPacketSending(PacketEvent event) {
+                                threads.add(
+                                        "thread out disconnect "
+                                                + Thread.currentThread().getName());
+                            }
+                        });
     }
 
     /**
