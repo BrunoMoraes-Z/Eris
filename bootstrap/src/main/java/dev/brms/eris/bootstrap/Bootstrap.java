@@ -165,6 +165,11 @@ public final class Bootstrap {
         ServerLauncher launcher = findLauncher();
         if (!options.noPlatform()) {
             // --eris-no-platform is the official start: Eris touches no configuration file.
+            // A file in the wrong encoding stops here, before the setup step can only warn.
+            java.nio.file.Path toml = server.root().resolve("eris.toml");
+            if (java.nio.file.Files.isRegularFile(toml)) {
+                ErisTomlText.read(toml);
+            }
             new ErisConfigSetup(server, out).run();
         }
         List<LaunchRequest.PlatformEntry> entries = platformEntries(options);

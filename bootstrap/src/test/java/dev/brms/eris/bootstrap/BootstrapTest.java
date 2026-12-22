@@ -511,6 +511,40 @@ class BootstrapTest {
                 .isInstanceOf(ErisException.UsageError.class);
     }
 
+    // --- eris.toml encoding ---
+
+    @Test
+    void anErisTomlSavedAsAnsiStopsTheStartAndSaysHowToFixIt() throws IOException {
+        withSpark();
+        byte[] ansi =
+                "[spark]\nenabled = true\n# configura\u00e7\u00e3o\n"
+                        .getBytes(StandardCharsets.ISO_8859_1);
+        Files.write(serverDir.resolve("eris.toml"), ansi);
+
+        assertThatThrownBy(() -> run("--eris-no-banner", "nogui"))
+                .isInstanceOfSatisfying(
+                        ErisException.UsageError.class, e -> assertThat(e.exitCode()).isEqualTo(12))
+                .hasMessageContaining("eris.toml is not valid UTF-8")
+                .hasMessageContaining("line 3")
+                .hasMessageContaining("UTF-8 encoding");
+
+        assertThat(launcher.requests).isEmpty();
+        assertThat(console.toString(StandardCharsets.UTF_8)).doesNotContain("MalformedInput");
+        assertThat(serverDir.resolve("eris.toml")).hasBinaryContent(ansi);
+    }
+
+    @Test
+    void anErisTomlWithAccentsSavedAsUtf8IsRead() throws IOException {
+        withSpark();
+        Files.writeString(
+                serverDir.resolve("eris.toml"),
+                "\uFEFF# configura\u00e7\u00e3o\n[spark]\nenabled = false\n");
+
+        run("--eris-no-banner", "nogui");
+
+        assertThat(launcher.requests.get(0).platforms()).hasSize(1);
+    }
+
     // --- bundled spark (ADR-021) ---
 
     private static final byte[] SPARK_JAR = "spark jar".getBytes(StandardCharsets.UTF_8);
