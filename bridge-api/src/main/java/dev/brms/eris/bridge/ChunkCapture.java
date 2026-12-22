@@ -4,9 +4,11 @@ package dev.brms.eris.bridge;
 
 /**
  * An immutable copy of a loaded chunk, taken by {@link ChunkBridge#capture} (ADR-022 Amendment E):
- * what Bukkit's {@code ChunkSnapshot} reads. It holds copies only, never the live chunk or world,
- * so it stays valid after the chunk changes or unloads and every method is a plain memory read that
- * never blocks, loads or fails for a thread reason.
+ * what Bukkit's {@code ChunkSnapshot} reads. Its data is copied, so it stays valid after the chunk
+ * changes or unloads and every method is a plain memory read that never blocks, loads or fails for
+ * a thread reason. It does not keep the chunk or the world reachable. It can keep the chunk's live
+ * section containers reachable, through the resize handler that a copied palette shares with its
+ * original, as on Paper.
  *
  * <p>{@code x} and {@code z} are chunk-relative (0 to 15) and {@code y} is a world coordinate from
  * {@link #minHeight()} (inclusive) to {@link #maxHeight()} (exclusive); anything else throws {@link

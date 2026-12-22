@@ -250,6 +250,11 @@ final class ChunkLoads {
             hold(level, x, z);
             return loaded;
         }
+        LevelChunk unloading = world.unloadingChunk(x, z);
+        if (unloading != null) {
+            // No ticket: a load now would read the file from before the save.
+            return unloading;
+        }
         if (!generate) {
             CollectFields fields = new CollectFields(new FieldSelector(StringTag.TYPE, "Status"));
             CompletableFuture<Void> scan =

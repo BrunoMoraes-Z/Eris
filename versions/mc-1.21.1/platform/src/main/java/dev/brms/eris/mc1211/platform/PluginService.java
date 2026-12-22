@@ -565,6 +565,9 @@ public final class PluginService {
             ErisGameBridge bridge,
             PluginLayerLoader layer,
             FacadeLoader facade) {
+        if (bridge != null) {
+            bridge.stopAsyncReads();
+        }
         try {
             if (binding != null) {
                 binding.close();

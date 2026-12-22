@@ -14,7 +14,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -27,7 +26,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.chunk.status.ChunkStatus;
 
 /**
  * A world by dimension key. The immutable facts (name, UID, environment, seed, heights) are read
@@ -82,7 +80,16 @@ final class McWorld implements WorldBridge {
     private volatile List<PlayerBridge> playerSnapshot = List.of();
     private volatile Entity[] entityMirror = new Entity[0];
     private volatile long mirrorDemand = Long.MIN_VALUE;
-    private final Set<Long> loadedChunks = ConcurrentHashMap.newKeySet();
+
+    /** The chunks between their {@code ChunkEvent.Load} and {@code Unload}. */
+    private final Map<Long, LevelChunk> loadedChunks = new ConcurrentHashMap<>();
+
+    /**
+     * The chunks that unloaded during this tick. {@code ChunkEvent.Unload} fires before the chunk
+     * is saved, so a listener that loads it again would read the old file and make it live, losing
+     * the last changes. Until the next tick the object the game is unloading answers instead.
+     */
+    private final Map<Long, LevelChunk> unloadedThisTick = new ConcurrentHashMap<>();
 
     McWorld(
             ErisGameBridge bridge,
@@ -111,18 +118,33 @@ final class McWorld implements WorldBridge {
         this.playerSnapshot = List.of();
         this.entityMirror = new Entity[0];
         this.loadedChunks.clear();
+        this.unloadedThisTick.clear();
     }
 
     ServerLevel levelOrNull() {
         return level;
     }
 
-    void chunkLoaded(int x, int z) {
-        loadedChunks.add(net.minecraft.world.level.ChunkPos.asLong(x, z));
+    void chunkLoaded(LevelChunk chunk) {
+        long key = chunk.getPos().toLong();
+        unloadedThisTick.remove(key);
+        loadedChunks.put(key, chunk);
     }
 
-    void chunkUnloaded(int x, int z) {
-        loadedChunks.remove(net.minecraft.world.level.ChunkPos.asLong(x, z));
+    void chunkUnloaded(LevelChunk chunk) {
+        long key = chunk.getPos().toLong();
+        loadedChunks.remove(key);
+        unloadedThisTick.put(key, chunk);
+    }
+
+    /** The saves of the chunks that unloaded are queued by now. */
+    void forgetUnloadedChunks() {
+        unloadedThisTick.clear();
+    }
+
+    /** The chunk object that is unloading, if any: it must be used instead of loading again. */
+    LevelChunk unloadingChunk(int chunkX, int chunkZ) {
+        return unloadedThisTick.get(net.minecraft.world.level.ChunkPos.asLong(chunkX, chunkZ));
     }
 
     void setPlayers(List<PlayerBridge> players) {
@@ -413,13 +435,13 @@ final class McWorld implements WorldBridge {
         }
         // ChunkEvent.Load fires when the chunk reaches FULL, a moment before the game's visible
         // chunk map reports it.
-        return loadedChunks.contains(net.minecraft.world.level.ChunkPos.asLong(chunkX, chunkZ));
+        return loadedChunks.containsKey(net.minecraft.world.level.ChunkPos.asLong(chunkX, chunkZ));
     }
 
     @Override
     public List<ChunkBridge> loadedChunks() {
         List<ChunkBridge> result = new ArrayList<>(loadedChunks.size());
-        for (long packed : loadedChunks) {
+        for (long packed : loadedChunks.keySet()) {
             result.add(
                     new McChunk(
                             bridge,
@@ -581,7 +603,7 @@ final class McWorld implements WorldBridge {
         int quartY = y >> 2;
         int quartZ = z >> 2;
         LevelChunk chunk =
-                server.isSameThread() ? loadedNow(current, x >> 4, z >> 4) : publishedChunk(x, z);
+                server.isSameThread() ? inMemory(current, x >> 4, z >> 4) : publishedChunk(x, z);
         if (chunk != null) {
             for (int attempt = 0; attempt < 2; attempt++) {
                 try {
@@ -803,19 +825,22 @@ final class McWorld implements WorldBridge {
     }
 
     /**
-     * The chunk when the game has it loaded, asked on the server thread; never loads or generates.
-     * A chunk that reached FULL this tick is not in the visible map yet, so it is asked for again
-     * without the load flag.
+     * The chunk when the game has it loaded, asked on the server thread. It never loads, generates
+     * or waits: a chunk that only has a ticket and is still loading or generating answers {@code
+     * null}. A chunk that reached FULL this tick is not in the game's visible map yet and comes
+     * from the loaded set.
      */
     LevelChunk loadedNow(ServerLevel current, int chunkX, int chunkZ) {
         LevelChunk chunk = current.getChunkSource().getChunkNow(chunkX, chunkZ);
-        if (chunk == null
-                && isChunkLoaded(chunkX, chunkZ)
-                && current.getChunkSource().getChunk(chunkX, chunkZ, ChunkStatus.FULL, false)
-                        instanceof LevelChunk reached) {
-            chunk = reached;
-        }
-        return chunk;
+        return chunk != null
+                ? chunk
+                : loadedChunks.get(net.minecraft.world.level.ChunkPos.asLong(chunkX, chunkZ));
+    }
+
+    /** {@link #loadedNow}, or the chunk that is unloading. Server thread only. */
+    private LevelChunk inMemory(ServerLevel current, int chunkX, int chunkZ) {
+        LevelChunk chunk = loadedNow(current, chunkX, chunkZ);
+        return chunk != null ? chunk : unloadingChunk(chunkX, chunkZ);
     }
 
     /** See {@link ChunkBridge#capture}. The copy is always made on the server thread. */
@@ -826,7 +851,7 @@ final class McWorld implements WorldBridge {
             return Optional.empty();
         }
         if (server.isSameThread()) {
-            LevelChunk chunk = loadedNow(current, chunkX, chunkZ);
+            LevelChunk chunk = inMemory(current, chunkX, chunkZ);
             if (chunk == null) {
                 ChunkAccess loaded = bridge.chunkLoads().loadNow(this, chunkX, chunkZ, false);
                 chunk = loaded instanceof LevelChunk full ? full : null;
@@ -836,9 +861,11 @@ final class McWorld implements WorldBridge {
                     : Optional.of(
                             McChunkCapture.of(bridge, current, chunk, heightMap, biomes, light));
         }
-        bridge.asyncReads().warnOnce("chunk snapshot");
+        bridge.asyncReads().warnSnapshotOnce();
         return bridge.asyncReads()
-                .hopAsync(() -> captureOnServerThread(chunkX, chunkZ, heightMap, biomes, light));
+                .hopAsync(
+                        () -> captureOnServerThread(chunkX, chunkZ, heightMap, biomes, light),
+                        Optional::empty);
     }
 
     /** The server-thread half of an off-thread capture; a missing chunk loads without blocking. */
@@ -848,7 +875,7 @@ final class McWorld implements WorldBridge {
         if (current == null || bridge.isStopping()) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        LevelChunk now = loadedNow(current, chunkX, chunkZ);
+        LevelChunk now = inMemory(current, chunkX, chunkZ);
         if (now != null) {
             return CompletableFuture.completedFuture(
                     Optional.of(McChunkCapture.of(bridge, current, now, heightMap, biomes, light)));
@@ -863,7 +890,7 @@ final class McWorld implements WorldBridge {
                             || bridge.isStopping()) {
                         return Optional.empty();
                     }
-                    LevelChunk chunk = loadedNow(current, chunkX, chunkZ);
+                    LevelChunk chunk = inMemory(current, chunkX, chunkZ);
                     if (chunk == null) {
                         // The load says it exists, so this cannot generate it.
                         chunk = current.getChunk(chunkX, chunkZ);

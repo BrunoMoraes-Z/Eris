@@ -29,6 +29,9 @@ public final class ModFixtures {
     /** The checked-in list, relative to the class path. */
     public static final String STRESS_SET = "/fixtures/stress-mods.tsv";
 
+    /** Mods that reach into game members Eris also touches, relative to the class path. */
+    public static final String CONFLICT_SET = "/fixtures/conflict-mods.tsv";
+
     private static final String CDN_PREFIX = "https://cdn.modrinth.com/";
 
     /**
@@ -90,9 +93,18 @@ public final class ModFixtures {
 
     /** Loads the checked-in stress set. */
     public static ModFixtures stressSet() throws IOException {
-        try (InputStream in = ModFixtures.class.getResourceAsStream(STRESS_SET)) {
+        return load(STRESS_SET);
+    }
+
+    /** Loads the checked-in conflict set. */
+    public static ModFixtures conflictSet() throws IOException {
+        return load(CONFLICT_SET);
+    }
+
+    private static ModFixtures load(String resource) throws IOException {
+        try (InputStream in = ModFixtures.class.getResourceAsStream(resource)) {
             if (in == null) {
-                throw new IllegalStateException("Missing resource " + STRESS_SET);
+                throw new IllegalStateException("Missing resource " + resource);
             }
             return parse(new String(in.readAllBytes(), StandardCharsets.UTF_8));
         }

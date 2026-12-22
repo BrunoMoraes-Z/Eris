@@ -730,7 +730,9 @@ public final class BridgeGameTests {
     @SuppressWarnings("removal")
     public static void onlinePlayersAreVisibleOffline(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        // A name of its own: byName answers the first online player with a name, and other tests
+        // leave the game's "test-mock-player" online.
+        ServerPlayer player = namedPlayer(helper, "eris-visible");
         try {
             OfflinePlayerBridge offline = bridge.offlinePlayers().byUuid(player.getUUID());
             // Paper decides hasPlayedBefore at join: a brand-new player is "not played before" for
@@ -762,6 +764,24 @@ public final class BridgeGameTests {
             server(helper).getPlayerList().remove(player);
         }
         helper.succeed();
+    }
+
+    private static ServerPlayer namedPlayer(GameTestHelper helper, String name) {
+        var cookie =
+                net.minecraft.server.network.CommonListenerCookie.createInitial(
+                        new GameProfile(UUID.randomUUID(), name), false);
+        ServerPlayer player =
+                new ServerPlayer(
+                        server(helper),
+                        helper.getLevel(),
+                        cookie.gameProfile(),
+                        cookie.clientInformation());
+        var connection =
+                new net.minecraft.network.Connection(
+                        net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+        new io.netty.channel.embedded.EmbeddedChannel(connection);
+        server(helper).getPlayerList().placeNewPlayer(connection, player, cookie);
+        return player;
     }
 
     /** Server facts and tick statistics. */
