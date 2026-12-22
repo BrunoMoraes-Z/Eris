@@ -14,7 +14,8 @@ import org.junit.jupiter.api.Test;
  * Eris without plugins is indistinguishable from official NeoForge for a client that logs in, and
  * the login and kick Mixins really applied. Both servers boot under Mixin's strict verification,
  * one client joins and leaves, and the logs are compared; on Eris {@code /eris status} must list
- * the four login and kick Mixins, which only apply once a client reaches the login phase.
+ * the login, kick and plugin-messaging Mixins, which only apply once a client reaches the login
+ * phase.
  */
 class LoginParityTest {
 
@@ -67,6 +68,9 @@ class LoginParityTest {
                 .contains("ServerConfigurationPacketListenerImplMixin -> ")
                 .contains("ServerCommonPacketListenerImplMixin -> ")
                 .contains("ServerCommonPacketListenerImplPayloadMixin -> ")
+                .contains(
+                        "CustomPayloadCodecMixin ->"
+                                + " net.minecraft.network.protocol.common.custom.CustomPacketPayload$1")
                 .contains("ServerGamePacketListenerImplMixin -> ");
         assertThat(
                         eris.entries().stream()

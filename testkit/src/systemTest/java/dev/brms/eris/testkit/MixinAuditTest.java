@@ -42,10 +42,8 @@ class MixinAuditTest {
                 .contains("ServerStopMixin -> net.minecraft.server.MinecraftServer")
                 // ADR-018: the public static MinecraftServer#getServer accessor.
                 .contains("MinecraftServerAccessorMixin -> net.minecraft.server.MinecraftServer")
-                // ADR-037: plugin messaging, on the custom payload codec and NeoForge's registry.
-                .contains(
-                        "CustomPayloadCodecMixin ->"
-                                + " net.minecraft.network.protocol.common.custom.CustomPacketPayload$1")
+                // ADR-037: plugin messaging, on NeoForge's payload registry. The Mixins on the
+                // payload codec and listener load at the first login: see LoginParityTest.
                 .contains(
                         "NetworkRegistryMixin ->"
                                 + " net.neoforged.neoforge.network.registration.NetworkRegistry")

@@ -511,7 +511,9 @@ public final class PluginMessagingAmendmentGameTests {
         return bytes;
     }
 
-    @GameTest(template = "empty")
+    // Its own batch: the listened channels must stay while the queued delivery waits, and other
+    // tests replace them on the shared bridge.
+    @GameTest(template = "empty", batch = "messaging_brand")
     public static void theBrandReachesPluginsAtJoinAndInPlay(GameTestHelper helper) {
         messaging().updateIncomingChannels(Set.of(BRAND));
         CommonListenerCookie cookie = cookie();

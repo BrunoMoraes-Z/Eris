@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * ADR-037 D3: without plugin messaging the join is what it was before the change. The same join,
- * with the two messaging Mixins left out of the run ({@code -Deris.test.skipMixins}, which stands
+ * with the three messaging Mixins left out of the run ({@code -Deris.test.skipMixins}, which stands
  * for the server before the change) and with them, leaves the byte-identical packet trace
  * (configuration and the first play packets, so no {@code minecraft:register} is added), the same
  * payload ids and the same server log lines apart from time stamps and the Mixin audit. Once with
@@ -21,7 +21,8 @@ import org.junit.jupiter.api.Test;
 class PluginMessagingNoUseParityTest {
 
     private static final String SKIP =
-            "-Deris.test.skipMixins=NetworkRegistryMixin,ServerCommonPacketListenerImplPayloadMixin";
+            "-Deris.test.skipMixins=CustomPayloadCodecMixin,NetworkRegistryMixin,"
+                    + "ServerCommonPacketListenerImplPayloadMixin";
 
     private record Seen(List<String> trace, List<String> channels, boolean joined) {}
 
