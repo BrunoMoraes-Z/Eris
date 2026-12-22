@@ -29,8 +29,10 @@ import net.minecraft.world.level.block.state.BlockState;
  * every mod had its say, so a cancel is final. Each site's switch ({@link FireMixinSupport}) is on
  * only while a plugin listens to an event that site can fire.
  *
- * <p>Order as on Paper 1.21.1 build 133: a spreading fire fires ignite (not when the target already
- * is fire) and then spread, and the state to be set is read after the ignite listeners ran.
+ * <p>Order as on Paper 1.21.1 build 133: a spreading fire fires ignite and then spread, and the
+ * state to be set is read after the ignite listeners ran. For a target that already is fire Paper
+ * skips ignite, spread and the write. The game never gets there, because only an empty block has
+ * ignite odds; if a mod changes that, Eris skips ignite only.
  */
 final class ErisFireHooks implements FireMixinSupport.Handler {
 
