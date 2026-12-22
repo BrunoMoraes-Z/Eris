@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.brms.eris.bridge.MappingsProvider;
+import dev.brms.eris.plugin.loader.ClassReadLimits;
 import dev.brms.eris.plugin.loader.NmsGrants;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -556,5 +557,34 @@ class SpigotRemapStageTest {
         assertThat(ReflectionIndexHolder.current()).isNull();
         assertThat(lines).isEmpty();
         assertThat(providerCalls).hasValue(1);
+    }
+
+    // ---- read limits (ADR-036 Amendment D) -------------------------------------------------
+
+    @Test
+    void aClassOverTheLimitIsNotReadAndTheJarIsNotRemapped() throws IOException {
+        Path jar = jar("w", "spigot", false, "x".repeat(200) + NMS_CLASS);
+        SpigotRemapStage stage = stage(true, "W");
+        stage.readLimits(() -> new ClassReadLimits(100, 1000));
+        assertThat(stage.prepare("W", jar)).isEqualTo(jar);
+        assertThat(providerCalls).hasValue(0);
+        assertThat(lines).singleElement().asString().startsWith("WARNING").contains("a/Main.class");
+    }
+
+    @Test
+    void theRemapItselfReadsWithinTheLimitsToo() throws IOException {
+        Path jar = dir.resolve("big.jar");
+        try (OutputStream out = Files.newOutputStream(jar);
+                ZipOutputStream zip = new ZipOutputStream(out)) {
+            entry(zip, "plugin.yml", "name: x\n".getBytes());
+            // the first class is enough for the detection, the second one is only read to remap
+            entry(zip, "a/Main.class", NMS_CLASS.getBytes(StandardCharsets.ISO_8859_1));
+            entry(zip, "a/Big.class", new byte[200]);
+        }
+        SpigotRemapStage stage = stage(true, "W");
+        stage.readLimits(() -> new ClassReadLimits(100, 1000));
+        assertThatThrownBy(() -> stage.prepare("W", jar))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("a/Big.class");
     }
 }

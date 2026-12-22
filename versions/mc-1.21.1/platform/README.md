@@ -60,6 +60,30 @@ vanilla corrections (moved wrongly/too quickly, accept-teleport resend), join, r
 resync and bridge teleports, fake players. The LOW `EntityTeleportEvent` listener only records the
 cause for players. The coordination state lives in `MoveSupport` (main thread).
 
+## Plugin messaging (ADR-037)
+
+`Player#sendPluginMessage` and the incoming channels of `Messenger` work as on Paper. NeoForge
+decodes an unregistered channel into a `DiscardedPayload` that keeps no bytes, so the platform has
+its own `ErisRawPayload`, never registered with NeoForge. A mod wins a channel however it registers
+its codec (ADR-037 amendment B): outbound, Eris acts only on its own payload class; inbound, only
+where the game would discard the message. It serves PLAY only, a channel a plugin listens on, and
+sends only on a channel the client announced in `minecraft:register` and no mod answers for. The
+client's brand (`minecraft:brand`) can be listened for, as on Paper.
+
+| Mixin | Target | What it does |
+|---|---|---|
+| `CustomPayloadCodecMixin` | `CustomPacketPayload$1` | `@WrapWithCondition` on the `writeCap` call of `encode`: an `ErisRawPayload` writes itself; `@ModifyExpressionValue` on the discard fallback of `findCodec`: the raw codec for a free channel |
+| `NetworkRegistryMixin` | `NetworkRegistry` | `@WrapWithCondition` on the "No registration" WARN of `getCodec` (`require = 0`), skipped for an id plugins use; tail of `register` records the mod channels; `@ModifyExpressionValue` on the `addAll` and `removeAll` of `onMinecraftRegister` and `onMinecraftUnregister` tracks each client's channels |
+| `ServerCommonPacketListenerImplPayloadMixin` | `ServerCommonPacketListenerImpl#handleCustomPayload` | `@ModifyExpressionValue` on the `isModdedPayload` call: a raw payload is queued to the server thread and does not reach NeoForge's modded branch, which would disconnect the player; the brand is observed |
+
+Register events come from one place, `PluginChannels#reconcile`, on the server thread after the
+join: at most 128 per run, and a register and unregister of one channel between two runs cancel out
+(Paper fires both). Eris adds no channel limit of its own: NeoForge's `maxAdhocChannelLimit` is the
+bound. An inbound message over 32767 bytes is dropped with one WARN per player and channel, never a
+disconnect. `PlatformHooks.MESSAGING` is on only while plugins run; without plugins the hooks return
+on that read, or on a type test for the encode, and add no allocation
+(`NoPluginAllocationGameTests`).
+
 ## A plugin's cancel is final (ADR-031)
 
 A plugin's cancel or deny survives every NeoForge listener that runs after the bridge. The bridge

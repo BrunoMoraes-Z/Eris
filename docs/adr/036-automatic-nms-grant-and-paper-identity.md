@@ -226,3 +226,37 @@ Plugins with no entry (LuckPerms today: no pinned jar, item 9) stay outside this
 ## Amendment B (2026-12-21): facade entities keep their Bukkit interfaces
 
 The item 7 prerequisite is done. Under the facade, `CraftFacade#newLivingEntity` and `#newEntity` take the `EntityShape` the binding chose (the shape of `ErisObjects`, now a public enum) and the facade builds `CraftMob`, `CraftCreature`, `CraftMonster`, `CraftAnimals`, `CraftTameable` (living chain, each extends the previous level and implements its interface) or `CraftProjectile` (a `CraftEntity`). Their forwarding bases are generated like `CraftPlayerBase` and forward through the interface to the matching Eris object the Craft class owns, which is told its owner (`adoptedBy`). Evidence: `NmsFacadeTest` (cow `Animals`, zombie `Monster`, wolf `Tameable`, villager `Creature`, slime `Mob`, arrow `Projectile`; each a `CraftEntity` with a working `getHandle()` and one wrapper per entity) and `ProtectionDifferentialTest` with GriefPrevention and ChestShop granted, which matches Paper. The `facade-sensitive` WARN rationale for GriefPrevention and ChestShop no longer applies; the field stays for plugins with a real facade difference.
+
+## Amendment D (2026-12-21): hardening after review
+
+Rules the implementation now follows. They change items 2 to 6 and Amendment A where they differ. (Amendment C is the facade-only tier ruling.)
+
+### D1. Read limits and scan failures
+
+- A class entry is read up to 4 MiB and the class entries of one jar up to 128 MiB (`ClassReadLimits`), checked against the declared sizes first and then against the bytes really read. The largest class in the surveyed plugins is under 400 KiB and the largest jar holds about 31 MiB of classes.
+- Over a limit the jar is not scanned: no grant by scan, whatever was found before, one WARN. The remap stage applies the same limits: a jar over them is not remapped (one WARN), or fails to load if the limit is hit while remapping a granted plugin.
+- A damaged or unreadable class entry is skipped; earlier and later hits count; one WARN per jar. A class compiled for a later Java release counts as unreadable.
+- Neither result is cached, so a warm start warns again. A failure, `Error` included, is contained per jar: that jar falls back to the admin lists and the other plugins keep their decisions.
+
+### D2. Which names are signals (scanner version 2)
+
+- `v1_21`, `v1_21_0`, `v1_21_1` and `v1_21_R1` are the running version. Only names of another real Minecraft version are ignored: another `1.7` to `1.21` release or revision, the `_R` form without a `v` (`Wrapper1_19_R1`), year versions (`v26_1`) and the compact `v121_3` form. Inner classes follow their outer name. A token that names no Minecraft version (`v2_0`) is not one.
+- Fabric intermediary names (`net.minecraft.class_N`) and entries under `META-INF/versions/N` with N above 21 are not signals.
+
+### D3. An `off` verdict outside its range
+
+When the descriptor name and main class are those of an entry whose NMS verdict is `off` or `unverified`, and the version is outside the range of A1 (older, at or beyond the bound, or not comparable), the scan does not run and nothing is granted (source `database`). With several entries, the one with the highest `tested` not above the found version decides, else the lowest. The presumption for later versions inside the range is unchanged, and the force list still grants.
+
+### D4. Deny lists fail closed
+
+When `eris.toml` cannot be read, or one of `nms-auto`, `paper-identity-auto`, `nms-deny`, `paper-identity-deny` cannot be read (wrong type, or text in `[plugins]`, a broken header that may be it, or an unterminated value, that does not parse), both automatic modes are off for that start and a WARN says so. The force lists still apply.
+
+### D5. Grants come from the load plan, by exact name
+
+- The pass decides only for the plugins the runtime will load (`PluginDiscovery`, shared by both): a refused built-in, a duplicate name, a missing required dependency, a cycle or an invalid descriptor decides nothing and cannot switch the facade on. A plugin that fails later (construction, libraries, `onLoad`) is not predicted.
+- Decisions and grants of a pass are keyed by the exact descriptor name, which the load plan makes unique per jar. A jar whose name differs only in case is another plugin and inherits nothing. The admin lists stay case-insensitive, and a space equals an underscore, as the descriptor parser rewrites names.
+- With both automatic modes off there is no pass and the lists alone decide, as in ADR-013.
+
+### D6. Log lines
+
+A deny list that decided gets its INFO line. The follow-up lines describe the final decision: compatibility is presumed only when a database verdict is applied and the plugin is not denied, "newer than" only for a higher version (otherwise "another build of the tested version"), and "the scan decided" only when a scan ran.

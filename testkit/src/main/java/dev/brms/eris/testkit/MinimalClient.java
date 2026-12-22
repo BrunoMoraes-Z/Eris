@@ -53,6 +53,11 @@ public final class MinimalClient implements AutoCloseable {
     // (GameProtocols), id 0x24; the same table puts keep_alive at 0x18 and move_player_pos at 0x1A.
     private static final int PLAY_PLAYER_ACTION = 0x24;
 
+    // Play custom payload ids, protocol 767: serverbound is the 19th entry of GameProtocols'
+    // serverbound table (0x12), clientbound the 25th with the bundle delimiter as 0x00 (0x19).
+    private static final int PLAY_CUSTOM_PAYLOAD_SERVERBOUND = 0x12;
+    private static final int PLAY_CUSTOM_PAYLOAD_CLIENTBOUND = 0x19;
+
     /** The distance of one movement packet; vanilla walking is about 0.22 blocks per tick. */
     private static final double STEP = 0.2;
 
@@ -720,6 +725,39 @@ public final class MinimalClient implements AutoCloseable {
                 }
             }
         }
+    }
+
+    /** A play custom payload: the channel id and the bytes after it. */
+    public record Payload(String channel, byte[] data) {}
+
+    /**
+     * After {@link #join}: sends a serverbound custom payload of the play phase, as a proxy would
+     * (ADR-037 D1).
+     */
+    public void sendCustomPayload(String channel, byte[] body) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream data = new DataOutputStream(bytes);
+        writeString(data, channel);
+        data.write(body);
+        send(PLAY_CUSTOM_PAYLOAD_SERVERBOUND, bytes.toByteArray());
+    }
+
+    /** After {@link #join}: sends {@code minecraft:register} of the channels, in the play phase. */
+    public void sendRegister(String... channels) throws IOException {
+        sendCustomPayload("minecraft:register", registerBody(channels));
+    }
+
+    /** The clientbound play custom payloads among {@code packets}, in order. */
+    public static List<Payload> payloads(List<PlayPacket> packets) throws IOException {
+        List<Payload> found = new ArrayList<>();
+        for (PlayPacket packet : packets) {
+            if (packet.id() == PLAY_CUSTOM_PAYLOAD_CLIENTBOUND) {
+                DataInputStream in = new DataInputStream(new ByteArrayInputStream(packet.data()));
+                String channel = readString(in);
+                found.add(new Payload(channel, in.readAllBytes()));
+            }
+        }
+        return found;
     }
 
     /** A play packet as it came off the wire: the id and the body that follows it. */

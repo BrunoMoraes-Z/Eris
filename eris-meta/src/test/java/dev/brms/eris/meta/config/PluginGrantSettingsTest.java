@@ -4,9 +4,15 @@ package dev.brms.eris.meta.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class PluginGrantSettingsTest {
 
@@ -51,24 +57,72 @@ class PluginGrantSettingsTest {
     }
 
     @Test
-    void aWrongTypeWarnsOncePerKeyAndFallsBackToTheDefault() {
+    void aWrongTypeWarnsOncePerKeyAndTurnsTheAutomaticModesOff() {
         PluginGrantSettings s =
                 read(
                         "[plugins]\nnms-auto = \"yes\"\nnms-deny = \"B\"\n"
                                 + "paper-identity-auto = 1\npaper-identity-deny = [1, 2]\n"
                                 + "nms-plugins = [\"Kept\"]\n");
 
-        assertThat(s.nmsAuto()).isTrue();
+        assertThat(s.nmsAuto()).isFalse();
         assertThat(s.nmsDeny()).isEmpty();
-        assertThat(s.paperIdentityAuto()).isTrue();
+        assertThat(s.paperIdentityAuto()).isFalse();
         assertThat(s.paperIdentityDeny()).isEmpty();
         assertThat(s.nmsPlugins()).containsExactly("Kept");
-        assertThat(warnings).hasSize(4);
+        assertThat(warnings).hasSize(5);
         assertThat(warnings)
                 .anyMatch(w -> w.contains("nms-auto") && w.contains("true or false"))
                 .anyMatch(w -> w.contains("nms-deny") && w.contains("array"))
                 .anyMatch(w -> w.contains("paper-identity-auto"))
                 .anyMatch(w -> w.contains("paper-identity-deny"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "[plugins]\nnms-deny = [\"B\"\n",
+                "[plugins]\nnms-deny [\"B\"]\n",
+                "[plugins]\nnms-deny = \"B\"\n",
+                "[plugins]\npaper-identity-deny = 3\n",
+                "[plugins\nnms-deny = [\"B\"]\n",
+                "[[plugins]]\nnms-deny = [\"B\"]\n",
+                "[plugins]\nnms-deny = []\nnms-deny = [\"B\"]\n",
+                "[other]\nx = [\n[plugins]\nnms-deny = [\"B\"]\n",
+            })
+    void aDenyListThatMayBeLostTurnsTheAutomaticModesOff(String text) {
+        PluginGrantSettings s = read(text);
+
+        assertThat(s.nmsAuto()).isFalse();
+        assertThat(s.paperIdentityAuto()).isFalse();
+        assertThat(warnings).anyMatch(w -> w.startsWith("Automatic NMS grants"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "[spark]\nenabled true\n[plugins]\nnms-deny = [\"B\"]\n",
+                "[plugins]\nnms-plugins = 3\n",
+                "[spark\n[plugins]\nnms-deny = [\"B\"]\n",
+            })
+    void aMistakeElsewhereLeavesTheAutomaticModesOn(String text) {
+        PluginGrantSettings s = read(text);
+
+        assertThat(s.nmsAuto()).isTrue();
+        assertThat(s.paperIdentityAuto()).isTrue();
+    }
+
+    @Test
+    void aFileThatCannotBeDecodedTurnsTheAutomaticModesOff(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve("eris.toml");
+        Files.write(file, new byte[] {'#', (byte) 0xE7, (byte) 0xE3, '\n'});
+
+        PluginGrantSettings s = PluginGrantSettings.load(file, warnings::add);
+
+        assertThat(s.nmsAuto()).isFalse();
+        assertThat(s.paperIdentityAuto()).isFalse();
+        assertThat(warnings).singleElement().asString().contains("cannot be read");
+        assertThat(PluginGrantSettings.load(dir.resolve("none.toml"), warnings::add))
+                .isEqualTo(PluginGrantSettings.defaults());
     }
 
     @Test
