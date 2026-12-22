@@ -22,10 +22,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.storage.LevelResource;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
  * The loaded worlds, a copy-on-write snapshot kept from {@code LevelEvent.Load} and {@code Unload}
@@ -56,10 +56,10 @@ final class McWorlds implements WorldDirectory {
     private final java.util.function.Consumer<LevelEvent.Unload> unloadListener = this::onUnload;
     private final java.util.function.Consumer<ChunkEvent.Load> chunkLoadListener =
             this::onChunkLoad;
+    private final java.util.function.Consumer<ChunkEvent.Unload> chunkUnloadingListener =
+            event -> onChunkUnload(event, McWorld::chunkUnloading);
     private final java.util.function.Consumer<ChunkEvent.Unload> chunkUnloadListener =
-            this::onChunkUnload;
-    private final java.util.function.Consumer<ServerTickEvent.Post> tickListener =
-            event -> all.values().forEach(McWorld::forgetUnloadedChunks);
+            event -> onChunkUnload(event, McWorld::chunkUnloaded);
 
     McWorlds(ErisGameBridge bridge, ErisWorldHooks hooks) {
         this.bridge = bridge;
@@ -72,8 +72,8 @@ final class McWorlds implements WorldDirectory {
         NeoForge.EVENT_BUS.addListener(loadListener);
         NeoForge.EVENT_BUS.addListener(unloadListener);
         NeoForge.EVENT_BUS.addListener(chunkLoadListener);
-        NeoForge.EVENT_BUS.addListener(chunkUnloadListener);
-        NeoForge.EVENT_BUS.addListener(tickListener);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, chunkUnloadingListener);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, chunkUnloadListener);
         for (ServerLevel level : server.getAllLevels()) {
             attach(level);
         }
@@ -83,8 +83,8 @@ final class McWorlds implements WorldDirectory {
         NeoForge.EVENT_BUS.unregister(loadListener);
         NeoForge.EVENT_BUS.unregister(unloadListener);
         NeoForge.EVENT_BUS.unregister(chunkLoadListener);
+        NeoForge.EVENT_BUS.unregister(chunkUnloadingListener);
         NeoForge.EVENT_BUS.unregister(chunkUnloadListener);
-        NeoForge.EVENT_BUS.unregister(tickListener);
         synchronized (lock) {
             snapshot = EMPTY;
         }
@@ -209,12 +209,13 @@ final class McWorlds implements WorldDirectory {
         }
     }
 
-    private void onChunkUnload(ChunkEvent.Unload event) {
+    private void onChunkUnload(
+            ChunkEvent.Unload event, java.util.function.BiConsumer<McWorld, LevelChunk> step) {
         if (event.getLevel() instanceof ServerLevel level
                 && event.getChunk() instanceof LevelChunk) {
             McWorld world = forLevel(level);
             if (world != null) {
-                world.chunkUnloaded((LevelChunk) event.getChunk());
+                step.accept(world, (LevelChunk) event.getChunk());
             }
         }
     }

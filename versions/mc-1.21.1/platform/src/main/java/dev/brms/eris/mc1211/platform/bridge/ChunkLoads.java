@@ -245,17 +245,15 @@ final class ChunkLoads {
         if (level == null) {
             return null;
         }
+        LevelChunk unloading = world.unloadingChunk(x, z);
+        if (unloading != null) {
+            // Before anything else, and without a ticket: a load now would read the old file.
+            return unloading;
+        }
         LevelChunk loaded = level.getChunkSource().getChunkNow(x, z);
         if (loaded != null) {
             hold(level, x, z);
             return loaded;
-        }
-        LevelChunk unloading = world.unloadingChunk(x, z);
-        // Only while its save is pending: ChunkMap#save clears the flag as it queues the write, and
-        // the file of a chunk that was never changed is current. After that a load is safe again.
-        if (unloading != null && unloading.isUnsaved()) {
-            // No ticket: a load now would read the file from before the save.
-            return unloading;
         }
         if (!generate) {
             CollectFields fields = new CollectFields(new FieldSelector(StringTag.TYPE, "Status"));
