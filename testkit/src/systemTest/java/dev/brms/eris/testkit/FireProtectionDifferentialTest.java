@@ -145,7 +145,7 @@ class FireProtectionDifferentialTest {
             new Known(
                     "outside ignite LIGHTNING entity=LIGHTNING_BOLT kind=- cancelled=false .",
                     "outside ignite LIGHTNING entity=LIGHTNING_BOLT kind=- cancelled=false ; storm ignite"
-                            + " LIGHTNING entity=LIGHTNING_BOLT cancelled=true .");
+                            + " LIGHTNING entity=LIGHTNING_BOLT kind=- cancelled=true .");
 
     /** A text of a Paper row and what the same row reads on Eris. */
     private record Known(String paper, String eris) {}
