@@ -28,12 +28,16 @@ import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.dedicated.DedicatedServer;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.server.permission.PermissionAPI;
+import net.neoforged.neoforge.server.permission.handler.DefaultPermissionHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -177,6 +181,27 @@ public final class PluginService {
         }
     }
 
+    /**
+     * Once the server has started: a permission plugin next to NeoForge's default permission
+     * handler does not reach the mods that ask through NeoForge's {@code PermissionAPI} (ADR-014,
+     * Amendment D.8), so one INFO line says so and names the setting. Silent without plugins, with
+     * no permission plugin and with any other handler.
+     */
+    static void onStarted(net.neoforged.neoforge.event.server.ServerStartedEvent event) {
+        PluginService service = running;
+        if (service == null
+                || !service.binding.managesPermissions()
+                || !DefaultPermissionHandler.IDENTIFIER.equals(
+                        PermissionAPI.getActivePermissionHandler())) {
+            return;
+        }
+        LOGGER.info(
+                "A permission plugin is installed while NeoForge's default permission handler is"
+                        + " active: mods that ask through NeoForge's PermissionAPI are not covered"
+                        + " by it. To cover them, set permissionHandler = \"eris:bridge\" in"
+                        + " config/neoforge-server.toml");
+    }
+
     static void onStopping(ServerStoppingEvent event) {
         NegotiationGuard.disarm();
         PluginService service = running;
@@ -307,6 +332,11 @@ public final class PluginService {
         return mods != null && mods.isLoaded("spark");
     }
 
+    /** Whether the negotiation guard is armed: only a full NMS grant reaches the pipeline. */
+    static boolean guardNeeded(NmsGrants grants) {
+        return !grants.isEmpty();
+    }
+
     /**
      * The six {@code [plugins]} keys of ADR-036; an absent file gives the defaults, an unreadable
      * one turns the automatic modes off.
@@ -360,8 +390,9 @@ public final class PluginService {
                         LAYER_INDEX,
                         root.resolve(".eris").resolve("runtime").resolve("plugin-layer"));
         ClassLoader gameLayer = PluginService.class.getClassLoader();
-        // The CraftBukkit facade exists only when the admin granted at least one plugin NMS access
-        // (ADR-012, ADR-013): without grants nothing below is extracted, loaded or logged.
+        // The CraftBukkit facade exists only when at least one plugin holds a full or facade-only
+        // grant, from the lists or from auto mode (ADR-012, ADR-013, ADR-036): without one nothing
+        // below is extracted, loaded or logged.
         CompatSettings settings = compatSettings(root);
         System.Logger compatLogger = new Slf4jSystemLogger("eris");
         // A spark mod is the one instance, so the spark plugin is refused (ADR-021).
@@ -369,7 +400,11 @@ public final class PluginService {
         CompatDecisions decisions =
                 decideCompat(jars, gameLayer, plugins, settings, builtIns, compatLogger);
         NmsGrants grants = decisions.nmsGrants();
+        // ADR-036 item 5: plugins on the facade-only tier see the facade classes but not Minecraft.
+        NmsGrants facadeOnly = decisions.facadeOnlyGrants();
+        boolean facadeOn = !grants.isEmpty() || !facadeOnly.isEmpty();
         AtomicReference<ParentPolicy.Overlay> facadeOverlay = new AtomicReference<>();
+        AtomicReference<ParentPolicy.Overlay> facadeOnlyOverlay = new AtomicReference<>();
         ParentPolicy policy = ParentPolicy.standard();
         // A spark mod (the bundled copy or the pack's own) is the one instance: its API is served
         // by the game layer, so SparkProvider is a single class, and the spark plugin is refused
@@ -377,13 +412,17 @@ public final class PluginService {
         if (!builtIns.isEmpty()) {
             policy = policy.withShared(SPARK.sharedPrefixes());
         }
-        if (!grants.isEmpty()) {
+        if (facadeOn) {
             // One copy of Guava, Gson, fastutil, Brigadier and JOML for the Paper API and
             // Minecraft.
             policy =
                     policy.withShared(ParentPolicy.GAME_LIBRARY_PREFIXES)
-                            .withOverlays(
-                                    name -> grants.granted(name) ? facadeOverlay.get() : null);
+                            .withOverlays(name ->
+                                    grants.granted(name)
+                                            ? facadeOverlay.get()
+                                            : facadeOnly.granted(name)
+                                                    ? facadeOnlyOverlay.get()
+                                                    : null);
         }
         // ADR-035 item 2: the plugins listed in paper-identity are told the server is Paper (two
         // marker classes served by their own loader only). Matched like nms-plugins.
@@ -397,13 +436,18 @@ public final class PluginService {
         PluginLayerLoader layer = new PluginLayerLoader(jars, gameLayer, policy);
         FacadeLoader facade = null;
         NmsAccess nms = null;
-        if (!grants.isEmpty()) {
+        if (facadeOn) {
             // ADR-036 item 8 (default A): grant anyway, and name the plugins the facade may break.
             List<String> affected = decisions.facadeAffected();
             LOGGER.warn(
                     "The CraftBukkit facade is on (granted: {}): plugins see CraftBukkit entity"
                             + " classes that forward to the Eris entities{}",
-                    String.join(", ", decisions.nmsNames()),
+                    Stream.concat(
+                                    decisions.nmsNames().stream(),
+                                    decisions.facadeOnlyNames().stream()
+                                            .map(n -> n + " (facade-only)"))
+                            .sorted()
+                            .collect(Collectors.joining(", ")),
                     affected.isEmpty()
                             ? ""
                             : "; installed and possibly affected: "
@@ -417,6 +461,7 @@ public final class PluginService {
                                 root.resolve(".eris").resolve("runtime").resolve("craftbukkit"));
                 facade = new FacadeLoader(facadeJars, layer, gameLayer);
                 facadeOverlay.set(facade.overlay());
+                facadeOnlyOverlay.set(facade.facadeOnlyOverlay());
                 nms = new NmsAccess(facade, server, grants, decisions);
             } catch (Throwable t) {
                 release(null, null, layer, facade);
@@ -455,7 +500,9 @@ public final class PluginService {
                 binding.start(bridge, layer, plugins, logger, nms, builtIns);
             }
             PluginService service = new PluginService(layer, facade, binding, bridge);
-            if (nms != null) {
+            if (guardNeeded(grants)) {
+                // Only a full grant reaches the pipeline; a server whose only tier is facade-only
+                // (ADR-036 item 5) has no such plugin.
                 // ADR-018 Amendment D: the hold behind the plugins' inbound hops. Published
                 // before the flag can be set (E.3).
                 binding.configurationOrder().ifPresent(ConfigPongHold::publish);

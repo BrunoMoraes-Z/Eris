@@ -121,6 +121,12 @@ public final class PaperPluginBinding implements PluginBinding {
     }
 
     @Override
+    public boolean managesPermissions() {
+        PaperBinding current = binding;
+        return current != null && current.permissionsManagedByPlugin();
+    }
+
+    @Override
     public List<LoadedPlugin> plugins() {
         return binding == null ? List.of() : binding.runtime().plugins();
     }

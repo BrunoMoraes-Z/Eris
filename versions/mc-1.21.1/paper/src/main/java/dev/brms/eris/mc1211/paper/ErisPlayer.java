@@ -82,6 +82,29 @@ public class ErisPlayer extends UnsupportedPlayer {
         server.permissions().invalidate(bridge.uuid());
     }
 
+    /**
+     * {@code hasPermission} while a plugin's permissible replaced Eris's: mods are still asked
+     * (ADR-014, Amendment D.5; facade use).
+     */
+    public final boolean replacedHasPermission(PermissibleBase replacement, String name) {
+        return server.permissions().replacedHas(bridge.uuid(), replacement, name);
+    }
+
+    /** The {@code Permission} overload of {@link #replacedHasPermission}. */
+    public final boolean replacedHasPermission(PermissibleBase replacement, Permission perm) {
+        return server.permissions().replacedHas(bridge.uuid(), replacement, perm);
+    }
+
+    /** {@code isPermissionSet} while the permissible is replaced (facade use). */
+    public final boolean replacedIsPermissionSet(PermissibleBase replacement, String name) {
+        return server.permissions().replacedIsSet(bridge.uuid(), replacement, name);
+    }
+
+    /** The {@code Permission} overload of {@link #replacedIsPermissionSet}. */
+    public final boolean replacedIsPermissionSet(PermissibleBase replacement, Permission perm) {
+        return server.permissions().replacedIsSet(bridge.uuid(), replacement, perm);
+    }
+
     /** Drops the permission answers the bridge cached for this player (facade use). */
     public final void invalidatePermissions() {
         server.permissions().invalidate(bridge.uuid());
@@ -994,6 +1017,19 @@ public class ErisPlayer extends UnsupportedPlayer {
     @Override
     public String getLocale() {
         return bridge.locale();
+    }
+
+    /**
+     * Paper's {@code Player#locale()}: the language of the client settings, parsed by Adventure,
+     * {@code en_US} when it does not parse (Paper 1.21.1 build 133, {@code
+     * ServerPlayer#updateOptionsNoEvents}, {@code javap}). The bridge reads the live settings, so a
+     * change in the client's options is seen at once. {@code PlayerLocaleChangeEvent} is not fired.
+     */
+    @Override
+    public java.util.Locale locale() {
+        java.util.Locale parsed =
+                net.kyori.adventure.translation.Translator.parseLocale(bridge.locale());
+        return parsed != null ? parsed : java.util.Locale.US;
     }
 
     @Override

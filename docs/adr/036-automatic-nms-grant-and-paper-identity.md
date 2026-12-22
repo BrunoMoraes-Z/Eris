@@ -74,8 +74,8 @@ Tier meaning: the plugin's loader sees the CraftBukkit facade classes (`org.bukk
 
 - Assigned for a **string-only** hit (S2 on a Craft name, no `net.minecraft` signal) and by the database value `nms = "facade"`. LuckPerms is the only known case (`Class.forName("org.bukkit.craftbukkit.entity.CraftHumanEntity")`, ADR-013 "not done here", ADR-012 N1 verdict).
 - **No list key** for it. An admin who wants a full grant uses `nms-plugins`; `nms-deny` denies the tier too. The config stays at six keys.
-- **What it does not fix.** The facade is still active server-wide, so fact 1 applies exactly as for a full grant. The tier narrows what one plugin can reach (no authlib, no packets, no usable `getHandle()` results) and removes the remapper trigger; it does not reduce the server-wide effect.
-- **Not built until verified.** `mc-internals-investigator` must first confirm that the facade `CraftHumanEntity` links in a loader that cannot see `net.minecraft` (the facade's signatures return Minecraft types, and ADR-013 puts those in a loader the plugin cannot see, so a method whose descriptor names one may fail at link or verification time). If it does not link, the tier is dropped and LuckPerms uses the full grant. **LuckPerms has no pinned jar and no differential, so it gets no database entry** (item 9).
+- **What it does not fix.** The facade is still active server-wide, so fact 1 applies exactly as for a full grant. The tier narrows what one plugin reaches by ordinary linkage (no `net.minecraft`, authlib or Netty names resolve for it) and removes the remapper trigger; it is a compatibility and visibility boundary, not a security boundary (Amendment C); it does not reduce the server-wide effect.
+- **Not built until verified.** `mc-internals-investigator` must first confirm that the facade `CraftHumanEntity` links in a loader that cannot see `net.minecraft` (the facade's signatures return Minecraft types, and ADR-013 puts those in a loader the plugin cannot see, so a method whose descriptor names one may fail at link or verification time). If it does not link, the tier is dropped and LuckPerms uses the full grant. **Verified 2026-12-21** (LuckPerms 5.5.96, `LuckPermsDifferentialTest`): the tier is built (`FacadeLoader#facadeOnlyOverlay`, `PluginCompat#facadeOnly`, database value `nms = "facade"`) and the facade-only plugin links and injects. The scan still never assigns it: LuckPerms builds the class name at run time, so the tier is reached through the database only.
 
 ### 6. Logging
 
@@ -89,7 +89,7 @@ Signals are the first three distinct hits, for example `net.minecraft.server.lev
 
 An owner who drops ProtocolLib and GriefPrevention gets, with nothing configured, a facade that removes the entity interfaces GriefPrevention's livestock rule needs. The facade-only tier does not change this. Decisions:
 
-- Auto stays on (owner-approved). The WARN names the triggering plugin and any installed plugin marked `facade-sensitive` in the database (initially GriefPrevention and ChestShop, from `ProtectionDifferentialTest` and the roadmap N1/N2 follow-up).
+- Auto stays on (owner-approved). The WARN names the triggering plugin and any installed plugin marked `facade-sensitive` in the database (today ProtocolLib and SkinsRestorer, which `mc-1.21.1.toml` marks `facade-sensitive = true`; GriefPrevention and ChestShop were the initial entries and no longer are since Amendments A and B; a LuckPerms-only server names none).
 - The roadmap N1/N2 follow-up (facade entities with the right interfaces) becomes a **prerequisite for the claim "very high compatibility"** for the owner's plugin set; it does not block this ADR.
 - `stability-perf-engineer` runs `ProtectionDifferentialTest` with ProtocolLib present in auto mode and records the result here.
 
@@ -116,7 +116,7 @@ Hashes are the SHA-256 values pinned in `test-plugins/service-plugins.properties
 | PlaceholderAPI 2.11.7 | `f5a4ea718baaab6118cfe8f3983ea3a5660af1ee8572360182a3d1b6dbf2eb5d` | off | off | `ServicesDifferentialTest` / `PluginAcceptanceTest`: matches Paper (README). | No NMS. |
 | GriefPrevention 16.18.5 | `194f5fb319425fc7a62dd27d174a0795ce2bedbaf45782ad207f9bb684f4951d` | off | off | `ProtectionDifferentialTest` (claims, livestock, pet, arrow rules): matches Paper with and without a grant (Amendment A). | Needs no NMS. Not facade-sensitive since Amendment A. |
 | ChestShop 3.12.2 | `633d0c761440a70cce447e98e917c5f3a64527d75fdb4fae1e415cd2e82f13a2` | off | off | `ProtectionDifferentialTest` (shops with real trades through Vault and EssentialsX), with and without a grant (Amendment A). | Needs no NMS. Not facade-sensitive since Amendment A. |
-| LuckPerms (any version) | **no pinned jar** | **unverified** (safe: off); outside the database | off | None: no pin, no differential. ADR-012 N1 verdict is from source reading only (login and pre-login events now fire; the run is open, PROGRESS N1). | Known need: `Class.forName("org.bukkit.craftbukkit.entity.CraftHumanEntity")`. Candidate for the facade-only tier (item 5). **No entry until a jar is pinned in `service-plugins.properties` and a differential passes.** Until then only `nms-plugins` or the scan decides. |
+| LuckPerms 5.5.96 | `7434ccd9e69dd8443f6c8ff1411f54c869058ec6d049cfcec856589c57f6e0cc` | **facade** (verified; zero configuration) | off | `LuckPermsDifferentialTest`: enable, `/lp` user and group permission changes with inheritance, a denial, a wildcard, `/lp sync` and the H2 storage, 0 differences against Paper build 133 in 25 compared steps; `plugin.yml` defaults and child nodes of 18 names equal to Paper for a non-operator and an operator; no ERROR on either server, and on Eris no mappings directory and no guard WARN. Second test (Eris only): a node LuckPerms grants or revokes while the player stays online reaches the game's `command.gamemode` check through the ADR-014 bridge. `LuckPermsMessagesTest`: replies to an operator and a non-operator and persistence across a restart equal Paper's. | Facade-only tier (item 5): `PermissibleInjector` reflects on `org.bukkit.craftbukkit.entity.CraftHumanEntity#perm` and nothing else of CraftBukkit or Minecraft (read from the 5.5.96 jar: `CraftBukkitImplementation`, `PermissibleInjector`, `BukkitConnectionListener`); no `net.minecraft` constant anywhere in the jar. The facade links in its own loader, so the tier needs no Minecraft visibility, no NMS shim and no remap (no mappings download). Identity off: the jar probes no Paper marker class. The Paper-only brigadier tab-completion data is registered through Paper's `CommandRegisteredEvent`, which Eris does not fire (known difference). |
 
 **Test fixtures** (`NettySpike`, `NmsGranted`, `wedrive`, `skindrive` and the other `test-plugins` jars) are not in the database; tests that need a grant keep using `ErisTomlFixture.grantNms`.
 
@@ -217,7 +217,7 @@ A newer plugin release does not force an Eris release; it works as assumed until
 3. If the verdict changed (a new NMS need, a new Paper probe), add a **new** entry for the new build with its own `tested`, and keep the old one only while its jar stays pinned. The highest-`tested` rule makes the new entry cover newer versions and the old one cover only the span below it, so no `until` is needed. Use `until` on an old entry only for a break found by a user report on a version nobody pinned.
 4. A report that an assumed version breaks is handled as a verdict change: reproduce, pin, add the entry or an `until`, and record it here.
 
-Plugins with no entry (LuckPerms today: no pinned jar, item 9) stay outside this mechanism until a jar is pinned and a differential passes; the owner's 5.5.96 to 5.5.97 case is only protected after that entry exists.
+Plugins with no entry stay outside this mechanism until a jar is pinned and a differential passes. LuckPerms 5.5.96 has its entry (item 9), so 5.5.97 and later in the 5.x line are assumed (same name, same main class `me.lucko.luckperms.bukkit.loader.BukkitLoaderPlugin`).
 
 ### A8. Impact
 
@@ -226,6 +226,42 @@ Plugins with no entry (LuckPerms today: no pinned jar, item 9) stay outside this
 ## Amendment B (2026-12-21): facade entities keep their Bukkit interfaces
 
 The item 7 prerequisite is done. Under the facade, `CraftFacade#newLivingEntity` and `#newEntity` take the `EntityShape` the binding chose (the shape of `ErisObjects`, now a public enum) and the facade builds `CraftMob`, `CraftCreature`, `CraftMonster`, `CraftAnimals`, `CraftTameable` (living chain, each extends the previous level and implements its interface) or `CraftProjectile` (a `CraftEntity`). Their forwarding bases are generated like `CraftPlayerBase` and forward through the interface to the matching Eris object the Craft class owns, which is told its owner (`adoptedBy`). Evidence: `NmsFacadeTest` (cow `Animals`, zombie `Monster`, wolf `Tameable`, villager `Creature`, slime `Mob`, arrow `Projectile`; each a `CraftEntity` with a working `getHandle()` and one wrapper per entity) and `ProtectionDifferentialTest` with GriefPrevention and ChestShop granted, which matches Paper. The `facade-sensitive` WARN rationale for GriefPrevention and ChestShop no longer applies; the field stays for plugins with a real facade difference.
+
+## Amendment C (2026-12-21): the facade-only tier is a visibility boundary, not a security one
+
+Ruling of `eris-architect` on the review of item 5. The review found by reading code (not executed) that a facade-only plugin holding any facade object can call `obj.getClass().getClassLoader()`, receive the `FacadeLoader`, and call its public `loadClass`, which serves `net.minecraft` names from the game layer (`FacadeLoader#loadClass`), and that reflection on `getHandle()` returns live `ServerPlayer` and `MinecraftServer` objects. Item 5 said "no usable `getHandle()` results"; that sentence was wrong and is replaced above.
+
+### C.1 What isolation Eris offers a plugin
+
+Every plugin runs in the one JVM with full `java.*`, `sun.misc.Unsafe`, `MethodHandles` and the same thread rights as Eris and the mods; there is no `SecurityManager` and none is possible on Java 21 without breaking NeoForge. Class loaders here separate names, they do not confine code. ADR-007 and ADR-013 never claimed more: they keep Minecraft out of the plugin layer so that Paper API plugins cannot link to it by accident and so that mod classes and plugin classes never mix by accident (mod stability). Any plugin, with or without a grant, can already reach game classes by reflecting on any object a mod or the server hands it (for example a `ServiceLoader` result, `Thread.getContextClassLoader`, or the `ClassLoader` of any facade or Paper-API object that wraps a game object). Eris does not defend against a hostile plugin; the admin's trust decision is installing it (ADR-011).
+
+### C.2 Option (a) adopted: state it
+
+Item 5 and ADR-013 decision 5 are read as follows. The facade-only tier means: ordinary linkage and `Class.forName` from the plugin's own code do not see `net.minecraft.*`, `com.mojang.*` or `io.netty.*`; the plugin gets no shim rewriter and no remap; the grant is minimal for the one known need (`CraftHumanEntity#perm`, LuckPerms). Its purposes are (1) mod stability: an accidental NMS reference in an unlisted plugin fails with a clear `NoClassDefFoundError` instead of binding to a game class, (2) avoiding accidental NMS use, and (3) a minimal, loggable grant. Deliberate reflection through a facade object (`getClass().getClassLoader()`, or `getHandle()` invoked reflectively) can reach Minecraft, and Eris does not stop it. The README and ADR-013 must not describe the tier, or the absence of a grant, as sandboxing.
+
+### C.3 Option (b) rejected: refuse `net.minecraft` in `FacadeLoader`
+
+Not feasible with a meaningful result, and costly:
+
+- The JVM links the facade's own classes through the same `loadClass(String, boolean)` as a plugin's explicit call, and the facade's own classes need `net.minecraft` names (field and method descriptors). The only discriminator is the call stack. Its direct caller is a JVM native frame in one case and a Java frame in the other, but a plugin reaches the loader through `Class.forName(name, init, facadeLoader)`, `MethodHandle` or a reflective `Method`, and linking triggered lazily from a plugin frame has that plugin frame (or a reflection frame) as its nearest Java frame, so a `StackWalker` check would either block legitimate facade linking or be bypassed. It adds a stack walk per class load of a facade class, under the class loading lock.
+- Even a perfect check would not help: the plugin can call `getHandle()` reflectively, then use `getClass().getClassLoader()` of the returned `ServerPlayer`, which is the game loader itself, with no `FacadeLoader` involved.
+- It would give a false claim of confinement, which is worse than none.
+
+### C.4 Option (c): cheap hardening kept, nothing more
+
+No code change to `FacadeLoader`. The existing line in its Javadoc ("a `net.minecraft` name asked by the plugin stays invisible") is reworded by the engineer to say "through the plugin's own linkage", to match C.2. A real boundary would need a separate process or a bytecode-verifying agent, outside the product (ADR-002).
+
+### C.5 `NegotiationGuard` and the remap stage arm only for full grants
+
+With a facade-only plugin and no full grant, `PluginService` currently builds `NmsAccess` and arms `NegotiationGuard` with `enabledGranted(grants)` (an empty list), and `PaperBinding#mappings` builds a `SpigotRemapStage` over an empty `NmsGrants`. Nobody who holds a full grant exists to reach the pipeline (ADR-018 D2) or to be remapped (ADR-017, item 5 "not remapped"), so both are dead weight, and an armed guard is a visible state that Amendments C and D of ADR-018 key their packet hooks on. Ruling: **both are armed only when `!grants.isEmpty()`**. The G3 hooks (ADR-018 Amendments C.2 and D) belong to a plugin that observes packets, which only a full grant can be (ProtocolLib), so they read the armed flag unchanged and a facade-only server leaves them off, which equals NeoForge behaviour. The facade itself, `NmsAccess` and the facade-only overlay stay built when `facadeOn`. `NegotiationGuard.arm`'s supplier keeps its contract; it is simply not called.
+
+### C.6 Impact and tests
+
+- `PluginService`: guard `NegotiationGuard.arm(...)` with `!grants.isEmpty()` instead of `nms != null`; the INFO "granted" loop already tests `grants.granted`.
+- `PaperBinding#mappings`: return early when `nms == null || nms.grants().isEmpty()`; update its Javadoc ("a plugin can hold the NMS grant" becomes "a plugin holds a full grant").
+- `FacadeLoader` and `ParentPolicy.Overlay` Javadoc: wording only.
+- README and ADR-013: add the visibility-not-security sentence (C.2).
+- Tests: (1) `PluginServiceTest` or the platform unit equivalent: facade-only grant only, `NegotiationGuard` stays disarmed and no remap stage exists; (2) the same with one full grant: armed and a stage exists; (3) a mixed set (facade-only plus full): armed, and the stage's grants contain only the full one; (4) `NmsFacadeTest`: a facade-only plugin's `Class.forName("net.minecraft.world.entity.player.Player")` fails and `Class.forName("org.bukkit.craftbukkit.entity.CraftHumanEntity")` plus `getDeclaredField("perm")` succeed (exists); (5) a documenting test that records, not forbids, that reflecting `getClass().getClassLoader()` from a facade object can load a Minecraft name, so the C.2 statement is executed evidence rather than an inference; (6) `LuckPermsDifferentialTest` stays green and its log asserts no mappings download and no guard WARN. Implemented: (1) to (3) as real boots in `FacadeTierBootTest` (the stage shows through a denied Spigot-mapped fixture), (4) and (5) in `NmsGrantTest`, (6) in `LuckPermsDifferentialTest`.
 
 ## Amendment D (2026-12-21): hardening after review
 
@@ -243,9 +279,9 @@ Rules the implementation now follows. They change items 2 to 6 and Amendment A w
 - `v1_21`, `v1_21_0`, `v1_21_1` and `v1_21_R1` are the running version. Only names of another real Minecraft version are ignored: another `1.7` to `1.21` release or revision, the `_R` form without a `v` (`Wrapper1_19_R1`), year versions (`v26_1`) and the compact `v121_3` form. Inner classes follow their outer name. A token that names no Minecraft version (`v2_0`) is not one.
 - Fabric intermediary names (`net.minecraft.class_N`) and entries under `META-INF/versions/N` with N above the running Java are not signals.
 
-### D3. An `off` verdict outside its range
+### D3. An `off` or `facade` verdict outside its range
 
-When the descriptor name and main class are those of an entry whose NMS verdict is `off` or `unverified`, and the version is outside the range of A1 (older, at or beyond the bound, or not comparable), the scan does not run and nothing is granted (source `database`). With several entries, the one with the highest `tested` not above the found version decides, else the lowest. The presumption for later versions inside the range is unchanged, and the force list still grants.
+When the descriptor name and main class are those of an entry whose NMS verdict is `off`, `unverified` or `facade`, and the version is outside the range of A1 (older, at or beyond the bound, or not comparable), the scan does not run and nothing is granted (source `database`). With several entries, the one with the highest `tested` not above the found version decides, else the lowest. The presumption for later versions inside the range is unchanged, and the force list still grants. `facade` is included so that the scan can never give a plugin more than its entry intends (added with the LuckPerms entry, 2026-12-22): LuckPerms outside its range gets no grant at all.
 
 ### D4. Deny lists fail closed
 

@@ -13,17 +13,16 @@ import net.neoforged.neoforge.server.permission.nodes.PermissionDynamicContext;
 import net.neoforged.neoforge.server.permission.nodes.PermissionNode;
 
 /**
- * The optional {@code eris:bridge} permission handler (ADR-014 point 6). It wraps another handler
- * and routes the boolean nodes Eris registered for plugins through the whole bridge chain (plugin
- * providers, mod providers, defaults), so a mod that asks {@code PermissionAPI} about a plugin node
- * sees what the plugin permission manager decided. Every other node goes to the wrapped handler
- * untouched.
+ * The optional {@code eris:bridge} permission handler (ADR-014 point 6, Amendment E.4). It wraps
+ * another handler. For a plain boolean node, one Eris registered for a plugin or a command, or one
+ * a mod registered (spark's {@code spark.profiler}, Amendment B), an explicit answer of the plugin
+ * or mod providers wins, so a mod that asks {@code PermissionAPI} sees what the plugin permission
+ * manager decided. When nobody has an opinion the wrapped handler answers, with the caller's own
+ * player and contexts, exactly as without this handler. No default is computed here: the player
+ * Eris tracks is unknown during login and for fake players.
  *
- * <p>Amendment (ADR-014, spark): the plain boolean nodes that mods registered (spark's {@code
- * spark.profiler} is the first real one) take the same road with the MOD-first order, so a plugin
- * permission manager that grants {@code spark.*} reaches a mod that asks {@code PermissionAPI}
- * directly. When nobody has an opinion the node's own default resolver decides, exactly as without
- * the handler (op level 4 for spark).
+ * <p>Fake players, typed nodes and nodes with a dynamic context go to the wrapped handler
+ * untouched: a machine often carries its owner's UUID and must not gain the owner's permissions.
  *
  * <p>It is never selected by default: the operator sets {@code permissionHandler = "eris:bridge"}
  * in {@code neoforge-server.toml}. The handler it wraps is the one named by the system property
@@ -41,12 +40,15 @@ final class ErisBridgeHandler implements IPermissionHandler {
     private final IPermissionHandler delegate;
     private final McPermissions permissions;
     private final NeoForgePermissions nodes;
+    // One view per handler: PermissionAPI asks for it on every query.
+    private final Set<PermissionNode<?>> registered;
 
     ErisBridgeHandler(
             IPermissionHandler delegate, McPermissions permissions, NeoForgePermissions nodes) {
         this.delegate = delegate;
         this.permissions = permissions;
         this.nodes = nodes;
+        this.registered = nodes.withLateNodes(delegate);
     }
 
     /** The id of the handler to wrap; never {@link #ID} itself. */
@@ -68,24 +70,21 @@ final class ErisBridgeHandler implements IPermissionHandler {
 
     @Override
     public Set<PermissionNode<?>> getRegisteredNodes() {
-        return nodes.withLateNodes(delegate.getRegisteredNodes());
+        return registered;
     }
 
     @Override
     @SuppressWarnings("unchecked")
     public <T> T getPermission(
             ServerPlayer player, PermissionNode<T> node, PermissionDynamicContext<?>... context) {
-        String pluginNode = nodes.pluginNodeOf(node);
-        if (pluginNode != null) {
-            return (T)
-                    Boolean.valueOf(permissions.check(player.getUUID(), pluginNode).orElse(false));
-        }
-        String modNode = nodes.modNodeOf(node);
-        if (modNode != null) {
-            Tri answer = permissions.check(player.getUUID(), modNode);
+        if (!player.isFakePlayer()) {
+            Tri answer = explicit(player.getUUID(), node);
             if (answer.isDefined()) {
-                return (T) Boolean.valueOf(answer.orElse(false));
+                return (T) Boolean.valueOf(answer == Tri.TRUE);
             }
+        }
+        if (unknownToDelegate(node)) {
+            return node.getDefaultResolver().resolve(player, player.getUUID(), context);
         }
         return delegate.getPermission(player, node, context);
     }
@@ -94,17 +93,31 @@ final class ErisBridgeHandler implements IPermissionHandler {
     @SuppressWarnings("unchecked")
     public <T> T getOfflinePermission(
             UUID player, PermissionNode<T> node, PermissionDynamicContext<?>... context) {
-        String pluginNode = nodes.pluginNodeOf(node);
-        if (pluginNode != null) {
-            return (T) Boolean.valueOf(permissions.check(player, pluginNode).orElse(false));
+        Tri answer = explicit(player, node);
+        if (answer.isDefined()) {
+            return (T) Boolean.valueOf(answer == Tri.TRUE);
         }
-        String modNode = nodes.modNodeOf(node);
-        if (modNode != null) {
-            Tri answer = permissions.check(player, modNode);
-            if (answer.isDefined()) {
-                return (T) Boolean.valueOf(answer.orElse(false));
-            }
+        if (unknownToDelegate(node)) {
+            return node.getDefaultResolver().resolve(null, player, context);
         }
         return delegate.getOfflinePermission(player, node, context);
+    }
+
+    /** What the providers say; {@code UNDEFINED} for silence and for every other kind of node. */
+    private Tri explicit(UUID subject, PermissionNode<?> node) {
+        String name = nodes.pluginNodeOf(node);
+        if (name == null) {
+            name = nodes.modNodeOf(node);
+        }
+        // Both names of a root command gate; any other name is asked as it is.
+        return name == null ? Tri.UNDEFINED : permissions.commandAnswer(subject, name);
+    }
+
+    /**
+     * A plugin node registered after the gather: the wrapped handler was never given it and may
+     * fail on it, so silence there is the node's own default.
+     */
+    private boolean unknownToDelegate(PermissionNode<?> node) {
+        return nodes.isLate(node) && !delegate.getRegisteredNodes().contains(node);
     }
 }

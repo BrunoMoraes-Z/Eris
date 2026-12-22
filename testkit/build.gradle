@@ -63,6 +63,7 @@ def loginFixtureJar = project(':test-plugins').tasks.named('loginJar').flatMap {
 def configProbeFixtureJar = project(':test-plugins').tasks.named('configprobeJar').flatMap { it.archiveFile }
 def dropsDriveFixtureJar = project(':test-plugins').tasks.named('dropsdriveJar').flatMap { it.archiveFile }
 def skinDriveFixtureJar = project(':test-plugins').tasks.named('skindriveJar').flatMap { it.archiveFile }
+def lpDriveFixtureJar = project(':test-plugins').tasks.named('lpdriveJar').flatMap { it.archiveFile }
 def joinMsgFixtureJar = project(':test-plugins').tasks.named('joinmsgJar').flatMap { it.archiveFile }
 def msgProbeFixtureJar = project(':test-plugins').tasks.named('msgprobeJar').flatMap { it.archiveFile }
 def dispatchDriveFixtureJar = project(':test-plugins').tasks.named('dispatchdriveJar').flatMap { it.archiveFile }
@@ -110,6 +111,7 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         systemProperty 'eris.test.service.worldguard', serviceCache.file(servicePins.getProperty('worldguard.file')).asFile.absolutePath
         systemProperty 'eris.test.service.protocollib', serviceCache.file(servicePins.getProperty('protocollib.file')).asFile.absolutePath
         systemProperty 'eris.test.service.skinsrestorer', serviceCache.file(servicePins.getProperty('skinsrestorer.file')).asFile.absolutePath
+        systemProperty 'eris.test.service.luckperms', serviceCache.file(servicePins.getProperty('luckperms.file')).asFile.absolutePath
         systemProperty 'eris.test.fixture.hello', helloFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:sparkuserJar', ':third-party:spark:fetchSpark'
         systemProperty 'eris.test.fixture.sparkuser', sparkUserFixtureJar.get().asFile.absolutePath
@@ -122,10 +124,11 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         systemProperty 'eris.test.fixture.repo', configurations.fixtureRepoFiles.singleFile.absolutePath
         dependsOn ':test-plugins:loginJar'
         systemProperty 'eris.test.fixture.login', loginFixtureJar.get().asFile.absolutePath
-        dependsOn ':test-plugins:reflectJar', ':test-plugins:configprobeJar', ':test-plugins:joinmsgJar', ':test-plugins:msgprobeJar', ':test-plugins:skindriveJar', ':test-plugins:dispatchdriveJar', ':test-plugins:dropsdriveJar'
+        dependsOn ':test-plugins:reflectJar', ':test-plugins:configprobeJar', ':test-plugins:joinmsgJar', ':test-plugins:msgprobeJar', ':test-plugins:skindriveJar', ':test-plugins:dispatchdriveJar', ':test-plugins:dropsdriveJar', ':test-plugins:lpdriveJar'
         systemProperty 'eris.test.fixture.dropsdrive', dropsDriveFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.dispatchdrive', dispatchDriveFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.skindrive', skinDriveFixtureJar.get().asFile.absolutePath
+        systemProperty 'eris.test.fixture.lpdrive', lpDriveFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.joinmsg', joinMsgFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.msgprobe', msgProbeFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.configprobe', configProbeFixtureJar.get().asFile.absolutePath

@@ -173,6 +173,43 @@ public final class BridgeGameTests {
         helper.succeed();
     }
 
+    /**
+     * ADR-014 Amendment D.5: {@code checkKind} is asked from permission checks, so it allocates
+     * nothing while no provider of the kind has an opinion.
+     */
+    @GameTest(template = "empty")
+    @SuppressWarnings("try") // the subscription only needs to be open
+    public static void checkKindAllocatesNothingWithoutAnOpinion(GameTestHelper helper) {
+        PermissionsBridge permissions = bridge(helper).permissions();
+        UUID subject = UUID.randomUUID();
+        com.sun.management.ThreadMXBean bean =
+                (com.sun.management.ThreadMXBean)
+                        java.lang.management.ManagementFactory.getThreadMXBean();
+        long thread = Thread.currentThread().threadId();
+        try (Subscription silent =
+                permissions.addProvider(ProviderKind.MOD, (s, n) -> Tri.UNDEFINED)) {
+            int iterations = 1_000_000;
+            boolean sink = false;
+            for (int i = 0; i < iterations; i++) {
+                sink |=
+                        permissions
+                                .checkKind(ProviderKind.MOD, subject, "eristest.alloc")
+                                .isDefined();
+            }
+            long before = bean.getThreadAllocatedBytes(thread);
+            for (int i = 0; i < iterations; i++) {
+                sink |=
+                        permissions
+                                .checkKind(ProviderKind.MOD, subject, "eristest.alloc")
+                                .isDefined();
+            }
+            double perCall = (double) (bean.getThreadAllocatedBytes(thread) - before) / iterations;
+            require(helper, !sink, "nobody has an opinion");
+            require(helper, perCall < 0.01, "checkKind allocates " + perCall + " B/op");
+        }
+        helper.succeed();
+    }
+
     /** The first answer wins in the order of the node's owner; DEFAULT is always last. */
     @GameTest(template = "empty")
     public static void permissionOrderFollowsTheNodeOwner(GameTestHelper helper) {
@@ -202,12 +239,30 @@ public final class BridgeGameTests {
 
             subscriptions.add(
                     permissions.addProvider(ProviderKind.MOD, answers(modNode, Tri.TRUE)));
-            subscriptions.add(
-                    permissions.addProvider(ProviderKind.PLUGIN, answers(modNode, Tri.FALSE)));
             require(
                     helper,
                     permissions.check(subject, modNode) == Tri.TRUE,
-                    "MOD beats PLUGIN on a mod node");
+                    "a mod decides a mod node no plugin has an opinion on");
+            Subscription plugin =
+                    permissions.addProvider(ProviderKind.PLUGIN, answers(modNode, Tri.FALSE));
+            subscriptions.add(plugin);
+            require(
+                    helper,
+                    permissions.check(subject, modNode) == Tri.FALSE,
+                    "PLUGIN beats MOD on a mod node");
+            require(
+                    helper,
+                    permissions.checkKind(ProviderKind.MOD, subject, modNode) == Tri.TRUE,
+                    "checkKind(MOD) never consults the plugin provider");
+            require(
+                    helper,
+                    permissions.checkKind(ProviderKind.PLUGIN, subject, modNode) == Tri.FALSE,
+                    "checkKind(PLUGIN) never consults the mod provider");
+            require(
+                    helper,
+                    permissions.checkKind(ProviderKind.MOD, subject, "eristest.nobody")
+                            == Tri.UNDEFINED,
+                    "checkKind never answers from DEFAULT");
 
             // The check is safe from any thread.
             AtomicReference<Tri> fromOtherThread = new AtomicReference<>();
@@ -215,7 +270,7 @@ public final class BridgeGameTests {
                     new Thread(() -> fromOtherThread.set(permissions.check(subject, modNode)));
             other.start();
             other.join();
-            require(helper, fromOtherThread.get() == Tri.TRUE, "check from another thread");
+            require(helper, fromOtherThread.get() == Tri.FALSE, "check from another thread");
         } catch (InterruptedException e) {
             helper.fail("interrupted");
         } finally {
@@ -453,7 +508,7 @@ public final class BridgeGameTests {
      * charge (op level 4 for spark), and a denial reaches an operator.
      */
     @GameTest(template = "empty")
-    @SuppressWarnings("removal")
+    @SuppressWarnings({"removal", "try"}) // try: a subscription that only needs to be open
     public static void bridgeHandlerAnswersModNodesLikeSpark(GameTestHelper helper) {
         PermissionsBridge permissions = bridge(helper).permissions();
         String sparkNode = "eristestspark.tps";
@@ -494,6 +549,13 @@ public final class BridgeGameTests {
             grant.close();
             grant = permissions.addProvider(ProviderKind.PLUGIN, answers(sparkNode, Tri.FALSE));
             require(helper, !handler.getPermission(player, mod), "plugin manager denies");
+            try (Subscription permissionMod =
+                    permissions.addProvider(ProviderKind.MOD, answers(sparkNode, Tri.TRUE))) {
+                require(
+                        helper,
+                        !handler.getPermission(player, mod),
+                        "the plugin outranks a mod provider through the handler too");
+            }
             grant.close();
             grant = null;
             require(

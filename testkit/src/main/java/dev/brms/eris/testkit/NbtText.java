@@ -31,7 +31,17 @@ final class NbtText {
     /** Reads one nameless root tag and returns its flattened text. */
     static String read(DataInputStream in) throws IOException {
         int type = in.readUnsignedByte();
-        return flatten(readPayload(in, type));
+        return flatten(readPayload(in, type), false);
+    }
+
+    /**
+     * Like {@link #read}, and keeping the plain strings of a list that also holds compounds, which
+     * the wire format wraps under the empty key. {@link #read} drops them; the scripts written
+     * against it assert the text it yields, so it stays as it is.
+     */
+    static String readWhole(DataInputStream in) throws IOException {
+        int type = in.readUnsignedByte();
+        return flatten(readPayload(in, type), true);
     }
 
     /** A decoded value: a String, a List of values, or a Compound. */
@@ -74,13 +84,13 @@ final class NbtText {
         return null;
     }
 
-    private static String flatten(Object value) {
+    private static String flatten(Object value, boolean whole) {
         if (value instanceof String text) {
             return text;
         }
         if (value instanceof java.util.List<?> list) {
             StringBuilder text = new StringBuilder();
-            list.forEach(element -> text.append(flatten(element)));
+            list.forEach(element -> text.append(flatten(element, whole)));
             return text.toString();
         }
         if (value instanceof Compound compound) {
@@ -88,19 +98,22 @@ final class NbtText {
             Object plain = compound.entries().get("text");
             Object translate = compound.entries().get("translate");
             if (plain != null) {
-                text.append(flatten(plain));
+                text.append(flatten(plain, whole));
+            } else if (whole && compound.entries().containsKey("")) {
+                text.append(flatten(compound.entries().get(""), whole));
             } else if (translate != null) {
                 // The key stands in for the translated text; its arguments follow.
-                text.append('<').append(flatten(translate));
+                text.append('<').append(flatten(translate, whole));
                 Object with = compound.entries().get("with");
                 if (with instanceof java.util.List<?> arguments) {
-                    arguments.forEach(argument -> text.append(' ').append(flatten(argument)));
+                    arguments.forEach(
+                            argument -> text.append(' ').append(flatten(argument, whole)));
                 }
                 text.append('>');
             }
             Object extra = compound.entries().get("extra");
             if (extra != null) {
-                text.append(flatten(extra));
+                text.append(flatten(extra, whole));
             }
             return text.toString();
         }

@@ -215,6 +215,11 @@ public final class PaperBinding implements AutoCloseable {
         }
     }
 
+    /** Only a full NMS grant is remapped; the facade-only tier (ADR-036 item 5) never is. */
+    static boolean remapApplies(NmsAccess nms) {
+        return nms != null && !nms.grants().isEmpty();
+    }
+
     /** The host, for the tests of its wiring. */
     PaperPluginHost host() {
         return host;
@@ -223,12 +228,12 @@ public final class PaperBinding implements AutoCloseable {
     /**
      * Where the Spigot to Mojang mapping file comes from (ADR-017); call before {@link #load}. The
      * remap stage exists only with a provider, the {@code [plugins] remap-spigot} switch on (the
-     * default), and a CraftBukkit facade (without it no plugin can hold the NMS grant, so there is
-     * nothing to remap): a server with none of them does no work and logs nothing.
+     * default), and at least one plugin that holds a full grant (the facade-only tier is never
+     * remapped): a server with none of them does no work and logs nothing.
      */
     void mappings(dev.brms.eris.bridge.MappingsProvider provider) {
         if (provider == null
-                || nms == null
+                || !remapApplies(nms)
                 || !PluginsConfig.flag(
                         pluginsDirectory,
                         "remap-spigot",
@@ -382,6 +387,11 @@ public final class PaperBinding implements AutoCloseable {
     }
 
     /** The plugin runtime, for diagnostics and {@code /eris plugins}. */
+    /** Whether a plugin manages permissions (see {@code ErisPermissions#managedByPlugin}). */
+    boolean permissionsManagedByPlugin() {
+        return server != null && server.permissions().managedByPlugin();
+    }
+
     public PluginRuntime runtime() {
         return runtime;
     }
@@ -1075,6 +1085,10 @@ public final class PaperBinding implements AutoCloseable {
 
     private void onTick() {
         server.mainQueue().drain();
+        if (manager.registryReplaced()) {
+            server.permissions().registryChanged(java.util.List.of());
+        }
+        server.permissions().tick();
         if (!loadEventFired) {
             loadEventFired = true;
             if (manager.hasListeners(ServerLoadEvent.class)) {

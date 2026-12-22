@@ -2,6 +2,8 @@
 
 package dev.brms.eris.testkit;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import dev.brms.eris.testkit.DifferentialRun.Result;
 import java.time.Duration;
 import java.util.List;
@@ -42,6 +44,7 @@ class WorldGuardDifferentialTest {
         System.out.println(result.markdown());
 
         result.requireMatch();
+        assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
     }
 
     private static FixtureScript.Builder drive(String name) {

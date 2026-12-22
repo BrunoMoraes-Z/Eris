@@ -31,15 +31,17 @@ class PermissionOrderTest {
 
     @Test
     void earlierExplicitFalseBeatsLaterTrue() {
-        assertThat(resolve(PermissionOrder.FOR_MOD_NODES, Tri.TRUE, Tri.FALSE, Tri.TRUE))
+        assertThat(resolve(PermissionOrder.FOR_MOD_NODES, Tri.UNDEFINED, Tri.FALSE, Tri.TRUE))
                 .isEqualTo(Tri.FALSE);
     }
 
     @Test
-    void ownerOrderDecidesConflicts() {
+    void thePluginGovernsOnBothKindsOfNode() {
         assertThat(resolve(PermissionOrder.FOR_PLUGIN_NODES, Tri.TRUE, Tri.FALSE, Tri.UNDEFINED))
                 .isEqualTo(Tri.TRUE);
         assertThat(resolve(PermissionOrder.FOR_MOD_NODES, Tri.TRUE, Tri.FALSE, Tri.UNDEFINED))
+                .isEqualTo(Tri.TRUE);
+        assertThat(resolve(PermissionOrder.FOR_MOD_NODES, Tri.UNDEFINED, Tri.FALSE, Tri.UNDEFINED))
                 .isEqualTo(Tri.FALSE);
     }
 
@@ -77,7 +79,7 @@ class PermissionOrderTest {
                         ProviderKind.MOD, List.<PermissionProvider>of((u, n) -> Tri.FALSE),
                         ProviderKind.DEFAULT, List.<PermissionProvider>of((u, n) -> Tri.TRUE));
         assertThat(PermissionOrder.FOR_MOD_NODES.resolveExplicit(SUBJECT, "a.b", providers::get))
-                .isEqualTo(Tri.FALSE);
+                .isEqualTo(Tri.TRUE);
         assertThat(PermissionOrder.FOR_PLUGIN_NODES.resolveExplicit(SUBJECT, "a.b", providers::get))
                 .isEqualTo(Tri.TRUE);
     }

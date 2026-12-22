@@ -72,6 +72,17 @@ final class FakePermissions implements PermissionsBridge {
     }
 
     @Override
+    public Tri checkKind(ProviderKind kind, UUID subject, String node) {
+        for (PermissionProvider provider : providers.get(kind)) {
+            Tri answer = provider.check(subject, node);
+            if (answer.isDefined()) {
+                return answer;
+            }
+        }
+        return Tri.UNDEFINED;
+    }
+
+    @Override
     public boolean isOp(UUID subject) {
         return ops.contains(subject);
     }
