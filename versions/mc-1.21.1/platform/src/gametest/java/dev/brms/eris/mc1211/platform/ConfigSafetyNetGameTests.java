@@ -98,8 +98,7 @@ public final class ConfigSafetyNetGameTests {
         TestArming.arm();
         Embedded setup = embedded(helper);
         ConfigSendQueue queue =
-                new ConfigSendQueue(
-                        setup.connection(), helper.getLevel().getServer(), () -> {});
+                new ConfigSendQueue(setup.connection(), helper.getLevel().getServer(), () -> {});
         offThread(
                 helper,
                 () ->
@@ -260,12 +259,11 @@ public final class ConfigSafetyNetGameTests {
                                         Object message,
                                         ChannelPromise promise)
                                         throws Exception {
-                                    promise.addListener(
-                                            done -> {
-                                                if (done.isSuccess()) {
-                                                    wire.add(describe(message));
-                                                }
-                                            });
+                                    promise.addListener(done -> {
+                                        if (done.isSuccess()) {
+                                            wire.add(describe(message));
+                                        }
+                                    });
                                     super.write(context, message, promise);
                                 }
                             });
