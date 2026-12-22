@@ -1,7 +1,7 @@
 # ADR-037: Plugin messaging bridge (gap G5)
 
 - Status: **Accepted** (design by `eris-architect`, 2026-12-21). Amends ARCHITECTURE 8.4 (adds a plugin-messaging rule) and ADR-018 decision 3 (Eris-owned payload codec, not a pipeline handler). Facts marked **[to verify]** must be confirmed by the engineer against Paper 1.21.1 build 133 and NeoForge 21.1.268 before the matching code is written; none is a design choice.
-- Date: 2026-12-21 (Amendment A: 2026-12-21, rulings on the M-a and M-b implementation)
+- Date: 2026-12-21 (Amendment A: 2026-12-21, rulings on the M-a and M-b implementation; Amendment B: 2026-12-21, rulings after the independent review, which supersede decisions 2.2, 2.4 and 4 and rulings A.2.1, A.2.3, A.2.5 and the stability claim of A.3 where they differ)
 - Relates to: ADR-009 (threading), ADR-012 (facade), ADR-018 and its Amendment C, ADR-028 and ADR-031 (mod veto), ADR-023 (same-name rule: mod wins), ARCHITECTURE 8.3 and 8.4, `docs/PLUGIN-ROADMAP.md` 5.3b gap G5
 
 Evidence tags: **[verified]** read in this repository; **[investigator]** reported by `mc-internals-investigator` from NeoForge 21.1.268 and Paper build 133; **[to verify]** not read.
@@ -141,3 +141,96 @@ Evidence tags as above; **[source]** means read this session in the pinned NeoFo
 ### A.4 Required before merge and what follows
 
 Blocking: (1) ruling 6 code change; (2) gap a/b code in the binding and platform `isReserved`; (3) ruling 1 conditions (namespace, GameTest); (4) ATM10 `MixinAuditTest` run: four injectors on `NetworkRegistry` and one on `ServerCommonPacketListenerImpl` against the real pack (NeoForge network internals, version-pinned, other mods may target `register` or `getCodec`); (5) D3 join trace, no plugin, byte-identical to official NeoForge, plus a trace with a plugin present that never uses messaging (no `minecraft:register` added, no new log line). May follow, in this order: D1, then D2 (the GameTest in condition (b) covers its core meanwhile), then D4 (needs the G3 branch merged), then D5 (pinned Velocity). Merging before D1 is acceptable for mod stability because the no-plugin and no-messaging paths are covered by D3; it is not acceptable to mark G5 as done in `docs/PROGRESS.md` or the README table before D1 passes.
+
+## Amendment B (2026-12-21): rulings after the independent review of `1ca27f0`
+
+Evidence tags: **[source]** NeoForge 21.1.268 sources jar (patched Minecraft included), read for this amendment; **[bytecode]** `javap` of Paper 1.21.1 build 133 or paper-api 1.21.1; **[spike]** run in the GameTest server with a throwaway Mixin set, not committed; **[ffapi]** Forgified Fabric API source, branch `1.21.1` at `204211b`, read and not run; **[review]** measured by the reviewer's probes.
+
+### B.0 What Amendment A got wrong
+
+| Claim in Amendment A | Correction |
+|---|---|
+| A.2.1: `reserved` "covers every mod registration", so shadowing is impossible | **False.** FFAPI keeps payload types in `PayloadTypeRegistryImpl` and answers from an `@Inject` at the "No registration" WARN inside `getCodec` **[ffapi]**. A send-only FFAPI payload never passes `NetworkRegistry#register`. **[review]** a foreign payload on a claimed id encoded to 0 bytes. Superseded by B.1. |
+| A.3: mod registrations are complete before plugins load, so the answer is stable | **False.** FFAPI resets NeoForge's `setup` flag and calls `register` whenever a receiver is added, including per-connection receivers, and its type registry accepts entries at any time **[ffapi]**. `isReserved` is a diagnostic at registration time, not the guarantee. |
+| A.2.1(a): the `neoforge` namespace is reserved because `BUILTIN_PAYLOADS` are not all in `getInitialListeningChannels` | The reason is wrong: that method returns `BUILTIN_PAYLOADS.keySet()` **[source]**. The reservation stays, as a namespace rule. |
+| A.2.3: one `Set.copyOf` per registration packet is a small cost | It copies everything held: 458 microseconds and 185 KB per packet at 2000 channels **[review]**. Superseded by B.2. |
+| A.2.5: the `SENT` set keeps the outbound codec alive | It does not survive `release`. Superseded by B.3. |
+
+Confirmed: `sendSupportedChannels` has one caller, `PlayerList` (whole-jar scan); the handler hops to the main thread before touching channels; the send gate tests the name as the plugin passed it while `addChannel` stores the corrected name, so Paper drops a send on `bungeecord:main` **[bytecode]** (A.2 had this as inferred).
+
+### B.1 A mod wins, however it registers (blocking)
+
+**Rule.** Outbound, Eris acts on the **payload's class**, never on the id. Inbound, Eris acts only at the **last step**, where the game has already decided to discard the message. Nothing is cached about who owns an id.
+
+The reviewer's outbound direction is adopted in a stronger form (Eris leaves the lookup altogether). "Ask the original once per id" inbound is **rejected**: a codec supplied after the claim would be shadowed until restart.
+
+Remove the `getCodec` `@WrapMethod`. New Mixin on `CustomPacketPayload$1` (same class shape and captured-field names in the dev and the production server jar **[source]**):
+
+1. **Outbound**: `@WrapWithCondition` on the `writeCap` call in `encode(FriendlyByteBuf, CustomPacketPayload)`. An `ErisRawPayload` writes its id and bytes and the handler returns `false`; anything else returns `true` and follows the untouched path. This handler is **not** gated on `MESSAGING` (stated exception to ARCHITECTURE 8.3): the `instanceof` is its early exit, and an `ErisRawPayload` exists only if a plugin sent it.
+2. **Decode**: `@ModifyExpressionValue` on the `FallbackProvider#create` call in `findCodec`. It runs only after the vanilla map and `getCodec`, with every mod's injection, returned nothing. It is gated on `MESSAGING`; if `PluginChannels` serves the id for `val$protocol` and `val$packetFlow` (`@Shadow @Final`), it returns a raw codec, otherwise the value it received. Serve rule: PLAY only and not `reserved`; serverbound, the id is in the incoming set; clientbound, the id is claimed (kept because a tool with an NMS grant may clone a packet through its codec). The decode limit follows the flow: 32767 serverbound, 1 MiB clientbound (today both use 32767).
+3. The raw codec's `encode` **delegates to the discard codec it replaced** for a payload that is not an `ErisRawPayload`, so a foreign payload without a codec fails as on official NeoForge. It never writes 0 bytes silently.
+
+**The WARN.** `getCodec` still logs "No registration" on each miss. `@WrapWithCondition` on that `warn(String, Object)` call (`ordinal = 0`, `require = 0`: it is cosmetic and must not stop a boot) skips it only when `MESSAGING` is on and the id is **claimed**. Without it the log equals stock NeoForge, which already warns per message. It is a late injector in MixinExtras 0.5.5, so a mod's `@Inject` at the same call always runs before the condition **[spike, priorities 500 and 2000]**. The "wrong direction" WARN has another descriptor and is not touched.
+
+**Claimed ids.** One concurrent set replaces `SENT` and `CODECS`: the ids plugins registered as incoming or outgoing or sent on. It decides log noise and clientbound decoding only, never precedence. It is cleared on `release`.
+
+**Ownership for `isReserved` and `send`.** Owned means `reserved(id)` or `NetworkRegistry.getCodec` returns non-null; that call is now a pure query of the game and the mods. `isReserved` claims the id, asks for both flows and both phases, and drops the claim if the id is owned. `send` asks for both flows in PLAY on every message, so a mod that arrives late also wins outbound; a probe that throws counts as owned. The join `minecraft:register` leaves out ids owned at that moment.
+
+| Case | Result |
+|---|---|
+| Codec supplied before the claim, either flow | The mod's codec **[spike]** |
+| Codec supplied after the claim | The mod's codec from the next message **[spike]** |
+| CONFIGURATION | Never served; mod codec or discard, as official **[spike]** |
+| Cost, no plugin | One `instanceof` per custom payload sent, one volatile read per discarded message; less than today, since the `getCodec` wrap goes |
+| Cost, served inbound message | The official lookup plus a few hash lookups; two lookups per plugin send |
+
+### B.2 Channel tracking
+
+- **Structure.** One object per connection (channel attribute) with a concurrent set of `ResourceLocation`, changed in place: the cost is the ids in the packet, not the ids held. `send` calls `contains`; only `pluginChannels()` copies, as Paper's getter does.
+- **Cap: none of Eris's own, and no kick.** The hook sits on NeoForge's `addAll`, after its `maxAdhocChannelLimit` check (default 2048, range 1024 to 16384), and that set is changed nowhere else **[source]**, so the tracked set can never exceed that limit. Above it NeoForge disconnects the client, exactly as without Eris. Paper refuses channel 129 **[bytecode]**; Eris does not, because a large pack may register more. This is a recorded difference.
+- **Main-thread bound.** Per connection, a `dirty` set holds the ids whose state differs from what plugins were told. Each real change **toggles** the id in it, so it never exceeds twice the limit. A packet queues **at most one task**, and none while one is pending. A run fires **at most 128 events** (what one Paper client can hold) and queues itself again for the rest.
+- **Recorded difference.** A register and an unregister of one channel between two runs cancel out and fire nothing; Paper fires both. The final state is always reported.
+- **No packet limiter.** Paper has one; official NeoForge does not, and adding one would change how mods' traffic is treated. Out of scope here. One plugin message is still one main-thread task, as on Paper without its limiter.
+
+### B.3 Messages sent from `onDisable`
+
+The payload carries everything its encoder needs (B.1 item 1), so encoding after `release` keeps the bytes **[spike]**. No shutdown order changes. `release` may clear all state.
+
+### B.4 One source of truth for `PlayerRegisterChannelEvent`
+
+The per-connection state of B.2 is the only source, and **one main-thread method, `reconcile`, is the only emitter**. The network thread changes the set, toggles `dirty` and schedules `reconcile`; it never carries a list of changes. `reconcile` does nothing until `onJoin` marks the connection joined; `onJoin` then calls it, which reports the CONFIGURATION channels and anything that arrived during the join, once. A task already queued finds `dirty` empty.
+
+`reconcile` clears `dirty` even when no plugin listens to the events, so a later subscriber does not receive a backlog (Paper gives none). The `watching` flag is removed.
+
+### B.5 `minecraft:brand`: match Paper, as a read-only observation
+
+Paper's serverbound codec list is empty, so the brand arrives as raw bytes and reaches `dispatchIncomingMessage`; `StandardMessenger` reserves only `minecraft:register` and `minecraft:unregister` **[bytecode]**. Listening for the brand is therefore supported API.
+
+- **Decision: match for listening.** While `minecraft:brand` is in the incoming set, plugins receive the brand re-encoded as a length-prefixed string. The game's `BrandPayload` and codec are untouched and mods still see it. No new Mixin: the existing `isModdedPayload` hook adds one type test.
+- The client sends it when CONFIGURATION starts **[source]**, before the player exists on Eris. It is stored on the connection and delivered at join (Paper: during configuration). Later brands are delivered as they arrive.
+- **Sending stays refused**, as Paper's gate does in practice for a client that never registers the channel. Every other `minecraft:*` id stays reserved in both directions.
+- `isReserved("minecraft:brand")` returns `false`, because it answers "would listening be ignored".
+- Cost of matching: one stored string per connection on plugin servers, and later delivery than Paper. Cost of not matching: brand-detection plugins get a WARN and silently see nothing.
+
+### B.6 Lost channel updates (blocking, found by the reviewer's race probe)
+
+`ErisServer#incomingChannelsChanged` reads the Messenger and pushes the set without a lock; 92 of 20000 concurrent registrations left a channel unserved **[review]**. The read, the filter and the push run under **one lock** in the binding. `McPluginMessaging` drops its own `accepted` copy and reads the set of `PluginChannels`.
+
+### B.7 Tests and gates
+
+| Test | Pass criterion |
+|---|---|
+| FFAPI-shaped probe Mixins (inject at the WARN, cancellable; priorities 500 and 2000; `eris.test.mixinProbe`) | The mod codec is used in both flows, supplied before and after the claim; `send` and `isReserved` follow |
+| Foreign payload on a claimed id with no codec | Same exception as with messaging off; never 0 bytes |
+| WARN | Absent for a claimed id; present for an unclaimed id and with messaging off |
+| Encode after `release` | Bytes identical |
+| Clientbound decode of a claimed id above 32767 bytes | Bytes kept |
+| Register during join; CONFIGURATION registration; late subscriber | One event; one event; no backlog |
+| Flood | Bytes per packet do not grow between 128 and 2000 held channels; one pending task; at most 128 events per run and all delivered |
+| Brand | Delivered at join and in PLAY; `BrandPayload` still reaches the game; other `minecraft:*` still reserved |
+| Race (`RevRaceTest` turned into an assertion) | 0 lost of 20000 |
+| `theRawCodecIsServedOnlyForFreeChannels` | Rewritten: `getCodec` no longer returns the raw codec |
+
+Blocking before merge: B.1, B.2, B.3, B.4, B.6 with the tests above; `NoPluginAllocationGameTests` extended to a custom payload encode; `MixinAuditTest` on ATM10 with the new target; D1, D3 and D4 again (D4 covers ProtocolLib reading the payload). B.5 may follow. A run with the real FFAPI jar is a follow-up for `stability-perf-engineer`.
+
+Known pack Mixins on these classes (ATM10, classes with "mixin" in their path): Cyclops Core (`checkPacket` head) and owo-lib (`@ModifyReturnValue` on `getCodec`); none targets `CustomPacketPayload$1`.

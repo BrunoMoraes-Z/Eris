@@ -26,12 +26,16 @@ public interface PluginMessagingBridge {
     void updateIncomingChannels(Set<String> channels);
 
     /**
-     * Whether the platform owns {@code channel} (a mod registered it with NeoForge, or it is built
-     * in or in the {@code minecraft} namespace) and therefore never serves it to plugins (ADR-037
-     * decision 4, amendment A). The binding asks this when a plugin registers an incoming or
-     * outgoing channel, so it can log one WARN naming the plugin, and leaves the channel out of
-     * {@link #updateIncomingChannels}. Mod registrations are complete before any plugin loads.
-     * Default {@code false} (nothing is owned when nothing is served).
+     * Whether a mod or the game owns {@code channel} right now, so that a plugin listening on it
+     * would be ignored (ADR-037 amendments A and B). The binding asks this when a plugin registers
+     * an incoming or outgoing channel, so it can log one WARN naming the plugin, and leaves the
+     * channel out of {@link #updateIncomingChannels}.
+     *
+     * <p>The answer is a diagnostic, not the guarantee: a mod may claim a channel later, and the
+     * platform lets the mod win on every message whatever was answered here. {@code
+     * minecraft:brand} is not reserved: plugins may listen for it, as on Paper, but {@link
+     * PlayerBridge#sendPluginMessage} refuses it. Default {@code false} (nothing is owned when
+     * nothing is served).
      */
     @AnyThread
     default boolean isReserved(String channel) {
@@ -47,7 +51,9 @@ public interface PluginMessagingBridge {
 
     /**
      * A client registered or unregistered a channel through {@code minecraft:register} or {@code
-     * minecraft:unregister}. Fires on the main thread, after the platform's channel set changed.
+     * minecraft:unregister}. Fires on the main thread, after the platform's channel set changed and
+     * never before the player joined. Each net change fires once: a channel registered and
+     * unregistered before the main thread looked fires nothing (ADR-037 amendment B).
      */
     @AnyThread
     HookPoint<PluginChannelChange> channelChange();

@@ -288,7 +288,7 @@ Missing:
 - [x] ADR-018 for packet access written (proposed 2026-12-21; owner question Q1 gates only Phase B).
 - [x] Netty pipeline access for NMS-granted plugins, with the PLAY handler names recorded (T0).
 - [x] `NegotiationGuard` (D2): one WARN for a connection stuck in CONFIGURATION.
-- [ ] G3 and G4 of (G1, G2 and G5 are fixed) `docs/PLUGIN-ROADMAP.md` 5.3b fixed. G5 (plugin messaging, ADR-037) is done: platform and binding, D1 matches Paper, D4 passes, ATM10 audit and boot pass; D2 (full differential) and D5 (real Velocity) are open.
+- [ ] G3 and G4 of (G1, G2 and G5 are fixed) `docs/PLUGIN-ROADMAP.md` 5.3b fixed. G5 (plugin messaging, ADR-037) is not merged: the review found that a mod registering payloads outside `NetworkRegistry#register` can be shadowed, and ADR-037 Amendment B must be implemented first. Done so far: platform and binding, D1 matches Paper, D4 passes, ATM10 audit and boot pass; D2 (full differential) and D5 (real Velocity) are open.
 - [ ] ProtocolLib listener on chat and player-info packets on ATM10 with a modded client.
 
 ---
