@@ -1,8 +1,11 @@
 # Third-party components
 
 Policy: ADR-011 (tiers) and ADR-021 (bundled spark). Eris is GPL-3.0-only (ADR-001). The jar never
-contains Mojang code. Every third-party binary that Eris conveys is listed here with its origin,
-pinned hash and licence, and the build verifies the hash.
+contains Minecraft code (but see open question 1: Mojang translation files). Every third-party binary
+that Eris conveys has an entry in `distribution/src/notices/THIRD-PARTY-NOTICES`. Only `eris-spark.jar`
+and the paper-api SNAPSHOT are pinned by SHA-256 there and verified by `verifyThirdPartyNotices` (spark
+also against `release.json`); the other jars are checked by file name, so by version. The tables below
+record hashes and origins for some of them.
 
 | Component | File in the Eris jar | Version | Origin | SHA-256 | Licence |
 |---|---|---|---|---|---|
@@ -18,7 +21,7 @@ pinned hash and licence, and the build verifies the hash.
 - Modrinth publishes the same file as version `1.10.124-neoforge` (sha512
   `f86ce34f2759c69df82578c397ff55b666c84626229a98f598458b960c21b38c95d6bfef4772af7f963c4f4868e5e2d9aef6b99c1d51bab55bf45e0e6e6b5ed4`,
   sha1 `9430cc2ab64ff89d698be593769fb9f9ee4efae6`, size 3 642 581, checked in full against `api.modrinth.com/v2/version/v5qtqRQi`); the build downloads it, compares SHA-256 and size with `release.json` and
-  fails on any difference (`./gradlew :distribution:fetchSpark`).
+  fails on any difference (`./gradlew :third-party:spark:fetchSpark`).
 - Shaded inside the jar, relocated under `me.lucko.spark.lib.*`, with the versions declared in the
   build files of the pinned commit: async-profiler 3.0 (with its native libraries, Apache-2.0),
   byte-buddy-agent 1.14.17 (with its Windows attach libraries, Apache-2.0), ASM 9.7 (BSD-3-Clause),
@@ -68,7 +71,7 @@ spark build newer than 1.10.124 exists for Minecraft 1.21.1.
 
 ## Added with ADR-026 (plugin libraries and JDBC drivers)
 
-The jars below are layer jars (data files of the plugin layer, hashes in `layer.sha256`), shipped unmodified. Some carry `LICENSE` and `NOTICE` files, which stay inside; that alone is not the notice, which is in `THIRD-PARTY-NOTICES` for every one of them. Their versions and SHA-256 are the ones of Paper 1.21.1 build 133's `META-INF/libraries.list` (read in `local/systemtest/paper-base/paper.jar`), and the build puts the same bytes in the layer.
+The jars below are layer jars (data files of the plugin layer, hashes in `layer.sha256`), shipped unmodified. Some carry `LICENSE` and `NOTICE` files, which stay inside; that alone is not the notice, which is in `THIRD-PARTY-NOTICES` for every one of them. Except for `slf4j-nop`, which is not in it, their versions and SHA-256 are the ones of Paper 1.21.1 build 133's `META-INF/libraries.list` (read in `local/systemtest/paper-base/paper.jar`), and the build puts the same bytes in the layer.
 
 | Component | File in the layer | Version | Origin | SHA-256 | Licence |
 |---|---|---|---|---|---|
@@ -82,7 +85,7 @@ The jars below are layer jars (data files of the plugin layer, hashes in `layer.
 | commons-lang | `commons-lang-2.6.jar` | 2.6 | Maven Central (`commons-lang:commons-lang:2.6`; Paper keeps it on its server class path for legacy plugins, ADR-018) | `50f11b09f877c294d56f24463f47d28f929cf5044f648661c0f0cfbae9a2f49c` | Apache-2.0 |
 | jcl-over-slf4j | `jcl-over-slf4j-1.7.36.jar` | 1.7.36 | Maven Central | `ab57ca8fd223772c17365d121f59e94ecbf0ae59d08c03a3cb5b81071c019195` | Apache-2.0 (the pom, the module's `LICENSE.txt` at tag `v_1.7.36` and the sources headers; the rest of SLF4J is MIT) |
 | slf4j-nop | `slf4j-nop-2.0.9.jar` | 2.0.9 | Maven Central (same version as the layer's slf4j-api; Paper has a log4j binding instead) | `5612367b12bac3eacf4e6ff4e06ce5ba1c83c4d8d6d5e2ea5f924635717a6d83` | MIT |
-| `MavenLibraryResolver` replacement | `io/papermc/paper/plugin/loader/library/impl/MavenLibraryResolver.class` in `eris-paper-binding-*.jar` | Paper 1.21.1 build 133 | PaperMC/Paper `paper-api` `io/papermc/paper/plugin/loader/library/impl/MavenLibraryResolver.java` @ `3cb8529` (ver/1.21.1) | built from `versions/mc-1.21.1/paper/src/shadow/java` | GPL-3.0 (ADR-011 tier B; modified for Eris; provenance header in the file) |
+| `MavenLibraryResolver` replacement | `io/papermc/paper/plugin/loader/library/impl/MavenLibraryResolver.class` in `eris-paper-binding-*.jar` | paper-api build 128 (Paper 1.21.1 build 133) | PaperMC/Paper `paper-api` `io/papermc/paper/plugin/loader/library/impl/MavenLibraryResolver.java` @ `3cb8529` (ver/1.21.1), rebuilt from the published class | built from `versions/mc-1.21.1/paper/src/shadow/java` | GPL-3.0 (ADR-011 tier B; modified for Eris; provenance header in the file) |
 
 The other jars of the resolver chain (maven-resolver-api, -spi, -util, -impl, -named-locks, maven-resolver-provider and the Maven model jars) were already in the layer as dependencies of paper-api.
 
@@ -128,7 +131,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### MavenLibraryResolver replacement
 
-The paper-api class hard-codes `new LocalRepository("libraries")`, the directory NeoForge's installer owns on an Eris server and that the lock walks, and cannot honour the operator's mirror, timeouts or offline switch (ADR-026 decision 3, option Y). The Eris class has the same public surface (`addDependency`, `addRepository`, `register`) and was rebuilt from the published class of paper-api 1.21.1-R0.1-SNAPSHOT (bytecode, not source). It is packed in the binding jar's `shadow` source set, outside `dev.brms.eris`, which the architecture check excludes like the `gate` source set. It must be re-derived when the target Paper version changes (`docs/PORTING.md`).
+The paper-api class hard-codes `new LocalRepository("libraries")`, the directory NeoForge's installer owns on an Eris server and that the lock walks, and cannot honour the operator's mirror, timeouts or offline switch (ADR-026 decision 3, option Y). The Eris class has the same public surface (`addDependency`, `addRepository`, `register`) and was rebuilt from the published class of paper-api 1.21.1-R0.1-SNAPSHOT build 128 (bytecode, not source), the jar Paper build 133 (commit `3cb8529`) ships; the file's header records this. It is packed in the binding jar's `shadow` source set, outside `dev.brms.eris`, which the architecture check excludes like the `gate` source set. It must be re-derived when the target Paper version changes (`docs/PORTING.md`).
 
 ### Paper `reobf.tiny` (downloaded at run time, never shipped; ADR-017)
 
@@ -143,8 +146,11 @@ The bootstrap logs one WARN line when it first obtains the file: it names the so
 that travels with the jar, one entry per component. `:distribution:verifyThirdPartyNotices`, part of
 `check`, reads the built jar, nested jars included, and fails when a third-party jar or class has no
 entry, when an entry is stale, when the pinned SHA-256 of `eris-spark.jar` or of a SNAPSHOT differs,
-or when a first-party jar (the outer one or a nested one) holds a class or resource outside its
-allowlist, as merged dependency content would. It does not read what
+or when a first-party jar (the outer one or a nested one) holds a resource outside its allowlist, or
+a class in an Eris package that the build did not compile, as merged dependency content would. It also
+fails on a malformed marker line, an empty licence text, an entry whose section states no licence, and
+two different jars of one name. It does not see a class relocated onto the name of a class Eris
+compiles (names are compared, not bytes), nor what
 is shaded inside a third-party jar: **review the nested components by hand on every bump**. No Mixin
 jar ships; Mixin is downloaded by the NeoForge installer.
 
@@ -158,7 +164,7 @@ The inventory was taken from the built artifact on 2026-12-22.
 | MIT | adventure 4.17.0 (8 jars), examination 1.3.0, option 1.0.0, brigadier 1.2.9, checker-qual 3.33.0, joml 1.10.5, slf4j 2.0.9; in spark: bytesocks, Java-WebSocket, adventure |
 | BSD-3-Clause | ASM 9.10.1 (3 jars), protobuf-java 3.25.1; in spark: ASM 9.7, protobuf-javalite |
 | BSD-style with an extra clause | bungeecord-chat 1.20-R0.2-deprecated+build.18 |
-| EPL-1.0 | org.eclipse.sisu.inject 0.9.0.M2 (repackages ASM 9.2, BSD-3-Clause) |
+| EPL-1.0 | org.eclipse.sisu.inject 0.9.0.M2 (repackages ASM 9.5 although its `about.html` says 9.2; BSD-3-Clause) |
 
 ## Downloaded at run time (never shipped)
 
@@ -193,7 +199,7 @@ lawyer; "incompatible" below quotes the FSF's licence list (https://www.gnu.org/
 or the licence's own words.
 
 1. `bungeecord-chat` ships `mojang-translations/en_US.properties` ("(c) 2017 Mojang AB") and
-   `en_us.json`: Mojang files inside the Eris jar, against ADR-011 ("no Mojang-derived text or data,
+   `en_us.json` ("(c) 2019 Mojang AB"): Mojang files inside the Eris jar, against ADR-011 ("no Mojang-derived text or data,
    ever"), and against the spirit of ADR-001 and CLAUDE.md, which speak of code.
 2. The BungeeCord licence says "You may not use the software for commercial software hosting services
    without written permission from the author." That is a restriction GPL-3.0 does not have (its
@@ -211,3 +217,8 @@ or the licence's own words.
    Decide whether releases should attach those archives too.
 8. Eris (GPL-3.0-only, no linking exception) runs in one JVM with the proprietary Minecraft server.
 
+Facts for questions 1 and 3: Paper ships both flagged items inside its own download. The Paperclip
+launcher of Paper 1.21.1 build 133 (sha256 `39bd8c00...d287b9`) carries the same
+`bungeecord-chat` jar (the translation files) and the same paper-api jar (`LoadingIntMap`, listed
+there as `com.destroystokyo.paper:paper-mojangapi`), byte-identical to the ones in the Eris jar (checked by
+SHA-256). This is a fact about Paper's distribution, not a conclusion about what Eris may do.
