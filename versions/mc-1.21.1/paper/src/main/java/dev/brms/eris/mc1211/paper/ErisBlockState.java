@@ -38,7 +38,7 @@ public class ErisBlockState extends UnsupportedBlockState {
     /** A copy, as Paper: changing it does not change the snapshot until it is set back. */
     @Override
     public BlockData getBlockData() {
-        return data.clone();
+        return data.unspecified();
     }
 
     @Override
@@ -46,7 +46,7 @@ public class ErisBlockState extends UnsupportedBlockState {
         if (blockData == null) {
             throw new IllegalArgumentException("blockData");
         }
-        this.data = (ErisBlockData) ErisBlockData.asErisData(blockData).clone();
+        this.data = ErisBlockData.asErisData(blockData).unspecified();
     }
 
     @Override
@@ -59,7 +59,10 @@ public class ErisBlockState extends UnsupportedBlockState {
         if (type == null || !type.isBlock()) {
             throw new IllegalArgumentException("Material must be a block!");
         }
-        this.data = (ErisBlockData) type.createBlockData();
+        // Paper keeps the state, properties and all, when the type does not change.
+        if (type != getType()) {
+            this.data = ErisBlockData.asErisData(type.createBlockData()).unspecified();
+        }
     }
 
     @Override

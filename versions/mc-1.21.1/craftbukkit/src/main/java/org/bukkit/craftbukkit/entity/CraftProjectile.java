@@ -18,10 +18,15 @@ public class CraftProjectile extends CraftProjectileBase {
 
     private final ErisProjectile projectile;
 
-    @SuppressWarnings("this-escape") // the delegate learns its owner after construction
     public CraftProjectile(CraftServer server, EntityBridge bridge) {
+        this(server, bridge, new ErisProjectile(server, bridge));
+    }
+
+    /** For a projectile of a narrower type, whose delegate is of that type. */
+    @SuppressWarnings("this-escape") // the delegate learns its owner after construction
+    protected CraftProjectile(CraftServer server, EntityBridge bridge, ErisProjectile projectile) {
         super(server, bridge);
-        this.projectile = new ErisProjectile(server, bridge);
+        this.projectile = projectile;
         projectile.adoptedBy(this);
     }
 

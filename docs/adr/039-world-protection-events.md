@@ -1,6 +1,6 @@
 # ADR-039: World-protection events (fire, fluids, buckets, hoppers, hangings, commands)
 
-- Status: Accepted for the scope (approved by the owner); design by `eris-architect`. Contracts landed; the platform half of fire (T1a) is implemented and approved; its binding (T1b) and T2 to T5 are pending. Owner questions at the end carry defaults
+- Status: Accepted for the scope (approved by the owner); design by `eris-architect`. Contracts landed; fire is implemented in both halves (T1a platform, T1b binding and differential); T2 to T5 are pending. Owner questions at the end carry defaults
 - Date: 2026-12-22
 - Relates to: ADR-008 (hybrid events), ADR-009 (threading), ADR-016 (fake players), ADR-022 and ADR-027 (block and dispenser hooks), ADR-028 (mod veto), ADR-030 (deciding at the action site), ADR-031 (a plugin cancel is final), roadmap M4
 - ADR-038 is taken by a proposal on another branch.
@@ -82,7 +82,7 @@ Every hook changes one boolean or number **the game already tests**, so a refusa
 - `BlockSpread#getNewState` is writable on Paper. A replaced state is parsed and set by the handler, which then answers "do not place"; an unparsable state is ignored with one WARN.
 - **Known differences from Paper:**
   - *Refused lava fire.* When lava looks for a place above itself, Paper goes on to its next random position after a refusal; NeoForge's `randomTick` returns after the first one it tried. Eris therefore asks less often and never places more fire.
-  - *Refused items.* Paper wears the lighter by one use and uses up the charge (outside creative) even when refused; Eris does neither. Kept on purpose: the player loses nothing.
+  - *Refused items are not a difference.* A refused flint and steel is not worn and a refused fire charge is not used up on either server: Paper's `ItemStack#useOn` restores the count and the components of the stack after a failed use (measured by the T1b differential).
   - *Changed spread state.* When a listener changes the state to be set, Eris writes it itself, so a mod's wrap of that `setBlock` does not run for that block.
 - Not fired: `ENDER_CRYSTAL` (dragon fight only), a dispenser with flint and steel (Paper fires ignite there; on Eris the plugin gets `BlockDispense` and can refuse that), `ARROW`, and lighting campfires and candles, which Paper does report (later, with `EntityChangeBlock`; the player's click on them can already be refused through `PlayerInteract`).
 

@@ -25,7 +25,12 @@ public class ErisBlockData extends UnsupportedBlockData implements Cloneable {
 
     private final ErisServer server;
     private volatile String state;
-    private final Set<String> explicit;
+
+    /**
+     * The properties a data made from a text names, or null when all count. The set itself is never
+     * changed; a typed setter drops it, as Paper drops its parsed states.
+     */
+    private volatile Set<String> explicit;
 
     protected ErisBlockData(ErisServer server, String state, Set<String> explicit) {
         this.server = server;
@@ -53,9 +58,7 @@ public class ErisBlockData extends UnsupportedBlockData implements Cloneable {
             throw new IllegalArgumentException(value + " is not a value of " + name);
         }
         this.state = composed;
-        if (explicit != null) {
-            explicit.add(name);
-        }
+        this.explicit = null;
     }
 
     /** The canonical state string of the game. */
@@ -163,7 +166,15 @@ public class ErisBlockData extends UnsupportedBlockData implements Cloneable {
 
     @Override
     public BlockData clone() {
-        return server.objects().blockData(state, explicit == null ? null : Set.copyOf(explicit));
+        return server.objects().blockData(state, explicit);
+    }
+
+    /**
+     * A copy that names no property: what a block state stores and hands out, as Paper, where it
+     * holds the game state and nothing about the text it came from.
+     */
+    final ErisBlockData unspecified() {
+        return server.objects().blockData(state, null);
     }
 
     @Override
