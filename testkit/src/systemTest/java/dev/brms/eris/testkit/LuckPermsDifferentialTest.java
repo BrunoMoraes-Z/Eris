@@ -7,7 +7,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.brms.eris.testkit.DifferentialRun.Result;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -31,6 +30,8 @@ import org.junit.jupiter.api.Test;
  * test is seeded from there, so the Eris run and later runs need no network.
  */
 class LuckPermsDifferentialTest {
+
+    static final String BOT = "ErisBot";
 
     /** The labels the fixture prints, in order; each is one compared console line. */
     static final List<String> STEPS =
@@ -206,23 +207,33 @@ class LuckPermsDifferentialTest {
         assertQuietLog("diff-luckperms-defaults-eris");
     }
 
+    /** The mod nodes of the {@code mods} scenario, each really registered on the test server. */
+    private static final List<String> MOD_NODES =
+            List.of(
+                    "neoforge.use_entity_selectors",
+                    "command.kick",
+                    "command.ban",
+                    "command.stop",
+                    "command.weather",
+                    "command.whitelist");
+
     /** The steps of the {@code mods} scenario with what each must print. */
     private static final List<String> MOD_STEPS =
             List.of(
                     "mod registers: lpd.false=false",
-                    "silent plugin, mod grants, non-op: spark.profiler=true command.kick=true"
+                    "silent plugin, mod grants, non-op: neoforge.use_entity_selectors=true command.kick=true"
                             + " lpd.false=true",
                     "op: lpd.op=true",
-                    "silent plugin, mod denies, op: spark.profiler=false command.kick=false"
+                    "silent plugin, mod denies, op: neoforge.use_entity_selectors=false command.kick=false"
                             + " lpd.op=false",
                     "deop: lpd.false=true",
-                    "explicit grant beats a mod denial: spark.profiler=true command.kick=true"
+                    "explicit grant beats a mod denial: neoforge.use_entity_selectors=true command.kick=true"
                             + " lpd.false=true",
-                    "explicit denial beats a mod grant: spark.tps=false command.ban=false"
+                    "explicit denial beats a mod grant: command.stop=false command.ban=false"
                             + " lpd.true=false",
                     "gate grant: command.gamemode=true",
                     "gate runs: gamemode=CREATIVE",
-                    "wildcard grant beats a mod denial: spark.health=true command.whitelist=true"
+                    "wildcard grant beats a mod denial: command.weather=true command.whitelist=true"
                             + " lpd.wild=true");
 
     /**
@@ -246,12 +257,21 @@ class LuckPermsDifferentialTest {
             String label = step.substring(0, step.indexOf(':'));
             script.awaitConsole(label, "lpdrive: " + java.util.regex.Pattern.quote(label) + ":.*");
         }
+        for (String node : MOD_NODES) {
+            script.awaitConsole(
+                    "registered " + node,
+                    "lpdrive: mod node " + node.replace(".", "\\.") + " registered=true");
+        }
         script.awaitConsole("scenario done", "lpdrive: scenario done");
         DifferentialRun.Observed eris =
                 DifferentialRun.run(script.stop().build(), DifferentialRun.Target.ERIS);
         keepLibraries("diff-luckperms-mods-eris");
 
         assertThat(eris.exitCode()).isZero();
+        assertThat(eris.observations())
+                .filteredOn(o -> o.description().contains(" registered="))
+                .hasSize(MOD_NODES.size())
+                .allMatch(o -> o.status() == DifferentialRun.Status.OBSERVED);
         assertThat(eris.observations())
                 .extracting(DifferentialRun.Observation::text)
                 .containsSubsequence(
@@ -263,13 +283,15 @@ class LuckPermsDifferentialTest {
 
     /**
      * ADR-036 Amendment C.6: a server whose only tier is facade-only downloads no mappings file and
-     * arms no negotiation guard.
+     * arms no negotiation guard. The output must be quiet ({@link QuietLog}).
      */
     static void assertQuietLog(String server) throws IOException {
         Path root = Path.of(System.getProperty("eris.test.work"), "servers", server);
         assertThat(root.resolve(".eris/mappings")).doesNotExist();
         assertThat(lines(server, "has been in the CONFIGURATION phase")).isEmpty();
-        assertThat(errorLines(server)).as(server + " ERROR lines").isEmpty();
+        assertThat(QuietLog.problems(QuietLog.output(root)))
+                .as(server + " ERROR, UnsupportedOperationException and stack trace lines")
+                .isEmpty();
     }
 
     /** The log lines containing {@code marker}, from the marker on. */
@@ -281,12 +303,7 @@ class LuckPermsDifferentialTest {
     }
 
     private static List<String> logOf(String server) throws IOException {
-        Path root = Path.of(System.getProperty("eris.test.work"), "servers", server);
-        Path log =
-                Files.isRegularFile(root.resolve("test-logs/differential.log"))
-                        ? root.resolve("test-logs/differential.log")
-                        : root.resolve("logs/latest.log");
-        return Files.readAllLines(log, StandardCharsets.UTF_8);
+        return QuietLog.output(Path.of(System.getProperty("eris.test.work"), "servers", server));
     }
 
     /** The ERROR lines of one server's log (the file the run left behind). */

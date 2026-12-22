@@ -28,13 +28,14 @@ import org.bukkit.plugin.java.JavaPlugin;
  * script can be compared between servers. The fixture uses the public Bukkit API only: it never
  * touches LuckPerms' classes.
  *
- * <p>Four scenarios, picked by the file {@code plugins/LpDrive/mode.txt}: {@code defaults} reports
- * what the player is told about {@code plugin.yml} defaults, runtime changes and operator changes
- * (ADR-014 Amendment D); {@code mods} (Eris only) sets a mod provider against LuckPerms; the
- * default drives the permission model through {@code Player#hasPermission}; {@code bridge} (Eris
- * only) checks that a node LuckPerms grants or revokes while the player is online reaches the
- * game's command permission check (ADR-014): {@code command.gamemode} against the vanilla {@code
- * /gamemode}.
+ * <p>Five scenarios, picked by the file {@code plugins/LpDrive/mode.txt}: {@code locale} only
+ * prints the bot's {@code Player#locale()} and {@code getLocale()} whenever they change; {@code
+ * defaults} reports what the player is told about {@code plugin.yml} defaults, runtime changes and
+ * operator changes (ADR-014 Amendment D); {@code mods} (Eris only) sets a mod provider against
+ * LuckPerms; the default drives the permission model through {@code Player#hasPermission}; {@code
+ * bridge} (Eris only) checks that a node LuckPerms grants or revokes while the player is online
+ * reaches the game's command permission check (ADR-014): {@code command.gamemode} against the
+ * vanilla {@code /gamemode}.
  */
 public final class LpDrivePlugin extends JavaPlugin implements Listener {
 
@@ -62,12 +63,15 @@ public final class LpDrivePlugin extends JavaPlugin implements Listener {
     private int polls;
     private int settled = -1;
     private boolean started;
+    private boolean localeOnly;
+    private String lastLocale;
 
     @Override
     public void onEnable() {
         switch (mode()) {
             case "bridge" -> bridgeSteps();
             case "defaults" -> defaultsSteps();
+            case "locale" -> localeOnly = true;
             case "mods" -> modsSteps();
             default -> permissionSteps();
         }
@@ -322,12 +326,22 @@ public final class LpDrivePlugin extends JavaPlugin implements Listener {
 
     // ---- scenario 4: mod providers against the replaced permissible (Eris only) -------------
 
+    /** NeoForge's own node and two command nodes: registered on a server with no other mod. */
+    private static final List<String> MOD_NODES =
+            List.of(
+                    "neoforge.use_entity_selectors",
+                    "command.kick",
+                    "command.ban",
+                    "command.stop",
+                    "command.weather",
+                    "command.whitelist");
+
     private final java.util.Map<String, Boolean> modAnswers =
             new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
      * The plugin governs where it has an explicit answer, the mod where it has none, on a mod node
-     * (spark's), a command node and a plugin node, for a non-operator and an operator.
+     * (NeoForge's), a command node and a plugin node, for a non-operator and an operator.
      */
     private void modsSteps() {
         steps.add(
@@ -337,23 +351,28 @@ public final class LpDrivePlugin extends JavaPlugin implements Listener {
         mod(
                 "silent plugin, mod grants, non-op",
                 true,
-                "spark.profiler",
+                "neoforge.use_entity_selectors",
                 "command.kick",
                 "lpd.false");
         steps.add(new Step("op", console("op " + BOT), answers("lpd.op=true"), 4));
-        mod("silent plugin, mod denies, op", false, "spark.profiler", "command.kick", "lpd.op");
+        mod(
+                "silent plugin, mod denies, op",
+                false,
+                "neoforge.use_entity_selectors",
+                "command.kick",
+                "lpd.op");
         steps.add(new Step("deop", console("deop " + BOT), answers("lpd.false=true"), 4));
         // Explicit plugin grant against a mod denial.
         lp(
                 "explicit grant beats a mod denial",
                 true,
-                List.of("spark.profiler", "command.kick", "lpd.false"),
+                List.of("neoforge.use_entity_selectors", "command.kick", "lpd.false"),
                 false);
         // Explicit plugin denial against a mod grant.
         lp(
                 "explicit denial beats a mod grant",
                 false,
-                List.of("spark.tps", "command.ban", "lpd.true"),
+                List.of("command.stop", "command.ban", "lpd.true"),
                 true);
         // The command check of the game itself: the mod denies, LuckPerms grants.
         steps.add(
@@ -373,12 +392,12 @@ public final class LpDrivePlugin extends JavaPlugin implements Listener {
                         "wildcard grant beats a mod denial",
                         bot -> {
                             for (String node :
-                                    List.of("spark.health", "command.whitelist", "lpd.wild")) {
+                                    List.of("command.weather", "command.whitelist", "lpd.wild")) {
                                 modAnswers.put(node, false);
                             }
                             console("lp user " + BOT + " permission set * true").accept(bot);
                         },
-                        answers("spark.health=true", "command.whitelist=true", "lpd.wild=true"),
+                        answers("command.weather=true", "command.whitelist=true", "lpd.wild=true"),
                         4));
     }
 
@@ -489,8 +508,26 @@ public final class LpDrivePlugin extends JavaPlugin implements Listener {
                                         default -> null;
                                     });
             add.invoke(api.getMethod("get").invoke(null), provider);
+            reportRegisteredNodes(handle.getClass().getClassLoader());
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("Cannot register the mod provider", e);
+        }
+    }
+
+    /**
+     * Prints whether NeoForge's {@code PermissionAPI} really holds the mod nodes this scenario
+     * uses, so the scenario cannot quietly run against a node nobody registered.
+     */
+    private void reportRegisteredNodes(ClassLoader game) throws ReflectiveOperationException {
+        Class<?> api =
+                Class.forName("net.neoforged.neoforge.server.permission.PermissionAPI", true, game);
+        java.util.Set<String> registered = new java.util.HashSet<>();
+        for (Object node :
+                (java.util.Collection<?>) api.getMethod("getRegisteredNodes").invoke(null)) {
+            registered.add((String) node.getClass().getMethod("getNodeName").invoke(node));
+        }
+        for (String node : MOD_NODES) {
+            say("mod node " + node + " registered=" + registered.contains(node));
         }
     }
 
@@ -535,7 +572,22 @@ public final class LpDrivePlugin extends JavaPlugin implements Listener {
         started = true;
         event.getPlayer().sendMessage("lpdrive: welcome");
         // Let the join settle (LuckPerms loaded the user on the pre-login event already).
-        getServer().getScheduler().runTaskTimer(this, this::tick, 20L, POLL);
+        getServer()
+                .getScheduler()
+                .runTaskTimer(this, localeOnly ? this::reportLocale : this::tick, 20L, POLL);
+    }
+
+    @SuppressWarnings("deprecation") // getLocale is what old plugins call
+    private void reportLocale() {
+        Player bot = Bukkit.getPlayerExact(BOT);
+        if (bot == null) {
+            return;
+        }
+        String now = "locale=" + bot.locale() + " raw=" + bot.getLocale();
+        if (!now.equals(lastLocale)) {
+            lastLocale = now;
+            say(now);
+        }
     }
 
     private void tick() {
