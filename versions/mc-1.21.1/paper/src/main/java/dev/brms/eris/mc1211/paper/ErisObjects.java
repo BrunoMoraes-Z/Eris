@@ -388,9 +388,10 @@ final class ErisObjects {
             return facade == null ? chest : facade.newChestState(block, data, placed, chest);
         }
         if (loot != null) {
+            ErisLootableState lootable = new ErisLootableState(block, data, placed, loot);
             return facade == null
-                    ? new ErisLootableState(block, data, placed, loot)
-                    : facade.newLootableState(block, data, placed, loot);
+                    ? lootable
+                    : facade.newLootableState(block, data, placed, lootable);
         }
         return facade == null
                 ? new ErisBlockState(block, data, placed)

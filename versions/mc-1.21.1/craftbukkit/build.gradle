@@ -132,3 +132,29 @@ def generateForwards = tasks.register('generateForwards', JavaExec) {
     ]
 }
 sourceSets.main.java.srcDir(generateForwards.map { forwardsDir })
+
+// The typed block states (ADR-022 Amendment E) must be CraftBlockState and their Bukkit interface at
+// once, so what the interface adds to BlockState forwards to the binding's state they own.
+def blockForwardsDir = layout.buildDirectory.dir('generated/sources/craft-block-forwards')
+def generateBlockForwards = tasks.register('generateBlockForwards', JavaExec) {
+    description = 'Generates the forwarding base classes of the typed block states.'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    classpath = stubGenerator
+    mainClass = 'dev.brms.eris.mc1211.paper.generator.StubGenerator'
+    outputs.dir(blockForwardsDir)
+    inputs.files(stubGenerator)
+    def stateForward = { String name, String type, String accessor ->
+        name + '=' + type +
+                ';extends=org.bukkit.craftbukkit.block.CraftBlockState' +
+                ';minus=org.bukkit.block.BlockState' +
+                ';ctor=org.bukkit.craftbukkit.block.CraftBlock,dev.brms.eris.mc1211.paper.ErisBlockData,boolean' +
+                ';delegate=' + type + ';accessor=' + accessor
+    }
+    args = [
+            blockForwardsDir.get().asFile.absolutePath,
+            'org.bukkit.craftbukkit.block',
+            stateForward('CraftSignBase', 'org.bukkit.block.Sign', 'signDelegate'),
+            stateForward('CraftChestBase', 'org.bukkit.block.Chest', 'chestDelegate'),
+    ]
+}
+sourceSets.main.java.srcDir(generateBlockForwards.map { blockForwardsDir })

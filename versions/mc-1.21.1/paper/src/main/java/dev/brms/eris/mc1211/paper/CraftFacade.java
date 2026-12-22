@@ -120,11 +120,8 @@ public interface CraftFacade {
      * a {@code CraftBlockState} that is a {@code Lootable}.
      */
     default ErisBlockState newLootableState(
-            ErisBlock block,
-            ErisBlockData data,
-            boolean placed,
-            dev.brms.eris.bridge.BlockLoot loot) {
-        return new ErisLootableState(block, data, placed, loot);
+            ErisBlock block, ErisBlockData data, boolean placed, ErisLootableState lootable) {
+        return lootable;
     }
 
     /** A container wrapper (ADR-020); the facade's {@code CraftInventory} overrides it. */
