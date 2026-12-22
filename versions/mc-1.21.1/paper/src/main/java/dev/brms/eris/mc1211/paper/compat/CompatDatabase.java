@@ -21,8 +21,9 @@ import java.util.Set;
 
 /**
  * The curated compatibility database of ADR-036 item 3: a resource of the Paper binding, matched by
- * jar SHA-256 only, strictly parsed. A malformed file throws {@link IOException}; the loader then
- * logs one ERROR and runs without the database.
+ * jar SHA-256, or by descriptor name, main class and version range (Amendment A), strictly parsed.
+ * A malformed file throws {@link IOException}; the loader then logs one ERROR and runs without the
+ * database.
  *
  * <p>The file is a small TOML subset: comments, {@code [[plugin]]} tables, and {@code key =
  * "string"} or {@code key = true|false} lines. Anything else is an error with its line number.

@@ -139,7 +139,7 @@ Evidence: `javap -c` on `CraftPlayer`, Paper 1.21.1 (`paper-1.21.1.jar`).
 
 ## Amendment D (2026-12-21): the identity default is now data-driven (ADR-036)
 
-Item 2's "the default (an empty list) is still option A" holds for the list, not for the whole decision. ADR-036 adds `[plugins] paper-identity-auto` (default `true`) and `paper-identity-deny`. With the switch on, the curated database of ADR-036 may turn the identity on for one verified jar, matched by sha256 only (initially SkinsRestorer 15.12.7, whose differential passes with both the grant and the identity). Identity is never inferred from bytecode. The deny list and a database `off` verdict win over the force list. Plugins whose verified path is the non-Paper branch (WorldEdit, WorldGuard, FAWE) are recorded as `off`.
+Item 2's "the default (an empty list) is still option A" holds for the list, not for the whole decision. ADR-036 adds `[plugins] paper-identity-auto` (default `true`) and `paper-identity-deny`. With the switch on, the curated database of ADR-036 may turn the identity on for one verified jar, matched by its sha256 (a later version matched by name and main class never gets the identity, ADR-036 A4; initially SkinsRestorer 15.12.7, whose differential passes with both the grant and the identity). Identity is never inferred from bytecode. The precedence is deny list, then force list, then database (ADR-036 item 2). Plugins whose verified path is the non-Paper branch (WorldEdit, WorldGuard, FAWE) are recorded as `off`.
 
 
 ## Amendment E (2026-12-21): `org.spigotmc.SpigotConfig` for ProtocolLib only (gap G2)
