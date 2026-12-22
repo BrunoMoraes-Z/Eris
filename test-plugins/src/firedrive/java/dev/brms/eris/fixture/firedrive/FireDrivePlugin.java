@@ -79,7 +79,7 @@ public final class FireDrivePlugin extends JavaPlugin implements Listener {
             throw new UncheckedIOException(e);
         }
         then(
-                1,
+                20,
                 () -> {
                     bot.setGameMode(GameMode.SURVIVAL);
                     floor();
@@ -108,7 +108,8 @@ public final class FireDrivePlugin extends JavaPlugin implements Listener {
             default -> fields();
         }
         then(1, () -> bot.sendMessage("wg: scenario done"));
-        run();
+        // Not from inside the join event: the stage starts once the player is settled.
+        later(40, this::run);
     }
 
     // ---- the step queue -------------------------------------------------------------------
