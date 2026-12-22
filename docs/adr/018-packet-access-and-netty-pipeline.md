@@ -1,6 +1,6 @@
 # ADR-018: Packet access and the Netty pipeline (ProtocolLib)
 
-- Status: **Accepted** (Amendment C added 2026-12-21; all three owner questions decided by owner 2026-12-21; D3 is dropped, see the owner questions)
+- Status: **Accepted** (Amendments A to E, 2026-12-21; Amendment E corrects C.2 and D.3; all three owner questions decided by owner 2026-12-21; D3 is dropped, see the owner questions)
 - Date: 2026-12-21
 - Relates to: ADR-009 (threading), ADR-012 and its M5 amendments (facade, shim rows), ADR-013 (NMS grant), ADR-017 (class transformer seam), ADR-028 and ADR-031 (mod veto, plugin cancel), ARCHITECTURE sections 8.3 and 8.4, `docs/PLUGIN-ROADMAP.md` sections 3.1 (track N3) and 5.3
 
@@ -68,7 +68,7 @@ Option (c), in phases A and B; `PacketBridge` stays deferred until a plugin need
 Mods first; plugins should act fully but must not break mods (owner rule; ADR-028, ADR-031 are about events and do not cover raw packets).
 
 - **Phase A, default (D1): no hiding, no new hook, but a hard rule in the pipeline.** Eris never adds, removes, reorders or renames a handler of the NeoForge pipeline (`encoder`, `decoder`, `neoforge:splitter`, `neoforge:vanilla_filter`, `packet_handler`, ...). Plugins with the NMS grant (the only ones that can see `io.netty`, ADR-013) can add their own handlers; that is documented as an owner-granted risk, and the grant log line (ADR-013 decision 5) says that a granted plugin can touch the pipeline.
-- **Phase B, default (D2): detect and warn.** `NegotiationGuard` (platform, NeoForge events/public API only): while a connection is in the CONFIGURATION phase it records the start time; if the phase has not finished after a threshold (default 30 s, below the vanilla login timeout) it logs one WARN per connection naming the connection, the phase, and the plugins that hold the NMS grant and registered a handler or listener (by name, from the grant list; the pipeline names `protocol_lib_*` identify ProtocolLib directly via `Channel#pipeline().names()`, a public Netty call). It changes nothing. Cost: a per-connection timestamp and a tick-bound check; early exit when the grant list is empty.
+- **Phase B, default (D2): detect and warn.** `NegotiationGuard` (platform, NeoForge events/public API only): while a connection is in the CONFIGURATION phase it records the start time; if the phase has not finished after a threshold (default 30 s; not related to a login timeout, see E.5) it logs one WARN per connection naming the connection, the phase, and the plugins that hold the NMS grant and registered a handler or listener (by name, from the grant list; the pipeline names `protocol_lib_*` identify ProtocolLib directly via `Channel#pipeline().names()`, a public Netty call). It changes nothing. Cost: a per-connection timestamp and a tick-bound check; early exit when the grant list is empty.
 - **Phase B, optional (D3, Q1): protect. DROPPED (decided by owner 2026-12-21): not built, no `[packets]` table; the text below is kept only as the record of the rejected option.** `[packets] protect_negotiation = true` would hide the configuration-phase negotiation payloads from plugin listeners. Mechanism candidates (each needs `mc-internals-investigator` before it is chosen): a class transformer on ProtocolLib's listener dispatch (brittle, version-pinned to the 5.3.0 sha256, GPL-2.0 so no code copied, ADR-011) or an Eris-side pre-filter that removes the four negotiation channels from what the pipeline presents to a plugin handler. Side effect to state to the owner: hiding all configuration custom payloads also hides plugin-messaging registration traffic, so the protected set must be exactly the NeoForge negotiation set, not every payload. Not built until Q1 is answered.
 - **Why observe-only is not the default in Phase A.** An observe-only guarantee cannot be enforced at the plugin's position in the pipeline: ProtocolLib acts in the channel proxy before every handler on the way out and in its own handler on the way in, so any Eris enforcement point would be after the plugin's edit. Enforcement therefore needs D3's transformer; until then the policy is documented risk plus detection.
 
@@ -180,15 +180,15 @@ Rulings of `eris-architect` on gaps G3 and G4 of `docs/PLUGIN-ROADMAP.md` 5.3b (
 2. **Paper-style: hop NeoForge's handlers to the server thread.** Changes mod behaviour (mod tasks and `RegisterConfigurationTasksEvent` listeners would run on another thread). Rejected: mod stability first.
 3. **Wrap the send path for granted plugins (adopted).** A MixinExtras `@WrapWithCondition` (explicit `priority`, `require = 1`, no `@Redirect`/`@Overwrite`) on the `Connection#send(Packet, PacketSendListener, boolean)` call inside `ServerCommonPacketListenerImpl#send(Packet, PacketSendListener)` in `versions/mc-1.21.1/platform` (form amended in C.2.1; the first form was a `@WrapMethod`). It is **not** a pipeline handler and does not touch the NeoForge pipeline (D1 holds: D1 forbids adding, removing, reordering or renaming handlers; a method wrapper on the listener's own send adds none, and ADR-018's own accessor already established that Eris injections are always installed and exit early). The earlier ROADMAP sentence "Not a hook of Eris" is withdrawn for G3: it is an Eris-side fix.
 
-**Decision: option 3**, with these rules (each has a named test, `ConfigSendOrderTest` in the platform GameTests or `ProtocolLibConfigOrderTest`):
+**Decision: option 3**, with these rules (**rules 1, 2, 4, 6 and 7 are amended by E.2 to E.4**) (each has a named test, `ConfigSendOrderTest` in the platform GameTests or `ProtocolLibConfigOrderTest`):
 
-1. **Armed condition.** The wrapper acts only while `NegotiationGuardState.grantedPluginEnabled()` (the same condition that arms `NegotiationGuard`) is true: one volatile read, then `original.call` unchanged. With no granted plugin the trace is byte-identical to official NeoForge (test: no-grant run, same trace as today).
-2. **Scope.** Only when `this` is a `ServerConfigurationPacketListenerImpl` and the calling thread is not the server thread. A send made on the server thread with an empty per-connection queue goes straight through. Mods, handlers, tasks and `RegisterConfigurationTasksEvent` stay on Netty; only the **send** is deferred, so the cost is at most one tick of latency per deferred packet during CONFIGURATION, once per login.
+1. **Armed condition (amended by E.3).** The wrapper acts only while `NegotiationGuardState.grantedPluginEnabled()` (the same condition that arms `NegotiationGuard`) is true: one volatile read, then `original.call` unchanged. With no granted plugin the trace is byte-identical to official NeoForge (test: no-grant run, same trace as today).
+2. **Scope (latency corrected by E.4 item 6).** Only when `this` is a `ServerConfigurationPacketListenerImpl` and the calling thread is not the server thread. A send made on the server thread with an empty per-connection queue goes straight through. Mods, handlers, tasks and `RegisterConfigurationTasksEvent` stay on Netty; only the **send** is deferred, so the cost is at most one tick of latency per deferred packet during CONFIGURATION, once per login.
 3. **Eager validation.** `NetworkRegistry.checkPacket` (NeoForge's own payload validation, which throws on the caller) runs on the caller thread before deferral, so a mod that sends a bad payload still gets NeoForge's exception on its own thread. The packet is then handed to `server.execute` and the original `send` is called there.
-4. **FIFO and no overtaking.** Once one send of a connection has been deferred, **every** later send on that connection in the CONFIGURATION phase joins the same per-connection queue, including sends made on the server thread, until the queue has drained. Otherwise a direct send overtakes a queued one (test: interleave Netty-thread and server-thread sends, assert wire order equals call order).
+4. **FIFO and no overtaking (server-thread sends: E.4 item 1).** Once one send of a connection has been deferred, **every** later send on that connection in the CONFIGURATION phase joins the same per-connection queue, including sends made on the server thread, until the queue has drained. Otherwise a direct send overtakes a queued one (test: interleave Netty-thread and server-thread sends, assert wire order equals call order).
 5. **`PacketSendListener`.** Passed through unchanged to the deferred call; it fires when the original `send` would have fired it.
-6. **Terminal packets and `close()`.** A disconnect (`ClientboundDisconnectPacket`, `disconnect(...)`) and `Connection#disconnect`/`close` called off the server thread **bypass** the queue: the connection's queued sends are discarded, the disconnect goes straight through on the caller thread. A deferred disconnect would be lost when `close()` ran first (test: a mod kicks from a Netty task during CONFIGURATION, the client sees the disconnect).
-7. **Landing after GAME.** The client's `ServerboundFinishConfigurationPacket` is handled through the same server queue (`ensureRunningOnSameThread`), so only a send enqueued after that point can land after `setupOutboundProtocol(GAME)`. At drain time the wrapper checks the connection's outbound protocol is still CONFIGURATION; if not it drops the packet and logs one WARN (connection, packet class). A configuration packet is never encoded in GAME. A connection that closed before the drain drops its queue silently.
+6. **Terminal packets and `close()` (superseded by E.2: nothing is discarded).** A disconnect (`ClientboundDisconnectPacket`, `disconnect(...)`) and `Connection#disconnect`/`close` called off the server thread **bypass** the queue: the connection's queued sends are discarded, the disconnect goes straight through on the caller thread. A deferred disconnect would be lost when `close()` ran first (test: a mod kicks from a Netty task during CONFIGURATION, the client sees the disconnect).
+7. **Landing after GAME (superseded by E.4 item 2).** The client's `ServerboundFinishConfigurationPacket` is handled through the same server queue (`ensureRunningOnSameThread`), so only a send enqueued after that point can land after `setupOutboundProtocol(GAME)`. At drain time the wrapper checks the connection's outbound protocol is still CONFIGURATION; if not it drops the packet and logs one WARN (connection, packet class). A configuration packet is never encoded in GAME. A connection that closed before the drain drops its queue silently.
 8. **Cleanup.** The per-connection queue is a field-less side table keyed by connection and removed at phase change or disconnect (a `@Unique` field on the listener is allowed only if the Mixin audit passes; a weak map is the default). The wrapper allocates nothing when unarmed.
 
 **Acceptance.** The disabled test `anObservingListenerKeepsTheNegotiationOrder` and the disabled Eris assertion in `ProtocolLibConfigOrderTest` are re-enabled and pass in 10 consecutive runs; the T3 observe-only trace equals the baseline; a no-grant run is byte-identical to official NeoForge; `MixinAuditTest` on ATM10 lists the new Mixin.
@@ -203,8 +203,8 @@ Rulings of `eris-architect` on gaps G3 and G4 of `docs/PLUGIN-ROADMAP.md` 5.3b (
 
 - **Rule 3 (eager validation)** holds by construction: `checkPacket` precedes the wrapped call.
 - **Rules 4 and 5** are unchanged: the queue stores the arguments of the skipped call, including the listener and the flush flag.
-- **Rule 6** holds: a `ClientboundDisconnectPacket` returns `true` from the condition and discards the queue; the `disconnect(DisconnectionDetails)` `@WrapMethod` discards before the original runs. That wrap is not hot and stays a `@WrapMethod`.
-- **Rule 7** holds: the drain checks the connection and the encoder protocol before `Connection#send`.
+- **Rule 6** (superseded by E.2) holds: a `ClientboundDisconnectPacket` returns `true` from the condition and discards the queue; the `disconnect(DisconnectionDetails)` `@WrapMethod` discards before the original runs. That wrap is not hot and stays a `@WrapMethod`.
+- **Rule 7** (superseded by E.4) holds: the drain checks the connection and the encoder protocol before `Connection#send`.
 - **Other mods' injections into `send`** now run on the **caller** thread (before the deferral), not on the server thread at drain. That is the thread NeoForge gives them today without plugins, so it matches official NeoForge better than the first form. A mod that `@Redirect`s the same `Connection#send` call cannot coexist with a second redirect on it; `@WrapOperation` and `@WrapWithCondition` chain. `MixinAuditTest` on ATM10 is the check.
 - **A deferred `ClientboundFinishConfigurationPacket` marks the listener closed at call time.** The only reader of `closed` in 1.21.1 is `checkIfClosed`, used by the keep-alive tick: once closed, no keep-alive is sent and the connection is kicked if it is still open 15 s after `closedListenerTime`. The early mark moves that clock earlier by the deferral, one tick (50 ms) against 15 s, and the field is written from Netty in official NeoForge as well. Harmless **[source]**.
 - **Later sends between the call and the drain** join the queue (rule 4), so they stay behind the finish packet. A configuration packet sent after the drain meets an unconfigured encoder, and a configuration packet that reaches the drain after the protocol left CONFIGURATION is dropped with one WARN (rule 7), as vanilla would fail to encode it.
@@ -251,7 +251,7 @@ Ruling of `eris-architect` on the second G3 mechanism found while landing C.2 (s
 
 **This is not C.2 option 2.** Option 2 moved handlers to the server thread. Here the handler body still runs on the event loop; the only server-thread step is a no-op marker task whose purpose is to be *later in the scheduler queue than ProtocolLib's hop*. The handler's thread, the mod tasks and `RegisterConfigurationTasksEvent` are unchanged. Option (b) is rejected because it reverses the contract of a synchronous listener; option (c) is kept only as the fallback in rule 7.
 
-Rules (each has a test in D.5):
+Rules (each has a test in D.5; rules 2 and 6 are amended by E.3 and E.6, latency by E.4 item 6):
 
 1. **Mixin.** `@WrapMethod` (MixinExtras, explicit `priority`, `require = 1`, no `@Redirect`/`@Overwrite`) on `ServerConfigurationPacketListenerImpl#handlePong(ServerboundPongPacket)`. A `@WrapMethod` is kept here, against the C.2.1 lesson, on purpose: `handlePong` runs once per login, so an `Operation` allocation is not a hot-path cost, and the hold has to cover the whole body (`initializeOtherConnection` reads the connection type that the held register fills), which a `@WrapWithCondition` on the inner `runConfiguration()` call would leave out. The deferred task calls `original.call` from the event loop; the `Operation` is a stateless call to the synthetic original **[inferred, MixinExtras behaviour not read]** and the first GameTest (D.5-1) must call it from the event loop in `versions/mc-1.21.1/platform`, in the same class family as `ConfigSendOrderMixin`. It is listed in `MixinAuditTest`.
 2. **Armed condition.** Only while `NegotiationGuardState.grantedPluginEnabled()` is true (same flag as C.2 rule 1) **and** the packet id is 0. Otherwise `original.call` unchanged: no allocation, no queue, no log.
@@ -307,3 +307,166 @@ Implemented in `plugin-runtime` over `Scheduler` (delay 0, internal owner), publ
 | P3-a | `paper-plugin-engineer` | `ConfigurationOrderPort` implementation in `plugin-runtime`, `SchedulerOrderTest` (the `bridge-api` interface is added by the architect with this amendment's implementation PR) |
 | N3-i | `stability-perf-engineer` | D.5-4 to D.5-6, T4 |
 | N3-j | `mc-internals-investigator` | D.6 items i to iii |
+
+## Amendment E (2026-12-21): disconnects keep the queue, arming follows enabled plugins, corrections to C and D
+
+Ruling of `eris-architect` after a full review of the G3 code. It replaces C.2 rules 1, 2, 4 (server-thread half), 6 and 7, and D.3 rule 2 (arming) and rule 6; everything else in C and D stands. Evidence: **[source]** read for this amendment in the decompiled sources of NeoForge 21.1.268 or in ProtocolLib 5.3.0 (tag `5.3.0`); **[Eris]** read in the Eris code; **[inferred]** not run or measured. Nothing here had been implemented or tested when it was written.
+
+### E.1 Facts
+
+- **B1 [source].** `NetworkRegistry.initializeNeoForgeConnection` sends `ModdedNetworkSetupFailedPayload` and then calls `listener.disconnect(...)`, on the Netty thread. C.2 rule 6 discards the first and sends the second, so the client gets the generic "incompatible" text and never the list of mods. This happens with any granted plugin, with or without a packet listener. Official NeoForge writes both.
+- **Flushing on the caller does not fix it [source].** `NettyChannelInjector#processOutbound` reschedules a packet with a synchronous listener whenever the caller is not the main thread. Flushed from Netty, an observed failure payload would be rescheduled and the channel closed before it is written. From the server thread the listeners run inline and the write is queued on the event loop in call order.
+- **An observed disconnect packet is worse [source].** ProtocolLib's reschedule calls `sendClientboundPacket(packet, null, true)`, which drops the `PacketSendListener`. That listener is what closes the connection. A kick from Netty with a synchronous listener on the disconnect packet therefore never closes by itself.
+- **What `disconnect` does [source].** `ServerCommonPacketListenerImpl#disconnect(DisconnectionDetails)` sends the packet with a listener that closes the channel, calls `setReadOnly()`, then `server.executeBlocking(handleDisconnection)`. From Netty the write and close are immediate and the thread then blocks, without a limit, until the server thread runs the task. From the server thread the write and close are queued on the event loop and `disconnect` returns with the channel still open.
+- **NeoForge relies on the channel being closed after a Netty disconnect [source].** `checkCommonVersion` carries on into `finishCurrentTask` after its disconnect; only `isAcceptingMessages()` (`connection.isConnected()`) stops the next task from starting. `Connection#channelRead0`, `PacketUtils.ensureRunningOnSameThread` and `startNextTask` are all gated by it.
+- **Every NeoForge kick in CONFIGURATION goes through the listener [source, all callers searched].** `IPayloadContext#disconnect` and the configuration tasks call `listener.disconnect`. No vanilla or NeoForge code passes a `ClientboundDisconnectPacket` to the listener's `send`; the four places that build one outside `disconnect` call `Connection#send`.
+- **Stopped server [source].** Once `isStopped()` is true, `execute` and `executeBlocking` run inline on the caller. A task queued just before that may never run.
+- **Task latency [source].** `MinecraftServer#shouldRun` is `task.tick + 3 < tickCount || haveTime()`. An overloaded server can hold a task for more than three ticks, each as long as that tick takes. The "at most one tick" statements are wrong.
+- **Timeouts [source].** The 600-tick login limit is in `ServerLoginPacketListenerImpl` and covers LOGIN only. CONFIGURATION has no overall limit: it is bounded by the keep-alive (15 s, then 15 s to answer) and by `ReadTimeoutHandler` (`neoforge.readTimeout`, default 30 s without inbound data).
+- **When a login can reach CONFIGURATION [source].** The port is bound before `ServerAboutToStart`, but the login is advanced by `ServerLoginPacketListenerImpl#tick` on the server thread. No connection enters CONFIGURATION before the first tick, which is after `ServerStarting` and so after both enable stages.
+- **Arming today [Eris].** `NegotiationGuard.arm` runs when the grant set is not empty, before any plugin is enabled. `start` can throw after that and nothing disarms. `enabledGranted` reads `running`, which is null until `start` returns. `PluginManager#enablePlugin` works at run time.
+- **Rule 7 [source].** `handleConfigurationFinished` calls `setupOutboundProtocol(GAME)` and then `NetworkRegistry.onConfigurationFinished`, which sends two valid payloads through the same listener. If the queue is active they join it (rule 4) and are dropped at the drain because the encoder is GAME.
+
+### E.2 Disconnect (B1; replaces C.2 rule 6)
+
+**Decision: a disconnect is an entry of the same FIFO.** Nothing is discarded. The queue holds two kinds of entry: a send, and a disconnect that holds the details and the wrapped `original` call. `isAcceptingMessages` (item 4) is in the subclass and the queue field is merged into the superclass, so the two Mixins meet through a small platform interface that `ConfigSendOrderMixin` implements.
+
+| Caller | Rule |
+|---|---|
+| Netty or any other thread, configuration listener, armed or a queue exists | Append the disconnect entry (create the queue if needed), schedule the drain and the fallback (E.2.3), return. Always, even if the queue is empty: packets already drained may still wait on the event loop, and an inline close from Netty would overtake them |
+| Server thread, no drain running | Drain everything inline, then call `original` |
+| Server thread, inside a drain (a packet listener kicks) | Append; the running drain executes it after the entries before it |
+| Server stopped (`isStopped()`) | Drain on the caller, inline, as `execute` does. After a crash the plugins are still enabled (`ServerStopping` is not fired), so a payload with a synchronous listener can be lost here |
+| Not armed and no queue, or not a configuration listener | `original`, unchanged |
+
+1. **Drain.** The server thread calls `original.call(details)` for the entry. The disconnect packet follows the queued packets through the same ProtocolLib path (listeners inline, then the event loop in order), and the close is the listener of that write. The kick reason, `DisconnectionDetails` and the log line are NeoForge's own. If `original` throws, log one WARN and call `connection.disconnect(details)`.
+2. **Other mods' injections on `disconnect`** run inside `original`: once per call, in call order, now on the server thread for a Netty caller. Vanilla already kicks from the server thread (keep-alive, `/stop`), so an injection must already accept that thread. A second disconnect of the same connection is a second entry; the first one closes, as today. The caller no longer blocks in `executeBlocking`.
+3. **Bounded time (one check per kick, see E.12).** When a disconnect entry is appended off the server thread, schedule a check on the connection's event loop after **5 s**. If the entry has not started, the check sends the remaining entries before it from the event loop, then sends `ClientboundDisconnectPacket` directly through `Connection#send` with a listener that closes, calls `setReadOnly()`, and schedules an unconditional `connection.disconnect(details)` **1 s** later. It does not call `original`, whose `executeBlocking` would block an event loop shared with other players. The entry stays in the queue: when the server recovers, `original` runs on the closed connection, so other mods' injections still see the kick. On this path only, a payload with a synchronous listener can be lost. If `isStopped()` is true at the check, run the drain there instead. A rejected schedule runs the check at once.
+   - Polling is under a short lock that is never held during a send, so a server thread stuck inside one send cannot block the check.
+   - The runnable given to `channel().eventLoop()` captures only the queue. ProtocolLib inspects the fields of every runnable passed to its event-loop proxy and treats one whose type is `Packet` or a supertype (`Object` included) as an outbound packet **[source]**.
+4. **While a disconnect is queued the listener behaves as closed (a cancelled kick resumes the skipped task, see E.12).** `@ModifyReturnValue` (explicit `priority`, `require = 1`) on `ServerConfigurationPacketListenerImpl#isAcceptingMessages` returns false while a disconnect entry is pending. This stops inbound packets, server-thread handlers and the next configuration task, exactly the code that a closed channel stops in NeoForge. The state is cleared only if `original` returned, the channel is open and auto-read is still on, which means another mod cancelled the disconnect. Do not call `setReadOnly()` early: it could not be undone for a cancelled kick.
+5. **`ClientboundDisconnectPacket` through the listener's `send`** is an ordinary FIFO entry; the special case is removed. Residual risk: a mod that sends it from Netty and then calls `Connection#disconnect` itself closes the channel first, and the player sees no reason.
+6. **Not covered.** A direct `Connection#disconnect`, `Connection#exceptionCaught` and a client that leaves close the channel without the listener. Queued packets are then dropped silently, as writes on a closed channel are. Hooking `Connection` for this would put Eris in the path of every close; rejected.
+
+**Rejected:** flush on the caller (E.1: loses observed payloads); block the caller until the drain (the writes need the event loop the caller is blocking); keep the discard and exempt `ModdedNetworkSetupFailedPayload` (a special case for one payload, wrong for mods that explain a kick the same way).
+
+### E.3 Arming (I1, I2; replaces C.2 rule 1 and D.3 rule 2)
+
+1. The flag is true when **at least one granted plugin is ENABLED**. A grant for a missing or failed plugin arms nothing.
+2. It is computed from `binding.plugins()` (not `running`) after the STARTUP stage and after the POSTWORLD stage, the second in a `finally`, because a stage can fail part-way. While grants exist and the flag is off, the guard's once-a-second tick check computes it again, which covers `enablePlugin` at run time with a delay of up to one second.
+3. **It only turns on during a run.** A granted plugin that is disabled leaves the flag on until the server stops, because its pipeline handlers may remain. This is safe: the queue and the hold are correct with no listener.
+4. It is turned off at `ServerStopping`, at `ServerStopped` (a crash skips `ServerStopping` **[source]**), in the failure path of `onAboutToStart`, and at the start of `onAboutToStart` (a flag left by an earlier server in the same JVM). Turning off also clears the pong port and the watch.
+5. The pong port is published before the flag is set.
+6. **Logins during a change.** No login is in CONFIGURATION during the two startup stages (E.1). For later changes the flag only decides whether a **new** queue is created: a listener that has a queue keeps using it for sends and disconnects whatever the flag says, so a direct send cannot overtake queued ones. Turning on mid-login is safe, since earlier Netty sends are already written. One cost: an unarmed send reads one more field. The allocation gate must stay at its current value.
+
+### E.4 Order, phase check and limits (I4 and minor items; replaces C.2 rules 2, 4 and 7 where they differ)
+
+1. **Server-thread sends.** With a non-empty queue the server thread drains it inline and then sends directly, instead of joining. Order is unchanged and nothing of a finished phase stays behind. Inside a running drain it appends.
+2. **Phase check.** Each send entry records the outbound protocol read from the encoder when it is queued (`CONFIGURATION`, `GAME`, another protocol, or unconfigured). The drain sends it only if the encoder is configured at that moment and its protocol equals the recorded one; otherwise it drops it with the existing WARN. An unconfigured encoder (`outbound_config`) never matches, even if it was unconfigured when the packet was queued, because writing to it throws and kicks the player **[source]**. A pipeline with neither `encoder` nor `outbound_config` cannot be read and never causes a drop. This keeps the GAME payloads of `onConfigurationFinished` and still never encodes a configuration packet in GAME.
+3. **Drain budget.** A scheduled drain sends at most 256 entries, then reschedules itself with `server.tell(new TickTask(...))`; `execute` on the server thread would run inline. An inline drain (E.2, item 1) empties the queue.
+4. **Queue limit.** At 8192 waiting entries, log one WARN and call `connection.disconnect` with a reason. A client can repeat the `neoforge:network` answer, and each one queues two payloads and adds server-thread work. Official NeoForge does that work on Netty. The limit is far above an expected login **[inferred]**; T4 records the peak depth on ATM10 and the number is changed if it is within a factor of four.
+5. **Late encoding: accepted, no code.** A deferred packet is encoded after `send` returns. A mod that releases or reuses a buffer inside its payload right after a **Netty** send works on NeoForge and breaks here. The same mod is already broken when it sends from the server thread, where NeoForge itself encodes later. Encoding early would run codecs twice. README names it as a limit for servers with granted plugins; T4 watches for it.
+6. **Latency.** Read "at most one tick" in C.2 rule 2, C.2.1, D.2 and D.3 as: one wait for the server's task queue per burst of Netty sends, plus one scheduler tick for the pong. This is normally under a tick each and unbounded while the server is stalled. A stalled server cannot complete a login on NeoForge either, because `handleSelectKnownPacks` and `handleConfigurationFinished` need the server thread.
+
+### E.5 Guard false positives (amends decision 3, D2)
+
+- "Below the vanilla login timeout" is wrong (E.1). The threshold stays at the owner-approved 30 s, as a chosen value.
+- The clock is restarted, not only paused, while the current task is `ServerResourcePackConfigurationTask` (the player is reading the prompt or downloading the pack) or while `channel().isWritable()` is false (the client is still receiving data). The current task is read through a Mixin `@Accessor` on the private `currentTask`; a racy read is enough for a warning.
+- The WARN names the current task, and says that a granted plugin is one possible cause, not the cause.
+
+### E.6 The inbound hold (Amendment D) checked for the same weaknesses
+
+| Weakness | Finding | Ruling |
+|---|---|---|
+| Discard on disconnect | A held pong carries no data for the client, so dropping it loses nothing. But with E.2 the connection stays open while a disconnect waits, and `release` calls the handler directly, so a kicked connection would run `runConfiguration` | `release` also requires `listener.isAcceptingMessages()` |
+| Arming, failed start | Same flag, same defects | Fixed by E.3 |
+| Stalled server | The pong waits for the scheduler. Nothing is lost, and the login needs the server thread anyway | No timeout. The read timeout is the limit |
+| Tripped boundary **[Eris]** | `Scheduler.runServerTask` runs under the "Eris" `FailureBoundary` with the default trip limit. Ten failures in a minute trip it for good; every later pong is then dropped and every login hangs | The server-owned boundary must never trip, and `release` catches and logs what it throws |
+| Exceptions of the released handler | A held handler no longer runs inside `Connection#channelRead0` | `release` ends them as vanilla does (`RunningOnDifferentThreadException` is ignored, `RejectedExecutionException` and `ClassCastException` disconnect with vanilla's reasons, anything else goes to `exceptionCaught`), nothing escapes into the scheduler, and only a pong handled on the event loop is held, so a handler that moves to the server thread is not held again |
+| Closed scheduler **[Eris]** | `runServerTask` reads `closed` outside the lock; a task added during `close` is lost without the exception that D.3 rule 7 needs | Check `closed` inside the lock |
+
+### E.7 Spigot marker (I3)
+
+Ruled in ADR-035 Amendment F: only the database field grants the marker; the lists can only block it.
+
+### E.8 Tests
+
+Existing tests that assert the wrong thing:
+
+| Test | Change |
+|---|---|
+| `ConfigSendOrderGameTests.aDisconnectPacketBypassesAndDiscards` | Becomes `aDisconnectPacketKeepsItsPlace`: ping 1, ping 2, disconnect, in that order |
+| `ConfigSendOrderGameTests.disconnectCalledOffThreadDiscardsTheQueue` | Becomes `anOffThreadDisconnectFollowsTheQueue`: the ping, then the disconnect, then closed; the caller does not block |
+| `ConfigSendOrderGameTests.sendsKeepCallOrderAcrossThreads` | The server-thread send now drains inline: 1, 2, 3 are written at once; then 4 after the drain |
+| `ConfigSendOrderGameTests.aSendQueuedPastTheConfigurationPhaseIsDropped` | It installs the other encoder before the send, so both protocols match under E.4. Install CONFIGURATION, queue, swap, drain |
+| `CompatPolicyTest.theSpigotMarkerObeysDenyForceAndAutoOff` | The force-list case expects `false` |
+
+New tests:
+
+1. **System test (B1), no merge without it.** A client that answers `neoforge:network` with a missing mandatory channel receives `ModdedNetworkSetupFailedPayload`, then the disconnect with NeoForge's reason. Four runs: no grant, ProtocolLib without a listener, with a synchronous `CUSTOM_PAYLOAD` listener, and with a synchronous listener on the disconnect packet. The first three traces are equal; the fourth closes.
+2. Disconnect GameTests: from the server thread with a non-empty queue; from inside a drain; two disconnects (first reason wins); a disconnect cancelled by another injection leaves the connection usable; `isAcceptingMessages` is false while pending and no further task starts.
+3. On a **real event loop** (`EmbeddedChannel` runs on the calling thread and cannot show the race): the drain has run, its writes still wait on the loop, and a Netty disconnect does not overtake them.
+4. Stalled server: the server thread is blocked, the client is closed with its reason within 7 s, the event loop is not blocked, and `original` runs once after recovery. Stopped server: the disconnect completes on the caller.
+5. Arming: grant for a missing plugin, and for one that fails to enable (flag off, no-grant trace); STARTUP and POSTWORLD plugins (on after their stage); a throwing start (off, port cleared); run-time enable (on within a second); turned off with a non-empty queue (order kept).
+6. GAME payloads of `onConfigurationFinished` arrive when a Netty send was queued just before; a packet queued while the encoder is unconfigured is dropped and the connection stays open; the drain budget yields; the queue limit closes the connection.
+7. Hold: a held pong is dropped while a disconnect waits; twelve failing releases do not stop the thirteenth pong; `SchedulerOrderTest` gains add-during-close.
+8. `NegotiationWatchTest`: the clock restarts during the resource-pack task and while the channel is not writable.
+9. `CompatDecisions` with lists only: `spigotConfig` and `anySpigotConfig` are false.
+10. Unchanged gates: `NoPluginAllocationGameTests`, `ConfigSendOrderNoGrantTest`, `ProtocolLibConfigOrderTest` (10 runs), `MixinAuditTest` on ATM10 with the new hook and accessor.
+
+### E.9 Tracks
+
+| Track | Owner | Scope |
+|---|---|---|
+| N3-k | `neoforge-platform-engineer` | E.2 to E.6 in `versions/mc-1.21.1/platform`, with GameTests 2 to 8 |
+| P3-b | `paper-plugin-engineer` | The two `Scheduler` changes of E.6 and ADR-035 Amendment F, with their tests; the README line of E.4 item 5 |
+| N3-l | `stability-perf-engineer` | System tests 1, 4 and 5, the gates of item 10, peak queue depth in T4; `PLUGIN-ROADMAP.md` 5.3b and `PROGRESS.md`, whose "G3 fixed" is wrong until system test 1 passes |
+
+E.2 with system test 1 lands first. No `bridge-api`, bootstrap or `ReleaseManifest` change.
+
+### E.10 Owner defaults (reversible, applied until the owner answers)
+
+1. A kick waits at most 5 s for a stalled server, then closes from the network thread (plus 1 s for a client that does not close).
+2. A connection with 8192 waiting configuration packets is closed.
+3. The guard does not warn during the resource-pack step, so a plugin that breaks only that step is not reported.
+
+### E.11 Still to verify
+
+- The whole amendment is a design from source; the listed tests are the proof.
+- The MixinExtras `Operation` of `disconnect` called later from another thread. The pong hold already does this in a passing GameTest; the same is **[inferred]** here.
+- The `MixinAuditTest` run on ATM10. Which mods inject into `disconnect` is answered by the scan in E.12.
+- The 256, 8192 and 5 s values against ATM10.
+
+### E.12 Correction (2026-12-22): a kick that another mod cancels
+
+Ruling of `eris-architect` on two defects found while implementing E.2 (`86e1a19`). Read from source; neither was reproduced.
+
+**Can a mod cancel a configuration kick?** Technically yes, by a cancellable injection or a wrap on `ServerCommonPacketListenerImpl#disconnect(DisconnectionDetails)`. NeoForge has no event for it. A cancel on the `disconnect(Component)` overload happens before Eris's wrap, so nothing is queued and nothing changes. **No mod known to do it**: in a bytecode scan of the ATM10 server mods (468 files in `mods`, 634 jars with the nested ones) no Mixin cancels it. Only Connectivity 7.7 injects into `disconnect`, at `RETURN` and without cancelling; it closes the channel from the event loop if it is still open, which is compatible with E.2 **[verified by scan]**. The scan covers Mixin classes that name either listener class, not coremods or class transformers. The likely shape in another pack is a mod that lets vanilla clients in: it cancels the kick of a NeoForge check and finishes that task itself.
+
+**Defect 1, the skipped task.** That shape fails today. The injection runs inside `original`, while the kick still counts as pending, so `finishCurrentTask` clears the current task and `startNextTask` starts nothing. NeoForge would have started the next task. The same happens when the caller goes on after its own kick (`checkCommonVersion`).
+
+**Defect 2, the 5 s check.** One flag covers all kicks of a queue. After a cancelled kick the old check stays scheduled, so it can bypass a later kick too early. A second kick queued while the first is still pending gets no check of its own. If the first check has not fired, it bypasses the second kick on the first one's clock and with the first one's reason. If it has already fired and found nothing waiting (the first kick's `original` was running), the second kick has no time limit at all.
+
+**Decision.**
+
+1. **Resume.** The queue records that a task start was skipped because of a pending kick. When a cancelled kick brings the pending count to zero and a start was skipped, `startNextTask` runs once on the connection's event loop, if no task is current. The record and the clear are made under the queue's lock, so neither can miss the other. Only a recorded skip resumes; starting tasks on every cancelled kick could race a normal start.
+2. **One check per kick.** Each kick queued off the server thread schedules its own check, which does nothing unless that same kick is still queued. A queue is bypassed at most once, with the reason of its first waiting kick.
+3. **Inbound packets dropped while the kick waited are not replayed.** For example, a pong sent right behind a refused `neoforge:network` answer is lost, and that login does not finish. Replaying needs a buffer in front of the listener, for a case no known mod produces. Eris logs one WARN per cancelled kick, naming the connection and saying so.
+4. A stalled server's bypass (E.2 item 3) still closes the connection without asking a mod that would have cancelled the kick.
+
+**Rejected:** documenting defect 1 only (the likely shape would hang with no message); closing the connection after a cancelled kick (overrides the mod).
+
+**Code, `versions/mc-1.21.1/platform`, owner `neoforge-platform-engineer`.**
+
+- `ConfigSendQueue`: remove `fallbackArmed` and `fallbackDetails`. Every off-thread `Disconnect` schedules `fallbackCheck(kick)`. The check looks for that entry by identity (a record compares by value), and a `bypassed` flag under the lock makes the bypass single. The event-loop runnable may capture the queue and the `Disconnect`, never a field typed `Packet` or `Object`. Add `skipTaskStart()`: under the lock, false if nothing is pending, otherwise record and return true. In `kick`, the cancelled branch takes the record under the same lock as the decrement, logs the WARN and submits the resume through a callback given to the constructor. `forceClose` gets its `DisconnectionDetails` as a captured value.
+- `ConfigSendOrderMixin`: passes that callback, bound to `this` listener, when it creates the queue. Do not find the listener through `connection.getPacketListener()`: it may have changed, and test listeners are not always installed there. If the listener does not implement the interface below (the Mixin was left out of a run), the callback does nothing.
+- `ConfigDisconnectPendingMixin`: `@ModifyExpressionValue` (`require = 1`) on the `isAcceptingMessages()` call inside `startNextTask`. If the queue exists, `skipTaskStart()` decides: true gives false, otherwise the value is `connection.isConnected()`. Without a queue the value is unchanged. It also implements a one-method platform interface that calls the shadowed `startNextTask` when `currentTask` is null. An exception there goes to `fireExceptionCaught`, as in `ConfigPongHold`.
+
+**Tests (GameTests).**
+
+1. A cancelled kick whose `original` calls `finishCurrentTask`, as such a mod would: the next task starts once, on the event loop. It fails on `86e1a19`.
+2. `returnToWorld()` while a kick waits that is then cancelled: the join task starts once (fails on `86e1a19`). With no skipped start, a cancelled kick starts nothing.
+3. Two kicks, the first cancelled, the second carried out: no task starts, the second reason arrives.
+4. On a real event loop: kick 1 cancelled, kick 2 queued 4 s later with the server thread blocked. The channel is still open 2 s after kick 2 and closed within 7 s of it, with the reason of kick 2. It fails on `86e1a19`.
+5. On a real event loop: the `original` of kick 1 blocks the server thread, and kick 2 is queued from another thread more than 5 s after kick 1. The channel closes within 7 s of kick 2, with the reason of kick 2, while the server thread is still blocked. On `86e1a19` it does not close.
+6. `aCancelledDisconnectLeavesTheConnectionUsable` stays and also expects the WARN. `whileADisconnectWaitsNothingElseStarts` is unchanged.

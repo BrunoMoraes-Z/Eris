@@ -12,16 +12,18 @@ import java.util.List;
 /**
  * Seeds {@code eris.toml} of a test server (ADR-032). The system tests set plugin switches, grants
  * and library settings through the tables of this one file; this class is the only place that
- * writes the text, so the tests do not repeat it. It adds keys to a table the file already has (the
- * strict profile writes {@code [spark]}) or appends a new table, and keeps the rest of the file as
- * it is.
+ * writes the text, so the tests do not repeat it. It sets keys in a table the file already has (the
+ * strict profile writes {@code [spark]}, a server that has started has the whole template) or
+ * appends a new table, and keeps the rest of the file as it is.
  */
 public final class ErisTomlFixture {
 
     private ErisTomlFixture() {}
 
     /**
-     * Adds {@code key = value} lines to {@code [table]} of the server's {@code eris.toml}.
+     * Sets {@code key = value} lines in {@code [table]} of the server's {@code eris.toml}. A key
+     * the table already has is replaced: Eris turns the automatic grants off for a duplicate
+     * (ADR-036 D4).
      *
      * @param serverDirectory the server root
      * @param table the table name, for example {@code plugins}
@@ -50,9 +52,31 @@ public final class ErisTomlFixture {
             text.add(header);
             text.addAll(List.of(lines));
         } else {
+            for (String line : lines) {
+                removeKey(text, at + 1, key(line));
+            }
             text.addAll(at + 1, List.of(lines));
         }
         Files.writeString(file, String.join("\n", text) + "\n", StandardCharsets.UTF_8);
+    }
+
+    private static String key(String line) {
+        int equals = line.indexOf('=');
+        return equals < 0 ? "" : line.substring(0, equals).strip();
+    }
+
+    /** Removes {@code key} from the table that starts at {@code from}; comments stay. */
+    private static void removeKey(List<String> text, int from, String key) {
+        for (int i = from; i < text.size() && !text.get(i).strip().startsWith("["); i++) {
+            if (!text.get(i).strip().startsWith("#") && key(text.get(i)).equals(key)) {
+                String value = text.get(i).substring(text.get(i).indexOf('=') + 1).strip();
+                if (value.startsWith("[") && !value.contains("]")) {
+                    throw new IllegalStateException("multi-line value of " + key);
+                }
+                text.remove(i);
+                return;
+            }
+        }
     }
 
     /** Grants the plugins Minecraft access: {@code [plugins] nms-plugins}. */

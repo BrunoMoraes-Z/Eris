@@ -188,6 +188,11 @@ public final class PaperBinding implements AutoCloseable {
         server.install(manager, new ErisScheduler(scheduler, manager::boundaryOf));
     }
 
+    /** The plugin scheduler, for the configuration-order port. */
+    Scheduler scheduler() {
+        return scheduler;
+    }
+
     private static ErisServer facadeServer(GameBridge bridge, NmsAccess nms) {
         CraftFacade facade =
                 ServiceLoader.load(CraftFacade.class, nms.facade())

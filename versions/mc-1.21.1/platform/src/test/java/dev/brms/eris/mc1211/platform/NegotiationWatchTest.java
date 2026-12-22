@@ -82,4 +82,16 @@ class NegotiationWatchTest {
                 .containsExactly("slow");
         assertThat(watch.size()).isEqualTo(1);
     }
+
+    /** ADR-018 E.5: while the client is busy the clock starts again, it does not only pause. */
+    @Test
+    void theClockRestartsWhileTheClientIsBusy() {
+        NegotiationWatch<String> watch = new NegotiationWatch<>();
+        watch.begin("a", "a", 0);
+        assertThat(watch.stalled(10 * THRESHOLD, THRESHOLD, key -> false, key -> true)).isEmpty();
+        assertThat(watch.stalled(11 * THRESHOLD - 1, THRESHOLD, key -> false, key -> false))
+                .as("counted from the last busy check")
+                .isEmpty();
+        assertThat(watch.stalled(11 * THRESHOLD, THRESHOLD, key -> false, key -> false)).hasSize(1);
+    }
 }

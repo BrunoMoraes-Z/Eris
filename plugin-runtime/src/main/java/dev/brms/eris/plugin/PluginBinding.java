@@ -10,6 +10,7 @@ import dev.brms.eris.plugin.loader.LibraryConfig;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -21,6 +22,15 @@ import java.util.Set;
  * constructor that does nothing: construction must be cheap, all work happens in {@link #start}.
  */
 public interface PluginBinding extends AutoCloseable {
+
+    /**
+     * The port that orders a configuration step behind the plugins' inbound packet hops (ADR-018
+     * Amendment D), available once {@link #start} has run. Empty for a binding that has none; the
+     * platform then treats the hold as unarmed.
+     */
+    default Optional<dev.brms.eris.bridge.ConfigurationOrderPort> configurationOrder() {
+        return Optional.empty();
+    }
 
     /**
      * The compatibility pass of ADR-036: decides, per plugin jar in {@code pluginsDirectory}, the

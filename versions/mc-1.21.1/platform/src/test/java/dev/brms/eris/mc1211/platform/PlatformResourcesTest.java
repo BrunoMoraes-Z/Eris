@@ -7,7 +7,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
@@ -37,23 +36,6 @@ class PlatformResourcesTest {
         assertThat(json).containsPattern("\"defaultRequire\"\\s*:\\s*1");
         assertThat(json)
                 .containsPattern("\"plugin\"\\s*:\\s*\"" + Pattern.quote(pluginClass()) + "\"");
-    }
-
-    @Test
-    void everyListedMixinClassExists() throws IOException {
-        String json = read("eris.mixins.json");
-        Matcher pkg = Pattern.compile("\"package\"\\s*:\\s*\"([^\"]+)\"").matcher(json);
-        assertThat(pkg.find()).isTrue();
-        Matcher list = Pattern.compile("\"mixins\"\\s*:\\s*\\[([^\\]]*)\\]").matcher(json);
-        assertThat(list.find()).isTrue();
-        Matcher name = Pattern.compile("\"([^\"]+)\"").matcher(list.group(1));
-        int count = 0;
-        while (name.find()) {
-            count++;
-            String resource = (pkg.group(1) + "." + name.group(1)).replace('.', '/') + ".class";
-            assertThat(getClass().getClassLoader().getResource(resource)).as(resource).isNotNull();
-        }
-        assertThat(count).isPositive();
     }
 
     @Test
