@@ -174,11 +174,15 @@ public final class Bootstrap {
         }
         List<LaunchRequest.PlatformEntry> entries = platformEntries(options);
         // Building the supplier does no I/O: the provider acts only when the platform calls it.
+        // Without the platform nobody asks for mappings, and building the provider would read
+        // eris.toml, which the official start never does.
         java.util.function.Supplier<Optional<java.nio.file.Path>> mappings =
-                mappingsProvider()
-                        .<java.util.function.Supplier<Optional<java.nio.file.Path>>>map(
-                                provider -> provider::reobfTiny)
-                        .orElse(LaunchRequest.NO_MAPPINGS);
+                options.noPlatform()
+                        ? LaunchRequest.NO_MAPPINGS
+                        : mappingsProvider()
+                                .<java.util.function.Supplier<Optional<java.nio.file.Path>>>map(
+                                        provider -> provider::reobfTiny)
+                                .orElse(LaunchRequest.NO_MAPPINGS);
         LaunchRequest request =
                 new LaunchRequest(
                         server.root(),

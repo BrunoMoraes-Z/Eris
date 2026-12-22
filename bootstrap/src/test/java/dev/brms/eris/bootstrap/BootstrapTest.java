@@ -545,6 +545,18 @@ class BootstrapTest {
         assertThat(launcher.requests.get(0).platforms()).hasSize(1);
     }
 
+    @Test
+    void noPlatformNeverReadsErisToml() throws IOException {
+        withPaperMappings();
+        Files.write(
+                serverDir.resolve("eris.toml"),
+                "# configura\u00e7\u00e3o\n".getBytes(StandardCharsets.ISO_8859_1));
+
+        run("--eris-no-banner", "--eris-no-platform", "nogui");
+
+        assertThat(launcher.requests.get(0).reobfTiny()).isSameAs(LaunchRequest.NO_MAPPINGS);
+    }
+
     // --- bundled spark (ADR-021) ---
 
     private static final byte[] SPARK_JAR = "spark jar".getBytes(StandardCharsets.UTF_8);
