@@ -176,6 +176,41 @@ class FluidProtectionDifferentialTest {
     private static final Known SAME_MATERIAL_AGAINST =
             new Known("against=322,209,235 STONE", "against=321,208,235 STONE");
 
+    /**
+     * The platform does not report the placement of a place-on-water item: the game places it in
+     * {@code BlockItem#useOn} outside the method NeoForge posts its place event from.
+     */
+    private static final Known LILY_PAD_NOT_REPORTED =
+            new Known(
+                    "console: fluid: events lily_pad: free place at=273,209,203 new=lily_pad"
+                            + " replaced=AIR against=273,209,203 LILY_PAD item=LILY_PADx1 hand=HAND"
+                            + " main=LILY_PADx1 off=- canBuild=true cancelled=false .",
+                    "console: fluid: events lily_pad:  .");
+
+    /**
+     * Paper carries the refusal of the {@code PlayerInteractEvent} of the clicked block over to the
+     * item use that follows it, so WorldGuard's refusal there ends the matter and no bucket event
+     * is built. Eris fires {@code PlayerInteractEvent} for the item use as a click on air, which
+     * WorldGuard lets pass, and then refuses the bucket event. A known difference of the
+     * interaction bridge; the blocks and the inventory end the same.
+     */
+    private static Known refusedAtTheClickOnPaper(
+            String action, String clicked, String bucket, String hand, String main) {
+        String row = "console: fluid: events stranger_" + action + ": ";
+        return new Known(
+                row + " .",
+                row
+                        + "stranger empty block=273,208,203 clicked="
+                        + clicked
+                        + " face=UP bucket="
+                        + bucket
+                        + " item=BUCKETx1 hand="
+                        + hand
+                        + " main="
+                        + main
+                        + " cancelled=true .");
+    }
+
     /** A text of a Paper row and what the same row reads on Eris. */
     private record Known(String paper, String eris) {}
 
@@ -211,7 +246,24 @@ class FluidProtectionDifferentialTest {
     void worldGuardProtectsFluidsAndBucketsAlikeOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(worldGuard());
 
-        requireSame(result);
+        requireSame(
+                result,
+                refusedAtTheClickOnPaper(
+                        "pour_water", "273,207,203", "WATER_BUCKET", "HAND", "WATER_BUCKETx1"),
+                refusedAtTheClickOnPaper(
+                        "pour_lava_off_hand", "273,207,203", "LAVA_BUCKET", "OFF_HAND", "-"),
+                refusedAtTheClickOnPaper(
+                        "creative_pour_water",
+                        "273,207,203",
+                        "WATER_BUCKET",
+                        "HAND",
+                        "WATER_BUCKETx1"),
+                refusedAtTheClickOnPaper(
+                        "waterlog_a_slab",
+                        "273,208,203",
+                        "WATER_BUCKET",
+                        "HAND",
+                        "WATER_BUCKETx1"));
         requireQuiet(result);
     }
 
@@ -227,7 +279,7 @@ class FluidProtectionDifferentialTest {
     void theFluidEventsCarryTheSameFieldsOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(fields());
 
-        requireSame(result, SAME_MATERIAL_AGAINST);
+        requireSame(result, SAME_MATERIAL_AGAINST, LILY_PAD_NOT_REPORTED);
         requireQuiet(result);
     }
 }

@@ -82,6 +82,15 @@ final class ErisBlockType extends UnsupportedBlockType implements org.bukkit.blo
     }
 
     @Override
+    public org.bukkit.inventory.ItemType getItemType() {
+        String item = info().itemKey();
+        if (item == null) {
+            throw new IllegalArgumentException("The block type " + key + " has no item type");
+        }
+        return org.bukkit.Registry.ITEM.get(NamespacedKey.fromString(item));
+    }
+
+    @Override
     public String getTranslationKey() {
         return info().translationKey();
     }

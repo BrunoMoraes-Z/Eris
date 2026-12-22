@@ -362,9 +362,12 @@ final class ErisObjects {
                 && !key.endsWith("_hanging_sign")) {
             return new ErisSignData(server, state, explicit);
         }
-        return facade == null
-                ? new ErisBlockData(server, state, explicit)
-                : facade.newBlockData(server, state, explicit);
+        if (facade != null) {
+            return facade.newBlockData(server, state, explicit);
+        }
+        return state.contains("waterlogged=")
+                ? new ErisWaterloggedData(server, state, explicit)
+                : new ErisBlockData(server, state, explicit);
     }
 
     /** A block state snapshot. */

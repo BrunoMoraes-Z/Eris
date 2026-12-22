@@ -16,9 +16,9 @@ import org.bukkit.block.data.BlockData;
  * merge and match. A data made from text remembers which properties the text named, because Paper's
  * {@code getAsString(true)}, {@code merge} and {@code matches} work on those.
  *
- * <p>Known differences from Paper: no property sub-interfaces ({@code Directional}, {@code
- * Waterlogged}, ...): such an {@code instanceof} is false and the properties are reachable through
- * the string form only.
+ * <p>Known differences from Paper: of the property sub-interfaces only {@code Waterlogged} (and the
+ * two sign types) exist; an {@code instanceof Directional} or the like is false and those
+ * properties are reachable through the string form only.
  */
 @SuppressWarnings({"unchecked", "this-escape", "removal", "deprecation"})
 public class ErisBlockData extends UnsupportedBlockData implements Cloneable {
@@ -30,7 +30,8 @@ public class ErisBlockData extends UnsupportedBlockData implements Cloneable {
     protected ErisBlockData(ErisServer server, String state, Set<String> explicit) {
         this.server = server;
         this.state = state;
-        this.explicit = explicit;
+        // A copy: the setters add to it, and callers pass immutable sets.
+        this.explicit = explicit == null ? null : new java.util.LinkedHashSet<>(explicit);
     }
 
     /** The value of a property of the state, or {@code null} when the block has none. */
@@ -163,7 +164,7 @@ public class ErisBlockData extends UnsupportedBlockData implements Cloneable {
 
     @Override
     public BlockData clone() {
-        return server.objects().blockData(state, explicit == null ? null : Set.copyOf(explicit));
+        return server.objects().blockData(state, explicit);
     }
 
     @Override

@@ -21,8 +21,11 @@ import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Registry;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.block.data.Waterlogged;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -353,6 +356,21 @@ class FluidEventsTest {
             at(event.getBlockAgainst(), AT);
         }
         at(seen.get(3).getBlockAgainst(), CLICKED);
+    }
+
+    @Test
+    void protectionPluginsSeeWaterloggedDataAndTheItemOfABlockType() {
+        var slab = Bukkit.createBlockData("minecraft:oak_slab[waterlogged=true]");
+
+        assertThat(slab).isInstanceOf(Waterlogged.class);
+        assertThat(((Waterlogged) slab).isWaterlogged()).isTrue();
+        Waterlogged copy = (Waterlogged) slab.clone();
+        copy.setWaterlogged(false);
+        assertThat(((Waterlogged) slab).isWaterlogged()).isTrue();
+        assertThat(copy.getAsString()).contains("waterlogged=false");
+        assertThat(Bukkit.createBlockData(Material.STONE)).isNotInstanceOf(Waterlogged.class);
+        assertThat(Registry.BLOCK.get(NamespacedKey.minecraft("stone")).getItemType().getKey())
+                .isEqualTo(NamespacedKey.minecraft("stone"));
     }
 
     /** The binding's share of ADR-039 section 9 (400 B per event with an empty handler). */
