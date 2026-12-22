@@ -12,6 +12,7 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -28,14 +29,16 @@ import org.bukkit.plugin.java.JavaPlugin;
  * with a real "start destroying" packet (a torch breaks in one hit). The plugin edits {@code
  * BlockBreakEvent} and {@code BlockDropItemEvent} differently per case and reports, as console
  * lines {@code drops: ...}, what each event showed, what the plugin did and what the world holds
- * afterwards (the items on the platform and the experience the bot gained). Only vanilla content is
- * used. Nothing printed depends on a UUID, a time, a position or a hash code.
+ * afterwards (the items on the platform and the experience popped, read once the bot has collected
+ * every orb). Only vanilla content is used. Nothing printed depends on a UUID, a time, a position
+ * or a hash code.
  */
 public final class DropsDrivePlugin extends JavaPlugin implements Listener {
 
     private static final String BOT = "ErisBot";
     private static final int Y = 250;
     private static final long CASE_TICKS = 70L;
+    private static final long ORB_WAIT_TICKS = 600L;
 
     private final List<String> cases =
             List.of(
@@ -115,29 +118,46 @@ public final class DropsDrivePlugin extends JavaPlugin implements Listener {
         // The cue travels to the real client, which sends the dig packet back.
         bot.sendMessage("wg: dig " + torchX + " " + (Y + 1) + " " + torchZ);
         Bukkit.getScheduler()
-                .runTaskLater(
-                        this,
-                        () -> {
-                            say(
-                                    current
-                                            + " result items="
-                                            + describe(groundItems(world))
-                                            + " dropEvents="
-                                            + dropEvents
-                                            + " xp="
-                                            + (bot.getTotalExperience() - before)
-                                            + " block="
-                                            + torch.getType());
-                            current = null;
-                            run(index + 1);
-                        },
-                        CASE_TICKS);
+                .runTaskLater(this, () -> report(index, torch, before, 0L), CASE_TICKS);
+    }
+
+    /**
+     * Prints the result of a case once every experience orb of it has been collected, so that the
+     * number is the experience the break popped and not what the bot happened to pick up in time.
+     * Eris exposes no orb value to plugins, so the orbs cannot be summed where they lie. After
+     * {@link #ORB_WAIT_TICKS} the line is printed anyway, with the number of orbs left.
+     */
+    private void report(int index, Block torch, int before, long waited) {
+        World world = where.getWorld();
+        int orbs = 0;
+        for (Entity entity : world.getEntities()) {
+            if (entity.getType() == EntityType.EXPERIENCE_ORB) {
+                orbs++;
+            }
+        }
+        if (orbs > 0 && waited < ORB_WAIT_TICKS) {
+            Bukkit.getScheduler()
+                    .runTaskLater(this, () -> report(index, torch, before, waited + 5L), 5L);
+            return;
+        }
+        say(
+                current
+                        + " result items="
+                        + describe(groundItems(world))
+                        + " dropEvents="
+                        + dropEvents
+                        + " xp="
+                        + (bot.getTotalExperience() - before)
+                        + (orbs > 0 ? " orbsLeft=" + orbs : "")
+                        + " block="
+                        + torch.getType());
+        current = null;
+        run(index + 1);
     }
 
     private void clear(World world) {
         for (Entity entity : world.getEntities()) {
-            if (entity instanceof Item
-                    || entity.getType() == org.bukkit.entity.EntityType.EXPERIENCE_ORB) {
+            if (entity instanceof Item || entity.getType() == EntityType.EXPERIENCE_ORB) {
                 entity.remove();
             }
         }
