@@ -2,7 +2,9 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import dev.brms.eris.bridge.BlockLoot;
 import dev.brms.eris.bridge.ChunkBridge;
+import dev.brms.eris.bridge.ChunkCapture;
 import dev.brms.eris.bridge.ChunkCoord;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.LivingEntityBridge;
@@ -223,6 +225,17 @@ final class FakeWorlds implements WorldDirectory {
         @Override
         public boolean hasBlockEntity(int x, int y, int z) {
             return blockEntities.contains(at(x, y, z));
+        }
+
+        // ADR-022 Amendment E: the binding half brings the behaviour these need.
+        @Override
+        public Optional<BlockLoot> blockLoot(int x, int y, int z) {
+            throw new UnsupportedOperationException("not faked");
+        }
+
+        @Override
+        public String biome(int x, int y, int z) {
+            throw new UnsupportedOperationException("not faked");
         }
 
         @Override
@@ -520,6 +533,11 @@ final class FakeWorlds implements WorldDirectory {
         FakeChunk(FakeWorld world, ChunkCoord coord) {
             this.world = world;
             this.coord = coord;
+        }
+
+        @Override
+        public Optional<ChunkCapture> capture(boolean heightMap, boolean biomes, boolean light) {
+            throw new UnsupportedOperationException("not faked");
         }
 
         @Override

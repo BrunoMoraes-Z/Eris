@@ -241,9 +241,7 @@ public interface WorldBridge {
      * loot. Same threading rules as {@link #blockState}.
      */
     @AnyThread
-    default Optional<BlockLoot> blockLoot(int x, int y, int z) {
-        throw new UnsupportedOperationException("WorldBridge#blockLoot is not implemented");
-    }
+    Optional<BlockLoot> blockLoot(int x, int y, int z);
 
     /**
      * The key of the biome stored for a position, for example {@code minecraft:plains}, a mod's
@@ -252,9 +250,7 @@ public interface WorldBridge {
      * loaded answers what the world generator would put there.
      */
     @AnyThread
-    default String biome(int x, int y, int z) {
-        throw new UnsupportedOperationException("WorldBridge#biome is not implemented");
-    }
+    String biome(int x, int y, int z);
 
     /**
      * Writes a block state. Replacing a {@code minecraft:} block that has a block entity with a
