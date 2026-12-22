@@ -295,16 +295,12 @@ public final class PluginService {
     }
 
     /**
-     * The six {@code [plugins]} keys of ADR-036; an absent or unreadable file gives the defaults.
+     * The six {@code [plugins]} keys of ADR-036; an absent file gives the defaults, an unreadable
+     * one turns the automatic modes off.
      */
     private static CompatSettings compatSettings(Path root) {
-        ErisConfigFile config;
-        try {
-            config = ErisConfigFile.read(root.resolve(ErisConfigFile.FILE_NAME));
-        } catch (IOException | RuntimeException unreadable) {
-            config = ErisConfigFile.empty();
-        }
-        PluginGrantSettings keys = PluginGrantSettings.read(config, LOGGER::warn);
+        PluginGrantSettings keys =
+                PluginGrantSettings.load(root.resolve(ErisConfigFile.FILE_NAME), LOGGER::warn);
         return new CompatSettings(
                 keys.nmsAuto(),
                 NmsGrants.parse(keys.nmsPlugins()),

@@ -193,6 +193,8 @@ public final class ErisConfigFile {
     private final List<Integer> headerIndexes;
     private final java.util.Set<String> rejectedTables;
     private final List<String> problems;
+    // Tables a problem may have taken keys from; "*" when it may have taken any.
+    private final java.util.Set<String> doubtfulTables;
 
     private ErisConfigFile(
             List<String> lines,
@@ -203,7 +205,8 @@ public final class ErisConfigFile {
             Map<String, Integer> tableLines,
             List<Integer> headerIndexes,
             java.util.Set<String> rejectedTables,
-            List<String> problems) {
+            List<String> problems,
+            java.util.Set<String> doubtfulTables) {
         this.lines = lines;
         this.eols = eols;
         this.defaultEol = defaultEol;
@@ -213,6 +216,7 @@ public final class ErisConfigFile {
         this.headerIndexes = headerIndexes;
         this.rejectedTables = rejectedTables;
         this.problems = problems;
+        this.doubtfulTables = doubtfulTables;
     }
 
     // ---- Reading -------------------------------------------------------------------------
@@ -261,6 +265,7 @@ public final class ErisConfigFile {
         boolean skipping = false;
         List<Integer> headers = new ArrayList<>();
         java.util.Set<String> rejected = new java.util.HashSet<>();
+        java.util.Set<String> doubtful = new java.util.HashSet<>();
         int i = 0;
         while (i < lines.size()) {
             String code = stripComment(lines.get(i));
@@ -280,6 +285,10 @@ public final class ErisConfigFile {
                                     + ": not a supported table header, its keys are ignored: "
                                     + trimmed);
                     skipping = true;
+                    // A broken [plugins] header hides that table's keys.
+                    if (trimmed.toLowerCase(java.util.Locale.ROOT).contains("plugin")) {
+                        doubtful.add(ErisConfigDefaults.PLUGINS);
+                    }
                     String other = rejectedName(trimmed);
                     if (other != null) {
                         rejected.add(other);
@@ -289,6 +298,7 @@ public final class ErisConfigFile {
                     table = name;
                     if (tables.putIfAbsent(table, i) != null) {
                         problems.add("line " + number + ": table [" + table + "] appears twice");
+                        doubtful.add(table);
                     }
                 }
                 i++;
@@ -297,11 +307,16 @@ public final class ErisConfigFile {
             int eq = equalsIndex(code);
             if (skipping) {
                 // Keys of a header this parser does not understand belong to no known table.
-                i = scanValue(lines, i, Math.max(eq + 1, 0)).endIndex + 1;
+                ValueSpan skipped = scanValue(lines, i, Math.max(eq + 1, 0));
+                if (skipped.problem != null) {
+                    doubtful.add("*"); // it may have swallowed the headers that follow
+                }
+                i = skipped.endIndex + 1;
                 continue;
             }
             if (eq < 0) {
                 problems.add("line " + number + ": expected key = value, got: " + trimmed);
+                doubtful.add(table);
                 i++;
                 continue;
             }
@@ -312,6 +327,7 @@ public final class ErisConfigFile {
                                 + number
                                 + ": unsupported key (only plain or quoted keys): "
                                 + code.substring(0, eq).strip());
+                doubtful.add(table);
                 i++;
                 continue;
             }
@@ -322,6 +338,8 @@ public final class ErisConfigFile {
             ValueSpan span = scanValue(lines, i, column);
             if (span.problem != null) {
                 problems.add("line " + number + ": " + span.problem);
+                doubtful.add(table);
+                doubtful.add("*"); // unterminated: it may have swallowed what follows
             }
             Entry entry =
                     new Entry(
@@ -341,6 +359,7 @@ public final class ErisConfigFile {
                                 + ": duplicate key "
                                 + describe(entry.table(), entry.key())
                                 + "; the first one is used");
+                doubtful.add(entry.table());
             } else {
                 entries.add(entry);
             }
@@ -355,7 +374,8 @@ public final class ErisConfigFile {
                 java.util.Collections.unmodifiableMap(tables),
                 List.copyOf(headers),
                 java.util.Set.copyOf(rejected),
-                List.copyOf(problems));
+                List.copyOf(problems),
+                java.util.Set.copyOf(doubtful));
     }
 
     /** Every key in file order. */
@@ -373,6 +393,14 @@ public final class ErisConfigFile {
     /** One human-readable line per piece of text that could not be understood, with its line. */
     public List<String> problems() {
         return problems;
+    }
+
+    /**
+     * Whether some text could not be understood that may have held keys of {@code table}, so an
+     * absent key there does not prove that the owner did not write it.
+     */
+    public boolean doubtfulAbout(String table) {
+        return doubtfulTables.contains(table) || doubtfulTables.contains("*");
     }
 
     /** Whether the key is present, whatever its value. */
