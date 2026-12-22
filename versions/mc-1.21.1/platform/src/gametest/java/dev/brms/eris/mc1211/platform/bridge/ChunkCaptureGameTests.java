@@ -779,19 +779,87 @@ public final class ChunkCaptureGameTests {
         });
     }
 
-    /** The unloading chunk stands in only until it is saved; after that it loads again. */
+    /** Inside the event a chunk that was not changed is used as it is: nothing loads it again. */
     @GameTest(template = "empty", timeoutTicks = 20000, batch = "eris_capture")
-    public static void aChunkUnloadedEarlierInTheTickLoadsAgain(GameTestHelper helper) {
+    public static void anUnchangedChunkIsNotLoadedAgainInsideItsUnload(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         McWorld world = overworld(helper);
         ChunkPos pos = farChunk();
         level.getChunk(pos.x, pos.z);
+        BlockPos cell = at(pos, 5, 70, 5);
         set(helper, at(pos, 1, 80, 1), Blocks.DIAMOND_BLOCK.defaultBlockState());
+        paintBiome(helper, at(pos, 0, 64, 0), at(pos, 15, 79, 15));
+        level.getChunkSource().save(true);
+        AtomicBoolean inside = new AtomicBoolean();
+        AtomicInteger loads = new AtomicInteger();
+        AtomicReference<String> seen = new AtomicReference<>();
+        Consumer<ChunkEvent.Load> load =
+                event -> {
+                    if (event.getLevel() == level
+                            && inside.get()
+                            && event.getChunk().getPos().equals(pos)) {
+                        loads.incrementAndGet();
+                    }
+                };
+        Consumer<ChunkEvent.Unload> unload =
+                event -> {
+                    if (event.getLevel() != level
+                            || seen.get() != null
+                            || !event.getChunk().getPos().equals(pos)) {
+                        return;
+                    }
+                    ChunkPos other = farChunk();
+                    level.getChunk(other.x, other.z);
+                    if (level.getChunkSource().getChunkNow(pos.x, pos.z) != null) {
+                        seen.set("premise: the game still finds the chunk");
+                        return;
+                    }
+                    inside.set(true);
+                    String block =
+                            view(helper, pos)
+                                    .capture(false, false, false)
+                                    .map(c -> c.blockState(1, 80, 1))
+                                    .orElse("empty");
+                    boolean present = world.chunk(pos.x, pos.z, true).isPresent();
+                    String biome = world.biome(cell.getX(), cell.getY(), cell.getZ());
+                    inside.set(false);
+                    seen.set(block + " " + present + " " + biome);
+                };
+        NeoForge.EVENT_BUS.addListener(ChunkEvent.Load.class, load);
+        NeoForge.EVENT_BUS.addListener(ChunkEvent.Unload.class, unload);
+        helper.succeedWhen(() -> {
+            java.util.concurrent.locks.LockSupport.parkNanos(500_000L);
+            require(helper, seen.get() != null, "waiting for the unload");
+            NeoForge.EVENT_BUS.unregister(load);
+            NeoForge.EVENT_BUS.unregister(unload);
+            require(
+                    helper,
+                    seen.get().equals("minecraft:diamond_block true erismod:glow"),
+                    seen.get());
+            require(helper, loads.get() == 0, "the chunk was loaded again inside its unload");
+        });
+    }
+
+    /**
+     * After the event the game strips the unloading object, so a read later in the same tick must
+     * load the chunk again.
+     */
+    @GameTest(template = "empty", timeoutTicks = 20000, batch = "eris_capture")
+    public static void aChunkUnloadedEarlierInTheTickIsLoadedAgain(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        McWorld world = overworld(helper);
+        ChunkPos pos = forcedChunk(helper);
+        BlockPos lamp = at(pos, 1, 82, 1);
+        set(helper, at(pos, 1, 80, 1), Blocks.DIAMOND_BLOCK.defaultBlockState());
+        set(helper, lamp, Blocks.GLOWSTONE.defaultBlockState());
+        AtomicBoolean released = new AtomicBoolean();
         AtomicBoolean unloaded = new AtomicBoolean();
         AtomicReference<String> seen = new AtomicReference<>();
         Consumer<ChunkEvent.Unload> unload =
                 event -> {
-                    if (event.getLevel() == level && event.getChunk().getPos().equals(pos)) {
+                    if (event.getLevel() == level
+                            && released.get()
+                            && event.getChunk().getPos().equals(pos)) {
                         unloaded.set(true);
                     }
                 };
@@ -801,28 +869,37 @@ public final class ChunkCaptureGameTests {
                     if (event.getLevel() != level || !unloaded.get() || seen.get() != null) {
                         return;
                     }
-                    // Publishes the chunk map, as in the test above.
                     ChunkPos other = farChunk();
                     level.getChunk(other.x, other.z);
+                    ChunkCapture capture =
+                            view(helper, pos).capture(false, false, true).orElseThrow();
                     var chunk = world.chunk(pos.x, pos.z, true).orElseThrow();
-                    var handle = (net.minecraft.world.level.chunk.LevelChunk) chunk.nativeHandle();
                     seen.set(
-                            "loaded="
+                            capture.blockState(1, 80, 1)
+                                    + " light="
+                                    + capture.blockLight(1, 82, 1)
+                                    + " loaded="
                                     + chunk.isLoaded()
-                                    + " block="
-                                    + (handle == null
-                                            ? "no handle"
-                                            : handle.getBlockState(at(pos, 1, 80, 1))
-                                                    .is(Blocks.DIAMOND_BLOCK)));
+                                    + " handle="
+                                    + (chunk.nativeHandle() != null));
                 };
         NeoForge.EVENT_BUS.addListener(ChunkEvent.Unload.class, unload);
         NeoForge.EVENT_BUS.addListener(LevelTickEvent.Post.class, afterwards);
         helper.succeedWhen(() -> {
             java.util.concurrent.locks.LockSupport.parkNanos(500_000L);
+            if (!released.get()) {
+                require(helper, level.getBrightness(LightLayer.BLOCK, lamp) == 15, "light");
+                level.getChunkSource().save(true);
+                released.set(true);
+                release(helper, pos);
+            }
             require(helper, seen.get() != null, "waiting for the unload");
             NeoForge.EVENT_BUS.unregister(unload);
             NeoForge.EVENT_BUS.unregister(afterwards);
-            require(helper, seen.get().equals("loaded=true block=true"), seen.get());
+            require(
+                    helper,
+                    seen.get().equals("minecraft:diamond_block light=15 loaded=true handle=true"),
+                    seen.get());
         });
     }
 

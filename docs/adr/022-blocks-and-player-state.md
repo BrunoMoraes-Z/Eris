@@ -195,11 +195,15 @@ Correction to the platform row above: it first asked for an access transformer a
 | `ChunkBridge#nativeHandle` | `null` |
 | `ChunkBridge#isLoaded`, `WorldBridge#isChunkLoaded` | `false` |
 
-`ChunkEvent.Unload` fires before the save. While that save is pending, `capture`, `biome` and a chunk load use the unloading object instead of reading the old file.
+`ChunkEvent.Unload` fires before the save. While the event is dispatched (from a `HIGHEST` to a `LOWEST` listener of Eris), the chunk still counts as loaded, so `capture` and `biome` read it, and a chunk load answers with it instead of reading the old file. Outside that window a mod's listener gets what vanilla gives: one at `HIGHEST` registered before Eris already sees the chunk as loaded but a chunk load there reads the old file, as `Level#getChunk` does; one at `LOWEST` registered after Eris runs when the chunk no longer counts as loaded, so a capture or a load there reads the old file.
+
+Open before a plugin-facing `ChunkUnloadEvent` is added: `WorldBridge#blockState` and `#blockLoot` called inside `ChunkEvent.Unload` still go through `Level`, load the old file and roll the block back. No plugin can run there today.
+
+Known difference: in `onDisable`, a snapshot taken off the server thread of a loaded chunk works on Paper and is empty on Eris, because reads that need the server thread are refused from the start of the stop.
 
 | Module | Work | Tests |
 |---|---|---|
-| `versions/*/platform` | `McChunk#capture` with `PalettedContainer#copy()`, `DataLayer#copy()` and a height map copy; `McWorld#blockLoot` and `biome`; an `@Invoker` accessor Mixin (`BiomeAccess`) for `Biome#getTemperature`, not an access transformer (see the note below) | GameTests: a later write does not change the capture; a modded state and biome keep their keys; capture from another thread; an ungenerated chunk gives empty and stays ungenerated; the same `String` instance twice; `blockLoot` on a dungeon chest, a placed barrel, a furnace and a mod container, with the loot still pending afterwards |
+| `versions/*/platform` | `McChunk#capture` with `PalettedContainer#copy()`, `DataLayer#copy()` and a height map copy; `McWorld#blockLoot` and `biome`; an `@Invoker` accessor Mixin (`BiomeAccess`) for `Biome#getTemperature`, not an access transformer (see the note above) | GameTests: a later write does not change the capture; a modded state and biome keep their keys; capture from another thread; an ungenerated chunk gives empty and stays ungenerated; the same `String` instance twice; `blockLoot` on a dungeon chest, a placed barrel, a furnace and a mod container, with the loot still pending afterwards |
 | `versions/*/paper` | `ErisChunkSnapshot`, `Chunk#getChunkSnapshot` (three overloads; `biomes = includeBiome or includeTemperature`), the state and biome maps, the loot states, `World#getBiome` and `Block#getBiome` | Fake-bridge unit tests: a tag with modded members never contains the placeholder, flag mapping, Paper's messages, `CUSTOM`, coordinate checks, empty to `IllegalStateException` |
 | `versions/*/craftbukkit` | Factory for the lootable state; the `CraftBlockStates` cast | `getBlockState` on a chest, a sign and a barrel |
 | `testkit` | `ProtectionDifferentialTest`: the claim depth step becomes equal to Paper; add a buried chest and a buried barrel | The GriefPrevention scenario logs no exception, with and without an NMS grant |
