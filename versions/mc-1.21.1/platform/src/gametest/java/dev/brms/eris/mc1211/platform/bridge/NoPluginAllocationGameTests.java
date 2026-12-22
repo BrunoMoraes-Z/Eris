@@ -92,10 +92,11 @@ public final class NoPluginAllocationGameTests {
 
     /**
      * A large-regression ceiling for a creative {@code setBlock} plus {@code destroyBlock}, not the
-     * gate on Eris's hook (that one is exact). The call read 1680 to 1864 B on 21.1.268, both with
-     * and without the hook: 2048 is the highest reading plus that whole 184 B spread.
+     * gate on Eris's hook (that one is exact). On 21.1.268 the call normally reads 1656 to 1864 B,
+     * both with and without the hook; one JVM of about 60 read 2408 B for every call (and missed
+     * scalar replacement in {@code fireItemPickupPre} too). 3072 is above that outlier.
      */
-    static final long DESTROY_BLOCK_CEILING_BYTES = 2048;
+    static final long DESTROY_BLOCK_CEILING_BYTES = 3072;
 
     private static final int WARM_UP = 300_000;
     private static final int MEASURED = 50_000;
@@ -663,13 +664,6 @@ public final class NoPluginAllocationGameTests {
             long whole = bytesPerCall(call);
             System.out.println("ERIS-ALLOC destroyBlock bytes/call=" + whole);
             System.out.println("ERIS-ALLOC-CALL destroyBlock " + describe(perCall(call)));
-            if (whole > DESTROY_BLOCK_CEILING_BYTES) {
-                helper.fail(
-                        "destroyBlock allocates "
-                                + whole
-                                + " B/call, ceiling "
-                                + DESTROY_BLOCK_CEILING_BYTES);
-            }
             java.lang.invoke.MethodHandle hook = destroyHook();
             if (hook != null) {
                 long own = hookBytes(hook, player.gameMode, pos);
@@ -691,6 +685,14 @@ public final class NoPluginAllocationGameTests {
                 if (control != 16) {
                     helper.fail("the control handler reads " + control + " B/call, not 16");
                 }
+            }
+            // Last, so that a high reading of the game's own call never hides the exact gate.
+            if (whole > DESTROY_BLOCK_CEILING_BYTES) {
+                helper.fail(
+                        "destroyBlock allocates "
+                                + whole
+                                + " B/call, ceiling "
+                                + DESTROY_BLOCK_CEILING_BYTES);
             }
         } finally {
             dev.brms.eris.mc1211.platform.BlockDropMixinSupport.handler(null);
