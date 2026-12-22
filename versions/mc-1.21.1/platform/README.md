@@ -98,7 +98,7 @@ the ADR table. With no verdict recorded the whole cost is one `int` read (`Final
 | `FinalVetoCommonHooksMixin` | `CommonHooks` | `fireBlockBreak`, `handleBlockDrops`, `onServerChatSubmittedEvent`, `onEntityIncomingDamage`, `onRightClickBlock`, `onLeftClickBlock`, `onItemRightClick`, `onInteractEntity`, `onInteractEntityAt(Vec3)`, `onPlayerTossEvent` |
 | `FinalVetoEventHooksMixin` | `EventHooks` | `onBlockPlace`, `onMultiBlockPlace`, the five non-player teleport hooks, `onPistonMovePre`, `onExplosionDetonate`, `fireItemPickupPre` |
 | `FinalVetoEntitySectionMixin` | `PersistentEntitySectionManager#addEntity` | the inline `EntityJoinLevelEvent` post |
-| `ServerPlayerGameModeDestroyMixin` | `ServerPlayerGameMode#destroyBlock` | `@WrapMethod` (`require = 1`): tells the bridge a player's break finished, so `BlockDropItemEvent` also fires for a creative or wrong-tool break (ADR-031 Amendment B) |
+| `ServerPlayerGameModeDestroyMixin` | `ServerPlayerGameMode#destroyBlock` | `@ModifyReturnValue` at `RETURN` (`require = 1`, no allocation): tells the bridge a player's break finished, so `BlockDropItemEvent` also fires for a creative or wrong-tool break (ADR-031 Amendment B) |
 
 `[plugins.veto]` of `eris.toml` (`VetoSettings`, read once when the plugins start) switches a group
 off; movement has no switch. A value a plugin edited is final too (ADR-031 Amendment A): the

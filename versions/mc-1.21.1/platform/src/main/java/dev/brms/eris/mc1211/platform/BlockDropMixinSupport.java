@@ -5,16 +5,17 @@ package dev.brms.eris.mc1211.platform;
 import net.minecraft.core.BlockPos;
 
 /**
- * Entry of the {@code ServerPlayerGameMode#destroyBlock} wrap into the bridge (ADR-031 Amendment
- * B). NeoForge fires {@code BlockDropsEvent} only when the break produced drops, but Bukkit's
- * {@code BlockDropItemEvent} also fires, with an empty list, for a creative break and for a break
- * with the wrong tool. The wrap calls {@link Handler#afterBreak} once the game finished the break,
- * and the handler fires the empty event when the drops path did not. The handler is null until a
- * plugin runtime opens, so a server without plugins pays one volatile read per player break.
+ * Entry of the {@code ServerPlayerGameMode#destroyBlock} return hook into the bridge (ADR-031
+ * Amendment B). NeoForge fires {@code BlockDropsEvent} only when the break produced drops, but
+ * Bukkit's {@code BlockDropItemEvent} also fires, with an empty list, for a creative break and for
+ * a break with the wrong tool. The hook calls {@link Handler#afterBreak} once the game finished the
+ * break, and the handler fires the empty event when the drops path did not. The handler is null
+ * until a plugin runtime opens, so a server without plugins pays one volatile read per player
+ * break.
  */
 public final class BlockDropMixinSupport {
 
-    /** What the wrap calls; implemented by the bridge's block hooks. */
+    /** What the hook calls; implemented by the bridge's block hooks. */
     public interface Handler {
         /**
          * A player's {@code destroyBlock(pos)} returned {@code broken}. Runs on the server thread
