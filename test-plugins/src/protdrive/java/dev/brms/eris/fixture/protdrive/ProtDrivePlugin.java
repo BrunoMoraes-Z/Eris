@@ -56,6 +56,7 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
     private static final long GAP = 20L;
     private static final int BASE_X = 300;
     private static final int BASE_Z = 300;
+    private static final int PLANKS_DEPTH = 30;
 
     private Player bot;
 
@@ -292,6 +293,7 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
             call(own);
             say("owner break inside cancelled=" + own.isCancelled());
         });
+        at(() -> say("private claim reaches the planks=" + claimReaches(floorOfPlanks())));
         // --- ChestShop -------------------------------------------------------------------
         at(() -> {
             grant(
@@ -545,6 +547,9 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
                 block(x, floor, z).setType(Material.STONE, false);
             }
         }
+        // A player-placed block far below the private claim made later: GriefPrevention extends a
+        // new claim down to such blocks, reading the chunk snapshots it takes on creation.
+        block(BASE_X + 43, floor - PLANKS_DEPTH, BASE_Z + 3).setType(Material.OAK_PLANKS, false);
         bot.getInventory().setItemInMainHand(new ItemStack(Material.GOLDEN_SHOVEL));
         for (org.bukkit.World world : Bukkit.getWorlds()) {
             say(
@@ -601,6 +606,30 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
         BlockBreakEvent probe = new BlockBreakEvent(inside, actor);
         call(probe);
         return "break cancelled=" + probe.isCancelled();
+    }
+
+    private int floorOfPlanks() {
+        return top - PLANKS_DEPTH;
+    }
+
+    /** Whether GriefPrevention's claim at the centre of the private claim goes down to y. */
+    private String claimReaches(int y) {
+        try {
+            Object plugin = Bukkit.getPluginManager().getPlugin("GriefPrevention");
+            Object store = plugin.getClass().getField("dataStore").get(plugin);
+            Location at = new Location(bot.getWorld(), BASE_X + 43, top, BASE_Z + 3);
+            Object claim = null;
+            for (java.lang.reflect.Method method : store.getClass().getMethods()) {
+                if (method.getName().equals("getClaimAt") && method.getParameterCount() == 3) {
+                    claim = method.invoke(store, at, true, null);
+                }
+            }
+            Location lesser =
+                    (Location) claim.getClass().getMethod("getLesserBoundaryCorner").invoke(claim);
+            return String.valueOf(lesser.getBlockY() <= y);
+        } catch (ReflectiveOperationException e) {
+            return "error:" + e;
+        }
     }
 
     private void call(Event event) {

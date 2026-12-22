@@ -2,6 +2,8 @@
 
 package dev.brms.eris.testkit;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import dev.brms.eris.testkit.DifferentialRun.Result;
 import org.junit.jupiter.api.Test;
 
@@ -77,6 +79,7 @@ class ProtectionDifferentialTest {
                 .awaitConsole("private claim at centre", "prot: private claim at centre.*")
                 .awaitConsole("trust ran", "prot: trust ran.*")
                 .awaitConsole("owner break inside", "prot: owner break inside.*")
+                .awaitConsole("private claim depth", "prot: private claim reaches the planks=.*")
                 .stop()
                 .build();
     }
@@ -158,12 +161,27 @@ class ProtectionDifferentialTest {
         return builder;
     }
 
+    /**
+     * The one difference that is known: on claim creation GriefPrevention reads chunk snapshots
+     * ({@code Chunk#getChunkSnapshot}, which Eris does not implement yet) to extend the claim down
+     * to what players built below it. Paper's claim reaches the planks the fixture buried, the
+     * claim on Eris does not.
+     */
+    private static void requireOnlyTheAutoExtensionToDiffer(Result result) {
+        assertThat(result.failures()).isEmpty();
+        assertThat(result.differences())
+                .singleElement()
+                .asString()
+                .contains("Paper 'console: prot: private claim reaches the planks=true'")
+                .contains("Eris 'console: prot: private claim reaches the planks=false'");
+    }
+
     @Test
     void griefPreventionDecidesTheSameOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(griefPrevention(false));
         System.out.println(result.markdown());
 
-        result.requireMatch();
+        requireOnlyTheAutoExtensionToDiffer(result);
     }
 
     @Test
@@ -179,7 +197,7 @@ class ProtectionDifferentialTest {
         Result result = DifferentialRun.both(griefPrevention(true));
         System.out.println(result.markdown());
 
-        result.requireMatch();
+        requireOnlyTheAutoExtensionToDiffer(result);
     }
 
     @Test
