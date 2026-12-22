@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import com.mojang.authlib.GameProfile;
+import dev.brms.eris.mc1211.platform.FireMixinSupport;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
 import dev.brms.eris.mc1211.platform.PluginService;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -215,6 +216,10 @@ public final class NoPluginAllocationGameTests {
         var blockDrops = dev.brms.eris.mc1211.platform.BlockDropMixinSupport.handler();
         boolean move = PlatformHooks.MOVE.active();
         boolean teleport = PlatformHooks.TELEPORT.active();
+        var ignite = FireMixinSupport.ignite();
+        var spreading = FireMixinSupport.spreading();
+        var burn = FireMixinSupport.burn();
+        FireMixinSupport.set(null, null, null);
         dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler(null);
         dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(null);
         dev.brms.eris.mc1211.platform.BlockDropMixinSupport.handler(null);
@@ -226,6 +231,7 @@ public final class NoPluginAllocationGameTests {
             dev.brms.eris.mc1211.platform.BlockDropMixinSupport.handler(blockDrops);
             PlatformHooks.MOVE.setActive(move);
             PlatformHooks.TELEPORT.setActive(teleport);
+            FireMixinSupport.set(ignite, spreading, burn);
         };
     }
 
@@ -707,6 +713,294 @@ public final class NoPluginAllocationGameTests {
             restore.run();
         }
         helper.succeed();
+    }
+
+    /** One call of a merged hook, kept exact so that the harness boxes and allocates nothing. */
+    private interface HookCall {
+        void run() throws Throwable;
+    }
+
+    private static java.lang.invoke.MethodHandle merged(Class<?> target, String name)
+            throws ReflectiveOperationException {
+        var found =
+                java.util.Arrays.stream(target.getDeclaredMethods())
+                        .filter(method -> method.getName().endsWith(name))
+                        .toList();
+        if (found.size() != 1) {
+            throw new IllegalStateException("expected one merged " + name + ": " + found);
+        }
+        found.get(0).setAccessible(true);
+        return java.lang.invoke.MethodHandles.lookup().unreflect(found.get(0));
+    }
+
+    private static long smallestRound(HookCall call) throws Throwable {
+        com.sun.management.ThreadMXBean bean =
+                (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        for (int i = 0; i < WARM_UP; i++) {
+            call.run();
+        }
+        long best = Long.MAX_VALUE;
+        for (int round = 0; round < ROUNDS; round++) {
+            long before = bean.getCurrentThreadAllocatedBytes();
+            for (int i = 0; i < PER_CALL_SAMPLES; i++) {
+                call.run();
+            }
+            best = Math.min(best, bean.getCurrentThreadAllocatedBytes() - before);
+        }
+        return best;
+    }
+
+    private static volatile int intSink;
+
+    /**
+     * ADR-039 section 9: every fire hook, measured on the merged method alone (ADR-031 B.5), with
+     * no plugin allocates 0 B. The control installs a handler that allocates one 16 B object, which
+     * must be seen through every hook. Run also with C1 only ({@code
+     * -Peris.gametest.jvmArgs=-XX:TieredStopAtLevel=1}).
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void fireHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        Runnable restore = suspendPlugins();
+        ServerPlayer player = player(helper);
+        try {
+            var level = helper.getLevel();
+            var pos = helper.absolutePos(new net.minecraft.core.BlockPos(2, 3, 2));
+            var other = pos.east();
+            var fire = net.minecraft.world.level.block.Blocks.FIRE.defaultBlockState();
+            var face = net.minecraft.core.Direction.WEST;
+            var fireBlock =
+                    (net.minecraft.world.level.block.FireBlock)
+                            net.minecraft.world.level.block.Blocks.FIRE;
+            var ball =
+                    new net.minecraft.world.entity.projectile.SmallFireball(
+                            level, 0, 0, 0, net.minecraft.world.phys.Vec3.ZERO);
+            var bolt = net.minecraft.world.entity.EntityType.LIGHTNING_BOLT.create(level);
+            var explosion =
+                    new net.minecraft.world.level.Explosion(
+                            level,
+                            null,
+                            0,
+                            0,
+                            0,
+                            1.0f,
+                            true,
+                            net.minecraft.world.level.Explosion.BlockInteraction.KEEP);
+            var flint =
+                    (net.minecraft.world.item.FlintAndSteelItem)
+                            net.minecraft.world.item.Items.FLINT_AND_STEEL;
+            var charge =
+                    (net.minecraft.world.item.FireChargeItem)
+                            net.minecraft.world.item.Items.FIRE_CHARGE;
+            var context =
+                    new net.minecraft.world.item.context.UseOnContext(
+                            player,
+                            net.minecraft.world.InteractionHand.MAIN_HAND,
+                            new net.minecraft.world.phys.BlockHitResult(
+                                    net.minecraft.world.phys.Vec3.atCenterOf(pos),
+                                    net.minecraft.core.Direction.UP,
+                                    pos,
+                                    false));
+
+            var spread = merged(net.minecraft.world.level.block.FireBlock.class, "eris$spread");
+            var burn = merged(net.minecraft.world.level.block.FireBlock.class, "eris$burn");
+            var lava = lavaHook(level, pos, other);
+            var fireball =
+                    merged(
+                            net.minecraft.world.entity.projectile.SmallFireball.class,
+                            "eris$ignite");
+            var strike = merged(net.minecraft.world.entity.LightningBolt.class, "eris$strike");
+            var around = merged(net.minecraft.world.entity.LightningBolt.class, "eris$around");
+            var blast = merged(net.minecraft.world.level.Explosion.class, "eris$ignite");
+            var light = merged(net.minecraft.world.item.FlintAndSteelItem.class, "eris$ignite");
+            var fireCharge = merged(net.minecraft.world.item.FireChargeItem.class, "eris$ignite");
+
+            java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
+            calls.put(
+                    "spread",
+                    () -> {
+                        intSink =
+                                (boolean) spread.invokeExact(fireBlock, level, pos, fire, 3, other)
+                                        ? 1
+                                        : 0;
+                    });
+            calls.put(
+                    "burn",
+                    () -> {
+                        intSink =
+                                (int)
+                                        burn.invokeExact(
+                                                fireBlock,
+                                                0,
+                                                (net.minecraft.world.level.Level) level,
+                                                pos,
+                                                face,
+                                                20);
+                    });
+            calls.put(
+                    "lava",
+                    () -> {
+                        sink =
+                                (net.minecraft.world.level.block.state.BlockState)
+                                        lava.invokeExact(
+                                                fire,
+                                                (net.minecraft.world.level.LevelAccessor) level,
+                                                pos,
+                                                other,
+                                                fire);
+                    });
+            calls.put(
+                    "fireball",
+                    () -> {
+                        intSink = (boolean) fireball.invokeExact(ball, true, pos) ? 1 : 0;
+                    });
+            calls.put(
+                    "lightning strike",
+                    () -> {
+                        intSink = (boolean) strike.invokeExact(bolt, true, pos) ? 1 : 0;
+                    });
+            calls.put(
+                    "lightning around",
+                    () -> {
+                        intSink = (boolean) around.invokeExact(bolt, true, pos) ? 1 : 0;
+                    });
+            calls.put(
+                    "explosion",
+                    () -> {
+                        intSink = (boolean) blast.invokeExact(explosion, true, pos) ? 1 : 0;
+                    });
+            calls.put(
+                    "flint and steel",
+                    () -> {
+                        intSink = (boolean) light.invokeExact(flint, true, context) ? 1 : 0;
+                    });
+            calls.put(
+                    "fire charge",
+                    () -> {
+                        intSink = (boolean) fireCharge.invokeExact(charge, true, context) ? 1 : 0;
+                    });
+
+            java.util.List<String> failures = new java.util.ArrayList<>();
+            for (var entry : calls.entrySet()) {
+                long idle = smallestRound(entry.getValue());
+                System.out.println(
+                        "ERIS-ALLOC fire "
+                                + entry.getKey()
+                                + " idle bytes="
+                                + idle
+                                + "/"
+                                + PER_CALL_SAMPLES);
+                if (idle != 0) {
+                    failures.add(entry.getKey() + " allocates " + idle + " B with no plugin");
+                }
+            }
+            var control = new AllocatingFireHandler();
+            FireMixinSupport.set(control, control, control);
+            for (var entry : calls.entrySet()) {
+                long read = smallestRound(entry.getValue()) / PER_CALL_SAMPLES;
+                System.out.println(
+                        "ERIS-ALLOC fire " + entry.getKey() + " control bytes/call=" + read);
+                // The lighter hooks also build the target position once the switch is on.
+                boolean lighter =
+                        entry.getKey().contains("fl") || entry.getKey().contains("charge");
+                if (lighter ? read < 16 : read != 16) {
+                    failures.add(entry.getKey() + " control reads " + read + " B/call");
+                }
+            }
+            if (!failures.isEmpty()) {
+                helper.fail(String.join("; ", failures));
+            }
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The merged lava hook. {@code EventHooks} cannot be reflected over on a dedicated server (one
+     * of its methods names a client class), so the hook's name is read from the stack while it
+     * asks.
+     */
+    private static java.lang.invoke.MethodHandle lavaHook(
+            net.minecraft.server.level.ServerLevel level,
+            net.minecraft.core.BlockPos pos,
+            net.minecraft.core.BlockPos other)
+            throws ReflectiveOperationException {
+        String[] name = {null};
+        FireMixinSupport.Handler probe =
+                new AllocatingFireHandler() {
+                    @Override
+                    public boolean igniteRefused(
+                            net.minecraft.server.level.ServerLevel l,
+                            net.minecraft.core.BlockPos p,
+                            dev.brms.eris.bridge.BlockIgnite.Cause cause,
+                            net.minecraft.core.BlockPos source,
+                            net.minecraft.world.entity.Entity entity) {
+                        StackWalker.getInstance()
+                                .walk(frames ->
+                                        frames.map(StackWalker.StackFrame::getMethodName)
+                                                .filter(n -> n.endsWith("eris$lavaFire"))
+                                                .findFirst())
+                                .ifPresent(found -> name[0] = found);
+                        return false;
+                    }
+                };
+        FireMixinSupport.set(probe, probe, probe);
+        level.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2 | 16);
+        net.neoforged.neoforge.event.EventHooks.fireFluidPlaceBlockEvent(
+                level, pos, other, net.minecraft.world.level.block.Blocks.FIRE.defaultBlockState());
+        FireMixinSupport.set(null, null, null);
+        if (name[0] == null) {
+            throw new IllegalStateException("the lava hook did not ask");
+        }
+        var state = net.minecraft.world.level.block.state.BlockState.class;
+        var type =
+                java.lang.invoke.MethodType.methodType(
+                        state,
+                        state,
+                        net.minecraft.world.level.LevelAccessor.class,
+                        net.minecraft.core.BlockPos.class,
+                        net.minecraft.core.BlockPos.class,
+                        state);
+        return java.lang.invoke.MethodHandles.privateLookupIn(
+                        net.neoforged.neoforge.event.EventHooks.class,
+                        java.lang.invoke.MethodHandles.lookup())
+                .findStatic(net.neoforged.neoforge.event.EventHooks.class, name[0], type);
+    }
+
+    /** The control of the fire measurement: one 16 B object per question, and no refusal. */
+    private static class AllocatingFireHandler implements FireMixinSupport.Handler {
+        @Override
+        public boolean igniteRefused(
+                net.minecraft.server.level.ServerLevel level,
+                net.minecraft.core.BlockPos pos,
+                dev.brms.eris.bridge.BlockIgnite.Cause cause,
+                net.minecraft.core.BlockPos source,
+                net.minecraft.world.entity.Entity entity) {
+            sink = new Object();
+            return false;
+        }
+
+        @Override
+        public boolean spread(
+                net.minecraft.server.level.ServerLevel level,
+                net.minecraft.core.BlockPos target,
+                net.minecraft.world.level.block.state.BlockState state,
+                int flags,
+                net.minecraft.core.BlockPos source) {
+            sink = new Object();
+            return true;
+        }
+
+        @Override
+        public boolean burnRefused(
+                net.minecraft.server.level.ServerLevel level,
+                net.minecraft.core.BlockPos pos,
+                net.minecraft.core.Direction face) {
+            sink = new Object();
+            return false;
+        }
     }
 
     /**

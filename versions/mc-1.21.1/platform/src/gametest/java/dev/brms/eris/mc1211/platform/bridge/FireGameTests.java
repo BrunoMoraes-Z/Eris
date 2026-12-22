@@ -17,6 +17,7 @@ import dev.brms.eris.mc1211.platform.PluginService;
 import dev.brms.eris.mc1211.platform.ScriptedRandom;
 import dev.brms.eris.mc1211.platform.TestModBlocks;
 import io.netty.channel.embedded.EmbeddedChannel;
+import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -25,6 +26,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -37,6 +39,7 @@ import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntityType;
@@ -1068,6 +1071,122 @@ public final class FireGameTests {
             helper.getLevel().getServer().getPlayerList().remove(mock.player());
             level.removeBlock(written, false);
             clear(helper, floor);
+        }
+        helper.succeed();
+    }
+
+    // --- cost with a listener (ADR-039 section 9) ---------------------------------------------
+
+    private static final int LOAD_SWEEPS = 12;
+    private static final int LOAD_RUNS = 9;
+
+    private record Load(long nanos, long bytes, int events) {}
+
+    /**
+     * A 10x10x10 wool cube burning from the top, driven by a seeded random source, so that two runs
+     * do the same work. Returns the cost of the fire ticks alone.
+     */
+    private static Load burnCube(GameTestHelper helper, BlockPos base, AtomicInteger events) {
+        ServerLevel level = helper.getLevel();
+        for (BlockPos pos :
+                BlockPos.betweenClosed(base.offset(-3, -2, -3), base.offset(12, 16, 12))) {
+            level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2 | 16);
+        }
+        for (BlockPos pos : BlockPos.betweenClosed(base, base.offset(9, 9, 9))) {
+            level.setBlock(pos, Blocks.WHITE_WOOL.defaultBlockState(), 2 | 16);
+        }
+        for (BlockPos pos : BlockPos.betweenClosed(base.offset(0, 10, 0), base.offset(9, 10, 9))) {
+            level.setBlock(pos, Blocks.FIRE.defaultBlockState(), 2 | 16);
+        }
+        var bean = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        RandomSource random = RandomSource.create(42L);
+        long nanos = 0;
+        long bytes = 0;
+        events.set(0);
+        for (int sweep = 0; sweep < LOAD_SWEEPS; sweep++) {
+            List<BlockPos> burning = new ArrayList<>();
+            for (BlockPos pos :
+                    BlockPos.betweenClosed(base.offset(-2, -1, -2), base.offset(11, 14, 11))) {
+                if (level.getBlockState(pos).is(Blocks.FIRE)) {
+                    burning.add(pos.immutable());
+                }
+            }
+            long allocated = bean.getCurrentThreadAllocatedBytes();
+            long start = System.nanoTime();
+            for (BlockPos pos : burning) {
+                BlockState state = level.getBlockState(pos);
+                if (state.is(Blocks.FIRE)) {
+                    state.tick(level, pos, random);
+                }
+            }
+            nanos += System.nanoTime() - start;
+            bytes += bean.getCurrentThreadAllocatedBytes() - allocated;
+        }
+        return new Load(nanos, bytes, events.get());
+    }
+
+    /** The smallest time and allocation of several identical runs. */
+    private static Load best(GameTestHelper helper, BlockPos base, AtomicInteger events) {
+        Load best = null;
+        for (int run = 0; run < LOAD_RUNS; run++) {
+            Load load = burnCube(helper, base, events);
+            best =
+                    best == null
+                            ? load
+                            : new Load(
+                                    Math.min(best.nanos(), load.nanos()),
+                                    Math.min(best.bytes(), load.bytes()),
+                                    load.events());
+        }
+        return best;
+    }
+
+    /**
+     * The burning cube without a listener and with empty ignite, burn and spread listeners: the
+     * difference per event is Eris's share. The allocation budget of 400 B per event is asserted;
+     * times are only reported.
+     */
+    @GameTest(template = "empty", batch = "eris_fire_load", timeoutTicks = 1200)
+    public static void aBurningWoolCubeStaysInTheEventBudget(GameTestHelper helper) {
+        BlockPos base = helper.absolutePos(new BlockPos(0, 40, 0));
+        AtomicInteger events = new AtomicInteger();
+        BlockHooks hooks = hooks(helper);
+        boolean before = fireTick(helper.getLevel(), true);
+        try {
+            Load none = best(helper, base, events);
+            Load listened;
+            try (Subscription ignite = hooks.ignite().subscribe(e -> events.incrementAndGet());
+                    Subscription burn = hooks.burn().subscribe(e -> events.incrementAndGet());
+                    Subscription spread = hooks.spread().subscribe(e -> events.incrementAndGet())) {
+                listened = best(helper, base, events);
+            }
+            require(helper, listened.events() > 1000, "too few events: " + listened.events());
+            long bytes = (listened.bytes() - none.bytes()) / listened.events();
+            long nanos = (listened.nanos() - none.nanos()) / listened.events();
+            System.out.println(
+                    "ERIS-LOAD fire cube events="
+                            + listened.events()
+                            + " none[ns="
+                            + none.nanos()
+                            + " B="
+                            + none.bytes()
+                            + "] listened[ns="
+                            + listened.nanos()
+                            + " B="
+                            + listened.bytes()
+                            + "] perEvent[ns="
+                            + nanos
+                            + " B="
+                            + bytes
+                            + "] sweeps="
+                            + LOAD_SWEEPS);
+            require(helper, bytes <= 400, "an event costs " + bytes + " B, budget 400");
+        } finally {
+            fireTick(helper.getLevel(), before);
+            for (BlockPos pos :
+                    BlockPos.betweenClosed(base.offset(-3, -2, -3), base.offset(12, 16, 12))) {
+                helper.getLevel().setBlock(pos, Blocks.AIR.defaultBlockState(), 2 | 16);
+            }
         }
         helper.succeed();
     }
