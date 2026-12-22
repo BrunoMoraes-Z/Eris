@@ -383,6 +383,13 @@ public final class PaperBinding implements AutoCloseable {
         subscriptions.add(hooks.join().subscribe(this::onJoin));
         subscriptions.add(hooks.quit().subscribe(this::onQuit));
         subscriptions.add(hooks.chat().subscribe(this::onChat, this::chatWantsCancelled));
+        // ADR-037: the platform delivers messages only for channels a plugin listens on.
+        var messaging = server.bridge().pluginMessaging();
+        subscriptions.add(messaging.inbound().subscribe(this::onPluginMessage));
+        lazy(
+                () -> messaging.channelChange().subscribe(this::onChannelChange),
+                // The registration class of both events: the one that declares getHandlerList.
+                org.bukkit.event.player.PlayerChannelEvent.class);
         // The M2 hooks are subscribed when a plugin first listens for one of their events: until
         // then the game sees no subscriber and builds no payload (zero cost, ADR-008).
         var worldHooks = server.bridge().worldHooks();
@@ -1075,6 +1082,27 @@ public final class PaperBinding implements AutoCloseable {
         if (!Objects.equals(result, initial)) {
             join.joinMessageJson(lineJson(result));
         }
+    }
+
+    private void onPluginMessage(dev.brms.eris.bridge.PluginMessageIn message) {
+        server.pluginMessenger()
+                .deliver(
+                        server.objects().admit(message.player()),
+                        message.channel(),
+                        message.data());
+    }
+
+    private void onChannelChange(dev.brms.eris.bridge.PluginChannelChange change) {
+        String channel = PluginMessaging.toBukkit(change.channel());
+        if (channel == null) {
+            return;
+        }
+        Player player = server.objects().admit(change.player());
+        manager.callEvent(
+                change.registered()
+                        ? new org.bukkit.event.player.PlayerRegisterChannelEvent(player, channel)
+                        : new org.bukkit.event.player.PlayerUnregisterChannelEvent(
+                                player, channel));
     }
 
     private void onQuit(PlayerQuit quit) {

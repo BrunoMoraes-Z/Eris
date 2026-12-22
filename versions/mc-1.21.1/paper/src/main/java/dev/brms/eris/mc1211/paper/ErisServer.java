@@ -57,7 +57,13 @@ public class ErisServer extends UnsupportedServer {
     private final Logger logger = Logger.getLogger("Minecraft");
     private final ErisUnsafeValues unsafe = new ErisUnsafeValues();
     private final ServicesManager services = new ErisServicesManager(this);
-    private final Messenger messenger = new StandardMessenger();
+    // Held over read, filter and push of the incoming channels (ADR-037 amendment B.6): without it
+    // a
+    // slower thread could push an older set last. Declared before the messenger that uses it.
+    private final Object incomingChannelsLock = new Object();
+    private final PluginMessaging.Messenger messenger =
+            new PluginMessaging.Messenger(
+                    this::incomingChannelsChanged, this::pluginChannelReserved, logger);
     private final ErisPlayerMetadata playerMetadata = new ErisPlayerMetadata();
     private final MainQueue mainQueue;
     private final PlayerCache playerCache = new PlayerCache();
@@ -1227,10 +1233,55 @@ public class ErisServer extends UnsupportedServer {
         return messenger;
     }
 
+    /** The messenger of the binding, which dispatches the messages the platform delivers. */
+    PluginMessaging.Messenger pluginMessenger() {
+        return messenger;
+    }
+
+    /** Tells the platform which channels plugins listen on (ADR-037); callable from any thread. */
+    private void incomingChannelsChanged() {
+        synchronized (incomingChannelsLock) {
+            try {
+                // A channel a mod owns is left out (ADR-037 amendment A); the Messenger warned.
+                Set<String> wire = PluginMessaging.toWire(messenger.getIncomingChannels());
+                wire.removeIf(this::pluginChannelReserved);
+                bridge.pluginMessaging().updateIncomingChannels(wire);
+            } catch (RuntimeException failure) {
+                logger.log(
+                        java.util.logging.Level.WARNING,
+                        "Eris could not update the plugin message channels",
+                        failure);
+            }
+        }
+    }
+
+    /** Whether the platform owns this wire id; never true before the bridge is set. */
+    boolean pluginChannelReserved(String wireChannel) {
+        return bridge != null && bridge.pluginMessaging().isReserved(wireChannel);
+    }
+
+    private final Set<String> unsentMessages = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Says once per plugin and channel that a message was not sent (ADR-037 decision 2.5). */
+    void pluginMessageNotSent(org.bukkit.plugin.Plugin source, String channel) {
+        if (unsentMessages.add(source.getName() + "|" + channel)) {
+            logger.log(
+                    java.util.logging.Level.INFO,
+                    "A plugin message from {0} on {1} was not sent: the client did not register"
+                            + " the channel, a mod or the game owns it, the message is too large,"
+                            + " or the player was not available (for example while respawning)",
+                    new Object[] {source.getName(), channel});
+        }
+    }
+
     @Override
     @SuppressWarnings("rawtypes")
     public Set getListeningPluginChannels() {
-        return Set.of();
+        Set<String> all = new java.util.HashSet<>();
+        for (Player player : online()) {
+            all.addAll(player.getListeningPluginChannels());
+        }
+        return all;
     }
 
     @Override

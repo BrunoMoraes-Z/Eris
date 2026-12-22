@@ -875,7 +875,7 @@ public final class VetoValueGameTests {
         for (ExperienceOrb orb :
                 helper.getLevel()
                         .getEntitiesOfClass(ExperienceOrb.class, new AABB(pos).inflate(4))) {
-            total += orb.getValue();
+            total += ExperienceOrbs.total(orb);
         }
         return total;
     }

@@ -80,6 +80,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.configprobe");
     }
 
+    /** The plugin-messaging fixture ({@code eris.test.fixture.msgprobe}), ADR-037 D1. */
+    public static Path msgProbePlugin() {
+        return required("eris.test.fixture.msgprobe");
+    }
+
     /** The join and quit message fixture ({@code eris.test.fixture.joinmsg}), ADR-034 B. */
     public static Path joinMsgPlugin() {
         return required("eris.test.fixture.joinmsg");
