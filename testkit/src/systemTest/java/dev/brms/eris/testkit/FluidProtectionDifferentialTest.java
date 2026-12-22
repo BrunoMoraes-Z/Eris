@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.testkit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.brms.eris.testkit.DifferentialRun.Result;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/**
+ * ADR-039 T2: the fluid and bucket events against the real WorldGuard 7.0.12 and GriefPrevention
+ * 16.18.5 on Paper build 133 and on Eris. The game causes everything: fluid sources are placed with
+ * {@code /setblock}, and buckets, block items and the claim shovel are right clicks of the client.
+ * No driver calls an event.
+ */
+class FluidProtectionDifferentialTest {
+
+    /** WorldGuard judges the flow flags only with this on (ADR-039). */
+    private static final String HIGH_FREQUENCY = "regions:\n  high-frequency-flags: true\n";
+
+    private static FixtureScript.Builder drive(String scenario) {
+        return FixtureScript.named("fluid-" + scenario)
+                .plugin(TestEnvironment.fluidProbePlugin())
+                .plugin(TestEnvironment.fluidDrivePlugin())
+                .file("plugins/FluidDrive/scenario.txt", scenario)
+                .awaitConsole("drive enabled", "fluid: enabled")
+                .joinAndWalk("ErisBot", Duration.ofMinutes(12), "wg: welcome", "wg: scenario done");
+    }
+
+    private static final String[] BUCKET_ACTIONS = {
+        "pour water",
+        "pour lava off hand",
+        "fill lava",
+        "fill water from a stack off hand",
+        "creative pour water",
+        "creative fill water",
+        "waterlog a slab",
+        "empty a waterlogged slab",
+        "pour a fish",
+        "place powder snow",
+        "place powder snow off hand",
+        "fill powder snow"
+    };
+
+    private static List<String> worldLabels() {
+        List<String> labels =
+                new ArrayList<>(
+                        List.of(
+                                "water into",
+                                "lava into",
+                                "water inside",
+                                "lava inside",
+                                "water into plain",
+                                "lava into plain",
+                                "water control",
+                                "lava control",
+                                "water from above",
+                                "lava from above",
+                                "water from above control",
+                                "lava from above control",
+                                "events flows",
+                                "events flow forms"));
+        for (String area : new String[] {"inside", "outside"}) {
+            for (String form : new String[] {"obsidian", "cobblestone", "stone", "basalt"}) {
+                labels.add(area + " " + form);
+            }
+            labels.add("events formed " + area);
+        }
+        labels.add("border");
+        labels.add("events border forms");
+        bucketLabels(labels, "stranger", "member", "outside");
+        return labels;
+    }
+
+    private static void bucketLabels(List<String> labels, String... areas) {
+        for (String area : areas) {
+            for (String action : BUCKET_ACTIONS) {
+                labels.add(area + " " + action);
+                labels.add("events " + area + " " + action);
+            }
+        }
+    }
+
+    private static FixtureScript script(FixtureScript.Builder script, List<String> labels) {
+        for (String label : labels) {
+            // The probe's lines carry their label without spaces.
+            String printed =
+                    label.startsWith("events ")
+                            ? "events " + label.substring(7).replace(' ', '_')
+                            : label;
+            script.awaitConsole(label, "fluid: " + printed + ":.*");
+        }
+        return script.stop().build();
+    }
+
+    static FixtureScript worldGuard() {
+        return script(
+                drive("worldguard")
+                        .plugin(TestEnvironment.worldEditPlugin())
+                        .plugin(TestEnvironment.worldGuardPlugin())
+                        .file("plugins/WorldEdit/config.yml", WorldEditDifferentialTest.OPT_IN)
+                        .file("plugins/WorldGuard/config.yml", HIGH_FREQUENCY),
+                worldLabels());
+    }
+
+    static FixtureScript griefPrevention() {
+        return script(
+                drive("griefprevention").plugin(TestEnvironment.griefPreventionPlugin()),
+                worldLabels());
+    }
+
+    static FixtureScript fields() {
+        List<String> labels =
+                new ArrayList<>(
+                        List.of(
+                                "water channel",
+                                "lava channel",
+                                "cancelled flow",
+                                "shaft",
+                                "events water flows",
+                                "events lava flows",
+                                "events shaft flows",
+                                "events cancelled flows",
+                                "cancelled down flow",
+                                "open down flow",
+                                "events down flows",
+                                "free obsidian",
+                                "free cobblestone",
+                                "free stone",
+                                "free basalt",
+                                "events formed",
+                                "replaced obsidian",
+                                "events replaced form",
+                                "refused cobblestone",
+                                "events refused form",
+                                "wall torch on gold",
+                                "wall torch off hand",
+                                "wall sign on gold",
+                                "wall torch on the floor material"));
+        for (String torch :
+                new String[] {
+                    "wall torch on gold",
+                    "wall torch off hand",
+                    "wall sign on gold",
+                    "wall torch on the floor material"
+                }) {
+            labels.add("events " + torch);
+        }
+        labels.add("lily pad");
+        labels.add("events lily pad");
+        bucketLabels(labels, "free", "cancel");
+        return script(drive("fields"), labels);
+    }
+
+    /** The WorldEdit line about its missing Bukkit adapter, which only Eris shows (ADR-012). */
+    private static final String ADAPTER_NOTICE = "enginehub.org";
+
+    private static List<String> rows(DifferentialRun.Observed side) {
+        return side.observations().stream()
+                .map(DifferentialRun.Observation::text)
+                .filter(text -> !text.contains(ADAPTER_NOTICE))
+                // The game's own echo of the harness's console commands to an operator: whether
+                // the bot is one yet when it arrives is a matter of timing.
+                .filter(text -> !text.startsWith("heard by ErisBot: <chat.type.admin"))
+                .toList();
+    }
+
+    private static void requireSame(Result result) throws java.io.IOException {
+        System.out.println(result.markdown());
+        assertThat(result.failures()).isEmpty();
+        assertThat(rows(result.eris())).containsExactlyElementsOf(rows(result.reference()));
+    }
+
+    private static void requireQuiet(Result result) throws java.io.IOException {
+        assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
+    }
+
+    @Test
+    void worldGuardProtectsFluidsAndBucketsAlikeOnPaperAndOnEris() throws Exception {
+        Result result = DifferentialRun.both(worldGuard());
+
+        requireSame(result);
+        requireQuiet(result);
+    }
+
+    @Test
+    void griefPreventionProtectsFluidsAndBucketsAlikeOnPaperAndOnEris() throws Exception {
+        Result result = DifferentialRun.both(griefPrevention());
+
+        requireSame(result);
+        requireQuiet(result);
+    }
+
+    @Test
+    void theFluidEventsCarryTheSameFieldsOnPaperAndOnEris() throws Exception {
+        Result result = DifferentialRun.both(fields());
+
+        requireSame(result);
+        requireQuiet(result);
+    }
+}

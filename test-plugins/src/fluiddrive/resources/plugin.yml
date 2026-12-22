@@ -1,0 +1,9 @@
+name: FluidDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.fluiddrive.FluidDrivePlugin
+api-version: '1.21'
+softdepend: [WorldEdit, WorldGuard, GriefPrevention, FluidProbe]
+description: Eris fixture (ADR-039) that stages fluids and buckets and reports what was left.
+commands:
+  fluiddone:
+    description: The walking test client reports that its step ended.

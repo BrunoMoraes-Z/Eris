@@ -7,7 +7,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.brms.eris.bridge.BlockCoord;
 import dev.brms.eris.bridge.BlockFlow;
 import dev.brms.eris.bridge.BlockForm;
+import dev.brms.eris.bridge.BlockPlace;
 import dev.brms.eris.bridge.BlockSide;
+import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.PlayerBucket;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,6 +28,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockFormEvent;
 import org.bukkit.event.block.BlockFromToEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerBucketFillEvent;
 import org.bukkit.inventory.EquipmentSlot;
@@ -317,6 +320,39 @@ class FluidEventsTest {
         } finally {
             Bukkit.getLogger().removeHandler(handler);
         }
+    }
+
+    @Test
+    void powderSnowAndWaterPlantsArePlacedAgainstThemselvesAsOnPaper() {
+        List<BlockPlaceEvent> seen = record(BlockPlaceEvent.class);
+        FakeBridge.FakePlayer player = player();
+
+        for (String item :
+                List.of(
+                        "minecraft:powder_snow_bucket",
+                        "minecraft:lily_pad",
+                        "minecraft:frogspawn",
+                        "minecraft:stone")) {
+            bridge.blocks.placeHook.fire(
+                    new BlockPlace(
+                            player,
+                            WORLD,
+                            AT.x(),
+                            AT.y(),
+                            AT.z(),
+                            "minecraft:stone",
+                            "minecraft:air",
+                            CLICKED.x(),
+                            CLICKED.y(),
+                            CLICKED.z(),
+                            ItemSnapshot.of(item, 1),
+                            false));
+        }
+
+        for (BlockPlaceEvent event : seen.subList(0, 3)) {
+            at(event.getBlockAgainst(), AT);
+        }
+        at(seen.get(3).getBlockAgainst(), CLICKED);
     }
 
     /** The binding's share of ADR-039 section 9 (400 B per event with an empty handler). */

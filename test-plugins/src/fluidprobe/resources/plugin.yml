@@ -1,0 +1,8 @@
+name: FluidProbe
+version: 1.0.0
+main: dev.brms.eris.fixture.fluidprobe.FluidProbePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-039) that logs the fields of the fluid, bucket and place events.
+commands:
+  fluidprobe:
+    description: Declares zones and prints what the events carried there.

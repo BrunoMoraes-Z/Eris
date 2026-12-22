@@ -33,6 +33,8 @@ def wedriveFixtureJar = project(':test-plugins').tasks.named('wedriveJar').flatM
 def wgdriveFixtureJar = project(':test-plugins').tasks.named('wgdriveJar').flatMap { it.archiveFile }
 def firedriveFixtureJar = project(':test-plugins').tasks.named('firedriveJar').flatMap { it.archiveFile }
 def fireprobeFixtureJar = project(':test-plugins').tasks.named('fireprobeJar').flatMap { it.archiveFile }
+def fluiddriveFixtureJar = project(':test-plugins').tasks.named('fluiddriveJar').flatMap { it.archiveFile }
+def fluidprobeFixtureJar = project(':test-plugins').tasks.named('fluidprobeJar').flatMap { it.archiveFile }
 def worldsFixtureJar = project(':test-plugins').tasks.named('worldsJar').flatMap { it.archiveFile }
 def servicesFixtureJar = project(':test-plugins').tasks.named('servicesJar').flatMap { it.archiveFile }
 def servicePins = new Properties()
@@ -89,7 +91,7 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         systemProperty 'eris.test.jar', distributionJar.get().asFile.absolutePath
         dependsOn ':test-plugins:helloJar', ':test-plugins:lingeringJar', ':test-plugins:servicesJar', ':test-plugins:fetchServicePlugins'
         systemProperty 'eris.test.fixture.lingering', lingeringFixtureJar.get().asFile.absolutePath
-        dependsOn ':test-plugins:worldsJar', ':test-plugins:itemsJar', ':test-plugins:blocksJar', ':test-plugins:essdriveJar', ':test-plugins:protdriveJar', ':test-plugins:wedriveJar', ':test-plugins:wgdriveJar', ':test-plugins:firedriveJar', ':test-plugins:fireprobeJar'
+        dependsOn ':test-plugins:worldsJar', ':test-plugins:itemsJar', ':test-plugins:blocksJar', ':test-plugins:essdriveJar', ':test-plugins:protdriveJar', ':test-plugins:wedriveJar', ':test-plugins:wgdriveJar', ':test-plugins:firedriveJar', ':test-plugins:fireprobeJar', ':test-plugins:fluiddriveJar', ':test-plugins:fluidprobeJar'
         systemProperty 'eris.test.fixture.blocks', blocksFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.essdrive', essdriveFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.protdrive', protdriveFixtureJar.get().asFile.absolutePath
@@ -97,6 +99,8 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         systemProperty 'eris.test.fixture.wgdrive', wgdriveFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.firedrive', firedriveFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.fireprobe', fireprobeFixtureJar.get().asFile.absolutePath
+        systemProperty 'eris.test.fixture.fluiddrive', fluiddriveFixtureJar.get().asFile.absolutePath
+        systemProperty 'eris.test.fixture.fluidprobe', fluidprobeFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.items', itemsFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.worlds', worldsFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.services', servicesFixtureJar.get().asFile.absolutePath

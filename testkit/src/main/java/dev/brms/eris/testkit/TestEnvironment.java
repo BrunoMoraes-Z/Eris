@@ -213,6 +213,16 @@ public final class TestEnvironment {
         return required("eris.test.fixture.fireprobe");
     }
 
+    /** The {@code fluiddrive} fixture plugin: stages fluids and buckets (ADR-039). */
+    public static Path fluidDrivePlugin() {
+        return required("eris.test.fixture.fluiddrive");
+    }
+
+    /** The {@code fluidprobe} fixture plugin: logs the fields of the fluid and bucket events. */
+    public static Path fluidProbePlugin() {
+        return required("eris.test.fixture.fluidprobe");
+    }
+
     /** The {@code wgdrive} fixture plugin: drives WorldGuard regions and flags as the bot. */
     public static Path wgdrivePlugin() {
         return required("eris.test.fixture.wgdrive");

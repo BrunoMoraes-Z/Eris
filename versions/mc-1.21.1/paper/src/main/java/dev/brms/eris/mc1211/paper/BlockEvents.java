@@ -51,7 +51,8 @@ import org.bukkit.inventory.ItemStack;
  * wait for ADR-016's policy API); {@code BlockPlaceEvent} fires after the game placed the block and
  * a cancel restores it, where Paper fires before; {@code BlockMultiPlaceEvent} is a plain {@code
  * BlockPlaceEvent} at the first position; {@code getBlockAgainst} is found among the six neighbours
- * by state; {@code BlockDropItemEvent} lists drops that are not entities yet (see {@link
+ * by state (powder snow, lily pads and frogspawn excepted, see {@code PLACED_AGAINST_ITSELF}); {@code
+ * BlockDropItemEvent} lists drops that are not entities yet (see {@link
  * ErisDropItem}), fires for a creative or wrong-tool break after the block is gone with an empty
  * list, and a plugin adds an item to its list only through {@code World#dropItem}, which is already
  * in the world: an item that is not one of the listed drops is left alone.
@@ -77,6 +78,14 @@ final class BlockEvents {
         }
         return theirs;
     }
+
+    /**
+     * Paper 1.21.1 build 133 ({@code BlockItem#place}) asks about a powder snow bucket and the
+     * place-on-water items with the placed position as the clicked one, so {@code getBlockAgainst}
+     * is the placed block itself. Mod items of those two kinds are not known here.
+     */
+    private static final Set<String> PLACED_AGAINST_ITSELF =
+            Set.of("minecraft:powder_snow_bucket", "minecraft:lily_pad", "minecraft:frogspawn");
 
     private static final BlockFace[] FACES = faces();
 
@@ -129,7 +138,14 @@ final class BlockEvents {
             return;
         }
         Block block = block(hook.worldKey(), hook.x(), hook.y(), hook.z());
-        Block against = block(hook.worldKey(), hook.againstX(), hook.againstY(), hook.againstZ());
+        Block against =
+                PLACED_AGAINST_ITSELF.contains(hook.item().typeKey())
+                        ? block
+                        : block(
+                                hook.worldKey(),
+                                hook.againstX(),
+                                hook.againstY(),
+                                hook.againstZ());
         Player player = server.objects().player(hook.player());
         if (block == null || against == null) {
             return;
