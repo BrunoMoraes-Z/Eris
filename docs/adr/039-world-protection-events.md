@@ -1,6 +1,6 @@
 # ADR-039: World-protection events (fire, fluids, buckets, hoppers, hangings, commands)
 
-- Status: Accepted for the scope (approved by the owner); design by `eris-architect`. Contracts landed; the platform half of fire (T1a) is implemented and approved; its binding (T1b) and T2 to T5 are pending. Owner questions at the end carry defaults
+- Status: Accepted for the scope (approved by the owner); design by `eris-architect`. Contracts landed; the platform half of fire (T1a) is implemented and approved; the platform half of fluids and buckets (T2a) is implemented and in review; their bindings (T1b, T2b) and T3 to T5 are pending. Owner questions at the end carry defaults
 - Date: 2026-12-22
 - Relates to: ADR-008 (hybrid events), ADR-009 (threading), ADR-016 (fake players), ADR-022 and ADR-027 (block and dispenser hooks), ADR-028 (mod veto), ADR-030 (deciding at the action site), ADR-031 (a plugin cancel is final), roadmap M4
 - ADR-038 is taken by a proposal on another branch.
@@ -105,6 +105,12 @@ Every hook changes one boolean or number **the game already tests**, so a refusa
 - **Hook:** `@ModifyExpressionValue` on `mayUseItemAt` in `BucketItem#use`, the last guard before either branch. A cancel answers `false`, which is the game's own "fail" before any change. The platform resends the held slot and the two blocks.
 - The handler computes the kind and the target as `use` does, and fires a fill only for a pickup block whose fluid is a source (or that is not a plain liquid), an empty only when the target can take the fluid. For a mod block that answers a pickup oddly it may fire where nothing would have happened; harmless.
 - Mod buckets that extend `BucketItem` are covered, mob buckets included. Replacing the resulting item (`setItemStack`) is not supported: one WARN per plugin, known difference.
+- The resulting item in the event is the bucket that results, not what the hand will hold: an empty bucket for every emptying, creative included, as Paper **[verified]**. In creative mode, or when filling from a stack, the hand keeps something else.
+- **Powder snow** is a block placement, not a `BucketItem` use, so it is refused through `BlockPlace` and needs its own care. `SolidBucketItem#useOn` puts the empty bucket in the hand *before* NeoForge posts the place event, and NeoForge's cancel restores the blocks and the old stack object, which is no longer in the hand **[verified]**. A refusal would cost the player the bucket. `SolidBucketCancelMixin` (on `CommonHooks#onPlaceItemIntoWorld`) prevents that, under this rule:
+  - While plugins are asked, the hand holds the full bucket, as on Paper. After an allow the empty one takes its place; after a refusal nothing has to be given back.
+  - Putting the full bucket back *after* a refusal is wrong: a plugin may have put another item in that slot during the event, and the write would destroy it. For the same reason the exchange after an allow must not overwrite an item a plugin put there.
+  - T2a's first version (`37eca7d8`) still restores afterwards; the change to this rule is part of its review.
+  - Real players only, and only for a plugin's refusal. When a *mod* cancels the placement the bucket is still lost, as on official NeoForge.
 - Not covered: cauldrons and milking (the click is refusable through `PlayerInteract`), and mod tanks that place fluid themselves.
 
 ### 4. Hoppers (T3)
@@ -175,8 +181,11 @@ Static scan, every Mixin class of the pack, jar-in-jar included **[verified]**; 
 | `BlockAttachedEntity` | Repurposed Structures, Bumblezone (loading log only) | No |
 | `LightningBolt`, `Explosion`, `SmallFireball`, `FlintAndSteelItem` | Architectury, Create Enchantment Industry, Bumblezone, Amendments, Supplementaries, MFFS, Valhelsia Core and others | Bumblezone injects in `spawnFire`; the rest elsewhere |
 | `EventHooks` | Aether (`finalizeMobSpawn`) | No |
+| `CommonHooks#onPlaceItemIntoWorld` | none found | Eris touches it twice: the powder snow rule of section 3, and the context for `BlockPlace` (below) |
 
 `@WrapWithCondition` on a call whose value is unused is supported by the bundled MixinExtras 0.5.5 **[verified in its bytecode]**, and T1a's order probe showed that it chains with a wrap of the shape Supplementaries uses (section 1). A run with the real pack is still to do.
+
+**Hand and item of `BlockPlace`.** They will come from the `UseOnContext` of `CommonHooks#onPlaceItemIntoWorld`, which is the stack and the hand the player really used. ADR-022 guesses them by comparing the placed block with the block of the held item; that is wrong whenever the two differ (powder snow, and the wall form of torches, signs, banners and skulls), and then reports the off hand. A place event that a mod posts without this method has no context and keeps the guess. ADR-022 points here.
 
 ### 9. Performance
 
@@ -195,6 +204,8 @@ Static scan, every Mixin class of the pack, jar-in-jar included **[verified]**; 
 | item pickup, hanging, object damage, bucket, command | human or farm rate | 10 us, no allocation limit |
 
 **T1a baseline (ignite-only spread):** with a listener for `BlockIgnite` and none for `BlockSpread`, one spread attempt measured 368 to 520 B against the 400 B above. The cause is two reads of the fire state, before and after the listeners, which are needed to see a block a listener changed. Accepted: 520 B is the recorded baseline of this path, and the 2x rule below counts from it. The 400 B budget stands for the other hot hooks.
+
+**T2a baselines (empty listener):** flow 56 B per event, form 80 to 104 B. Both are well inside their 400 B; the 2x rule counts from 56 B and 104 B.
 
 The numbers of the other tracks are **provisional**: they were not measured. The first accepted run of each track records its baseline, and a later result above twice the baseline blocks the merge (as ADR-030).
 

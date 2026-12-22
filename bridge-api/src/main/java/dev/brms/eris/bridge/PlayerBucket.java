@@ -84,8 +84,10 @@ public final class PlayerBucket {
     }
 
     /**
-     * The item key the hand is expected to hold afterwards. A prediction: a mod block may answer a
-     * pickup with another item. Read-only.
+     * The item key of the bucket that results: {@code minecraft:bucket} for an emptying and the
+     * filled bucket for a fill, even where the hand keeps something else (creative mode, a stack of
+     * buckets). A prediction: a mod block may answer a pickup with another item, and one without a
+     * fluid, or whose fluid has no bucket, gives {@code minecraft:air}. Read-only.
      */
     public String resultKey() {
         return resultKey;
