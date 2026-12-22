@@ -2,6 +2,8 @@
 
 package dev.brms.eris.testkit;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import dev.brms.eris.testkit.DifferentialRun.Result;
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
@@ -74,7 +76,22 @@ class SkinsRestorerDifferentialTest {
         Result result = DifferentialRun.both(ENABLE);
         System.out.println(result.markdown());
         result.requireMatch();
+        assertThat(QuietLog.ofErisRun(result.script().name(), List.of(NO_NETWORK)))
+                .as("Eris log")
+                .isEmpty();
     }
+
+    /**
+     * {@link #CONFIG} turns the plugin's network access off, and it logs a stack trace for every
+     * lookup that then fails. How many depends on its batching and retries.
+     */
+    private static final QuietLog.Expected NO_NETWORK =
+            QuietLog.Expected.thrown(
+                    "SkinsRestorer's lookups with its connections disabled",
+                    1,
+                    Integer.MAX_VALUE,
+                    "SkinsRestorer",
+                    "Connections are disabled\\.$");
 
     static final FixtureScript SCENARIO =
             base("skinsrestorer-skins")
@@ -178,6 +195,19 @@ class SkinsRestorerDifferentialTest {
                     all.contains("[SkinsRestorerYour skin changed."),
                     side.target() + ": no success message\n" + all);
         }
+        assertThat(
+                        QuietLog.ofErisRun(
+                                result.script().name(),
+                                List.of(
+                                        NO_NETWORK,
+                                        QuietLog.Expected.thrown(
+                                                "SkinB has no stored skin and cannot be looked up",
+                                                0,
+                                                Integer.MAX_VALUE,
+                                                "SkinsRestorer",
+                                                "Failed to get UUID for player: SkinB$"))))
+                .as("Eris log")
+                .isEmpty();
         // Neither server may log an error for this run (the plugin's WARN lines about the
         // disabled network are the same on both).
         for (String server :

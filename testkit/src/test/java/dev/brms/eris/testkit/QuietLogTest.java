@@ -90,4 +90,21 @@ class QuietLogTest {
                         "expected 1..1 of 'the gap', saw 2",
                         "expected 1..1 of 'the notice', saw 2");
     }
+
+    @Test
+    void aThrowableWhoseNameGoesOnAfterExceptionStartsItsOwnRecord() {
+        List<String> lines =
+                List.of(
+                        "[01:00:00] [a/WARN] [x/]: lookup failed",
+                        "a.b.DataRequestExceptionShared: disabled",
+                        "\tat a.B.run(B.java:1)");
+
+        assertThat(
+                        QuietLog.unexplained(
+                                lines,
+                                List.of(
+                                        QuietLog.Expected.thrown(
+                                                "offline", 1, 1, "lookup failed", "disabled$"))))
+                .isEmpty();
+    }
 }

@@ -27,7 +27,7 @@ public final class QuietLog {
 
     /** A top-level throwable: not a cause, not a suppressed one, not a frame. */
     private static final Pattern THROWN =
-            Pattern.compile("^([\\w$]+\\.)+[\\w$]*(Exception|Error|Throwable)(:.*)?$");
+            Pattern.compile("^([\\w$]+\\.)+[\\w$]*(Exception|Error|Throwable)[\\w$]*(:.*)?$");
 
     private QuietLog() {}
 

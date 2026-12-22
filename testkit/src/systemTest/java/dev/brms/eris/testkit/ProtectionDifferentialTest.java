@@ -5,6 +5,7 @@ package dev.brms.eris.testkit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.brms.eris.testkit.DifferentialRun.Result;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -38,6 +39,14 @@ class ProtectionDifferentialTest {
         System.out.println(result.markdown());
 
         result.requireMatch();
+        assertThat(
+                        QuietLog.ofErisRun(
+                                result.script().name(),
+                                List.of(
+                                        KnownLogs.ESSENTIALS_SERVER_NOTICE,
+                                        KnownLogs.ESSENTIALS_UPDATE_CHECK)))
+                .as("Eris log")
+                .isEmpty();
     }
 
     /**
@@ -162,6 +171,33 @@ class ProtectionDifferentialTest {
     }
 
     /**
+     * The scenario runs log one error that is Eris's: GriefPrevention's auto-extension after a
+     * claim is created stops at the missing {@code Chunk#getChunkSnapshot}. Anything else, or this
+     * one more or less often, fails.
+     */
+    private static void requireOnlyTheKnownProblems(Result result) throws java.io.IOException {
+        assertThat(
+                        QuietLog.ofErisRun(
+                                result.script().name(),
+                                List.of(
+                                        KnownLogs.ESSENTIALS_SERVER_NOTICE,
+                                        KnownLogs.ESSENTIALS_UPDATE_CHECK,
+                                        QuietLog.Expected.thrown(
+                                                "GriefPrevention's auto-extension needs chunk"
+                                                        + " snapshots, not implemented yet",
+                                                1,
+                                                1,
+                                                "Plugin GriefPrevention threw while handling event"
+                                                        + " org.bukkit.event.player"
+                                                        + ".PlayerInteractEvent",
+                                                "UnsupportedOperationException:"
+                                                        + " Chunk#getChunkSnapshot\\(boolean,"
+                                                        + " boolean, boolean\\)"))))
+                .as("Eris log")
+                .isEmpty();
+    }
+
+    /**
      * The one difference that is known: on claim creation GriefPrevention reads chunk snapshots
      * ({@code Chunk#getChunkSnapshot}, which Eris does not implement yet) to extend the claim down
      * to what players built below it. Paper's claim reaches the planks the fixture buried, the
@@ -182,6 +218,7 @@ class ProtectionDifferentialTest {
         System.out.println(result.markdown());
 
         requireOnlyTheAutoExtensionToDiffer(result);
+        requireOnlyTheKnownProblems(result);
     }
 
     @Test
@@ -190,6 +227,7 @@ class ProtectionDifferentialTest {
         System.out.println(result.markdown());
 
         result.requireMatch();
+        requireOnlyTheKnownProblems(result);
     }
 
     @Test
@@ -198,6 +236,7 @@ class ProtectionDifferentialTest {
         System.out.println(result.markdown());
 
         requireOnlyTheAutoExtensionToDiffer(result);
+        requireOnlyTheKnownProblems(result);
     }
 
     @Test
@@ -206,5 +245,6 @@ class ProtectionDifferentialTest {
         System.out.println(result.markdown());
 
         result.requireMatch();
+        requireOnlyTheKnownProblems(result);
     }
 }
