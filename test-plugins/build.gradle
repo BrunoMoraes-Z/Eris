@@ -41,30 +41,14 @@ def fetchServicePlugins = tasks.register('fetchServicePlugins') {
     inputs.file('service-plugins.properties')
     outputs.dir(serviceCache)
     doLast {
-        serviceCache.asFile.mkdirs()
         ['vault', 'papi', 'essentials', 'essentialsspawn', 'griefprevention', 'chestshop', 'worldedit', 'fawe', 'worldguard', 'skinsrestorer', 'protocollib'].each { key ->
-            def target = serviceJar(key)
-            def expected = servicePins.getProperty("${key}.sha256")
-            def sha256 = { File f ->
-                def digest = java.security.MessageDigest.getInstance('SHA-256')
-                f.withInputStream { s -> byte[] buffer = new byte[65536]; int n; while ((n = s.read(buffer)) > 0) { digest.update(buffer, 0, n) } }
-                digest.digest().collect { String.format('%02x', it & 0xff) }.join()
-            }
-            if (target.isFile() && sha256(target) == expected) {
-                return
-            }
-            def temp = new File(target.parentFile, target.name + '.part')
-            def connection = new URL(servicePins.getProperty("${key}.url")).openConnection()
-            connection.setRequestProperty('User-Agent', 'eris-testkit (development test harness)')
-            connection.connectTimeout = 30000
-            connection.readTimeout = 120000
-            connection.inputStream.withStream { input -> temp.withOutputStream { out -> out << input } }
-            def actual = sha256(temp)
-            if (actual != expected) {
-                temp.delete()
-                throw new GradleException("SHA-256 mismatch for ${servicePins.getProperty("${key}.url")}: expected ${expected}, got ${actual}")
-            }
-            java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            dev.brms.eris.buildlogic.PinnedDownload.fetch(
+                    java.net.URI.create(servicePins.getProperty("${key}.url")),
+                    serviceJar(key).toPath(),
+                    servicePins.getProperty("${key}.sha256"),
+                    'eris-testkit (development test harness)',
+                    4,
+                    java.time.Duration.ofSeconds(5))
         }
     }
 }

@@ -30,14 +30,23 @@ jobs:
           key: spark-${{ hashFiles('versions/mc-1.21.1/release.json') }}
       # The pinned third-party plugin jars (ADR-011 tier C). CompatDatabaseTest checks every
       # database entry against them, so CI must have them; :test-plugins:fetchServicePlugins
-      # verifies their SHA-256 on every run.
-      - uses: actions/cache@v6
+      # verifies their SHA-256 on every run. Restore and save are separate steps: the combined
+      # action saves only when the whole job succeeds, so a failed build would download again.
+      - uses: actions/cache/restore@v6
+        id: service-plugins
         with:
           path: local/cache/service-plugins
           key: service-plugins-${{ hashFiles('test-plugins/service-plugins.properties') }}
       - name: Fetch the pinned plugins
         shell: bash
         run: ./gradlew :test-plugins:fetchServicePlugins
+      # Before the build, and only after a complete fetch: a partial directory saved under this key
+      # would never be completed, because a key cannot be overwritten.
+      - uses: actions/cache/save@v6
+        if: steps.service-plugins.outputs.cache-hit != 'true'
+        with:
+          path: local/cache/service-plugins
+          key: service-plugins-${{ hashFiles('test-plugins/service-plugins.properties') }}
       - name: Build
         shell: bash
         env:

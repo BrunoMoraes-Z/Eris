@@ -3,7 +3,6 @@
 package dev.brms.eris.bootstrap;
 
 import dev.brms.eris.bootstrap.core.BundledMod;
-import dev.brms.eris.bootstrap.core.ErisException;
 import dev.brms.eris.bootstrap.core.ErisSettings;
 import dev.brms.eris.bootstrap.core.LaunchRequest.PlatformEntry;
 import dev.brms.eris.bootstrap.core.ModScan;
@@ -46,11 +45,7 @@ final class SparkOffer {
         if (!Files.isRegularFile(file)) {
             return ErisSettings.defaults();
         }
-        try {
-            return ErisSettings.parse(Files.readString(file, StandardCharsets.UTF_8));
-        } catch (IOException e) {
-            throw new ErisException.UsageError("Cannot read " + file + ": " + e);
-        }
+        return ErisSettings.parse(ErisTomlText.read(file));
     }
 
     /**
