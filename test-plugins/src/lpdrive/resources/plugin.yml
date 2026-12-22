@@ -4,3 +4,36 @@ main: dev.brms.eris.fixture.lpdrive.LpDrivePlugin
 api-version: '1.21'
 softdepend: [LuckPerms]
 description: Eris fixture (LuckPerms) that runs /lp commands from the console and probes what the joined player is told by Player#hasPermission.
+permissions:
+  lpd.true:
+    default: true
+  lpd.false:
+    default: false
+  lpd.op:
+    default: op
+  lpd.notop:
+    default: not op
+  lpd.parent:
+    default: true
+    children:
+      lpd.child.yes: true
+      lpd.child.no: false
+      lpd.child.undeclared: true
+      lpd.child.undeclaredno: false
+      lpd.nested: true
+  lpd.nested:
+    default: false
+    children:
+      lpd.nested.deep: true
+  lpd.child.yes:
+    default: false
+  lpd.child.no:
+    default: true
+  lpd.opparent:
+    default: op
+    children:
+      lpd.child.opyes: true
+  lpd.flip:
+    default: true
+  lpd.gone:
+    default: true

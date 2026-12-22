@@ -108,10 +108,8 @@ class LuckPermsDifferentialTest {
         assertThat(result.eris().observations())
                 .anyMatch(o ->
                         o.description().contains("lpdrive: h2 file exists=true nonEmpty=true"));
-        for (String server :
-                List.of("diff-luckperms-scenario-paper", "diff-luckperms-scenario-eris")) {
-            assertThat(errorLines(server)).as(server + " ERROR lines").isEmpty();
-        }
+        assertThat(errorLines("diff-luckperms-scenario-paper")).isEmpty();
+        assertQuietLog("diff-luckperms-scenario-eris");
     }
 
     /**
@@ -154,17 +152,122 @@ class LuckPermsDifferentialTest {
                 .extracting(DifferentialRun.Observation::text)
                 .containsSubsequence(
                         BRIDGE_STEPS.stream().map(step -> "console: lpdrive: " + step).toList());
-        assertThat(errorLines("diff-luckperms-bridge-eris")).isEmpty();
+        assertQuietLog("diff-luckperms-bridge-eris");
     }
 
-    /** The ERROR lines of one server's log (the file the run left behind). */
-    static List<String> errorLines(String server) throws IOException {
+    /** The report phases of the {@code defaults} scenario, in order. */
+    private static final List<String> PHASES =
+            List.of(
+                    "non-op join",
+                    "non-op runtime changes",
+                    "op by command",
+                    "deop by command",
+                    "op by api",
+                    "deop by api");
+
+    /**
+     * ADR-014 Amendment D.7: a non-operator and an operator over nodes declared true, false, op and
+     * not op, true, false and undeclared children, permissions added in {@code onEnable} and after
+     * LuckPerms injected, {@code setDefault}, {@code removePermission}, the permission
+     * subscriptions, and operator changes by command and by API. Every value LuckPerms' permissible
+     * gives must be the same on Paper and on Eris.
+     */
+    @Test
+    void pluginDefaultsAreTheSameOnPaperAndOnEris() throws Exception {
+        FixtureScript.Builder script =
+                base("luckperms-defaults")
+                        .file("plugins/LpDrive/mode.txt", "defaults")
+                        .awaitConsole("luckperms enabled", "Successfully enabled\\.")
+                        .joinAndStay(
+                                "ErisBot",
+                                Duration.ofMinutes(4),
+                                "lpdrive: welcome",
+                                "lpdrive: scenario done");
+        for (String phase : PHASES) {
+            script.awaitConsole(phase, "lpdrive: " + phase + ": reported ok");
+        }
+        script.awaitConsole("values", "lpdrive: .* lpd\\.[a-z.]+ has=.*")
+                .awaitConsole("scenario done", "lpdrive: scenario done");
+        Result result = DifferentialRun.both(script.stop().build());
+        System.out.println(result.markdown());
+        keepLibraries("diff-luckperms-defaults-paper");
+        for (DifferentialRun.Observed side : List.of(result.reference(), result.eris())) {
+            String root =
+                    "diff-luckperms-defaults-" + (side == result.reference() ? "paper" : "eris");
+            for (String line : lines(root, "lpdrive: ")) {
+                System.out.println("DEFAULTS " + side.target() + " " + line);
+            }
+        }
+
+        assertThat(lines("diff-luckperms-defaults-eris", "lpdrive: "))
+                .as("every value on Eris equals Paper")
+                .containsExactlyElementsOf(lines("diff-luckperms-defaults-paper", "lpdrive: "));
+        result.requireMatch();
+        assertQuietLog("diff-luckperms-defaults-eris");
+    }
+
+    /**
+     * ADR-014 Amendment D.7, Eris only: a mod provider grants and denies plugin nodes LuckPerms
+     * does not set, loses to an explicit LuckPerms answer on a plugin node and wins on a mod-owned
+     * one.
+     */
+    @Test
+    void aModProviderIsAskedWhileLuckPermsOwnsThePermissible() throws Exception {
+        String expected =
+                "lpdrive: mod registers: lpd.false=true/true lpd.true=false/true x.y=false/true"
+                        + " command.gamemode=true/true ok";
+        FixtureScript.Builder script =
+                base("luckperms-mods")
+                        .file("plugins/LpDrive/mode.txt", "mods")
+                        .awaitConsole("luckperms enabled", "Successfully enabled\\.")
+                        .joinAndStay(
+                                "ErisBot",
+                                Duration.ofMinutes(3),
+                                "lpdrive: welcome",
+                                "lpdrive: scenario done");
+        script.awaitConsole("mods", "lpdrive: mod registers: .*");
+        DifferentialRun.Observed eris =
+                DifferentialRun.run(script.stop().build(), DifferentialRun.Target.ERIS);
+        keepLibraries("diff-luckperms-mods-eris");
+
+        assertThat(eris.exitCode()).isZero();
+        assertThat(eris.observations())
+                .extracting(DifferentialRun.Observation::text)
+                .contains("console: " + expected);
+        assertQuietLog("diff-luckperms-mods-eris");
+    }
+
+    /**
+     * ADR-036 Amendment C.6: a server whose only tier is facade-only downloads no mappings file and
+     * arms no negotiation guard.
+     */
+    static void assertQuietLog(String server) throws IOException {
+        Path root = Path.of(System.getProperty("eris.test.work"), "servers", server);
+        assertThat(root.resolve(".eris/mappings")).doesNotExist();
+        assertThat(lines(server, "has been in the CONFIGURATION phase")).isEmpty();
+        assertThat(errorLines(server)).as(server + " ERROR lines").isEmpty();
+    }
+
+    /** The log lines containing {@code marker}, from the marker on. */
+    static List<String> lines(String server, String marker) throws IOException {
+        return logOf(server).stream()
+                .filter(line -> line.contains(marker))
+                .map(line -> line.substring(line.indexOf(marker)))
+                .toList();
+    }
+
+    private static List<String> logOf(String server) throws IOException {
         Path root = Path.of(System.getProperty("eris.test.work"), "servers", server);
         Path log =
                 Files.isRegularFile(root.resolve("test-logs/differential.log"))
                         ? root.resolve("test-logs/differential.log")
                         : root.resolve("logs/latest.log");
-        return Files.readAllLines(log, StandardCharsets.UTF_8).stream()
+        return Files.readAllLines(log, StandardCharsets.UTF_8);
+    }
+
+    /** The ERROR lines of one server's log (the file the run left behind). */
+    static List<String> errorLines(String server) throws IOException {
+        return logOf(server).stream()
                 .filter(line -> line.contains("/ERROR]") || line.contains(" ERROR]"))
                 .toList();
     }

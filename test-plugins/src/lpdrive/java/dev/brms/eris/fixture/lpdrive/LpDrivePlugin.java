@@ -3,6 +3,8 @@
 package dev.brms.eris.fixture.lpdrive;
 
 import java.io.IOException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -14,6 +16,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.permissions.Permission;
+import org.bukkit.permissions.PermissionDefault;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -24,10 +28,13 @@ import org.bukkit.plugin.java.JavaPlugin;
  * script can be compared between servers. The fixture uses the public Bukkit API only: it never
  * touches LuckPerms' classes.
  *
- * <p>Two scenarios, picked by the file {@code plugins/LpDrive/mode.txt}: the default drives the
- * permission model through {@code Player#hasPermission}; {@code bridge} (Eris only) checks that a
- * node LuckPerms grants or revokes while the player is online reaches the game's command permission
- * check (ADR-014): {@code command.gamemode} against the vanilla {@code /gamemode}.
+ * <p>Four scenarios, picked by the file {@code plugins/LpDrive/mode.txt}: {@code defaults} reports
+ * what the player is told about {@code plugin.yml} defaults, runtime changes and operator changes
+ * (ADR-014 Amendment D); {@code mods} (Eris only) sets a mod provider against LuckPerms; the
+ * default drives the permission model through {@code Player#hasPermission}; {@code bridge} (Eris
+ * only) checks that a node LuckPerms grants or revokes while the player is online reaches the
+ * game's command permission check (ADR-014): {@code command.gamemode} against the vanilla {@code
+ * /gamemode}.
  */
 public final class LpDrivePlugin extends JavaPlugin implements Listener {
 
@@ -58,10 +65,11 @@ public final class LpDrivePlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onEnable() {
-        if ("bridge".equals(mode())) {
-            bridgeSteps();
-        } else {
-            permissionSteps();
+        switch (mode()) {
+            case "bridge" -> bridgeSteps();
+            case "defaults" -> defaultsSteps();
+            case "mods" -> modsSteps();
+            default -> permissionSteps();
         }
         getServer().getPluginManager().registerEvents(this, this);
         say("enabled");
@@ -217,6 +225,217 @@ public final class LpDrivePlugin extends JavaPlugin implements Listener {
                 return " " + node + "=" + bot.hasPermission(node);
             }
         };
+    }
+
+    // ---- scenario 3: plugin.yml defaults under the replaced permissible --------------------
+
+    /** Declared true, false, op and not op; default parents with children; runtime changes. */
+    private static final List<String> DEFAULT_NODES =
+            List.of(
+                    "lpd.true",
+                    "lpd.false",
+                    "lpd.op",
+                    "lpd.notop",
+                    "lpd.parent",
+                    "lpd.child.yes",
+                    "lpd.child.no",
+                    "lpd.child.undeclared",
+                    "lpd.child.undeclaredno",
+                    "lpd.nested.deep",
+                    "lpd.opparent",
+                    "lpd.child.opyes",
+                    "lpd.unknown",
+                    "lpd.enable",
+                    "lpd.injected.true",
+                    "lpd.injected.op",
+                    "lpd.flip",
+                    "lpd.gone");
+
+    /** Polls a report waits after its action, so a late recalculation has happened. */
+    private static final int REPORT_SETTLE = 10;
+
+    private void defaultsSteps() {
+        // Added while the plugins enable, before LuckPerms injects the player's permissible.
+        add(new Permission("lpd.enable", PermissionDefault.TRUE));
+        report("non-op join", null, false);
+        report(
+                "non-op runtime changes",
+                bot -> {
+                    add(new Permission("lpd.injected.true", PermissionDefault.TRUE));
+                    add(new Permission("lpd.injected.op", PermissionDefault.OP));
+                    getServer()
+                            .getPluginManager()
+                            .getPermission("lpd.flip")
+                            .setDefault(PermissionDefault.FALSE);
+                    getServer().getPluginManager().removePermission("lpd.gone");
+                },
+                true);
+        report("op by command", console("op " + BOT), true);
+        report("deop by command", console("deop " + BOT), true);
+        report("op by api", bot -> bot.setOp(true), true);
+        report("deop by api", bot -> bot.setOp(false), true);
+    }
+
+    private void add(Permission permission) {
+        getServer().getPluginManager().addPermission(permission);
+    }
+
+    /** One line per node and phase: has(String)/isSet(String)/has(Permission)/subscribed. */
+    private void report(String phase, Consumer<Player> action, boolean wait) {
+        Probe probe =
+                new Probe() {
+                    @Override
+                    public boolean holds(Player bot) {
+                        return true;
+                    }
+
+                    @Override
+                    public String line(Player bot) {
+                        for (String node : DEFAULT_NODES) {
+                            say(phase + " " + node + " " + values(bot, node));
+                        }
+                        return " reported";
+                    }
+                };
+        steps.add(new Step(phase, action, probe, wait ? REPORT_SETTLE : 4));
+    }
+
+    private String values(Player bot, String node) {
+        Permission declared = getServer().getPluginManager().getPermission(node);
+        Permission object = declared != null ? declared : new Permission(node);
+        boolean subscribed =
+                getServer().getPluginManager().getPermissionSubscriptions(node).stream()
+                        .anyMatch(p ->
+                                p instanceof Player player
+                                        && player.getUniqueId().equals(bot.getUniqueId()));
+        return "has="
+                + bot.hasPermission(node)
+                + " set="
+                + bot.isPermissionSet(node)
+                + " object="
+                + bot.hasPermission(object)
+                + " declared="
+                + (declared != null)
+                + " subscribed="
+                + subscribed;
+    }
+
+    // ---- scenario 4: mod providers against the replaced permissible (Eris only) -------------
+
+    private final java.util.Map<String, Boolean> modAnswers =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    private void modsSteps() {
+        // LuckPerms sets x.y and denies command.gamemode; the "mod" answers around it.
+        add("lp answers", "lp user " + BOT + " permission set x.y false", "x.y=false");
+        steps.add(
+                new Step(
+                        "lp denies gamemode",
+                        console("lp user " + BOT + " permission set command.gamemode false"),
+                        node("command.gamemode", false),
+                        0));
+        steps.add(
+                new Step(
+                        "mod registers",
+                        bot -> {
+                            modAnswers.put("lpd.false", true);
+                            modAnswers.put("lpd.true", false);
+                            modAnswers.put("x.y", true);
+                            modAnswers.put("command.gamemode", true);
+                            registerModProvider(bot);
+                        },
+                        answers(
+                                "lpd.false=true",
+                                "lpd.true=false",
+                                "x.y=false",
+                                "command.gamemode=true"),
+                        4));
+    }
+
+    private Probe answers(String... expect) {
+        return new Probe() {
+            @Override
+            public boolean holds(Player bot) {
+                for (String pair : expect) {
+                    String[] parts = pair.split("=");
+                    if (bot.hasPermission(parts[0]) != Boolean.parseBoolean(parts[1])) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+            @Override
+            public String line(Player bot) {
+                StringBuilder line = new StringBuilder();
+                for (String pair : expect) {
+                    String node = pair.split("=")[0];
+                    line.append(' ')
+                            .append(node)
+                            .append('=')
+                            .append(bot.hasPermission(node))
+                            .append('/')
+                            .append(bot.isPermissionSet(node));
+                }
+                return line.toString();
+            }
+        };
+    }
+
+    /**
+     * Registers a MOD provider with the public Eris API, the way a permission mod would. A plugin
+     * cannot link to it, so this reaches the game layer by reflection through the facade player
+     * (ADR-036 Amendment C.2); only this fixture does that, and only on Eris.
+     */
+    private void registerModProvider(Player bot) {
+        try {
+            Object handle = bot.getClass().getMethod("getHandle").invoke(bot);
+            Class<?> api =
+                    Class.forName(
+                            "dev.brms.eris.api.permission.ErisPermissions",
+                            true,
+                            handle.getClass().getClassLoader());
+            Method add = null;
+            for (Method method : api.getMethods()) {
+                if (method.getName().equals("addProvider") && method.getParameterCount() == 1) {
+                    add = method;
+                }
+            }
+            Class<?> type = add.getParameterTypes()[0];
+            Method check = null;
+            for (Method method : type.getMethods()) {
+                if (method.getName().equals("check")) {
+                    check = method;
+                }
+            }
+            Object[] tri = check.getReturnType().getEnumConstants();
+            Object provider =
+                    Proxy.newProxyInstance(
+                            type.getClassLoader(),
+                            new Class<?>[] {type},
+                            (proxy, method, args) ->
+                                    switch (method.getName()) {
+                                        case "check" -> answerOf(tri, (String) args[1]);
+                                        case "hashCode" -> System.identityHashCode(proxy);
+                                        case "equals" -> proxy == args[0];
+                                        case "toString" -> "lpdrive mod provider";
+                                        default -> null;
+                                    });
+            add.invoke(api.getMethod("get").invoke(null), provider);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Cannot register the mod provider", e);
+        }
+    }
+
+    private Object answerOf(Object[] tri, String node) {
+        Boolean value = modAnswers.get(node);
+        String wanted = value == null ? "UNDEFINED" : value ? "TRUE" : "FALSE";
+        for (Object constant : tri) {
+            if (((Enum<?>) constant).name().equals(wanted)) {
+                return constant;
+            }
+        }
+        throw new IllegalStateException(wanted);
     }
 
     // ---- the runner --------------------------------------------------------------------------
