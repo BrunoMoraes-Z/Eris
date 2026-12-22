@@ -36,10 +36,11 @@ dependencies {
     // and dev.brms.eris.plugin), so the layer carries its own copy: see layerLibraries below.
     implementation project(':eris-meta')
     api libs.paper.api
-    // The legacy API rewriter (ADR-024). Same version as paper-api's own dependency.
+    // The legacy API rewriter (ADR-024). NeoForge's ASM version, above paper-api's own 9.7.1: at run
+    // time plugins and the binding get NeoForge's copy.
     implementation libs.asm
-    // The Spigot remap engine (ADR-017) uses the class remapper and the tree API; paper-api already
-    // ships both at this version, so the plugin layer keeps one copy.
+    // The Spigot remap engine (ADR-017) uses the class remapper and the tree API, at the same
+    // version.
     implementation libs.asm.commons
     implementation libs.asm.tree
     // Paper puts sqlite-jdbc on the server class path; plugins such as ChestShop rely on it (ADR-007
