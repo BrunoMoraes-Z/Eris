@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.ChunkCapture;
+import dev.brms.eris.mc1211.platform.mixin.BiomeAccess;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -226,13 +227,11 @@ final class McChunkCapture implements ChunkCapture {
     }
 
     @Override
-    @SuppressWarnings("deprecation") // Biome#getTemperature: what Paper reads
     public double biomeTemperature(int x, int y, int z) {
         int section = section(x, y, z);
         require(biomes, "biomes");
-        return biomes[section][cell(x, y, z)]
-                .value()
-                .getTemperature(new BlockPos(originX + x, y, originZ + z));
+        Object biome = biomes[section][cell(x, y, z)].value();
+        return ((BiomeAccess) biome).eris$getTemperature(new BlockPos(originX + x, y, originZ + z));
     }
 
     @Override

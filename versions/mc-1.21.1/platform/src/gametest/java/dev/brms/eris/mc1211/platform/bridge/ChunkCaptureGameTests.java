@@ -8,14 +8,18 @@ import dev.brms.eris.bridge.ChunkCapture;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.PluginService;
 import dev.brms.eris.mc1211.platform.TestModBlocks;
+import dev.brms.eris.mc1211.platform.mixin.BiomeAccess;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -30,6 +34,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.commands.FillBiomeCommand;
 import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
@@ -38,6 +43,9 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.ChunkEvent;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -54,6 +62,10 @@ public final class ChunkCaptureGameTests {
     private static final ResourceKey<Biome> MOD_BIOME =
             ResourceKey.create(
                     Registries.BIOME, ResourceLocation.fromNamespaceAndPath("erismod", "glow"));
+
+    private static final TicketType<ChunkPos> HOLD =
+            TicketType.create(
+                    "eris_test_hold", java.util.Comparator.comparingLong(ChunkPos::toLong));
 
     private ChunkCaptureGameTests() {}
 
@@ -160,7 +172,7 @@ public final class ChunkCaptureGameTests {
         }
     }
 
-    @GameTest(template = "empty", timeoutTicks = 200)
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "eris_capture")
     public static void aCaptureReadsTheChunkAndLaterWritesDoNotChangeIt(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         McWorld world = overworld(helper);
@@ -266,7 +278,7 @@ public final class ChunkCaptureGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 200)
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "eris_capture")
     public static void moddedStatesAndBiomesKeepTheirKeys(GameTestHelper helper) {
         McWorld world = overworld(helper);
         ChunkPos pos = forcedChunk(helper);
@@ -296,8 +308,12 @@ public final class ChunkCaptureGameTests {
                     "the world answers the same instance");
 
             // The game's own value at the world position; above y 80 the noise makes it matter.
-            @SuppressWarnings("deprecation")
-            float expected = modBiome(helper).value().getTemperature(crate);
+            float expected =
+                    ((BiomeAccess) (Object) modBiome(helper).value()).eris$getTemperature(crate);
+            require(
+                    helper,
+                    dev.brms.eris.mc1211.platform.MixinAudit.isApplied("BiomeAccess"),
+                    "BiomeAccess applied");
             require(
                     helper,
                     capture.biomeTemperature(2, 150, 3) == expected,
@@ -360,7 +376,7 @@ public final class ChunkCaptureGameTests {
      * Light is copied layer by layer. Far above the ground there are sections without a layer: the
      * capture answers as CraftChunk does on Paper, full sky and no block light.
      */
-    @GameTest(template = "empty", timeoutTicks = 20000)
+    @GameTest(template = "empty", timeoutTicks = 20000, batch = "eris_capture")
     public static void lightIsCopiedAndAMissingLayerIsFullSkyAndNoBlockLight(
             GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
@@ -431,7 +447,7 @@ public final class ChunkCaptureGameTests {
         });
     }
 
-    @GameTest(template = "empty", timeoutTicks = 20000)
+    @GameTest(template = "empty", timeoutTicks = 20000, batch = "eris_capture")
     public static void anotherThreadGetsACopyMadeOnTheServerThread(GameTestHelper helper) {
         ChunkPos pos = forcedChunk(helper);
         set(helper, at(pos, 4, 70, 4), Blocks.STONE.defaultBlockState());
@@ -468,7 +484,7 @@ public final class ChunkCaptureGameTests {
     }
 
     /** A chunk saved as fully generated is loaded, from the server thread and from another. */
-    @GameTest(template = "empty", timeoutTicks = 20000)
+    @GameTest(template = "empty", timeoutTicks = 20000, batch = "eris_capture")
     public static void aSavedChunkIsLoadedForACapture(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         ChunkPos onServer = farChunk();
@@ -509,7 +525,7 @@ public final class ChunkCaptureGameTests {
         });
     }
 
-    @GameTest(template = "empty", timeoutTicks = 20000)
+    @GameTest(template = "empty", timeoutTicks = 20000, batch = "eris_capture")
     public static void aChunkThatWasNeverGeneratedStaysThatWay(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         ChunkPos onServer = farChunk();
@@ -543,7 +559,7 @@ public final class ChunkCaptureGameTests {
         });
     }
 
-    @GameTest(template = "empty", timeoutTicks = 200)
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "eris_capture")
     public static void theBiomeOfAChunkThatIsNotLoadedComesFromTheGenerator(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         McWorld world = overworld(helper);
@@ -562,7 +578,7 @@ public final class ChunkCaptureGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 20000)
+    @GameTest(template = "empty", timeoutTicks = 20000, batch = "eris_capture")
     public static void theStoredBiomeOfALoadedChunkIsReadWithoutAHop(GameTestHelper helper) {
         McWorld world = overworld(helper);
         ChunkPos pos = forcedChunk(helper);
@@ -585,7 +601,7 @@ public final class ChunkCaptureGameTests {
         });
     }
 
-    @GameTest(template = "empty", timeoutTicks = 20000)
+    @GameTest(template = "empty", timeoutTicks = 20000, batch = "eris_capture")
     public static void pendingLootIsReadAndNeverRolled(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         McWorld world = overworld(helper);
@@ -646,5 +662,271 @@ public final class ChunkCaptureGameTests {
                     "the modded loot is still pending");
             release(helper, pos);
         });
+    }
+
+    /**
+     * A chunk with a ticket that is still being generated: every bridge read that may not wait
+     * answers without finishing it.
+     */
+    // Alone: a listener of another test that loads a chunk would finish the generation.
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "eris_capture_generating")
+    public static void aChunkThatIsStillGeneratingIsNotWaitedFor(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        McWorld world = overworld(helper);
+        var cache = level.getChunkSource();
+        // Every call is judged, so that one wrong answer does not hide the next.
+        List<String> wrong = new java.util.ArrayList<>();
+        for (String call : List.of("biome", "capture", "handle", "loaded", "generated")) {
+            ChunkPos pos = farChunk();
+            cache.addRegionTicket(HOLD, pos, 0, pos);
+            try {
+                cache.tick(() -> false, false);
+                require(helper, cache.hasChunk(pos.x, pos.z), "premise: ticketed");
+                require(helper, cache.getChunkNow(pos.x, pos.z) == null, "premise: generating");
+                boolean right =
+                        switch (call) {
+                            case "biome" ->
+                                    world.biome(pos.getMinBlockX(), 60, pos.getMinBlockZ())
+                                            .equals("minecraft:plains");
+                            case "capture" -> view(helper, pos).capture(true, true, true).isEmpty();
+                            case "handle" -> view(helper, pos).nativeHandle() == null;
+                            case "loaded" -> !view(helper, pos).isLoaded();
+                            default -> !world.isChunkGenerated(pos.x, pos.z);
+                        };
+                if (!right) {
+                    wrong.add(call + ": wrong answer");
+                }
+                // A look at the disk runs queued work, so only the others are exact.
+                if (!call.equals("capture")
+                        && !call.equals("generated")
+                        && cache.getChunkNow(pos.x, pos.z) != null) {
+                    wrong.add(call + ": waited for the generation");
+                }
+            } finally {
+                cache.removeRegionTicket(HOLD, pos, 0, pos);
+            }
+        }
+        require(helper, wrong.isEmpty(), wrong.toString());
+        helper.succeed();
+    }
+
+    /**
+     * {@code ChunkEvent.Unload} fires before the save: a load from inside it would read the old
+     * file and make it the live chunk.
+     */
+    @GameTest(template = "empty", timeoutTicks = 20000, batch = "eris_capture")
+    public static void aCaptureWhileTheChunkUnloadsKeepsTheLastChange(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        McWorld world = overworld(helper);
+        ChunkPos captured = farChunk();
+        ChunkPos loaded = farChunk();
+        for (ChunkPos pos : List.of(captured, loaded)) {
+            level.getChunk(pos.x, pos.z);
+            set(helper, at(pos, 1, 80, 1), Blocks.GOLD_BLOCK.defaultBlockState());
+        }
+        level.getChunkSource().save(true);
+        for (ChunkPos pos : List.of(captured, loaded)) {
+            set(helper, at(pos, 1, 80, 1), Blocks.DIAMOND_BLOCK.defaultBlockState());
+        }
+        Map<ChunkPos, String> seen = new ConcurrentHashMap<>();
+        Consumer<ChunkEvent.Unload> listener =
+                event -> {
+                    ChunkPos pos = event.getChunk().getPos();
+                    if (event.getLevel() != level || seen.containsKey(pos)) {
+                        return;
+                    }
+                    if (!pos.equals(captured) && !pos.equals(loaded)) {
+                        return;
+                    }
+                    // Loading another chunk makes the game publish its chunk map, so that the
+                    // unloading chunk is no longer found in it: the case that would read the file.
+                    ChunkPos other = farChunk();
+                    level.getChunk(other.x, other.z);
+                    if (level.getChunkSource().getChunkNow(pos.x, pos.z) != null) {
+                        // Recorded, not thrown: this runs inside the game's unload.
+                        seen.put(pos, "premise: the game still finds the chunk");
+                        return;
+                    }
+                    if (pos.equals(captured)) {
+                        seen.put(
+                                pos,
+                                view(helper, pos)
+                                        .capture(false, false, false)
+                                        .map(c -> c.blockState(1, 80, 1))
+                                        .orElse("empty"));
+                    } else if (pos.equals(loaded)) {
+                        seen.put(pos, world.chunk(pos.x, pos.z, false).isPresent() ? "yes" : "no");
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(ChunkEvent.Unload.class, listener);
+        AtomicInteger after = new AtomicInteger();
+        helper.succeedWhen(() -> {
+            java.util.concurrent.locks.LockSupport.parkNanos(500_000L);
+            require(helper, seen.size() == 2, "waiting for both unloads");
+            require(helper, after.incrementAndGet() > 40, "give a stale load time to show");
+            NeoForge.EVENT_BUS.unregister(listener);
+            require(
+                    helper,
+                    seen.get(captured).equals("minecraft:diamond_block"),
+                    "the capture saw " + seen.get(captured));
+            require(helper, seen.get(loaded).equals("yes"), "the unloading chunk exists");
+            for (ChunkPos pos : List.of(captured, loaded)) {
+                require(
+                        helper,
+                        level.getBlockState(at(pos, 1, 80, 1)).is(Blocks.DIAMOND_BLOCK),
+                        "the last change was lost at " + pos);
+            }
+        });
+    }
+
+    /** The unloading chunk stands in only until it is saved; after that it loads again. */
+    @GameTest(template = "empty", timeoutTicks = 20000, batch = "eris_capture")
+    public static void aChunkUnloadedEarlierInTheTickLoadsAgain(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        McWorld world = overworld(helper);
+        ChunkPos pos = farChunk();
+        level.getChunk(pos.x, pos.z);
+        set(helper, at(pos, 1, 80, 1), Blocks.DIAMOND_BLOCK.defaultBlockState());
+        AtomicBoolean unloaded = new AtomicBoolean();
+        AtomicReference<String> seen = new AtomicReference<>();
+        Consumer<ChunkEvent.Unload> unload =
+                event -> {
+                    if (event.getLevel() == level && event.getChunk().getPos().equals(pos)) {
+                        unloaded.set(true);
+                    }
+                };
+        // The end of the level's tick: after the save, before the server tick ends.
+        Consumer<LevelTickEvent.Post> afterwards =
+                event -> {
+                    if (event.getLevel() != level || !unloaded.get() || seen.get() != null) {
+                        return;
+                    }
+                    // Publishes the chunk map, as in the test above.
+                    ChunkPos other = farChunk();
+                    level.getChunk(other.x, other.z);
+                    var chunk = world.chunk(pos.x, pos.z, true).orElseThrow();
+                    var handle = (net.minecraft.world.level.chunk.LevelChunk) chunk.nativeHandle();
+                    seen.set(
+                            "loaded="
+                                    + chunk.isLoaded()
+                                    + " block="
+                                    + (handle == null
+                                            ? "no handle"
+                                            : handle.getBlockState(at(pos, 1, 80, 1))
+                                                    .is(Blocks.DIAMOND_BLOCK)));
+                };
+        NeoForge.EVENT_BUS.addListener(ChunkEvent.Unload.class, unload);
+        NeoForge.EVENT_BUS.addListener(LevelTickEvent.Post.class, afterwards);
+        helper.succeedWhen(() -> {
+            java.util.concurrent.locks.LockSupport.parkNanos(500_000L);
+            require(helper, seen.get() != null, "waiting for the unload");
+            NeoForge.EVENT_BUS.unregister(unload);
+            NeoForge.EVENT_BUS.unregister(afterwards);
+            require(helper, seen.get().equals("loaded=true block=true"), seen.get());
+        });
+    }
+
+    /** A copy of a light layer does not follow writes to the live array. */
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "eris_capture")
+    public static void theLightOfACaptureDoesNotShareTheLiveArrays(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ChunkPos pos = forcedChunk(helper);
+        var chunk = level.getChunk(pos.x, pos.z);
+        int checked = 0;
+        for (LightLayer kind : LightLayer.values()) {
+            for (int i = 0; i < chunk.getSectionsCount(); i++) {
+                int sectionY = chunk.getSectionYFromSectionIndex(i);
+                var live =
+                        level.getLightEngine()
+                                .getLayerListener(kind)
+                                .getDataLayerData(net.minecraft.core.SectionPos.of(pos, sectionY));
+                if (live == null) {
+                    continue;
+                }
+                ChunkCapture capture = view(helper, pos).capture(false, false, true).orElseThrow();
+                int y = (sectionY << 4) + 2;
+                int was = live.get(3, 2, 5);
+                live.set(3, 2, 5, was ^ 7);
+                int got =
+                        kind == LightLayer.SKY
+                                ? capture.skyLight(3, y, 5)
+                                : capture.blockLight(3, y, 5);
+                live.set(3, 2, 5, was);
+                require(helper, got == was, "the capture shares a live " + kind + " layer");
+                checked++;
+            }
+        }
+        require(helper, checked > 0, "premise: some layer exists");
+        release(helper, pos);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "eris_capture")
+    public static void closingAnswersTheWaitingCallersAtOnce(GameTestHelper helper) {
+        AsyncReads reads = reads(helper);
+        // One waits in the queue, one for a load that never ends; then one comes too late.
+        CompletableFuture<String> queued =
+                offThread(() -> reads.hopAsync(CompletableFuture::new, () -> "closed"));
+        java.util.concurrent.locks.LockSupport.parkNanos(200_000_000L);
+        reads.close();
+        require(
+                helper,
+                withoutTheServerThread(helper, queued).equals("closed"),
+                "the waiting caller");
+        require(
+                helper,
+                withoutTheServerThread(
+                                helper,
+                                offThread(() ->
+                                        reads.hopAsync(
+                                                () -> CompletableFuture.completedFuture("served"),
+                                                () -> "closed")))
+                        .equals("closed"),
+                "a later caller");
+        require(
+                helper,
+                withoutTheServerThread(
+                        helper,
+                        offThread(() ->
+                                throwsA(
+                                        IllegalStateException.class,
+                                        () -> reads.hop(() -> "served")))),
+                "a plain read fails at once");
+        helper.succeed();
+    }
+
+    /** A request that waits for a load leaves its place in the queue's limit once served. */
+    // Alone: it needs ticks that no other test slows down.
+    @GameTest(template = "empty", timeoutTicks = 20000, batch = "eris_capture_slow")
+    public static void slowLoadsDoNotKeepOtherReadsOut(GameTestHelper helper) {
+        AsyncReads reads = reads(helper);
+        AtomicInteger served = new AtomicInteger();
+        List<CompletableFuture<String>> slow = new java.util.ArrayList<>();
+        for (int i = 0; i < 64; i++) {
+            slow.add(
+                    offThread(() ->
+                            reads.hopAsync(
+                                    () -> {
+                                        served.incrementAndGet();
+                                        return new CompletableFuture<>();
+                                    },
+                                    () -> "closed")));
+        }
+        AtomicReference<CompletableFuture<String>> next = new AtomicReference<>();
+        helper.succeedWhen(() -> {
+            java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L);
+            require(helper, served.get() == 64, "serving: " + served.get());
+            if (next.get() == null) {
+                next.set(offThread(() -> reads.hop(() -> "read")));
+            }
+            require(helper, next.get().isDone(), "pending");
+            require(helper, next.get().join().equals("read"), "served");
+            require(helper, slow.stream().noneMatch(CompletableFuture::isDone), "still loading");
+            reads.close();
+        });
+    }
+
+    private static AsyncReads reads(GameTestHelper helper) {
+        return new AsyncReads(helper.getLevel().getServer(), System.getLogger("eris-test"));
     }
 }

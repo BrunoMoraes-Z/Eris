@@ -757,11 +757,10 @@ public final class WorldBridgeGameTests {
         McWorld world = bridge.mcWorlds().forLevel(helper.getLevel());
         long direct = System.nanoTime();
         for (int i = 0; i < runs; i++) {
-            world.chunkUnloaded(1, 1);
-            world.chunkLoaded(1, 1);
+            world.chunkUnloaded(chunk);
+            world.chunkLoaded(chunk);
         }
         double perSetOp = (System.nanoTime() - direct) / (2.0 * runs);
-        world.chunkUnloaded(1, 1);
         org.slf4j.LoggerFactory.getLogger("eris-test")
                 .info(
                         "ERIS-BENCH chunk event post with the bridge listeners: {} ns/event; set update alone: {} ns",
