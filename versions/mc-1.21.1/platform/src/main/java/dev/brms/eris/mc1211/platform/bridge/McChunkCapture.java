@@ -26,7 +26,6 @@ import net.minecraft.world.level.levelgen.Heightmap;
 final class McChunkCapture implements ChunkCapture {
 
     private static final BlockState AIR = Blocks.AIR.defaultBlockState();
-    private static final Predicate<BlockState> NOT_PLAIN_AIR = state -> state != AIR;
 
     /** Missing light layers, as CraftChunk#getChunkSnapshot fills them (Paper 1.21.1-133). */
     private static final DataLayer FULL_LIGHT = new DataLayer(15);
@@ -40,7 +39,10 @@ final class McChunkCapture implements ChunkCapture {
     private final long dayTimeTotal;
     private final boolean[] empty;
 
-    /** Per section; {@code null} for a section that holds nothing but plain air. */
+    /**
+     * Per section; {@code null} for a section with only air, which the game reads as plain air
+     * whatever its palette holds ({@code LevelChunk#getBlockState}), as Paper's copy does.
+     */
     private final PalettedContainer<BlockState>[] states;
 
     /** 256 entries indexed {@code z << 4 | x}; {@code null} when not captured. */
@@ -75,8 +77,7 @@ final class McChunkCapture implements ChunkCapture {
         states = containers(sections.length);
         for (int i = 0; i < sections.length; i++) {
             empty[i] = sections[i].hasOnlyAir();
-            // "Only air" also covers cave air and void air; those sections are copied too.
-            if (!empty[i] || sections[i].getStates().maybeHas(NOT_PLAIN_AIR)) {
+            if (!empty[i]) {
                 states[i] = sections[i].getStates().copy();
             }
         }

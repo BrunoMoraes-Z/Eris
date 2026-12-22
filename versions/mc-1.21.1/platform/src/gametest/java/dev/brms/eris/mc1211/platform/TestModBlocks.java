@@ -5,20 +5,29 @@ package dev.brms.eris.mc1211.platform;
 import com.mojang.serialization.MapCodec;
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.NonNullList;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.Containers;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.BaseEntityBlock;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -38,6 +47,10 @@ public final class TestModBlocks {
     public static final ResourceLocation MACHINE_ID =
             ResourceLocation.fromNamespaceAndPath("erismod", "machine");
 
+    /** The id of the loot crate block. */
+    public static final ResourceLocation CRATE_ID =
+            ResourceLocation.fromNamespaceAndPath("erismod", "crate");
+
     /** What the last {@code onRemove} saw: {@code ran:true} when the block entity was present. */
     public static volatile String cleanup = "none";
 
@@ -54,6 +67,14 @@ public final class TestModBlocks {
 
     static volatile BlockEntityType<MachineEntity> MACHINE_ENTITY;
 
+    /**
+     * Stand-in for a mod's loot container: a modded block with a property and a block entity that
+     * can hold a loot table (the game's {@code RandomizableContainer}).
+     */
+    public static volatile CrateBlock CRATE;
+
+    static volatile BlockEntityType<CrateEntity> CRATE_ENTITY;
+
     private TestModBlocks() {}
 
     @SubscribeEvent
@@ -63,6 +84,8 @@ public final class TestModBlocks {
                 helper -> {
                     MACHINE = new MachineBlock(BlockBehaviour.Properties.of().strength(1.0f));
                     helper.register(MACHINE_ID, MACHINE);
+                    CRATE = new CrateBlock(BlockBehaviour.Properties.of().strength(1.0f));
+                    helper.register(CRATE_ID, CRATE);
                 });
         event.register(
                 Registries.BLOCK_ENTITY_TYPE,
@@ -70,6 +93,8 @@ public final class TestModBlocks {
                     MACHINE_ENTITY =
                             BlockEntityType.Builder.of(MachineEntity::new, MACHINE).build(null);
                     helper.register(MACHINE_ID, MACHINE_ENTITY);
+                    CRATE_ENTITY = BlockEntityType.Builder.of(CrateEntity::new, CRATE).build(null);
+                    helper.register(CRATE_ID, CRATE_ENTITY);
                 });
     }
 
@@ -129,6 +154,71 @@ public final class TestModBlocks {
                 Entity breaker,
                 ItemStack tool) {
             return dropsOn ? 7 : 0;
+        }
+    }
+
+    /** The loot crate block. */
+    public static final class CrateBlock extends BaseEntityBlock {
+
+        CrateBlock(BlockBehaviour.Properties properties) {
+            super(properties);
+            registerDefaultState(
+                    stateDefinition.any().setValue(BlockStateProperties.POWERED, false));
+        }
+
+        @Override
+        protected void createBlockStateDefinition(
+                StateDefinition.Builder<Block, BlockState> builder) {
+            builder.add(BlockStateProperties.POWERED);
+        }
+
+        @Override
+        protected MapCodec<? extends BaseEntityBlock> codec() {
+            return simpleCodec(CrateBlock::new);
+        }
+
+        @Override
+        public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+            return new CrateEntity(pos, state);
+        }
+
+        @Override
+        protected RenderShape getRenderShape(BlockState state) {
+            return RenderShape.MODEL;
+        }
+    }
+
+    /** The loot crate's block entity. */
+    public static final class CrateEntity extends RandomizableContainerBlockEntity {
+        private NonNullList<ItemStack> items = NonNullList.withSize(27, ItemStack.EMPTY);
+
+        CrateEntity(BlockPos pos, BlockState state) {
+            super(CRATE_ENTITY, pos, state);
+        }
+
+        @Override
+        public int getContainerSize() {
+            return 27;
+        }
+
+        @Override
+        protected NonNullList<ItemStack> getItems() {
+            return items;
+        }
+
+        @Override
+        protected void setItems(NonNullList<ItemStack> replacement) {
+            items = replacement;
+        }
+
+        @Override
+        protected Component getDefaultName() {
+            return Component.literal("Crate");
+        }
+
+        @Override
+        protected AbstractContainerMenu createMenu(int id, Inventory inventory) {
+            return ChestMenu.threeRows(id, inventory, this);
         }
     }
 
