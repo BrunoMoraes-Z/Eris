@@ -9,7 +9,9 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.SolidBucketItem;
 import net.minecraft.world.item.context.UseOnContext;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
@@ -29,12 +31,11 @@ public final class PlacementFrames {
         private final UseOnContext context;
         private final ServerPlayer player;
         private final List<BlockSnapshot> snapshots;
-        private final int tick;
-        // The inventory slot of the hand, and what it held when the event was about to be posted.
+        // The inventory slot of the hand, and the item used, read while its stack still has it.
         private final int slot;
-        private final ItemStack afterUse;
-        // Whether the full powder snow bucket was put back for the question, and its answer.
-        private boolean held;
+        private final Item used;
+        // The empty bucket that was in the hand when the full one was put back for the question.
+        private ItemStack emptied;
         private boolean refused;
 
         private Frame(
@@ -46,12 +47,11 @@ public final class PlacementFrames {
             this.context = context;
             this.player = player;
             this.snapshots = snapshots;
-            this.tick = player.server.getTickCount();
             this.slot =
                     context.getHand() == InteractionHand.OFF_HAND
                             ? Inventory.SLOT_OFFHAND
                             : player.getInventory().selected;
-            this.afterUse = player.getInventory().getItem(slot);
+            this.used = context.getItemInHand().getItem();
         }
 
         public UseOnContext context() {
@@ -61,20 +61,19 @@ public final class PlacementFrames {
         /**
          * {@code SolidBucketItem#useOn} has already put the empty bucket in the hand when NeoForge
          * asks whether the block may be placed. Puts the full one, whose count NeoForge has
-         * restored, back for the time of the question, as Paper asks before it exchanges them.
+         * restored, back for the time of the question, as Paper asks before it exchanges them. The
+         * hand is told by its item: a mod may have replaced the empty bucket with an equal stack.
          *
          * @return whether it did, and {@link #answered} must follow
          */
         public boolean holdFullBucket() {
-            ItemStack used = context.getItemInHand();
             Inventory inventory = player.getInventory();
-            if (!(used.getItem() instanceof SolidBucketItem)
-                    || afterUse == used
-                    || inventory.getItem(slot) != afterUse) {
+            ItemStack now = inventory.getItem(slot);
+            if (!(used instanceof SolidBucketItem) || !now.is(Items.BUCKET)) {
                 return false;
             }
-            inventory.setItem(slot, used);
-            held = true;
+            inventory.setItem(slot, context.getItemInHand());
+            emptied = now;
             return true;
         }
 
@@ -92,17 +91,18 @@ public final class PlacementFrames {
         }
 
         /**
-         * The empty bucket goes to the slot of the hand when that still holds the full one, a copy
-         * of it, or nothing. Another item a plugin put there stays, and the empty bucket goes to
-         * the inventory, or is dropped when that is full.
+         * The empty bucket takes the slot of the hand when that holds nothing, the item that was
+         * used up (the bucket itself, or whatever copy a plugin put there, as Paper writes over it)
+         * or a single empty bucket. Anything else stays, a stack of empty buckets included, and the
+         * empty bucket goes to the inventory, or is dropped when that is full.
          */
         private void giveEmptyBucket() {
             Inventory inventory = player.getInventory();
             ItemStack now = inventory.getItem(slot);
-            if (now.isEmpty() || ItemStack.matches(now, context.getItemInHand())) {
-                inventory.setItem(slot, afterUse);
-            } else if (!inventory.add(afterUse)) {
-                player.drop(afterUse, false);
+            if (now.isEmpty() || now.is(used) || now.is(Items.BUCKET) && now.getCount() == 1) {
+                inventory.setItem(slot, emptied);
+            } else if (!inventory.add(emptied)) {
+                player.drop(emptied, false);
             }
         }
 
@@ -139,46 +139,62 @@ public final class PlacementFrames {
                 || !level.getServer().isSameThread()) {
             return;
         }
-        // A placement that threw left its frame behind.
-        while (top != null && top.tick != level.getServer().getTickCount()) {
-            top = top.previous;
-        }
         top = new Frame(top, context, player, snapshots);
     }
 
     /**
-     * The game returned from the placement of {@code context}. A refused one that nevertheless went
-     * through (the veto switched off, a later mod un-cancelling) has used the full bucket up: the
-     * player then gets the empty one.
+     * The game returned from the placement of {@code context}. Frames above it were left by nested
+     * placements that threw. A refused one that nevertheless went through (the veto switched off, a
+     * later mod un-cancelling) has used the full bucket up: the player then gets the empty one.
      */
     public static void pop(InteractionResult result, UseOnContext context) {
         Frame frame = top;
-        if (frame == null || frame.context != context) {
+        while (frame != null && frame.context != context) {
+            frame = frame.previous;
+        }
+        if (frame == null) {
             return;
         }
         top = frame.previous;
-        if (frame.held && frame.refused && result.consumesAction()) {
+        if (frame.emptied != null && frame.refused && result.consumesAction()) {
             frame.giveEmptyBucket();
         }
     }
 
     /** The placement whose event carries {@code snapshot}, or null when posted by anything else. */
     public static Frame of(Player player, BlockSnapshot snapshot) {
-        Frame frame = top;
-        if (frame == null || frame.player != player) {
-            return null;
-        }
-        for (BlockSnapshot own : frame.snapshots) {
-            if (own == snapshot) {
-                return frame;
+        for (Frame frame = top; frame != null; frame = frame.previous) {
+            if (frame.player == player) {
+                for (BlockSnapshot own : frame.snapshots) {
+                    if (own == snapshot) {
+                        return frame;
+                    }
+                }
             }
         }
         return null;
     }
 
+    /**
+     * Forgets every frame. No placement is in progress between two ticks, so what is left at the
+     * end of one was left by a placement that threw, and would keep its player.
+     */
+    public static void discard() {
+        top = null;
+    }
+
+    /** How many placements are recorded. */
+    public static int depth() {
+        int depth = 0;
+        for (Frame frame = top; frame != null; frame = frame.previous) {
+            depth++;
+        }
+        return depth;
+    }
+
     /** Forgets every frame, when the bridge that asked for them closes. */
     public static void close(Object owner) {
         listen(owner, false);
-        top = null;
+        discard();
     }
 }

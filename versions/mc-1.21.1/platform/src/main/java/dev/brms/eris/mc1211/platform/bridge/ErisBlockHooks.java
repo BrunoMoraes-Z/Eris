@@ -38,6 +38,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.level.BlockDropsEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
  * Block break and place hooks (ADR-022). Both come from NeoForge events at {@code LOW} priority
@@ -78,7 +79,10 @@ final class ErisBlockHooks
     private final ErisFireHooks fire;
     private final ErisFluidHooks fluids;
     private final java.util.Set<String> failures = ConcurrentHashMap.newKeySet();
+    private final Consumer<ServerTickEvent.Post> tickEndListener =
+            event -> PlacementFrames.discard();
     // Guarded by this.
+    private boolean tickEndOn;
     private boolean breakOn;
     private boolean placeOn;
     private boolean closed;
@@ -142,6 +146,11 @@ final class ErisBlockHooks
         breakOn = wantBreak;
         boolean wantPlace = placeHook.hasSubscribers();
         PlacementFrames.listen(this, wantPlace);
+        // Stays until close: a frame may be left behind in the tick the last listener leaves.
+        if (wantPlace && !tickEndOn) {
+            NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, tickEndListener);
+            tickEndOn = true;
+        }
         if (wantPlace && !placeOn) {
             NeoForge.EVENT_BUS.addListener(
                     EventPriority.LOW, true, BlockEvent.EntityPlaceEvent.class, placeListener);
@@ -156,6 +165,9 @@ final class ErisBlockHooks
         fire.close();
         fluids.close();
         PlacementFrames.close(this);
+        if (tickEndOn) {
+            NeoForge.EVENT_BUS.unregister(tickEndListener);
+        }
         dev.brms.eris.mc1211.platform.DispenserMixinSupport.clear(this);
         dev.brms.eris.mc1211.platform.BlockDropMixinSupport.clear(this);
         if (breakOn) {

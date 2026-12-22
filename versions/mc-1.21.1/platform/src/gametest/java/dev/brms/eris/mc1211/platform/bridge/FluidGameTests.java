@@ -16,6 +16,7 @@ import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.FluidMixinSupport;
 import dev.brms.eris.mc1211.platform.MixinAudit;
 import dev.brms.eris.mc1211.platform.OrderProbe;
+import dev.brms.eris.mc1211.platform.PlacementFrames;
 import dev.brms.eris.mc1211.platform.PluginService;
 import dev.brms.eris.mc1211.platform.TestModFluids;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -1878,5 +1879,325 @@ public final class FluidGameTests {
             clear(helper, centre);
         }
         helper.succeed();
+    }
+
+    /** What a plugin does to the player's inventory while asked about a powder snow bucket. */
+    private record Action(
+            String name, Consumer<ServerPlayer> act, String allowed, String refused) {}
+
+    private static ItemStack renamedBucket() {
+        ItemStack stack = new ItemStack(Items.POWDER_SNOW_BUCKET);
+        stack.set(
+                net.minecraft.core.component.DataComponents.CUSTOM_NAME,
+                net.minecraft.network.chat.Component.literal("renamed"));
+        return stack;
+    }
+
+    /**
+     * The totals are "full buckets, empty buckets, powder snow blocks". An allowed placement leaves
+     * one bucket, empty, for one block; a refused one leaves what the plugin made of the inventory.
+     */
+    private static List<Action> actions(GameTestHelper helper, BlockPos second) {
+        InteractionHand main = InteractionHand.MAIN_HAND;
+        return List.of(
+                new Action("nothing", player -> {}, "0 1 1", "1 0 0"),
+                new Action(
+                        "copy",
+                        player -> player.setItemInHand(main, player.getMainHandItem().copy()),
+                        "0 1 1",
+                        "1 0 0"),
+                new Action(
+                        "renamed copy",
+                        player -> player.setItemInHand(main, renamedBucket()),
+                        "0 1 1",
+                        "1 0 0"),
+                new Action(
+                        "renamed in place",
+                        player ->
+                                player.getMainHandItem()
+                                        .set(
+                                                net.minecraft.core.component.DataComponents
+                                                        .CUSTOM_NAME,
+                                                net.minecraft.network.chat.Component.literal("x")),
+                        "0 1 1",
+                        "1 0 0"),
+                // Paper writes over the hand: the plugin's second copy goes.
+                new Action(
+                        "count 2",
+                        player ->
+                                player.setItemInHand(
+                                        main, new ItemStack(Items.POWDER_SNOW_BUCKET, 2)),
+                        "0 1 1",
+                        "2 0 0"),
+                new Action(
+                        "empty bucket",
+                        player -> player.setItemInHand(main, new ItemStack(Items.BUCKET)),
+                        "0 1 1",
+                        "0 1 0"),
+                new Action(
+                        "other item",
+                        player -> player.setItemInHand(main, new ItemStack(Items.DIAMOND, 5)),
+                        "0 1 1",
+                        "0 0 0"),
+                new Action(
+                        "cleared",
+                        player -> player.setItemInHand(main, ItemStack.EMPTY),
+                        "0 1 1",
+                        "0 0 0"),
+                new Action(
+                        "slot change",
+                        player -> player.getInventory().selected = 3,
+                        "0 1 1",
+                        "1 0 0"),
+                new Action(
+                        "moved to another slot",
+                        player -> {
+                            player.getInventory().setItem(5, player.getMainHandItem());
+                            player.getInventory().setItem(0, ItemStack.EMPTY);
+                        },
+                        "0 1 1",
+                        "1 0 0"),
+                // The player's own buckets, moved into the hand: none of them goes.
+                new Action(
+                        "stack of empty buckets swapped in",
+                        player -> {
+                            ItemStack full = player.getMainHandItem();
+                            player.setItemInHand(main, new ItemStack(Items.BUCKET, 16));
+                            player.getInventory().setItem(3, full);
+                        },
+                        "0 17 1",
+                        "1 16 0"),
+                // Two blocks from one bucket, as on Paper, and one bucket back.
+                new Action(
+                        "nested use",
+                        player -> useOn(player, main, second, Direction.UP),
+                        "0 1 2",
+                        "0 1 1"));
+    }
+
+    private static String totals(
+            GameTestHelper helper, ServerPlayer player, BlockPos centre, BlockPos second) {
+        List<ItemStack> stacks = new ArrayList<>();
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            stacks.add(player.getInventory().getItem(i));
+        }
+        var drops =
+                helper.getLevel()
+                        .getEntitiesOfClass(
+                                net.minecraft.world.entity.item.ItemEntity.class,
+                                new AABB(centre).inflate(5));
+        drops.forEach(drop -> stacks.add(drop.getItem().copy()));
+        drops.forEach(net.minecraft.world.entity.item.ItemEntity::discard);
+        int full = 0;
+        int empty = 0;
+        for (ItemStack stack : stacks) {
+            if (stack.is(Items.POWDER_SNOW_BUCKET)) {
+                full += stack.getCount();
+            } else if (stack.is(Items.BUCKET)) {
+                empty += stack.getCount();
+            }
+        }
+        int snow = 0;
+        for (BlockPos pos : List.of(centre, second)) {
+            snow += is(helper, pos, Blocks.POWDER_SNOW) ? 1 : 0;
+        }
+        return full + " " + empty + " " + snow;
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void powderSnowBucketsAreConservedWhateverAPluginDoes(GameTestHelper helper) {
+        BlockPos centre = room(helper);
+        BlockPos second = centre.east();
+        Mock mock = mock(helper);
+        Action[] current = {null};
+        boolean[] refuse = {false};
+        boolean[] asked = {false};
+        try (Subscription place =
+                hooks(helper)
+                        .placeBlock()
+                        .subscribe(e -> {
+                            // A nested placement is allowed and left alone.
+                            if (!asked[0]) {
+                                asked[0] = true;
+                                current[0].act().accept(mock.player());
+                                e.cancelled(refuse[0]);
+                            }
+                        })) {
+            for (Action action : actions(helper, second.below())) {
+                for (boolean cancel : new boolean[] {false, true}) {
+                    clearRoom(helper, centre);
+                    ServerPlayer player = withPowderSnow(mock);
+                    player.moveTo(centre.getX() + 0.5, centre.getY(), centre.getZ() + 1.5);
+                    totals(helper, player, centre, second);
+                    player = withPowderSnow(mock);
+                    current[0] = action;
+                    refuse[0] = cancel;
+                    asked[0] = false;
+                    useOn(player, InteractionHand.MAIN_HAND, centre.below(), Direction.UP);
+                    String expected = cancel ? action.refused() : action.allowed();
+                    String now = totals(helper, player, centre, second);
+                    require(
+                            helper,
+                            now.equals(expected),
+                            action.name() + " refused=" + cancel + ": " + now);
+                }
+            }
+        } finally {
+            remove(helper, mock);
+            clear(helper, centre);
+        }
+        helper.succeed();
+    }
+
+    /** A mod that replaces the empty bucket with an equal one does not cost the full one. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aRefusalSurvivesAModReplacingTheHandStack(GameTestHelper helper) {
+        BlockPos centre = room(helper);
+        Mock mock = mock(helper);
+        ServerPlayer player = withPowderSnow(mock);
+        Consumer<BlockEvent.EntityPlaceEvent> mod =
+                event -> {
+                    if (event.getPos().equals(centre)) {
+                        player.setItemInHand(
+                                InteractionHand.MAIN_HAND, player.getMainHandItem().copy());
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(
+                EventPriority.NORMAL, BlockEvent.EntityPlaceEvent.class, mod);
+        try (Subscription place = hooks(helper).placeBlock().subscribe(e -> e.cancelled(true))) {
+            useOn(player, InteractionHand.MAIN_HAND, centre.below(), Direction.UP);
+            require(helper, inventory(player).equals(FULL), "holds " + inventory(player));
+        } finally {
+            NeoForge.EVENT_BUS.unregister(mod);
+            remove(helper, mock);
+            clear(helper, centre);
+        }
+        helper.succeed();
+    }
+
+    /** A plugin sets a copy and refuses, the veto is off and a mod lets the block through. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anUncancelledPlacementUsesUpACopyToo(GameTestHelper helper) {
+        BlockPos centre = room(helper);
+        Mock mock = mock(helper);
+        ServerPlayer player = withPowderSnow(mock);
+        Consumer<BlockEvent.EntityPlaceEvent> mod = event -> event.setCanceled(false);
+        NeoForge.EVENT_BUS.addListener(
+                EventPriority.LOWEST, true, BlockEvent.EntityPlaceEvent.class, mod);
+        boolean veto = VetoSettings.blocks;
+        VetoSettings.blocks = false;
+        try (Subscription place =
+                hooks(helper)
+                        .placeBlock()
+                        .subscribe(e -> {
+                            player.setItemInHand(InteractionHand.MAIN_HAND, renamedBucket());
+                            e.cancelled(true);
+                        })) {
+            useOn(player, InteractionHand.MAIN_HAND, centre.below(), Direction.UP);
+            require(
+                    helper,
+                    is(helper, centre, Blocks.POWDER_SNOW) && inventory(player).equals(EMPTIED),
+                    "holds " + inventory(player));
+        } finally {
+            VetoSettings.blocks = veto;
+            NeoForge.EVENT_BUS.unregister(mod);
+            remove(helper, mock);
+            clear(helper, centre);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A mod places from inside the place event, that placement throws and the mod catches it: the
+     * outer one keeps its hand, item and bucket, and its end takes the stale record with it.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aThrowingNestedPlacementLeavesTheOuterOneIntact(GameTestHelper helper) {
+        BlockPos centre = room(helper);
+        Mock mock = mock(helper);
+        ServerPlayer player = withPowderSnow(mock);
+        List<String> seen = new ArrayList<>();
+        boolean[] nested = {false};
+        Consumer<BlockEvent.EntityPlaceEvent> mod = throwingNested(helper, player, centre, nested);
+        NeoForge.EVENT_BUS.addListener(
+                EventPriority.NORMAL, BlockEvent.EntityPlaceEvent.class, mod);
+        try (Subscription place =
+                hooks(helper)
+                        .placeBlock()
+                        .subscribe(e -> {
+                            seen.add((e.offHand() ? "off " : "main ") + e.item().typeKey());
+                            e.cancelled(true);
+                        })) {
+            player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.STONE, 3));
+            int before = PlacementFrames.depth();
+            useOn(player, InteractionHand.MAIN_HAND, centre.below(), Direction.UP);
+            require(helper, nested[0], "the nested placement did not throw");
+            require(
+                    helper,
+                    seen.equals(List.of("main minecraft:powder_snow_bucket")),
+                    "saw " + seen);
+            require(
+                    helper,
+                    player.getMainHandItem().is(Items.POWDER_SNOW_BUCKET),
+                    "holds " + inventory(player));
+            require(helper, PlacementFrames.depth() == before, "a record stayed");
+        } finally {
+            helper.getLevel().captureBlockSnapshots = false;
+            helper.getLevel().capturedBlockSnapshots.clear();
+            NeoForge.EVENT_BUS.unregister(mod);
+            remove(helper, mock);
+            clear(helper, centre);
+        }
+        helper.succeed();
+    }
+
+    /** On the event at {@code centre}, places a second block whose own event throws. */
+    private static Consumer<BlockEvent.EntityPlaceEvent> throwingNested(
+            GameTestHelper helper, ServerPlayer player, BlockPos centre, boolean[] thrown) {
+        return event -> {
+            if (!event.getPos().equals(centre)) {
+                throw new IllegalStateException("the nested placement of this test");
+            }
+            try {
+                useOn(player, InteractionHand.OFF_HAND, centre.east().below(), Direction.UP);
+            } catch (IllegalStateException e) {
+                thrown[0] = true;
+            }
+        };
+    }
+
+    /** A placement that throws with nothing around it is forgotten at the end of the tick. */
+    @GameTest(template = "empty", batch = "eris_fluid_stale")
+    public static void aStaleRecordIsForgottenAtTheEndOfTheTick(GameTestHelper helper) {
+        BlockPos centre = room(helper);
+        Mock mock = mock(helper);
+        ServerPlayer player = withPowderSnow(mock);
+        Consumer<BlockEvent.EntityPlaceEvent> mod =
+                event -> {
+                    throw new IllegalStateException("the placement of this test");
+                };
+        NeoForge.EVENT_BUS.addListener(
+                EventPriority.NORMAL, BlockEvent.EntityPlaceEvent.class, mod);
+        try (Subscription place = hooks(helper).placeBlock().subscribe(e -> {})) {
+            boolean threw = false;
+            try {
+                useOn(player, InteractionHand.MAIN_HAND, centre.below(), Direction.UP);
+            } catch (IllegalStateException e) {
+                threw = true;
+            }
+            require(helper, threw && PlacementFrames.depth() == 1, "no stale record to forget");
+        } finally {
+            helper.getLevel().captureBlockSnapshots = false;
+            helper.getLevel().capturedBlockSnapshots.clear();
+            NeoForge.EVENT_BUS.unregister(mod);
+            remove(helper, mock);
+            clear(helper, centre);
+        }
+        helper.runAfterDelay(
+                2,
+                () -> {
+                    require(helper, PlacementFrames.depth() == 0, "the record stayed");
+                    helper.succeed();
+                });
     }
 }
