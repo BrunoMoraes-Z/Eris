@@ -235,6 +235,33 @@ class ThreadContractTest {
     }
 
     @Test
+    void aChunkCaptureIsMadeAndReadFromAnyThread() throws Exception {
+        assertThat(TYPES).contains(ChunkCapture.class);
+        assertThat(ChunkCapture.class.isAnnotationPresent(AnyThread.class)).isTrue();
+        assertThat(
+                        ChunkBridge.class
+                                .getMethod("capture", boolean.class, boolean.class, boolean.class)
+                                .isAnnotationPresent(AnyThread.class))
+                .isTrue();
+        // A capture holds copies: nothing on it may hand out a live game object.
+        for (Method method : ChunkCapture.class.getDeclaredMethods()) {
+            assertThat(
+                            method.getReturnType().isPrimitive()
+                                    || method.getReturnType() == String.class)
+                    .as("ChunkCapture." + method.getName())
+                    .isTrue();
+        }
+        for (String name : List.of("blockLoot", "biome")) {
+            assertThat(
+                            WorldBridge.class
+                                    .getMethod(name, int.class, int.class, int.class)
+                                    .isAnnotationPresent(AnyThread.class))
+                    .as("WorldBridge." + name)
+                    .isTrue();
+        }
+    }
+
+    @Test
     void asyncFuturesAreOnlyReturnedByAnyThreadMethods() {
         for (Class<?> type : TYPES) {
             for (Method method : type.getDeclaredMethods()) {

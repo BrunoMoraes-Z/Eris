@@ -21,6 +21,7 @@ public final class PaperPluginBinding implements PluginBinding {
 
     private PaperBinding binding;
     private dev.brms.eris.plugin.loader.LibraryConfig libraries;
+    private boolean layerStillInUse;
 
     /** Called by {@code ServiceLoader}; does nothing. */
     public PaperPluginBinding() {}
@@ -132,11 +133,25 @@ public final class PaperPluginBinding implements PluginBinding {
     }
 
     @Override
+    public void processEndsAfterClose() {
+        PaperBinding current = binding;
+        if (current != null) {
+            current.processEndsAfterClose();
+        }
+    }
+
+    @Override
+    public boolean layerStillInUse() {
+        return layerStillInUse;
+    }
+
+    @Override
     public void close() {
         PaperBinding current = binding;
         binding = null;
         if (current != null) {
             current.close();
+            layerStillInUse = current.layerStillInUse();
         }
     }
 }

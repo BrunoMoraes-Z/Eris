@@ -64,6 +64,7 @@ def configProbeFixtureJar = project(':test-plugins').tasks.named('configprobeJar
 def dropsDriveFixtureJar = project(':test-plugins').tasks.named('dropsdriveJar').flatMap { it.archiveFile }
 def skinDriveFixtureJar = project(':test-plugins').tasks.named('skindriveJar').flatMap { it.archiveFile }
 def lpDriveFixtureJar = project(':test-plugins').tasks.named('lpdriveJar').flatMap { it.archiveFile }
+def asyncTailFixtureJar = project(':test-plugins').tasks.named('asynctailJar').flatMap { it.archiveFile }
 def joinMsgFixtureJar = project(':test-plugins').tasks.named('joinmsgJar').flatMap { it.archiveFile }
 def msgProbeFixtureJar = project(':test-plugins').tasks.named('msgprobeJar').flatMap { it.archiveFile }
 def dispatchDriveFixtureJar = project(':test-plugins').tasks.named('dispatchdriveJar').flatMap { it.archiveFile }
@@ -129,6 +130,8 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         systemProperty 'eris.test.fixture.dispatchdrive', dispatchDriveFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.skindrive', skinDriveFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.lpdrive', lpDriveFixtureJar.get().asFile.absolutePath
+        dependsOn ':test-plugins:asynctailJar'
+        systemProperty 'eris.test.fixture.asynctail', asyncTailFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.joinmsg', joinMsgFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.msgprobe', msgProbeFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.configprobe', configProbeFixtureJar.get().asFile.absolutePath

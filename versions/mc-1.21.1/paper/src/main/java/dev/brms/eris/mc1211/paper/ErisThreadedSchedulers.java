@@ -12,7 +12,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.bukkit.World;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
 
 /**
@@ -30,12 +29,12 @@ import org.bukkit.scheduler.BukkitTask;
  */
 final class ErisThreadedSchedulers {
 
-    private final BukkitScheduler scheduler;
+    private final ErisScheduler scheduler;
     private final Global global = new Global();
     private final Region region = new Region();
     private final Async async = new Async();
 
-    ErisThreadedSchedulers(BukkitScheduler scheduler) {
+    ErisThreadedSchedulers(ErisScheduler scheduler) {
         this.scheduler = scheduler;
     }
 
@@ -247,7 +246,7 @@ final class ErisThreadedSchedulers {
         @Override
         public ScheduledTask runNow(Plugin plugin, Consumer<ScheduledTask> task) {
             Handle handle = new Handle(plugin, false);
-            handle.bind(scheduler.runTaskAsynchronously(plugin, () -> handle.run(task)));
+            handle.bind(scheduler.runDetached(plugin, () -> handle.run(task), -1, -1));
             return handle;
         }
 
@@ -256,8 +255,7 @@ final class ErisThreadedSchedulers {
                 Plugin plugin, Consumer<ScheduledTask> task, long delay, TimeUnit unit) {
             Handle handle = new Handle(plugin, false);
             handle.bind(
-                    scheduler.runTaskLaterAsynchronously(
-                            plugin, () -> handle.run(task), ticks(delay, unit)));
+                    scheduler.runDetached(plugin, () -> handle.run(task), ticks(delay, unit), -1));
             return handle;
         }
 
@@ -270,7 +268,7 @@ final class ErisThreadedSchedulers {
                 TimeUnit unit) {
             Handle handle = new Handle(plugin, true);
             handle.bind(
-                    scheduler.runTaskTimerAsynchronously(
+                    scheduler.runDetached(
                             plugin,
                             () -> handle.run(task),
                             ticks(initialDelay, unit),

@@ -236,6 +236,27 @@ public interface WorldBridge {
     boolean hasBlockEntity(int x, int y, int z);
 
     /**
+     * The pending loot of the container at the position (ADR-022 Amendment E), or empty when the
+     * block cannot have a loot table. Vanilla and mod containers alike. Reading never rolls the
+     * loot. Same threading rules as {@link #blockState}.
+     */
+    @AnyThread
+    default Optional<BlockLoot> blockLoot(int x, int y, int z) {
+        throw new UnsupportedOperationException("WorldBridge#blockLoot is not implemented");
+    }
+
+    /**
+     * The key of the biome stored for a position, for example {@code minecraft:plains}, a mod's
+     * included (ADR-022 Amendment E): the 4x4x4 cell without border blending, Bukkit's {@code
+     * World#getBiome}. It never loads or generates a chunk and never waits: a chunk that is not
+     * loaded answers what the world generator would put there.
+     */
+    @AnyThread
+    default String biome(int x, int y, int z) {
+        throw new UnsupportedOperationException("WorldBridge#biome is not implemented");
+    }
+
+    /**
      * Writes a block state. Replacing a {@code minecraft:} block that has a block entity with a
      * different block removes the old block entity first, the guard Paper's {@code
      * CraftBlock.setTypeAndData} performs (verified in build 133); a mod's block entity is cleared

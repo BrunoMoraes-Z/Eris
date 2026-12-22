@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.mc1211.paper.generated.UnsupportedScheduler;
 import dev.brms.eris.plugin.boundary.FailureBoundary;
+import dev.brms.eris.plugin.scheduler.DetachedTask;
 import dev.brms.eris.plugin.scheduler.Scheduler;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -39,6 +40,14 @@ final class ErisScheduler extends UnsupportedScheduler {
     }
 
     private BukkitTask schedule(Plugin plugin, boolean sync, Consumer<BukkitTask> body, Submit s) {
+        return schedule(plugin, sync, false, body, s);
+    }
+
+    /**
+     * @param detached whether the body is one the server does not wait for when it stops
+     */
+    private BukkitTask schedule(
+            Plugin plugin, boolean sync, boolean detached, Consumer<BukkitTask> body, Submit s) {
         if (plugin == null) {
             throw new IllegalArgumentException("Plugin cannot be null");
         }
@@ -59,11 +68,32 @@ final class ErisScheduler extends UnsupportedScheduler {
                         }
                     }
                 };
+        Runnable submitted = detached ? (DetachedTask) wrapped::run : wrapped;
         synchronized (task) {
-            task.bind(s.apply(boundaries.apply(plugin), wrapped));
+            task.bind(s.apply(boundaries.apply(plugin), submitted));
             live.put(task.getTaskId(), task);
         }
         return task;
+    }
+
+    /**
+     * The three async forms of Paper's {@code AsyncScheduler}, whose tasks the server does not wait
+     * for when it stops. A negative {@code period} runs once; a delay of 0 runs at once.
+     */
+    BukkitTask runDetached(Plugin plugin, Runnable task, long delay, long period) {
+        return schedule(
+                plugin,
+                false,
+                true,
+                of(task),
+                (o, b) -> {
+                    if (period >= 0) {
+                        return scheduler.runTaskTimerAsync(o, delay, period, b);
+                    }
+                    return delay < 0
+                            ? scheduler.runTaskAsync(o, b)
+                            : scheduler.runTaskLaterAsync(o, delay, b);
+                });
     }
 
     private static Consumer<BukkitTask> of(Runnable runnable) {

@@ -8,6 +8,7 @@ import dev.brms.eris.testkit.DifferentialRun.Observed;
 import dev.brms.eris.testkit.DifferentialRun.Target;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -74,6 +75,24 @@ class FastAsyncWorldEditDifferentialTest {
         // Nothing beyond that one isolated plugin failure: no crash report, no other plugin error.
         assertThat(erisLog).doesNotContain("Crash report").doesNotContain("Exception in thread");
         assertThat(erisLog).doesNotContain("Plugin Hello");
+        // The refusal is all that Eris logs as a problem.
+        assertThat(
+                        QuietLog.ofErisRun(
+                                "fawe-clean-refusal",
+                                List.of(
+                                        QuietLog.Expected.thrown(
+                                                "FAWE's own refusal in onLoad",
+                                                1,
+                                                1,
+                                                "Plugin FastAsyncWorldEdit threw while handling"
+                                                        + " onLoad",
+                                                "java.lang.IllegalStateException"),
+                                        QuietLog.Expected.line(
+                                                "Eris saying that it isolated the plugin",
+                                                1,
+                                                "Plugin FastAsyncWorldEdit failed: onLoad threw"))))
+                .as("Eris log")
+                .isEmpty();
     }
 
     private static String log(String server) throws java.io.IOException {

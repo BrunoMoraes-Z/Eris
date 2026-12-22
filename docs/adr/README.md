@@ -14,7 +14,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | 006 | Reserved (former launcher packaging topic, obsolete since Eris became a single server jar) | — |
 | [007](007-plugin-class-loading.md) | Plugin class loading | Accepted |
 | [008](008-hybrid-events.md) | Hybrid event semantics | Accepted |
-| [009](009-threading-model.md) | Threading model (Amendment A: the pre-login hook) | Accepted |
+| [009](009-threading-model.md) | Threading model (Amendment A: the pre-login hook; Amendment C: the async pool at stop) | Accepted |
 | 010 | Mixin policy | Draft in ARCHITECTURE.md §8.3 |
 | [011](011-licence-and-code-reuse-policy.md) | Licence and third-party code reuse policy | Accepted (legal points flagged) |
 | [012](012-craftbukkit-facade-and-nms-priority.md) | CraftBukkit facade module and early NMS access | Accepted |
@@ -27,7 +27,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [018](018-packet-access-and-netty-pipeline.md) | Packet access and the Netty pipeline (ProtocolLib): real channel for NMS-granted plugins, `MinecraftServer#getServer` accessor Mixin as an exception to the M5 member rule, `CraftChatMessage`, negotiation guard (no payload hiding, decided by owner 2026-12-21), configuration send queue and pong hold for granted plugins (Amendments C to E) | Accepted |
 | [020](020-items-and-inventories.md) | Items, inventories and the Material strategy (M3) | Accepted (amended after the architect review) |
 | [021](021-bundled-spark.md) | Bundled spark profiler (replaces `/timings`) | Implemented |
-| [022](022-blocks-and-player-state.md) | Blocks, block events and player state (M3 block half) | Accepted |
+| [022](022-blocks-and-player-state.md) | Blocks, block events and player state (M3 block half; Amendment E: chunk capture, biome, pending loot) | Accepted |
 | [023](023-same-name-command-policy.md) | Same-name command policy (plugin beats vanilla, mod beats plugin) | Accepted, reviewed |
 | [024](024-legacy-api-class-rewrite.md) | Legacy API class rewrite (`InventoryView` and the enum-to-interface types) | Accepted |
 | [025](025-entity-owner-tamed-shooter-contract.md) | Entity owner, tamed state and projectile shooter | Accepted (shooterBlock deferred) |

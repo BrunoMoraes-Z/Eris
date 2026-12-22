@@ -1,0 +1,9 @@
+name: AsyncTail
+version: 1.0.0
+main: dev.brms.eris.fixture.asynctail.AsyncTailPlugin
+api-version: '1.21'
+authors: [eris]
+description: Eris fixture whose async tasks are still running or waiting when the server stops.
+commands:
+  asynctail:
+    description: Starts the async tasks.
