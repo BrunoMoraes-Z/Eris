@@ -249,6 +249,7 @@ tasks.named('test') {
     doFirst { testWorkDir.get().asFile.mkdirs() }
     workingDir = testWorkDir
     systemProperty 'eris.expected.version', project.version.toString()
+    systemProperty 'eris.asmVersion', libs.versions.asm.get()
 }
 
 // The measured world must not carry what earlier runs saved: the vanilla allocation of
