@@ -16,7 +16,11 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
 
 /** The guard test of ADR-036 item 3b: only jars the repository pins can be in the database. */
 class CompatDatabaseTest {
@@ -52,7 +56,6 @@ class CompatDatabaseTest {
             if (entry.assume()) {
                 assertThat(entry.tested()).isEqualTo(entry.version());
             }
-            assertDescriptorAgrees(entry, file);
             assertThat(entry.verified()).matches("\\d{4}-\\d{2}-\\d{2}");
             if (entry.identity()) {
                 assertThat(entry.nms()).isNotEqualTo(Verdict.Nms.UNVERIFIED);
@@ -60,11 +63,42 @@ class CompatDatabaseTest {
         }
     }
 
-    /** A6: name and main equal the pinned jar's plugin.yml (skipped when the jar is not cached). */
+    /**
+     * A6: name and main equal the pinned jar's plugin.yml. One test per entry, so that a jar that
+     * is not cached skips only its own entry; CI fetches the jars and makes a missing one fail
+     * ({@code ERIS_REQUIRE_SERVICE_PLUGINS=1}).
+     */
+    @TestFactory
+    Stream<DynamicTest> everyEntryAgreesWithItsPinnedDescriptor() throws IOException {
+        Properties pins = pins();
+        return CompatDatabase.load().entries().stream()
+                .map(entry ->
+                        DynamicTest.dynamicTest(
+                                entry.name() + " " + entry.version(),
+                                () -> assertDescriptorAgrees(entry, pinnedFile(pins, entry))));
+    }
+
+    private static String pinnedFile(Properties pins, Entry entry) {
+        return pins.stringPropertyNames().stream()
+                .filter(k -> k.endsWith(".sha256"))
+                .filter(k -> pins.getProperty(k).equals(entry.sha256()))
+                .map(k -> pins.getProperty(k.replace(".sha256", ".file")))
+                .findFirst()
+                .orElseThrow();
+    }
+
     private static void assertDescriptorAgrees(Entry entry, String file) throws IOException {
         Path jar = Path.of(System.getProperty("eris.servicePluginCache")).resolve(file);
-        org.junit.jupiter.api.Assumptions.assumeTrue(
-                Files.isRegularFile(jar), file + " is not in local/cache/service-plugins");
+        if (!Files.isRegularFile(jar)) {
+            String missing =
+                    file
+                            + " is not in local/cache/service-plugins (run"
+                            + " :test-plugins:fetchServicePlugins)";
+            if (Boolean.getBoolean("eris.requireServicePlugins")) {
+                throw new AssertionError(missing);
+            }
+            Assumptions.abort(missing);
+        }
         try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(jar.toFile())) {
             var yml =
                     zip.getEntry("paper-plugin.yml") != null

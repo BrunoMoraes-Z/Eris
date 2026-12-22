@@ -28,6 +28,18 @@ jobs:
         with:
           path: local/cache/spark
           key: spark-${{ hashFiles('versions/mc-1.21.1/release.json') }}
+      # The pinned third-party plugin jars (ADR-011 tier C). CompatDatabaseTest checks every
+      # database entry against them, so CI must have them; :test-plugins:fetchServicePlugins
+      # verifies their SHA-256 on every run.
+      - uses: actions/cache@v6
+        with:
+          path: local/cache/service-plugins
+          key: service-plugins-${{ hashFiles('test-plugins/service-plugins.properties') }}
+      - name: Fetch the pinned plugins
+        shell: bash
+        run: ./gradlew :test-plugins:fetchServicePlugins
       - name: Build
         shell: bash
+        env:
+          ERIS_REQUIRE_SERVICE_PLUGINS: '1'
         run: ./gradlew build
