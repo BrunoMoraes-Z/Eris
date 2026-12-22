@@ -185,8 +185,8 @@ class ProtectionDifferentialTest {
                                         QuietLog.Expected.thrown(
                                                 "GriefPrevention's auto-extension needs chunk"
                                                         + " snapshots, not implemented yet",
-                                                1,
-                                                1,
+                                                2,
+                                                2,
                                                 "Plugin GriefPrevention threw while handling event"
                                                         + " org.bukkit.event.player"
                                                         + ".PlayerInteractEvent",

@@ -281,7 +281,7 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
             bot.performCommand("basicclaims");
             shovelClick(BASE_X + 40, BASE_Z, "private corner one");
         });
-        at(() -> shovelClick(BASE_X + 46, BASE_Z + 6, "private corner two"));
+        at(() -> shovelClick(BASE_X + 49, BASE_Z + 9, "private corner two"));
         at(() -> {
             say("private claim at centre: " + claimAt(BASE_X + 43, BASE_Z + 3));
             bot.performCommand("trust ErisFriend");
