@@ -34,6 +34,16 @@ public final class QuietLog {
                 .toList();
     }
 
+    /** The {@link #problems} of the Eris run of the differential called {@code script}. */
+    public static List<String> ofErisRun(String script) throws IOException {
+        return problems(
+                output(
+                        Path.of(
+                                System.getProperty("eris.test.work"),
+                                "servers",
+                                "diff-" + script + "-eris")));
+    }
+
     /**
      * The captured output of every boot a differential run left in {@code serverDirectory}
      * (standard error included), in boot order. The warm-up boot is not part of it.

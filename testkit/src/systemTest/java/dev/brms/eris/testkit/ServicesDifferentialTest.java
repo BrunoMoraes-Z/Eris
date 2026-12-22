@@ -84,6 +84,7 @@ class ServicesDifferentialTest {
         System.out.println(result.markdown());
 
         result.requireMatch();
+        assertThat(QuietLog.ofErisRun(SERVICES.name())).as("quiet Eris log").isEmpty();
         assertThat(result.reference().exitCode()).as("Paper exit code").isZero();
         assertThat(result.eris().exitCode()).as("Eris exit code").isZero();
     }
