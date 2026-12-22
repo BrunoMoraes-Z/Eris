@@ -15,6 +15,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
@@ -33,8 +34,15 @@ class ThirdPartyNoticesTest {
             "eris-gate-stubs/org/spigotmc/SpigotConfig.class", new byte[0],
             "io/papermc/paper/Resolver.class", new byte[0]));
 
+    private final Set<String> compiled = Set.of(
+            "dev/brms/eris/Main.class",
+            "dev/brms/eris/Binding.class",
+            "org/spigotmc/SpigotConfig.class");
+
     private String notices() {
-        return "File: gson-2.10.1.jar\n"
+        return "Everything\n----------\n"
+                + "Licence: MIT\n"
+                + "File: gson-2.10.1.jar\n"
                 + "File: eris-spark.jar sha256:" + sha256(spark) + "\n"
                 + "Class: io/papermc/paper/Resolver.class\n"
                 + "Licence-Text: licenses/Apache-2.0.txt\n";
@@ -50,11 +58,11 @@ class ThirdPartyNoticesTest {
         outer.put("dev/brms/eris/Main.class", new byte[0]);
         outer.put("eris-platform.jar", jar(platform));
         outer.put("eris-spark.jar", spark);
-        outer.put("LICENSE", new byte[0]);
-        outer.put("licenses/Apache-2.0.txt", new byte[0]);
+        outer.put("LICENSE", text("GPL"));
+        outer.put("licenses/Apache-2.0.txt", text("Apache"));
         outer.put(ThirdPartyNotices.NOTICES, notices.getBytes(StandardCharsets.UTF_8));
         outer.putAll(extraOuter);
-        return ThirdPartyNotices.check(Files.write(dir.resolve("eris.jar"), jar(outer)));
+        return ThirdPartyNotices.check(Files.write(dir.resolve("eris.jar"), jar(outer)), compiled);
     }
 
     @Test
@@ -117,6 +125,56 @@ class ThirdPartyNoticesTest {
     void failsOnAMissingLicenceText() throws IOException {
         assertThat(check(notices() + "Licence-Text: licenses/None.txt\n", Map.of(), Map.of()))
                 .singleElement().asString().contains("licenses/None.txt");
+    }
+
+    @Test
+    void failsOnAMalformedMarkerLine() throws IOException {
+        for (String line : List.of(
+                "Licence-Text: licenses/Apache-2.0.txt ", "File: ", "File:", "Licence-text: a.txt", "  Class: a/B.class")) {
+            assertThat(check(notices() + line + "\n", Map.of(), Map.of()))
+                    .as(line)
+                    .singleElement()
+                    .asString()
+                    .startsWith("Malformed line");
+        }
+    }
+
+    @Test
+    void failsOnAnEmptyLicenceText() throws IOException {
+        assertThat(check(notices(), Map.of(), Map.of("licenses/Apache-2.0.txt", text(" \n"))))
+                .singleElement().asString().contains("licenses/Apache-2.0.txt is empty");
+        assertThat(check(notices(), Map.of(), Map.of("LICENSE", new byte[0])))
+                .singleElement().asString().contains("LICENSE is empty");
+    }
+
+    @Test
+    void failsOnAnEntryWithoutALicence() throws IOException {
+        byte[] extra = jar(Map.of());
+        assertThat(check(
+                        notices() + "Other\n-----\nFile: other-1.jar\nLicence: \n",
+                        Map.of("other-1.jar", extra),
+                        Map.of()))
+                .singleElement().asString().contains("other-1.jar states no Licence:");
+    }
+
+    @Test
+    void failsOnDifferentFilesOfTheSameName() throws IOException {
+        byte[] other = jar(Map.of("com/google/gson/Other.class", new byte[0]));
+        assertThat(check(notices(), Map.of("elsewhere/gson-2.10.1.jar", other), Map.of()))
+                .singleElement().asString().contains("different files named gson-2.10.1.jar");
+    }
+
+    @Test
+    void failsOnAClassInAnErisPackageThatTheBuildDidNotCompile() throws IOException {
+        binding.put("dev/brms/eris/shaded/Lib.class", new byte[0]);
+        binding.put("eris-gate-stubs/org/bukkit/Extra.class", new byte[0]);
+        assertThat(check(notices(), Map.of(), Map.of()))
+                .hasSize(2)
+                .allMatch(problem -> problem.contains("did not compile"));
+    }
+
+    private static byte[] text(String text) {
+        return text.getBytes(StandardCharsets.UTF_8);
     }
 
     private static byte[] jar(Map<String, byte[]> entries) {

@@ -4,5 +4,6 @@
 tasks.register('verifyThirdPartyNotices', dev.brms.eris.buildlogic.VerifyThirdPartyNotices) {
     group = 'verification'
     description = 'Fails when a shipped third-party jar or class has no entry in THIRD-PARTY-NOTICES.'
+    repository = rootProject.layout.projectDirectory
     marker = layout.buildDirectory.file('verifyThirdPartyNotices.ok')
 }
