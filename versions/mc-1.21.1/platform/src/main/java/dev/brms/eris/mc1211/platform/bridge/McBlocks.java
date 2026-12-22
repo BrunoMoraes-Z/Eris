@@ -122,7 +122,8 @@ final class McBlocks implements BlockBridge {
         return parsed.computeIfAbsent(text, McBlocks::parse);
     }
 
-    private static Optional<BlockState> parse(String text) {
+    /** The game state for a state text, not cached. Safe from any thread. */
+    static Optional<BlockState> parse(String text) {
         try {
             var result =
                     BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK.asLookup(), text, false);

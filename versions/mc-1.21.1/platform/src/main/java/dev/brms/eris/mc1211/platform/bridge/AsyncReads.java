@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Semaphore;
@@ -101,6 +102,15 @@ final class AsyncReads {
 
     /** Runs {@code read} on the server thread and waits at most the timeout. */
     <T> T hop(Supplier<T> read) {
+        return hopAsync(() -> CompletableFuture.completedFuture(read.get()));
+    }
+
+    /**
+     * Like {@link #hop} for a read that may have to wait for something else, such as a chunk load:
+     * {@code read} runs on the server thread, must not block, and the caller waits for the future
+     * it returns, with one bound over both steps.
+     */
+    <T> T hopAsync(Supplier<CompletableFuture<T>> read) {
         try {
             if (!waiting.tryAcquire(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                 throw new IllegalStateException("Asynchronous block read timed out");
@@ -116,7 +126,18 @@ final class AsyncReads {
                     return; // the caller gave up
                 }
                 try {
-                    result.complete(read.get());
+                    read.get()
+                            .whenComplete((value, failure) -> {
+                                if (failure == null) {
+                                    result.complete(value);
+                                } else {
+                                    result.completeExceptionally(
+                                            failure instanceof CompletionException
+                                                            && failure.getCause() != null
+                                                    ? failure.getCause()
+                                                    : failure);
+                                }
+                            });
                 } catch (Throwable t) {
                     result.completeExceptionally(t);
                 }

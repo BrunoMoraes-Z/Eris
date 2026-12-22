@@ -2,7 +2,9 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.bridge.BlockLoot;
 import dev.brms.eris.bridge.ChunkBridge;
+import dev.brms.eris.bridge.ChunkCapture;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerBridge;
@@ -25,6 +27,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 
 /**
  * A world by dimension key. The immutable facts (name, UID, environment, seed, heights) are read
@@ -528,6 +531,70 @@ final class McWorld implements WorldBridge {
     }
 
     @Override
+    public Optional<BlockLoot> blockLoot(int x, int y, int z) {
+        ServerLevel current = level;
+        if (current == null) {
+            return Optional.empty();
+        }
+        BlockPos pos = new BlockPos(x, y, z);
+        return read(
+                "block read",
+                x,
+                z,
+                chunk -> {
+                    // The plain map: LevelChunk#getBlockEntity may create the entity.
+                    var entity = chunk.getBlockEntities().get(pos);
+                    if (entity == null && chunk.getBlockState(pos).hasBlockEntity()) {
+                        // A racy miss must not read as "cannot hold loot": ask the server thread.
+                        throw new IllegalStateException("Block entity not visible");
+                    }
+                    return lootOf(entity);
+                },
+                () -> lootOf(current.getBlockEntity(pos)));
+    }
+
+    /** Reads the two fields only: going through the inventory would roll the loot. */
+    private static Optional<BlockLoot> lootOf(
+            net.minecraft.world.level.block.entity.BlockEntity entity) {
+        if (!(entity instanceof net.minecraft.world.RandomizableContainer container)) {
+            return Optional.empty();
+        }
+        var table = container.getLootTable();
+        return Optional.of(
+                table == null
+                        ? new BlockLoot(null, 0)
+                        : new BlockLoot(table.location().toString(), container.getLootTableSeed()));
+    }
+
+    /**
+     * The stored biome of a loaded chunk, otherwise the generator's. Deliberately not {@code
+     * Level#getNoiseBiome}: that asks the chunk source for a chunk at the BIOMES status, which can
+     * schedule generation and wait for it.
+     */
+    @Override
+    public String biome(int x, int y, int z) {
+        ServerLevel current = level;
+        if (current == null) {
+            return "minecraft:plains";
+        }
+        int quartX = x >> 2;
+        int quartY = y >> 2;
+        int quartZ = z >> 2;
+        LevelChunk chunk =
+                server.isSameThread() ? loadedNow(current, x >> 4, z >> 4) : publishedChunk(x, z);
+        if (chunk != null) {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                try {
+                    return bridge.biomeKey(chunk.getNoiseBiome(quartX, quartY, quartZ));
+                } catch (RuntimeException torn) {
+                    // A racy read of a section whose biomes are being replaced: look again.
+                }
+            }
+        }
+        return bridge.biomeKey(current.getUncachedNoiseBiome(quartX, quartY, quartZ));
+    }
+
+    @Override
     public boolean hasBlockEntity(int x, int y, int z) {
         ServerLevel current = level;
         if (current == null) {
@@ -733,6 +800,77 @@ final class McWorld implements WorldBridge {
                         }
                     });
         }
+    }
+
+    /**
+     * The chunk when the game has it loaded, asked on the server thread; never loads or generates.
+     * A chunk that reached FULL this tick is not in the visible map yet, so it is asked for again
+     * without the load flag.
+     */
+    LevelChunk loadedNow(ServerLevel current, int chunkX, int chunkZ) {
+        LevelChunk chunk = current.getChunkSource().getChunkNow(chunkX, chunkZ);
+        if (chunk == null
+                && isChunkLoaded(chunkX, chunkZ)
+                && current.getChunkSource().getChunk(chunkX, chunkZ, ChunkStatus.FULL, false)
+                        instanceof LevelChunk reached) {
+            chunk = reached;
+        }
+        return chunk;
+    }
+
+    /** See {@link ChunkBridge#capture}. The copy is always made on the server thread. */
+    Optional<ChunkCapture> capture(
+            int chunkX, int chunkZ, boolean heightMap, boolean biomes, boolean light) {
+        ServerLevel current = level;
+        if (current == null || bridge.isStopping()) {
+            return Optional.empty();
+        }
+        if (server.isSameThread()) {
+            LevelChunk chunk = loadedNow(current, chunkX, chunkZ);
+            if (chunk == null) {
+                ChunkAccess loaded = bridge.chunkLoads().loadNow(this, chunkX, chunkZ, false);
+                chunk = loaded instanceof LevelChunk full ? full : null;
+            }
+            return chunk == null
+                    ? Optional.empty()
+                    : Optional.of(
+                            McChunkCapture.of(bridge, current, chunk, heightMap, biomes, light));
+        }
+        bridge.asyncReads().warnOnce("chunk snapshot");
+        return bridge.asyncReads()
+                .hopAsync(() -> captureOnServerThread(chunkX, chunkZ, heightMap, biomes, light));
+    }
+
+    /** The server-thread half of an off-thread capture; a missing chunk loads without blocking. */
+    private CompletableFuture<Optional<ChunkCapture>> captureOnServerThread(
+            int chunkX, int chunkZ, boolean heightMap, boolean biomes, boolean light) {
+        ServerLevel current = level;
+        if (current == null || bridge.isStopping()) {
+            return CompletableFuture.completedFuture(Optional.empty());
+        }
+        LevelChunk now = loadedNow(current, chunkX, chunkZ);
+        if (now != null) {
+            return CompletableFuture.completedFuture(
+                    Optional.of(McChunkCapture.of(bridge, current, now, heightMap, biomes, light)));
+        }
+        return bridge.chunkLoads()
+                .load(this, chunkX, chunkZ, false, false)
+                .thenApply(found -> {
+                    // A server that stopped runs queued work inline, on whatever thread.
+                    if (found.isEmpty()
+                            || !server.isSameThread()
+                            || level != current
+                            || bridge.isStopping()) {
+                        return Optional.empty();
+                    }
+                    LevelChunk chunk = loadedNow(current, chunkX, chunkZ);
+                    if (chunk == null) {
+                        // The load says it exists, so this cannot generate it.
+                        chunk = current.getChunk(chunkX, chunkZ);
+                    }
+                    return Optional.of(
+                            McChunkCapture.of(bridge, current, chunk, heightMap, biomes, light));
+                });
     }
 
     /** The positions of the block entities of a chunk; see {@link ChunkBridge#blockEntities}. */

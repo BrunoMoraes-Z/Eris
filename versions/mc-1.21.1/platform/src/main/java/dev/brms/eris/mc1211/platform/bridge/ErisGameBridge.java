@@ -31,11 +31,13 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import net.minecraft.SharedConstants;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.Holder;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.biome.Biome;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -180,6 +182,27 @@ public final class ErisGameBridge implements GameBridge {
 
     boolean isStopping() {
         return stopping;
+    }
+
+    private final Map<Holder<Biome>, String> biomeKeys = new ConcurrentHashMap<>();
+
+    /**
+     * The registry key of a biome, one {@code String} instance per biome (ADR-022 Amendment E):
+     * printing a key allocates each time, and callers read it once per cell.
+     */
+    String biomeKey(Holder<Biome> biome) {
+        String known = biomeKeys.get(biome);
+        if (known != null) {
+            return known;
+        }
+        // Every biome stored in a chunk is registered; the fallback only covers a generator that
+        // answers with a direct holder.
+        return biomeKeys.computeIfAbsent(
+                biome,
+                holder ->
+                        holder.unwrapKey()
+                                .map(key -> key.location().toString())
+                                .orElse("eris:unregistered"));
     }
 
     /**
