@@ -992,7 +992,13 @@ public final class FireGameTests {
                                         e.cancelled(refuse[0]);
                                     });
                     Subscription place =
-                            hooks(helper).placeBlock().subscribe(e -> seen.add("place"))) {
+                            hooks(helper)
+                                    .placeBlock()
+                                    .subscribe(e ->
+                                            seen.add(
+                                                    "place "
+                                                            + new BlockCoord(e.x(), e.y(), e.z())
+                                                                    .equals(coord(target))))) {
                 for (var lighter : List.of(Items.FLINT_AND_STEEL, Items.FIRE_CHARGE)) {
                     String cause = lighter == Items.FIRE_CHARGE ? "FIREBALL" : "FLINT_AND_STEEL";
                     for (boolean cancel : new boolean[] {false, true}) {
@@ -1013,7 +1019,7 @@ public final class FireGameTests {
                                 seen.equals(
                                         cancel
                                                 ? List.of(cause + " true true")
-                                                : List.of(cause + " true true", "place")),
+                                                : List.of(cause + " true true", "place true")),
                                 what + " events " + seen);
                         require(
                                 helper,
