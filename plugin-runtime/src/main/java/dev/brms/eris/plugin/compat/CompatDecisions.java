@@ -27,6 +27,7 @@ public final class CompatDecisions {
     private final Map<String, PluginCompat> byName;
     private final Map<Path, String> jarHashes;
     private final Set<String> nmsNames;
+    private final Set<String> facadeNames;
 
     private CompatDecisions(
             CompatSettings settings,
@@ -51,6 +52,13 @@ public final class CompatDecisions {
             }
         }
         this.nmsNames = Set.copyOf(names);
+        Set<String> facade = new TreeSet<>();
+        for (PluginCompat decision : byName.values()) {
+            if (decision.facadeOnly()) {
+                facade.add(decision.name());
+            }
+        }
+        this.facadeNames = Set.copyOf(facade);
     }
 
     /** Decisions from the admin lists alone (no pass ran). */
@@ -75,6 +83,25 @@ public final class CompatDecisions {
             return decision.nms();
         }
         return settings.nmsPlugins().granted(pluginName) && !settings.nmsDeny().granted(pluginName);
+    }
+
+    /**
+     * Whether the plugin holds the facade-only tier (ADR-036 item 5): it sees the CraftBukkit
+     * facade classes but not Minecraft. False for a plugin that holds the full grant.
+     */
+    public boolean facadeOnly(String pluginName) {
+        PluginCompat decision = byName.get(pluginName);
+        return decision != null && decision.facadeOnly();
+    }
+
+    /** The exact descriptor names of the facade-only plugins. */
+    public Set<String> facadeOnlyNames() {
+        return facadeNames;
+    }
+
+    /** The facade-only plugins as a grant set, for the overlay lookup. */
+    public NmsGrants facadeOnlyGrants() {
+        return NmsGrants.exact(facadeNames);
     }
 
     /** Whether the plugin is told the server is Paper. */

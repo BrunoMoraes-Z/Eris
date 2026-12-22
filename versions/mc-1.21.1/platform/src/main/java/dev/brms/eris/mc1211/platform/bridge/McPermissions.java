@@ -192,21 +192,47 @@ final class McPermissions implements PermissionsBridge {
 
     /**
      * The explicit answer for the gate of a command node (ADR-034 Amendment A, gate direction).
-     * When no provider has an opinion on {@code command.<label>} of a root command, the providers
-     * are asked once for {@code minecraft.command.<target>}, so a permission plugin that manages
-     * Paper's names decides the real command. Providers only (never {@link #check}), so the lookups
-     * cannot recurse into each other; a node below the root asks nothing more.
+     * {@code command.<label>} of a root command and {@code minecraft.command.<target>} are two
+     * names for one gate, so each family of providers is asked for both before the next family: a
+     * permission plugin that manages Paper's names governs the real command even where a mod has an
+     * opinion on the gate (ADR-014, Amendment D). Providers only (never {@link #check}), so the
+     * lookups cannot recurse into each other; a node below the root asks nothing more.
      */
     Tri commandAnswer(UUID subject, String node) {
-        Tri answer = checkExplicit(subject, node);
-        if (answer.isDefined()
-                || !node.startsWith(GATE_PREFIX)
-                || node.indexOf('.', GATE_PREFIX.length()) >= 0
-                || node.indexOf(':', GATE_PREFIX.length()) >= 0) {
-            return answer;
+        String paperNode = null;
+        if (node.startsWith(GATE_PREFIX)
+                && node.indexOf('.', GATE_PREFIX.length()) < 0
+                && node.indexOf(':', GATE_PREFIX.length()) < 0) {
+            paperNode = paperNodeOf(node);
         }
-        String paperNode = paperNodeOf(node);
-        return paperNode == null ? answer : checkExplicit(subject, paperNode);
+        return paperNode == null
+                ? checkExplicit(subject, node)
+                : explicitOfEither(subject, node, paperNode, node);
+    }
+
+    /**
+     * The first defined answer for either name, family by family in the order of {@code owner},
+     * {@code first} before {@code second} inside a family; DEFAULT is never asked.
+     */
+    private Tri explicitOfEither(UUID subject, String first, String second, String owner) {
+        PermissionNodeSpec spec = nodes.get(key(owner));
+        List<ProviderKind> kinds =
+                (spec != null && spec.owner() == ProviderKind.MOD ? modOrder : pluginOrder).order();
+        for (int k = 0; k < kinds.size(); k++) {
+            ProviderKind kind = kinds.get(k);
+            if (kind == ProviderKind.DEFAULT) {
+                continue;
+            }
+            Tri answer = checkKind(kind, subject, first);
+            if (answer.isDefined()) {
+                return answer;
+            }
+            answer = checkKind(kind, subject, second);
+            if (answer.isDefined()) {
+                return answer;
+            }
+        }
+        return Tri.UNDEFINED;
     }
 
     /** The gate node of a root command to its Paper name; one entry per tree, no allocation. */
@@ -262,7 +288,7 @@ final class McPermissions implements PermissionsBridge {
         if (root == null || root.rawChild(label) == null) {
             return null;
         }
-        Tri explicit = checkExplicit(subject, node);
+        Tri explicit = explicitOfEither(subject, node, GATE_PREFIX + label, GATE_PREFIX + label);
         if (explicit.isDefined()) {
             return explicit;
         }
@@ -275,12 +301,58 @@ final class McPermissions implements PermissionsBridge {
         return check(subject, GATE_PREFIX + label);
     }
 
+    /**
+     * {@code hasPermission} of the gate name of a root command (ADR-014, Amendment D.9): the
+     * explicit answer covers both names of the gate, as the gate itself does, then the node default
+     * as for any node. Null for every other name, which takes the ordinary check.
+     */
+    private Tri gateNameAnswer(UUID subject, String node) {
+        String gate = key(node);
+        if (gate.indexOf('.', GATE_PREFIX.length()) >= 0
+                || gate.indexOf(':', GATE_PREFIX.length()) >= 0
+                || !isRootCommand(gate)) {
+            return null;
+        }
+        Tri explicit = commandAnswer(subject, gate);
+        return explicit.isDefined() ? explicit : checkKind(ProviderKind.DEFAULT, subject, node);
+    }
+
+    /**
+     * Checked before {@link #paperNodeOf}, which caches every name it is given: made-up names must
+     * not grow it. A cached Paper name already proves the child, without cutting the label out.
+     */
+    private boolean isRootCommand(String gate) {
+        ErisRootNode root = erisRoot();
+        if (root == null) {
+            return false;
+        }
+        PaperNames names = paperNames;
+        if (names.root() == root) {
+            String cached = names.byGate().get(gate);
+            if (cached != null && !cached.isEmpty()) {
+                return true;
+            }
+        }
+        return root.rawChild(gate.substring(GATE_PREFIX.length())) != null;
+    }
+
+    /** How many gate names {@link #paperNodeOf} remembers; for tests. */
+    int cachedPaperNames() {
+        return paperNames.byGate().size();
+    }
+
     @Override
     public Tri check(UUID subject, String node) {
         if (node.regionMatches(true, 0, PAPER_PREFIX, 0, PAPER_PREFIX.length())) {
             Tri real = paperNameAnswer(subject, node);
             if (real != null) {
                 return real;
+            }
+        }
+        if (node.regionMatches(true, 0, GATE_PREFIX, 0, GATE_PREFIX.length())) {
+            Tri gate = gateNameAnswer(subject, node);
+            if (gate != null) {
+                return gate;
             }
         }
         Optional<PermissionNodeSpec> spec = Optional.ofNullable(nodes.get(key(node)));
@@ -304,12 +376,25 @@ final class McPermissions implements PermissionsBridge {
             if (kind == ProviderKind.DEFAULT) {
                 continue;
             }
-            List<PermissionProvider> list = table.get(kind);
-            for (int i = 0; i < list.size(); i++) {
-                Tri answer = list.get(i).check(subject, node);
-                if (answer != null && answer.isDefined()) {
-                    return answer;
-                }
+            Tri answer = firstAnswer(table.get(kind), subject, node);
+            if (answer.isDefined()) {
+                return answer;
+            }
+        }
+        return Tri.UNDEFINED;
+    }
+
+    @Override
+    public Tri checkKind(ProviderKind kind, UUID subject, String node) {
+        return firstAnswer(providers.get(kind), subject, node);
+    }
+
+    /** Indexed on purpose: this runs from permission checks and must not allocate. */
+    private static Tri firstAnswer(List<PermissionProvider> list, UUID subject, String node) {
+        for (int i = 0; i < list.size(); i++) {
+            Tri answer = list.get(i).check(subject, node);
+            if (answer != null && answer.isDefined()) {
+                return answer;
             }
         }
         return Tri.UNDEFINED;
@@ -444,6 +529,11 @@ final class McPermissions implements PermissionsBridge {
             next.remove(key(node));
             nodes = Map.copyOf(next);
         }
+    }
+
+    /** {@link #node} without the {@code Optional}, for the paths that must not allocate. */
+    PermissionNodeSpec spec(String node) {
+        return nodes.get(key(node));
     }
 
     @Override

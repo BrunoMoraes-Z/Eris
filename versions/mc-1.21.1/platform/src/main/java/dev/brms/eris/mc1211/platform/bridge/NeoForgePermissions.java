@@ -138,12 +138,11 @@ final class NeoForgePermissions {
 
     /**
      * Mirrors the {@code command.<path>} nodes of the dispatcher (ADR-014, Amendment A.3) into the
-     * bridge registry (MOD-owned, so mod providers are asked first) and into {@code PermissionAPI}
-     * as boolean nodes, so a permission handler mod can manage them. The value a handler returns
-     * equal to {@link #NO_DEFAULT} counts as "no opinion" (see {@link #modAnswer}), so a handler
-     * can grant a command but its default {@code false} never denies one; a denial comes from the
-     * public provider API. The substituted dispatcher is required; with the kill switch off there
-     * is nothing to mirror.
+     * bridge registry (MOD-owned) and into {@code PermissionAPI} as boolean nodes, so a permission
+     * handler mod can manage them. The value a handler returns equal to {@link #NO_DEFAULT} counts
+     * as "no opinion" (see {@link #modAnswer}), so a handler can grant a command but its default
+     * {@code false} never denies one; a denial comes from the public provider API. The substituted
+     * dispatcher is required; with the kill switch off there is nothing to mirror.
      */
     private void addCommandNodes(PermissionGatherEvent.Nodes event, Set<String> existing) {
         if (!(permissions.server().getCommands().getDispatcher().getRoot()
@@ -220,6 +219,7 @@ final class NeoForgePermissions {
 
     private volatile boolean gathered;
     private final Set<PermissionNode<?>> lateNodes = ConcurrentHashMap.newKeySet();
+    private final Set<String> lateNames = ConcurrentHashMap.newKeySet();
 
     /**
      * A plugin node registered after the gather (typically in {@code onEnable}). PermissionAPI
@@ -237,21 +237,38 @@ final class NeoForgePermissions {
         }
         pluginToNeo.put(spec.node().toLowerCase(Locale.ROOT), split.joined());
         lateNodes.add(newPluginNode(split, spec.node(), spec));
+        lateNames.add(split.joined());
     }
 
-    /** The handler's view: the gathered nodes plus the late ones, live and thread-safe. */
-    Set<PermissionNode<?>> withLateNodes(Set<PermissionNode<?>> gatheredNodes) {
+    /** By name: hashing a node allocates, and the handler asks this on every silent query. */
+    boolean isLate(PermissionNode<?> node) {
+        return !lateNames.isEmpty() && lateNames.contains(node.getNodeName());
+    }
+
+    /**
+     * The handler's view: the gathered nodes of {@code delegate} plus the late ones, live and
+     * thread-safe. {@code PermissionAPI} calls {@code contains} on every query, so it is a lookup
+     * in each set; {@code AbstractSet} would copy and walk every node.
+     */
+    Set<PermissionNode<?>> withLateNodes(IPermissionHandler delegate) {
         return new java.util.AbstractSet<>() {
             @Override
+            public boolean contains(Object node) {
+                return delegate.getRegisteredNodes().contains(node)
+                        || node != null && !lateNodes.isEmpty() && lateNodes.contains(node);
+            }
+
+            @Override
             public java.util.Iterator<PermissionNode<?>> iterator() {
-                java.util.List<PermissionNode<?>> all = new java.util.ArrayList<>(gatheredNodes);
+                java.util.List<PermissionNode<?>> all =
+                        new java.util.ArrayList<>(delegate.getRegisteredNodes());
                 all.addAll(lateNodes);
                 return java.util.Collections.unmodifiableList(all).iterator();
             }
 
             @Override
             public int size() {
-                return gatheredNodes.size() + lateNodes.size();
+                return delegate.getRegisteredNodes().size() + lateNodes.size();
             }
         };
     }
@@ -304,7 +321,7 @@ final class NeoForgePermissions {
         if (neoToPlugin.containsKey(name)) {
             return null;
         }
-        PermissionNodeSpec spec = permissions.node(name).orElse(null);
+        PermissionNodeSpec spec = permissions.spec(name);
         return spec != null && spec.owner() == ProviderKind.MOD ? name : null;
     }
 

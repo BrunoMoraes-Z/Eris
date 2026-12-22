@@ -9,6 +9,7 @@ import dev.brms.eris.bridge.ProviderKind;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.Tri;
 import dev.brms.eris.plugin.boundary.FailureBoundary;
+import dev.brms.eris.plugin.boundary.ThrowingRunnable;
 import io.papermc.paper.plugin.provider.classloader.ConfiguredPluginClassLoader;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -47,6 +48,10 @@ import org.bukkit.plugin.RegisteredServiceProvider;
  *       PLUGIN-owned {@link PermissionNodeSpec}.
  * </ul>
  *
+ * <p>A default is not an explicit answer (Amendment D): the {@linkplain ExpandedDefaults expanded
+ * defaults} are rebuilt from the live registry after every change, feed the node specs, and tell
+ * what a replaced permissible says by default apart from what it was explicitly given.
+ *
  * <p>Thread safety: {@code check} runs on any thread. The attachment answer is an immutable
  * snapshot replaced on every change; service providers are a copy-on-write list, guarded against
  * re-entrance (a provider that calls {@code hasPermission} gets no answer from the provider chain
@@ -59,6 +64,9 @@ final class ErisPermissions {
         final UUID uuid;
         final PermissibleBase base;
         volatile Map<String, Boolean> explicit = Map.of();
+
+        /** The operator state the permissible was last calculated with. */
+        volatile boolean seenOp;
 
         /** Where the player's current permissible comes from; null until a facade sets it. */
         volatile java.util.function.Supplier<PermissibleBase> source;
@@ -75,9 +83,21 @@ final class ErisPermissions {
     private final ConcurrentHashMap<UUID, Subject> subjects = new ConcurrentHashMap<>();
     private final List<Subscription> subscriptions = new ArrayList<>();
     private final java.util.Set<String> reportedMod = ConcurrentHashMap.newKeySet();
-    private final ThreadLocal<boolean[]> inProvider = ThreadLocal.withInitial(() -> new boolean[1]);
+    private final ThreadLocal<ProviderCall> inProvider = ThreadLocal.withInitial(ProviderCall::new);
     private volatile List<RegisteredServiceProvider<PermissionProvider>> serviceProviders =
             List.of();
+
+    // The expanded defaults, replaced whole; the version keeps an older rebuild from winning.
+    private final java.util.concurrent.atomic.AtomicReference<ExpandedDefaults> defaults =
+            new java.util.concurrent.atomic.AtomicReference<>(ExpandedDefaults.EMPTY);
+    private final java.util.concurrent.atomic.AtomicLong requested =
+            new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.Set<String> touched = ConcurrentHashMap.newKeySet();
+    private final java.util.concurrent.atomic.AtomicBoolean syncPending =
+            new java.util.concurrent.atomic.AtomicBoolean();
+    // Main thread only: what the specs were last computed from, and the names Eris registered.
+    private ExpandedDefaults applied = ExpandedDefaults.EMPTY;
+    private final java.util.Set<String> registered = new java.util.HashSet<>();
 
     ErisPermissions(ErisServer server, PermissionsBridge bridge, MainQueue main) {
         this.server = server;
@@ -101,6 +121,7 @@ final class ErisPermissions {
     /** Creates the permissible state of an online player. */
     Subject attach(UUID uuid, Permissible player) {
         Subject subject = new Subject(uuid, new PermissibleBase(player));
+        subject.seenOp = bridge.isOp(uuid);
         subjects.put(uuid, subject);
         refresh(subject);
         return subject;
@@ -159,22 +180,80 @@ final class ErisPermissions {
     }
 
     /**
-     * {@code hasPermission(Permission)}: Bukkit uses the given object's own default when the node
-     * is not set. An unregistered object is answered from the explicit attachment value, else from
-     * the object's default; a registered node goes through the bridge like a string.
+     * {@code hasPermission(Permission)}: a declared or mod-owned node goes through the bridge like
+     * a string. An undeclared name is answered by an explicit mod or plugin answer, else by the
+     * expanded defaults, else by the object's own default, never by operator status alone and never
+     * by the node spec implied for the bridge (Amendment D.3.7).
      */
     boolean has(UUID uuid, Permission permission) {
         String name = permission.getName().toLowerCase(Locale.ROOT);
-        if (bridge.node(name).isPresent()) {
+        if (bridge.node(name).isPresent()
+                && (ownedByMod(name) || server.getPluginManager().getPermission(name) != null)) {
             return has(uuid, name);
         }
-        // Mod and plugin providers may still have an opinion; only then fall back to the object's
-        // own default, never to operator status alone.
         Tri explicit = bridge.checkExplicit(uuid, name);
         if (explicit.isDefined()) {
             return explicit == Tri.TRUE;
         }
-        return permission.getDefault().getValue(bridge.isOp(uuid));
+        boolean op = bridge.isOp(uuid);
+        Boolean byDefault = defaults.get().value(op, name);
+        return byDefault != null ? byDefault : permission.getDefault().getValue(op);
+    }
+
+    // --- A replaced permissible (Amendment D.5) -------------------------------------------
+
+    /**
+     * The bridge's answer for a player whose permissible was replaced, or undefined when the
+     * replacement is to answer by itself: a mod-owned node goes through the whole chain (the
+     * replacement is the explicit plugin answer there); any other node only when a mod provider or
+     * a plugin's permission service has something to say.
+     */
+    private Tri beyondReplacement(UUID uuid, String name) {
+        String key = name.toLowerCase(Locale.ROOT);
+        if (ownedByMod(key)) {
+            return bridge.check(uuid, key);
+        }
+        if (!bridge.checkKind(ProviderKind.MOD, uuid, key).isDefined()
+                && serviceProviders.isEmpty()) {
+            return Tri.UNDEFINED;
+        }
+        return bridge.checkExplicit(uuid, key);
+    }
+
+    boolean replacedHas(UUID uuid, PermissibleBase replacement, String name) {
+        if (name != null) {
+            Tri answer = beyondReplacement(uuid, name);
+            if (answer.isDefined()) {
+                return answer == Tri.TRUE;
+            }
+        }
+        return replacement.hasPermission(name);
+    }
+
+    boolean replacedHas(UUID uuid, PermissibleBase replacement, Permission permission) {
+        if (permission != null) {
+            Tri answer = beyondReplacement(uuid, permission.getName());
+            if (answer.isDefined()) {
+                return answer == Tri.TRUE;
+            }
+        }
+        return replacement.hasPermission(permission);
+    }
+
+    boolean replacedIsSet(UUID uuid, PermissibleBase replacement, String name) {
+        return replacement.isPermissionSet(name) || (name != null && othersSet(uuid, name));
+    }
+
+    boolean replacedIsSet(UUID uuid, PermissibleBase replacement, Permission permission) {
+        return replacement.isPermissionSet(permission)
+                || (permission != null && othersSet(uuid, permission.getName()));
+    }
+
+    /** Whether a mod provider or a plugin's permission service has an opinion. */
+    private boolean othersSet(UUID uuid, String name) {
+        String key = name.toLowerCase(Locale.ROOT);
+        return bridge.checkKind(ProviderKind.MOD, uuid, key).isDefined()
+                || serviceAnswer(uuid, key).isDefined();
     }
 
     /** {@code isPermissionSet}: Bukkit's own tracking, or an explicit mod or plugin answer. */
@@ -192,9 +271,51 @@ final class ErisPermissions {
             bridge.setOp(uuid, op);
             Subject subject = subjects.get(uuid);
             if (subject != null) {
-                recalculate(subject);
+                operatorChanged(subject);
             }
         });
+    }
+
+    /**
+     * Once per tick on the main thread: recalculates the players whose operator state changed
+     * without Eris being told ({@code /op}, {@code /deop}, a mod), at most one tick late (Amendment
+     * D.4).
+     */
+    void tick() {
+        if (subjects.isEmpty()) {
+            return;
+        }
+        for (Subject subject : subjects.values()) {
+            if (bridge.isOp(subject.uuid) != subject.seenOp) {
+                operatorChanged(subject);
+            }
+        }
+    }
+
+    /**
+     * Recalculates the permissible the player has now, as Paper's {@code PlayerList#op} does. A
+     * replacement is a plugin's code, so it runs inside that plugin's failure boundary (and not at
+     * all once the plugin is disabled).
+     */
+    private void operatorChanged(Subject subject) {
+        subject.seenOp = bridge.isOp(subject.uuid);
+        java.util.function.Supplier<PermissibleBase> source = subject.source;
+        PermissibleBase current = source == null ? null : source.get();
+        if (current == null || current == subject.base) {
+            recalculate(subject);
+            return;
+        }
+        FailureBoundary boundary = boundaryOf(current);
+        if (boundary != null) {
+            boundary.guarded("operator change", current::recalculatePermissions);
+        }
+        invalidate(subject.uuid);
+    }
+
+    /** The boundary of the plugin whose class loader defined the permissible, or null. */
+    private FailureBoundary boundaryOf(PermissibleBase permissible) {
+        ConfiguredPluginClassLoader loader = owningLoader(permissible.getClass().getClassLoader());
+        return loader == null || loader.getPlugin() == null ? null : boundaryOf(loader.getPlugin());
     }
 
     /** The value an attachment gave a non-player sender (console, command block), if any. */
@@ -210,7 +331,8 @@ final class ErisPermissions {
 
     // --- Providers ------------------------------------------------------------------------
 
-    private Tri explicitAnswer(UUID subject, String node) {
+    /** The PLUGIN provider for attachments and a replaced permissible (tests measure it). */
+    Tri explicitAnswer(UUID subject, String node) {
         Subject state = subjects.get(subject);
         if (state == null) {
             return Tri.UNDEFINED;
@@ -221,7 +343,7 @@ final class ErisPermissions {
             if (current != null && current != state.base) {
                 // A plugin (LuckPerms style) replaced the permissible: its answer is the explicit
                 // one for this player, also for checks that come from mods.
-                return replacementAnswer(current, node);
+                return replacementAnswer(subject, current, node);
             }
         }
         Boolean value = state.explicit.get(node);
@@ -229,35 +351,77 @@ final class ErisPermissions {
     }
 
     /**
-     * Asks a permissible a plugin swapped in. This runs on whatever thread a mod's permission check
-     * runs on, and the code is a plugin's, so it goes through the owning plugin's failure boundary
-     * like a service provider does. The owner is the plugin whose class loader defined the class; a
-     * permissible that no plugin owns is never called. A failure, an unknown owner or a nested call
-     * from inside the replacement answers "undefined".
+     * The plugin class loader that owns {@code loader}: the loader itself, or the nearest plugin
+     * loader up its parent chain. LuckPerms defines its classes in a jar-in-jar child loader of its
+     * plugin loader, so the class of its permissible is not defined by the plugin loader itself.
      */
-    private Tri replacementAnswer(PermissibleBase current, String node) {
-        if (!(current.getClass().getClassLoader() instanceof ConfiguredPluginClassLoader loader)
-                || loader.getPlugin() == null) {
+    private static ConfiguredPluginClassLoader owningLoader(ClassLoader loader) {
+        for (ClassLoader l = loader; l != null; l = l.getParent()) {
+            if (l instanceof ConfiguredPluginClassLoader plugin) {
+                return plugin;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Asks a permissible a plugin swapped in for an <em>explicit</em> answer. This runs on whatever
+     * thread a mod's permission check runs on, and the code is a plugin's, so it goes through the
+     * owning plugin's failure boundary like a service provider does. The owner is the plugin whose
+     * class loader defined the class; a permissible that no plugin owns is never called. A failure,
+     * an unknown owner or a nested call from inside the replacement answers "undefined", and so
+     * does a value that the expanded defaults can give (Amendment D.4): a default is not an
+     * explicit answer.
+     */
+    private Tri replacementAnswer(UUID uuid, PermissibleBase current, String node) {
+        FailureBoundary boundary = boundaryOf(current);
+        ProviderCall call = inProvider.get();
+        if (boundary == null || call.busy) {
             return Tri.UNDEFINED;
         }
-        FailureBoundary boundary = boundaryOf(loader.getPlugin());
-        boolean[] guard = inProvider.get();
-        if (boundary == null || guard[0]) {
-            return Tri.UNDEFINED;
-        }
-        guard[0] = true;
+        call.busy = true;
+        call.uuid = uuid;
+        call.current = current;
+        call.node = node;
+        call.answer = Tri.UNDEFINED;
         try {
-            Tri[] answer = {Tri.UNDEFINED};
-            boundary.guarded(
-                    "replaced permissible",
-                    () ->
-                            answer[0] =
-                                    current.isPermissionSet(node)
-                                            ? Tri.of(current.hasPermission(node))
-                                            : Tri.UNDEFINED);
-            return answer[0];
+            boundary.guarded("replaced permissible", call);
+            return call.answer;
         } finally {
-            guard[0] = false;
+            call.busy = false;
+            call.current = null;
+            call.node = null;
+        }
+    }
+
+    /**
+     * One per thread, reused: it keeps a provider from being entered again from inside itself, and
+     * carries the arguments and the answer of a call into a replaced permissible, so that the call
+     * allocates nothing (it runs for every permission check of a player LuckPerms manages).
+     */
+    private final class ProviderCall implements ThrowingRunnable {
+        private boolean busy;
+        private UUID uuid;
+        private PermissibleBase current;
+        private String node;
+        private Tri answer;
+
+        @Override
+        public void run() {
+            if (!current.isPermissionSet(node)) {
+                return;
+            }
+            boolean value = current.hasPermission(node);
+            String key = node.toLowerCase(Locale.ROOT);
+            ExpandedDefaults expanded = defaults.get();
+            boolean forOthers = expanded.canGive(false, key, value);
+            boolean forOperators = expanded.canGive(true, key, value);
+            // The operator state is only asked when it changes what the defaults can give.
+            boolean byDefault =
+                    forOthers == forOperators || !bridge.isOp(uuid) ? forOthers : forOperators;
+            if (!byDefault) {
+                answer = Tri.of(value);
+            }
         }
     }
 
@@ -266,11 +430,11 @@ final class ErisPermissions {
         if (providers.isEmpty()) {
             return Tri.UNDEFINED;
         }
-        boolean[] guard = inProvider.get();
-        if (guard[0]) {
+        ProviderCall guard = inProvider.get();
+        if (guard.busy) {
             return Tri.UNDEFINED;
         }
-        guard[0] = true;
+        guard.busy = true;
         try {
             for (RegisteredServiceProvider<PermissionProvider> registration : providers) {
                 Tri[] answer = {Tri.UNDEFINED};
@@ -292,7 +456,7 @@ final class ErisPermissions {
             }
             return Tri.UNDEFINED;
         } finally {
-            guard[0] = false;
+            guard.busy = false;
         }
     }
 
@@ -310,95 +474,70 @@ final class ErisPermissions {
                 List.copyOf(server.getServicesManager().getRegistrations(PermissionProvider.class));
     }
 
-    // --- Node registry --------------------------------------------------------------------
-
-    /** Registers (or refreshes) a plugin-owned node; a node a mod already owns keeps its owner. */
-    void registerNode(Permission permission) {
-        main.execute(() -> {
-            registerNodeNow(permission);
-            scheduleDefaultsRefresh();
-        });
+    /**
+     * Whether a plugin manages permissions: it replaced Bukkit's permission registry, as LuckPerms
+     * does, or registered a {@link PermissionProvider} service. A manager that only uses
+     * attachments is not recognised.
+     */
+    boolean managedByPlugin() {
+        return !serviceProviders.isEmpty() || server.erisPluginManager().registryTakenOver();
     }
 
-    private final java.util.concurrent.atomic.AtomicBoolean defaultsPending =
-            new java.util.concurrent.atomic.AtomicBoolean();
+    // --- Node registry --------------------------------------------------------------------
 
-    /** One refresh for any number of registrations in the same pass of the queue. */
-    private void scheduleDefaultsRefresh() {
-        if (defaultsPending.compareAndSet(false, true)) {
-            main.execute(this::refreshDefaults);
+    /**
+     * Called after every change of the permission registry, with the names that changed: rebuilds
+     * the expanded defaults on the calling thread and brings the node specs up to date on the main
+     * thread.
+     */
+    void registryChanged(java.util.Collection<String> names) {
+        long version = requested.incrementAndGet();
+        ExpandedDefaults next = ExpandedDefaults.of(version, server.getPluginManager());
+        // A rebuild that started earlier must not replace a newer one.
+        for (ExpandedDefaults current = defaults.get();
+                current.version() < version && !defaults.compareAndSet(current, next);
+                current = defaults.get()) {
+            // lost the race: look again
+        }
+        touched.addAll(names);
+        for (Subject subject : subjects.values()) {
+            invalidate(subject.uuid);
+        }
+        if (syncPending.compareAndSet(false, true)) {
+            main.execute(this::syncNodes);
+        }
+    }
+
+    /** Registers, updates and drops the specs of the nodes that changed. Main thread. */
+    private void syncNodes() {
+        syncPending.set(false);
+        ExpandedDefaults now = defaults.get();
+        ExpandedDefaults before = applied;
+        applied = now;
+        java.util.Set<String> affected = new java.util.HashSet<>();
+        for (java.util.Iterator<String> it = touched.iterator(); it.hasNext(); ) {
+            affected.add(it.next());
+            it.remove();
+        }
+        now.differences(before, affected);
+        for (String name : affected) {
+            syncNode(name, now);
         }
     }
 
     /**
-     * Bukkit gives a player every permission that is a default for them <em>and every child of one
-     * with a true value</em> (PermissibleBase#recalculatePermissions expands the children of the
-     * default permissions): a plugin that declares {@code shop.*} as default true with children
-     * {@code shop.buy} and {@code shop.sell} grants those to every player without declaring them
-     * default itself. The bridge's DEFAULT provider answers from one default per node, so the node
-     * keeps the union of its own default and the ones it inherits (non-operators and operators
-     * tracked separately, then mapped back to one {@link PermissionDefault}). Verified against
-     * Paper with ChestShop, whose {@code ChestShop.shop.buy} has no default of its own.
+     * The spec of one plugin node: the value the expanded defaults give non-operators and
+     * operators, mapped to one {@link PermissionDefault}. Where they give none, a declared node has
+     * its own default and an undeclared one Bukkit's {@code OP}. A name that only occurs as a child
+     * of a default permission gets an implied spec, except under the command prefixes, where it
+     * would take over the game's command gate. A node a mod owns is never touched.
      */
-    private void refreshDefaults() {
-        defaultsPending.set(false);
-        org.bukkit.plugin.PluginManager manager = server.getPluginManager();
-        Map<String, Integer> granted = new java.util.HashMap<>();
-        for (Object root : manager.getDefaultPermissions(false)) {
-            spreadDefault((Permission) root, 1, granted, new java.util.HashSet<>());
-        }
-        for (Object root : manager.getDefaultPermissions(true)) {
-            spreadDefault((Permission) root, 2, granted, new java.util.HashSet<>());
-        }
-        for (Permission permission : manager.getPermissions()) {
-            String name = permission.getName().toLowerCase(Locale.ROOT);
-            Optional<PermissionNodeSpec> spec = bridge.node(name);
-            if (spec.isEmpty() || spec.get().owner() != ProviderKind.PLUGIN) {
-                continue;
-            }
-            dev.brms.eris.bridge.PermissionDefault effective =
-                    switch (granted.getOrDefault(name, 0)) {
-                        case 3 -> dev.brms.eris.bridge.PermissionDefault.TRUE;
-                        case 2 -> dev.brms.eris.bridge.PermissionDefault.OP;
-                        case 1 -> dev.brms.eris.bridge.PermissionDefault.NOT_OP;
-                        default -> dev.brms.eris.bridge.PermissionDefault.FALSE;
-                    };
-            if (effective != spec.get().defaultValue()) {
-                bridge.registerNode(
-                        new PermissionNodeSpec(
-                                name, spec.get().description(), effective, ProviderKind.PLUGIN));
-            }
-        }
-    }
-
-    private void spreadDefault(
-            Permission permission,
-            int bits,
-            Map<String, Integer> granted,
-            java.util.Set<String> visited) {
-        String name = permission.getName().toLowerCase(Locale.ROOT);
-        granted.merge(name, bits, (a, b) -> a | b);
-        if (!visited.add(name)) {
-            return;
-        }
-        for (Map.Entry<String, Boolean> child : permission.getChildren().entrySet()) {
-            if (!child.getValue()) {
-                continue;
-            }
-            Permission known = server.getPluginManager().getPermission(child.getKey());
-            if (known != null) {
-                spreadDefault(known, bits, granted, visited);
-            } else {
-                granted.merge(child.getKey().toLowerCase(Locale.ROOT), bits, (a, b) -> a | b);
-            }
-        }
-    }
-
-    private void registerNodeNow(Permission permission) {
-        String name = permission.getName().toLowerCase(Locale.ROOT);
+    private void syncNode(String name, ExpandedDefaults expanded) {
+        Permission permission = server.getPluginManager().getPermission(name);
         Optional<PermissionNodeSpec> existing = bridge.node(name);
         if (existing.isPresent() && existing.get().owner() == ProviderKind.MOD) {
-            if (reportedMod.add(name)) {
+            registered.remove(name);
+            if (permission != null && reportedMod.add(name)) {
                 server.getLogger()
                         .log(
                                 Level.INFO,
@@ -408,29 +547,46 @@ final class ErisPermissions {
             }
             return;
         }
-        bridge.registerNode(
-                new PermissionNodeSpec(
-                        name,
-                        permission.getDescription(),
-                        defaultOf(permission.getDefault()),
-                        ProviderKind.PLUGIN));
+        Boolean others = expanded.value(false, name);
+        Boolean operators = expanded.value(true, name);
+        boolean implied =
+                permission == null
+                        && (others != null || operators != null)
+                        && !name.startsWith("command.")
+                        && !name.startsWith("minecraft.command.");
+        if (permission == null && !implied) {
+            if (registered.remove(name) && existing.isPresent()) {
+                bridge.unregisterNode(name);
+            }
+            return;
+        }
+        boolean forOthers =
+                others != null
+                        ? others
+                        : permission != null && permission.getDefault().getValue(false);
+        boolean forOperators =
+                operators != null
+                        ? operators
+                        : permission == null || permission.getDefault().getValue(true);
+        dev.brms.eris.bridge.PermissionDefault value =
+                forOthers
+                        ? defaultOf(
+                                forOperators ? PermissionDefault.TRUE : PermissionDefault.NOT_OP)
+                        : defaultOf(forOperators ? PermissionDefault.OP : PermissionDefault.FALSE);
+        String description = permission == null ? "" : permission.getDescription();
+        registered.add(name);
+        if (existing.isEmpty()
+                || existing.get().defaultValue() != value
+                || !existing.get().description().equals(description)) {
+            bridge.registerNode(
+                    new PermissionNodeSpec(name, description, value, ProviderKind.PLUGIN));
+        }
     }
 
     /** Whether a mod already owns the node (ADR-014); such a node is never overridden. */
     boolean ownedByMod(String name) {
-        return bridge.node(name.toLowerCase(Locale.ROOT))
-                .filter(spec -> spec.owner() == ProviderKind.MOD)
-                .isPresent();
-    }
-
-    void unregisterNode(String name) {
-        String key = name.toLowerCase(Locale.ROOT);
-        main.execute(() -> {
-            Optional<PermissionNodeSpec> existing = bridge.node(key);
-            if (existing.isPresent() && existing.get().owner() == ProviderKind.PLUGIN) {
-                bridge.unregisterNode(key);
-            }
-        });
+        Optional<PermissionNodeSpec> spec = bridge.node(name.toLowerCase(Locale.ROOT));
+        return spec.isPresent() && spec.get().owner() == ProviderKind.MOD;
     }
 
     private static dev.brms.eris.bridge.PermissionDefault defaultOf(PermissionDefault value) {

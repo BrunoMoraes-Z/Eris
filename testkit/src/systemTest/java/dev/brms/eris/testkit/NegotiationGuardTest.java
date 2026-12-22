@@ -32,7 +32,7 @@ class NegotiationGuardTest {
     }
 
     /** A normal join, a client that stalls for 40 s, then another normal join. */
-    private static String scenario(int port) throws Exception {
+    static String scenario(int port) throws Exception {
         try (PlibSupport.Joined first = PlibSupport.connect(port, "GoodOne", Behaviour.COMMON)) {
             first.client().collectChat(List.of("never"), Duration.ofSeconds(2));
         }

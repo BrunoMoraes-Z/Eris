@@ -154,7 +154,10 @@ class CompatScannerTest {
         ScanResult r =
                 scan(clazz("p/A", forName("org.bukkit.craftbukkit.entity.CraftHumanEntity")));
         assertThat(r.grant()).isFalse();
-        assertThat(r.signals()).singleElement().asString().contains("facade-only tier not built");
+        assertThat(r.signals())
+                .singleElement()
+                .asString()
+                .contains("the facade-only tier comes from the database only");
     }
 
     @Test

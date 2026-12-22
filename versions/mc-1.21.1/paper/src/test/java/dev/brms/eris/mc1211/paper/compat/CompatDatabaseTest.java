@@ -37,7 +37,7 @@ class CompatDatabaseTest {
     void everyEntryMatchesAPinnedJar() throws IOException {
         CompatDatabase db = CompatDatabase.load();
         Properties pins = pins();
-        assertThat(db.entries()).hasSize(11);
+        assertThat(db.entries()).hasSize(12);
         Set<String> seen = new HashSet<>();
         for (Entry entry : db.entries()) {
             assertThat(seen.add(entry.sha256())).as("duplicate " + entry.name()).isTrue();

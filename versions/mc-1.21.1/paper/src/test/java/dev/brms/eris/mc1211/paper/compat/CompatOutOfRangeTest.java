@@ -61,6 +61,19 @@ class CompatOutOfRangeTest {
         assertThat(decision.describe()).contains("no scan");
     }
 
+    /** A facade entry outside its range: neither the tier nor anything the scan would add. */
+    @ParameterizedTest
+    @CsvSource({"5.5.95", "6.0", "unknown"})
+    void aFacadePluginOutsideItsRangeGetsNoGrantAtAll(String version) throws IOException {
+        PluginCompat decision =
+                decide("LuckPerms", "me.lucko.luckperms.bukkit.loader.BukkitLoaderPlugin", version);
+
+        assertThat(decision.nms()).isFalse();
+        assertThat(decision.facadeOnly()).isFalse();
+        assertThat(decision.nmsSource()).isEqualTo(PluginCompat.Source.DATABASE);
+        assertThat(decision.describe()).contains("no scan");
+    }
+
     @Test
     void anotherMainClassIsStillScanned() throws IOException {
         assertThat(decide("WorldEdit", "fork.Main", "7.3.6").nms()).isTrue();

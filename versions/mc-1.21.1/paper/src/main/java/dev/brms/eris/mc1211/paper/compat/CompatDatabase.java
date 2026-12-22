@@ -415,7 +415,10 @@ public final class CompatDatabase implements CompatPolicy.Database {
     }
 
     private static boolean refusesNms(Entry entry) {
-        return entry.nms() == Verdict.Nms.OFF || entry.nms() == Verdict.Nms.UNVERIFIED;
+        // A facade entry too: the scan could give more than the entry ever meant (Amendment D3).
+        return entry.nms() == Verdict.Nms.OFF
+                || entry.nms() == Verdict.Nms.UNVERIFIED
+                || entry.nms() == Verdict.Nms.FACADE;
     }
 
     private static CompatVersion version(Entry entry) {

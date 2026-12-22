@@ -23,8 +23,10 @@ import org.bukkit.plugin.Plugin;
  *
  * <p>While {@code perm} is the permissible Eris created, permission calls take the Eris path, which
  * asks the permission bridge (mods, plugin providers, defaults). When a plugin replaces the field,
- * every permission call goes to the replacement, as in CraftBukkit, and the replacement is also
- * what the bridge's plugin provider asks, so checks that come from mods see it too.
+ * attachments and recalculation go to the replacement, as in CraftBukkit, and the replacement is
+ * also what the bridge's plugin provider asks, so checks that come from mods see it too. {@code
+ * hasPermission} and {@code isPermissionSet} go to the replacement unless a mod has an opinion the
+ * replacement does not explicitly override (ADR-014, Amendment D.5).
  */
 @SuppressWarnings({"unchecked", "deprecation"}) // erased stubs inherited from the binding
 public abstract class CraftHumanEntity extends CraftPlayerBase {
@@ -72,19 +74,25 @@ public abstract class CraftHumanEntity extends CraftPlayerBase {
     @Override
     public boolean hasPermission(String name) {
         PermissibleBase other = replaced();
-        return other == null ? super.hasPermission(name) : other.hasPermission(name);
+        return other == null
+                ? super.hasPermission(name)
+                : playerDelegate().replacedHasPermission(other, name);
     }
 
     @Override
     public boolean hasPermission(Permission permission) {
         PermissibleBase other = replaced();
-        return other == null ? super.hasPermission(permission) : other.hasPermission(permission);
+        return other == null
+                ? super.hasPermission(permission)
+                : playerDelegate().replacedHasPermission(other, permission);
     }
 
     @Override
     public boolean isPermissionSet(String name) {
         PermissibleBase other = replaced();
-        return other == null ? super.isPermissionSet(name) : other.isPermissionSet(name);
+        return other == null
+                ? super.isPermissionSet(name)
+                : playerDelegate().replacedIsPermissionSet(other, name);
     }
 
     @Override
@@ -92,7 +100,7 @@ public abstract class CraftHumanEntity extends CraftPlayerBase {
         PermissibleBase other = replaced();
         return other == null
                 ? super.isPermissionSet(permission)
-                : other.isPermissionSet(permission);
+                : playerDelegate().replacedIsPermissionSet(other, permission);
     }
 
     @Override

@@ -322,8 +322,14 @@ class M1ServiceEndToEndTest {
 
         manager.removePermission("perms.dynamic");
 
-        assertThat(bridge.permissions.node("perms.dynamic")).isEmpty();
+        // As on Paper only the registry entry goes: it stays a default permission for operators
+        // (ADR-014 Amendment D.3.4), so the bridge keeps answering it from that default.
         assertThat(manager.getPermission("perms.dynamic")).isNull();
+        assertThat(manager.getDefaultPermissions(true))
+                .extracting(Permission::getName)
+                .contains("perms.dynamic");
+        assertThat(bridge.permissions.node("perms.dynamic").orElseThrow().defaultValue())
+                .isEqualTo(dev.brms.eris.bridge.PermissionDefault.OP);
     }
 
     @Test

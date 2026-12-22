@@ -581,7 +581,8 @@ public final class MinimalClient implements AutoCloseable {
         switch (packet.id()) {
             case PLAY_KEEP_ALIVE_CLIENTBOUND -> send(PLAY_KEEP_ALIVE_SERVERBOUND, packet.data());
             case PLAY_SYSTEM_CHAT -> {
-                return NbtText.read(new DataInputStream(new ByteArrayInputStream(packet.data())));
+                DataInputStream data = new DataInputStream(new ByteArrayInputStream(packet.data()));
+                return wholeChat ? NbtText.readWhole(data) : NbtText.read(data);
             }
             case PLAY_POSITION_CLIENTBOUND -> {
                 DataInputStream data = new DataInputStream(new ByteArrayInputStream(packet.data()));
@@ -608,6 +609,8 @@ public final class MinimalClient implements AutoCloseable {
     }
 
     private int positionPackets;
+
+    private boolean wholeChat;
 
     private void walk(Walk walk, List<String> chat)
             throws IOException, DataFormatException, InterruptedException {
@@ -799,6 +802,53 @@ public final class MinimalClient implements AutoCloseable {
         return packets;
     }
 
+    /** Serverbound client_information in the play phase, protocol 767 (minecraft-data). */
+    private static final int PLAY_CLIENT_INFORMATION = 0x0A;
+
+    /**
+     * After {@link #join}: sends the client settings with the language {@code code}, as a vanilla
+     * client does when the player changes it in the options screen.
+     */
+    public void sendClientInformation(String code) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream data = new DataOutputStream(bytes);
+        writeString(data, code);
+        data.writeByte(10); // view distance
+        writeVarInt(data, 0); // chat mode: enabled
+        data.writeBoolean(true); // chat colours
+        data.writeByte(0x7F); // skin parts
+        writeVarInt(data, 1); // main hand: right
+        data.writeBoolean(false); // text filtering
+        data.writeBoolean(true); // server listings
+        send(PLAY_CLIENT_INFORMATION, bytes.toByteArray());
+    }
+
+    /**
+     * After {@link #join}: reads play packets until the connection ends, answering keep-alives and
+     * position packets and handing every system chat text, whole ({@link NbtText#readWhole}), to
+     * {@code chat}. Meant for a background thread; {@link #hangUp} ends it.
+     */
+    public void pump(java.util.function.Consumer<String> chat)
+            throws IOException, DataFormatException {
+        socket.setSoTimeout(0);
+        wholeChat = true;
+        try {
+            while (true) {
+                String text = handlePlay(read());
+                if (text != null) {
+                    chat.accept(text);
+                }
+            }
+        } catch (java.io.EOFException closed) {
+            // The server closed its side.
+        }
+    }
+
+    /** Half-closes the connection so the server sees a clean leave; {@link #pump} then returns. */
+    public void hangUp() throws IOException {
+        socket.shutdownOutput();
+    }
+
     /**
      * After {@link #join}: sends {@code command} (without the slash) the way a client sends a line
      * typed in the chat box, so it goes through the server's command dispatcher and not through
@@ -850,7 +900,7 @@ public final class MinimalClient implements AutoCloseable {
 
     private record Packet(int id, byte[] data) {}
 
-    private void send(int id, byte[] data) throws IOException {
+    private synchronized void send(int id, byte[] data) throws IOException {
         ByteArrayOutputStream payload = new ByteArrayOutputStream();
         writeVarInt(new DataOutputStream(payload), id);
         payload.write(data);

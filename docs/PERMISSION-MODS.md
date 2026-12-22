@@ -32,11 +32,34 @@ Rules for a provider: thread-safe (it can be asked from any thread, including pl
 fast, never throws (a throwing provider is skipped and reported once), `subject` is a player UUID
 that may be offline. The registry is static and server independent: register from your mod
 constructor or later; it survives `/reload`. Providers are asked in registration order and the first
-defined answer wins. Plugin-owned nodes ask the plugin side first, mod-owned nodes ask mods first
-(`PermissionOrder`); an explicit `FALSE` beats operator status.
+defined answer wins. On every node, plugin-owned or mod-owned, an explicit answer of the plugin side
+comes before yours (`PermissionOrder`); an explicit `FALSE` beats operator status.
 
 Node names are strings and are stable data (they will appear in your group files): plugin nodes are
 used as the plugin wrote them, case-insensitively (`essentials.fly`).
+
+### Next to a permission plugin such as LuckPerms
+
+A permission plugin governs (ADR-014, Amendment D.8). The first defined answer wins, on
+plugin-owned, unregistered and mod-owned nodes, commands included:
+
+1. explicit plugin answer;
+2. your mod;
+3. the default (the `plugin.yml` default, your node's own default, or the command's requirement);
+4. operator status.
+
+This holds for commands and `Player#hasPermission`. A direct `PermissionAPI.getPermission` call reaches
+the plugin only when the operator sets `permissionHandler = "eris:bridge"` (`config/neoforge-server.toml`);
+with any other handler that handler alone answers. With `eris:bridge`, only an explicit provider answer
+overrides the wrapped handler. A `command.*` node with no opinion answers as under the default handler
+(false). That handler never gives a fake player a provider answer. The gate of a command does not make this
+distinction: it asks by UUID, so a machine that runs commands under its owner's UUID gets the owner's
+answers. With a permission plugin such as LuckPerms and the
+default handler, Eris says so in one INFO line at start. So when a LuckPerms entry and your group file disagree, LuckPerms wins, and that includes its
+wildcards: a `*` granted there overrides your denials. Where the plugin has no entry, your mod
+decides. A default from `plugin.yml` is never an explicit answer, so your mod can override it. A
+plugin's explicit entry equal to that default cannot be told from it, so your mod overrides that
+too. Answer `UNDEFINED` whenever you have no entry: any other answer replaces the default.
 
 ### Depending on it
 
@@ -87,12 +110,12 @@ command tree to that player (coalesced per tick); after `/reload` Eris resends i
 The `PermissionAPI` route also sees these nodes: Eris registers every `command.<path>` as a boolean
 node. A `PermissionAPI` handler can grant a command but cannot deny it (its default `false` is read as
 no opinion because a handler cannot say "unset"); use the Eris provider API to deny. Plugin
-command nodes (`command.<label>`) are MOD-owned, so mod providers are asked first and plugin
-providers are asked when they have no opinion (tested).
+command nodes (`command.<label>`) are MOD-owned; as on every node, plugin providers are asked first
+and mod providers are asked when they have no opinion (tested).
 
 Kill switch: start the server with `-Deris.command-nodes=false` to keep the stock dispatcher (no
 conversion, no grant or deny of commands; the rest of the permission bridge is unaffected). There
-is no `eris.toml` loader yet; the setting moves there when it exists.
+is no `eris.toml` key for it yet; the setting moves there when it exists.
 
 ### FTB Ranks
 

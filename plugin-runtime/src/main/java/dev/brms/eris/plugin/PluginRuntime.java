@@ -111,7 +111,12 @@ public final class PluginRuntime {
     }
 
     public Optional<LoadedPlugin> plugin(String name) {
-        return Optional.ofNullable(plugins.get(name));
+        return Optional.ofNullable(find(name));
+    }
+
+    /** The plugin of this exact name, or null; allocates nothing, for hot paths. */
+    public LoadedPlugin find(String name) {
+        return plugins.get(name);
     }
 
     /**

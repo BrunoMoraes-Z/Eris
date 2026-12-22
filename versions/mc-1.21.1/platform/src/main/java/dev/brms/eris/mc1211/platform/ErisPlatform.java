@@ -46,6 +46,7 @@ public final class ErisPlatform {
                 MixinAudit.checkWraps(LOGGER));
         NeoForge.EVENT_BUS.addListener(PluginService::onAboutToStart);
         NeoForge.EVENT_BUS.addListener(PluginService::onStarting);
+        NeoForge.EVENT_BUS.addListener(PluginService::onStarted);
         NeoForge.EVENT_BUS.addListener(PluginService::onStopping);
         // LOWEST: after every other listener of the stop (worlds are saved and closed by then).
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, PluginService::onStopped);

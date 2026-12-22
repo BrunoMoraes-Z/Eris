@@ -353,11 +353,11 @@ public final class CommandNodeGameTests {
     }
 
     /**
-     * Plugin command nodes are MOD-owned, so mod providers are asked first; when they have no
-     * opinion the plugin providers are still asked.
+     * Plugin command nodes are MOD-owned. A plugin provider governs them too (ADR-014 Amendment
+     * D.8); a mod provider decides where the plugin provider has no opinion.
      */
     @GameTest(template = "empty")
-    public static void pluginProvidersAnswerAfterModProvidersHaveNoOpinion(GameTestHelper helper) {
+    public static void pluginProvidersGovernModOwnedCommandNodes(GameTestHelper helper) {
         CommandDispatcher<CommandSourceStack> dispatcher = dispatcher(helper);
         PermissionsBridge permissions = PermissionService.permissions();
         require(
@@ -376,8 +376,14 @@ public final class CommandNodeGameTests {
                                 (s, n) -> n.equals("command.hello") ? Tri.FALSE : Tri.UNDEFINED)) {
             require(helper, !usable(dispatcher, nonOp, "hello"), "the plugin provider denies");
             try (Subscription grant = provider("command.hello", Tri.TRUE)) {
-                require(helper, usable(dispatcher, nonOp, "hello"), "a mod answer comes first");
+                require(helper, !usable(dispatcher, nonOp, "hello"), "the plugin outranks the mod");
             }
+        }
+        try (Subscription mod = provider("command.hello", Tri.FALSE)) {
+            require(
+                    helper,
+                    !usable(dispatcher, nonOp, "hello"),
+                    "a silent plugin, the mod decides");
         }
         helper.succeed();
     }

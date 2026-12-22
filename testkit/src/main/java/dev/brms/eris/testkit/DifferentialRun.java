@@ -234,21 +234,163 @@ public final class DifferentialRun {
         }
         List<Observation> observations = new ArrayList<>();
         int exit = -1;
-        try (ServerProcess server = ServerProcess.start(directory, command, "differential")) {
+        int boot = 1;
+        Map<String, HeldClient> held = new java.util.LinkedHashMap<>();
+        ServerProcess server = ServerProcess.start(directory, command, "differential");
+        try {
             server.awaitDone(READY_TIMEOUT);
             for (Step step : script.steps()) {
                 if (step instanceof Stop) {
+                    leave(held);
                     exit = server.stop(STOP_TIMEOUT);
                     observations.add(Observation.observed("stop: exit " + exit));
+                } else if (step instanceof FixtureScript.Restart) {
+                    leave(held);
+                    observations.add(
+                            Observation.observed("restart: exit " + server.stop(STOP_TIMEOUT)));
+                    server.close();
+                    server = ServerProcess.start(directory, command, "differential-" + ++boot);
+                    server.awaitDone(READY_TIMEOUT);
+                } else if (step instanceof FixtureScript.Hold hold) {
+                    observations.add(hold(hold.player(), port, held));
+                } else if (step instanceof FixtureScript.Type type) {
+                    observations.addAll(type(type, held));
+                } else if (step instanceof FixtureScript.Language language) {
+                    held.get(language.player()).client.sendClientInformation(language.code());
+                    observations.add(
+                            Observation.observed(
+                                    "language " + language.player() + ": " + language.code()));
                 } else {
                     observations.addAll(execute(step, server, directory, port));
                 }
             }
+            leave(held);
             if (exit < 0) {
                 exit = server.stop(STOP_TIMEOUT);
             }
+        } finally {
+            leave(held);
+            server.close();
         }
         return new Observed(target, observations, exit);
+    }
+
+    /** A client that stays connected and collects its system chat on a background thread. */
+    private static final class HeldClient {
+        private final MinimalClient client;
+        private final List<String> chat = new ArrayList<>();
+        private Thread reader;
+
+        private HeldClient(MinimalClient client) {
+            this.client = client;
+        }
+
+        private void start(String player) {
+            reader =
+                    new Thread(
+                            () -> {
+                                try {
+                                    client.pump(text -> {
+                                        synchronized (chat) {
+                                            chat.add(text);
+                                            chat.notifyAll();
+                                        }
+                                    });
+                                } catch (IOException | java.util.zip.DataFormatException end) {
+                                    // Closed by leave() or by the server.
+                                }
+                            },
+                            "testkit-client-" + player);
+            reader.setDaemon(true);
+            reader.start();
+        }
+
+        private int mark() {
+            synchronized (chat) {
+                return chat.size();
+            }
+        }
+
+        private boolean await(int from, String text) throws InterruptedException {
+            long deadline = System.nanoTime() + STEP_TIMEOUT.toNanos();
+            synchronized (chat) {
+                while (chat.subList(from, chat.size()).stream().noneMatch(c -> c.contains(text))) {
+                    long remaining = (deadline - System.nanoTime()) / 1_000_000;
+                    if (remaining <= 0) {
+                        return false;
+                    }
+                    chat.wait(remaining);
+                }
+                return true;
+            }
+        }
+    }
+
+    private static Observation hold(String player, int port, Map<String, HeldClient> held)
+            throws IOException, InterruptedException {
+        IOException last = null;
+        for (int attempt = 0; attempt < 20; attempt++) {
+            MinimalClient client = null;
+            try {
+                client = MinimalClient.connect("127.0.0.1", port, Duration.ofSeconds(20));
+                MinimalClient.JoinResult result = client.join("127.0.0.1", port, player);
+                if (!result.joined()) {
+                    client.close();
+                    return Observation.refused("join " + player + ": " + result.disconnectReason());
+                }
+                HeldClient holding = new HeldClient(client);
+                holding.start(player);
+                held.put(player, holding);
+                return Observation.observed("join " + player + ": joined");
+            } catch (IOException | java.util.zip.DataFormatException e) {
+                if (client != null) {
+                    client.close();
+                }
+                last = e instanceof IOException io ? io : new IOException(e);
+                Thread.sleep(250);
+            }
+        }
+        throw last;
+    }
+
+    private static List<Observation> type(FixtureScript.Type type, Map<String, HeldClient> held)
+            throws IOException, InterruptedException {
+        HeldClient holding = held.get(type.player());
+        int mark = holding.mark();
+        holding.client.sendChatCommand(type.line());
+        List<Observation> observations = new ArrayList<>();
+        boolean all = true;
+        for (String expected : type.expectedChat()) {
+            String what = "chat " + type.player() + " after /" + type.line() + ": " + expected;
+            boolean seen = holding.await(mark, expected);
+            all &= seen;
+            observations.add(seen ? Observation.observed(what) : Observation.missing(what));
+        }
+        if (!all) {
+            synchronized (holding.chat) {
+                System.out.println(
+                        "heard by "
+                                + type.player()
+                                + " after /"
+                                + type.line()
+                                + ": "
+                                + holding.chat.subList(mark, holding.chat.size()));
+            }
+        }
+        return observations;
+    }
+
+    private static void leave(Map<String, HeldClient> held)
+            throws IOException, InterruptedException {
+        for (HeldClient holding : held.values()) {
+            try {
+                holding.client.hangUp();
+                holding.reader.join(5_000);
+            } finally {
+                holding.client.close();
+            }
+        }
+        held.clear();
     }
 
     private static void warmUp(Path directory, List<String> command)
@@ -294,6 +436,10 @@ public final class DifferentialRun {
             case AwaitFile file -> List.of(awaitFile(file, directory));
             case Client client -> client(client, port);
             case Stop stop -> List.of();
+            case FixtureScript.Restart restart -> List.of();
+            case FixtureScript.Hold hold -> List.of();
+            case FixtureScript.Type type -> List.of();
+            case FixtureScript.Language language -> List.of();
         };
     }
 

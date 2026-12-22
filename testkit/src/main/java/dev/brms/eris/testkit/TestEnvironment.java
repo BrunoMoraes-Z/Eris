@@ -188,6 +188,16 @@ public final class TestEnvironment {
         return required("eris.test.service.skinsrestorer");
     }
 
+    /** The pinned LuckPerms 5.5.96 Bukkit jar (black box, ADR-011 tier C). */
+    public static Path luckPermsPlugin() {
+        return required("eris.test.service.luckperms");
+    }
+
+    /** The {@code lpdrive} fixture plugin: runs /lp commands and probes the bot's permissions. */
+    public static Path lpDrivePlugin() {
+        return required("eris.test.fixture.lpdrive");
+    }
+
     /** The {@code wedrive} fixture plugin: drives WorldEdit commands as the bot. */
     public static Path wedrivePlugin() {
         return required("eris.test.fixture.wedrive");

@@ -166,6 +166,64 @@ class NmsGrantTest {
     }
 
     /**
+     * ADR-036 item 5: the facade-only tier serves the facade classes and nothing of Minecraft. A
+     * plugin that reflects on a facade class with a Minecraft-typed field (LuckPerms and {@code
+     * CraftHumanEntity#perm}) reads and writes the field, because the facade links in its own
+     * loader; the same plugin asking for a {@code net.minecraft} name still gets the grant hint.
+     */
+    @Test
+    void theFacadeOnlyTierSeesTheFacadeButNotMinecraft(@TempDir Path tmp) throws Exception {
+        Path game = jar(tmp, "game", "net.minecraft.fake.Game", GAME_SOURCE);
+        String holder =
+                "package org.bukkit.craftbukkit.entity; public class Holder {"
+                        + " protected volatile net.minecraft.fake.Game perm;"
+                        + " public Holder() { perm = new net.minecraft.fake.Game(); } }";
+        Path facade = jar(tmp, "facade", "org.bukkit.craftbukkit.entity.Holder", holder, game);
+        Path plugin = pluginJar(tmp);
+        AtomicReference<ParentPolicy.Overlay> full = new AtomicReference<>();
+        AtomicReference<ParentPolicy.Overlay> only = new AtomicReference<>();
+        ParentPolicy policy =
+                ParentPolicy.standard()
+                        .withOverlays(name ->
+                                name.equals("Full")
+                                        ? full.get()
+                                        : name.equals("Only") ? only.get() : null);
+        try (URLClassLoader gameLayer =
+                        new URLClassLoader(
+                                new URL[] {game.toUri().toURL()}, getClass().getClassLoader());
+                PluginLayerLoader layer =
+                        new PluginLayerLoader(List.of(), getClass().getClassLoader(), policy);
+                FacadeLoader facadeLoader = new FacadeLoader(List.of(facade), layer, gameLayer)) {
+            full.set(facadeLoader.overlay());
+            only.set(facadeLoader.facadeOnlyOverlay());
+            try (PluginClassLoader tier =
+                    new PluginClassLoader("Only", plugin, layer, List.of(), n -> null)) {
+                Class<?> holderClass =
+                        Class.forName("org.bukkit.craftbukkit.entity.Holder", true, tier);
+                java.lang.reflect.Field perm = holderClass.getDeclaredField("perm");
+                perm.setAccessible(true);
+                Object instance = holderClass.getConstructor().newInstance();
+
+                assertThat(holderClass.getClassLoader()).isSameAs(facadeLoader);
+                assertThat(perm.get(instance).getClass().getName())
+                        .isEqualTo("net.minecraft.fake.Game");
+                perm.set(instance, null);
+                assertThat(perm.get(instance)).isNull();
+                // Minecraft itself stays invisible to the tier.
+                assertThatThrownBy(() -> tier.loadClass("net.minecraft.fake.Game"))
+                        .isInstanceOf(ClassNotFoundException.class);
+                assertThatThrownBy(() -> Class.forName("net.minecraft.fake.Game", true, tier))
+                        .isInstanceOf(ClassNotFoundException.class);
+                // Documenting test (ADR-036 item 5): the tier is a visibility boundary, not a
+                // security one. A plugin that holds a facade object reaches the game layer through
+                // that object's own class loader.
+                assertThat(holderClass.getClassLoader().loadClass("net.minecraft.fake.Game"))
+                        .isNotNull();
+            }
+        }
+    }
+
+    /**
      * ADR-012 amendment: without the grant exactly one Craft name loads, the stub of {@code
      * org.bukkit.craftbukkit.CraftServer}; its members that would reach Minecraft throw a clear
      * error, and every other Craft or Minecraft name still gets the grant hint.

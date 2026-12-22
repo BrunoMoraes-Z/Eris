@@ -133,6 +133,7 @@ public final class CompatPolicy {
                         ? null
                         : database.scanVeto(plugin).orElse(null);
         boolean nms;
+        boolean facadeOnly = false;
         Source nmsSource;
         List<String> nmsDetail = List.of();
         if (settings.nmsDeny().granted(name)) {
@@ -147,6 +148,9 @@ public final class CompatPolicy {
         } else if (entry != null) {
             // A database verdict is final: off and unverified are never overridden by the scan.
             nms = entry.nms() == Verdict.Nms.ON;
+            // ADR-036 item 5: the facade-only tier, for a plugin that only reflects on the
+            // CraftBukkit classes (LuckPerms). Denied by nms-deny above like a full grant.
+            facadeOnly = entry.nms() == Verdict.Nms.FACADE;
             nmsSource = Source.DATABASE;
         } else if (veto != null) {
             nms = false;
@@ -189,6 +193,7 @@ public final class CompatPolicy {
                 name,
                 sha256,
                 nms,
+                facadeOnly,
                 nmsSource,
                 nmsDetail,
                 identity,
