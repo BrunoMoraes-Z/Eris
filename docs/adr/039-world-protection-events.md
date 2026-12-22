@@ -1,0 +1,258 @@
+# ADR-039: World-protection events (fire, fluids, buckets, hoppers, hangings, commands)
+
+- Status: Accepted for the scope (approved by the owner); design by `eris-architect`, no platform or binding code yet; owner questions at the end carry defaults
+- Date: 2026-12-22
+- Relates to: ADR-008 (hybrid events), ADR-009 (threading), ADR-016 (fake players), ADR-022 and ADR-027 (block and dispenser hooks), ADR-028 (mod veto), ADR-030 (deciding at the action site), ADR-031 (a plugin cancel is final), roadmap M4
+- ADR-038 is taken by a proposal on another branch.
+- Evidence tags: **[verified]** read for this ADR in the NeoForge 21.1.268 patched sources, with `javap` on Paper 1.21.1 build 133, in the bytecode of the pinned WorldGuard 7.0.12 and GriefPrevention 16.18.5 jars (WorldGuard's hot listeners also in its public source, tag 7.0.12), or by a static scan of the Mixins of the 468 ATM10 jars. **[inferred]** follows from those but was not run. **[to verify]** is for the implementer. Behaviour is described, not copied (ADR-011).
+
+## Context
+
+WorldGuard and GriefPrevention enable on Eris, but only the player's own break, place, interact and damage are refused by the real game. Lava poured next to a claim flows in, fire spreads into it, a bucket empties into it and a hopper under a protected chest drains it.
+
+`FiredEvents` lists 42 events. The code dispatches 44: `BlockDispenseEvent` and `BlockDropItemEvent` are fired by the platform and subscribed by the binding, but missing from that list **[verified]**. The ADR-027 platform side is on `main`: `DispenserMixin` and `ProjectileDispenseBehaviorMixin` are in the Mixin config, and `McLivingEntity` and `McEntity` implement target, AI, leash and the projectile block source. What does not exist is the *event* `EntityTargetEvent`.
+
+## Ranking
+
+"WG" and "GP" mean that the plugin registers a handler for the event **[verified]**. A handler for a parent event also receives its subclasses. Rank is the damage an unprotected case does today, then how easily it is done.
+
+| # | Event | WG | GP | Unprotected case today | Track |
+|---|-------|----|----|------------------------|-------|
+| 1 | `BlockIgnite`, `BlockBurn`, `BlockSpread` (fire) | all | all | fire burns a protected build; nobody has to be online | T1 |
+| 2 | `BlockFromTo` | yes | yes | lava or water from outside floods a claim | T2 |
+| 3 | `PlayerBucketEmpty`, `PlayerBucketFill` | yes | yes | a visitor pours lava in the claim | T2 |
+| 4 | `BlockForm` (fluids) | yes | yes | stone or a mod fluid's result forms across the border | T2 |
+| 5 | `InventoryMoveItem` | yes | no | a hopper or hopper minecart empties a protected chest | T3 |
+| 6 | `InventoryPickupItem` | no | yes | a hopper takes a dead player's locked drops | T3 |
+| 7 | `HangingBreak` (and `ByEntity`), `HangingPlace` | yes | yes | paintings and frames destroyed or placed | T4 |
+| 8 | `EntityDamage` on frames with an item, end crystals, armor stands | yes | yes | the item in a frame is stolen, a stand is broken | T4 |
+| 9 | `PlayerCommandPreprocess` | yes | yes | `/home` or `/tpa` out of a fight or a jail region | T5 |
+
+Row 8 was not on the request. Without it "hangings are protected" is false: a hit on a frame that holds an item is a damage event on Paper, not a hanging event, and Eris bridges living damage only.
+
+**Two registered events are off by default.** WorldGuard registers `BlockFromTo` and returns at once unless `high-frequency-flags` or `protect-against-liquid-flow` is on; its `fire-spread` and `lava-fire` checks in `BlockIgnite` need `high-frequency-flags` too, while its `BlockBurn` check does not **[verified]**. Tests must switch it on, and the hot hooks are subscribed on every WorldGuard server whether the flags are used or not.
+
+### Left out, and why
+
+- **Next slice (T6 and later), registered by both or by one with a real hole:** `EntityChangeBlock` (about 35 separate Paper call sites and no common hook: needs its own enumerated list), `EntityInteract` (mobs trampling crops), `VehicleDamage`, `VehicleDestroy`, `VehicleEnter`, `PotionSplash`, `LingeringPotionSplash`, `AreaEffectCloudApply`, `StructureGrow`, `BlockFertilize`, `PortalCreate`, `BlockMultiPlace`, `EntityBlockForm`, `EntityCombust`, `ProjectileHit` (GP: chorus flowers only), `PlayerBedEnter`, `PlayerTakeLecternBook`, `PlayerFish`, `LightningStrike`. Several start with a right click that `PlayerInteract` already lets a plugin refuse.
+- **`EntityTarget`:** GP only, at `MONITOR`; mob AI is warm and Paper has about 30 sites.
+- **`BlockFade`:** WG only, for melting ice, snow and coral; cosmetic.
+- **`ProjectileLaunch`, `VehicleCreate`:** neither plugin registers them **[verified]**.
+- **`BlockPhysics`, `BlockRedstone`:** WG registers both for niche options (sand physics, rope ladders, redstone sponges). They are the hottest events of the game and would be on for every WorldGuard server. Not planned; an operator who sets those options must be told.
+
+## Options
+
+1. A NeoForge listener at `LOW` plus a final-veto wrap (ADR-008, ADR-031). It exists for none of these actions except the fluid placement event, and that one ignores a cancel (below).
+2. **Decide at the action site, after every mod had its say** (the ADR-030 form). Chosen.
+3. Wrap the block or item write itself (`setBlock`, `removeItem`). Rejected as the general form: it is too late for several of them (TNT is already primed, the item already removed) and mods of the pack wrap the same calls.
+
+## Decision
+
+### 1. The hook form
+
+Every hook changes one boolean or number **the game already tests**, so a refusal takes the branch the game has for "not possible here". Forms allowed: MixinExtras `@ModifyExpressionValue`, `@ModifyReturnValue`, and `@WrapWithCondition` (v2) on a call whose result is unused. Not allowed here: `@WrapOperation`, cancellable `@Inject` (both allocate until C2 compiles the site, ADR-031 B.5), `@Overwrite`, `@Redirect`.
+
+- Nothing runs after the decision, so a plugin's cancel is final without `FinalVerdicts`, and no `[plugins.veto]` key applies (as for movement, ADR-030).
+- When a mod already prevented the action the site is not reached, or the handler sees the game's own "no" and returns it. The payloads are therefore not `Vetoable`, and a listener with `ignoreCancelled = false` does not hear of an action a mod stopped. Paper has no such case.
+- A handler never turns a "no" into a "yes": a plugin cannot force what the game or a mod refused.
+- A handler that fails logs once and answers with the game's own value (fail open, as `GameplayMixinSupport`).
+- Every handler first reads its hook switch (one volatile read), then requires a `ServerLevel` and the server thread; otherwise it returns the game's value. Mods simulate worlds that are not server levels.
+- `require = 1`, explicit `priority`, a `MixinAudit` entry and a GameTest per Mixin (ARCHITECTURE 8.3).
+
+### 2. Fire (T1)
+
+| Site | Paper | Eris hook | Effect of a cancel |
+|------|-------|-----------|--------------------|
+| Spread, `FireBlock#tick` | `BlockIgnite(SPREAD, source fire)`, then `BlockSpread`; no ignite when the target already is fire. Both after the random roll and the rain test | `@WrapWithCondition` on the second `setBlock` of the method (the one that places fire, not the age update): fires ignite, then spread | target unchanged, the loop continues |
+| Burn, `FireBlock#checkBurnOut` | `BlockBurn(block, igniting fire)` after the roll, before the block reacts | `@ModifyExpressionValue` on the first `nextInt`, with the flammability as `@Local`. When the roll succeeds and a plugin cancels, answer a roll that fails | the block stays; `onCaughtFire` does not run, so TNT and mod blocks do not react |
+| Lava, `LavaFluid#randomTick` | `BlockIgnite(LAVA, lava)` | section 3, the fluid placement hook | target unchanged |
+| Small fireball, `onHitBlock` | `BlockIgnite(FIREBALL, owner)` | `@ModifyExpressionValue` on `isEmptyBlock` | no fire |
+| Lightning, `spawnFire` | `BlockIgnite(LIGHTNING, bolt)` | `@ModifyExpressionValue` on both `canSurvive` | no fire |
+| Explosion fire, `Explosion#finalizeExplosion` | `BlockIgnite(EXPLOSION, source entity)` | `@ModifyExpressionValue` on `isSolidRender` | no fire |
+| Flint and steel, fire charge | `BlockIgnite(FLINT_AND_STEEL, player)`, then `BlockPlace` | `@ModifyExpressionValue` on `canBePlacedAt` in both `useOn` methods, real players only | item not used (Paper wears it by one use even when refused: known difference); the platform resends the block and the slot |
+
+- The igniting fire of a burn is the neighbour of the burning block on the `face` side **[verified: argument order]**.
+- WorldGuard's burn handler removes the surrounding fire during the event **[verified]**. The next spread step must read the world again and never write a state captured before the event.
+- `getIgniteOdds` and `getFlammability` are not hook points: they run for every scanned position before the roll.
+- `BlockSpread#getNewState` is writable on Paper. A replaced state is parsed and set by the handler, which then answers "do not place"; an unparsable state is ignored with one WARN.
+- Not fired: `ENDER_CRYSTAL` (dragon fight only), `ARROW`, and lighting campfires and candles, which Paper does report (later, with `EntityChangeBlock`; the player's click on them can already be refused through `PlayerInteract`).
+
+### 3. Fluids and buckets (T2)
+
+**The NeoForge trap.** `BlockEvent.FluidPlaceBlockEvent` is cancellable, but `EventHooks.fireFluidPlaceBlockEvent` returns `getNewState()` and never looks at the cancel **[verified]**. A bridge that calls `setCanceled(true)` would report success and protect nothing.
+
+- **Hook:** `@ModifyReturnValue` on `fireFluidPlaceBlockEvent`. It runs after every listener. When the result equals the current state (a mod reverted it) nothing fires. When the result is a fire block it is `BlockIgnite(LAVA)`, otherwise `BlockForm`. A cancel returns the current state. It covers both lava-fire sites, lava on water and every interaction in `FluidInteractionRegistry`, mod fluids included.
+- **Known difference:** the fizz sound or level event of a refused formation still plays.
+
+**Flow.** Paper fires `BlockFromTo` once the fluid can flow to the target, in `FlowingFluid#spread` for down and `#spreadToSides` for the sides. A cancelled *down* ends the whole spread of that tick; a cancelled side skips that side **[verified]**.
+
+- **Hook:** `@WrapWithCondition` on the `spreadTo` call in both methods. Changing `canSpreadTo` instead is wrong: a source refused downwards would take the other branch and spread sideways.
+- After a refused down flow NeoForge still counts source neighbours and may spread sideways. A second hook, `@ModifyExpressionValue` on `sourceNeighborCount`, answers 0 right after a refusal, which gives Paper's result.
+- The call site is in the shared base class, so a mod fluid that extends `FlowingFluid` is covered even when it overrides `spreadTo`. A mod fluid with its own spreading code is not, as on Paper.
+- A settled fluid fires nothing, and a refused flow schedules nothing, so a border does not retry every tick **[inferred from the tick code; GameTest]**.
+
+**Buckets.** Paper fires `PlayerBucketFill` when a trial pickup gives an item, and `PlayerBucketEmpty` when the target can take the fluid; a cancel returns "fail" and resends the inventory. No NeoForge event exists in 21.1.268 **[verified]**.
+
+- **Hook:** `@ModifyExpressionValue` on `mayUseItemAt` in `BucketItem#use`, the last guard before either branch. A cancel answers `false`, which is the game's own "fail" before any change. The platform resends the held slot and the two blocks.
+- The handler computes the kind and the target as `use` does, and fires a fill only for a pickup block whose fluid is a source (or that is not a plain liquid), an empty only when the target can take the fluid. For a mod block that answers a pickup oddly it may fire where nothing would have happened; harmless.
+- Mod buckets that extend `BucketItem` are covered, mob buckets included. Replacing the resulting item (`setItemStack`) is not supported: one WARN per plugin, known difference.
+- Not covered: cauldrons and milking (the click is refusable through `PlayerInteract`), and mod tanks that place fluid themselves.
+
+### 4. Hoppers (T3)
+
+**Where the move happens on NeoForge.** Chests, barrels, furnaces, hoppers, shulker boxes, droppers and most others expose an item handler, and the hopper asks `VanillaInventoryCodeHooks` first **[verified]**. A hook in the vanilla transfer code alone would miss almost every move. When the handler push answers "no", the vanilla path runs next and moves the item anyway, so a refusal must hold for both.
+
+| Path | Hook | Covers |
+|------|------|--------|
+| push into an item handler, `insertStack` | `@ModifyExpressionValue` on the `isEmpty` of the simulated insert | hopper, dropper, crafter |
+| pull from an item handler, `extractHook` | `@ModifyExpressionValue` on `canPlaceItem` (the body is `lambda$extractHook$0`) | hopper, hopper minecart |
+| game containers without a handler, `HopperBlockEntity#tryMoveInItem` | `@ModifyExpressionValue` on `canPlaceItemInContainer`, only when the source is not null | the fallback, crafter into a container |
+
+- Each fires when the target has accepted the item in simulation and before it receives it. The pull and fallback handlers test that the slot has room, since the game tests that later.
+- **Refusal memo.** One main-thread record of (initiator, direction, game time). While it matches, further slots and the vanilla fallback are refused without firing again, so a plugin sees one event per attempt, as on Paper.
+- **Cooldown.** When the initiator is a hopper block the handler sets its cooldown to 8 on a refusal, as Paper does. Without it a refused hopper would fire every tick. A hopper minecart has no cooldown and retries each tick, as on Paper.
+- The item always returns by the game's own path. No item is copied or held by Eris.
+- **Pickup:** `@ModifyExpressionValue` on the result of `getItemsAtAndAbove` in `suckInItems` returns, only with a subscriber and a non-empty list, a view that fires as the game reaches each entity and skips the refused ones. For an item falling in, `@ModifyExpressionValue` on `intersects` in `entityInside`, only when the hopper is enabled, off cooldown and not full.
+- **Deliberate differences from Paper:** Paper fires before it knows whether the target accepts; Eris does not fire for a transfer that would fail. Paper lets a plugin replace the moved item; Eris does not (one WARN per plugin). Neither WG nor GP uses it.
+- **Mod blocks.** A machine that is a hopper's source or target appears as an `ItemEndpoint.Block` with its position and, if it is not a game container, no slots. The binding must give it a holder that is a `BlockState`, because WorldGuard decides from the holder **[verified]**.
+- **Not covered:** pipes, conveyors and machines that call item handlers directly (AE2, Create, Mekanism and so on). There is no common call site, and a wrapper around every item handler lookup would touch the hottest path of the pack. Same limit as every hybrid.
+
+### 5. Hangings and object damage (T4)
+
+- **Place:** Paper fires `HangingPlace(entity, player, support, face, hand, item)` after `survives()` and before the sound, the spawn and the item use. Hook: `@ModifyExpressionValue` on `survives` in `HangingEntityItem#useOn`; the platform resends the slot. The result is "consume" where Paper answers "fail": no arm swing difference is expected **[to verify]**. Leash knots (`LeadItem`) wait for `LeashHitch` (ADR-027 owner decision 4).
+- **Break**, in `BlockAttachedEntity` **[verified]**:
+
+| Method | Cause on Paper | Hook |
+|--------|----------------|------|
+| `hurt` | `EXPLOSION` or `ENTITY` with a remover, otherwise `EXPLOSION` or `DEFAULT` | `isInvulnerableTo`, answer true |
+| `tick` | `OBSTRUCTION` when the entity's block is not air, otherwise `PHYSICS` | `survives`, answer true (tested again after 100 ticks) |
+| `move` | `PHYSICS` | the length test, answer 0 |
+| `push` | Paper removed the behaviour | none: vanilla stays |
+
+  The remover is the direct entity for direct damage and otherwise the responsible one, such as the shooter.
+- **Object damage:** `@ModifyExpressionValue` on `isInvulnerableTo` in `ItemFrame#hurt` (only when it holds an item and the damage is not an explosion), `EndCrystal#hurt` and `ArmorStand#hurt` (only when the stand would react). A cancel answers true, so the game returns before any effect. An armor stand never reaches `LivingIncomingDamageEvent` (its `hurt` does not call the living one **[verified]**), so it cannot fire twice. A blow that bypasses invulnerability (`/kill`, the void) breaks a stand before this test; Paper fires there too, Eris does not (known difference).
+- `isInvulnerableTo` runs NeoForge's own invulnerability event first, so a mod's decision is already in the value.
+
+### 6. Commands (T5)
+
+- NeoForge's `CommandEvent` fires for every source, after parsing, and cannot carry a rewritten text the Bukkit way. Paper fires only for the player's command packets.
+- **Hook:** `@WrapWithCondition` on the `performCommand` call in `performUnsignedChatCommand` and `performSignedChatCommand`. Mods still get `CommandEvent` afterwards and may cancel.
+- **The signature trap.** The signed path must collect the signed arguments even for a cancelled command, as Paper does **[verified]**; skipping it earlier would leave the client's message chain ahead of the server's, and later signed messages would be refused **[inferred]**. The chosen call is after that step.
+- A rewritten text is parsed and run without signatures by the handler, which then answers "do not run the original". With secure profiles enforced, a rewritten unsigned command that needs signed arguments is refused with the game's message, as Paper.
+- The command text may hold a password (`/login`): Eris never logs it.
+
+### 7. Who the actor is (ADR-016)
+
+- **World-driven hooks fire for every source:** fire, burn, spread, form, flow, item move, item pickup, hanging break, object damage. There is no player to skip; a mod machine that starts a fire or a flow is judged where the fire or the fluid goes.
+- **Player-driven hooks fire for real players only:** bucket, hanging place, flint and steel. A `FakePlayer` keeps NeoForge's behaviour, so a mod's deployer with a lava bucket still works inside a claim, but the lava's flow over a border is refused. This is ADR-016's safe default until its policy API exists.
+- A fake player as the remover or the damager is passed as the entity it is: the plugin decides.
+
+### 8. Mods of the ATM10 pack on the same methods
+
+Static scan, every Mixin class of the pack, jar-in-jar included **[verified]**; how they behave together is **[to verify]** with an order probe and an ATM10 boot under `-Dmixin.debug.verify=true`.
+
+| Class | Mods | Meets an Eris hook? |
+|-------|------|---------------------|
+| `FireBlock` | Supplementaries, FTB Chunks, Moonlight, Create Crafts & Additions, Bumblezone, Eternal Starlight | **Yes:** Supplementaries wraps the same `setBlock` in `tick`. The others act on odds and on the removal, before and after ours. FTB Chunks zeroes the odds in its claims, so no event fires there |
+| `FlowingFluid` | Ad Astra, Create, Create Crafts & Additions, Immersive Engineering, FTB Chunks, XyCraft | No: they change what can flow, before our call |
+| `BucketItem` | Architectury (inject after the ray trace) | No, runs earlier |
+| `HopperBlockEntity` | Lootr, FramedBlocks | FramedBlocks works in `tryMoveInItem`, after the item was set |
+| `VanillaInventoryCodeHooks` | Sophisticated Core (`isFull`) | No |
+| `ItemFrame` | FTB Chunks (head of `hurt`), Bumblezone | No, runs earlier |
+| `BlockAttachedEntity` | Repurposed Structures, Bumblezone (loading log only) | No |
+| `LightningBolt`, `Explosion`, `SmallFireball`, `FlintAndSteelItem` | Architectury, Create Enchantment Industry, Bumblezone, Amendments, Supplementaries, MFFS, Valhelsia Core and others | Bumblezone injects in `spawnFire`; the rest elsewhere |
+| `EventHooks` | Aether (`finalizeMobSpawn`) | No |
+
+`@WrapWithCondition` on a call whose value is unused is supported by the bundled MixinExtras 0.5.5 **[verified in its bytecode]**; that it still counts as unused after Supplementaries' wrap is the first thing T1 proves. Fallback: `@ModifyExpressionValue` on the last test before the call.
+
+### 9. Performance
+
+**No subscriber.** One volatile read per site, 0 B before and after C2. The switch is per hook and on only while a plugin listens.
+
+- Proof: the ADR-031 B.5 GameTest method (the merged handler alone, 0 B per call, with an allocating control), **plus** the same run with C1 only (`-XX:TieredStopAtLevel=1`), which that amendment showed is where a hidden 24 B appears.
+- `ParityTest` and the idle MSPT budget unchanged.
+
+**With a subscriber.** GP and WG subscribe all of these for the whole session, so this is the normal case on a protected server.
+
+| Hook | Expected rate | Budget per event, Eris's share (empty plugin handler) |
+|------|---------------|-------------------------------------------------------|
+| flow, ignite, spread, burn | bursts of hundreds per tick | 1 us, 400 B |
+| form | up to one per generator and tick | 1 us, 400 B |
+| item move | about 5 per second and running hopper (one push and one pull each 8 ticks) | 1.5 us, 600 B, item not read |
+| item pickup, hanging, object damage, bucket, command | human or farm rate | 10 us, no allocation limit |
+
+These numbers are **provisional**: nothing was measured. The first accepted run of each track records its baseline, and a later result above twice the baseline blocks the merge (as ADR-030).
+
+- Measured with a load GameTest per hot track: 1000 running hoppers (T3), 2000 spreading fluid cells and a burning wool block of 10x10x10 (T1, T2), three states each: no plugin, an empty listener, the real plugins. Report tick time and bytes per event. Target with an empty listener: at most +0.5 ms per tick for the 1000 hoppers.
+- `benchmarks` cannot host Minecraft code (profile `CORE`), so no JMH figure is promised for the Mixins; the payload classes and the hook guard can be added there.
+- The payloads carry coordinates and lazy readers: the state text and the item snapshot are built only when read. The binding must keep that property: a Bukkit `BlockState` or `ItemStack` built eagerly in the event constructor would undo it. A cached text per game state is allowed.
+
+### 10. Contracts (landed with this ADR)
+
+`bridge-api`, no Minecraft or Paper type. Hook getters are `@AnyThread` default methods that answer `HookPoint.none()`, so existing implementations compile and never fire. All fire on the main thread; payloads are main-thread confined.
+
+| Hook | Payload |
+|------|---------|
+| `BlockHooks#ignite`, `burn`, `spread`, `form`, `flow` | `BlockIgnite`, `BlockBurn`, `BlockSpread`, `BlockForm`, `BlockFlow` |
+| `PlayerHooks#bucket`, `command` | `PlayerBucket`, `PlayerCommand` |
+| `InventoryHooks#moveItem`, `pickupItem` | `InventoryMove`, `InventoryPickup`, both with `ItemEndpoint` |
+| `EntityHooks#hangingPlace`, `hangingBreak`, `objectDamage` | `HangingPlace`, `HangingBreak`, `ObjectDamage` |
+
+Editable values: the new state of a spread and a form, the command text. Everything else is cancel only. Contract tests: `ProtectionPayloadsTest`, and `ThreadContractTest` for the closed set of player hooks. No contract is added for the events left out; each later track brings its own.
+
+## Tracks
+
+In priority order. **At most two run at once:** the platform half (a) and the binding half (b) of the same topic. The next topic starts when both halves are approved. The contracts let (b) work against the fake bridge from the first day.
+
+| Track | Owner | Content |
+|-------|-------|---------|
+| **T1a** Fire, platform | `neoforge-platform-engineer` | section 2, and the fluid placement hook of section 3 for lava fire; order probe with Supplementaries' form of wrap |
+| **T1b** Fire, binding and test | `paper-plugin-engineer` | the three events with lazy states; `FiredEvents` gains them and the two missing ones; differential |
+| **T2a** Fluids and buckets, platform | `neoforge-platform-engineer` | section 3 |
+| **T2b** Fluids and buckets, binding and test | `paper-plugin-engineer` | `BlockFromTo`, `BlockForm`, both bucket events; differential |
+| **T3a** Hoppers, platform | `neoforge-platform-engineer` | section 4, load GameTest |
+| **T3b** Hoppers, binding and test | `paper-plugin-engineer` | the two events; holders for `Hopper`, `HopperMinecart`, chests and a generic `BlockState` for mod blocks; `getHolder(false)`; differential |
+| **T4a** Hangings, platform | `neoforge-platform-engineer` | section 5 |
+| **T4b** Hangings, binding and test | `paper-plugin-engineer` | `Hanging`, `ItemFrame`, `Painting`, `EnderCrystal` and `ArmorStand` wrappers (none exists today **[verified]**; without them the events cannot be built), plain and facade; differential |
+| **T5** Commands | `neoforge-platform-engineer`, then `paper-plugin-engineer` | section 6; small, one after the other; may move up if a slot is free |
+
+After each topic `stability-perf-engineer` runs the no-plugin parity, the C1 and C2 allocation runs, the load scenario and an ATM10 boot; `eris-reviewer` reviews (a) and (b) separately.
+
+### Differential tests
+
+Same jars and script on Paper build 133 and on Eris. The steps must cause the **real game action** (console `setblock`, a client packet), not call the Bukkit event as the existing drivers do. Each has a protected area and an unprotected control next to it.
+
+| Test | Steps | Compared |
+|------|-------|----------|
+| T1 `FireProtectionDifferentialTest` | WG region with `fire-spread` and `lava-fire` denied, `high-frequency-flags: true`; a GP claim; wool inside and outside, fire lit outside with `/setblock`, raised random tick speed; lightning; TNT in the claim beside fire | final blocks: inside intact, control burned |
+| T2 `FluidProtectionDifferentialTest` | lava and water sources outside the border, above and beside; a real bucket packet inside by a stranger and by the owner; lava meeting water at the border | final blocks, the player's hand, the plugin's messages |
+| T3 `HopperProtectionDifferentialTest` | a protected chest above an unprotected hopper and the reverse; a hopper minecart; a dropper; a hopper over locked death drops | item counts at the end; none lost, none duplicated |
+| T4 `HangingProtectionDifferentialTest` | place, hit and shoot frames and paintings; take the item out of a frame; hit an armor stand and a crystal; an explosion; remove the support | entities and items left |
+| T5 `CommandProtectionDifferentialTest` | a region with blocked commands; a rewriting fixture plugin; a signed command (`/msg`), cancelled, then a second signed one | which commands ran, that the client stays connected |
+
+Fire is random: compare end states after a bound, never event counts or order across positions. The order of events *within* one position is checked by a fixture that logs it.
+
+GameTests on the Eris side, which Paper cannot show: a mod fluid at the border, a mod machine with an item handler and no container, a `FakePlayer` with a bucket, a refused hopper next to a second target, TNT not primed by a refused burn, a mod listener at `LOWEST` that changes the fluid placement state, and item conservation over 10 000 hopper moves with random refusals.
+
+## Consequences
+
+- `bridge-api` grows by 13 types and 12 default methods; no bootstrap port and no `ReleaseManifest` change.
+- About twelve new Mixin classes in `platform`, none of which can stop a mod's own decision; each is a new place a game update can move, listed for `docs/PORTING.md`.
+- A plugin that is slow in these events now costs tick time that it did not cost before. The per-plugin timing of `/eris status` shows it.
+- ADR-008's rule "NeoForge listener at `LOW`" has a second exception after ADR-030, for the reason in section 3.
+
+## Risks
+
+- **T3 is the riskiest:** an error loses or duplicates items. The conservation GameTest gates it.
+- The names `lambda$extractHook$0` and the call ordinals are pinned to 21.1.268; `require = 1` turns a change into a build-time failure, never a silent hole.
+- A plugin handler that writes blocks during a flow or burn event re-enters the fluid or fire code; the platform keeps no state between the event and the write except the hopper memo and the one-shot flow flag.
+
+## Compared with the reference projects
+
+Arclight, Youer and Mohist inherit CraftBukkit's fire sites (**[inferred]** from their design, not read for this ADR). Adopted: the same events at the same decision points. Avoided: replacing whole vanilla methods, which is what collides with the fire and fluid Mixins of a pack like ATM10.
+
+## Owner questions (defaults applied)
+
+1. **Frames, armor stands and crystals** (row 8) were not on the list. Default: include them in T4; otherwise a visitor can still take the item out of a frame.
+2. **Machines with buckets.** A mod machine acting through a fake player can still pour a bucket inside a claim. Default: leave it as it is now and schedule the ADR-016 policy API right after this slice. The alternative, treating machines as players, would break automation in claims.
+3. **Mod pipes** can still pull from a protected chest. Default: accept and state it in the README; owners use FTB Chunks claims for it.

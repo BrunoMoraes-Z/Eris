@@ -42,4 +42,16 @@ public interface InventoryHooks {
     /** Creative-mode slot writes; the platform entry is a Mixin. */
     @AnyThread
     HookPoint<InventoryCreative> creative();
+
+    /** A hopper, dropper or crafter is about to move an item (ADR-039); hot path. */
+    @AnyThread
+    default HookPoint<InventoryMove> moveItem() {
+        return HookPoint.none();
+    }
+
+    /** A hopper is about to take an item entity (ADR-039). */
+    @AnyThread
+    default HookPoint<InventoryPickup> pickupItem() {
+        return HookPoint.none();
+    }
 }

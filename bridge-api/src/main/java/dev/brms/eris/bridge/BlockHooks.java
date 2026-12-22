@@ -3,7 +3,7 @@
 package dev.brms.eris.bridge;
 
 /**
- * Block hook points (ADR-022). Both fire on the main thread and only for blocks changed by a real
+ * Block hook points (ADR-022). The break and place hooks fire only for blocks changed by a real
  * player; fake players, machines and non-player entities are skipped until ADR-016's policy API
  * exists (the safe default of that ADR). Each is subscribed only while a plugin listens to the
  * matching Bukkit event, so a server without such plugins pays one volatile read per hook.
@@ -35,6 +35,36 @@ public interface BlockHooks {
      */
     @AnyThread
     default HookPoint<BlockDropItems> dropItems() {
+        return HookPoint.none();
+    }
+
+    /** Fire is about to appear (ADR-039). Every source; players only when real. */
+    @AnyThread
+    default HookPoint<BlockIgnite> ignite() {
+        return HookPoint.none();
+    }
+
+    /** Fire is about to destroy a block (ADR-039). Every source. */
+    @AnyThread
+    default HookPoint<BlockBurn> burn() {
+        return HookPoint.none();
+    }
+
+    /** Fire is about to spread, after {@link #ignite()} (ADR-039). Every source. */
+    @AnyThread
+    default HookPoint<BlockSpread> spread() {
+        return HookPoint.none();
+    }
+
+    /** Two fluids are about to form a block (ADR-039). Every source, mod fluids included. */
+    @AnyThread
+    default HookPoint<BlockForm> form() {
+        return HookPoint.none();
+    }
+
+    /** A fluid is about to flow (ADR-039). Every source, mod fluids included; hot path. */
+    @AnyThread
+    default HookPoint<BlockFlow> flow() {
         return HookPoint.none();
     }
 }

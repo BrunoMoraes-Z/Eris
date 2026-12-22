@@ -47,4 +47,16 @@ public interface PlayerHooks {
      */
     @AnyThread
     HookPoint<PlayerMove> move();
+
+    /** A real player is about to fill or empty a bucket (ADR-039). */
+    @AnyThread
+    default HookPoint<PlayerBucket> bucket() {
+        return HookPoint.none();
+    }
+
+    /** A player typed a command, before it runs (ADR-039). */
+    @AnyThread
+    default HookPoint<PlayerCommand> command() {
+        return HookPoint.none();
+    }
 }

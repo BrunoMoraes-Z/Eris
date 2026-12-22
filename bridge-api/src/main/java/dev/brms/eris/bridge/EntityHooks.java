@@ -14,4 +14,22 @@ public interface EntityHooks {
     /** Game-originated teleports only; see {@link EntityTeleport}. */
     @AnyThread
     HookPoint<EntityTeleport> teleport();
+
+    /** A real player is about to place a painting or an item frame (ADR-039). */
+    @AnyThread
+    default HookPoint<HangingPlace> hangingPlace() {
+        return HookPoint.none();
+    }
+
+    /** A painting or an item frame is about to break (ADR-039). Every source. */
+    @AnyThread
+    default HookPoint<HangingBreak> hangingBreak() {
+        return HookPoint.none();
+    }
+
+    /** Damage is about to act on a frame's item, a crystal or a stand (ADR-039). Every source. */
+    @AnyThread
+    default HookPoint<ObjectDamage> objectDamage() {
+        return HookPoint.none();
+    }
 }
