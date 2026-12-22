@@ -89,7 +89,7 @@ class ProtectionDifferentialTest {
                 .awaitConsole("private claim at centre", "prot: private claim at centre.*")
                 .awaitConsole("trust ran", "prot: trust ran.*")
                 .awaitConsole("owner break inside", "prot: owner break inside.*")
-                .awaitConsole("private claim depth", "prot: private claim reaches the planks=.*")
+                .awaitConsole("claim bottoms", "prot: claim bottoms .*")
                 .stop()
                 .build();
     }
@@ -171,47 +171,37 @@ class ProtectionDifferentialTest {
         return builder;
     }
 
-    /**
-     * The scenario runs log one error that is Eris's: GriefPrevention's auto-extension after a
-     * claim is created stops at the missing {@code Chunk#getChunkSnapshot}. Anything else, or this
-     * one more or less often, fails.
-     */
-    private static void requireOnlyTheKnownProblems(Result result) throws java.io.IOException {
+    /** The scenario runs log nothing beyond what EssentialsX prints by itself. */
+    private static void requireAQuietLog(Result result) throws java.io.IOException {
         assertThat(
                         QuietLog.ofErisRun(
                                 result.script().name(),
                                 List.of(
                                         KnownLogs.ESSENTIALS_SERVER_NOTICE,
                                         KnownLogs.ESSENTIALS_UPDATE_CHECK,
-                                        KnownLogs.ESSENTIALS_SLOW_UPDATE_CHECK,
-                                        QuietLog.Expected.thrown(
-                                                "GriefPrevention's auto-extension needs chunk"
-                                                        + " snapshots, not implemented yet",
-                                                2,
-                                                2,
-                                                "Plugin GriefPrevention threw while handling event"
-                                                        + " org.bukkit.event.player"
-                                                        + ".PlayerInteractEvent",
-                                                "UnsupportedOperationException:"
-                                                        + " Chunk#getChunkSnapshot\\(boolean,"
-                                                        + " boolean, boolean\\)"))))
+                                        KnownLogs.ESSENTIALS_SLOW_UPDATE_CHECK)))
                 .as("Eris log")
                 .isEmpty();
     }
 
     /**
-     * The one difference that is known: on claim creation GriefPrevention reads chunk snapshots
-     * ({@code Chunk#getChunkSnapshot}, which Eris does not implement yet) to extend the claim down
-     * to what players built below it. Paper's claim reaches the planks the fixture buried, the
-     * claim on Eris does not.
+     * On claim creation GriefPrevention reads the containers' loot tables and chunk snapshots to
+     * extend the claim down to what players built below it (ADR-022 Amendment E). The runs match
+     * line by line, so the bottoms are Paper's. A container without a pending loot table is found
+     * through its tile entity and the claim stops at its Y (chest -62, barrel -61); a block found
+     * in the snapshot takes the claim one layer below it (planks at -59, bottom -60). The fourth
+     * claim has nothing buried, and the fixture cleared the bottom eight layers (-64 to -57) of the
+     * claim chunks, so it stops above them.
      */
-    private static void requireOnlyTheAutoExtensionToDiffer(Result result) {
-        assertThat(result.failures()).isEmpty();
-        assertThat(result.differences())
-                .singleElement()
-                .asString()
-                .contains("Paper 'console: prot: private claim reaches the planks=true'")
-                .contains("Eris 'console: prot: private claim reaches the planks=false'");
+    private static void requireTheClaimsToReachTheBuildings(Result result) {
+        result.requireMatch();
+        java.util.regex.Matcher bottoms =
+                java.util.regex.Pattern.compile(
+                                "claim bottoms planks=-60 chest=-62 barrel=-61 bare=(-?\\d+)")
+                        .matcher(result.markdown());
+        assertThat(bottoms.find()).as("claim bottoms line").isTrue();
+        System.out.println(bottoms.group());
+        assertThat(Integer.parseInt(bottoms.group(1))).as("bare claim").isGreaterThan(-57);
     }
 
     @Test
@@ -219,8 +209,8 @@ class ProtectionDifferentialTest {
         Result result = DifferentialRun.both(griefPrevention(false));
         System.out.println(result.markdown());
 
-        requireOnlyTheAutoExtensionToDiffer(result);
-        requireOnlyTheKnownProblems(result);
+        requireTheClaimsToReachTheBuildings(result);
+        requireAQuietLog(result);
     }
 
     @Test
@@ -229,7 +219,7 @@ class ProtectionDifferentialTest {
         System.out.println(result.markdown());
 
         result.requireMatch();
-        requireOnlyTheKnownProblems(result);
+        requireAQuietLog(result);
     }
 
     @Test
@@ -237,8 +227,8 @@ class ProtectionDifferentialTest {
         Result result = DifferentialRun.both(griefPrevention(true));
         System.out.println(result.markdown());
 
-        requireOnlyTheAutoExtensionToDiffer(result);
-        requireOnlyTheKnownProblems(result);
+        requireTheClaimsToReachTheBuildings(result);
+        requireAQuietLog(result);
     }
 
     @Test
@@ -247,6 +237,6 @@ class ProtectionDifferentialTest {
         System.out.println(result.markdown());
 
         result.requireMatch();
-        requireOnlyTheKnownProblems(result);
+        requireAQuietLog(result);
     }
 }

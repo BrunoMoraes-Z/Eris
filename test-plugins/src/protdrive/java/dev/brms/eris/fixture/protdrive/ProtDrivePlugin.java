@@ -56,7 +56,24 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
     private static final long GAP = 20L;
     private static final int BASE_X = 300;
     private static final int BASE_Z = 300;
-    private static final int PLANKS_DEPTH = 30;
+
+    /**
+     * The chunks of the four claims (chunk x, chunk z). Their bottom layers are turned into stone:
+     * terrain generates gravel, which GriefPrevention counts as a player block, down to the bottom
+     * of the world in some of them.
+     */
+    private static final int[][] CLAIM_CHUNKS = {{21, 18}, {21, 19}, {23, 20}, {24, 20}, {25, 20}};
+
+    private static final int CLEARED_LAYERS = 8;
+
+    /**
+     * The planks, chest and barrel lie this far above the bottom of the world, inside the cleared
+     * layers, so each one alone decides how far its claim is extended.
+     */
+    private static final int PLANKS_HEIGHT = 5;
+
+    private static final int CHEST_HEIGHT = 2;
+    private static final int BARREL_HEIGHT = 3;
 
     private Player bot;
 
@@ -293,7 +310,31 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
             call(own);
             say("owner break inside cancelled=" + own.isCancelled());
         });
-        at(() -> say("private claim reaches the planks=" + claimReaches(floorOfPlanks())));
+        // A claim over a buried chest, one over a buried barrel and one over nothing but terrain,
+        // each in chunks of its own: GriefPrevention takes the lowest container of a whole chunk
+        // (ADR-022 Amendment E).
+        at(() -> {
+            Bukkit.dispatchCommand(
+                    Bukkit.getConsoleSender(), "adjustbonusclaimblocks " + BOT + " 500");
+            shovelClick(BASE_X + 68, BASE_Z + 20, "chest claim corner one");
+        });
+        at(() -> shovelClick(BASE_X + 77, BASE_Z + 29, "chest claim corner two"));
+        at(() -> shovelClick(BASE_X + 84, BASE_Z + 20, "barrel claim corner one"));
+        at(() -> shovelClick(BASE_X + 93, BASE_Z + 29, "barrel claim corner two"));
+        at(() -> shovelClick(BASE_X + 104, BASE_Z + 20, "bare claim corner one"));
+        at(() -> shovelClick(BASE_X + 113, BASE_Z + 29, "bare claim corner two"));
+        // The extension is an asynchronous task followed by a synchronous one.
+        clock += 3 * GAP;
+        at(() ->
+                say(
+                        "claim bottoms planks="
+                                + claimBottom(BASE_X + 43, BASE_Z + 3)
+                                + " chest="
+                                + claimBottom(BASE_X + 72, BASE_Z + 24)
+                                + " barrel="
+                                + claimBottom(BASE_X + 88, BASE_Z + 24)
+                                + " bare="
+                                + claimBottom(BASE_X + 108, BASE_Z + 24)));
         // --- ChestShop -------------------------------------------------------------------
         at(() -> {
             grant(
@@ -547,9 +588,23 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
                 block(x, floor, z).setType(Material.STONE, false);
             }
         }
-        // A player-placed block far below the private claim made later: GriefPrevention extends a
-        // new claim down to such blocks, reading the chunk snapshots it takes on creation.
-        block(BASE_X + 43, floor - PLANKS_DEPTH, BASE_Z + 3).setType(Material.OAK_PLANKS, false);
+        // Player-placed blocks far below the claims made later: GriefPrevention extends a new claim
+        // down to them, reading the loot tables of the containers and the chunk snapshots it takes
+        // on creation. The containers have no loot table pending.
+        int bottom = bot.getWorld().getMinHeight();
+        for (int[] chunk : CLAIM_CHUNKS) {
+            for (int x = 0; x < 16; x++) {
+                for (int z = 0; z < 16; z++) {
+                    for (int y = bottom; y < bottom + CLEARED_LAYERS; y++) {
+                        block((chunk[0] << 4) + x, y, (chunk[1] << 4) + z)
+                                .setType(Material.STONE, false);
+                    }
+                }
+            }
+        }
+        block(BASE_X + 43, bottom + PLANKS_HEIGHT, BASE_Z + 3).setType(Material.OAK_PLANKS, false);
+        block(BASE_X + 72, bottom + CHEST_HEIGHT, BASE_Z + 24).setType(Material.CHEST, false);
+        block(BASE_X + 88, bottom + BARREL_HEIGHT, BASE_Z + 24).setType(Material.BARREL, false);
         bot.getInventory().setItemInMainHand(new ItemStack(Material.GOLDEN_SHOVEL));
         for (org.bukkit.World world : Bukkit.getWorlds()) {
             say(
@@ -608,25 +663,24 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
         return "break cancelled=" + probe.isCancelled();
     }
 
-    private int floorOfPlanks() {
-        return top - PLANKS_DEPTH;
-    }
-
-    /** Whether GriefPrevention's claim at the centre of the private claim goes down to y. */
-    private String claimReaches(int y) {
+    /** The lowest Y of GriefPrevention's claim at a column. */
+    private String claimBottom(int x, int z) {
         try {
             Object plugin = Bukkit.getPluginManager().getPlugin("GriefPrevention");
             Object store = plugin.getClass().getField("dataStore").get(plugin);
-            Location at = new Location(bot.getWorld(), BASE_X + 43, top, BASE_Z + 3);
+            Location at = new Location(bot.getWorld(), x, top, z);
             Object claim = null;
             for (java.lang.reflect.Method method : store.getClass().getMethods()) {
                 if (method.getName().equals("getClaimAt") && method.getParameterCount() == 3) {
                     claim = method.invoke(store, at, true, null);
                 }
             }
+            if (claim == null) {
+                return "no-claim";
+            }
             Location lesser =
                     (Location) claim.getClass().getMethod("getLesserBoundaryCorner").invoke(claim);
-            return String.valueOf(lesser.getBlockY() <= y);
+            return String.valueOf(lesser.getBlockY());
         } catch (ReflectiveOperationException e) {
             return "error:" + e;
         }
