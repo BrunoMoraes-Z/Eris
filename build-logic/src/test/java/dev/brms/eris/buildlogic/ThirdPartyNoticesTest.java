@@ -107,6 +107,13 @@ class ThirdPartyNoticesTest {
     }
 
     @Test
+    void failsOnAForeignResourceInANestedFirstPartyJar() throws IOException {
+        binding.put("native/lib.so", new byte[0]);
+        assertThat(check(notices(), Map.of(), Map.of()))
+                .singleElement().asString().contains("native/lib.so").contains("paper-binding");
+    }
+
+    @Test
     void failsOnAMissingLicenceText() throws IOException {
         assertThat(check(notices() + "Licence-Text: licenses/None.txt\n", Map.of(), Map.of()))
                 .singleElement().asString().contains("licenses/None.txt");

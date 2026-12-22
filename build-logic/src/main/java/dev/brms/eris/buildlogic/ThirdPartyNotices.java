@@ -45,6 +45,14 @@ public final class ThirdPartyNotices {
                     + "|eris-(release\\.json|version\\.properties|platform\\.properties)"
                     + "|THIRD-PARTY-NOTICES|LICENSE|licenses/.*|dev/brms/eris/.*");
 
+    /** Entries of the first-party jars nested in it, classes and jars aside. */
+    private static final Pattern NESTED_RESOURCE = Pattern.compile(
+            "META-INF/(MANIFEST\\.MF|accesstransformer\\.cfg|neoforge\\.mods\\.toml"
+                    + "|services/(dev\\.brms\\.eris|io\\.papermc|org\\.bukkit)\\..*)"
+                    + "|eris\\.mixins\\.json|eris-version\\.properties"
+                    + "|eris/(craftbukkit/facade|plugin-layer/layer)\\.sha256"
+                    + "|eris-plugin-compat/[^/]+\\.toml|served-defaults/[^/]+\\.yml|dev/brms/eris/.*");
+
     private ThirdPartyNotices() {}
 
     /** Returns one message per problem; an empty list means the notices match the jar. */
@@ -139,8 +147,9 @@ public final class ThirdPartyNotices {
                 if (!ours(name.replaceFirst("^META-INF/versions/\\d+/", ""), firstParty)) {
                     foreignClasses.add(name);
                 }
-            } else if (outer && !OUTER_RESOURCE.matcher(name).matches()) {
-                problems.add("Unexpected file in the distribution jar, from a dependency? " + name);
+            } else if (!(outer ? OUTER_RESOURCE : NESTED_RESOURCE).matcher(name).matches()) {
+                problems.add("Unexpected file in " + (outer ? "the distribution jar" : firstParty)
+                        + ", from a dependency? " + name);
             }
         }
 
