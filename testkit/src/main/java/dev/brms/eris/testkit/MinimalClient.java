@@ -500,7 +500,8 @@ public final class MinimalClient implements AutoCloseable {
         switch (packet.id()) {
             case PLAY_KEEP_ALIVE_CLIENTBOUND -> send(PLAY_KEEP_ALIVE_SERVERBOUND, packet.data());
             case PLAY_SYSTEM_CHAT -> {
-                return NbtText.read(new DataInputStream(new ByteArrayInputStream(packet.data())));
+                DataInputStream data = new DataInputStream(new ByteArrayInputStream(packet.data()));
+                return wholeChat ? NbtText.readWhole(data) : NbtText.read(data);
             }
             case PLAY_POSITION_CLIENTBOUND -> {
                 DataInputStream data = new DataInputStream(new ByteArrayInputStream(packet.data()));
@@ -527,6 +528,8 @@ public final class MinimalClient implements AutoCloseable {
     }
 
     private int positionPackets;
+
+    private boolean wholeChat;
 
     private void walk(Walk walk, List<String> chat)
             throws IOException, DataFormatException, InterruptedException {
@@ -741,12 +744,13 @@ public final class MinimalClient implements AutoCloseable {
 
     /**
      * After {@link #join}: reads play packets until the connection ends, answering keep-alives and
-     * position packets and handing every system chat text to {@code chat}. Meant for a background
-     * thread; {@link #hangUp} ends it.
+     * position packets and handing every system chat text, whole ({@link NbtText#readWhole}), to
+     * {@code chat}. Meant for a background thread; {@link #hangUp} ends it.
      */
     public void pump(java.util.function.Consumer<String> chat)
             throws IOException, DataFormatException {
         socket.setSoTimeout(0);
+        wholeChat = true;
         try {
             while (true) {
                 String text = handlePlay(read());
