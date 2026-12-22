@@ -60,7 +60,9 @@ class LuckPermsMessagesTest {
                         "lp group default permission set luckperms.user.info true",
                         "Set luckperms\\.user\\.info to true")
                 .hold(GUEST)
-                .type(GUEST, "lp user " + GUEST + " info", "UUID")
+                // The last line of the reply: LuckPerms renders it on its own thread, and a restart
+                // before the end closes its class loader under it.
+                .type(GUEST, "lp user " + GUEST + " info", "Meta:")
                 .restart();
         for (int i = 1; i <= BATCH; i++) {
             script.console(check("lp.batch." + i), answer("lp.batch." + i));

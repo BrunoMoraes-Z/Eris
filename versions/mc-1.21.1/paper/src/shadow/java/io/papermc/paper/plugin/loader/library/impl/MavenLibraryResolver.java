@@ -2,6 +2,11 @@
 
 package io.papermc.paper.plugin.loader.library.impl;
 
+// Derived from PaperMC/Paper paper-api
+// io/papermc/paper/plugin/loader/library/impl/MavenLibraryResolver.java @ 3cb8529 (ver/1.21.1),
+// GPL-3.0; modified for Eris. It was rebuilt from the published class (bytecode, not source) of
+// paper-api 1.21.1-R0.1-SNAPSHOT build 128, the jar Paper build 133 (commit 3cb8529) ships.
+
 import dev.brms.eris.mc1211.paper.library.LibrarySupport;
 import dev.brms.eris.plugin.loader.LibraryResolutionException;
 import io.papermc.paper.plugin.loader.library.ClassPathLibrary;
