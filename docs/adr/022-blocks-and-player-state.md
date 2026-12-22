@@ -186,6 +186,17 @@ Status: the platform half is implemented and the defaults are removed; the bindi
 
 Correction to the platform row above: it first asked for an access transformer and no Mixin. ModernFix replaces `Biome#getTemperature` with a private `@Overwrite` (default on), so widening the method made a server with mods and no plugins log a static binding warning, and a mod built without `conformVisibility` would fail to apply. An invoker does not change the method's visibility. `ModConflictParityTest` covers it.
 
+"Loaded" on the platform is the game's `getChunkNow` or the set kept from `ChunkEvent.Load` and `Unload`, never the ticket level. For a chunk that has a ticket and is still loading or generating, without waiting for it:
+
+| Caller | Answer |
+|---|---|
+| `WorldBridge#biome` | the generator's biome |
+| `ChunkBridge#capture` | empty if it is not saved as fully generated; a saved full chunk is loaded |
+| `ChunkBridge#nativeHandle` | `null` |
+| `ChunkBridge#isLoaded`, `WorldBridge#isChunkLoaded` | `false` |
+
+`ChunkEvent.Unload` fires before the save. While that save is pending, `capture`, `biome` and a chunk load use the unloading object instead of reading the old file.
+
 | Module | Work | Tests |
 |---|---|---|
 | `versions/*/platform` | `McChunk#capture` with `PalettedContainer#copy()`, `DataLayer#copy()` and a height map copy; `McWorld#blockLoot` and `biome`; an `@Invoker` accessor Mixin (`BiomeAccess`) for `Biome#getTemperature`, not an access transformer (see the note below) | GameTests: a later write does not change the capture; a modded state and biome keep their keys; capture from another thread; an ungenerated chunk gives empty and stays ungenerated; the same `String` instance twice; `blockLoot` on a dungeon chest, a placed barrel, a furnace and a mod container, with the loot still pending afterwards |

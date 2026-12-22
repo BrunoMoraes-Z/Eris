@@ -430,7 +430,9 @@ final class McWorld implements WorldBridge {
         if (current == null) {
             return false;
         }
-        if (server.isSameThread() && current.getChunkSource().hasChunk(chunkX, chunkZ)) {
+        // Not ServerChunkCache#hasChunk: that reads the ticket level, which says yes for a chunk
+        // that is still being generated.
+        if (server.isSameThread() && current.getChunkSource().getChunkNow(chunkX, chunkZ) != null) {
             return true;
         }
         // ChunkEvent.Load fires when the chunk reaches FULL, a moment before the game's visible

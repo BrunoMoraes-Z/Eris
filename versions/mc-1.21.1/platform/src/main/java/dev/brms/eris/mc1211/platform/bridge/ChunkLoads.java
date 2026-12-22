@@ -251,7 +251,9 @@ final class ChunkLoads {
             return loaded;
         }
         LevelChunk unloading = world.unloadingChunk(x, z);
-        if (unloading != null) {
+        // Only while its save is pending: ChunkMap#save clears the flag as it queues the write, and
+        // the file of a chunk that was never changed is current. After that a load is safe again.
+        if (unloading != null && unloading.isUnsaved()) {
             // No ticket: a load now would read the file from before the save.
             return unloading;
         }

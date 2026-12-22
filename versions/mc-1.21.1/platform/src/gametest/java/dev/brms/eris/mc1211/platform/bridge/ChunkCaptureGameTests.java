@@ -46,6 +46,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.ChunkEvent;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -673,37 +674,39 @@ public final class ChunkCaptureGameTests {
         ServerLevel level = helper.getLevel();
         McWorld world = overworld(helper);
         var cache = level.getChunkSource();
-        for (String call : List.of("biome", "capture", "handle")) {
+        // Every call is judged, so that one wrong answer does not hide the next.
+        List<String> wrong = new java.util.ArrayList<>();
+        for (String call : List.of("biome", "capture", "handle", "loaded", "generated")) {
             ChunkPos pos = farChunk();
             cache.addRegionTicket(HOLD, pos, 0, pos);
             try {
                 cache.tick(() -> false, false);
                 require(helper, cache.hasChunk(pos.x, pos.z), "premise: ticketed");
                 require(helper, cache.getChunkNow(pos.x, pos.z) == null, "premise: generating");
-                switch (call) {
-                    case "biome" ->
-                            require(
-                                    helper,
+                boolean right =
+                        switch (call) {
+                            case "biome" ->
                                     world.biome(pos.getMinBlockX(), 60, pos.getMinBlockZ())
-                                            .equals("minecraft:plains"),
-                                    "the generator's biome");
-                    case "capture" ->
-                            require(
-                                    helper,
-                                    view(helper, pos).capture(true, true, true).isEmpty(),
-                                    "not fully generated: empty");
-                    default ->
-                            require(helper, view(helper, pos).nativeHandle() == null, "no handle");
+                                            .equals("minecraft:plains");
+                            case "capture" -> view(helper, pos).capture(true, true, true).isEmpty();
+                            case "handle" -> view(helper, pos).nativeHandle() == null;
+                            case "loaded" -> !view(helper, pos).isLoaded();
+                            default -> !world.isChunkGenerated(pos.x, pos.z);
+                        };
+                if (!right) {
+                    wrong.add(call + ": wrong answer");
                 }
-                // The capture's look at the disk runs queued work, so only the others are exact.
-                require(
-                        helper,
-                        call.equals("capture") || cache.getChunkNow(pos.x, pos.z) == null,
-                        call + " waited for the generation");
+                // A look at the disk runs queued work, so only the others are exact.
+                if (!call.equals("capture")
+                        && !call.equals("generated")
+                        && cache.getChunkNow(pos.x, pos.z) != null) {
+                    wrong.add(call + ": waited for the generation");
+                }
             } finally {
                 cache.removeRegionTicket(HOLD, pos, 0, pos);
             }
         }
+        require(helper, wrong.isEmpty(), wrong.toString());
         helper.succeed();
     }
 
@@ -773,6 +776,53 @@ public final class ChunkCaptureGameTests {
                         level.getBlockState(at(pos, 1, 80, 1)).is(Blocks.DIAMOND_BLOCK),
                         "the last change was lost at " + pos);
             }
+        });
+    }
+
+    /** The unloading chunk stands in only until it is saved; after that it loads again. */
+    @GameTest(template = "empty", timeoutTicks = 20000, batch = "eris_capture")
+    public static void aChunkUnloadedEarlierInTheTickLoadsAgain(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        McWorld world = overworld(helper);
+        ChunkPos pos = farChunk();
+        level.getChunk(pos.x, pos.z);
+        set(helper, at(pos, 1, 80, 1), Blocks.DIAMOND_BLOCK.defaultBlockState());
+        AtomicBoolean unloaded = new AtomicBoolean();
+        AtomicReference<String> seen = new AtomicReference<>();
+        Consumer<ChunkEvent.Unload> unload =
+                event -> {
+                    if (event.getLevel() == level && event.getChunk().getPos().equals(pos)) {
+                        unloaded.set(true);
+                    }
+                };
+        // The end of the level's tick: after the save, before the server tick ends.
+        Consumer<LevelTickEvent.Post> afterwards =
+                event -> {
+                    if (event.getLevel() != level || !unloaded.get() || seen.get() != null) {
+                        return;
+                    }
+                    // Publishes the chunk map, as in the test above.
+                    ChunkPos other = farChunk();
+                    level.getChunk(other.x, other.z);
+                    var chunk = world.chunk(pos.x, pos.z, true).orElseThrow();
+                    var handle = (net.minecraft.world.level.chunk.LevelChunk) chunk.nativeHandle();
+                    seen.set(
+                            "loaded="
+                                    + chunk.isLoaded()
+                                    + " block="
+                                    + (handle == null
+                                            ? "no handle"
+                                            : handle.getBlockState(at(pos, 1, 80, 1))
+                                                    .is(Blocks.DIAMOND_BLOCK)));
+                };
+        NeoForge.EVENT_BUS.addListener(ChunkEvent.Unload.class, unload);
+        NeoForge.EVENT_BUS.addListener(LevelTickEvent.Post.class, afterwards);
+        helper.succeedWhen(() -> {
+            java.util.concurrent.locks.LockSupport.parkNanos(500_000L);
+            require(helper, seen.get() != null, "waiting for the unload");
+            NeoForge.EVENT_BUS.unregister(unload);
+            NeoForge.EVENT_BUS.unregister(afterwards);
+            require(helper, seen.get().equals("loaded=true block=true"), seen.get());
         });
     }
 
