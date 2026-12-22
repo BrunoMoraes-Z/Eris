@@ -1,6 +1,6 @@
 # ADR-039: World-protection events (fire, fluids, buckets, hoppers, hangings, commands)
 
-- Status: Accepted for the scope (approved by the owner); design by `eris-architect`, no platform or binding code yet; owner questions at the end carry defaults
+- Status: Accepted for the scope (approved by the owner); design by `eris-architect`. Contracts landed; the platform half of fire (T1a) is implemented and approved; its binding (T1b) and T2 to T5 are pending. Owner questions at the end carry defaults
 - Date: 2026-12-22
 - Relates to: ADR-008 (hybrid events), ADR-009 (threading), ADR-016 (fake players), ADR-022 and ADR-027 (block and dispenser hooks), ADR-028 (mod veto), ADR-030 (deciding at the action site), ADR-031 (a plugin cancel is final), roadmap M4
 - ADR-038 is taken by a proposal on another branch.
@@ -52,7 +52,11 @@ Row 8 was not on the request. Without it "hangings are protected" is false: a hi
 
 Every hook changes one boolean or number **the game already tests**, so a refusal takes the branch the game has for "not possible here". Forms allowed: MixinExtras `@ModifyExpressionValue`, `@ModifyReturnValue`, and `@WrapWithCondition` (v2) on a call whose result is unused. Not allowed here: `@WrapOperation`, cancellable `@Inject` (both allocate until C2 compiles the site, ADR-031 B.5), `@Overwrite`, `@Redirect`.
 
-- Nothing runs after the decision, so a plugin's cancel is final without `FinalVerdicts`, and no `[plugins.veto]` key applies (as for movement, ADR-030).
+- The decision comes after every NeoForge listener and, with the order rule below, after mods' hooks of the same value. A plugin's cancel is therefore final without `FinalVerdicts`, and no `[plugins.veto]` key applies (as for movement, ADR-030). **Two limits:** a mod's `@ModifyReturnValue` with a higher Mixin priority than Eris's still runs later and can change the result, and so can a mod's `@ModifyExpressionValue` with a higher injector `order`.
+- **Order rule (T1 to T5; measured by order probes in T1a).** The forms order differently:
+  - `@ModifyExpressionValue`: a higher Mixin priority runs *first*. Priority alone would let a mod decide after Eris, so every Eris hook of this form also sets the injector's `order = 100` and runs last.
+  - `@ModifyReturnValue`: a higher Mixin priority runs *later*, so Eris's high priority is enough, up to the limit above.
+  - `@WrapWithCondition`: decided before any mod's `@WrapOperation` of the same call is entered, whatever the priorities. A refusal runs no mod wrapper; after an allow the mod's wrapper still decides what it does with the call.
 - When a mod already prevented the action the site is not reached, or the handler sees the game's own "no" and returns it. The payloads are therefore not `Vetoable`, and a listener with `ignoreCancelled = false` does not hear of an action a mod stopped. Paper has no such case.
 - A handler never turns a "no" into a "yes": a plugin cannot force what the game or a mod refused.
 - A handler that fails logs once and answers with the game's own value (fail open, as `GameplayMixinSupport`).
@@ -63,18 +67,23 @@ Every hook changes one boolean or number **the game already tests**, so a refusa
 
 | Site | Paper | Eris hook | Effect of a cancel |
 |------|-------|-----------|--------------------|
-| Spread, `FireBlock#tick` | `BlockIgnite(SPREAD, source fire)`, then `BlockSpread`; no ignite when the target already is fire. Both after the random roll and the rain test | `@WrapWithCondition` on the second `setBlock` of the method (the one that places fire, not the age update): fires ignite, then spread | target unchanged, the loop continues |
+| Spread, `FireBlock#tick` | `BlockIgnite(SPREAD, source fire)`, then `BlockSpread`, both after the random roll and the rain test. For a target that already is fire Paper skips ignite, spread and the write; the game does not reach that case, because only an empty block has ignite odds | `@WrapWithCondition` on the second `setBlock` of the method (the one that places fire, not the age update): fires ignite, then spread | target unchanged, the loop continues |
 | Burn, `FireBlock#checkBurnOut` | `BlockBurn(block, igniting fire)` after the roll, before the block reacts | `@ModifyExpressionValue` on the first `nextInt`, with the flammability as `@Local`. When the roll succeeds and a plugin cancels, answer a roll that fails | the block stays; `onCaughtFire` does not run, so TNT and mod blocks do not react |
 | Lava, `LavaFluid#randomTick` | `BlockIgnite(LAVA, lava)` | section 3, the fluid placement hook | target unchanged |
 | Small fireball, `onHitBlock` | `BlockIgnite(FIREBALL, owner)` | `@ModifyExpressionValue` on `isEmptyBlock` | no fire |
 | Lightning, `spawnFire` | `BlockIgnite(LIGHTNING, bolt)` | `@ModifyExpressionValue` on both `canSurvive` | no fire |
 | Explosion fire, `Explosion#finalizeExplosion` | `BlockIgnite(EXPLOSION, source entity)` | `@ModifyExpressionValue` on `isSolidRender` | no fire |
-| Flint and steel, fire charge | `BlockIgnite(FLINT_AND_STEEL, player)`, then `BlockPlace` | `@ModifyExpressionValue` on `canBePlacedAt` in both `useOn` methods, real players only | item not used (Paper wears it by one use even when refused: known difference); the platform resends the block and the slot |
+| Flint and steel, `FlintAndSteelItem#useOn` | `BlockIgnite(FLINT_AND_STEEL, player)`, then `BlockPlace` | `@ModifyExpressionValue` on `canBePlacedAt`, real players only | no fire, the item is not worn; the platform resends the block and the slot |
+| Fire charge, `FireChargeItem#useOn` | `BlockIgnite(FIREBALL, player)` **[verified]**, then `BlockPlace` | the same | no fire, the charge is not used up; same resend |
 
 - The igniting fire of a burn is the neighbour of the burning block on the `face` side **[verified: argument order]**.
 - WorldGuard's burn handler removes the surrounding fire during the event **[verified]**. The next spread step must read the world again and never write a state captured before the event.
 - `getIgniteOdds` and `getFlammability` are not hook points: they run for every scanned position before the roll.
 - `BlockSpread#getNewState` is writable on Paper. A replaced state is parsed and set by the handler, which then answers "do not place"; an unparsable state is ignored with one WARN.
+- **Known differences from Paper:**
+  - *Refused lava fire.* When lava looks for a place above itself, Paper goes on to its next random position after a refusal; NeoForge's `randomTick` returns after the first one it tried. Eris therefore asks less often and never places more fire.
+  - *Refused items.* Paper wears the lighter by one use and uses up the charge (outside creative) even when refused; Eris does neither. Kept on purpose: the player loses nothing.
+  - *Changed spread state.* When a listener changes the state to be set, Eris writes it itself, so a mod's wrap of that `setBlock` does not run for that block.
 - Not fired: `ENDER_CRYSTAL` (dragon fight only), a dispenser with flint and steel (Paper fires ignite there; on Eris the plugin gets `BlockDispense` and can refuse that), `ARROW`, and lighting campfires and candles, which Paper does report (later, with `EntityChangeBlock`; the player's click on them can already be refused through `PlayerInteract`).
 
 ### 3. Fluids and buckets (T2)
@@ -167,7 +176,7 @@ Static scan, every Mixin class of the pack, jar-in-jar included **[verified]**; 
 | `LightningBolt`, `Explosion`, `SmallFireball`, `FlintAndSteelItem` | Architectury, Create Enchantment Industry, Bumblezone, Amendments, Supplementaries, MFFS, Valhelsia Core and others | Bumblezone injects in `spawnFire`; the rest elsewhere |
 | `EventHooks` | Aether (`finalizeMobSpawn`) | No |
 
-`@WrapWithCondition` on a call whose value is unused is supported by the bundled MixinExtras 0.5.5 **[verified in its bytecode]**; that it still counts as unused after Supplementaries' wrap is the first thing T1 proves. Fallback: `@ModifyExpressionValue` on the last test before the call.
+`@WrapWithCondition` on a call whose value is unused is supported by the bundled MixinExtras 0.5.5 **[verified in its bytecode]**, and T1a's order probe showed that it chains with a wrap of the shape Supplementaries uses (section 1). A run with the real pack is still to do.
 
 ### 9. Performance
 
@@ -185,7 +194,9 @@ Static scan, every Mixin class of the pack, jar-in-jar included **[verified]**; 
 | item move | about 5 per second and running hopper (one push and one pull each 8 ticks) | 1.5 us, 600 B, item not read |
 | item pickup, hanging, object damage, bucket, command | human or farm rate | 10 us, no allocation limit |
 
-These numbers are **provisional**: nothing was measured. The first accepted run of each track records its baseline, and a later result above twice the baseline blocks the merge (as ADR-030).
+**T1a baseline (ignite-only spread):** with a listener for `BlockIgnite` and none for `BlockSpread`, one spread attempt measured 368 to 520 B against the 400 B above. The cause is two reads of the fire state, before and after the listeners, which are needed to see a block a listener changed. Accepted: 520 B is the recorded baseline of this path, and the 2x rule below counts from it. The 400 B budget stands for the other hot hooks.
+
+The numbers of the other tracks are **provisional**: they were not measured. The first accepted run of each track records its baseline, and a later result above twice the baseline blocks the merge (as ADR-030).
 
 - Measured with a load GameTest per hot track: 1000 running hoppers (T3), 2000 spreading fluid cells and a burning wool block of 10x10x10 (T1, T2), three states each: no plugin, an empty listener, the real plugins. Report tick time and bytes per event. Target with an empty listener: at most +0.5 ms per tick for the 1000 hoppers.
 - `benchmarks` cannot host Minecraft code (profile `CORE`), so no JMH figure is promised for the Mixins; the payload classes and the hook guard can be added there.
