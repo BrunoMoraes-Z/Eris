@@ -485,6 +485,11 @@ final class McPermissions implements PermissionsBridge {
         }
     }
 
+    /** {@link #node} without the {@code Optional}, for the paths that must not allocate. */
+    PermissionNodeSpec spec(String node) {
+        return nodes.get(key(node));
+    }
+
     @Override
     public Optional<PermissionNodeSpec> node(String node) {
         return Optional.ofNullable(nodes.get(key(node)));

@@ -463,6 +463,8 @@ public final class SameNameCommandGameTests {
         ErisGameBridge bridge = bridge(helper);
         dev.brms.eris.bridge.PermissionsBridge permissions = bridge.permissions();
         ServerPlayer player = player(helper);
+        // eris:bridge sends a fake player to the wrapped handler (ADR-014, Amendment E.4).
+        ServerPlayer asked = helper.makeMockServerPlayerInLevel();
         CommandSourceStack nonOp = player.createCommandSourceStack().withPermission(0);
         Subscription registration =
                 registerRecording(bridge, "gamemode", "essentialsh", new ArrayList<>());
@@ -504,13 +506,13 @@ public final class SameNameCommandGameTests {
                             .create(nodes.getNodes());
 
             // spark still answers for a plugin manager while the override is active.
-            require(helper, !handler.getPermission(player, profiler), "spark silent: default");
+            require(helper, !handler.getPermission(asked, profiler), "spark silent: default");
             grants.add(
                     permissions.addProvider(
                             dev.brms.eris.bridge.ProviderKind.PLUGIN,
                             (subject, node) ->
                                     node.equals("spark.profiler") ? Tri.TRUE : Tri.UNDEFINED));
-            require(helper, handler.getPermission(player, profiler), "spark grant lost");
+            require(helper, handler.getPermission(asked, profiler), "spark grant lost");
 
             // The plugin's own node is asked of the plugin providers (not registered, so PLUGIN
             // order); the mod-owned vanilla node behind the alias is asked of the mod providers.
@@ -537,6 +539,7 @@ public final class SameNameCommandGameTests {
             registration.close();
             permissions.unregisterNode("spark.profiler");
             bridge.close();
+            helper.getLevel().getServer().getPlayerList().remove(asked);
         }
         helper.succeed();
     }
