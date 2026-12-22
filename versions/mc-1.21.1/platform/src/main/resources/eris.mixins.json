@@ -23,7 +23,7 @@
     "BucketItemMixin",
     "FlowingFluidMixin",
     "FluidPlaceMixin",
-    "SolidBucketCancelMixin",
+    "PlacementContextMixin",
     "LightningBoltFireMixin",
     "SmallFireballFireMixin",
     "LivingEntityAccess",

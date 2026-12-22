@@ -8,14 +8,9 @@ import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.SolidBucketItem;
-import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
-import net.neoforged.neoforge.common.util.FakePlayer;
 
 /**
  * Entry of the fluid and bucket Mixins into the bridge (ADR-039). Each hook switch is one volatile
@@ -63,9 +58,6 @@ public final class FluidMixinSupport {
     // Server thread only. Set by the flow Mixin with every downward decision it asks for, and
     // consumed by the source count that follows it in the same spread.
     private static boolean downRefused;
-
-    // Server thread only: the player whose powder snow placement a plugin just refused.
-    private static ServerPlayer refusedPlacer;
 
     private FluidMixinSupport() {}
 
@@ -148,33 +140,5 @@ public final class FluidMixinSupport {
             player.containerMenu.sendAllDataToRemote();
         }
         return refused;
-    }
-
-    /** A plugin refused the block placement of {@code player}. */
-    public static void placeRefused(Player player) {
-        refusedPlacer =
-                player instanceof ServerPlayer real && !(real instanceof FakePlayer) ? real : null;
-    }
-
-    /**
-     * The end of a placement a player made with an item. {@code SolidBucketItem#useOn} puts the
-     * empty bucket in the hand before NeoForge asks whether the block may be placed, and NeoForge's
-     * cancel restores only the old stack, which left the hand: a refused powder snow bucket would
-     * be lost. Only after a plugin's refusal is that stack put back.
-     */
-    public static void afterPlacement(InteractionResult result, UseOnContext context) {
-        ServerPlayer player = refusedPlacer;
-        if (player == null) {
-            return;
-        }
-        refusedPlacer = null;
-        if (result == InteractionResult.FAIL
-                && context.getPlayer() == player
-                && context.getItemInHand().getItem() instanceof SolidBucketItem) {
-            player.setItemInHand(context.getHand(), context.getItemInHand());
-            if (player.connection != null) {
-                player.containerMenu.sendAllDataToRemote();
-            }
-        }
     }
 }

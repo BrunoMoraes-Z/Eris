@@ -160,8 +160,8 @@ public final class FluidGameTests {
     }
 
     @GameTest(template = "empty", batch = BATCH)
-    public static void solidBucketCancelMixinApplied(GameTestHelper helper) {
-        applied(helper, "SolidBucketCancelMixin");
+    public static void placementContextMixinApplied(GameTestHelper helper) {
+        applied(helper, "PlacementContextMixin");
     }
 
     // --- switches ----------------------------------------------------------------------------
@@ -422,6 +422,64 @@ public final class FluidGameTests {
 
     private static final class AtomicCount {
         int value;
+    }
+
+    /** A refusal does not stay behind for a later spread that nothing asks about. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aRefusedDownFlowDoesNotOutliveItsListener(GameTestHelper helper) {
+        BlockPos centre = helper.absolutePos(new BlockPos(3, 3, 3));
+        try {
+            overAHole(helper, centre, Fluids.WATER);
+            try (Subscription flow =
+                    hooks(helper).flow().subscribe((BlockFlow e) -> e.cancelled(true))) {
+                tick(helper, centre);
+            }
+            require(helper, is(helper, centre.east(), Blocks.AIR), "refused, yet it went east");
+            overAHole(helper, centre, Fluids.WATER);
+            tick(helper, centre);
+            require(
+                    helper,
+                    !is(helper, centre.below(), Blocks.AIR)
+                            && !is(helper, centre.east(), Blocks.AIR),
+                    "no listener, yet the spread was cut short");
+        } finally {
+            clear(helper, centre);
+        }
+        helper.succeed();
+    }
+
+    /** A slab between two sources becomes a waterlogged source, unless that flow is refused. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aRefusedFlowDoesNotWaterlog(GameTestHelper helper) {
+        BlockPos centre = room(helper);
+        BlockState slab =
+                Blocks.OAK_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM);
+        try {
+            for (boolean refuse : new boolean[] {false, true}) {
+                clearRoom(helper, centre);
+                // A trench: the water can only go west.
+                for (BlockPos wall : List.of(centre.north(), centre.south(), centre.east())) {
+                    put(helper, wall, Blocks.STONE);
+                }
+                put(helper, centre, Blocks.WATER);
+                put(helper, centre.west(), slab);
+                put(helper, centre.west(2), Blocks.WATER);
+                try (Subscription flow =
+                        refuse
+                                ? hooks(helper).flow().subscribe((BlockFlow e) -> e.cancelled(true))
+                                : null) {
+                    tick(helper, centre);
+                }
+                BlockState now = helper.getLevel().getBlockState(centre.west());
+                require(
+                        helper,
+                        refuse ? now == slab : now.getValue(BlockStateProperties.WATERLOGGED),
+                        "refused=" + refuse + " left " + now);
+            }
+        } finally {
+            clear(helper, centre);
+        }
+        helper.succeed();
     }
 
     // --- form --------------------------------------------------------------------------------
@@ -1104,6 +1162,46 @@ public final class FluidGameTests {
         helper.succeed();
     }
 
+    /**
+     * A bucket used while the level records block snapshots (a mod placing from inside an item
+     * use): what a plugin writes during the question is not recorded with them.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aListenersWritesStayOutOfACapturedPlacement(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos centre = room(helper);
+        BlockPos written = centre.above(2);
+        Mock mock = mock(helper);
+        try (Subscription bucket =
+                players(helper)
+                        .bucket()
+                        .subscribe((PlayerBucket e) -> {
+                            level.setBlock(written, Blocks.GOLD_BLOCK.defaultBlockState(), 3);
+                            e.cancelled(true);
+                        })) {
+            ServerPlayer player = mock.player();
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WATER_BUCKET));
+            lookDownAt(player, centre.below());
+            level.captureBlockSnapshots = true;
+            try {
+                use(player, InteractionHand.MAIN_HAND);
+                require(
+                        helper,
+                        level.capturedBlockSnapshots.isEmpty(),
+                        "recorded " + level.capturedBlockSnapshots.size());
+                require(helper, level.captureBlockSnapshots, "recording was not resumed");
+            } finally {
+                level.captureBlockSnapshots = false;
+                level.capturedBlockSnapshots.clear();
+            }
+            require(helper, is(helper, written, Blocks.GOLD_BLOCK), "the write was lost");
+        } finally {
+            remove(helper, mock);
+            clear(helper, centre);
+        }
+        helper.succeed();
+    }
+
     // --- other mods' hooks of the same value ---------------------------------------------------
 
     /**
@@ -1397,6 +1495,361 @@ public final class FluidGameTests {
                 }
             }
         } finally {
+            remove(helper, mock);
+            clear(helper, centre);
+        }
+        helper.succeed();
+    }
+
+    /** What the player holds, by slot. */
+    private static final String FULL = "0=1xminecraft:powder_snow_bucket";
+
+    private static final String EMPTIED = "0=1xminecraft:bucket";
+
+    /** Right clicks {@code on} with what the hand holds. */
+    private static void useOn(
+            ServerPlayer player, InteractionHand hand, BlockPos on, Direction face) {
+        player.gameMode.useItemOn(
+                player,
+                player.serverLevel(),
+                player.getItemInHand(hand),
+                hand,
+                new BlockHitResult(Vec3.atCenterOf(on), face, on, false));
+    }
+
+    /** A survival player with one powder snow bucket in the first slot. */
+    private static ServerPlayer withPowderSnow(Mock mock) {
+        ServerPlayer player = mock.player();
+        player.setGameMode(GameType.SURVIVAL);
+        player.getInventory().clearContent();
+        player.getInventory().selected = 0;
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.POWDER_SNOW_BUCKET));
+        return player;
+    }
+
+    private static int bucketsOnTheGround(GameTestHelper helper, BlockPos centre) {
+        var drops =
+                helper.getLevel()
+                        .getEntitiesOfClass(
+                                net.minecraft.world.entity.item.ItemEntity.class,
+                                new AABB(centre).inflate(4));
+        int buckets =
+                drops.stream()
+                        .filter(drop -> drop.getItem().is(Items.BUCKET))
+                        .mapToInt(drop -> drop.getItem().getCount())
+                        .sum();
+        drops.forEach(net.minecraft.world.entity.item.ItemEntity::discard);
+        return buckets;
+    }
+
+    /** What a plugin does to the player while asked, and what must be held afterwards. */
+    private record Meddling(
+            String name, Consumer<ServerPlayer> act, String refused, String allowed) {}
+
+    private static List<Meddling> meddlings() {
+        Consumer<ServerPlayer> otherSlot =
+                player -> {
+                    player.getInventory().setItem(3, new ItemStack(Items.DIAMOND, 7));
+                    player.getInventory().selected = 3;
+                };
+        return List.of(
+                new Meddling("nothing", player -> {}, FULL, EMPTIED),
+                new Meddling(
+                        "other slot",
+                        otherSlot,
+                        FULL + ",3=7xminecraft:diamond",
+                        EMPTIED + ",3=7xminecraft:diamond"),
+                new Meddling(
+                        "diamonds in the hand",
+                        player ->
+                                player.setItemInHand(
+                                        InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND, 5)),
+                        "0=5xminecraft:diamond",
+                        "0=5xminecraft:diamond,1=1xminecraft:bucket"),
+                new Meddling(
+                        "cleared hand",
+                        player -> player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY),
+                        "",
+                        EMPTIED),
+                new Meddling(
+                        "hand set again",
+                        player ->
+                                player.setItemInHand(
+                                        InteractionHand.MAIN_HAND, player.getMainHandItem().copy()),
+                        FULL,
+                        EMPTIED));
+    }
+
+    /**
+     * Paper asks before the powder snow bucket is exchanged. The plugin sees the full one, a
+     * refusal leaves the hand to what the plugin made of it, and the exchange after an allowed
+     * placement overwrites nothing the plugin put there.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aPluginMayChangeTheHandWhileAskedAboutPowderSnow(GameTestHelper helper) {
+        BlockPos centre = room(helper);
+        Mock mock = mock(helper);
+        Meddling[] current = {null};
+        boolean[] refuse = {false};
+        String[] during = {""};
+        try (Subscription place =
+                hooks(helper)
+                        .placeBlock()
+                        .subscribe(e -> {
+                            during[0] = inventory(mock.player()) + " " + e.item().typeKey();
+                            current[0].act().accept(mock.player());
+                            e.cancelled(refuse[0]);
+                        })) {
+            for (Meddling meddling : meddlings()) {
+                for (boolean cancel : new boolean[] {true, false}) {
+                    clearRoom(helper, centre);
+                    ServerPlayer player = withPowderSnow(mock);
+                    current[0] = meddling;
+                    refuse[0] = cancel;
+                    mock.channel().runPendingTasks();
+                    mock.channel().outboundMessages().clear();
+                    useOn(player, InteractionHand.MAIN_HAND, centre.below(), Direction.UP);
+                    mock.channel().runPendingTasks();
+                    String what = meddling.name() + " refused=" + cancel;
+                    require(
+                            helper,
+                            during[0].equals(FULL + " minecraft:powder_snow_bucket"),
+                            what + " asked with " + during[0]);
+                    require(
+                            helper,
+                            is(helper, centre, Blocks.POWDER_SNOW) != cancel,
+                            what + " block");
+                    String expected = cancel ? meddling.refused() : meddling.allowed();
+                    require(
+                            helper,
+                            inventory(player).equals(expected),
+                            what + " holds " + inventory(player));
+                    require(
+                            helper,
+                            !cancel
+                                    || mock.channel().outboundMessages().stream()
+                                            .anyMatch(
+                                                    ClientboundContainerSetContentPacket.class
+                                                            ::isInstance),
+                            what + " did not resend the inventory");
+                }
+            }
+            // No room for the empty bucket: it is dropped.
+            clearRoom(helper, centre);
+            ServerPlayer player = withPowderSnow(mock);
+            for (int slot = 1; slot < 36; slot++) {
+                player.getInventory().setItem(slot, new ItemStack(Items.DIRT, 64));
+            }
+            current[0] = meddlings().get(2);
+            refuse[0] = false;
+            // A dropped item appears where the player is.
+            player.moveTo(centre.getX() + 0.5, centre.getY(), centre.getZ() + 1.5);
+            bucketsOnTheGround(helper, centre);
+            useOn(player, InteractionHand.MAIN_HAND, centre.below(), Direction.UP);
+            require(
+                    helper,
+                    player.getMainHandItem().is(Items.DIAMOND),
+                    "full inventory holds " + player.getMainHandItem());
+            require(helper, bucketsOnTheGround(helper, centre) == 1, "no empty bucket dropped");
+            // Creative keeps the full bucket either way.
+            for (boolean cancel : new boolean[] {true, false}) {
+                clearRoom(helper, centre);
+                player = withPowderSnow(mock);
+                player.setGameMode(GameType.CREATIVE);
+                current[0] = meddlings().get(0);
+                refuse[0] = cancel;
+                useOn(player, InteractionHand.MAIN_HAND, centre.below(), Direction.UP);
+                require(helper, inventory(player).equals(FULL), "creative " + inventory(player));
+            }
+        } finally {
+            remove(helper, mock);
+            clear(helper, centre);
+        }
+        helper.succeed();
+    }
+
+    /** A plugin that kicks and refuses: the player's saved data still has the full bucket. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aKickDuringARefusedPlacementSavesTheFullBucket(GameTestHelper helper) {
+        BlockPos centre = room(helper);
+        Mock mock = mock(helper);
+        ServerPlayer player = withPowderSnow(mock);
+        var server = helper.getLevel().getServer();
+        try (Subscription place =
+                hooks(helper)
+                        .placeBlock()
+                        .subscribe(e -> {
+                            player.connection.disconnect(
+                                    net.minecraft.network.chat.Component.literal("kicked"));
+                            e.cancelled(true);
+                        })) {
+            useOn(player, InteractionHand.MAIN_HAND, centre.below(), Direction.UP);
+            require(
+                    helper,
+                    server.getPlayerList().getPlayer(player.getUUID()) == null,
+                    "still online");
+            require(helper, is(helper, centre, Blocks.AIR), "the snow stayed");
+            var saved =
+                    net.minecraft.nbt.NbtIo.readCompressed(
+                                    server.getWorldPath(
+                                                    net.minecraft.world.level.storage.LevelResource
+                                                            .PLAYER_DATA_DIR)
+                                            .resolve(player.getStringUUID() + ".dat"),
+                                    net.minecraft.nbt.NbtAccounter.unlimitedHeap())
+                            .getList("Inventory", net.minecraft.nbt.Tag.TAG_COMPOUND);
+            require(
+                    helper,
+                    saved.size() == 1
+                            && saved.getCompound(0)
+                                    .getString("id")
+                                    .equals("minecraft:powder_snow_bucket"),
+                    "saved " + saved);
+        } catch (java.io.IOException e) {
+            helper.fail("no saved data: " + e);
+        } finally {
+            if (server.getPlayerList().getPlayer(player.getUUID()) != null) {
+                remove(helper, mock);
+            }
+            clear(helper, centre);
+        }
+        helper.succeed();
+    }
+
+    /** A mod's cancel is the game's own, and a veto switched off leaves a mod the last word. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void modsKeepTheirSayOverAPowderSnowPlacement(GameTestHelper helper) {
+        BlockPos centre = room(helper);
+        Mock mock = mock(helper);
+        boolean[] refuse = {false};
+        Boolean[] cancels = {null};
+        Consumer<BlockEvent.EntityPlaceEvent> mod =
+                event -> {
+                    if (event.getPos().equals(centre) && cancels[0] != null) {
+                        event.setCanceled(cancels[0]);
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(
+                EventPriority.LOWEST, true, BlockEvent.EntityPlaceEvent.class, mod);
+        boolean veto = VetoSettings.blocks;
+        try (Subscription place =
+                hooks(helper).placeBlock().subscribe(e -> e.cancelled(refuse[0]))) {
+            // As on official NeoForge: a mod's cancel costs the bucket.
+            cancels[0] = true;
+            ServerPlayer player = withPowderSnow(mock);
+            useOn(player, InteractionHand.MAIN_HAND, centre.below(), Direction.UP);
+            require(
+                    helper,
+                    is(helper, centre, Blocks.AIR) && inventory(player).equals(EMPTIED),
+                    "a mod's cancel left " + inventory(player));
+            // The plugin refuses, the veto is off and the mod lets it through after all.
+            VetoSettings.blocks = false;
+            refuse[0] = true;
+            cancels[0] = false;
+            clearRoom(helper, centre);
+            player = withPowderSnow(mock);
+            useOn(player, InteractionHand.MAIN_HAND, centre.below(), Direction.UP);
+            require(
+                    helper,
+                    is(helper, centre, Blocks.POWDER_SNOW) && inventory(player).equals(EMPTIED),
+                    "un-cancelled, the player holds " + inventory(player));
+        } finally {
+            VetoSettings.blocks = veto;
+            NeoForge.EVENT_BUS.unregister(mod);
+            remove(helper, mock);
+            clear(helper, centre);
+        }
+        helper.succeed();
+    }
+
+    /** Puts a south facing wall north of {@code centre} and the player south of it, facing it. */
+    private static void wallScene(GameTestHelper helper, BlockPos centre, ServerPlayer player) {
+        clearRoom(helper, centre);
+        for (int x = -1; x <= 1; x++) {
+            put(helper, centre.north().offset(x, 0, 0), Blocks.STONE);
+        }
+        player.moveTo(centre.getX() + 0.5, centre.getY(), centre.getZ() + 1.5, 180f, 0f);
+        player.getInventory().clearContent();
+        player.getInventory().selected = 0;
+    }
+
+    /** The hand and the item of the place event are the ones the player used. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void thePlaceEventNamesTheHandAndItemUsed(GameTestHelper helper) {
+        BlockPos centre = room(helper);
+        Mock mock = mock(helper);
+        List<String> seen = new ArrayList<>();
+        try (Subscription place =
+                hooks(helper)
+                        .placeBlock()
+                        .subscribe(e ->
+                                seen.add(
+                                        (e.offHand() ? "off " : "main ")
+                                                + e.item().typeKey()
+                                                + " "
+                                                + e.item().count()))) {
+            ServerPlayer player = mock.player();
+            for (var item :
+                    List.of(
+                            Items.POWDER_SNOW_BUCKET,
+                            Items.TORCH,
+                            Items.OAK_SIGN,
+                            Items.WHITE_BANNER,
+                            Items.SKELETON_SKULL)) {
+                for (InteractionHand hand : InteractionHand.values()) {
+                    wallScene(helper, centre, player);
+                    boolean off = hand == InteractionHand.OFF_HAND;
+                    // The other hand holds something a guess would settle on.
+                    player.setItemInHand(
+                            off ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND,
+                            off ? ItemStack.EMPTY : new ItemStack(Items.STONE, 9));
+                    player.setItemInHand(hand, new ItemStack(item));
+                    seen.clear();
+                    useOn(player, hand, centre.north(), Direction.SOUTH);
+                    String expected =
+                            (off ? "off " : "main ") + BuiltInRegistries.ITEM.getKey(item) + " 1";
+                    require(helper, seen.equals(List.of(expected)), expected + " seen as " + seen);
+                }
+            }
+        } finally {
+            remove(helper, mock);
+            clear(helper, centre);
+        }
+        helper.succeed();
+    }
+
+    /** A placement made while another is being asked about does not take its hand and item. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aNestedPlacementLeavesTheOuterHandAndItem(GameTestHelper helper) {
+        BlockPos centre = room(helper);
+        Mock mock = mock(helper);
+        ServerPlayer player = mock.player();
+        List<String> seen = new ArrayList<>();
+        Consumer<BlockEvent.EntityPlaceEvent> mod =
+                event -> {
+                    if (event.getPos().equals(centre)) {
+                        useOn(
+                                player,
+                                InteractionHand.OFF_HAND,
+                                centre.east().north(),
+                                Direction.SOUTH);
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, BlockEvent.EntityPlaceEvent.class, mod);
+        try (Subscription place =
+                hooks(helper)
+                        .placeBlock()
+                        .subscribe(e ->
+                                seen.add((e.offHand() ? "off " : "main ") + e.item().typeKey()))) {
+            wallScene(helper, centre, player);
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.TORCH));
+            player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.OAK_SIGN));
+            useOn(player, InteractionHand.MAIN_HAND, centre.north(), Direction.SOUTH);
+            require(
+                    helper,
+                    seen.equals(List.of("off minecraft:oak_sign", "main minecraft:torch")),
+                    "saw " + seen);
+        } finally {
+            NeoForge.EVENT_BUS.unregister(mod);
             remove(helper, mock);
             clear(helper, centre);
         }

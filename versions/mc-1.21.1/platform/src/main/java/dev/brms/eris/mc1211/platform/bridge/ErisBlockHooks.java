@@ -13,6 +13,7 @@ import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.Vec3d;
+import dev.brms.eris.mc1211.platform.PlacementFrames;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
@@ -22,6 +23,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.dispenser.BlockSource;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -139,6 +141,7 @@ final class ErisBlockHooks
         }
         breakOn = wantBreak;
         boolean wantPlace = placeHook.hasSubscribers();
+        PlacementFrames.listen(this, wantPlace);
         if (wantPlace && !placeOn) {
             NeoForge.EVENT_BUS.addListener(
                     EventPriority.LOW, true, BlockEvent.EntityPlaceEvent.class, placeListener);
@@ -152,6 +155,7 @@ final class ErisBlockHooks
         closed = true;
         fire.close();
         fluids.close();
+        PlacementFrames.close(this);
         dev.brms.eris.mc1211.platform.DispenserMixinSupport.clear(this);
         dev.brms.eris.mc1211.platform.BlockDropMixinSupport.clear(this);
         if (breakOn) {
@@ -635,12 +639,21 @@ final class ErisBlockHooks
                     break;
                 }
             }
-            net.minecraft.world.item.ItemStack held = player.getMainHandItem();
-            boolean offHand =
-                    !(held.getItem() instanceof net.minecraft.world.item.BlockItem block
-                            && block.getBlock() == event.getPlacedBlock().getBlock());
-            if (offHand) {
-                held = player.getOffhandItem();
+            PlacementFrames.Frame placement = PlacementFrames.of(player, event.getBlockSnapshot());
+            net.minecraft.world.item.ItemStack held;
+            boolean offHand;
+            if (placement != null) {
+                held = placement.context().getItemInHand();
+                offHand = placement.context().getHand() == InteractionHand.OFF_HAND;
+            } else {
+                // An event a mod posted on its own: guess from the block.
+                held = player.getMainHandItem();
+                offHand =
+                        !(held.getItem() instanceof net.minecraft.world.item.BlockItem block
+                                && block.getBlock() == event.getPlacedBlock().getBlock());
+                if (offHand) {
+                    held = player.getOffhandItem();
+                }
             }
             BlockPlace payload =
                     new BlockPlace(
@@ -657,10 +670,21 @@ final class ErisBlockHooks
                             bridge.itemCodec().snapshot(held),
                             offHand,
                             mod);
-            placeHook.fire(payload);
-            if (!mod && payload.cancelled()) {
+            boolean refused = false;
+            boolean holding = placement != null && placement.holdFullBucket();
+            try {
+                placeHook.fire(payload);
+                refused = !mod && payload.cancelled();
+            } finally {
+                if (holding) {
+                    placement.answered(refused);
+                }
+            }
+            if (refused) {
+                if (placement != null) {
+                    placement.refused();
+                }
                 event.setCanceled(true);
-                dev.brms.eris.mc1211.platform.FluidMixinSupport.placeRefused(player);
                 if (VetoSettings.blocks) {
                     FinalVerdicts.record(event, FinalVerdicts.CANCEL);
                 }

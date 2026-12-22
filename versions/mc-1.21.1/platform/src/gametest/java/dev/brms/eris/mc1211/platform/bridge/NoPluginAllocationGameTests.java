@@ -5,6 +5,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 import com.mojang.authlib.GameProfile;
 import dev.brms.eris.mc1211.platform.FireMixinSupport;
 import dev.brms.eris.mc1211.platform.FluidMixinSupport;
+import dev.brms.eris.mc1211.platform.PlacementFrames;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
 import dev.brms.eris.mc1211.platform.PluginService;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -225,6 +226,8 @@ public final class NoPluginAllocationGameTests {
         var flow = FluidMixinSupport.flow();
         var bucket = FluidMixinSupport.bucket();
         FluidMixinSupport.set(null, null, null);
+        Object placements = PlacementFrames.listener();
+        PlacementFrames.listen(placements, false);
         dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler(null);
         dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(null);
         dev.brms.eris.mc1211.platform.BlockDropMixinSupport.handler(null);
@@ -238,6 +241,9 @@ public final class NoPluginAllocationGameTests {
             PlatformHooks.TELEPORT.setActive(teleport);
             FireMixinSupport.set(ignite, spreading, burn);
             FluidMixinSupport.set(place, flow, bucket);
+            if (placements != null) {
+                PlacementFrames.listen(placements, true);
+            }
         };
     }
 
@@ -760,6 +766,8 @@ public final class NoPluginAllocationGameTests {
 
     private static volatile net.minecraft.world.InteractionResult placement;
 
+    private static volatile net.minecraft.core.Direction face;
+
     /**
      * ADR-039 section 9: every fire hook, measured on the merged method alone (ADR-031 B.5), with
      * no plugin allocates 0 B. The control installs a handler that allocates one 16 B object, which
@@ -990,9 +998,13 @@ public final class NoPluginAllocationGameTests {
             var after = merged(type, "eris$afterRefusedFlow");
             var use = merged(net.minecraft.world.item.BucketItem.class, "eris$bucket");
             var place = placeHook(level, pos, other);
-            var keep =
-                    merged(net.neoforged.neoforge.common.CommonHooks.class, "eris$keepSolidBucket");
+            var enter =
+                    merged(net.neoforged.neoforge.common.CommonHooks.class, "eris$enterPlacement");
+            var exit =
+                    merged(net.neoforged.neoforge.common.CommonHooks.class, "eris$exitPlacement");
             var context = new net.minecraft.world.item.context.UseOnContext(player, hand, hit);
+            java.util.List<net.neoforged.neoforge.common.util.BlockSnapshot> snapshots =
+                    java.util.List.of();
 
             java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
             calls.put(
@@ -1074,18 +1086,22 @@ public final class NoPluginAllocationGameTests {
             if (count != 0) {
                 failures.add("source count allocates " + count + " B with no plugin");
             }
-            // Runs at every item placement; it has no switch, only a field of the server thread.
-            long kept =
-                    smallestRound(() ->
-                            placement =
-                                    (net.minecraft.world.InteractionResult)
-                                            keep.invokeExact(
-                                                    net.minecraft.world.InteractionResult.SUCCESS,
-                                                    context));
-            System.out.println("ERIS-ALLOC fluid keep solid bucket idle bytes=" + kept);
-            if (kept != 0) {
-                failures.add("keep solid bucket allocates " + kept + " B with no plugin");
-            }
+            calls.put(
+                    "placement enter",
+                    () -> {
+                        face =
+                                (net.minecraft.core.Direction)
+                                        enter.invokeExact(side, context, snapshots);
+                    });
+            calls.put(
+                    "placement exit",
+                    () -> {
+                        placement =
+                                (net.minecraft.world.InteractionResult)
+                                        exit.invokeExact(
+                                                net.minecraft.world.InteractionResult.SUCCESS,
+                                                context);
+                    });
             for (var entry : calls.entrySet()) {
                 long idle = smallestRound(entry.getValue());
                 System.out.println(
@@ -1112,7 +1128,11 @@ public final class NoPluginAllocationGameTests {
                         sink = new Object();
                         return false;
                     });
+            PlacementFrames.listen(helper, true);
             for (var entry : calls.entrySet()) {
+                if (entry.getKey().equals("placement exit")) {
+                    continue;
+                }
                 long read = smallestRound(entry.getValue()) / PER_CALL_SAMPLES;
                 System.out.println(
                         "ERIS-ALLOC fluid " + entry.getKey() + " control bytes/call=" + read);
