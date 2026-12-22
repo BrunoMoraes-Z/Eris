@@ -72,6 +72,10 @@ class FluidProtectionDifferentialTest {
         labels.add("border");
         labels.add("events border forms");
         bucketLabels(labels, "stranger", "member", "outside");
+        for (String torch : new String[] {"stranger wall torch", "member wall torch"}) {
+            labels.add(torch);
+            labels.add("events " + torch);
+        }
         return labels;
     }
 
@@ -298,7 +302,7 @@ class FluidProtectionDifferentialTest {
         "stranger pour a fish: pit=. above=. main=COD_BUCKETx1 off=- rest=[] cod=0",
         "stranger place powder snow: pit=. above=. main=POWDER_SNOW_BUCKETx1",
         "stranger place powder snow off hand: pit=. above=. main=- off=POWDER_SNOW_BUCKETx1",
-        "stranger wall torch: air",
+        "stranger wall torch: . main=TORCHx1",
         "member pour water: pit=w0 above=. main=BUCKETx1",
         "member fill water from a stack off hand: pit=. above=. main=WATER_BUCKETx1 off=BUCKETx15",
         "member pour a fish: pit=w0 above=. main=BUCKETx1 off=- rest=[] cod=1",

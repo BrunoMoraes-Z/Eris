@@ -730,6 +730,9 @@ public final class FluidDrivePlugin extends JavaPlugin implements Listener {
         buckets("stranger", 273, 203);
         buckets("member", 304, 204);
         buckets("outside", 340, 204);
+        // A block with no item of its own: GriefPrevention asks about it by its item type.
+        torch("stranger wall torch", 274, 205, Material.GOLD_BLOCK, Material.TORCH, false);
+        torch("member wall torch", 306, 207, Material.GOLD_BLOCK, Material.TORCH, false);
     }
 
     private void worldGuard() {
@@ -845,7 +848,7 @@ public final class FluidDrivePlugin extends JavaPlugin implements Listener {
                                         + " 4"
                                         + (off ? " off" : "")));
         then(1, () -> say(label + ": " + cell(block(x - 1, Y + 1, z)) + " " + inventory()));
-        dump(label, "place", "torch");
+        dump(label, "place", "torch stranger member");
     }
 
     private void fields() {
