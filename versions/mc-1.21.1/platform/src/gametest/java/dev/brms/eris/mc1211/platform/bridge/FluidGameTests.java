@@ -1824,9 +1824,22 @@ public final class FluidGameTests {
         Mock mock = mock(helper);
         ServerPlayer player = mock.player();
         List<String> seen = new ArrayList<>();
+        boolean[] own = {false};
         Consumer<BlockEvent.EntityPlaceEvent> mod =
                 event -> {
-                    if (event.getPos().equals(centre)) {
+                    if (!event.getPos().equals(centre)) {
+                        return;
+                    }
+                    if (own[0]) {
+                        // A stone block the mod reports by itself.
+                        BlockPos other = centre.east(2);
+                        put(helper, other, Blocks.STONE);
+                        net.neoforged.neoforge.event.EventHooks.onBlockPlace(
+                                player,
+                                net.neoforged.neoforge.common.util.BlockSnapshot.create(
+                                        helper.getLevel().dimension(), helper.getLevel(), other),
+                                Direction.UP);
+                    } else {
                         useOn(
                                 player,
                                 InteractionHand.OFF_HAND,
@@ -1848,6 +1861,17 @@ public final class FluidGameTests {
                     helper,
                     seen.equals(List.of("off minecraft:oak_sign", "main minecraft:torch")),
                     "saw " + seen);
+            // An event a mod posts on its own, in the middle of this placement, is not this one's.
+            wallScene(helper, centre, player);
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.TORCH));
+            player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.OAK_SIGN));
+            seen.clear();
+            own[0] = true;
+            useOn(player, InteractionHand.MAIN_HAND, centre.north(), Direction.SOUTH);
+            require(
+                    helper,
+                    seen.equals(List.of("off minecraft:oak_sign", "main minecraft:torch")),
+                    "a mod's own event was seen as " + seen);
         } finally {
             NeoForge.EVENT_BUS.unregister(mod);
             remove(helper, mock);
