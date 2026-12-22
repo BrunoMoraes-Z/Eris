@@ -94,7 +94,7 @@ Option (d). For a plugin that holds the full NMS grant, a load-time transformer 
 
 ### Prototype [verified on JDK 21.0.5, outside the repository]
 
-- A toy game jar was loaded as an automatic module, and a plugin compiled against its public variant was run against the private one. Unmodified it failed with `IllegalAccessError`. Rewritten, it printed the same output as against the public variant for every row of item 4, and exceptions thrown by the game method arrived unwrapped. A non-public class in a descriptor failed, which confirms item 7.
+- A toy game jar was loaded as an automatic module, and a plugin compiled against its public variant was run against the private one. Unmodified it failed with `IllegalAccessError`. Rewritten, it printed the same output as against the public variant for every shape of item 4 except `invokeinterface`, which was not exercised, and exceptions thrown by the game method arrived unwrapped. A non-public class in a descriptor failed, which confirms item 7.
 - A field read through the call site cost the same as a direct read in a simple timing loop (0.34 against 0.39 ns; not JMH).
 - Rewriting whole jars against the real game classes:
 
@@ -153,6 +153,6 @@ Paper-only members (ADR-012 shims); non-public classes; overriding a private or 
 
 ## Still to verify
 
-- Linking against the real game module on a running server. Automatic-module descriptors were read in FML's `ModJarMetadata`, and existing GameTests already use `setAccessible` on `ChunkMap`, but the prototype used a toy module.
+- Linking against the real game module on a running server. Automatic-module descriptors were read in FML's `ModJarMetadata`, and ProtocolLib already replaces the private `ServerConnectionListener.channels` by reflection on a running Eris server (`ProtocolLibEnableTest`, ADR-036 item 9), but the prototype itself used a toy module.
 - That `GameClassBytes` returns NeoForge's patched class and not the unpatched one when both jars hold it.
 - Every other call of DecentHolograms' adapter at run time: only its static references were checked.
