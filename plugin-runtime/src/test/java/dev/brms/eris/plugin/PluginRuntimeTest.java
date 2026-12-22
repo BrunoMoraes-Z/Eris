@@ -18,6 +18,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -40,6 +41,7 @@ class PluginRuntimeTest {
     private final EventBus bus = new EventBus(e -> false);
     private final List<String> log = Collections.synchronizedList(new ArrayList<>());
     private final Map<String, Consumer<LoadedPlugin>> onEnable = new HashMap<>();
+    private final Map<String, Consumer<LoadedPlugin>> onDisable = new HashMap<>();
     private final PluginHost host = new ScriptedHost();
     private final PluginRuntime runtime =
             new PluginRuntime(
@@ -89,6 +91,7 @@ class PluginRuntimeTest {
                 @Override
                 public void disable() {
                     log.add("disable " + plugin.name());
+                    onDisable.getOrDefault(plugin.name(), p -> {}).accept(plugin);
                 }
             };
         }
@@ -347,5 +350,55 @@ class PluginRuntimeTest {
         runtime.loadAll(plugins);
 
         assertThat(runtime.plugin("User")).isEmpty();
+    }
+
+    @Test
+    void aPluginDisabledAtRunTimeHasItsQueuedTasksStartedBeforeOnDisable() throws Exception {
+        jar("Alpha", "");
+        runtime.loadAll(plugins);
+        runtime.enableAll();
+        LoadedPlugin alpha = runtime.plugin("Alpha").orElseThrow();
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch queued = new CountDownLatch(3);
+        for (int i = 0; i < 2; i++) {
+            scheduler.runTaskAsync(alpha.boundary(), () -> await(release));
+        }
+        for (int i = 0; i < 3; i++) {
+            scheduler.runTaskAsync(alpha.boundary(), queued::countDown);
+        }
+        List<Boolean> startedInTime = new ArrayList<>();
+        onDisable.put("Alpha", p -> startedInTime.add(await(queued)));
+
+        runtime.disable(alpha, "test");
+        release.countDown();
+
+        assertThat(startedInTime).containsExactly(true);
+    }
+
+    @Test
+    void anErrorDisablingOnePluginDoesNotKeepTheOthersEnabled() throws Exception {
+        jar("Alpha", "");
+        jar("Beta", "");
+        runtime.loadAll(plugins);
+        runtime.enableAll();
+        // Beta is disabled first (reverse order); its onDisable throws an Error.
+        onDisable.put(
+                "Beta",
+                p -> {
+                    throw new OutOfMemoryError("simulated");
+                });
+
+        runtime.disableAll();
+
+        assertThat(log).containsSubsequence("disable Beta", "disable Alpha");
+        assertThat(state("Alpha")).isEqualTo(PluginState.DISABLED);
+    }
+
+    private static boolean await(CountDownLatch latch) {
+        try {
+            return latch.await(5, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            throw new AssertionError(e);
+        }
     }
 }
