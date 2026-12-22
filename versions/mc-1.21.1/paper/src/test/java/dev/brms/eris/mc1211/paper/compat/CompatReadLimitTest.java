@@ -6,6 +6,7 @@ import static dev.brms.eris.mc1211.paper.compat.CompatJars.MINECRAFT;
 import static dev.brms.eris.mc1211.paper.compat.CompatJars.clazz;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.brms.eris.mc1211.paper.PaperPluginBinding;
 import dev.brms.eris.mc1211.paper.PaperYaml;
 import dev.brms.eris.plugin.compat.CompatDecisions;
 import dev.brms.eris.plugin.compat.CompatPolicy;
@@ -92,6 +93,43 @@ class CompatReadLimitTest {
         assertThat(result.signals()).anyMatch(s -> s.contains("world.level.Level"));
         assertThat(warnings).singleElement().asString().contains("p/Junk.class");
         assertThat(root.resolve("cache")).doesNotExist();
+    }
+
+    @Test
+    void aCorruptEntryKeepsTheEarlierGrantAndWarnsThroughTheBinding() throws IOException {
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        entries.put("p/M.class", clazz("p/M", MINECRAFT));
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < 3000; i++) {
+            text.append(i * 7919 % 1000).append("abc");
+        }
+        entries.put("z/Bad.class", text.toString().getBytes(StandardCharsets.UTF_8));
+        Path jar = plugin(entries);
+        // Overwrite the start of the compressed data: an invalid deflate block.
+        byte[] bytes = Files.readAllBytes(jar);
+        int at = new String(bytes, StandardCharsets.ISO_8859_1).indexOf("z/Bad.class") + 11;
+        for (int i = 0; i < 60; i++) {
+            bytes[at + i] = (byte) 0xFF;
+        }
+        Files.write(jar, bytes);
+        CompatJars.Log log = new CompatJars.Log();
+        CompatSettings auto =
+                new CompatSettings(
+                        true,
+                        NmsGrants.none(),
+                        NmsGrants.none(),
+                        true,
+                        NmsGrants.none(),
+                        NmsGrants.none());
+
+        CompatDecisions decisions = new PaperPluginBinding().compat(jar.getParent(), auto, log);
+
+        assertThat(decisions.nms("P")).isTrue();
+        assertThat(log.at("WARNING"))
+                .singleElement()
+                .asString()
+                .contains("z/Bad.class")
+                .contains("ZipException");
     }
 
     @Test

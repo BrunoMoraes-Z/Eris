@@ -460,6 +460,7 @@ public final class PluginService {
                             plugin.name(),
                             GRANTS_SOURCE);
                 }
+                decisions.denyLines(plugin.name()).forEach(LOGGER::info);
                 if (decisions.identity(plugin.name()) && listDecided(decisions, plugin)) {
                     LOGGER.info(
                             "Eris tells plugin {} that this server is Paper ({}): the plugin takes"

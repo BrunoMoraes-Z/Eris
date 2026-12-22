@@ -5,9 +5,11 @@ package dev.brms.eris.mc1211.paper.compat;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.brms.eris.mc1211.paper.PaperYaml;
+import dev.brms.eris.plugin.compat.CompatDecisions;
 import dev.brms.eris.plugin.compat.CompatPolicy;
 import dev.brms.eris.plugin.compat.CompatPolicy.ScanResult;
 import dev.brms.eris.plugin.compat.CompatSettings;
+import dev.brms.eris.plugin.loader.ClassReadLimits;
 import dev.brms.eris.plugin.loader.NmsGrants;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -89,6 +91,49 @@ class CompatLogLinesTest {
                 .noneMatch(l -> l.contains("newer than"));
         assertThat(info("WorldEdit", WORLDEDIT, "7.4.0", auto()))
                 .anyMatch(l -> l.contains("newer than the tested 7.3.9"));
+    }
+
+    @Test
+    void aJarThatWasNotScannedIsNotSaidToBeDecidedByTheScan() throws IOException {
+        Path plugins = root.resolve("big");
+        CompatJars.jar(
+                plugins.resolve("p.jar"),
+                "WorldEdit",
+                "fork.Main",
+                "7.3.6",
+                Map.of("p/Big.class", new byte[ClassReadLimits.ENTRY_BYTES + 1]));
+        CompatJars.Log log = new CompatJars.Log();
+
+        CompatLoader.decide(
+                plugins,
+                auto(),
+                PaperYaml.parser(),
+                CompatDatabase.load(),
+                new CompatScanner(null),
+                log);
+
+        assertThat(log.at("INFO"))
+                .anyMatch(l -> l.contains("could not be scanned"))
+                .noneMatch(l -> l.contains("the scan decided"));
+    }
+
+    @Test
+    void theDenyListsAreLoggedWithBothAutomaticModesOff() {
+        CompatSettings off =
+                new CompatSettings(
+                        false,
+                        NmsGrants.parse(List.of("Any")),
+                        NmsGrants.parse(List.of("Any")),
+                        false,
+                        NmsGrants.none(),
+                        NmsGrants.parse(List.of("Any")));
+
+        assertThat(CompatDecisions.listsOnly(off).denyLines("Any"))
+                .containsExactly(
+                        "NMS grant for Any: none (source: nms-deny)",
+                        "Paper identity for Any: no (source: paper-identity-deny)");
+        assertThat(CompatDecisions.listsOnly(off).denyLines("Other")).isEmpty();
+        assertThat(CompatDecisions.of(off, List.of(), Map.of()).denyLines("Any")).isEmpty();
     }
 
     @Test

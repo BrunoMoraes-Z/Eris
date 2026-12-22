@@ -26,7 +26,8 @@ class CompatLoadPlanTest {
     @TempDir Path root;
 
     private static CompatSettings auto(NmsGrants force, NmsGrants deny) {
-        return new CompatSettings(true, force, deny, true, NmsGrants.none(), NmsGrants.none());
+        // The same names are forced to the Paper identity, so that it shows too.
+        return new CompatSettings(true, force, deny, true, force, NmsGrants.none());
     }
 
     private static NmsGrants names(String... names) {

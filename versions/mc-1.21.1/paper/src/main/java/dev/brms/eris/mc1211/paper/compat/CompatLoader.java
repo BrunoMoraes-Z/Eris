@@ -90,6 +90,7 @@ public final class CompatLoader {
                     new CompatPolicy.PluginIdentity(
                             descriptor.name(), descriptor.main(), descriptor.version(), sha);
             PluginCompat decision;
+            CompatDatabase consulted = database;
             try {
                 decision =
                         CompatPolicy.decide(
@@ -105,10 +106,11 @@ public final class CompatLoader {
                 decision =
                         CompatPolicy.decide(
                                 listsOnly(settings), descriptor.name(), jar, identity, null, null);
+                consulted = null; // no follow-up line: nothing was inspected
             }
             decideNanos += System.nanoTime() - t1;
             decisions.add(decision);
-            report(decision, identity, database, log);
+            report(decision, identity, consulted, log);
         }
         if (!decisions.isEmpty()) {
             log.log(
@@ -163,7 +165,7 @@ public final class CompatLoader {
                                             + why
                                             + "): it is not in the compatibility"
                                             + " database; "
-                                            + outcome(decision.nmsSource())));
+                                            + outcome(decision)));
         }
     }
 
@@ -192,9 +194,12 @@ public final class CompatLoader {
                         : "");
     }
 
-    private static String outcome(PluginCompat.Source nms) {
-        return switch (nms) {
-            case SCAN, NONE -> "the scan decided";
+    private static String outcome(PluginCompat decision) {
+        boolean notScanned =
+                decision.nmsDetail().stream().anyMatch(d -> d.startsWith("not scanned"));
+        return switch (decision.nmsSource()) {
+            case SCAN -> "the scan decided";
+            case NONE -> notScanned ? "the jar could not be scanned" : "the scan decided";
             case DATABASE -> "its verdict of no NMS access still holds, so no scan ran";
             case DENY -> "nms-deny decided, so no scan ran";
             case FORCE -> "nms-plugins decided, so no scan ran";

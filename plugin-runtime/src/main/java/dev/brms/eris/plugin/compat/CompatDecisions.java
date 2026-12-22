@@ -124,6 +124,21 @@ public final class CompatDecisions {
         return passRan ? NmsGrants.exact(nmsNames) : NmsGrants.parse(new ArrayList<>(nmsNames));
     }
 
+    /**
+     * The log lines for the deny lists when no pass ran (both automatic modes off); a pass logs its
+     * own lines, so this is then empty.
+     */
+    public List<String> denyLines(String pluginName) {
+        List<String> lines = new ArrayList<>(2);
+        if (!passRan && settings.nmsDeny().granted(pluginName)) {
+            lines.add("NMS grant for " + pluginName + ": none (source: nms-deny)");
+        }
+        if (!passRan && settings.identityDeny().granted(pluginName)) {
+            lines.add("Paper identity for " + pluginName + ": no (source: paper-identity-deny)");
+        }
+        return lines;
+    }
+
     /** The decisions of the pass, in no particular order; empty for {@link #listsOnly}. */
     public List<PluginCompat> all() {
         return List.copyOf(byName.values());
