@@ -211,6 +211,19 @@ class SpigotRemapStageTest {
     }
 
     @Test
+    void gameNamesOnlyInClassesForANewerJavaAreNotAReason() throws IOException {
+        // A class file header for Java 206, far beyond any running one.
+        String newer = "\u00ca\u00fe\u00ba\u00be\0\0\0\u00fa" + NMS_CLASS;
+        Path jar = jar("w", "spigot", false, newer);
+
+        assertThat(stage(true).prepare("W", jar)).isEqualTo(jar);
+        assertThat(stage(true, "W").prepare("W", jar)).isEqualTo(jar);
+
+        assertThat(lines).isEmpty();
+        assertThat(providerCalls).hasValue(0);
+    }
+
+    @Test
     void grantIsPerPluginAndCaseInsensitive() throws IOException {
         Path jar = jar("w", "spigot", false, NMS_CLASS);
         Path out = stage(true, "worldedit").prepare("WorldEdit", jar);
