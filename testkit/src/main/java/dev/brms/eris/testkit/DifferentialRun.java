@@ -415,6 +415,14 @@ public final class DifferentialRun {
                     Integer.parseInt(dig.group(2)),
                     Integer.parseInt(dig.group(3)));
         }
+        Matcher use = FixtureScript.USE_CUE.matcher(text);
+        if (use.find()) {
+            return MinimalClient.Walk.use(
+                    Integer.parseInt(use.group(1)),
+                    Integer.parseInt(use.group(2)),
+                    Integer.parseInt(use.group(3)),
+                    Integer.parseInt(use.group(4)));
+        }
         Matcher matcher = FixtureScript.WALK_CUE.matcher(text);
         return matcher.find()
                 ? new MinimalClient.Walk(

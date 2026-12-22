@@ -52,6 +52,9 @@ public final class MinimalClient implements AutoCloseable {
     // Serverbound player_action (block dig): the 37th entry of the 1.21.1 serverbound play table
     // (GameProtocols), id 0x24; the same table puts keep_alive at 0x18 and move_player_pos at 0x1A.
     private static final int PLAY_PLAYER_ACTION = 0x24;
+    // Serverbound use_item_on (right click on a block): 0x38 in the same 1.21.1 GameProtocols
+    // table.
+    private static final int PLAY_USE_ITEM_ON = 0x38;
 
     // Play custom payload ids, protocol 767: serverbound is the 19th entry of GameProtocols'
     // serverbound table (0x12), clientbound the 25th with the bundle delimiter as 0x00 (0x19).
@@ -507,11 +510,20 @@ public final class MinimalClient implements AutoCloseable {
 
     /**
      * What the client does when a cue text arrives: walk to the block-centre {@code (x, z)} and
-     * then send {@code doneCommand}, or, for {@link #dig}, start breaking one block.
+     * then send {@code doneCommand}, or, for {@link #dig}, start breaking one block, or, for {@link
+     * #use}, right click one.
      */
-    public record Walk(double x, double z, String doneCommand, int[] dig) {
+    public record Walk(double x, double z, String doneCommand, int[] dig, int[] use) {
         public Walk(double x, double z, String doneCommand) {
-            this(x, z, doneCommand, null);
+            this(x, z, doneCommand, null, null);
+        }
+
+        /**
+         * A client that right clicks the face {@code face} (a direction index, 1 is up) of the
+         * block at {@code (x, y, z)} with the item in its main hand.
+         */
+        public static Walk use(int x, int y, int z, int face) {
+            return new Walk(Double.NaN, Double.NaN, null, null, new int[] {x, y, z, face});
         }
 
         /**
@@ -520,7 +532,7 @@ public final class MinimalClient implements AutoCloseable {
          * one hit (a torch).
          */
         public static Walk dig(int x, int y, int z) {
-            return new Walk(Double.NaN, Double.NaN, null, new int[] {x, y, z});
+            return new Walk(Double.NaN, Double.NaN, null, new int[] {x, y, z}, null);
         }
     }
 
@@ -615,6 +627,10 @@ public final class MinimalClient implements AutoCloseable {
             dig(walk.dig()[0], walk.dig()[1], walk.dig()[2], chat);
             return;
         }
+        if (walk.use() != null) {
+            useOn(walk.use()[0], walk.use()[1], walk.use()[2], walk.use()[3], chat);
+            return;
+        }
         // Packets still on their way (the push-back of the previous walk) are read first, so a
         // late position packet cannot end this walk before it starts.
         drain(chat);
@@ -656,6 +672,29 @@ public final class MinimalClient implements AutoCloseable {
     }
 
     private int digSequence;
+
+    /**
+     * Sends one right click on a block face with the main hand (play packet {@code use_item_on},
+     * protocol 767), the cursor in the middle of the face, and reads what the server answers.
+     */
+    private void useOn(int x, int y, int z, int face, List<String> chat)
+            throws IOException, DataFormatException, InterruptedException {
+        drain(chat);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream data = new DataOutputStream(bytes);
+        writeVarInt(data, 0); // main hand
+        data.writeLong(
+                ((long) (x & 0x3FFFFFF) << 38) | ((long) (z & 0x3FFFFFF) << 12) | (y & 0xFFF));
+        writeVarInt(data, face);
+        // Direction order: down, up, north, south, west, east.
+        data.writeFloat(face == 4 ? 0f : face == 5 ? 1f : 0.5f);
+        data.writeFloat(face == 0 ? 0f : face == 1 ? 1f : 0.5f);
+        data.writeFloat(face == 2 ? 0f : face == 3 ? 1f : 0.5f);
+        data.writeBoolean(false); // not inside the block
+        writeVarInt(data, ++digSequence);
+        send(PLAY_USE_ITEM_ON, bytes.toByteArray());
+        drain(chat);
+    }
 
     /**
      * Sends {@code START_DESTROY_BLOCK} for the top face of one block (play packet {@code

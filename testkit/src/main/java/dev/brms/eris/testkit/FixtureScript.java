@@ -97,6 +97,13 @@ public record FixtureScript(
     public static final Pattern CONSOLE_CUE = Pattern.compile("^wg: console (.+?)\\s*$");
 
     /**
+     * The chat cue of a walking client: a system chat text {@code wg: use <x> <y> <z> <face>} makes
+     * the client right click that block face with the item in its main hand.
+     */
+    public static final Pattern USE_CUE =
+            Pattern.compile("^wg: use (-?\\d+) (-?\\d+) (-?\\d+) ([0-5])\\s*$");
+
+    /**
      * The chat cue of a walking client (ADR-030): a system chat text {@code walk <x> <z> <command>}
      * makes the client walk to the block centre {@code (x, z)} with real movement packets and then
      * send {@code /<command>}. The fixture sends the cue and waits for the command.
