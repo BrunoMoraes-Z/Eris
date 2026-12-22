@@ -532,6 +532,8 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
                         (float) health, foodLevel, saturation));
     }
 
+    private static final RateLimitedFailures PLUGIN_MESSAGE_FAILURES = new RateLimitedFailures();
+
     @Override
     public boolean sendPluginMessage(String channel, byte[] data) {
         // Any thread (ADR-037): the gate reads immutable snapshots and the connection's own send
@@ -540,7 +542,7 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
             return dev.brms.eris.mc1211.platform.messaging.PluginChannels.send(
                     current(), channel, data);
         } catch (RuntimeException failure) {
-            bridge.logFailure("plugin message", failure);
+            PLUGIN_MESSAGE_FAILURES.report(bridge, "plugin message", failure);
             return false;
         }
     }
