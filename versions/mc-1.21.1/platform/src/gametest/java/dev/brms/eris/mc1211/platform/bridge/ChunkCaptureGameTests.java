@@ -28,6 +28,7 @@ import net.minecraft.nbt.visitors.FieldSelector;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.commands.FillBiomeCommand;
+import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.LightLayer;
@@ -134,6 +135,14 @@ public final class ChunkCaptureGameTests {
         if (!future.isDone()) {
             java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L);
         }
+    }
+
+    /** Whether other threads can see the chunk: its full-chunk future is done. */
+    private static boolean published(GameTestHelper helper, ChunkPos pos) {
+        var holder =
+                helper.getLevel().getChunkSource().chunkMap.getVisibleChunkIfPresent(pos.toLong());
+        return holder != null
+                && holder.getFullChunkFuture().getNow(ChunkHolder.UNLOADED_LEVEL_CHUNK).isSuccess();
     }
 
     private static boolean savedAsFull(ServerLevel level, ChunkPos pos) {
@@ -429,11 +438,11 @@ public final class ChunkCaptureGameTests {
         ChunkBridge chunk = view(helper, pos);
         AtomicReference<CompletableFuture<Optional<ChunkCapture>>> call = new AtomicReference<>();
         AtomicBoolean doneWithoutTheServerThread = new AtomicBoolean();
-        AtomicInteger ticks = new AtomicInteger();
         helper.succeedWhen(() -> {
-            // After a few ticks the chunk is published, so another thread could read it itself.
-            require(helper, ticks.incrementAndGet() > 5, "publishing");
             if (call.get() == null) {
+                // Once published, another thread could read the chunk by itself.
+                java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L);
+                require(helper, published(helper, pos), "publishing");
                 call.set(offThread(() -> chunk.capture(true, true, true)));
                 // The server thread is busy here, so it cannot have made a copy yet.
                 java.util.concurrent.locks.LockSupport.parkNanos(200_000_000L);
