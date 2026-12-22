@@ -9,12 +9,16 @@ import static dev.brms.eris.mc1211.platform.ConfigTestConnections.requireEquals;
 
 import dev.brms.eris.bridge.ConfigurationOrderPort;
 import dev.brms.eris.mc1211.platform.ConfigTestConnections.Embedded;
+import dev.brms.eris.plugin.PluginBinding;
+import dev.brms.eris.plugin.descriptor.LoadStage;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.WriteBufferWaterMark;
 import java.lang.reflect.Field;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -178,6 +182,103 @@ public final class ConfigArmingGameTests {
         require(helper, !flag, "still armed");
         require(helper, port == null, "the pong port stayed");
         helper.succeed();
+    }
+
+    /** E.8 test 5: a start that fails after it armed leaves the flag off and no port. */
+    @GameTest(template = "empty", batch = "eris_config_arming_runtime")
+    public static void aThrowingStartDisarms(GameTestHelper helper) {
+        Saved saved = Saved.take();
+        boolean flag;
+        ConfigurationOrderPort port;
+        Supplier<List<String>> plugins;
+        try {
+            PluginService.startOrDisarm(() -> {
+                ConfigPongHold.publish(Runnable::run);
+                NegotiationGuard.expect(() -> List.of("Half"));
+                NegotiationGuard.recompute();
+                throw new IllegalStateException("expected by the test");
+            });
+            flag = NegotiationGuardState.grantedPluginEnabled();
+            port = ConfigPongHold.published();
+            plugins = NegotiationGuard.expected();
+        } finally {
+            saved.restore();
+        }
+        require(helper, !flag, "still armed");
+        require(helper, port == null, "the pong port stayed");
+        require(helper, plugins == null, "the plugin list stayed");
+        helper.succeed();
+    }
+
+    /** E.3 item 2: armed by the end of the STARTUP stage, without waiting for a tick. */
+    @GameTest(template = "empty", batch = "eris_config_arming_runtime")
+    public static void theStartupStageArmsAtOnce(GameTestHelper helper) {
+        Saved saved = Saved.take();
+        List<String> enabled = new ArrayList<>();
+        boolean flag;
+        try {
+            NegotiationGuard.disarm();
+            NegotiationGuard.expect(() -> enabled);
+            PluginService.enableAndArm(
+                    binding(stage -> enabled.add(stage.name())), LoadStage.STARTUP);
+            flag = NegotiationGuardState.grantedPluginEnabled();
+        } finally {
+            saved.restore();
+        }
+        require(helper, flag, "not armed after the stage");
+        helper.succeed();
+    }
+
+    /**
+     * E.3 item 2: {@code ServerStartingEvent} runs the POSTWORLD stage and arms also when it fails
+     * part-way. The running service is put aside for one with a binding of the test.
+     */
+    @GameTest(template = "empty", batch = "eris_config_arming_runtime")
+    public static void thePostworldStageArmsEvenWhenItFails(GameTestHelper helper)
+            throws ReflectiveOperationException {
+        Field running = PluginService.class.getDeclaredField("running");
+        running.setAccessible(true);
+        Object service = running.get(null);
+        Saved saved = Saved.take();
+        List<String> enabled = new ArrayList<>();
+        boolean flag;
+        try {
+            var constructor = PluginService.class.getDeclaredConstructors()[0];
+            constructor.setAccessible(true);
+            PluginBinding failing =
+                    binding(stage -> {
+                        enabled.add(stage.name());
+                        throw new IllegalStateException("expected by the test");
+                    });
+            running.set(null, constructor.newInstance(null, null, failing, null));
+            NegotiationGuard.disarm();
+            NegotiationGuard.expect(() -> enabled);
+            PluginService.onStarting(
+                    new net.neoforged.neoforge.event.server.ServerStartingEvent(
+                            helper.getLevel().getServer()));
+            flag = NegotiationGuardState.grantedPluginEnabled();
+        } finally {
+            running.set(null, service);
+            saved.restore();
+        }
+        requireEquals(helper, enabled, List.of("POSTWORLD"), "the stage");
+        require(helper, flag, "not armed after the failed stage");
+        helper.succeed();
+    }
+
+    /** A binding that does nothing but enable, as the test says. */
+    private static PluginBinding binding(Consumer<LoadStage> enable) {
+        return (PluginBinding)
+                Proxy.newProxyInstance(
+                        PluginBinding.class.getClassLoader(),
+                        new Class<?>[] {PluginBinding.class},
+                        (proxy, method, arguments) -> {
+                            if (method.getName().equals("enable")) {
+                                enable.accept((LoadStage) arguments[0]);
+                                return null;
+                            }
+                            return method.getName().equals("plugins") ? List.of() : null;
+                        });
     }
 
     /**

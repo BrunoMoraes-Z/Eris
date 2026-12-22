@@ -12,6 +12,7 @@ import dev.brms.eris.plugin.NmsAccess;
 import dev.brms.eris.plugin.PluginBinding;
 import dev.brms.eris.plugin.compat.CompatDecisions;
 import dev.brms.eris.plugin.compat.CompatSettings;
+import dev.brms.eris.plugin.descriptor.LoadStage;
 import dev.brms.eris.plugin.loader.FacadeLoader;
 import dev.brms.eris.plugin.loader.LayerFiles;
 import dev.brms.eris.plugin.loader.NmsGrants;
@@ -25,6 +26,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.ServiceLoader;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.dedicated.DedicatedServer;
@@ -116,14 +118,31 @@ public final class PluginService {
         if (!hasJars(plugins)) {
             return;
         }
-        try {
+        startOrDisarm(() -> {
             running = start(server, root, plugins);
             ran = true;
             PlatformHooks.STOP_LOOP.setActive(true);
+            return null;
+        });
+    }
+
+    /** A failed start leaves nothing armed, whatever it had armed before it failed. */
+    static void startOrDisarm(Callable<Void> start) {
+        try {
+            start.call();
         } catch (Throwable t) {
             NegotiationGuard.disarm();
             LOGGER.error(
                     "Eris could not start the plugin layer; the server runs without plugins", t);
+        }
+    }
+
+    /** Enables one stage and arms for what it enabled, also when it failed part-way (E.3). */
+    static void enableAndArm(PluginBinding binding, LoadStage stage) {
+        try {
+            binding.enable(stage);
+        } finally {
+            NegotiationGuard.recompute();
         }
     }
 
@@ -142,7 +161,7 @@ public final class PluginService {
         ClassLoader previous = thread.getContextClassLoader();
         thread.setContextClassLoader(service.layer);
         try {
-            service.binding.enable(dev.brms.eris.plugin.descriptor.LoadStage.POSTWORLD);
+            enableAndArm(service.binding, LoadStage.POSTWORLD);
             int enabled = 0;
             List<LoadedPlugin> all = service.binding.plugins();
             for (LoadedPlugin plugin : all) {
@@ -154,8 +173,6 @@ public final class PluginService {
         } catch (Throwable t) {
             LOGGER.error("Eris could not enable the plugins", t);
         } finally {
-            // Also after a failure: the stage may have enabled some plugins (ADR-018 E.3).
-            NegotiationGuard.recompute();
             thread.setContextClassLoader(previous);
         }
     }
@@ -449,8 +466,7 @@ public final class PluginService {
                         () -> NegotiationGuard.enabledGranted(started.plugins(), grants::granted));
             }
             // STARTUP plugins enable now, with no world (Paper: before the worlds load).
-            binding.enable(dev.brms.eris.plugin.descriptor.LoadStage.STARTUP);
-            NegotiationGuard.recompute();
+            enableAndArm(binding, LoadStage.STARTUP);
             for (LoadedPlugin plugin : binding.plugins()) {
                 // ADR-036 item 6: a plugin auto mode took part in was logged by the pass; one an
                 // admin list decided keeps its pre-ADR-036 line.
