@@ -1095,6 +1095,181 @@ public final class FluidGameTests {
         return player;
     }
 
+    // --- cost with a listener (ADR-039 section 9) ---------------------------------------------
+
+    private static final int LAKE = 62;
+    private static final int LAKE_SWEEPS = 9;
+    private static final int LAKE_RUNS = 9;
+
+    private record Load(long nanos, long bytes, int events, int cells) {}
+
+    /**
+     * A flat floor of 62x62 flooded by 64 sources, the fluid ticked by hand sweep after sweep, so
+     * that two runs do the same work. Returns the cost of the fluid ticks alone.
+     */
+    private static Load flood(GameTestHelper helper, BlockPos base, int[] events) {
+        ServerLevel level = helper.getLevel();
+        drain(helper, base);
+        for (BlockPos pos :
+                BlockPos.betweenClosed(base.below(), base.offset(LAKE - 1, -1, LAKE - 1))) {
+            put(helper, pos, Blocks.STONE);
+        }
+        for (int x = 3; x < LAKE; x += 8) {
+            for (int z = 3; z < LAKE; z += 8) {
+                put(helper, base.offset(x, 0, z), Blocks.WATER);
+            }
+        }
+        var bean =
+                (com.sun.management.ThreadMXBean)
+                        java.lang.management.ManagementFactory.getThreadMXBean();
+        long nanos = 0;
+        long bytes = 0;
+        int cells = 0;
+        events[0] = 0;
+        for (int sweep = 0; sweep < LAKE_SWEEPS; sweep++) {
+            List<BlockPos> wet = new ArrayList<>();
+            for (BlockPos pos : BlockPos.betweenClosed(base, base.offset(LAKE - 1, 0, LAKE - 1))) {
+                if (!level.getFluidState(pos).isEmpty()) {
+                    wet.add(pos.immutable());
+                }
+            }
+            cells = wet.size();
+            long allocated = bean.getCurrentThreadAllocatedBytes();
+            long start = System.nanoTime();
+            for (BlockPos pos : wet) {
+                tick(helper, pos);
+            }
+            nanos += System.nanoTime() - start;
+            bytes += bean.getCurrentThreadAllocatedBytes() - allocated;
+        }
+        return new Load(nanos, bytes, events[0], cells);
+    }
+
+    /** Air over the lake and one block around it, without neighbour updates. */
+    private static void drain(GameTestHelper helper, BlockPos base) {
+        for (BlockPos pos :
+                BlockPos.betweenClosed(base.offset(-1, -1, -1), base.offset(LAKE, 0, LAKE))) {
+            put(helper, pos, Blocks.AIR);
+        }
+    }
+
+    private static Load best(GameTestHelper helper, BlockPos base, int[] events) {
+        Load best = null;
+        for (int run = 0; run < LAKE_RUNS; run++) {
+            Load load = flood(helper, base, events);
+            best =
+                    best == null
+                            ? load
+                            : new Load(
+                                    Math.min(best.nanos(), load.nanos()),
+                                    Math.min(best.bytes(), load.bytes()),
+                                    load.events(),
+                                    load.cells());
+        }
+        return best;
+    }
+
+    /** A flowing lake without and with an empty flow listener. Reported, not asserted. */
+    @GameTest(template = "empty", batch = "eris_fluid_load", timeoutTicks = 2400)
+    public static void aFlowingLake(GameTestHelper helper) {
+        BlockPos base = helper.absolutePos(new BlockPos(0, 30, 0));
+        int[] events = {0};
+        try {
+            Load none = best(helper, base, events);
+            Load listened;
+            try (Subscription flow = hooks(helper).flow().subscribe(e -> events[0]++)) {
+                listened = best(helper, base, events);
+            }
+            require(
+                    helper,
+                    listened.events() > 2000 && listened.cells() > 2000,
+                    "too small: " + listened);
+            System.out.println(
+                    "ERIS-LOAD fluid lake sweeps="
+                            + LAKE_SWEEPS
+                            + " cells="
+                            + listened.cells()
+                            + " events="
+                            + listened.events()
+                            + " none[ns="
+                            + none.nanos()
+                            + " B="
+                            + none.bytes()
+                            + "] listened[ns="
+                            + listened.nanos()
+                            + " B="
+                            + listened.bytes()
+                            + "]");
+        } finally {
+            drain(helper, base);
+        }
+        helper.succeed();
+    }
+
+    private static final int EVENT_CALLS = 100_000;
+
+    /** Keeps the measured answers alive. */
+    private static volatile Object answer;
+
+    /** Smallest of several rounds of {@code call}, as {@code {bytes, nanos}} per call. */
+    private static long[] perEvent(Runnable call) {
+        var bean =
+                (com.sun.management.ThreadMXBean)
+                        java.lang.management.ManagementFactory.getThreadMXBean();
+        for (int i = 0; i < 3 * EVENT_CALLS; i++) {
+            call.run();
+        }
+        long bytes = Long.MAX_VALUE;
+        long nanos = Long.MAX_VALUE;
+        for (int round = 0; round < 5; round++) {
+            long allocated = bean.getCurrentThreadAllocatedBytes();
+            long start = System.nanoTime();
+            for (int i = 0; i < EVENT_CALLS; i++) {
+                call.run();
+            }
+            nanos = Math.min(nanos, System.nanoTime() - start);
+            bytes = Math.min(bytes, bean.getCurrentThreadAllocatedBytes() - allocated);
+        }
+        return new long[] {bytes / EVENT_CALLS, nanos / EVENT_CALLS};
+    }
+
+    /**
+     * Eris's share of one flow and one form event with an empty plugin handler (ADR-039 section 9:
+     * 400 B and 1 us), each with only that event subscribed. The bytes are asserted, the times only
+     * reported.
+     */
+    @GameTest(template = "empty", batch = "eris_fluid_load", timeoutTicks = 1200)
+    public static void eachFluidEventStaysInItsBudget(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos centre = room(helper);
+        BlockState stone = Blocks.STONE.defaultBlockState();
+        try {
+            try (Subscription flow = hooks(helper).flow().subscribe(e -> {})) {
+                var handler = FluidMixinSupport.flow();
+                budget(
+                        helper,
+                        "flow",
+                        () -> answer = handler.flowRefused(level, centre, Direction.EAST));
+            }
+            try (Subscription form = hooks(helper).form().subscribe(e -> {})) {
+                var handler = FluidMixinSupport.place();
+                budget(
+                        helper,
+                        "form",
+                        () -> answer = handler.placed(level, centre, centre.east(), stone));
+            }
+        } finally {
+            clear(helper, centre);
+        }
+        helper.succeed();
+    }
+
+    private static void budget(GameTestHelper helper, String name, Runnable call) {
+        long[] cost = perEvent(call);
+        System.out.println("ERIS-LOAD fluid event '" + name + "' B=" + cost[0] + " ns=" + cost[1]);
+        require(helper, cost[0] <= 400, name + " costs " + cost[0] + " B");
+    }
+
     // --- powder snow placement ---------------------------------------------------------------
 
     /**
