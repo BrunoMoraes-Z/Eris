@@ -481,10 +481,10 @@ public final class PluginService {
         }
     }
 
-    /** Whether no automatic decision took part for the plugin (lists only, or no pass ran). */
+    /** Whether the compatibility pass logged no line for the plugin (or no pass ran). */
     private static boolean listDecided(CompatDecisions decisions, LoadedPlugin plugin) {
         return decisions.all().stream()
-                .noneMatch(d -> d.name().equals(plugin.name()) && d.autoTookPart());
+                .noneMatch(d -> d.name().equals(plugin.name()) && d.loggedByPass());
     }
 
     private void stop() {

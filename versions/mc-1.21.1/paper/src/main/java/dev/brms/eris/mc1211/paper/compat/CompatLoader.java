@@ -134,7 +134,7 @@ public final class CompatLoader {
             CompatPolicy.PluginIdentity plugin,
             CompatDatabase database,
             System.Logger log) {
-        if (decision.autoTookPart()) {
+        if (decision.loggedByPass()) {
             // A pure "none, none" (nothing granted, nothing decided by the database or a list) is
             // not news on a server full of ordinary plugins: DEBUG.
             boolean news =
@@ -148,21 +148,11 @@ public final class CompatLoader {
                     decision.describe());
         }
         CompatPolicy.Match match = decision.match();
-        if (match != null && match.assumed()) {
-            log.log(
-                    System.Logger.Level.INFO,
-                    plugin.name()
-                            + " "
-                            + plugin.version()
-                            + " is newer than the tested "
-                            + match.tested()
-                            + "; Eris presumes the same compatibility but has not verified it."
-                            + " Override with nms-deny / paper-identity-deny, or force with"
-                            + " nms-plugins / paper-identity."
-                            + (match.identityDropped()
-                                    ? " Paper identity was not carried over (verified builds only)."
-                                    : ""));
-        } else if (match == null && database != null) {
+        if (match != null) {
+            if (match.assumed() && applied(decision)) {
+                log.log(System.Logger.Level.INFO, presumed(decision, plugin, match));
+            }
+        } else if (database != null) {
             database.whyNotMatched(plugin)
                     .ifPresent(why ->
                             log.log(
@@ -172,8 +162,44 @@ public final class CompatLoader {
                                             + " is a known plugin, unknown build ("
                                             + why
                                             + "): it is not in the compatibility"
-                                            + " database, so the scan decides"));
+                                            + " database; "
+                                            + outcome(decision.nmsSource())));
         }
+    }
+
+    /** Whether a verdict of the database is part of the final decision. */
+    private static boolean applied(PluginCompat decision) {
+        return decision.nmsSource() == PluginCompat.Source.DATABASE
+                || decision.identitySource() == PluginCompat.Source.DATABASE
+                        && decision.nmsSource() != PluginCompat.Source.DENY;
+    }
+
+    private static String presumed(
+            PluginCompat decision, CompatPolicy.PluginIdentity plugin, CompatPolicy.Match match) {
+        boolean sameVersion =
+                CompatVersion.parse(match.found()).equals(CompatVersion.parse(match.tested()));
+        return plugin.name()
+                + " "
+                + plugin.version()
+                + (sameVersion
+                        ? " is another build of the tested version " + match.tested()
+                        : " is newer than the tested " + match.tested())
+                + "; Eris presumes the same compatibility but has not verified it. Override with"
+                + " nms-deny / paper-identity-deny, or force with nms-plugins / paper-identity."
+                + (match.identityDropped()
+                                && decision.identitySource() == PluginCompat.Source.DATABASE
+                        ? " Paper identity was not carried over (verified builds only)."
+                        : "");
+    }
+
+    private static String outcome(PluginCompat.Source nms) {
+        return switch (nms) {
+            case SCAN, NONE -> "the scan decided";
+            case DATABASE -> "its verdict of no NMS access still holds, so no scan ran";
+            case DENY -> "nms-deny decided, so no scan ran";
+            case FORCE -> "nms-plugins decided, so no scan ran";
+            case AUTO_OFF -> "nms-auto is off, so no scan ran";
+        };
     }
 
     private static boolean decisive(PluginCompat.Source source) {

@@ -63,6 +63,14 @@ public record PluginCompat(
                 || identitySource == Source.DATABASE;
     }
 
+    /**
+     * Whether the compatibility pass logs this decision's line: auto mode took part, or a deny list
+     * decided. A grant or identity that only a force list decided keeps the platform's line.
+     */
+    public boolean loggedByPass() {
+        return autoTookPart() || nmsSource == Source.DENY || identitySource == Source.DENY;
+    }
+
     /** The ADR-036 item 6 line. */
     public String describe() {
         return "NMS grant for "
