@@ -583,6 +583,9 @@ class PermissionRegistryTest {
             assertThat(swapped.bridged("quiet.mod")).isEqualTo(Tri.of(!op));
             bridge.permissions.mod.clear();
             assertThat(swapped.bridged("quiet.mod")).as("the node default").isEqualTo(Tri.FALSE);
+            // The same through the player's own check: the node default, not the replacement's
+            // operator shortcut.
+            assertThat(swapped.has("quiet.mod")).as("silent mod, op " + op).isFalse();
         }
         swapped.player.setOp(false);
     }
