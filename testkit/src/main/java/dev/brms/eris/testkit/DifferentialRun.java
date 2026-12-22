@@ -567,7 +567,19 @@ public final class DifferentialRun {
                     Integer.parseInt(use.group(1)),
                     Integer.parseInt(use.group(2)),
                     Integer.parseInt(use.group(3)),
-                    Integer.parseInt(use.group(4)));
+                    Integer.parseInt(use.group(4)),
+                    use.group(5) != null);
+        }
+        Matcher bucket = FixtureScript.BUCKET_CUE.matcher(text);
+        if (bucket.find()) {
+            return MinimalClient.Walk.useItem(
+                    Integer.parseInt(bucket.group(1)),
+                    Integer.parseInt(bucket.group(2)),
+                    Integer.parseInt(bucket.group(3)),
+                    Integer.parseInt(bucket.group(4)),
+                    bucket.group(5).equals("off"),
+                    Float.parseFloat(bucket.group(6)),
+                    Float.parseFloat(bucket.group(7)));
         }
         Matcher matcher = FixtureScript.WALK_CUE.matcher(text);
         return matcher.find()

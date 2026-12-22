@@ -98,10 +98,21 @@ public record FixtureScript(
 
     /**
      * The chat cue of a walking client: a system chat text {@code wg: use <x> <y> <z> <face>} makes
-     * the client right click that block face with the item in its main hand.
+     * the client right click that block face with the item in its main hand, or with the off hand
+     * when {@code off} follows.
      */
     public static final Pattern USE_CUE =
-            Pattern.compile("^wg: use (-?\\d+) (-?\\d+) (-?\\d+) ([0-5])\\s*$");
+            Pattern.compile("^wg: use (-?\\d+) (-?\\d+) (-?\\d+) ([0-5])( off)?\\s*$");
+
+    /**
+     * The chat cue of a walking client: {@code wg: bucket <x> <y> <z> <face> <main|off> <yaw>
+     * <pitch>} makes the client right click with an item that acts by itself (see {@link
+     * MinimalClient.Walk#useItem}).
+     */
+    public static final Pattern BUCKET_CUE =
+            Pattern.compile(
+                    "^wg: bucket (-?\\d+) (-?\\d+) (-?\\d+) ([0-5]) (main|off)"
+                            + " (-?\\d+(?:\\.\\d+)?) (-?\\d+(?:\\.\\d+)?)\\s*$");
 
     /**
      * The chat cue of a walking client (ADR-030): a system chat text {@code walk <x> <z> <command>}

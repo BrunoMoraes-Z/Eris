@@ -55,6 +55,8 @@ public final class MinimalClient implements AutoCloseable {
     // Serverbound use_item_on (right click on a block): 0x38 in the same 1.21.1 GameProtocols
     // table.
     private static final int PLAY_USE_ITEM_ON = 0x38;
+    // Serverbound use_item (right click with the item itself), the next entry of the same table.
+    private static final int PLAY_USE_ITEM = 0x39;
 
     // Play custom payload ids, protocol 767: serverbound is the 19th entry of GameProtocols'
     // serverbound table (0x12), clientbound the 25th with the bundle delimiter as 0x00 (0x19).
@@ -511,11 +513,11 @@ public final class MinimalClient implements AutoCloseable {
     /**
      * What the client does when a cue text arrives: walk to the block-centre {@code (x, z)} and
      * then send {@code doneCommand}, or, for {@link #dig}, start breaking one block, or, for {@link
-     * #use}, right click one.
+     * #use} and {@link #useItem}, right click one.
      */
-    public record Walk(double x, double z, String doneCommand, int[] dig, int[] use) {
+    public record Walk(double x, double z, String doneCommand, int[] dig, int[] use, float[] look) {
         public Walk(double x, double z, String doneCommand) {
-            this(x, z, doneCommand, null, null);
+            this(x, z, doneCommand, null, null, null);
         }
 
         /**
@@ -523,7 +525,24 @@ public final class MinimalClient implements AutoCloseable {
          * block at {@code (x, y, z)} with the item in its main hand.
          */
         public static Walk use(int x, int y, int z, int face) {
-            return new Walk(Double.NaN, Double.NaN, null, null, new int[] {x, y, z, face});
+            return use(x, y, z, face, false);
+        }
+
+        /** {@link #use(int, int, int, int)} with the main or the off hand. */
+        public static Walk use(int x, int y, int z, int face, boolean offHand) {
+            int[] target = {x, y, z, face, offHand ? 1 : 0};
+            return new Walk(Double.NaN, Double.NaN, null, null, target, null);
+        }
+
+        /**
+         * A right click as a vanilla client sends it for an item that acts by itself, such as a
+         * bucket: {@code use_item_on} for the block face, then {@code use_item} with the look
+         * direction, from which the server traces the target itself.
+         */
+        public static Walk useItem(
+                int x, int y, int z, int face, boolean offHand, float yaw, float pitch) {
+            int[] target = {x, y, z, face, offHand ? 1 : 0};
+            return new Walk(Double.NaN, Double.NaN, null, null, target, new float[] {yaw, pitch});
         }
 
         /**
@@ -532,7 +551,7 @@ public final class MinimalClient implements AutoCloseable {
          * one hit (a torch).
          */
         public static Walk dig(int x, int y, int z) {
-            return new Walk(Double.NaN, Double.NaN, null, new int[] {x, y, z}, null);
+            return new Walk(Double.NaN, Double.NaN, null, new int[] {x, y, z}, null, null);
         }
     }
 
@@ -636,7 +655,10 @@ public final class MinimalClient implements AutoCloseable {
             return;
         }
         if (walk.use() != null) {
-            useOn(walk.use()[0], walk.use()[1], walk.use()[2], walk.use()[3], chat);
+            useOn(walk.use(), chat);
+            if (walk.look() != null) {
+                useItem(walk.use()[4], walk.look()[0], walk.look()[1], chat);
+            }
             return;
         }
         // Packets still on their way (the push-back of the previous walk) are read first, so a
@@ -682,15 +704,21 @@ public final class MinimalClient implements AutoCloseable {
     private int digSequence;
 
     /**
-     * Sends one right click on a block face with the main hand (play packet {@code use_item_on},
+     * Sends one right click on a block face with one hand (play packet {@code use_item_on},
      * protocol 767), the cursor in the middle of the face, and reads what the server answers.
+     *
+     * @param target x, y, z, face and hand (0 main, 1 off)
      */
-    private void useOn(int x, int y, int z, int face, List<String> chat)
+    private void useOn(int[] target, List<String> chat)
             throws IOException, DataFormatException, InterruptedException {
+        int x = target[0];
+        int y = target[1];
+        int z = target[2];
+        int face = target[3];
         drain(chat);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream data = new DataOutputStream(bytes);
-        writeVarInt(data, 0); // main hand
+        writeVarInt(data, target[4]); // hand
         data.writeLong(
                 ((long) (x & 0x3FFFFFF) << 38) | ((long) (z & 0x3FFFFFF) << 12) | (y & 0xFFF));
         writeVarInt(data, face);
@@ -701,6 +729,19 @@ public final class MinimalClient implements AutoCloseable {
         data.writeBoolean(false); // not inside the block
         writeVarInt(data, ++digSequence);
         send(PLAY_USE_ITEM_ON, bytes.toByteArray());
+        drain(chat);
+    }
+
+    /** Play packet {@code use_item}, protocol 767: hand, sequence, yaw and pitch. */
+    private void useItem(int hand, float yaw, float pitch, List<String> chat)
+            throws IOException, DataFormatException, InterruptedException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream data = new DataOutputStream(bytes);
+        writeVarInt(data, hand);
+        writeVarInt(data, ++digSequence);
+        data.writeFloat(yaw);
+        data.writeFloat(pitch);
+        send(PLAY_USE_ITEM, bytes.toByteArray());
         drain(chat);
     }
 
