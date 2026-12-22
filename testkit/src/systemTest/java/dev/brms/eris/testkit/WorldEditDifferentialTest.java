@@ -2,6 +2,8 @@
 
 package dev.brms.eris.testkit;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import dev.brms.eris.testkit.DifferentialRun.Result;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -35,6 +37,7 @@ class WorldEditDifferentialTest {
         System.out.println(result.markdown());
 
         result.requireMatch();
+        assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
     }
 
     /**
@@ -81,6 +84,7 @@ class WorldEditDifferentialTest {
         System.out.println(result.markdown());
 
         result.requireMatch();
+        assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
     }
 
     /**
@@ -114,6 +118,7 @@ class WorldEditDifferentialTest {
     @Test
     void theAdapterDependentStepsDifferExactlyAsDocumented() throws Exception {
         Result result = DifferentialRun.both(ADAPTER_DEPENDENT);
+        assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
         System.out.println(result.markdown());
 
         org.junit.jupiter.api.Assertions.assertEquals(List.of(), result.failures());

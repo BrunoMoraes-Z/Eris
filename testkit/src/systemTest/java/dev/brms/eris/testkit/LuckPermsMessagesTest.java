@@ -21,6 +21,11 @@ class LuckPermsMessagesTest {
     private static final String GUEST = "ErisGuest";
     private static final int BATCH = 4;
 
+    /**
+     * The client's chat text keeps only part of a component ({@link NbtText} skips the plain
+     * strings of a list), the same way on both servers, so the expected substrings are the parts it
+     * keeps: the node and the value of a "Set ... to ..." reply, the user name of an info reply.
+     */
     private static FixtureScript script() {
         FixtureScript.Builder script =
                 LuckPermsDifferentialTest.base("luckperms-messages")
@@ -37,10 +42,7 @@ class LuckPermsMessagesTest {
                     "lp user " + STAFF + " permission set lp.batch." + i + " true",
                     "Set lp\\.batch\\." + i + " to true");
         }
-        script.type(
-                        STAFF,
-                        "lp user " + STAFF + " permission set lp.typed true",
-                        "Set lp.typed to true")
+        script.type(STAFF, "lp user " + STAFF + " permission set lp.typed true", "lp.typedtrue")
                 .language(STAFF, "pt_br")
                 .awaitConsole("changed locale", "lpdrive: locale=pt_BR raw=pt_br")
                 // LuckPerms drops a command typed while the previous one is still finishing.
@@ -60,7 +62,7 @@ class LuckPermsMessagesTest {
                         "lp group default permission set luckperms.user.info true",
                         "Set luckperms\\.user\\.info to true")
                 .hold(GUEST)
-                .type(GUEST, "lp user " + GUEST + " info", "UUID")
+                .type(GUEST, "lp user " + GUEST + " info", "erisguest")
                 .restart();
         for (int i = 1; i <= BATCH; i++) {
             script.console(check("lp.batch." + i), answer("lp.batch." + i));
