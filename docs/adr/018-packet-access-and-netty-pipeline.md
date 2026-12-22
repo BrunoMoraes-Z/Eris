@@ -318,7 +318,7 @@ Ruling of `eris-architect` after a full review of the G3 code. It replaces C.2 r
 - **Flushing on the caller does not fix it [source].** `NettyChannelInjector#processOutbound` reschedules a packet with a synchronous listener whenever the caller is not the main thread. Flushed from Netty, an observed failure payload would be rescheduled and the channel closed before it is written. From the server thread the listeners run inline and the write is queued on the event loop in call order.
 - **An observed disconnect packet is worse [source].** ProtocolLib's reschedule calls `sendClientboundPacket(packet, null, true)`, which drops the `PacketSendListener`. That listener is what closes the connection. A kick from Netty with a synchronous listener on the disconnect packet therefore never closes by itself.
 - **What `disconnect` does [source].** `ServerCommonPacketListenerImpl#disconnect(DisconnectionDetails)` sends the packet with a listener that closes the channel, calls `setReadOnly()`, then `server.executeBlocking(handleDisconnection)`. From Netty the write and close are immediate and the thread then blocks, without a limit, until the server thread runs the task. From the server thread the write and close are queued on the event loop and `disconnect` returns with the channel still open.
-- **NeoForge relies on the channel being closed after a Netty disconnect [source].** `checkCommonVersion` carries on into `finishCurrentTask` after its disconnect; only `isAcceptingMessages()` (`connection.isConnected()`) stops the next task. `Connection#channelRead0`, `PacketUtils.ensureRunningOnSameThread` and `startNextTask` are all gated by it.
+- **NeoForge relies on the channel being closed after a Netty disconnect [source].** `checkCommonVersion` carries on into `finishCurrentTask` after its disconnect; only `isAcceptingMessages()` (`connection.isConnected()`) stops the next task from starting. `Connection#channelRead0`, `PacketUtils.ensureRunningOnSameThread` and `startNextTask` are all gated by it.
 - **Every NeoForge kick in CONFIGURATION goes through the listener [source, all callers searched].** `IPayloadContext#disconnect` and the configuration tasks call `listener.disconnect`. No vanilla or NeoForge code passes a `ClientboundDisconnectPacket` to the listener's `send`; the four places that build one outside `disconnect` call `Connection#send`.
 - **Stopped server [source].** Once `isStopped()` is true, `execute` and `executeBlocking` run inline on the caller. A task queued just before that may never run.
 - **Task latency [source].** `MinecraftServer#shouldRun` is `task.tick + 3 < tickCount || haveTime()`. An overloaded server can hold a task for more than three ticks, each as long as that tick takes. The "at most one tick" statements are wrong.
@@ -329,14 +329,14 @@ Ruling of `eris-architect` after a full review of the G3 code. It replaces C.2 r
 
 ### E.2 Disconnect (B1; replaces C.2 rule 6)
 
-**Decision: a disconnect is an entry of the same FIFO.** Nothing is discarded. The queue holds two kinds of entry: a send, and a disconnect that holds the details and the wrapped `original` call.
+**Decision: a disconnect is an entry of the same FIFO.** Nothing is discarded. The queue holds two kinds of entry: a send, and a disconnect that holds the details and the wrapped `original` call. `isAcceptingMessages` (item 4) is in the subclass and the queue field is merged into the superclass, so the two Mixins meet through a small platform interface that `ConfigSendOrderMixin` implements.
 
 | Caller | Rule |
 |---|---|
 | Netty or any other thread, configuration listener, armed or a queue exists | Append the disconnect entry (create the queue if needed), schedule the drain and the fallback (E.2.3), return. Always, even if the queue is empty: packets already drained may still wait on the event loop, and an inline close from Netty would overtake them |
 | Server thread, no drain running | Drain everything inline, then call `original` |
 | Server thread, inside a drain (a packet listener kicks) | Append; the running drain executes it after the entries before it |
-| Server stopped (`isStopped()`) | Drain on the caller, inline, as `execute` does. Plugins are already disabled |
+| Server stopped (`isStopped()`) | Drain on the caller, inline, as `execute` does. After a crash the plugins are still enabled (`ServerStopping` is not fired), so a payload with a synchronous listener can be lost here |
 | Not armed and no queue, or not a configuration listener | `original`, unchanged |
 
 1. **Drain.** The server thread calls `original.call(details)` for the entry. The disconnect packet follows the queued packets through the same ProtocolLib path (listeners inline, then the event loop in order), and the close is the listener of that write. The kick reason, `DisconnectionDetails` and the log line are NeoForge's own. If `original` throws, log one WARN and call `connection.disconnect(details)`.
@@ -355,14 +355,14 @@ Ruling of `eris-architect` after a full review of the G3 code. It replaces C.2 r
 1. The flag is true when **at least one granted plugin is ENABLED**. A grant for a missing or failed plugin arms nothing.
 2. It is computed from `binding.plugins()` (not `running`) after the STARTUP stage and after the POSTWORLD stage, the second in a `finally`, because a stage can fail part-way. While grants exist and the flag is off, the guard's once-a-second tick check computes it again, which covers `enablePlugin` at run time with a delay of up to one second.
 3. **It only turns on during a run.** A granted plugin that is disabled leaves the flag on until the server stops, because its pipeline handlers may remain. This is safe: the queue and the hold are correct with no listener.
-4. It is turned off at `ServerStopping`, in the failure path of `onAboutToStart`, and at the start of `onAboutToStart` (a flag left by an earlier server in the same JVM). Turning off also clears the pong port and the watch.
+4. It is turned off at `ServerStopping`, at `ServerStopped` (a crash skips `ServerStopping` **[source]**), in the failure path of `onAboutToStart`, and at the start of `onAboutToStart` (a flag left by an earlier server in the same JVM). Turning off also clears the pong port and the watch.
 5. The pong port is published before the flag is set.
 6. **Logins during a change.** No login is in CONFIGURATION during the two startup stages (E.1). For later changes the flag only decides whether a **new** queue is created: a listener that has a queue keeps using it for sends and disconnects whatever the flag says, so a direct send cannot overtake queued ones. Turning on mid-login is safe, since earlier Netty sends are already written. One cost: an unarmed send reads one more field. The allocation gate must stay at its current value.
 
 ### E.4 Order, phase check and limits (I4 and minor items; replaces C.2 rules 2, 4 and 7 where they differ)
 
 1. **Server-thread sends.** With a non-empty queue the server thread drains it inline and then sends directly, instead of joining. Order is unchanged and nothing of a finished phase stays behind. Inside a running drain it appends.
-2. **Phase check.** Each send entry records the outbound protocol read from the encoder when it is queued (`CONFIGURATION`, `GAME`, another protocol, or unconfigured). The drain sends it only if the current value is the same; otherwise it drops it with the existing WARN. An encoder that cannot be read never causes a drop. This keeps the GAME payloads of `onConfigurationFinished` and still never encodes a configuration packet in GAME.
+2. **Phase check.** Each send entry records the outbound protocol read from the encoder when it is queued (`CONFIGURATION`, `GAME`, another protocol, or unconfigured). The drain sends it only if the encoder is configured at that moment and its protocol equals the recorded one; otherwise it drops it with the existing WARN. An unconfigured encoder (`outbound_config`) never matches, even if it was unconfigured when the packet was queued, because writing to it throws and kicks the player **[source]**. A pipeline with neither `encoder` nor `outbound_config` cannot be read and never causes a drop. This keeps the GAME payloads of `onConfigurationFinished` and still never encodes a configuration packet in GAME.
 3. **Drain budget.** A scheduled drain sends at most 256 entries, then reschedules itself with `server.tell(new TickTask(...))`; `execute` on the server thread would run inline. An inline drain (E.2, item 1) empties the queue.
 4. **Queue limit.** At 8192 waiting entries, log one WARN and call `connection.disconnect` with a reason. A client can repeat the `neoforge:network` answer, and each one queues two payloads and adds server-thread work. Official NeoForge does that work on Netty. The limit is far above an expected login **[inferred]**; T4 records the peak depth on ATM10 and the number is changed if it is within a factor of four.
 5. **Late encoding: accepted, no code.** A deferred packet is encoded after `send` returns. A mod that releases or reuses a buffer inside its payload right after a **Netty** send works on NeoForge and breaks here. The same mod is already broken when it sends from the server thread, where NeoForge itself encodes later. Encoding early would run codecs twice. README names it as a limit for servers with granted plugins; T4 watches for it.
@@ -407,7 +407,7 @@ New tests:
 3. On a **real event loop** (`EmbeddedChannel` runs on the calling thread and cannot show the race): the drain has run, its writes still wait on the loop, and a Netty disconnect does not overtake them.
 4. Stalled server: the server thread is blocked, the client is closed with its reason within 7 s, the event loop is not blocked, and `original` runs once after recovery. Stopped server: the disconnect completes on the caller.
 5. Arming: grant for a missing plugin, and for one that fails to enable (flag off, no-grant trace); STARTUP and POSTWORLD plugins (on after their stage); a throwing start (off, port cleared); run-time enable (on within a second); turned off with a non-empty queue (order kept).
-6. GAME payloads of `onConfigurationFinished` arrive when a Netty send was queued just before; the drain budget yields; the queue limit closes the connection.
+6. GAME payloads of `onConfigurationFinished` arrive when a Netty send was queued just before; a packet queued while the encoder is unconfigured is dropped and the connection stays open; the drain budget yields; the queue limit closes the connection.
 7. Hold: a held pong is dropped while a disconnect waits; twelve failing releases do not stop the thirteenth pong; `SchedulerOrderTest` gains add-during-close.
 8. `NegotiationWatchTest`: the clock restarts during the resource-pack task and while the channel is not writable.
 9. `CompatDecisions` with lists only: `spigotConfig` and `anySpigotConfig` are false.
@@ -418,8 +418,8 @@ New tests:
 | Track | Owner | Scope |
 |---|---|---|
 | N3-k | `neoforge-platform-engineer` | E.2 to E.6 in `versions/mc-1.21.1/platform`, with GameTests 2 to 8 |
-| P3-b | `paper-plugin-engineer` | The two `Scheduler` changes of E.6 and ADR-035 Amendment F, with their tests |
-| N3-l | `stability-perf-engineer` | System tests 1, 4 and 5, the gates of item 10, peak queue depth in T4 |
+| P3-b | `paper-plugin-engineer` | The two `Scheduler` changes of E.6 and ADR-035 Amendment F, with their tests; the README line of E.4 item 5 |
+| N3-l | `stability-perf-engineer` | System tests 1, 4 and 5, the gates of item 10, peak queue depth in T4; `PLUGIN-ROADMAP.md` 5.3b and `PROGRESS.md`, whose "G3 fixed" is wrong until system test 1 passes |
 
 E.2 with system test 1 lands first. No `bridge-api`, bootstrap or `ReleaseManifest` change.
 
