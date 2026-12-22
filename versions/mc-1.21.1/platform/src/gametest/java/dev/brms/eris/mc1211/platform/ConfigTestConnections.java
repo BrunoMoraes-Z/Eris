@@ -111,7 +111,11 @@ final class ConfigTestConnections {
                                                         @Override
                                                         public void channelActive(
                                                                 ChannelHandlerContext context) {
-                                                            accepted.countDown();
+                                                            // Connection calls on to here
+                                                            // before it keeps the channel: count
+                                                            // down once it returned.
+                                                            context.executor()
+                                                                    .execute(accepted::countDown);
                                                         }
                                                     });
                                 }
