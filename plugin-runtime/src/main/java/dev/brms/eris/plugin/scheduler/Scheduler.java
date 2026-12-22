@@ -13,10 +13,12 @@ import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Phaser;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -26,7 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p>Shutdown follows Paper's {@code CraftServer#waitForAsyncTasksShutdown}: an async task is never
  * interrupted, and one that was submitted always gets to run. Paper's async pool has no limit, so
  * there a submitted task is already running; {@link #startQueuedAsync()} gives every task still
- * waiting here its thread, and {@link #shutdown} waits for them.
+ * waiting here its thread, and {@link #shutdown} waits for them, except for {@link DetachedTask}s.
  *
  * <p>Semantics follow Bukkit's {@code CraftScheduler}: a delay of 0 or less runs on the next tick,
  * a delay of {@code n} runs {@code n} ticks later, and a repeating task is rescheduled {@code
@@ -47,6 +49,8 @@ public final class Scheduler implements AutoCloseable {
     private final AtomicInteger ids = new AtomicInteger();
     private final ThreadPoolExecutor async;
     private final Map<Thread, FailureBoundary> running = new ConcurrentHashMap<>();
+    // Async tasks submitted and not finished that the server waits for when it stops.
+    private final Phaser awaited = new Phaser(1);
     private final Subscription subscription;
     private final System.Logger logger;
     private final FailureBoundary server;
@@ -190,6 +194,9 @@ public final class Scheduler implements AutoCloseable {
      */
     public List<FailureBoundary> shutdown(Duration grace) {
         synchronized (lock) {
+            if (closed) {
+                return List.of();
+            }
             closed = true;
             queue.clear();
         }
@@ -197,11 +204,14 @@ public final class Scheduler implements AutoCloseable {
         startQueuedAsync();
         async.shutdown();
         try {
-            if (async.awaitTermination(grace.toNanos(), TimeUnit.NANOSECONDS)) {
-                return List.of();
-            }
+            // Our own registration leaving the phaser is the last arrival once no task is left.
+            awaited.awaitAdvanceInterruptibly(
+                    awaited.arriveAndDeregister(), grace.toNanos(), TimeUnit.NANOSECONDS);
+            return List.of();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        } catch (TimeoutException e) {
+            // Reported below.
         }
         return List.copyOf(running.values());
     }
@@ -257,21 +267,35 @@ public final class Scheduler implements AutoCloseable {
     }
 
     private void submitAsync(ScheduledTask task) {
+        boolean waitedFor = !(task.body() instanceof DetachedTask);
+        if (waitedFor) {
+            awaited.register();
+        }
         try {
-            async.execute(() -> {
-                if (!task.isCancelled()) {
-                    running.put(Thread.currentThread(), task.owner());
-                    try {
-                        task.owner().runAccepted(task.body());
-                    } finally {
-                        running.remove(Thread.currentThread());
-                    }
-                }
-            });
+            async.execute(() -> run(task, waitedFor));
         } catch (RejectedExecutionException e) {
+            if (waitedFor) {
+                awaited.arriveAndDeregister();
+            }
             logger.log(
                     System.Logger.Level.WARNING,
                     "Async task " + task.id() + " of " + task.owner().plugin() + " was rejected");
+        }
+    }
+
+    private void run(ScheduledTask task, boolean waitedFor) {
+        if (waitedFor) {
+            running.put(Thread.currentThread(), task.owner());
+        }
+        try {
+            if (!task.isCancelled()) {
+                task.owner().runAccepted(task.body());
+            }
+        } finally {
+            if (waitedFor) {
+                running.remove(Thread.currentThread());
+                awaited.arriveAndDeregister();
+            }
         }
     }
 }

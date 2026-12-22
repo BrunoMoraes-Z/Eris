@@ -5,6 +5,7 @@ package dev.brms.eris.plugin;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.brms.eris.plugin.boundary.FailureBoundary;
+import dev.brms.eris.plugin.scheduler.DetachedTask;
 import dev.brms.eris.plugin.scheduler.ScheduledTask;
 import dev.brms.eris.plugin.scheduler.Scheduler;
 import java.time.Duration;
@@ -249,6 +250,36 @@ class SchedulerTest {
         assertThat(scheduler.shutdown(Duration.ofMillis(100))).containsExactly(owner);
 
         release.countDown();
+    }
+
+    @Test
+    void shutdownDoesNotWaitForADetachedTaskAndDoesNotInterruptIt() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(1);
+        AtomicReference<String> outcome = new AtomicReference<>();
+        scheduler.runTaskAsync(
+                owner,
+                (DetachedTask)
+                        () -> {
+                            started.countDown();
+                            try {
+                                release.await();
+                                outcome.set("finished");
+                            } catch (InterruptedException e) {
+                                outcome.set("interrupted");
+                            }
+                            done.countDown();
+                        });
+        assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+
+        // Far longer than the test may take: the call must not wait for the task at all.
+        assertThat(scheduler.shutdown(Duration.ofMinutes(5))).isEmpty();
+        assertThat(outcome.get()).isNull();
+
+        release.countDown();
+        assertThat(done.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(outcome.get()).isEqualTo("finished");
     }
 
     private static void sleep(long millis) {

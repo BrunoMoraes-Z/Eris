@@ -54,6 +54,19 @@ class AsyncShutdownDifferentialTest {
         }
     }
 
+    @Test
+    void aTaskOfTheAsyncSchedulerIsNeitherWaitedForNorNamedOnBoth() throws Exception {
+        Result result = DifferentialRun.both(script("async-tail-detached", "detached").build());
+        System.out.println(result.markdown());
+
+        result.requireMatch();
+        for (String side : List.of("paper", "eris")) {
+            List<String> output = output("async-tail-detached", side);
+            assertThat(output).as(side).noneMatch(line -> line.contains("Nag author"));
+            assertThat(output).as(side).noneMatch(line -> line.contains("InterruptedException"));
+        }
+    }
+
     private static List<String> output(String script, String side) throws IOException {
         return QuietLog.output(
                 java.nio.file.Path.of(

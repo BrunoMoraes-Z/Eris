@@ -16,7 +16,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * {@code stop} finds them running. Far more tasks than any server's scheduler pool has threads:
  * Paper starts them all at once. {@code /asynctail short} starts {@value #TASKS} tasks of {@value
  * #SHORT_MILLIS} ms, inside Paper's wait of five seconds; {@code /asynctail long} starts one that
- * outlives it.
+ * outlives it, and {@code /asynctail detached} the same one on the {@code AsyncScheduler}.
  */
 public final class AsyncTailPlugin extends JavaPlugin {
 
@@ -29,6 +29,13 @@ public final class AsyncTailPlugin extends JavaPlugin {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length > 0 && args[0].equals("detached")) {
+            // Paper's AsyncScheduler has its own pool, which a stopping server does not wait for.
+            Path folder = getDataFolder().toPath();
+            getServer().getAsyncScheduler().runNow(this, task -> work(folder, LONG_MILLIS));
+            armLater();
+            return true;
+        }
         boolean longRun = args.length > 0 && args[0].equals("long");
         int tasks = longRun ? 1 : TASKS;
         long millis = longRun ? LONG_MILLIS : SHORT_MILLIS;
@@ -36,11 +43,15 @@ public final class AsyncTailPlugin extends JavaPlugin {
         for (int i = 0; i < tasks; i++) {
             getServer().getScheduler().runTaskAsynchronously(this, () -> work(folder, millis));
         }
-        // Printed a second later, when every task that can start has started.
+        armLater();
+        return true;
+    }
+
+    /** Printed a second later, when every task that can start has started. */
+    private void armLater() {
         getServer()
                 .getScheduler()
                 .runTaskLater(this, () -> getLogger().info("asynctail: armed"), 20);
-        return true;
     }
 
     private void work(Path folder, long millis) {
