@@ -75,13 +75,13 @@ Every hook changes one boolean or number **the game already tests**, so a refusa
 - WorldGuard's burn handler removes the surrounding fire during the event **[verified]**. The next spread step must read the world again and never write a state captured before the event.
 - `getIgniteOdds` and `getFlammability` are not hook points: they run for every scanned position before the roll.
 - `BlockSpread#getNewState` is writable on Paper. A replaced state is parsed and set by the handler, which then answers "do not place"; an unparsable state is ignored with one WARN.
-- Not fired: `ENDER_CRYSTAL` (dragon fight only), `ARROW`, and lighting campfires and candles, which Paper does report (later, with `EntityChangeBlock`; the player's click on them can already be refused through `PlayerInteract`).
+- Not fired: `ENDER_CRYSTAL` (dragon fight only), a dispenser with flint and steel (Paper fires ignite there; on Eris the plugin gets `BlockDispense` and can refuse that), `ARROW`, and lighting campfires and candles, which Paper does report (later, with `EntityChangeBlock`; the player's click on them can already be refused through `PlayerInteract`).
 
 ### 3. Fluids and buckets (T2)
 
 **The NeoForge trap.** `BlockEvent.FluidPlaceBlockEvent` is cancellable, but `EventHooks.fireFluidPlaceBlockEvent` returns `getNewState()` and never looks at the cancel **[verified]**. A bridge that calls `setCanceled(true)` would report success and protect nothing.
 
-- **Hook:** `@ModifyReturnValue` on `fireFluidPlaceBlockEvent`. It runs after every listener. When the result equals the current state (a mod reverted it) nothing fires. When the result is a fire block it is `BlockIgnite(LAVA)`, otherwise `BlockForm`. A cancel returns the current state. It covers both lava-fire sites, lava on water and every interaction in `FluidInteractionRegistry`, mod fluids included.
+- **Hook:** `@ModifyReturnValue` on `fireFluidPlaceBlockEvent`. It runs after every listener. When the result equals the current state (a mod reverted it) nothing fires. When the result is a fire block it is `BlockIgnite(LAVA)`, otherwise `BlockForm`. A cancel returns the current state. It covers both lava-fire sites, lava on water and every `FluidInteractionRegistry` entry that is declared with a resulting block, mod fluids included. **Not covered:** a mod that registers its own interaction code and sets the block itself.
 - **Known difference:** the fizz sound or level event of a refused formation still plays.
 
 **Flow.** Paper fires `BlockFromTo` once the fluid can flow to the target, in `FlowingFluid#spread` for down and `#spreadToSides` for the sides. A cancelled *down* ends the whole spread of that tick; a cancelled side skips that side **[verified]**.
@@ -111,7 +111,8 @@ Every hook changes one boolean or number **the game already tests**, so a refusa
 - Each fires when the target has accepted the item in simulation and before it receives it. The pull and fallback handlers test that the slot has room, since the game tests that later.
 - **Refusal memo.** One main-thread record of (initiator, direction, game time). While it matches, further slots and the vanilla fallback are refused without firing again, so a plugin sees one event per attempt, as on Paper.
 - **Cooldown.** When the initiator is a hopper block the handler sets its cooldown to 8 on a refusal, as Paper does. Without it a refused hopper would fire every tick. A hopper minecart has no cooldown and retries each tick, as on Paper.
-- The item always returns by the game's own path. No item is copied or held by Eris.
+- **Where a refused item goes** is the game's own path; Eris copies and holds none. Hopper and dropper: back to its slot. **Crafter: it drops in front of the crafter**, on Paper too **[verified]**, because the ingredients are spent; so a refused crafter can still throw items over a border. The other results of the same craft share the refusal.
+- **Endpoints.** The destination given to `insertStack` is null for a handler on a block without a block entity, such as a composter; its position then comes from the facing of the source. In `tryMoveInItem` the direction is null for a pull and set for a push.
 - **Pickup:** `@ModifyExpressionValue` on the result of `getItemsAtAndAbove` in `suckInItems` returns, only with a subscriber and a non-empty list, a view that fires as the game reaches each entity and skips the refused ones. For an item falling in, `@ModifyExpressionValue` on `intersects` in `entityInside`, only when the hopper is enabled, off cooldown and not full.
 - **Deliberate differences from Paper:** Paper fires before it knows whether the target accepts; Eris does not fire for a transfer that would fail. Paper lets a plugin replace the moved item; Eris does not (one WARN per plugin). Neither WG nor GP uses it.
 - **Mod blocks.** A machine that is a hopper's source or target appears as an `ItemEndpoint.Block` with its position and, if it is not a game container, no slots. The binding must give it a holder that is a `BlockState`, because WorldGuard decides from the holder **[verified]**.
@@ -124,14 +125,17 @@ Every hook changes one boolean or number **the game already tests**, so a refusa
 
 | Method | Cause on Paper | Hook |
 |--------|----------------|------|
-| `hurt` | `EXPLOSION` or `ENTITY` with a remover, otherwise `EXPLOSION` or `DEFAULT` | `isInvulnerableTo`, answer true |
+| `hurt` | `EXPLOSION` or `ENTITY` with a remover, otherwise `EXPLOSION` or `DEFAULT` | `isRemoved`, answer true: nothing breaks and `hurt` returns true, as Paper |
 | `tick` | `OBSTRUCTION` when the entity's block is not air, otherwise `PHYSICS` | `survives`, answer true (tested again after 100 ticks) |
 | `move` | `PHYSICS` | the length test, answer 0 |
-| `push` | Paper removed the behaviour | none: vanilla stays |
+| `push` | Paper removed the behaviour | none: vanilla stays, so a pushed hanging breaks **without an event** (gap; T4a checks what still reaches it) |
+
+  **The return value matters.** A player's hit asks `skipAttackInteraction`, which returns the result of `hurt`; a false makes the attack go on and hit the entity a second time **[verified]**. Paper returns true for a refused break and for a refused frame item **[verified]**. Refusing through `isInvulnerableTo` would return false and give two events and two deny messages per click, so it is not used for these two. GameTest: one refused click, one event.
 
   The remover is the direct entity for direct damage and otherwise the responsible one, such as the shooter.
-- **Object damage:** `@ModifyExpressionValue` on `isInvulnerableTo` in `ItemFrame#hurt` (only when it holds an item and the damage is not an explosion), `EndCrystal#hurt` and `ArmorStand#hurt` (only when the stand would react). A cancel answers true, so the game returns before any effect. An armor stand never reaches `LivingIncomingDamageEvent` (its `hurt` does not call the living one **[verified]**), so it cannot fire twice. A blow that bypasses invulnerability (`/kill`, the void) breaks a stand before this test; Paper fires there too, Eris does not (known difference).
-- `isInvulnerableTo` runs NeoForge's own invulnerability event first, so a mod's decision is already in the value.
+- **Object damage, frame with an item:** `@ModifyExpressionValue` on the client-side test inside the item branch of `ItemFrame#hurt`; a cancel answers true, so the item stays and `hurt` returns true.
+- **Object damage, end crystal and armor stand:** `@ModifyExpressionValue` on `isInvulnerableTo`; a cancel answers true and `hurt` returns false, as Paper does for the crystal. The handler fires only when the game would go on: not for a crystal that is removed or is hit by the ender dragon, not for an invisible or marker stand, only for damage a stand reacts to. An armor stand never reaches `LivingIncomingDamageEvent` (its `hurt` does not call the living one **[verified]**), so it cannot fire twice. A blow that bypasses invulnerability (`/kill`, the void) breaks a stand before this test; Paper fires there too, Eris does not (known difference).
+- `isInvulnerableTo` runs NeoForge's own invulnerability event and comes first in all of these methods, so a mod's decision is already made.
 
 ### 6. Commands (T5)
 
@@ -232,7 +236,7 @@ Same jars and script on Paper build 133 and on Eris. The steps must cause the **
 
 Fire is random: compare end states after a bound, never event counts or order across positions. The order of events *within* one position is checked by a fixture that logs it.
 
-GameTests on the Eris side, which Paper cannot show: a mod fluid at the border, a mod machine with an item handler and no container, a `FakePlayer` with a bucket, a refused hopper next to a second target, TNT not primed by a refused burn, a mod listener at `LOWEST` that changes the fluid placement state, and item conservation over 10 000 hopper moves with random refusals.
+GameTests on the Eris side, which Paper cannot show: a mod fluid at the border, a mod machine with an item handler and no container, a `FakePlayer` with a bucket, a refused hopper next to a second target, TNT not primed by a refused burn, a mod listener at `LOWEST` that changes the fluid placement state, and item conservation over 10 000 moves of hoppers, droppers and crafters with random refusals, counting items dropped in the world.
 
 ## Consequences
 

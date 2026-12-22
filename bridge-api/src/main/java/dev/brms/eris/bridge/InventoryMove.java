@@ -8,8 +8,9 @@ import java.util.function.Supplier;
  * A hopper, hopper minecart, dropper or crafter is about to move an item between two inventories,
  * fired on the main thread when the target has accepted the item and before it receives it
  * (ADR-039; Bukkit {@code InventoryMoveItemEvent}). A transfer that would fail anyway fires
- * nothing. A cancel puts the item back, ends the attempt and makes a hopper wait its normal
- * cooldown.
+ * nothing. A cancel ends the attempt: a hopper or dropper keeps the item and a hopper waits its
+ * normal cooldown; a crafter, whose ingredients are spent, drops the item in the world, as on
+ * Paper.
  *
  * <p>Mod pipes and machines that call item handlers directly do not come through here. Not {@link
  * Vetoable}: no NeoForge event exists. Hot path: the item is read lazily. Main-thread confined: a
