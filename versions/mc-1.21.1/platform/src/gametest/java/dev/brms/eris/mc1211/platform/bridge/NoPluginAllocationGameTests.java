@@ -92,9 +92,10 @@ public final class NoPluginAllocationGameTests {
 
     /**
      * A large-regression ceiling for a creative {@code setBlock} plus {@code destroyBlock}, not the
-     * gate on Eris's hook (that one is exact). On 21.1.268 the call normally reads 1656 to 1864 B,
-     * both with and without the hook; one JVM of about 60 read 2408 B for every call (and missed
-     * scalar replacement in {@code fireItemPickupPre} too). 3072 is above that outlier.
+     * gate on Eris's hook (that one is exact). On 21.1.268 with the hook installed the call read
+     * 1656 to 1816 B, and alternating runs with and without the hook ranged from 1680 to 1864 B.
+     * One JVM, with the hook installed, read 2408 B for every call (and 56 B in {@code
+     * fireItemPickupPre}); that outlier is unexplained. 3072 is above it.
      */
     static final long DESTROY_BLOCK_CEILING_BYTES = 3072;
 
