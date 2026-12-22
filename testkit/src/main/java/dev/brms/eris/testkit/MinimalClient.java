@@ -564,6 +564,7 @@ public final class MinimalClient implements AutoCloseable {
             throws IOException, DataFormatException, InterruptedException {
         long deadline = System.nanoTime() + timeout.toNanos();
         List<String> chat = new ArrayList<>();
+        int handled = 0;
         try {
             while (!expected.stream()
                     .allMatch(text -> chat.stream().anyMatch(c -> c.contains(text)))) {
@@ -576,7 +577,11 @@ public final class MinimalClient implements AutoCloseable {
                 String text = handlePlay(packet);
                 if (text != null) {
                     chat.add(text);
-                    Walk walk = cues.apply(text);
+                }
+                // A walk, a dig or a use reads packets of its own: a cue that arrived meanwhile
+                // is in the list already and is acted on here, not lost.
+                while (handled < chat.size()) {
+                    Walk walk = cues.apply(chat.get(handled++));
                     if (walk != null) {
                         walk(walk, chat);
                     }

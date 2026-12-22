@@ -161,6 +161,9 @@ class FireProtectionDifferentialTest {
         return side.observations().stream()
                 .map(DifferentialRun.Observation::text)
                 .filter(text -> !text.contains(ADAPTER_NOTICE))
+                // The game's own echo of the harness's console commands to an operator: whether
+                // the bot is one yet when it arrives is a matter of timing.
+                .filter(text -> !text.startsWith("heard by ErisBot: <chat.type.admin"))
                 .toList();
     }
 
