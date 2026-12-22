@@ -357,14 +357,16 @@ public final class PaperBinding implements AutoCloseable {
     @Override
     public synchronized void close() {
         server.markStopping();
-        dev.brms.eris.mc1211.paper.library.LibrarySupport.uninstall();
-        LazyDriver.deregister(drivers);
-        drivers = List.of();
         // Async tasks still waiting for a thread get one while their plugin is still enabled, and
         // after the plugins are disabled the server waits for them, as Paper does.
         scheduler.startQueuedAsync();
         runtime.disableAll();
         awaitAsyncTasks();
+        // Only now: onDisable and the tasks just waited for may still load libraries or open a
+        // database connection.
+        dev.brms.eris.mc1211.paper.library.LibrarySupport.uninstall();
+        LazyDriver.deregister(drivers);
+        drivers = List.of();
         if (rootBridge != null) {
             rootBridge.uninstall(java.util.logging.Logger.getLogger(""));
             rootBridge = null;
