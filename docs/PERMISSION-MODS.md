@@ -38,6 +38,18 @@ defined answer wins. Plugin-owned nodes ask the plugin side first, mod-owned nod
 Node names are strings and are stable data (they will appear in your group files): plugin nodes are
 used as the plugin wrote them, case-insensitively (`essentials.fly`).
 
+### Next to a permission plugin such as LuckPerms
+
+Decided in ADR-014, Amendment D; not implemented yet (today your mod is not asked by a plugin's
+`Player#hasPermission` while such a plugin manages the player). The first defined answer wins:
+
+- plugin-owned or unregistered node: explicit plugin answer, your mod, plugin default, operator;
+- mod-owned node, commands included: your mod, explicit plugin answer, the node's own default.
+
+A default from `plugin.yml` is never an explicit answer, so your mod can override it. A plugin's
+explicit entry equal to that default cannot be told from it, so your mod overrides that too.
+Answer `UNDEFINED` whenever you have no entry: any other answer replaces the plugin's default.
+
 ### Depending on it
 
 Gradle: compile against the API, never bundle it. At runtime the Eris platform mod already contains

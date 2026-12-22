@@ -1,6 +1,6 @@
 # ADR-014: Bidirectional permission bridge
 
-- Status: accepted (requirement: user decision 2026-12-19; spike done 2026-12-19; amended 2026-12-19 with the generic mod path, see Amendment A; command hook redesigned in A.8 after the Brigadier boot-layer finding)
+- Status: accepted (requirement: user decision 2026-12-19; spike done 2026-12-19; amended 2026-12-19 with the generic mod path, see Amendment A; command hook redesigned in A.8 after the Brigadier boot-layer finding; Amendment D of 2026-12-21, live registry and replaced permissibles, decided and not implemented)
 - Date: 2026-12-19
 - Relates to: ADR-008, roadmap M1, ARCHITECTURE section 10 (FTB Ranks in ATM10)
 
@@ -53,10 +53,10 @@ Bukkit side: `Permissible`/`PermissibleBase`, `PermissionAttachment`, `PluginMan
 Decisions taken while implementing the plugin side (`versions/mc-1.21.1/paper`, `ErisPermissions`):
 
 1. **Bukkit semantics stay Bukkit's.** Per-player attachment state is the API's own `PermissibleBase` (attachments, children expansion, default subscriptions, `getEffectivePermissions`); `PluginManager` keeps Bukkit's registry and the default-permission and permission subscriptions. Only `hasPermission` is routed: `PermissionsBridge.check` for strings, and for a `Permission` object the bridge when the node is registered, else the explicit attachment value, else the object's own default.
-2. **The PLUGIN provider answers explicit values only.** An immutable per-player snapshot of the attachment entries (attachment non-null), replaced on every change. plugin.yml defaults are never answered by the PLUGIN provider: they live in `PermissionNodeSpec.defaultValue`, so a MOD answer (FTB Ranks) beats a plugin default, as the owner order requires. Plugin nodes are registered at plugin load, so before the NeoForge gather event.
+2. **The PLUGIN provider answers explicit values only.** An immutable per-player snapshot of the attachment entries (attachment non-null), replaced on every change. plugin.yml defaults are never answered by the PLUGIN provider: they live in `PermissionNodeSpec.defaultValue`, so a MOD answer (FTB Ranks) beats a plugin default, as the owner order requires. Plugin nodes are registered at plugin load, so before the NeoForge gather event. (Amendment D.4 defines "explicit" for a replaced permissible.)
 3. **Plugin-side providers use the contract type itself.** A plugin registers a `dev.brms.eris.bridge.PermissionProvider` through the `ServicesManager` (the bridge package is shared with plugins, ADR-007); `ErisServicesManager` keeps the registrations as a second PLUGIN provider. Calls go through the plugin's failure boundary, and a thread-local guard turns a nested check made from inside a provider (a Vault SuperPerms style provider) into no answer instead of unbounded recursion. A Vault `Permission` service is not bridged: Vault's own SuperPerms provider already calls `Player#hasPermission`, which is the bridge.
 4. **Threading.** `check` is called from any thread. `registerNode`, `unregisterNode`, `setOp` and `invalidate` are main-thread contracts, so a call made from another thread is queued (`MainQueue`) and runs at the start of the next tick; the explicit snapshot is updated at once, so only the bridge's per-tick cache can be one tick stale.
-5. **Known differences from Bukkit**, each caused by the contract: (a) `getEffectivePermissions` reflects Bukkit's own default tracking, not MOD answers; `isPermissionSet` and `hasPermission(Permission)` for an unregistered object do consult MOD and PLUGIN providers through `PermissionsBridge.checkExplicit` (no DEFAULT) and fall back to Bukkit's own tracking or the object's default; (c) the children of a default-granted parent are not expanded into the DEFAULT answer (a parent declared `default: op` with children does not grant the children to operators unless the children are declared with their own default); (d) `overridePermissionManager` and runtime plugin loading (`loadPlugin`) are not supported.
+5. **Known differences from Bukkit**, each caused by the contract: (a) `getEffectivePermissions` reflects Bukkit's own default tracking, not MOD answers; `isPermissionSet` and `hasPermission(Permission)` for an unregistered object do consult MOD and PLUGIN providers through `PermissionsBridge.checkExplicit` (no DEFAULT) and fall back to Bukkit's own tracking or the object's default; (c) the children of a default-granted parent are not expanded into the DEFAULT answer (a parent declared `default: op` with children does not grant the children to operators unless the children are declared with their own default; superseded by the M4 slice 2 amendment and Amendment D.3); (d) `overridePermissionManager` and runtime plugin loading (`loadPlugin`) are not supported.
 
 ## Amendment A (2026-12-19): any permission mod, generic mechanism
 
@@ -232,6 +232,94 @@ Point 4 stands for nodes known before `PermissionGatherEvent.Nodes` (descriptor 
 
 ## Amendment (2026-12-20, M4 slice 2): defaults reach the children of default permissions
 
-Bukkit's `PermissibleBase#recalculatePermissions` gives a player every default permission **and every child (true value) of one**, recursively. The bridge's DEFAULT provider answers from one default per node, so a plugin that declares `shop.*` as default true with children `shop.buy` and `shop.sell` (ChestShop) left those two at the Bukkit default (op) on Eris and a player was refused (`CLIENT_DOES_NOT_HAVE_PERMISSION`, found by the protection differential). The Paper binding now keeps, for each plugin-owned node, the union of its own default and the defaults it inherits from default permissions that list it as a child (non-operators and operators tracked separately, mapped back to `TRUE`, `OP`, `NOT_OP` or `FALSE`), and re-registers the node spec when that union differs from the declared default. The refresh runs after each plugin node registration (ErisPermissions#refreshDefaults), so it is part of the load, before the NeoForge permission gather reads the specs at `ServerAboutToStart`; a plugin that registers nodes later changes the specs the bridge answers from but not what the gather already handed to NeoForge. Not modelled: children with a false value (Bukkit inverts them for the holder), nodes that are only children and never declared, and removal of a parent (the inherited default stays until the node is registered again). `ErisPermissions` tests: `M1ServiceEndToEndTest#theChildrenOfADefaultPermissionAreDefaultsForThePlayerLikeInBukkit`; the observable effect for permission mods: a declared-false node that a default-op permission lists as a child now reports `OP`, as Bukkit gives it to operators.
+Bukkit's `PermissibleBase#recalculatePermissions` gives a player every default permission **and every child (true value) of one**, recursively. The bridge's DEFAULT provider answers from one default per node, so a plugin that declares `shop.*` as default true with children `shop.buy` and `shop.sell` (ChestShop) left those two at the Bukkit default (op) on Eris and a player was refused (`CLIENT_DOES_NOT_HAVE_PERMISSION`, found by the protection differential). The Paper binding now keeps, for each plugin-owned node, the union of its own default and the defaults it inherits from default permissions that list it as a child (non-operators and operators tracked separately, mapped back to `TRUE`, `OP`, `NOT_OP` or `FALSE`), and re-registers the node spec when that union differs from the declared default. The refresh runs after each plugin node registration (ErisPermissions#refreshDefaults), so it is part of the load, before the NeoForge permission gather reads the specs at `ServerAboutToStart`; a plugin that registers nodes later changes the specs the bridge answers from but not what the gather already handed to NeoForge. Not modelled (all three are settled by Amendment D.3): children with a false value (Bukkit inverts them for the holder), nodes that are only children and never declared, and removal of a parent (the inherited default stays until the node is registered again). `ErisPermissions` tests: `M1ServiceEndToEndTest#theChildrenOfADefaultPermissionAreDefaultsForThePlayerLikeInBukkit`; the observable effect for permission mods: a declared-false node that a default-op permission lists as a child now reports `OP`, as Bukkit gives it to operators.
 
 Note (M4 slice 2): a permission mod (LuckPerms, FTB Ranks) asking about a plugin node may now see a broader default than the plugin declared, because the node inherits the defaults of default permissions that list it as a child, as Bukkit does.
+
+## Amendment D (2026-12-21): live registry, explicit grants against defaults, and mods on a replaced permissible
+
+Status: decided, **not implemented**. Supersedes Paper-side notes 2 and 5(c), and the "Not modelled" list of the M4 slice 2 amendment, where they differ.
+
+### D.1 Problem
+
+LuckPerms replaces fields of `SimplePluginManager`; Eris hands out a real `SimplePluginManager` but keeps its registry in private maps of `ErisPluginManager`. LuckPerms therefore wraps empty maps and every declared default is wrong for its players. Making the maps live exposes a second fault (LuckPerms reports defaults as "set", so they would beat a mod), and a third one exists already: while the permissible is replaced, no mod is asked at all.
+
+### D.2 Facts
+
+**[Verified, paper-api 1.21.1 sources and `javap` on the pinned Paper build 133 server jar]**
+- `SimplePluginManager` declares `permissions`, `defaultPerms`, `permSubs` and `defSubs` as **`public final`** maps (not private). Its methods delegate to `paperPluginManager`.
+- `CraftServer` passes its `SimplePluginManager` to `PaperPluginManagerImpl`, which then uses `StupidSPMPermissionManagerWrapper`, a `PaperPermissionManager` whose four accessors read those four fields **on every call**. (`NormalPaperPermissionManager`, with maps of its own, is used only when no `SimplePluginManager` is given.) So a field replaced by reflection is used at once by all later registrations, lookups and recalculations.
+- `PaperPermissionManager`: `addPermission` is `containsKey`, then `put`, then `defaultPerms().get(op).add`; `removePermission` is only `permissions().remove` (default sets untouched, nobody recalculated); `clearPermissions` clears `permissions` and both default sets; subscriptions are `computeIfAbsent(key, WeakHashMap)` and `put(permissible, true)`, and unsubscribing removes the outer key only when the inner map `isEmpty()`; `getDefaultPermissions` is an `ImmutableSet` copy in insertion order. Nothing is synchronised.
+
+**[Verified, `javap` on LuckPerms-Bukkit 5.5.96]**
+- It replaces **three** fields: `permSubs`, `permissions`, `defaultPerms` (not `defSubs`), copying the content found: each injector runs at enable and is queued once more on the main thread, where it does nothing if its map is still in place. On disable it writes back plain `HashMap`s.
+- The replacements support only Paper's call shapes. The subscription map throws `UnsupportedOperationException` on the outer `put`, `remove`, `clear`, `containsKey`, `keySet`, `isEmpty`; the defaults map on `put`, `remove`, `clear`. The permission map refreshes its caches from `put` and `putAll`. The subscription map's `subscribers()` calls `Player#hasPermission`.
+- `LuckPermsPermissible#isPermissionSet` is false for an undefined result, `PermissionMapProcessor` (a declared default that does not grant) and `OpProcessor`, and **true for `DefaultPermissionMapProcessor`** (the expanded default permissions, false children included). `getEffectivePermissions` gives every entry a null attachment, so the attachment cannot tell a grant from a default.
+
+### D.3 Decision 1: the `SimplePluginManager` fields are the registry
+
+1. `ErisPluginManager` creates the `SimplePluginManager` in its constructor, sets `paperPluginManager` to itself and `ErisServer#install` publishes that instance. Eris's own `permissions`, `defaultPerms`, `defaultSubs` and `permSubs` fields are deleted. Every operation reads the public field again (no cached reference, no reflection).
+2. Eris uses exactly the call shapes of D.2 on those maps; no `putIfAbsent`, no two-argument `remove`, no iteration of the outer maps other than `permissions.values()`.
+3. **Later registration, recalculation:** as Paper; `recalculatePermissionDefaults` removes from and re-adds to the live default sets.
+4. **Removal follows Paper:** only `permissions` changes, so a removed permission that was a default stays one. Eris removed it from the default sets too; that deviation ends, because LuckPerms, Bukkit and the bridge must see one state. The assertion in `M1ServiceEndToEndTest` that the bridge node of `perms.dynamic` (default `op`) is gone after the removal changes with it: `getPermission` is null, but the default and its implied spec (item 7) stay.
+5. **Thread safety.** Paper gives none; ADR-009 lets plugins ask from any thread. Eris synchronises on a container while it touches it, only when the runtime class of the container is exactly a JDK one (`HashMap`, `LinkedHashMap`, `LinkedHashSet`, `WeakHashMap`; inner subscriber maps under the lock of their outer map), copies under the lock and calls permissibles after releasing it. A plugin's container is called **without any Eris lock**: it is foreign code that takes its own locks and may call back `hasPermission`. Its thread safety is its author's, as on Paper. A plugin copying the original maps while another thread registers has Paper's race.
+6. **Derived state.** After every add, remove, clear and recalculation, and when a replaced `permissions` or `defaultPerms` identity is noticed, the binding rebuilds one immutable snapshot, the *expanded defaults*, one half per operator state: for each node reachable from `getDefaultPermissions(op)` through children (a false child inverts, as `PermissibleBase#calculateChildPermissions`; names lower-cased; a cycle ends the walk), its Bukkit value (last one wins) and the **set of values reachable** for it. A batch registration rebuilds once, not once per permission.
+7. The snapshot also feeds the node specs, replacing `spreadDefault`. For each plugin-owned node the pair (value for non-operators, value for operators) maps to `FALSE`, `OP`, `NOT_OP` or `TRUE`; where the snapshot has no value, a declared node uses its own default and an undeclared one Bukkit's `OP`. Undeclared names in the snapshot get an implied PLUGIN-owned spec, dropped when no longer reached. A MOD-owned node is never touched, and no implied spec is created under `command.` or `minecraft.command.`: it would take the command gate from the mod-first order (`NeoForgePermissions#addCommandNodes`) or hide the real gate (`McPermissions#paperNameAnswer`). `hasPermission(Permission)` for an undeclared name uses the snapshot's value for the current operator state, else the default of the object passed, never the implied spec. This is required by decision 2: once a default is not an explicit answer, the DEFAULT provider must give the value Bukkit would.
+
+### D.4 Decision 2: a default is not an explicit answer
+
+For a replaced permissible (any plugin's; no LuckPerms type is named), with `op` the subject's current operator state:
+
+> The answer is `UNDEFINED` when `isPermissionSet(node)` is false, or when the expanded defaults for `op` can give `node` the value the replacement returned. Otherwise it is explicit.
+
+- The comparison is with the *expanded defaults*, never with the declared default: an explicit deny of a node declared `false` is absent from that snapshot and stays explicit, also for `command.*` nodes.
+- The set of reachable values is compared, not the final value: when two default parents disagree on a child, LuckPerms and Bukkit resolve the conflict in different orders.
+- **Limit:** an explicit grant (or denial) equal to the expanded default cannot be told from it. It matters only when a mod says the opposite; then the mod wins. This is the rule of Amendment B (`NodeAnswers.explicit`) applied to plugins, and it errs towards mods. Rejected: scanning `getEffectivePermissions` per check (cost, misses wildcards) and reading LuckPerms' processor class (plugin-specific internals).
+
+- **Operator changes.** The rule needs the replacement and Eris to agree on `op`. Paper recalculates the player's current permissible in `PlayerList#op` and `#deop` (verified in the build 133 bytecode); Eris recalculates only its original one, and only for `Player#setOp`. Every operator change, `/op` and `/deop` included, must recalculate the **current** permissible: at once for `setOp`, and otherwise when the binding's per-tick drain sees that an online player's operator state changed (at most one tick late, no contract change). LuckPerms' own cache lifetime after that call is unverified.
+
+**Precedence**, first defined answer wins:
+
+| | Plugin-owned or unregistered node | Mod-owned node (`command.*` included) |
+|---|---|---|
+| 1 | explicit plugin answer (attachment, replaced permissible, `PermissionProvider` service) | mod provider |
+| 2 | mod provider (Eris API, `PermissionAPI` handler, FTB Ranks) | explicit plugin answer |
+| 3 | plugin default (expanded) | the node's own default; for a command, its real requirement |
+| 4 | operator status (unregistered nodes) | operator status |
+
+An explicit `FALSE` counts as an answer and beats operator status.
+
+### D.5 Decision 3: mods are asked while the permissible is replaced
+
+Not asking them violates the owner's requirement, so `CraftHumanEntity` no longer sends permission queries straight to the replacement. For `hasPermission`, both overloads:
+
+1. MOD-owned node: `PermissionsBridge.check` (the mod column above; the replacement still answers as the explicit plugin).
+2. Otherwise ask the MOD providers alone. If they have no opinion and no plugin registered a `PermissionProvider` service, return the replacement's answer from the **same overload** the caller used (LuckPerms treats the `Permission` overload differently for operators).
+3. Otherwise `checkExplicit`; when undefined, the replacement as in step 2.
+
+`isPermissionSet` is the replacement's answer or a defined answer of a MOD provider or service. Attachments, `recalculatePermissions` and `getEffectivePermissions` stay with the replacement; mod answers are not listed in the latter (note 5(a)). A null argument goes to the replacement.
+
+**Parity with Paper.** With no permission mod step 2 always ends in one direct call of the replacement, the same call `CraftHumanEntity` makes on Paper, with no extra LuckPerms lookup. The exceptions are a node name that a mod owns, which cannot exist on Paper, and the Eris-only service.
+
+**Contract.** `bridge-api` gains one method, approved here:
+
+```java
+/** The first defined answer of the providers of one kind, in registration order; never consults another kind. */
+@AnyThread
+Tri checkKind(ProviderKind kind, UUID subject, String node);
+```
+
+It allocates nothing when no provider has an opinion.
+
+### D.6 Known differences left
+
+- An undeclared child named `command.*` or `minecraft.command.*` of a default permission gets no implied spec, so the bridge does not grant it as a plugin default.
+- A mod asking about a plugin node (through `eris:bridge`) gets the default from Eris's snapshot, not from the replacement. They differ when LuckPerms runs with `apply-bukkit-default-permissions: false`.
+- `minecraft.command.<x>` asked through a replaced permissible is answered by the replacement. Paper registers those nodes with defaults and Eris does not, so the query direction of ADR-034 Amendment A does not reach LuckPerms' players. Separate track.
+- The default subscriptions of Eris's players hold Eris's delegate, so a default change recalculates the original permissible, not the replacement. LuckPerms is unaffected (its maps notify it).
+
+### D.7 Required tests
+
+Unit and contract (paper module): (1) each of the four fields replaced by reflection with a recording map that throws on every call shape outside D.2, then add, remove, recalculate, `getDefaultPermissions` and subscribe go through it; (2) plain `HashMap`s written back keep working; (3) concurrent registration, attachment changes and checks on the original maps; (4) no Eris lock is held while a replaced map is called; (5) expanded defaults: false, undeclared, nested and conflicting children, a cycle, removal; (6) decision 2 for op and non-op, including an explicit deny of a default-false node that survives a mod grant, and the documented limit; (7) every row of the precedence table; (8) with a silent mod the replacement is called exactly once, by the caller's overload; (9) `setOp`, `/op` and `/deop` while the permissible is replaced: it is recalculated and an operator default is not taken for a grant; (10) no implied spec under the two command prefixes; (11) `checkKind` on the fake and on `McPermissions`, plus its allocation.
+
+System: `LuckPermsDifferentialTest` compares Paper and Eris for a non-operator and an operator over nodes declared `true`, `false`, `op` and `not op`, true, false and undeclared children, a permission added in `onEnable` and one added after LuckPerms injected, `setDefault`, `removePermission`, and `getPermissionSubscriptions`. Eris only: a mod provider grants and denies a plugin node LuckPerms does not set, loses to an explicit LuckPerms answer, and wins on a mod-owned node. The no-plugin parity test stays unchanged.
