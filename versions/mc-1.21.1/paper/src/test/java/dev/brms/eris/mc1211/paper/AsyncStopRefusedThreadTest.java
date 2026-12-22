@@ -3,9 +3,9 @@
 package dev.brms.eris.mc1211.paper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.nio.file.Path;
-import java.util.concurrent.ThreadFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -19,7 +19,6 @@ class AsyncStopRefusedThreadTest {
     void theStopDisablesThePluginAndItsQueuedTasksStillRun(@TempDir Path tmp) throws Exception {
         AsyncStopFixture server = new AsyncStopFixture(tmp);
         server.occupyThePool();
-        ThreadFactory real = server.pool().getThreadFactory();
         server.pool()
                 .setThreadFactory(runnable -> {
                     throw new OutOfMemoryError("unable to create native thread (simulated)");
@@ -37,9 +36,7 @@ class AsyncStopRefusedThreadTest {
                                     server.release.countDown();
                                 })
                         .start());
-        assertThat(real).isNotNull();
-
-        server.binding.close();
+        assertThatCode(server.binding::close).doesNotThrowAnyException();
 
         assertThat(AsyncStopFixture.disabled()).isEqualTo(1);
         assertThat(AsyncStopFixture.saved()).isEqualTo(AsyncStopFixture.SAVES);

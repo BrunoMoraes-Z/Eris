@@ -20,11 +20,13 @@ final class KnownLogs {
      */
     static final QuietLog.Expected ESSENTIALS_UPDATE_CHECK =
             QuietLog.Expected.thrown(
-                    "EssentialsX's update check outliving the plugin",
-                    0,
-                    1,
-                    "Plugin Essentials threw while handling task",
-                    "NoClassDefFoundError: com/earth2me/essentials/updatecheck/");
+                            "EssentialsX's update check outliving the plugin",
+                            0,
+                            1,
+                            "Plugin Essentials threw while handling task",
+                            "NoClassDefFoundError: com/earth2me/essentials/updatecheck/")
+                    .causedBy(
+                            "ClassNotFoundException: com\\.earth2me\\.essentials\\.updatecheck\\.");
 
     /**
      * The same update check still waiting for GitHub when the server's five seconds for async tasks

@@ -3,6 +3,7 @@
 package dev.brms.eris.plugin;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import dev.brms.eris.plugin.boundary.FailureBoundary;
 import dev.brms.eris.plugin.scheduler.DetachedTask;
@@ -51,7 +52,7 @@ class SchedulerStopTest {
         assertThat(pool().getQueue()).hasSize(4096);
         held.countDown();
 
-        scheduler.startQueuedAsync();
+        stopStep();
 
         assertThat(pool().getQueue()).isEmpty();
         assertThat(scheduler.shutdown(Duration.ofSeconds(10))).isEmpty();
@@ -71,7 +72,7 @@ class SchedulerStopTest {
                 });
         submit(owner, 1, signal::countDown);
 
-        scheduler.startQueuedAsync();
+        stopStep();
 
         assertThat(scheduler.shutdown(Duration.ofSeconds(10))).isEmpty();
         assertThat(ran.get()).isEqualTo(40);
@@ -79,7 +80,7 @@ class SchedulerStopTest {
 
     @Test
     void nothingWaitingAddsNoThread() throws Exception {
-        scheduler.startQueuedAsync();
+        stopStep();
 
         assertThat(pool().getPoolSize()).isZero();
         assertThat(pool().getCorePoolSize()).isEqualTo(THREADS);
@@ -90,7 +91,7 @@ class SchedulerStopTest {
         failAfter(6);
         submit(owner, 40, this::awaitReleaseAndCount);
 
-        scheduler.startQueuedAsync();
+        stopStep();
 
         assertThat(pool().getPoolSize()).isEqualTo(6);
         assertThat(pool().getCorePoolSize()).isEqualTo(6);
@@ -113,7 +114,7 @@ class SchedulerStopTest {
         submit(owner, 5, ran::incrementAndGet);
         submit(other, 3, ran::incrementAndGet);
 
-        scheduler.startQueuedAsync();
+        stopStep();
         assertThat(scheduler.shutdown(Duration.ofMillis(200))).containsExactly(owner, owner);
 
         assertThat(log)
@@ -134,11 +135,13 @@ class SchedulerStopTest {
         submit(owner, 600, this::awaitReleaseAndCount);
 
         long start = System.nanoTime();
-        scheduler.startQueuedAsync();
+        stopStep();
         long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
 
-        // At 200 ms a thread, the doubling from 8 to 16 alone would end near 3 s.
-        assertThat(millis).isBetween(1_900L, 2_500L);
+        // At 200 ms a thread only about a dozen fit in the limit; load can only lower that. One
+        // resize for the doubling from 8 would start all 16 before looking at the clock.
+        assertThat(pool().getPoolSize()).isLessThan(16);
+        assertThat(millis).isBetween(1_900L, 10_000L);
         assertThat(pool().getQueue()).isNotEmpty();
         release.countDown();
     }
@@ -147,9 +150,13 @@ class SchedulerStopTest {
     void anErrorFromExecuteDoesNotEscapeAndLeaksNoRegistration() throws Exception {
         failAfter(0);
 
-        scheduler.runTaskAsync(owner, ran::incrementAndGet);
-        scheduler.runTaskLaterAsync(owner, 1, ran::incrementAndGet);
-        ticks.tick(1);
+        assertThatCode(
+                        () -> {
+                            scheduler.runTaskAsync(owner, ran::incrementAndGet);
+                            scheduler.runTaskLaterAsync(owner, 1, ran::incrementAndGet);
+                            ticks.tick(1);
+                        })
+                .doesNotThrowAnyException();
 
         long start = System.nanoTime();
         assertThat(scheduler.shutdown(Duration.ofSeconds(10))).isEmpty();
@@ -164,7 +171,7 @@ class SchedulerStopTest {
         submit(owner, 1, () -> await(held));
         failAfter(0);
 
-        submit(owner, 1, ran::incrementAndGet);
+        assertThatCode(() -> submit(owner, 1, ran::incrementAndGet)).doesNotThrowAnyException();
         held.countDown();
 
         assertThat(scheduler.shutdown(Duration.ofSeconds(10))).isEmpty();
@@ -176,7 +183,7 @@ class SchedulerStopTest {
         submit(owner, THREADS, this::awaitReleaseAndCount);
         submit(owner, 30, this::awaitReleaseAndCount);
 
-        scheduler.startQueuedAsync(owner);
+        disableStep();
         assertThat(pool().getQueue()).isEmpty();
         owner.retire();
         assertThat(scheduler.releaseAsync(owner)).isTrue();
@@ -194,7 +201,7 @@ class SchedulerStopTest {
         submit(other, THREADS, this::awaitReleaseAndCount);
         submit(owner, 4, ran::incrementAndGet);
 
-        scheduler.startQueuedAsync(owner);
+        disableStep();
         assertThat(scheduler.releaseAsync(owner)).isTrue();
 
         assertThat(pool().getQueue()).isEmpty();
@@ -211,7 +218,7 @@ class SchedulerStopTest {
         failAfter(THREADS);
         submit(owner, THREADS, this::awaitReleaseAndCount);
         submit(owner, 4, ran::incrementAndGet);
-        scheduler.startQueuedAsync();
+        stopStep();
 
         assertThat(scheduler.releaseAsync(owner)).isFalse();
         assertThat(scheduler.releaseAsync(other)).isTrue();
@@ -239,7 +246,7 @@ class SchedulerStopTest {
             });
         }
 
-        scheduler.startQueuedAsync();
+        stopStep();
         release.countDown();
         assertThat(scheduler.shutdown(Duration.ofSeconds(10))).isEmpty();
 
@@ -282,6 +289,16 @@ class SchedulerStopTest {
         assertThat(scheduler.shutdown(Duration.ofSeconds(10))).isEmpty();
 
         assertThat(scheduler.asyncTasksRunning()).isTrue();
+    }
+
+    // An Error that escapes a step must fail the test by name: JUnit rethrows an OutOfMemoryError,
+    // which ends the whole test process.
+    private void stopStep() {
+        assertThatCode(() -> scheduler.startQueuedAsync()).doesNotThrowAnyException();
+    }
+
+    private void disableStep() {
+        assertThatCode(() -> scheduler.startQueuedAsync(owner)).doesNotThrowAnyException();
     }
 
     private void submit(FailureBoundary boundary, int count, Runnable body) {
