@@ -10,9 +10,11 @@ import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.PacketEncoder;
 import net.minecraft.network.PacketSendListener;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ClientboundDisconnectPacket;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.TickTask;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -42,6 +44,12 @@ public final class ConfigSendQueue {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("eris");
 
+    /** A scheduled drain sends this many entries and then yields to the other tasks. */
+    static final int DRAIN_BUDGET = 256;
+
+    /** A connection with this many entries waiting is closed (ADR-018 E.4). */
+    static final int QUEUE_LIMIT = 8192;
+
     static final long FALLBACK_SECONDS = 5;
     static final long FORCE_CLOSE_SECONDS = 1;
 
@@ -53,6 +61,9 @@ public final class ConfigSendQueue {
 
         /** Runs {@code task} on the server thread; inline once the server stopped. */
         void execute(Runnable task);
+
+        /** Adds {@code task} to the server's task queue, also when called on the server thread. */
+        void later(Runnable task);
 
         static ServerThreads of(MinecraftServer server) {
             return new ServerThreads() {
@@ -70,14 +81,28 @@ public final class ConfigSendQueue {
                 public void execute(Runnable task) {
                     server.execute(task);
                 }
+
+                @Override
+                public void later(Runnable task) {
+                    server.tell(new TickTask(server.getTickCount(), task));
+                }
             };
         }
     }
 
     private interface Entry {}
 
-    /** One deferred send: the arguments of the {@code Connection#send} call that was skipped. */
-    private record Send(Packet<?> packet, PacketSendListener listener, boolean flush)
+    /** Outbound state of a pipeline whose encoder is the unconfigured placeholder. */
+    private static final Object UNCONFIGURED = new Object();
+
+    /** Outbound state of a pipeline with neither an encoder nor the placeholder. */
+    private static final Object UNREADABLE = new Object();
+
+    /**
+     * One deferred send: the arguments of the {@code Connection#send} call that was skipped, and
+     * the outbound state at the time it was made (a {@link ConnectionProtocol} or a marker).
+     */
+    private record Send(Packet<?> packet, PacketSendListener listener, boolean flush, Object phase)
             implements Entry {}
 
     /** One deferred kick: the reason and the wrapped {@code disconnect} of the listener. */
@@ -97,6 +122,8 @@ public final class ConfigSendQueue {
     // Guarded by lock: a fallback check is waiting on the event loop, or ran.
     private boolean fallbackArmed;
     private DisconnectionDetails fallbackDetails;
+    // Guarded by lock: the queue limit was hit and the connection is being closed.
+    private boolean overflowed;
     // Written under lock; disconnects that are queued or were carried out.
     private volatile int pendingDisconnects;
 
@@ -123,28 +150,50 @@ public final class ConfigSendQueue {
      */
     public boolean send(Packet<?> packet, PacketSendListener listener, boolean flush) {
         boolean inline = server.isSameThread() || server.isStopped();
+        Object phase = outboundPhase();
         boolean schedule = false;
+        boolean overflow = false;
         synchronized (lock) {
             if (inline && drainer == null) {
                 if (entries.isEmpty()) {
                     return true;
                 }
             } else {
-                entries.add(new Send(packet, listener, flush));
-                schedule = claimSchedule();
+                if (overflowed) {
+                    return false;
+                }
+                if (entries.size() >= QUEUE_LIMIT) {
+                    overflowed = true;
+                    overflow = true;
+                } else {
+                    entries.add(new Send(packet, listener, flush, phase));
+                    schedule = claimSchedule();
+                }
                 inline = false;
             }
         }
+        if (overflow) {
+            closeOverflowed();
+            return false;
+        }
         if (inline) {
-            drain();
+            drain(Integer.MAX_VALUE);
             return true;
         }
         if (schedule) {
             server.execute(this::drainScheduled);
         } else if (server.isStopped()) {
-            drain(); // a task queued just before the stop may never run
+            drain(Integer.MAX_VALUE); // a task queued just before the stop may never run
         }
         return false;
+    }
+
+    private void closeOverflowed() {
+        LOGGER.warn(
+                "Closing {}: {} configuration packets are waiting to be sent",
+                connection.getRemoteAddress(),
+                QUEUE_LIMIT);
+        connection.disconnect(Component.literal("Too many configuration packets waiting"));
     }
 
     /**
@@ -173,11 +222,11 @@ public final class ConfigSendQueue {
             }
         }
         if (onServer) {
-            drain();
+            drain(Integer.MAX_VALUE);
             return true;
         }
         if (stopped) {
-            drain();
+            drain(Integer.MAX_VALUE);
             return false;
         }
         if (schedule) {
@@ -202,11 +251,15 @@ public final class ConfigSendQueue {
         synchronized (lock) {
             scheduled = false;
         }
-        drain();
+        // On a stopped server a task added to the queue never runs: finish now.
+        drain(server.isStopped() ? Integer.MAX_VALUE : DRAIN_BUDGET);
     }
 
-    /** Sends everything queued, in order; does nothing while another drain runs. */
-    private void drain() {
+    /**
+     * Sends what is queued, in order, up to {@code budget} entries (the rest is rescheduled); does
+     * nothing while another drain runs.
+     */
+    private void drain(int budget) {
         synchronized (lock) {
             if (drainer != null) {
                 return;
@@ -214,15 +267,18 @@ public final class ConfigSendQueue {
             drainer = Thread.currentThread();
         }
         boolean released = false;
+        boolean yield = false;
         try {
-            for (; ; ) {
+            for (int done = 0; ; done++) {
                 Entry entry;
                 synchronized (lock) {
-                    entry = entries.poll();
+                    entry = done < budget ? entries.poll() : null;
                     if (entry == null) {
                         drainer = null;
                         released = true;
-                        return;
+                        yield = !entries.isEmpty() && !scheduled;
+                        scheduled |= yield;
+                        break;
                     }
                 }
                 if (entry instanceof Send send) {
@@ -238,6 +294,9 @@ public final class ConfigSendQueue {
                 }
             }
         }
+        if (yield) {
+            server.later(this::drainScheduled);
+        }
     }
 
     private void write(Send entry) {
@@ -246,10 +305,12 @@ public final class ConfigSendQueue {
         if (!connection.isConnected()) {
             return; // the connection closed before the drain: nothing to say
         }
-        if (!outboundIsConfiguration()) {
+        Object now = outboundPhase();
+        if (now != UNREADABLE
+                && (now == UNCONFIGURED || (entry.phase() != UNREADABLE && now != entry.phase()))) {
             LOGGER.warn(
-                    "Dropped a deferred configuration packet of {} ({}): the connection left the"
-                            + " CONFIGURATION phase before it could be sent",
+                    "Dropped a deferred configuration packet of {} ({}): the outbound protocol"
+                            + " changed or is not set up, so it cannot be encoded",
                     connection.getRemoteAddress(),
                     entry.packet().getClass().getName());
             return;
@@ -305,7 +366,7 @@ public final class ConfigSendQueue {
     /** Event loop: the server thread did not take the queued kick in time. */
     private void fallbackCheck() {
         if (server.isStopped()) {
-            drain();
+            drain(Integer.MAX_VALUE);
             return;
         }
         for (; ; ) {
@@ -349,18 +410,19 @@ public final class ConfigSendQueue {
     /**
      * {@code Connection} keeps no field for the outbound protocol; the encoder of the pipeline is
      * the authority (a read-only lookup, no handler is touched). After the terminal packet of a
-     * phase the encoder is the unconfigured placeholder until the next protocol is set up, and only
-     * a packet queued after the phase ended can see that. An encoder that cannot be read is not a
-     * reason to drop.
+     * phase the encoder is the unconfigured placeholder until the next protocol is set up, and
+     * writing to that placeholder throws and kicks the player.
      */
-    private boolean outboundIsConfiguration() {
+    private Object outboundPhase() {
         if (connection.channel() == null) {
-            return true;
+            return UNREADABLE;
         }
         Object encoder = connection.channel().pipeline().get("encoder");
         if (encoder instanceof PacketEncoder<?> packetEncoder) {
-            return packetEncoder.getProtocolInfo().id() == ConnectionProtocol.CONFIGURATION;
+            return packetEncoder.getProtocolInfo().id();
         }
-        return connection.channel().pipeline().get("outbound_config") == null;
+        return connection.channel().pipeline().get("outbound_config") != null
+                ? UNCONFIGURED
+                : UNREADABLE;
     }
 }

@@ -325,6 +325,9 @@ public final class ConfigDisconnectGameTests {
                             public void execute(Runnable task) {
                                 // lost, as a task queued just before the stop can be
                             }
+
+                            @Override
+                            public void later(Runnable task) {}
                         });
         queue.send(new ClientboundPingPacket(1), null, true);
         requireEquals(helper, setup.written(), List.of(), "before the stop");

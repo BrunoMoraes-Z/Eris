@@ -230,12 +230,16 @@ public final class ConfigSendOrderGameTests {
         TestArming.arm();
         try {
             Setup setup = configuration(helper);
-            // The outbound protocol is no longer CONFIGURATION (the game's encoder stands in).
+            setup.channel()
+                    .pipeline()
+                    .addFirst("encoder", new PacketEncoder<>(ConfigurationProtocols.CLIENTBOUND));
+            Throwable failure =
+                    offThread(() -> setup.listener().send(new ClientboundPingPacket(1)));
+            // Queued in CONFIGURATION; the phase ends before the drain.
+            setup.channel().pipeline().remove("encoder");
             setup.channel()
                     .pipeline()
                     .addFirst("encoder", new PacketEncoder<>(LoginProtocols.CLIENTBOUND));
-            Throwable failure =
-                    offThread(() -> setup.listener().send(new ClientboundPingPacket(1)));
             require(helper, failure == null, "off-thread send failed: " + failure);
             helper.runAfterDelay(
                     4,

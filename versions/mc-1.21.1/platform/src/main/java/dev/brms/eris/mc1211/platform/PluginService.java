@@ -106,6 +106,7 @@ public final class PluginService {
         PlatformHooks.STOP_LOOP.setActive(false);
         ran = false; // per server instance: a flag left by an earlier server never leaks into
         // this one
+        NegotiationGuard.disarm(); // nor the armed flag (ADR-018 E.3)
         MinecraftServer server = event.getServer();
         Path root = server.getServerDirectory();
         Path plugins = root.resolve("plugins");
@@ -120,6 +121,7 @@ public final class PluginService {
             ran = true;
             PlatformHooks.STOP_LOOP.setActive(true);
         } catch (Throwable t) {
+            NegotiationGuard.disarm();
             LOGGER.error(
                     "Eris could not start the plugin layer; the server runs without plugins", t);
         }
@@ -152,6 +154,8 @@ public final class PluginService {
         } catch (Throwable t) {
             LOGGER.error("Eris could not enable the plugins", t);
         } finally {
+            // Also after a failure: the stage may have enabled some plugins (ADR-018 E.3).
+            NegotiationGuard.recompute();
             thread.setContextClassLoader(previous);
         }
     }
@@ -193,6 +197,7 @@ public final class PluginService {
      */
     static void onStopped(ServerStoppedEvent event) {
         PlatformHooks.STOP_LOOP.setActive(false);
+        NegotiationGuard.disarm(); // a crash skips ServerStoppingEvent
         if (!ran || !(event.getServer() instanceof DedicatedServer)) {
             return;
         }
@@ -283,15 +288,6 @@ public final class PluginService {
     private static boolean sparkLoaded() {
         ModList mods = ModList.get();
         return mods != null && mods.isLoaded("spark");
-    }
-
-    /** The enabled plugins that hold the NMS grant, in load order. */
-    private static List<String> enabledGranted(NmsGrants grants) {
-        return plugins().stream()
-                .filter(plugin -> plugin.state() == dev.brms.eris.plugin.PluginState.ENABLED)
-                .map(LoadedPlugin::name)
-                .filter(grants::granted)
-                .toList();
     }
 
     /**
@@ -444,13 +440,17 @@ public final class PluginService {
             }
             PluginService service = new PluginService(layer, facade, binding, bridge);
             if (nms != null) {
-                // ADR-018 D2: a plugin with the grant can reach the pipeline.
-                NegotiationGuard.arm(() -> enabledGranted(grants));
-                // ADR-018 Amendment D: the hold behind the plugins' inbound hops.
+                // ADR-018 Amendment D: the hold behind the plugins' inbound hops. Published
+                // before the flag can be set (E.3).
                 binding.configurationOrder().ifPresent(ConfigPongHold::publish);
+                // ADR-018 D2 and E.3: armed once a granted plugin is enabled.
+                PluginBinding started = binding;
+                NegotiationGuard.expect(
+                        () -> NegotiationGuard.enabledGranted(started.plugins(), grants::granted));
             }
             // STARTUP plugins enable now, with no world (Paper: before the worlds load).
             binding.enable(dev.brms.eris.plugin.descriptor.LoadStage.STARTUP);
+            NegotiationGuard.recompute();
             for (LoadedPlugin plugin : binding.plugins()) {
                 // ADR-036 item 6: a plugin auto mode took part in was logged by the pass; one an
                 // admin list decided keeps its pre-ADR-036 line.

@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 /**
  * The bookkeeping of {@link NegotiationGuard} (ADR-018 decision 3, D2): which connections started
@@ -23,7 +24,7 @@ final class NegotiationWatch<K> {
 
     private static final class Entry {
         final String label;
-        final long startedNanos;
+        long startedNanos;
         boolean warned;
 
         Entry(String label, long startedNanos) {
@@ -56,18 +57,26 @@ final class NegotiationWatch<K> {
         open.clear();
     }
 
+    /** Like {@link #stalled(long, long, Predicate, Predicate)} with no clock ever restarted. */
+    List<Stalled<K>> stalled(long nowNanos, long thresholdNanos, Predicate<K> gone) {
+        return stalled(nowNanos, thresholdNanos, gone, key -> false);
+    }
+
     /**
      * The connections that were not finished {@code thresholdNanos} after they began and were not
      * reported before; each connection is returned once. Connections for which {@code gone} is true
-     * are forgotten without a report.
+     * are forgotten without a report. For those for which {@code restart} is true the clock starts
+     * again at {@code nowNanos}: they are waiting for the client, not stalled.
      */
     List<Stalled<K>> stalled(
-            long nowNanos, long thresholdNanos, java.util.function.Predicate<K> gone) {
+            long nowNanos, long thresholdNanos, Predicate<K> gone, Predicate<K> restart) {
         List<Stalled<K>> stalled = new ArrayList<>();
         for (Map.Entry<K, Entry> item : open.entrySet()) {
             Entry entry = item.getValue();
             if (gone.test(item.getKey())) {
                 open.remove(item.getKey());
+            } else if (restart.test(item.getKey())) {
+                entry.startedNanos = nowNanos;
             } else if (!entry.warned && nowNanos - entry.startedNanos >= thresholdNanos) {
                 entry.warned = true;
                 stalled.add(
