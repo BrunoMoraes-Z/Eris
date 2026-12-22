@@ -70,12 +70,10 @@ class ProtocolLibPayloadPhasesTest {
     }
 
     /**
-     * Eris gap G5, not specific to ProtocolLib: {@code ErisPlayer#sendPluginMessage} validates the
-     * message and drops it ("Outgoing plugin messages are optional in the bridge, ARCHITECTURE 8.4,
-     * until a payload bridge exists"), so no plugin message reaches a client or a ProtocolLib
-     * listener. Disabled until the payload bridge exists.
+     * ADR-037 D4 (gap G5): a plugin message, sent to a client that registered the channel, reaches
+     * a ProtocolLib listener on {@code Play.Server.CUSTOM_PAYLOAD}. The send goes through the
+     * listener's {@code send}, so the packet passes the same hooks as every play packet.
      */
-    @org.junit.jupiter.api.Disabled("Eris gap G5: Player#sendPluginMessage drops the message")
     @Test
     void onErisAPluginMessageReachesThePlayListener() throws Exception {
         assertThat(runs().eris()).contains("phase play plibprobe:ping");
