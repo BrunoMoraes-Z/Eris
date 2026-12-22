@@ -375,6 +375,52 @@ public final class CompatDatabase implements CompatPolicy.Database {
                 lowest == null ? "version not comparable" : "older than tested " + lowest.tested());
     }
 
+    @Override
+    public Optional<String> scanVeto(PluginIdentity jar) {
+        Optional<CompatVersion> found = CompatVersion.parse(jar.version());
+        // The entry nearest to the version: the highest tested one not above it, else the lowest.
+        Entry below = null;
+        Entry lowest = null;
+        Entry notNeeded = null;
+        for (Entry entry : entries) {
+            if (!entry.name().equalsIgnoreCase(jar.name()) || !entry.main().equals(jar.main())) {
+                continue;
+            }
+            if (refusesNms(entry)) {
+                notNeeded = entry;
+            }
+            Optional<CompatVersion> tested = CompatVersion.parse(entry.tested());
+            if (tested.isEmpty() || found.isEmpty()) {
+                continue;
+            }
+            if (lowest == null || tested.get().compareTo(version(lowest)) < 0) {
+                lowest = entry;
+            }
+            if (tested.get().compareTo(found.get()) <= 0
+                    && (below == null || tested.get().compareTo(version(below)) > 0)) {
+                below = entry;
+            }
+        }
+        Entry nearest = below != null ? below : lowest;
+        // With no comparable version, any such entry holds.
+        Entry deciding = nearest == null ? notNeeded : refusesNms(nearest) ? nearest : null;
+        return deciding == null
+                ? Optional.empty()
+                : Optional.of(
+                        deciding.verdict().describe()
+                                + " needs no grant; version "
+                                + jar.version()
+                                + " is outside its range, so no scan");
+    }
+
+    private static boolean refusesNms(Entry entry) {
+        return entry.nms() == Verdict.Nms.OFF || entry.nms() == Verdict.Nms.UNVERIFIED;
+    }
+
+    private static CompatVersion version(Entry entry) {
+        return CompatVersion.parse(entry.tested()).orElseThrow();
+    }
+
     /** Whether some entry has this plugin name. */
     public boolean knowsName(String pluginName) {
         return names.contains(pluginName.toLowerCase(Locale.ROOT));

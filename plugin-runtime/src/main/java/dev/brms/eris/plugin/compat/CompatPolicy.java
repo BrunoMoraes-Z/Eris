@@ -90,6 +90,15 @@ public final class CompatPolicy {
         default Optional<String> whyNotMatched(PluginIdentity jar) {
             return Optional.empty();
         }
+
+        /**
+         * Why the scan must not grant a jar that {@link #match} does not cover: its name and main
+         * class are those of an entry that says the plugin needs no NMS, at a version outside the
+         * entry's range (ADR-036 Amendment D). Empty when the scan may decide.
+         */
+        default Optional<String> scanVeto(PluginIdentity jar) {
+            return Optional.empty();
+        }
     }
 
     /**
@@ -119,6 +128,10 @@ public final class CompatPolicy {
         Match match =
                 (database == null || sha256 == null) ? null : database.match(plugin).orElse(null);
         Verdict entry = match == null ? null : match.verdict();
+        String veto =
+                entry != null || database == null || sha256 == null
+                        ? null
+                        : database.scanVeto(plugin).orElse(null);
         boolean nms;
         Source nmsSource;
         List<String> nmsDetail = List.of();
@@ -135,6 +148,10 @@ public final class CompatPolicy {
             // A database verdict is final: off and unverified are never overridden by the scan.
             nms = entry.nms() == Verdict.Nms.ON;
             nmsSource = Source.DATABASE;
+        } else if (veto != null) {
+            nms = false;
+            nmsSource = Source.DATABASE;
+            nmsDetail = List.of(veto);
         } else {
             ScanResult scan = scan(scanner, jar, sha256);
             nms = scan.grant();
