@@ -21,10 +21,12 @@ import dev.brms.eris.mc1211.platform.TestModFluids;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
@@ -744,7 +746,7 @@ public final class FluidGameTests {
                         empty,
                         -1,
                         0,
-                        "minecraft:water_bucket"),
+                        bucket),
                 new Use(
                         "waterlog",
                         centre -> put(helper, centre, slab),
@@ -944,22 +946,90 @@ public final class FluidGameTests {
                                 helper,
                                 used(player, use.held()) == uses + 1,
                                 what + " not counted");
+                        // The refusal check above means something only if this arrives.
                         require(
                                 helper,
-                                inventory(player)
-                                                .contains(
-                                                        use.result()
-                                                                .substring(
-                                                                        use.result().indexOf(':')
-                                                                                + 1))
-                                        || inventory(player).contains(use.result()),
-                                what + " inventory " + inventory(player));
+                                watcher.channel().outboundMessages().stream()
+                                        .anyMatch(ClientboundSoundPacket.class::isInstance),
+                                what + " made no sound for others");
+                        requireOutcome(helper, player, use, what);
                     }
                 }
             }
         } finally {
             remove(helper, mock);
             remove(helper, watcher);
+            clear(helper, centre);
+        }
+        helper.succeed();
+    }
+
+    /** What an allowed use leaves in the player's inventory. */
+    private static void requireOutcome(
+            GameTestHelper helper, ServerPlayer player, Use use, String what) {
+        ItemStack hand = player.getItemInHand(use.hand());
+        if (use.mode() == GameType.CREATIVE) {
+            require(helper, hand.is(use.held().getItem()), what + " holds " + hand);
+            return;
+        }
+        if (use.kind() == PlayerBucket.Kind.EMPTY) {
+            require(helper, hand.is(Items.BUCKET) && hand.getCount() == 1, what + " holds " + hand);
+            return;
+        }
+        int filled = 0;
+        int empty = 0;
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            ItemStack stack = player.getInventory().getItem(i);
+            if (BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(use.result())) {
+                filled += stack.getCount();
+            } else if (stack.is(Items.BUCKET)) {
+                empty += stack.getCount();
+            }
+        }
+        require(
+                helper,
+                filled == 1 && empty == use.held().getCount() - 1,
+                what + " inventory " + inventory(player));
+    }
+
+    /** A cauldron takes and gives fluid by its own interaction, which this hook does not see. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aCauldronIsNotABucketUse(GameTestHelper helper) {
+        BlockPos centre = room(helper);
+        Mock mock = mock(helper);
+        List<PlayerBucket> seen = new ArrayList<>();
+        try (Subscription bucket =
+                players(helper)
+                        .bucket()
+                        .subscribe((PlayerBucket e) -> {
+                            seen.add(e);
+                            e.cancelled(true);
+                        })) {
+            ServerPlayer player = mock.player();
+            InteractionHand main = InteractionHand.MAIN_HAND;
+            put(helper, centre, Blocks.CAULDRON);
+            lookDownAt(player, centre);
+            var hit = new BlockHitResult(Vec3.atCenterOf(centre), Direction.UP, centre, false);
+            for (var step :
+                    List.of(
+                            Map.entry(Items.WATER_BUCKET, Blocks.WATER_CAULDRON),
+                            Map.entry(Items.BUCKET, Blocks.CAULDRON))) {
+                player.getInventory().clearContent();
+                player.setItemInHand(main, new ItemStack(step.getKey()));
+                player.gameMode.useItemOn(
+                        player, helper.getLevel(), player.getItemInHand(main), main, hit);
+                require(
+                        helper,
+                        is(helper, centre, step.getValue()),
+                        "cauldron " + helper.getLevel().getBlockState(centre));
+                require(
+                        helper,
+                        !player.getItemInHand(main).is(step.getKey()),
+                        "the hand kept " + player.getItemInHand(main));
+            }
+            require(helper, seen.isEmpty(), "asked for a cauldron");
+        } finally {
+            remove(helper, mock);
             clear(helper, centre);
         }
         helper.succeed();

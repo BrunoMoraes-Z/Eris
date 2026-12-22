@@ -758,6 +758,8 @@ public final class NoPluginAllocationGameTests {
 
     private static volatile int intSink;
 
+    private static volatile net.minecraft.world.InteractionResult placement;
+
     /**
      * ADR-039 section 9: every fire hook, measured on the merged method alone (ADR-031 B.5), with
      * no plugin allocates 0 B. The control installs a handler that allocates one 16 B object, which
@@ -988,6 +990,9 @@ public final class NoPluginAllocationGameTests {
             var after = merged(type, "eris$afterRefusedFlow");
             var use = merged(net.minecraft.world.item.BucketItem.class, "eris$bucket");
             var place = placeHook(level, pos, other);
+            var keep =
+                    merged(net.neoforged.neoforge.common.CommonHooks.class, "eris$keepSolidBucket");
+            var context = new net.minecraft.world.item.context.UseOnContext(player, hand, hit);
 
             java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
             calls.put(
@@ -1068,6 +1073,18 @@ public final class NoPluginAllocationGameTests {
             System.out.println("ERIS-ALLOC fluid source count idle bytes=" + count);
             if (count != 0) {
                 failures.add("source count allocates " + count + " B with no plugin");
+            }
+            // Runs at every item placement; it has no switch, only a field of the server thread.
+            long kept =
+                    smallestRound(() ->
+                            placement =
+                                    (net.minecraft.world.InteractionResult)
+                                            keep.invokeExact(
+                                                    net.minecraft.world.InteractionResult.SUCCESS,
+                                                    context));
+            System.out.println("ERIS-ALLOC fluid keep solid bucket idle bytes=" + kept);
+            if (kept != 0) {
+                failures.add("keep solid bucket allocates " + kept + " B with no plugin");
             }
             for (var entry : calls.entrySet()) {
                 long idle = smallestRound(entry.getValue());

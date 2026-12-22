@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -14,6 +15,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.common.NeoForgeMod;
+import net.neoforged.neoforge.common.SoundActions;
 import net.neoforged.neoforge.fluids.BaseFlowingFluid;
 import net.neoforged.neoforge.fluids.FluidInteractionRegistry;
 import net.neoforged.neoforge.fluids.FluidType;
@@ -50,7 +52,12 @@ public final class TestModFluids {
         event.register(
                 NeoForgeRegistries.Keys.FLUID_TYPES,
                 helper -> {
-                    type = new FluidType(FluidType.Properties.create());
+                    type =
+                            new FluidType(
+                                    FluidType.Properties.create()
+                                            .sound(
+                                                    SoundActions.BUCKET_FILL,
+                                                    SoundEvents.BUCKET_FILL));
                     helper.register(id("sludge"), type);
                 });
         event.register(

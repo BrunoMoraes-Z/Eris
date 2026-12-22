@@ -240,7 +240,9 @@ final class ErisFluidHooks
                     }
                 }
                 kind = PlayerBucket.Kind.EMPTY;
-                result = BucketItem.getEmptySuccessItem(held, player).getItem();
+                // As Paper 1.21.1 build 133: the empty bucket, also in creative mode, where
+                // the player keeps the full one.
+                result = net.minecraft.world.item.Items.BUCKET;
             }
             PlayerBucket payload =
                     new PlayerBucket(
