@@ -114,7 +114,7 @@ public final class FireProbePlugin extends JavaPlugin implements Listener {
         record(
                 zone,
                 cause,
-                "ignite " + cause,
+                "ignite " + cause + " entity=" + entity,
                 event.isCancelled(),
                 "at="
                         + at(event.getBlock())

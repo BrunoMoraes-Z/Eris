@@ -4,3 +4,6 @@ main: dev.brms.eris.fixture.firedrive.FireDrivePlugin
 api-version: '1.21'
 softdepend: [WorldEdit, WorldGuard, GriefPrevention, FireProbe]
 description: Eris fixture (ADR-039) that stages fire and reports what was left of it.
+commands:
+  firedone:
+    description: The walking test client reports that its step ended.

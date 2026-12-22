@@ -86,6 +86,7 @@ public final class FireDrivePlugin extends JavaPlugin implements Listener {
                     bot.teleport(new Location(world, 260.5, Y + 1, 216.5));
                     bot.setOp(true);
                 });
+        settle();
         // Fire only; nothing else in the world may change a stage.
         for (String command :
                 new String[] {
@@ -110,6 +111,16 @@ public final class FireDrivePlugin extends JavaPlugin implements Listener {
         then(1, () -> bot.sendMessage("wg: scenario done"));
         // Not from inside the join event: the stage starts once the player is settled.
         later(40, this::run);
+    }
+
+    /** The walking client reports that its step ended. */
+    @Override
+    public boolean onCommand(
+            org.bukkit.command.CommandSender sender,
+            org.bukkit.command.Command command,
+            String label,
+            String[] args) {
+        return true;
     }
 
     // ---- the step queue -------------------------------------------------------------------
@@ -280,6 +291,17 @@ public final class FireDrivePlugin extends JavaPlugin implements Listener {
     }
 
     private void lightAndReport() {
+        then(
+                1,
+                () ->
+                        getLogger()
+                                .info(
+                                        "stand at="
+                                                + bot.getLocation().getBlockX()
+                                                + ","
+                                                + bot.getLocation().getBlockZ()
+                                                + " loaded="
+                                                + world.isChunkLoaded(12, 12)));
         for (int z : new int[] {IN, OUT}) {
             for (int x = 200; x <= 202; x++) {
                 light(x, z);
@@ -412,6 +434,15 @@ public final class FireDrivePlugin extends JavaPlugin implements Listener {
 
     private static int damage(ItemStack item) {
         return item.getItemMeta() instanceof Damageable meta ? meta.getDamage() : 0;
+    }
+
+    /**
+     * One real step of the client. The game moves a player's chunk tickets when a movement packet
+     * arrives, which a real client sends after every teleport and the test client only when it
+     * walks: without it the chunks around the stages do not count as loaded.
+     */
+    private void settle() {
+        then(40, () -> bot.sendMessage("wg: walk 261.5 216.5 firedone"));
     }
 
     private void safeSpot() {
@@ -594,6 +625,17 @@ public final class FireDrivePlugin extends JavaPlugin implements Listener {
         probe("cancelspread nospread");
         probe("cancelplayer cancel");
         then(20, () -> bot.setOp(false));
+        then(
+                1,
+                () ->
+                        getLogger()
+                                .info(
+                                        "stand at="
+                                                + bot.getLocation().getBlockX()
+                                                + ","
+                                                + bot.getLocation().getBlockZ()
+                                                + " loaded="
+                                                + world.isChunkLoaded(12, 12)));
         light(200, 200);
         light(272, 200);
         light(282, 200);
