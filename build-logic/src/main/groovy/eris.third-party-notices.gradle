@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The check that every third-party binary in the distribution jar has a notice. The applying
+// project sets distributionJar.
+tasks.register('verifyThirdPartyNotices', dev.brms.eris.buildlogic.VerifyThirdPartyNotices) {
+    group = 'verification'
+    description = 'Fails when a shipped third-party jar or class has no entry in THIRD-PARTY-NOTICES.'
+    marker = layout.buildDirectory.file('verifyThirdPartyNotices.ok')
+}

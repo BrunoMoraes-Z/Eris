@@ -2,6 +2,7 @@
 // architecture check would find no classes). Everything it packs is checked in its own module.
 plugins {
     id 'java'
+    id 'eris.third-party-notices'
 }
 
 description = 'Assembles the executable eris-<minecraft>-<version>.jar.'
@@ -230,6 +231,10 @@ def verifyDistribution = tasks.register('verifyDistribution') {
     }
 }
 
+tasks.named('verifyThirdPartyNotices') {
+    distributionJar = tasks.named('jar').flatMap { it.archiveFile }
+}
+
 tasks.named('check') {
-    dependsOn verifyDistribution
+    dependsOn verifyDistribution, 'verifyThirdPartyNotices'
 }
