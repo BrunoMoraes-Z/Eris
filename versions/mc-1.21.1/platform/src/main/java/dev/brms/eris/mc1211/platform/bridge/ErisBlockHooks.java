@@ -54,8 +54,8 @@ import net.neoforged.neoforge.event.level.BlockEvent;
  * BlockDropsEvent}, with the drops still unspawned. {@code setDropItems(false)} keeps the event
  * cancelled (loot and {@code spawnAfterBreak} are skipped, as on Paper) and the final-veto wrap
  * pops the experience, which the cancel would otherwise lose. A creative break and a wrong-tool
- * break fire no {@code BlockDropsEvent}; the {@code destroyBlock} wrap reports them to {@link
- * #afterBreak} and the empty event fires there, after the block is gone, as on Paper.
+ * break fire no {@code BlockDropsEvent}; the {@code destroyBlock} return hook reports them to
+ * {@link #afterBreak} and the empty event fires there, after the block is gone, as on Paper.
  */
 final class ErisBlockHooks
         implements BlockHooks,
@@ -520,9 +520,9 @@ final class ErisBlockHooks
     }
 
     /**
-     * The {@code destroyBlock} wrap: a break that produced no {@code BlockDropsEvent} (creative,
-     * wrong tool) still fires {@code BlockDropItemEvent}, with an empty list and after the block is
-     * gone, as Paper does, and then pops the experience the plugins left in {@code
+     * The {@code destroyBlock} return hook: a break that produced no {@code BlockDropsEvent}
+     * (creative, wrong tool) still fires {@code BlockDropItemEvent}, with an empty list and after
+     * the block is gone, as Paper does, and then pops the experience the plugins left in {@code
      * BlockBreakEvent#getExpToDrop} (Paper pops it for every removed block, whatever the game mode,
      * the tool or {@code isDropItems}; NeoForge pops nothing on these paths). A break whose drops
      * path ran has already cleared {@link #pending}, and NeoForge has popped its experience.

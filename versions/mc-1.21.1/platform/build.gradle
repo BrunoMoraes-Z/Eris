@@ -69,6 +69,10 @@ neoForge {
             systemProperty 'neoforge.enabledGameTestNamespaces', 'eris_alloc'
             systemProperty 'eris.debug', 'true'
             systemProperty 'mixin.debug.verify', 'true'
+            // -Xbatch: foreground compilation, so that background-compilation timing is not part of
+            // the measurement. It hides one real cost: until C2 compiles the call site, Eris's own
+            // Object[] or CallbackInfo adds 24 B per call (ADR-031 B.5).
+            jvmArgument '-Xbatch'
             def extraJvm2 = providers.gradleProperty('eris.gametest.jvmArgs').orNull
             if (extraJvm2 != null) {
                 jvmArguments.addAll(extraJvm2.trim().split(/\s+/).toList())

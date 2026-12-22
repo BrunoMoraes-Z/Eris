@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -23,7 +24,9 @@ import org.junit.jupiter.api.Test;
  * against the same pack without plugins. It checks that the plugin machinery, the command-node
  * conversion and the login Mixins coexist with the pack: every plugin enables, FTB Ranks sees the
  * same command nodes with and without plugins, no WARN or ERROR appears that the plain Eris run did
- * not log, and the server stops with exit code 0 (the stop Mixin is active only with plugins).
+ * not log, and the server stops with exit code 0 (the stop Mixin is active only with plugins). The
+ * one exception is the facade notice that ADR-036 requires for a granted plugin: it must appear
+ * exactly once, with exactly this fixture's text.
  */
 class Atm10PluginsTest {
 
@@ -34,6 +37,10 @@ class Atm10PluginsTest {
 
     private static final Command PLUGINS =
             new Command("eris plugins", line -> line.contains("Plugins ("));
+
+    private static final String FACADE_NOTICE =
+            "The CraftBukkit facade is on (granted: nmsgranted): plugins see CraftBukkit entity"
+                    + " classes that forward to the Eris entities";
 
     @Test
     void pluginsAndAnNmsGrantRunOnTheFullPackAsCleanlyAsWithoutPlugins() throws Exception {
@@ -109,6 +116,13 @@ class Atm10PluginsTest {
         // The plugins do not change what FTB Ranks counts: it runs before plugins enable.
         assertThat(nodes(withPlugins)).as("FTB Ranks command nodes").isEqualTo(nodes(plain));
 
+        // ADR-036: a grant turns the facade on, and Eris says so in one WARN.
+        assertThat(
+                        LogParser.parse(withPlugins.lines()).stream()
+                                .filter(Atm10PluginsTest::isFacadeNotice))
+                .as("facade notice for the granted fixture")
+                .hasSize(1);
+
         // Mixins (platform, login, kick, stop) coexist with the pack.
         assertThat(
                         withPlugins.lines().stream()
@@ -119,6 +133,7 @@ class Atm10PluginsTest {
                         LogParser.parse(withPlugins.lines()).stream()
                                 .filter(LogEntry::isWarnOrWorse)
                                 .filter(StressTest::involvesEris)
+                                .filter(e -> !isFacadeNotice(e))
                                 .map(LogNormalizer::key))
                 .as("WARN/ERROR involving Eris")
                 .isEmpty();
@@ -131,7 +146,7 @@ class Atm10PluginsTest {
         ParityComparison boot =
                 ParityComparison.compare(
                         plain.bootEntries(),
-                        withPlugins.bootEntries(),
+                        withPlugins.bootEntries().stream().filter(e -> !isFacadeNotice(e)).toList(),
                         false,
                         LogNormalizer.Profile.MODPACK);
         assertThat(boot.newProblems()).as("new WARN/ERROR at boot with plugins").isEmpty();
@@ -139,9 +154,18 @@ class Atm10PluginsTest {
 
         Set<String> seen = new TreeSet<>();
         problems(plain).forEach(seen::add);
-        assertThat(problems(withPlugins).stream().filter(k -> !seen.contains(k)))
+        assertThat(
+                        problems(withPlugins, e -> !isFacadeNotice(e)).stream()
+                                .filter(k -> !seen.contains(k)))
                 .as("WARN/ERROR after boot with plugins but never without them")
                 .isEmpty();
+    }
+
+    private static boolean isFacadeNotice(LogEntry entry) {
+        return entry.level().equals("WARN")
+                && entry.logger().equals("eris/")
+                && entry.message().equals(FACADE_NOTICE)
+                && entry.continuation().isEmpty();
     }
 
     private static int nodes(Run run) {
@@ -157,9 +181,14 @@ class Atm10PluginsTest {
     }
 
     private static List<String> problems(Run run) {
+        return problems(run, e -> true);
+    }
+
+    private static List<String> problems(Run run, Predicate<LogEntry> included) {
         return java.util.stream.Stream.concat(
                         run.bootEntries().stream(), run.afterBootEntries().stream())
                 .filter(LogEntry::isWarnOrWorse)
+                .filter(included)
                 .map(e -> LogNormalizer.key(e, LogNormalizer.Profile.MODPACK))
                 .filter(k -> !k.isEmpty())
                 .toList();

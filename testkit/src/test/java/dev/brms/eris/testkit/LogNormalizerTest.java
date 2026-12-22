@@ -149,6 +149,15 @@ class LogNormalizerTest {
                 .isEqualTo(modpackKey(only("[01:00:00] [main/INFO] [owo/]: remember to update")));
     }
 
+    /** ModernFix switches from seconds to minutes when a boot is slow. */
+    @Test
+    void aDurationInMinutesMatchesTheSameLineInSeconds() {
+        assertThat(modpackText("Initial datapack load took 1.220 min"))
+                .isEqualTo(modpackText("Initial datapack load took 50.36 s"))
+                .isEqualTo("Initial datapack load took <duration>");
+        assertThat(modpackText("5 minecarts")).isEqualTo("5 minecarts");
+    }
+
     @Test
     void identityKeyedDumpRowsAreDropped() {
         assertThat(

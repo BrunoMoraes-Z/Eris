@@ -43,6 +43,11 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  *       asserted.
  * </ul>
  *
+ * <p>The run uses {@code -Xbatch}: compilation happens in the foreground, so the background
+ * compiler's timing is not part of the measurement. It hides one real cost: until C2 compiles the
+ * call site, Eris's own {@code Object[]} (final-veto wraps) or {@code CallbackInfo} ({@code
+ * clicked}) adds 24 B per call, with no plugin (ADR-031 B.5).
+ *
  * <p>They run alone in a fresh JVM and world ({@code ./gradlew
  * :versions:mc-1.21.1:platform:runAllocationGameTestServer}), not with the other GameTests: those
  * switch hooks on (a hidden player installs the tracker handler for the rest of the JVM, the move
@@ -91,16 +96,22 @@ public final class NoPluginAllocationGameTests {
     static final long SEND_BUDGET_BYTES = 48;
 
     /**
-     * A creative {@code setBlock} plus {@code destroyBlock}, per call, with the ADR-031 Amendment B
-     * wrap left out of the run: 1704 B on 21.1.268; with the wrap the same call read 1704 B and, in
-     * one earlier run, 1680 B, so the wrap adds nothing.
+     * A large-regression ceiling for a creative {@code setBlock} plus {@code destroyBlock}, not the
+     * gate on Eris's hook (that one is exact). On 21.1.268 with the hook installed the call read
+     * 1656 to 1816 B, and alternating runs with and without the hook ranged from 1680 to 1864 B.
+     * One JVM, with the hook installed, read 2408 B for every call (and 56 B in {@code
+     * fireItemPickupPre}); the likely cause is code that C2 had not finished compiling. 3072 is
+     * above it.
      */
-    static final long DESTROY_BLOCK_BUDGET_BYTES = 1704;
+    static final long DESTROY_BLOCK_CEILING_BYTES = 3072;
 
     private static final int WARM_UP = 300_000;
     private static final int MEASURED = 50_000;
     private static final int ROUNDS = 5;
     private static final int PER_CALL_SAMPLES = 100_000;
+
+    /** A static field, so the control allocation escapes and C2 keeps it. */
+    private static volatile Object sink;
 
     private NoPluginAllocationGameTests() {}
 
@@ -573,14 +584,78 @@ public final class NoPluginAllocationGameTests {
     }
 
     /**
-     * ADR-031 Amendment B: the {@code destroyBlock} wrap. A creative break (the game removes the
-     * block and nothing else) with no plugin: the wrapped call must allocate what the unwrapped one
-     * does ({@code -Peris.gametest.skipMixins=ServerPlayerGameModeDestroyMixin} is the comparison
-     * run). The block is put back each time, so the measured value is the sum of both calls,
-     * identical with and without the wrap.
+     * The {@code destroyBlock} return hook of {@code ServerPlayerGameModeDestroyMixin} as Mixin
+     * merged it into {@code ServerPlayerGameMode}, or null when the run leaves the Mixin out. The
+     * exact signature is part of the assertion: the merged method receives the returned boolean and
+     * the position and nothing else, so the call site builds no {@code Operation} or {@code
+     * CallbackInfo} for it. Any other injector changes the signature and fails here.
+     */
+    private static java.lang.invoke.MethodHandle destroyHook() throws ReflectiveOperationException {
+        if (System.getProperty("eris.test.skipMixins", "")
+                .contains("ServerPlayerGameModeDestroyMixin")) {
+            return null;
+        }
+        java.util.List<java.lang.reflect.Method> found =
+                java.util.Arrays.stream(
+                                net.minecraft.server.level.ServerPlayerGameMode.class
+                                        .getDeclaredMethods())
+                        .filter(method -> method.getName().endsWith("eris$destroyBlock"))
+                        .toList();
+        if (found.size() != 1) {
+            throw new IllegalStateException("expected one merged destroyBlock hook: " + found);
+        }
+        java.lang.reflect.Method method = found.get(0);
+        if (method.getReturnType() != boolean.class
+                || !java.util.Arrays.equals(
+                        method.getParameterTypes(),
+                        new Class<?>[] {boolean.class, net.minecraft.core.BlockPos.class})) {
+            throw new IllegalStateException("the destroyBlock hook changed its form: " + method);
+        }
+        method.setAccessible(true);
+        return java.lang.invoke.MethodHandles.lookup().unreflect(method);
+    }
+
+    /**
+     * The bytes this thread allocates over {@link #PER_CALL_SAMPLES} calls of the hook alone,
+     * smallest of {@link #ROUNDS} rounds. {@code invokeExact} neither boxes nor builds an argument
+     * array, so the harness adds nothing: a hook that allocates nothing reads exactly 0.
+     */
+    private static long hookBytes(
+            java.lang.invoke.MethodHandle hook,
+            net.minecraft.server.level.ServerPlayerGameMode gameMode,
+            net.minecraft.core.BlockPos pos)
+            throws Throwable {
+        com.sun.management.ThreadMXBean bean =
+                (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        boolean returned = true;
+        for (int i = 0; i < WARM_UP; i++) {
+            returned &= (boolean) hook.invokeExact(gameMode, true, pos);
+        }
+        long best = Long.MAX_VALUE;
+        for (int round = 0; round < ROUNDS; round++) {
+            long before = bean.getCurrentThreadAllocatedBytes();
+            for (int i = 0; i < PER_CALL_SAMPLES; i++) {
+                returned &= (boolean) hook.invokeExact(gameMode, true, pos);
+            }
+            best = Math.min(best, bean.getCurrentThreadAllocatedBytes() - before);
+        }
+        if (!returned) {
+            throw new IllegalStateException("the hook changed the returned value");
+        }
+        return best;
+    }
+
+    /**
+     * ADR-031 Amendment B: the {@code destroyBlock} return hook. With no plugin the hook alone must
+     * allocate 0 B, measured on the merged method, and the control (a handler that allocates one 16
+     * B object) must read 16 B per call through the same path. The whole call is only held under a
+     * loose ceiling, because the game's own allocation varies between JVMs (see {@link
+     * #DESTROY_BLOCK_CEILING_BYTES}). {@code
+     * -Peris.gametest.skipMixins=ServerPlayerGameModeDestroyMixin} is the comparison run.
      */
     @GameTest(template = "empty", batch = "eris_alloc")
-    public static void blockBreakWrapAddsNoAllocationWithoutPlugins(GameTestHelper helper) {
+    public static void blockBreakHookAllocatesNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
         Runnable restore = suspendPlugins();
         ServerPlayer player = player(helper);
         try {
@@ -593,17 +668,41 @@ public final class NoPluginAllocationGameTests {
                         helper.getLevel().setBlock(pos, dirt, 2);
                         player.gameMode.destroyBlock(pos);
                     };
-            System.out.println("ERIS-ALLOC destroyBlock bytes/call=" + bytesPerCall(call));
-            long[] stats = perCall(call);
-            System.out.println("ERIS-ALLOC-CALL destroyBlock " + describe(stats));
-            if (stats[2] > DESTROY_BLOCK_BUDGET_BYTES) {
+            long whole = bytesPerCall(call);
+            System.out.println("ERIS-ALLOC destroyBlock bytes/call=" + whole);
+            System.out.println("ERIS-ALLOC-CALL destroyBlock " + describe(perCall(call)));
+            java.lang.invoke.MethodHandle hook = destroyHook();
+            if (hook != null) {
+                long own = hookBytes(hook, player.gameMode, pos);
+                System.out.println(
+                        "ERIS-ALLOC destroyBlock hook bytes=" + own + "/" + PER_CALL_SAMPLES);
+                if (own != 0) {
+                    helper.fail(
+                            "the destroyBlock hook allocates "
+                                    + own
+                                    + " B in "
+                                    + PER_CALL_SAMPLES
+                                    + " calls with no plugin");
+                }
+                // Control: the same measurement must see one 16 B object per call.
+                dev.brms.eris.mc1211.platform.BlockDropMixinSupport.handler(
+                        (blockPos, broken) -> sink = new Object());
+                long control = hookBytes(hook, player.gameMode, pos) / PER_CALL_SAMPLES;
+                System.out.println("ERIS-ALLOC destroyBlock hook control bytes/call=" + control);
+                if (control != 16) {
+                    helper.fail("the control handler reads " + control + " B/call, not 16");
+                }
+            }
+            // Last, so that a high reading of the game's own call never hides the exact gate.
+            if (whole > DESTROY_BLOCK_CEILING_BYTES) {
                 helper.fail(
                         "destroyBlock allocates "
-                                + stats[2]
-                                + " B/call, budget "
-                                + DESTROY_BLOCK_BUDGET_BYTES);
+                                + whole
+                                + " B/call, ceiling "
+                                + DESTROY_BLOCK_CEILING_BYTES);
             }
         } finally {
+            dev.brms.eris.mc1211.platform.BlockDropMixinSupport.handler(null);
             helper.getLevel().getServer().getPlayerList().remove(player);
             restore.run();
         }
