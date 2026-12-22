@@ -21,6 +21,13 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.ClientboundPingPacket;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.Appender;
+import org.apache.logging.log4j.core.Filter;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.LoggerContext;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.Property;
 
 /** ADR-018 Amendment E.2 and E.8 tests 2 to 4: a disconnect is an entry of the send queue. */
 @GameTestHolder(ErisPlatform.MOD_ID)
@@ -170,10 +177,15 @@ public final class ConfigDisconnectGameTests {
         helper.succeed();
     }
 
-    /** E.2 item 4: a kick that another injection cancels leaves the connection usable. */
-    @GameTest(template = "empty", batch = BATCH)
+    /**
+     * E.2 item 4 and E.12: a kick that another injection cancels leaves the connection usable and
+     * is logged once.
+     */
+    @GameTest(template = "empty", batch = "eris_config_disconnect_warn")
     public static void aCancelledDisconnectLeavesTheConnectionUsable(GameTestHelper helper) {
         armed(() -> {
+            List<String> warnings = new java.util.concurrent.CopyOnWriteArrayList<>();
+            Appender appender = capture("was cancelled", warnings);
             Embedded setup = embedded(helper);
             offThread(helper, () -> setup.listener().send(new ClientboundPingPacket(1)));
             AtomicInteger calls = new AtomicInteger();
@@ -200,6 +212,8 @@ public final class ConfigDisconnectGameTests {
                         setup.listener().send(new ClientboundPingPacket(2));
                         requireEquals(
                                 helper, setup.written(), List.of("ping 1", "ping 2"), "the wire");
+                        release(appender);
+                        require(helper, warnings.size() == 1, "warnings " + warnings);
                     });
         });
     }
@@ -328,7 +342,8 @@ public final class ConfigDisconnectGameTests {
 
                             @Override
                             public void later(Runnable task) {}
-                        });
+                        },
+                        () -> {});
         queue.send(new ClientboundPingPacket(1), null, true);
         requireEquals(helper, setup.written(), List.of(), "before the stop");
         stopped[0] = true;
@@ -346,6 +361,32 @@ public final class ConfigDisconnectGameTests {
         requireEquals(helper, setup.written(), List.of("ping 1"), "the wire");
         require(helper, !setup.connection().isConnected(), "the channel is open");
         helper.succeed();
+    }
+
+    private static Appender capture(String part, List<String> into) {
+        Appender appender =
+                new AbstractAppender(
+                        "eris-cancel-capture", (Filter) null, null, true, Property.EMPTY_ARRAY) {
+                    @Override
+                    public void append(LogEvent event) {
+                        String message = event.getMessage().getFormattedMessage();
+                        if (message.contains(part)) {
+                            into.add(message);
+                        }
+                    }
+                };
+        appender.start();
+        LoggerContext context = (LoggerContext) LogManager.getContext(false);
+        context.getConfiguration().getRootLogger().addAppender(appender, null, null);
+        context.updateLoggers();
+        return appender;
+    }
+
+    private static void release(Appender appender) {
+        LoggerContext context = (LoggerContext) LogManager.getContext(false);
+        context.getConfiguration().getRootLogger().removeAppender(appender.getName());
+        context.updateLoggers();
+        appender.stop();
     }
 
     /** ARCHITECTURE 8.3: the Mixin applied. */

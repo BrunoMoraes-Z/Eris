@@ -7,6 +7,7 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.brms.eris.mc1211.platform.ConfigSendQueue;
 import dev.brms.eris.mc1211.platform.ConfigSendQueueHolder;
+import dev.brms.eris.mc1211.platform.ConfigTaskResume;
 import dev.brms.eris.mc1211.platform.NegotiationGuardState;
 import net.minecraft.network.Connection;
 import net.minecraft.network.DisconnectionDetails;
@@ -96,10 +97,19 @@ abstract class ConfigSendOrderMixin implements ConfigSendQueueHolder {
     private synchronized ConfigSendQueue eris$createQueue() {
         ConfigSendQueue queue = eris$queue;
         if (queue == null) {
-            queue = new ConfigSendQueue(connection, server);
+            // Bound to this listener: the connection's current listener may be another one.
+            queue = new ConfigSendQueue(connection, server, this::eris$resumeTaskStartIfAny);
             eris$queue = queue;
         }
         return queue;
+    }
+
+    /** Nothing when {@code ConfigDisconnectPendingMixin} is left out of a run (test property). */
+    @Unique
+    private void eris$resumeTaskStartIfAny() {
+        if ((Object) this instanceof ConfigTaskResume listener) {
+            listener.eris$resumeTaskStart();
+        }
     }
 
     @WrapMethod(method = "disconnect(Lnet/minecraft/network/DisconnectionDetails;)V", require = 1)

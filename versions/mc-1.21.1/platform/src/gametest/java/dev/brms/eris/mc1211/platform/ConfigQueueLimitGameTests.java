@@ -169,7 +169,7 @@ public final class ConfigQueueLimitGameTests {
     public static void aScheduledDrainYieldsAfterItsBudget(GameTestHelper helper) {
         Embedded setup = embedded(helper);
         ManualServer server = new ManualServer();
-        ConfigSendQueue queue = new ConfigSendQueue(setup.connection(), server);
+        ConfigSendQueue queue = new ConfigSendQueue(setup.connection(), server, () -> {});
         for (int i = 0; i < 300; i++) {
             queue.send(new ClientboundPingPacket(i), null, true);
         }
@@ -190,7 +190,7 @@ public final class ConfigQueueLimitGameTests {
     public static void theQueueLimitClosesTheConnection(GameTestHelper helper) {
         Embedded setup = embedded(helper);
         ManualServer server = new ManualServer();
-        ConfigSendQueue queue = new ConfigSendQueue(setup.connection(), server);
+        ConfigSendQueue queue = new ConfigSendQueue(setup.connection(), server, () -> {});
         for (int i = 0; i < ConfigSendQueue.QUEUE_LIMIT; i++) {
             queue.send(new ClientboundPingPacket(i), null, true);
         }

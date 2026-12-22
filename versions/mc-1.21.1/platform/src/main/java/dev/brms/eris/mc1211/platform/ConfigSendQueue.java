@@ -33,7 +33,11 @@ import org.slf4j.LoggerFactory;
  *
  * <p>A server thread that does not take a queued disconnect within {@value #FALLBACK_SECONDS}
  * seconds is bypassed: the connection's event loop sends what precedes it, the disconnect packet,
- * and closes (ADR-018 E.2 item 3).
+ * and closes (ADR-018 E.2 item 3). Every kick has its own check, and a queue is bypassed once.
+ *
+ * <p>A kick that another mod cancels clears the pending state; a configuration task whose start was
+ * skipped meanwhile is then started (E.12). Inbound packets dropped while the kick waited are not
+ * replayed.
  *
  * <p>This is the state; the injections are {@code ConfigSendOrderMixin} and {@code
  * ConfigDisconnectPendingMixin}. It is not a pipeline handler. One queue belongs to one listener
@@ -111,6 +115,8 @@ public final class ConfigSendQueue {
 
     private final Connection connection;
     private final ServerThreads server;
+    // Starts the listener's next configuration task, if it has none; runs on the event loop.
+    private final Runnable resumeTaskStart;
 
     private final Object lock = new Object();
     // Guarded by lock.
@@ -119,21 +125,24 @@ public final class ConfigSendQueue {
     private Thread drainer;
     // Guarded by lock: a drain task is waiting on the server's task queue.
     private boolean scheduled;
-    // Guarded by lock: a fallback check is waiting on the event loop, or ran.
-    private boolean fallbackArmed;
-    private DisconnectionDetails fallbackDetails;
+    // Guarded by lock: the event loop took over from a stalled server thread.
+    private boolean bypassed;
+    // Guarded by lock: a task start was skipped because a kick was pending.
+    private boolean skippedStart;
     // Guarded by lock: the queue limit was hit and the connection is being closed.
     private boolean overflowed;
     // Written under lock; disconnects that are queued or were carried out.
     private volatile int pendingDisconnects;
 
-    public ConfigSendQueue(Connection connection, MinecraftServer server) {
-        this(connection, ServerThreads.of(server));
+    public ConfigSendQueue(
+            Connection connection, MinecraftServer server, Runnable resumeTaskStart) {
+        this(connection, ServerThreads.of(server), resumeTaskStart);
     }
 
-    ConfigSendQueue(Connection connection, ServerThreads server) {
+    ConfigSendQueue(Connection connection, ServerThreads server, Runnable resumeTaskStart) {
         this.connection = connection;
         this.server = server;
+        this.resumeTaskStart = resumeTaskStart;
     }
 
     /**
@@ -142,6 +151,20 @@ public final class ConfigSendQueue {
      */
     public boolean disconnectPending() {
         return pendingDisconnects > 0;
+    }
+
+    /**
+     * The listener is about to start its next task. False when no kick is pending; otherwise the
+     * skipped start is recorded, to be made up if the kick is cancelled, and true is returned.
+     */
+    public boolean skipTaskStart() {
+        synchronized (lock) {
+            if (pendingDisconnects == 0) {
+                return false;
+            }
+            skippedStart = true;
+            return true;
+        }
     }
 
     /**
@@ -204,24 +227,20 @@ public final class ConfigSendQueue {
     public boolean disconnect(DisconnectionDetails details, Operation<Void> original) {
         boolean onServer = server.isSameThread();
         boolean stopped = server.isStopped();
-        boolean schedule = false;
-        boolean fallback = false;
+        Disconnect kick;
+        boolean schedule;
         synchronized (lock) {
             if (onServer && drainer == null) {
-                onServer = true;
+                kick = null;
+                schedule = false;
             } else {
-                onServer = false;
-                entries.add(new Disconnect(details, original));
+                kick = new Disconnect(details, original);
+                entries.add(kick);
                 pendingDisconnects++;
                 schedule = claimSchedule();
-                if (!server.isSameThread() && !stopped && !fallbackArmed) {
-                    fallbackArmed = true;
-                    fallbackDetails = details;
-                    fallback = true;
-                }
             }
         }
-        if (onServer) {
+        if (kick == null) {
             drain(Integer.MAX_VALUE);
             return true;
         }
@@ -232,8 +251,8 @@ public final class ConfigSendQueue {
         if (schedule) {
             server.execute(this::drainScheduled);
         }
-        if (fallback) {
-            armFallback();
+        if (!onServer) {
+            armFallback(kick);
         }
         return false;
     }
@@ -340,16 +359,28 @@ public final class ConfigSendQueue {
         }
         // Another injection cancelled the kick: the connection stays usable.
         if (connection.isConnected() && connection.channel().config().isAutoRead()) {
+            boolean resume;
             synchronized (lock) {
                 pendingDisconnects--;
-                fallbackArmed = false;
+                resume = pendingDisconnects == 0 && skippedStart;
+                if (resume) {
+                    skippedStart = false;
+                }
+            }
+            LOGGER.warn(
+                    "The disconnect of {} was cancelled by another mod; packets that arrived while"
+                            + " it waited were dropped and are not replayed",
+                    connection.getRemoteAddress());
+            if (resume) {
+                connection.channel().eventLoop().execute(resumeTaskStart);
             }
         }
     }
 
-    // The runnables given to the event loop capture only this queue: ProtocolLib inspects the
-    // fields of each one and treats a field typed as Packet or a supertype as an outbound packet.
-    private void armFallback() {
+    // The runnables given to the event loop capture this queue, a kick or its details, never a
+    // field typed Packet or Object: ProtocolLib inspects the fields of each one and treats such a
+    // field as an outbound packet.
+    private void armFallback(Disconnect kick) {
         if (connection.channel() == null) {
             return;
         }
@@ -357,36 +388,42 @@ public final class ConfigSendQueue {
             connection
                     .channel()
                     .eventLoop()
-                    .schedule(this::fallbackCheck, FALLBACK_SECONDS, TimeUnit.SECONDS);
+                    .schedule(() -> fallbackCheck(kick), FALLBACK_SECONDS, TimeUnit.SECONDS);
         } catch (RuntimeException rejected) {
-            fallbackCheck();
+            fallbackCheck(kick);
         }
     }
 
-    /** Event loop: the server thread did not take the queued kick in time. */
-    private void fallbackCheck() {
+    /** Event loop: the server thread did not take this kick in time. */
+    private void fallbackCheck(Disconnect kick) {
         if (server.isStopped()) {
             drain(Integer.MAX_VALUE);
             return;
         }
+        Disconnect first;
         for (; ; ) {
             Entry head;
             synchronized (lock) {
-                if (entries.stream().noneMatch(Disconnect.class::isInstance)) {
+                // By identity: a record compares by value.
+                if (bypassed || entries.stream().noneMatch(entry -> entry == kick)) {
                     return; // the server thread took it
                 }
                 head = entries.peek();
                 if (head instanceof Send) {
                     entries.poll();
+                } else {
+                    bypassed = true;
                 }
             }
             if (head instanceof Send send) {
                 write(send);
             } else {
-                break; // the entry stays queued, so that other injections still see the kick
+                // The entry stays queued, so that other injections still see the kick.
+                first = (Disconnect) head;
+                break;
             }
         }
-        DisconnectionDetails details = fallbackDetails;
+        DisconnectionDetails details = first.details();
         LOGGER.warn(
                 "The server thread did not disconnect {} within {} s; closing the connection from"
                         + " the network thread",
@@ -396,15 +433,14 @@ public final class ConfigSendQueue {
                 new ClientboundDisconnectPacket(details.reason()),
                 PacketSendListener.thenRun(() -> connection.disconnect(details)));
         connection.setReadOnly();
+        // A client, or a listener that dropped the send listener, may not close.
         connection
                 .channel()
                 .eventLoop()
-                .schedule(this::forceClose, FORCE_CLOSE_SECONDS, TimeUnit.SECONDS);
-    }
-
-    /** Event loop: a client, or a listener that dropped the send listener, did not close. */
-    private void forceClose() {
-        connection.disconnect(fallbackDetails);
+                .schedule(
+                        () -> connection.disconnect(details),
+                        FORCE_CLOSE_SECONDS,
+                        TimeUnit.SECONDS);
     }
 
     /**
