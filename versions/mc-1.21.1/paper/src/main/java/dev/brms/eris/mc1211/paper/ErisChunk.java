@@ -109,8 +109,8 @@ public class ErisChunk extends UnsupportedChunk {
      * A copy of the chunk (ADR-022 Amendment E). As Paper it may be asked from any thread and loads
      * the chunk; unlike Paper it never generates one.
      *
-     * @throws IllegalStateException when the chunk was never generated, or the world or the server
-     *     is shutting down
+     * @throws IllegalStateException when the chunk was never generated or is still generating, or
+     *     the world or the server is shutting down
      */
     @Override
     public ChunkSnapshot getChunkSnapshot(
@@ -130,7 +130,8 @@ public class ErisChunk extends UnsupportedChunk {
                             + getZ()
                             + " of "
                             + bridge.worldKey()
-                            + ": it was never generated, or the world or server is shutting down"
+                            + ": it was never generated or is still generating, or the world or server is"
+                            + " shutting down"
                             + " (Eris does not generate a chunk for a snapshot)");
         }
         return new ErisChunkSnapshot(

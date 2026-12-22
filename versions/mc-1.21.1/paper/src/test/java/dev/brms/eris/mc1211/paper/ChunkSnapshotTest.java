@@ -180,10 +180,8 @@ class ChunkSnapshotTest {
         // The missing data is reported before the coordinates.
         assertThatThrownBy(() -> bare.getBiome(99, 0, 0)).hasMessage(NO_BIOMES);
 
-        // The API's overloads always ask for light; the four-argument one of CraftChunk can skip
-        // it.
-        ErisChunk chunk = (ErisChunk) world().getChunkAt(0, 0);
-        ChunkSnapshot dark = chunk.getChunkSnapshot(false, false, false, false);
+        // The shorter overloads always ask for light; the four-argument one can skip it.
+        ChunkSnapshot dark = world().getChunkAt(0, 0).getChunkSnapshot(false, false, false, false);
         assertThatThrownBy(() -> dark.getBlockSkyLight(0, 0, 0)).hasMessage(NO_LIGHT);
         assertThatThrownBy(() -> dark.getBlockEmittedLight(0, 0, 0))
                 .isInstanceOf(IllegalStateException.class)
