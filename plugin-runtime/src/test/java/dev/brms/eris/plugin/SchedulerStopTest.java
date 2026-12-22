@@ -128,7 +128,7 @@ class SchedulerStopTest {
     void theStepEndsAtTheLimitWhenThreadsAreSlowToStart() throws Exception {
         ThreadFactory real = pool().getThreadFactory();
         pool().setThreadFactory(runnable -> {
-            pause(20);
+            pause(200);
             return real.newThread(runnable);
         });
         submit(owner, 600, this::awaitReleaseAndCount);
@@ -137,8 +137,8 @@ class SchedulerStopTest {
         scheduler.startQueuedAsync();
         long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
 
-        // 600 threads at 20 ms each take 12 s in one resize.
-        assertThat(millis).isBetween(1_900L, 2_600L);
+        // At 200 ms a thread, the doubling from 8 to 16 alone would end near 3 s.
+        assertThat(millis).isBetween(1_900L, 2_500L);
         assertThat(pool().getQueue()).isNotEmpty();
         release.countDown();
     }
