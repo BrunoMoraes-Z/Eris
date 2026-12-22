@@ -35,4 +35,59 @@ class QuietLogTest {
                                         "  at the moment (nothing)")))
                 .isEmpty();
     }
+
+    private static final List<String> KNOWN =
+            List.of(
+                    "[01:00:00] [Server thread/INFO] [x/]: fine",
+                    "[01:00:01] [Server thread/ERROR] [eris/]: Plugin P threw while handling event E",
+                    "java.lang.UnsupportedOperationException: Chunk#getChunkSnapshot",
+                    "\tat a.B.run(B.java:1)",
+                    "Caused by: java.lang.IllegalStateException: why",
+                    "\t... 3 more",
+                    "[01:00:02] [Server thread/ERROR] [eris/]: [P] not supported");
+
+    private static final List<QuietLog.Expected> EXPECTED =
+            List.of(
+                    QuietLog.Expected.thrown("the gap", 1, 1, "Plugin P threw", "getChunkSnapshot"),
+                    QuietLog.Expected.line("the notice", 1, "\\[P] not supported"));
+
+    @Test
+    void expectedRecordsAreConsumedWhole() {
+        assertThat(QuietLog.unexplained(KNOWN, EXPECTED)).isEmpty();
+    }
+
+    @Test
+    void aNewProblemIsUnexplainedEvenUnderAnExpectedRecord() {
+        List<String> lines = new java.util.ArrayList<>(KNOWN);
+        lines.add(6, "java.lang.NullPointerException: printed, not logged");
+        lines.add(7, "\tat a.C.run(C.java:2)");
+
+        assertThat(QuietLog.unexplained(lines, EXPECTED))
+                .containsExactly(
+                        "java.lang.NullPointerException: printed, not logged\n"
+                                + "\tat a.C.run(C.java:2)");
+    }
+
+    @Test
+    void anotherThrowableUnderTheSameHeaderIsUnexplained() {
+        List<String> lines = new java.util.ArrayList<>(KNOWN);
+        lines.set(2, "java.lang.NullPointerException");
+
+        assertThat(QuietLog.unexplained(lines, EXPECTED))
+                .hasSize(2)
+                .last()
+                .asString()
+                .isEqualTo("expected 1..1 of 'the gap', saw 0");
+    }
+
+    @Test
+    void aCountOutsideItsBoundsIsUnexplained() {
+        List<String> lines = new java.util.ArrayList<>(KNOWN);
+        lines.addAll(KNOWN);
+
+        assertThat(QuietLog.unexplained(lines, EXPECTED))
+                .containsExactly(
+                        "expected 1..1 of 'the gap', saw 2",
+                        "expected 1..1 of 'the notice', saw 2");
+    }
 }
