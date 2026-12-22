@@ -227,15 +227,26 @@ final class FakeWorlds implements WorldDirectory {
             return blockEntities.contains(at(x, y, z));
         }
 
-        // ADR-022 Amendment E: the binding half brings the behaviour these need.
+        // ADR-022 Amendment E: pending loot and stored biomes by position.
+        final Map<String, BlockLoot> loot = new java.util.concurrent.ConcurrentHashMap<>();
+
+        /** The positions whose loot was asked for, in order. */
+        final List<String> lootReads = new CopyOnWriteArrayList<>();
+
+        final Map<String, String> biomes = new java.util.concurrent.ConcurrentHashMap<>();
+
+        /** The flags of every chunk capture, as {@code heightMap,biomes,light}. */
+        final List<String> captures = new CopyOnWriteArrayList<>();
+
         @Override
         public Optional<BlockLoot> blockLoot(int x, int y, int z) {
-            throw new UnsupportedOperationException("not faked");
+            lootReads.add(at(x, y, z));
+            return Optional.ofNullable(loot.get(at(x, y, z)));
         }
 
         @Override
         public String biome(int x, int y, int z) {
-            throw new UnsupportedOperationException("not faked");
+            return biomes.getOrDefault(at(x, y, z), "minecraft:plains");
         }
 
         @Override
@@ -535,9 +546,15 @@ final class FakeWorlds implements WorldDirectory {
             this.coord = coord;
         }
 
+        /** A chunk that was never generated: the game answers no capture. */
+        volatile boolean neverGenerated;
+
         @Override
         public Optional<ChunkCapture> capture(boolean heightMap, boolean biomes, boolean light) {
-            throw new UnsupportedOperationException("not faked");
+            world.captures.add(heightMap + "," + biomes + "," + light);
+            return neverGenerated
+                    ? Optional.empty()
+                    : Optional.of(new FakeCapture(this, heightMap, biomes, light));
         }
 
         @Override

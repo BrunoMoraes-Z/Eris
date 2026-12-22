@@ -190,6 +190,11 @@ public class ErisBlock extends UnsupportedBlock {
     }
 
     @Override
+    public org.bukkit.block.Biome getBiome() {
+        return world.getBiome(x, y, z);
+    }
+
+    @Override
     public BlockState getState() {
         return server.objects().blockState(this, server.blocks().data(stateString()), true);
     }

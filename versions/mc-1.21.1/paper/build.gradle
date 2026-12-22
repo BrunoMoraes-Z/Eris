@@ -111,6 +111,7 @@ def stubTypes = [
         // M2
         UnsupportedWorld               : ['org.bukkit.World', 'ErisWorld'],
         UnsupportedChunk               : ['org.bukkit.Chunk', 'ErisChunk'],
+        UnsupportedChunkSnapshot       : ['org.bukkit.ChunkSnapshot', 'ErisChunkSnapshot'],
         UnsupportedEntity              : ['org.bukkit.entity.Entity', 'ErisEntity'],
         UnsupportedLivingEntity        : ['org.bukkit.entity.LivingEntity', 'ErisLivingEntity', ';extends=dev.brms.eris.mc1211.paper.ErisEntity;minus=org.bukkit.entity.Entity;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.EntityBridge'],
         // M3

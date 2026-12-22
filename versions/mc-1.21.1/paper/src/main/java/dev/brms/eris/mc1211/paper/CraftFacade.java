@@ -100,6 +100,33 @@ public interface CraftFacade {
         return new ErisBlockState(block, data, placed);
     }
 
+    /**
+     * A sign state. The facade's must be a {@code CraftBlockState} that is a {@code Sign}; {@code
+     * sign} holds the lines and does the Bukkit work for it.
+     */
+    default ErisBlockState newSignState(
+            ErisBlock block, ErisBlockData data, boolean placed, ErisSign sign) {
+        return sign;
+    }
+
+    /** A chest state; the facade's is a {@code CraftBlockState} that is a {@code Chest}. */
+    default ErisBlockState newChestState(
+            ErisBlock block, ErisBlockData data, boolean placed, ErisChest chest) {
+        return chest;
+    }
+
+    /**
+     * The state of another block that can hold a loot table (ADR-022 Amendment E); the facade's is
+     * a {@code CraftBlockState} that is a {@code Lootable}.
+     */
+    default ErisBlockState newLootableState(
+            ErisBlock block,
+            ErisBlockData data,
+            boolean placed,
+            dev.brms.eris.bridge.BlockLoot loot) {
+        return new ErisLootableState(block, data, placed, loot);
+    }
+
     /** A container wrapper (ADR-020); the facade's {@code CraftInventory} overrides it. */
     default ErisInventory newInventory(
             ErisServer server,

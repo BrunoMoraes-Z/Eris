@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import dev.brms.eris.bridge.BlockLoot;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedBlockState;
 import java.util.List;
 import org.bukkit.Location;
@@ -14,8 +15,9 @@ import org.bukkit.plugin.Plugin;
 
 /**
  * A snapshot of the block state at a position (ADR-022): the material and properties as they were
- * when {@code getState} ran, editable, written back by {@link #update}. Tile-entity state (signs,
- * chests, spawners) is not captured: those types throw a clear error until a plugin needs them.
+ * when {@code getState} ran, editable, written back by {@link #update}. Of the tile-entity state,
+ * sign text and the pending loot of a container are captured (ADR-022 Amendment E); the other typed
+ * states throw a clear error until a plugin needs them.
  */
 @SuppressWarnings({"unchecked", "this-escape", "removal", "deprecation"})
 public class ErisBlockState extends UnsupportedBlockState {
@@ -126,7 +128,15 @@ public class ErisBlockState extends UnsupportedBlockState {
 
     @Override
     public ErisBlockState copy() {
-        return block.erisServer().objects().blockState(block, data, placed);
+        return block.erisServer().objects().blockState(block, data, placed, capturedLoot());
+    }
+
+    /**
+     * The loot value captured when the state was made, or {@code null} for a block that cannot hold
+     * a loot table. A copy keeps it instead of reading the block again.
+     */
+    public BlockLoot capturedLoot() {
+        return null;
     }
 
     @Override

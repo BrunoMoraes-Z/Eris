@@ -88,6 +88,8 @@ final class FakeBlocks implements BlockBridge {
                 false,
                 true,
                 "minecraft:oak_sign");
+        add("barrel", Map.of(), false, true, true, true, "minecraft:barrel");
+        add("furnace", Map.of(), false, true, true, true, "minecraft:furnace");
     }
 
     private static List<String> range(int from, int to) {
