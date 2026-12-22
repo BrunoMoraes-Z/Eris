@@ -55,18 +55,25 @@ import org.objectweb.asm.Opcodes;
 public final class CompatScanner implements CompatPolicy.Scanner {
 
     /** Bumped with any change of the rules above: it is part of the cache file name. */
-    public static final String VERSION = "1";
-
-    static final String LIVE_SEGMENT = "v1_21_R1";
+    public static final String VERSION = "2";
 
     private static final Set<String> EXEMPT =
             Set.of(
                     "org/bukkit/craftbukkit/CraftServer",
                     "io/papermc/paper/configuration/Configuration",
                     "com/destroystokyo/paper/PaperConfig");
-    // A package segment that names a game version: v1_20_R3, Spigot_v1_19_R1, v1_20_2, v1_21.
-    private static final Pattern VERSION_SEGMENT =
-            Pattern.compile("(?:^|_)v\\d+_\\d+(?:_\\d+)?(?:_R\\d+)?$");
+    // A game version inside a package or class name: v1_20_R3, paper_v1_20_6, v121_3, and the
+    // revision form without the v (Wrapper1_19_R1). Inner classes ($1) are covered.
+    private static final Pattern VERSION_TOKEN =
+            Pattern.compile(
+                    "(?:(?<![A-Za-z0-9])v(\\d{1,3})_(\\d{1,2})(?:_(\\d{1,2}))?(?:_R(\\d{1,2}))?"
+                            + "|(?<![0-9])(1)_(\\d{1,2})(?:_(\\d{1,2}))?_R(\\d{1,2}))"
+                            + "(?![A-Za-z0-9])");
+    // Fabric intermediary names (net/minecraft/class_3222) are not Mojang names.
+    private static final Pattern INTERMEDIARY = Pattern.compile("[/$]class_\\d+(?![A-Za-z0-9_])");
+    // The class-file release of the server's Java; later META-INF/versions are never loaded.
+    private static final int MAX_RELEASE = 21;
+    private static final Pattern RELEASE_ENTRY = Pattern.compile("META-INF/versions/(\\d{1,9})/.*");
     private static final int MAX_SIGNALS = 3;
     private static final int LDC_WINDOW = 4;
 
@@ -186,7 +193,11 @@ public final class CompatScanner implements CompatPolicy.Scanner {
     }
 
     private static boolean scanned(String name) {
-        return name.endsWith(".class") && !name.endsWith("module-info.class");
+        if (!name.endsWith(".class") || name.endsWith("module-info.class")) {
+            return false;
+        }
+        var release = RELEASE_ENTRY.matcher(name);
+        return !release.matches() || Integer.parseInt(release.group(1)) <= MAX_RELEASE;
     }
 
     /** Scans one class file; exposed for the unit tests. */
@@ -288,32 +299,53 @@ public final class CompatScanner implements CompatPolicy.Scanner {
             return false;
         }
         if (internal.startsWith("org/bukkit/craftbukkit/")) {
-            return liveOrUnversioned(internal.substring("org/bukkit/craftbukkit/".length()));
+            return live(internal);
         }
         if (internal.startsWith("net/minecraft/")) {
-            return noDeadVersion(internal);
+            return live(internal) && !INTERMEDIARY.matcher(internal).find();
         }
         return internal.startsWith("com/mojang/authlib/");
     }
 
-    private static boolean liveOrUnversioned(String rest) {
-        int slash = rest.indexOf('/');
-        String first = slash < 0 ? rest : rest.substring(0, slash);
-        return !VERSION_SEGMENT.matcher(first).find() || first.equals(LIVE_SEGMENT);
-    }
-
-    private static boolean noDeadVersion(String internal) {
-        for (String segment : internal.split("/")) {
-            if (VERSION_SEGMENT.matcher(segment).find() && !segment.equals(LIVE_SEGMENT)) {
+    /** Whether the name does not belong to an adapter of another game version. */
+    private static boolean live(String internalName) {
+        var token = VERSION_TOKEN.matcher(internalName);
+        while (token.find()) {
+            int at = token.group(1) != null ? 1 : 5;
+            if (otherVersion(
+                    Integer.parseInt(token.group(at)),
+                    Integer.parseInt(token.group(at + 1)),
+                    number(token.group(at + 2)),
+                    number(token.group(at + 3)))) {
                 return false;
             }
         }
         return true;
     }
 
-    /** Whether the class itself is not an adapter of another game version. */
-    private static boolean live(String internalName) {
-        return noDeadVersion(internalName);
+    private static int number(String digits) {
+        return digits == null ? -1 : Integer.parseInt(digits);
+    }
+
+    /**
+     * Whether the token names a Minecraft version other than 1.21 or 1.21.1 ({@code v1_21}, {@code
+     * v1_21_0}, {@code v1_21_1}, {@code v1_21_R1}). A token that is no Minecraft version at all
+     * ({@code v2_0}, an API package) is not one.
+     *
+     * @param patch the third number, or -1
+     * @param revision the {@code _R} number, or -1
+     */
+    private static boolean otherVersion(int major, int minor, int patch, int revision) {
+        if (major == 1 && (revision >= 0 || minor >= 7 && minor <= 21)) {
+            return minor != 21 || patch > 1 || revision >= 0 && revision != 1;
+        }
+        if (major >= 25 && major <= 40) {
+            return true; // year versions (26_1)
+        }
+        if (major >= 107 && major <= 121) {
+            return major != 121 || minor > 1; // v121_3 is 1.21.3
+        }
+        return false;
     }
 
     /**
