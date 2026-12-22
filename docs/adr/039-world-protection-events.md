@@ -1,6 +1,6 @@
 # ADR-039: World-protection events (fire, fluids, buckets, hoppers, hangings, commands)
 
-- Status: Accepted for the scope (approved by the owner); design by `eris-architect`. Contracts landed; the platform half of fire (T1a) is implemented and approved; the platform half of fluids and buckets (T2a) is implemented and in review; their bindings (T1b, T2b) and T3 to T5 are pending. Owner questions at the end carry defaults
+- Status: Accepted for the scope (approved by the owner); design by `eris-architect`. Contracts landed; the platform halves of fire (T1a) and of fluids and buckets (T2a) are implemented and approved; their bindings (T1b, T2b) are implemented and in review; T3 to T5 are pending. Owner questions at the end carry defaults
 - Date: 2026-12-22
 - Relates to: ADR-008 (hybrid events), ADR-009 (threading), ADR-016 (fake players), ADR-022 and ADR-027 (block and dispenser hooks), ADR-028 (mod veto), ADR-030 (deciding at the action site), ADR-031 (a plugin cancel is final), roadmap M4
 - ADR-038 is taken by a proposal on another branch.
@@ -115,6 +115,7 @@ Every hook changes one boolean or number **the game already tests**, so a refusa
   - A plugin that places a second block with the same bucket from inside the event gets two blocks for one bucket, as on Paper. One empty bucket comes back.
   - Real players only, and only for a plugin's refusal. When a *mod* cancels the placement the bucket is still lost, as on official NeoForge.
 - Not covered: cauldrons and milking (the click is refusable through `PlayerInteract`), and mod tanks that place fluid themselves.
+- **Found by the differential (T2b).** Paper carries a refused block click over to the item use that follows, so no bucket event is built; Eris builds it, and a refusal made only at `PlayerInteract` does not stop the bucket. Lily pads and frogspawn post no NeoForge place event, so `BlockPlace` does not report them. Both are open.
 
 ### 4. Hoppers (T3)
 
