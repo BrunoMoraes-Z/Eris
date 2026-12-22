@@ -43,6 +43,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [035](035-live-profile-write-and-paper-identity.md) | `PlayerBridge#setProfileProperties` for `Player#setPlayerProfile` (Paper's refresh sequence, mod-safety) and the Paper identity probe (stay non-Paper; per-plugin list only when needed) | Accepted |
 | [036](036-automatic-nms-grant-and-paper-identity.md) | Automatic NMS grant and Paper identity: six `[plugins]` keys, deny and force lists, a curated database (exact jar hash, or a later version of the same plugin), a conservative bytecode scan (grant only), a facade-only tier; supersedes ADR-013 decision 4, amends ADR-017 and ADR-035 item 2 | Accepted |
 | [037](037-plugin-messaging-bridge.md) | Plugin messaging bridge (`Player#sendPluginMessage`, `PluginMessageEvent` source, BungeeCord/Velocity channels) over NeoForge payloads, never shadowing a mod channel; `PluginMessagingBridge` in `bridge-api` | Accepted |
+| [038](038-plugin-access-to-non-public-game-members.md) | Access of granted plugins to game members that Paper made public: the plugin's own bytecode is rewritten at load to method-handle call sites; no access transformer, no Paper-derived list | Proposed |
 
 ## Template
 
