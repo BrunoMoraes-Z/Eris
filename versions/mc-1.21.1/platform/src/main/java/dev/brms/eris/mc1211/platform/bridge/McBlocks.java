@@ -122,7 +122,7 @@ final class McBlocks implements BlockBridge {
         return parsed.computeIfAbsent(text, McBlocks::parse);
     }
 
-    private static Optional<BlockState> parse(String text) {
+    static Optional<BlockState> parse(String text) {
         try {
             var result =
                     BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK.asLookup(), text, false);

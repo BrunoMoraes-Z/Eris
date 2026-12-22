@@ -73,6 +73,7 @@ final class ErisBlockHooks
     private final Consumer<BlockEvent.BreakEvent> breakListener = this::onBreak;
     private final Consumer<BlockEvent.EntityPlaceEvent> placeListener = this::onPlace;
     private final Consumer<BlockDropsEvent> dropsListener = this::onDrops;
+    private final ErisFireHooks fire;
     private final java.util.Set<String> failures = ConcurrentHashMap.newKeySet();
     // Guarded by this.
     private boolean breakOn;
@@ -104,6 +105,7 @@ final class ErisBlockHooks
         this.breakActive = new ActivatingHookPoint<>(breakHook, this::sync);
         this.placeActive = new ActivatingHookPoint<>(placeHook, this::sync);
         this.dropActive = new ActivatingHookPoint<>(dropHook, this::sync);
+        this.fire = new ErisFireHooks(bridge, logger);
     }
 
     /**
@@ -145,6 +147,7 @@ final class ErisBlockHooks
 
     synchronized void close() {
         closed = true;
+        fire.close();
         dev.brms.eris.mc1211.platform.DispenserMixinSupport.clear(this);
         dev.brms.eris.mc1211.platform.BlockDropMixinSupport.clear(this);
         if (breakOn) {
@@ -181,6 +184,21 @@ final class ErisBlockHooks
     @Override
     public HookPoint<BlockDropItems> dropItems() {
         return dropActive;
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BlockIgnite> ignite() {
+        return fire.ignite();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BlockBurn> burn() {
+        return fire.burn();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BlockSpread> spread() {
+        return fire.spread();
     }
 
     // ADR-027 section 6: fired from the dispenser Mixin, which asks Handler#fire first.

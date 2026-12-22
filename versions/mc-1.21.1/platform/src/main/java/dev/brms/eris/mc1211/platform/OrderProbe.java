@@ -44,5 +44,8 @@ public final class OrderProbe {
     public static final Map<ResourceLocation, StreamCodec<FriendlyByteBuf, CustomPacketPayload>>
             PAYLOAD_CODECS = new ConcurrentHashMap<>();
 
+    /** Turns the fire spread probes' recording on (ADR-039); off outside their one test. */
+    public static volatile boolean FIRE_ARMED;
+
     private OrderProbe() {}
 }
