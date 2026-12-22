@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -160,8 +161,10 @@ public final class LoginGameTests {
      * a network thread), a slow handler does not make the hello packet wait, and a refusal
      * disconnects with the plugin's message instead of letting the login go on.
      */
-    // The allowed handler sleeps 300 ms of wall-clock time; the test server ticks as fast as it
-    // can, so 200 ticks may be less than that. The timeout is only a safety net.
+    // The allowed handler is held on a latch, not a wall-clock sleep. Each poll ticks the login
+    // listener, the game drops a login after 600 ticks, and the test server ticks as fast as it
+    // can:
+    // the ticks after the release are therefore paced. The timeout is only a safety net.
     @GameTest(template = "empty", timeoutTicks = 20000)
     public static void preLoginRunsOffThreadWithoutBlockingAndCanRefuse(GameTestHelper helper) {
         if (!offlineLogins(helper)) {
@@ -170,30 +173,37 @@ public final class LoginGameTests {
         }
         Thread serverThread = Thread.currentThread();
         AtomicReference<Thread> allowedThread = new AtomicReference<>();
-        AtomicBoolean refusedFired = new AtomicBoolean();
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicBoolean handlerReturned = new AtomicBoolean();
         Subscription subscription =
                 preLoginHook()
                         .subscribe(event -> {
                             if (event.name().equals("PreAllowed")) {
                                 allowedThread.set(Thread.currentThread());
-                                sleep(300);
+                                await(release);
+                                handlerReturned.set(true);
                             } else if (event.name().equals("PreRefused")) {
-                                refusedFired.set(true);
                                 event.result(LoginResult.KICK_OTHER);
                                 event.messageJson("{\"text\":\"refused by the test\"}");
                             }
                         });
-        long started = System.nanoTime();
         Login allowed = Login.start(helper, "PreAllowed");
-        long helloMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
-        require(
-                helper,
-                helloMillis < 150,
-                "handleHello waited for a 300 ms plugin handler: " + helloMillis + " ms");
+        require(helper, !handlerReturned.get(), "handleHello waited for the plugin handler");
+        // The listener keeps ticking while the plugin decides, and the login does not go on.
+        for (int tick = 0; tick < 20; tick++) {
+            require(
+                    helper,
+                    allowed.poll().stream()
+                            .noneMatch(ClientboundGameProfilePacket.class::isInstance),
+                    "the login went on before the plugin decided");
+        }
+        release.countDown();
         Login refused = Login.start(helper, "PreRefused");
         AtomicBoolean allowedSeen = new AtomicBoolean();
         AtomicBoolean refusedSeen = new AtomicBoolean();
+        AtomicBoolean refusedWentOn = new AtomicBoolean();
         helper.succeedWhen(() -> {
+            sleep(5); // wall-clock time for the pre-login thread, see above
             for (Object packet : allowed.poll()) {
                 if (packet instanceof ClientboundGameProfilePacket) {
                     allowedSeen.set(true);
@@ -204,11 +214,11 @@ public final class LoginGameTests {
                         && disconnect.getReason().getString().equals("refused by the test")) {
                     refusedSeen.set(true);
                 }
-                require(
-                        helper,
-                        !(packet instanceof ClientboundGameProfilePacket),
-                        "a refused login went on");
+                if (packet instanceof ClientboundGameProfilePacket) {
+                    refusedWentOn.set(true); // sticky: a failed attempt here is retried
+                }
             }
+            require(helper, !refusedWentOn.get(), "a refused login went on");
             helper.assertTrue(
                     allowedSeen.get(), "the allowed login never continued: " + allowed.trace());
             helper.assertTrue(refusedSeen.get(), "the refusal was never sent");
@@ -784,6 +794,14 @@ public final class LoginGameTests {
             subscription.close();
         }
         helper.succeed();
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            latch.await(10, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private static void sleep(long millis) {
