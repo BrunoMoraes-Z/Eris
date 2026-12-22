@@ -34,6 +34,8 @@ import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.server.permission.PermissionAPI;
+import net.neoforged.neoforge.server.permission.handler.DefaultPermissionHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -156,6 +158,27 @@ public final class PluginService {
         } finally {
             thread.setContextClassLoader(previous);
         }
+    }
+
+    /**
+     * Once the server has started: a permission plugin next to NeoForge's default permission
+     * handler does not reach the mods that ask through NeoForge's {@code PermissionAPI} (ADR-014,
+     * Amendment D.8), so one INFO line says so and names the setting. Silent without plugins, with
+     * no permission plugin and with any other handler.
+     */
+    static void onStarted(net.neoforged.neoforge.event.server.ServerStartedEvent event) {
+        PluginService service = running;
+        if (service == null
+                || !service.binding.managesPermissions()
+                || !DefaultPermissionHandler.IDENTIFIER.equals(
+                        PermissionAPI.getActivePermissionHandler())) {
+            return;
+        }
+        LOGGER.info(
+                "A permission plugin is installed while NeoForge's default permission handler is"
+                        + " active: mods that ask through NeoForge's PermissionAPI are not covered"
+                        + " by it. To cover them, set permissionHandler = \"eris:bridge\" in"
+                        + " config/neoforge-server.toml");
     }
 
     static void onStopping(ServerStoppingEvent event) {

@@ -374,6 +374,11 @@ public final class PaperBinding implements AutoCloseable {
     }
 
     /** The plugin runtime, for diagnostics and {@code /eris plugins}. */
+    /** Whether a plugin manages permissions (see {@code ErisPermissions#managedByPlugin}). */
+    boolean permissionsManagedByPlugin() {
+        return server != null && server.permissions().managedByPlugin();
+    }
+
     public PluginRuntime runtime() {
         return runtime;
     }

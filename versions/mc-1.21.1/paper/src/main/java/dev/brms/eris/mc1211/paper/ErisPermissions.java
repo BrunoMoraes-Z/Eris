@@ -446,6 +446,15 @@ final class ErisPermissions {
                 List.copyOf(server.getServicesManager().getRegistrations(PermissionProvider.class));
     }
 
+    /**
+     * Whether a plugin manages permissions: it replaced Bukkit's permission registry, as LuckPerms
+     * does, or registered a {@link PermissionProvider} service. A manager that only uses
+     * attachments is not recognised.
+     */
+    boolean managedByPlugin() {
+        return !serviceProviders.isEmpty() || server.erisPluginManager().registryTakenOver();
+    }
+
     // --- Node registry --------------------------------------------------------------------
 
     /**

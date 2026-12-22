@@ -58,6 +58,8 @@ final class ErisPluginManager extends UnsupportedPluginManager {
     @SuppressWarnings("removal") // deprecated for removal in the API; plugins still cast to it
     private final org.bukkit.plugin.SimplePluginManager simple;
 
+    private final Map<String, Permission> ownPermissions;
+
     private Map<?, ?> seenPermissions;
     private Map<?, ?> seenDefaults;
     private final ClassValue<Class<?>> registrationClasses =
@@ -89,6 +91,7 @@ final class ErisPluginManager extends UnsupportedPluginManager {
         // class is final, so a subclass cannot stand in); Eris does the same with this manager.
         this.simple = new org.bukkit.plugin.SimplePluginManager(server, server.simpleCommandMap());
         this.simple.paperPluginManager = this;
+        this.ownPermissions = simple.permissions;
         this.seenPermissions = simple.permissions;
         this.seenDefaults = simple.defaultPerms;
     }
@@ -434,6 +437,10 @@ final class ErisPluginManager extends UnsupportedPluginManager {
 
     /** Whether a plugin replaced the permission or default map since the last look. */
     @SuppressWarnings("removal")
+    boolean registryTakenOver() {
+        return simple.permissions != ownPermissions;
+    }
+
     synchronized boolean registryReplaced() {
         if (simple.permissions == seenPermissions && simple.defaultPerms == seenDefaults) {
             return false;

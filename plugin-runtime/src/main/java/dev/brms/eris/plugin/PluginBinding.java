@@ -122,6 +122,14 @@ public interface PluginBinding extends AutoCloseable {
      */
     default void enable(LoadStage stage) {}
 
+    /**
+     * Whether an enabled plugin manages permissions, asked once the server has started. The default
+     * says no.
+     */
+    default boolean managesPermissions() {
+        return false;
+    }
+
     /** Every plugin the runtime knows about, in load order, including failed ones. */
     List<LoadedPlugin> plugins();
 
