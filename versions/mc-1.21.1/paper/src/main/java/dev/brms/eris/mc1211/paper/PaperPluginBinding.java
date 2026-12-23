@@ -96,16 +96,23 @@ public final class PaperPluginBinding implements PluginBinding {
                             + e.getMessage());
         }
         Path root = pluginsDirectory.toAbsolutePath().getParent();
-        return dev.brms.eris.mc1211.paper.compat.CompatLoader.decide(
-                pluginsDirectory,
-                settings,
-                PaperPluginHost.yamlParser(),
-                database,
-                new dev.brms.eris.mc1211.paper.compat.CompatScanner(
-                        (root == null ? Path.of(".") : root).resolve(".eris").resolve("compat"),
-                        message -> logger.log(System.Logger.Level.WARNING, message)),
-                builtIns,
-                logger);
+        dev.brms.eris.plugin.compat.CompatDecisions decisions =
+                dev.brms.eris.mc1211.paper.compat.CompatLoader.decide(
+                        pluginsDirectory,
+                        settings,
+                        PaperPluginHost.yamlParser(),
+                        database,
+                        new dev.brms.eris.mc1211.paper.compat.CompatScanner(
+                                (root == null ? Path.of(".") : root)
+                                        .resolve(".eris")
+                                        .resolve("compat"),
+                                message -> logger.log(System.Logger.Level.WARNING, message)),
+                        builtIns,
+                        logger);
+        // Before any plugin class: ProtocolLib holds the NMS grant only when it will load.
+        dev.brms.eris.mc1211.paper.compat.NewerJavaSupport.prepare(
+                decisions.nms("ProtocolLib"), logger);
+        return decisions;
     }
 
     @Override
