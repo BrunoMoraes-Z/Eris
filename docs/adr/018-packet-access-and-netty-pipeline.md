@@ -33,7 +33,7 @@ For the accessor (blocker 1):
 
 - **A1. Public static `@Unique` method in a platform Mixin on `MinecraftServer`.**
 - **A2. Access transformer.** An AT changes the access of an existing member; it cannot add a method. Not applicable. (It is also "broad" under ARCHITECTURE 8.3.)
-- **A3. A `NmsShimRewriter` row (ADR-012 M5 ruling).** Rows rewrite bytecode call sites. ProtocolLib finds the accessor by reflection (`getMethods` filtered by shape), which the M5 ruling explicitly does not cover (condition 6). Not applicable.
+- **A3. A `NmsShimRewriter` row (ADR-012 M5 ruling).** Rows rewrite bytecode call sites. ProtocolLib finds the accessor by reflection (`getMethods` filtered by shape), which the M5 ruling explicitly does not cover (condition 6). Not applicable. (ADR-012's amendment of 2026-12-23 adds reflective rows for `Level` members, but none for `getMethods`; this accessor stays.)
 - **A4. `@Overwrite`/`@Redirect`/coremod.** Forbidden (ARCHITECTURE 8.3).
 
 ## Decision
