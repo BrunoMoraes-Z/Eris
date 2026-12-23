@@ -104,6 +104,21 @@ public final class LogNormalizer {
     private static final String PATREON_LOADER_DONE = "Finished loading patreon effects.";
 
     /**
+     * JourneyMap's update check asks {@code https://neoforge.curseupdate.com/32274/journeymap}, a
+     * remote service that does not always give the same answer: {@code BETA ... Target:
+     * 1.21.1-6.0.0-beta.52} or {@code UP_TO_DATE ... Target: null}. The second one is in the test
+     * pack logs of the development machine {@code eris/logs/2026-12-22-1}, {@code -6}, {@code -7},
+     * {@code -8} and {@code official/logs/2026-12-23-2} ({@code .log.gz}), of 24 boots saved on
+     * 2026-12-23; the logs are not in the repository. Only these two answers for this one mod, on
+     * NeoForge's own thread and logger, are masked; the installed version stays compared, and so
+     * does the line being there at all.
+     */
+    private static final Pattern JOURNEYMAP_REMOTE_ANSWER =
+            Pattern.compile(
+                    "^\\[journeymap\\] Found status: (?:BETA (Current: \\S+) Target: (?!null$)\\S+"
+                            + "|UP_TO_DATE (Current: \\S+) Target: null)$");
+
+    /**
      * Messages that carry a hash-set rendering: the elements are the same, their order is not.
      * Group 1 is the text before the list, group 2 the comma-separated elements.
      */
@@ -264,6 +279,12 @@ public final class LogNormalizer {
         message = NESTED_PARENT.matcher(message).replaceFirst("$1 [parent: <any>, ");
         if (modpack) {
             message = sortUnorderedLists(message, entry.logger());
+            if (isVersionCheck(entry)) {
+                message =
+                        JOURNEYMAP_REMOTE_ANSWER
+                                .matcher(message)
+                                .replaceFirst("[journeymap] Found status: <remote answer> $1$2");
+            }
         }
         if (modpack
                 && entry.level().equals("INFO")
@@ -286,6 +307,12 @@ public final class LogNormalizer {
                                     .collect(Collectors.joining("\n")));
         }
         return key.toString();
+    }
+
+    private static boolean isVersionCheck(LogEntry entry) {
+        return entry.level().equals("INFO")
+                && entry.thread().equals("NeoForge Version Check")
+                && entry.logger().equals("ne.ne.fm.VersionChecker/");
     }
 
     private static boolean isIronsLibTimeout(LogEntry entry) {

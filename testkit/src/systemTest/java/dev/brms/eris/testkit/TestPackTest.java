@@ -89,15 +89,11 @@ class TestPackTest {
                                         "eris status",
                                         line -> line.contains("Eris platform | plugins active"))));
 
-        Path plugins =
-                Files.createDirectories(TestPack.directory(LaunchMode.ERIS).resolve("plugins"));
-        Path jar = plugins.resolve("hello.jar");
-        Files.copy(
-                TestEnvironment.helloPlugin(),
-                jar,
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         Run plugin;
+        Path server = TestPack.directory(LaunchMode.ERIS);
+        PackFixtureState.begin(server);
         try {
+            PackFixtureState.placeJar(server, TestEnvironment.helloPlugin(), "hello.jar");
             plugin =
                     TestPack.run(
                             LaunchMode.ERIS,
@@ -111,7 +107,7 @@ class TestPackTest {
                                             "eris plugins",
                                             line -> line.contains("Hello 1.0.0 [ENABLED]"))));
         } finally {
-            Files.deleteIfExists(jar);
+            PackFixtureState.restore(server);
         }
 
         int nodes = FtbRanksNodes.count(official.bootEntries()).orElseThrow();

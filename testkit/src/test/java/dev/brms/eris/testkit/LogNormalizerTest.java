@@ -292,4 +292,43 @@ class LogNormalizerTest {
         assertThat(modpackKey(only("[01:00:00] [t/INFO] [AlmostUnified/]: Loaded plugins: b, a")))
                 .isEqualTo("INFO [AlmostUnified/] Loaded plugins: a, b");
     }
+
+    private static String versionLine(String level, String logger, String message) {
+        List<LogEntry> entries =
+                LogParser.parse(
+                        List.of(
+                                "[09:19:16] [NeoForge Version Check/"
+                                        + level
+                                        + "] ["
+                                        + logger
+                                        + "]: "
+                                        + message));
+        return LogNormalizer.key(entries.get(0), LogNormalizer.Profile.MODPACK);
+    }
+
+    private static String journeymap(String answer) {
+        return versionLine(
+                "INFO", "ne.ne.fm.VersionChecker/", "[journeymap] Found status: " + answer);
+    }
+
+    @Test
+    void theTwoAnswersOfJourneymapsUpdateServiceAreTheSameKey() {
+        assertThat(journeymap("BETA Current: 1.21.1-6.0.11 Target: 1.21.1-6.0.0-beta.52"))
+                .isEqualTo(journeymap("UP_TO_DATE Current: 1.21.1-6.0.11 Target: null"));
+    }
+
+    @Test
+    void theJourneymapMaskKeepsEverythingElseCompared() {
+        String known = journeymap("UP_TO_DATE Current: 1.21.1-6.0.11 Target: null");
+        assertThat(journeymap("UP_TO_DATE Current: 1.21.1-6.0.12 Target: null"))
+                .isNotEqualTo(known);
+        assertThat(journeymap("OUTDATED Current: 1.21.1-6.0.11 Target: 1.21.1-6.0.12"))
+                .isNotEqualTo(known);
+        assertThat(journeymap("FAILED Current: 1.21.1-6.0.11 Target: null")).isNotEqualTo(known);
+        String other = "[create] Found status: UP_TO_DATE Current: 6.0.10 Target: null";
+        assertThat(versionLine("INFO", "ne.ne.fm.VersionChecker/", other)).contains("UP_TO_DATE");
+        String same = "[journeymap] Found status: UP_TO_DATE Current: 1.0 Target: null";
+        assertThat(versionLine("WARN", "ne.ne.fm.VersionChecker/", same)).contains("UP_TO_DATE");
+        assertThat(versionLine("INFO", "journeymap/", same)).contains("UP_TO_DATE");
+    }
 }

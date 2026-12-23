@@ -6,9 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.brms.eris.testkit.Boots.Command;
 import dev.brms.eris.testkit.TestPack.Run;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
@@ -57,24 +55,15 @@ class TestPackPluginsTest {
                         true,
                         List.of(STATUS));
 
-        Path plugins = Files.createDirectories(dir.resolve("plugins"));
-        List<Path> jars =
-                List.of(
-                        plugins.resolve("hello.jar"),
-                        plugins.resolve("login.jar"),
-                        plugins.resolve("nms-granted.jar"));
-        Files.copy(TestEnvironment.helloPlugin(), jars.get(0), StandardCopyOption.REPLACE_EXISTING);
-        Files.copy(TestEnvironment.loginPlugin(), jars.get(1), StandardCopyOption.REPLACE_EXISTING);
-        Files.copy(
-                TestEnvironment.nmsGrantedPlugin(),
-                jars.get(2),
-                StandardCopyOption.REPLACE_EXISTING);
-        // The pack directory is shared: put eris.toml back the way it was once the run is over.
-        Path erisToml = dir.resolve("eris.toml");
-        byte[] erisTomlBefore = Files.isRegularFile(erisToml) ? Files.readAllBytes(erisToml) : null;
-        ErisTomlFixture.grantNms(dir, "NmsGranted");
         Run withPlugins;
+        // The pack directory is shared: every change is recorded and taken back. A killed run is
+        // undone by the next TestPack.prepare.
+        PackFixtureState.begin(dir);
         try {
+            PackFixtureState.placeJar(dir, TestEnvironment.helloPlugin(), "hello.jar");
+            PackFixtureState.placeJar(dir, TestEnvironment.loginPlugin(), "login.jar");
+            PackFixtureState.placeJar(dir, TestEnvironment.nmsGrantedPlugin(), "nms-granted.jar");
+            PackFixtureState.grantNms(dir, "NmsGranted");
             withPlugins =
                     TestPack.run(
                             LaunchMode.ERIS,
@@ -84,14 +73,7 @@ class TestPackPluginsTest {
                             true,
                             List.of(STATUS, PLUGINS));
         } finally {
-            for (Path jar : jars) {
-                Files.deleteIfExists(jar);
-            }
-            if (erisTomlBefore == null) {
-                Files.deleteIfExists(erisToml);
-            } else {
-                Files.write(erisToml, erisTomlBefore);
-            }
+            PackFixtureState.restore(dir);
         }
 
         System.out.println("test pack plain /eris status: " + plain.answers().get(0));
