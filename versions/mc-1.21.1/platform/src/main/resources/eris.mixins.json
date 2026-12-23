@@ -60,6 +60,7 @@
     "ServerCommonPacketListenerImplMixin",
     "ServerCommonPacketListenerImplPayloadMixin",
     "ServerConfigurationPacketListenerImplMixin",
+    "ServerGamePacketListenerImplCommandMixin",
     "ServerGamePacketListenerImplCreativeMixin",
     "ServerGamePacketListenerImplHeldSlotMixin",
     "ServerGamePacketListenerImplMixin",

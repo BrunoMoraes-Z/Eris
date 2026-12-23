@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import com.mojang.authlib.GameProfile;
+import dev.brms.eris.mc1211.platform.CommandMixinSupport;
 import dev.brms.eris.mc1211.platform.FireMixinSupport;
 import dev.brms.eris.mc1211.platform.FluidMixinSupport;
 import dev.brms.eris.mc1211.platform.PlacementFrames;
@@ -229,6 +230,8 @@ public final class NoPluginAllocationGameTests {
         var moves = dev.brms.eris.mc1211.platform.HopperMixinSupport.move();
         var pickups = dev.brms.eris.mc1211.platform.HopperMixinSupport.pickup();
         dev.brms.eris.mc1211.platform.HopperMixinSupport.set(null, null);
+        var typed = CommandMixinSupport.typed();
+        CommandMixinSupport.set(null);
         Object placements = PlacementFrames.listener();
         PlacementFrames.listen(placements, false);
         dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler(null);
@@ -237,6 +240,7 @@ public final class NoPluginAllocationGameTests {
         PlatformHooks.MOVE.setActive(false);
         PlatformHooks.TELEPORT.setActive(false);
         return () -> {
+            CommandMixinSupport.set(typed);
             dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler(tracker);
             dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(inventory);
             dev.brms.eris.mc1211.platform.BlockDropMixinSupport.handler(blockDrops);
@@ -918,6 +922,77 @@ public final class NoPluginAllocationGameTests {
                 helper.fail(String.join("; ", failures));
             }
         } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-039 section 9: both typed-command hooks, measured on the merged method alone, with no
+     * plugin allocate 0 B. The control installs a handler that allocates one 16 B object, which
+     * must be seen through both. Run also with C1 only.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void commandHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        Runnable restore = suspendPlugins();
+        ServerPlayer player = player(helper);
+        try {
+            var listener = player.connection;
+            var commands = helper.getLevel().getServer().getCommands();
+            var parsed = commands.getDispatcher().parse("help", player.createCommandSourceStack());
+            var target = net.minecraft.server.network.ServerGamePacketListenerImpl.class;
+            var unsigned = merged(target, "eris$unsignedCommand");
+            var signed = merged(target, "eris$signedCommand");
+            java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
+            calls.put(
+                    "unsigned",
+                    () -> {
+                        intSink =
+                                (boolean) unsigned.invokeExact(listener, commands, parsed, "help")
+                                        ? 1
+                                        : 0;
+                    });
+            calls.put(
+                    "signed",
+                    () -> {
+                        intSink =
+                                (boolean) signed.invokeExact(listener, commands, parsed, "help")
+                                        ? 1
+                                        : 0;
+                    });
+            java.util.List<String> failures = new java.util.ArrayList<>();
+            for (var entry : calls.entrySet()) {
+                long idle = smallestRound(entry.getValue());
+                System.out.println(
+                        "ERIS-ALLOC command "
+                                + entry.getKey()
+                                + " idle bytes="
+                                + idle
+                                + "/"
+                                + PER_CALL_SAMPLES);
+                if (idle != 0) {
+                    failures.add(entry.getKey() + " allocates " + idle + " B with no plugin");
+                }
+            }
+            CommandMixinSupport.set((who, command, chain) -> {
+                sink = new Object();
+                return true;
+            });
+            for (var entry : calls.entrySet()) {
+                long read = smallestRound(entry.getValue()) / PER_CALL_SAMPLES;
+                System.out.println(
+                        "ERIS-ALLOC command " + entry.getKey() + " control bytes/call=" + read);
+                if (read != 16) {
+                    failures.add(entry.getKey() + " control reads " + read + " B/call");
+                }
+            }
+            if (!failures.isEmpty()) {
+                helper.fail(String.join("; ", failures));
+            }
+        } finally {
+            CommandMixinSupport.set(null);
             helper.getLevel().getServer().getPlayerList().remove(player);
             restore.run();
         }

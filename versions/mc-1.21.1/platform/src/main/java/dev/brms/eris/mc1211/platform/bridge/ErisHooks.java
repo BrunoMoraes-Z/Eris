@@ -6,6 +6,7 @@ import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerChangedWorld;
 import dev.brms.eris.bridge.PlayerChat;
+import dev.brms.eris.bridge.PlayerCommand;
 import dev.brms.eris.bridge.PlayerHooks;
 import dev.brms.eris.bridge.PlayerJoin;
 import dev.brms.eris.bridge.PlayerKick;
@@ -16,6 +17,7 @@ import dev.brms.eris.bridge.PlayerQuit;
 import dev.brms.eris.bridge.PlayerRespawn;
 import dev.brms.eris.bridge.RespawnCause;
 import dev.brms.eris.bridge.SimpleHookPoint;
+import dev.brms.eris.mc1211.platform.CommandMixinSupport;
 import dev.brms.eris.mc1211.platform.ErisJoinState;
 import dev.brms.eris.mc1211.platform.MoveSupport;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
@@ -100,6 +102,9 @@ final class ErisHooks implements PlayerHooks {
     private final SimpleHookPoint<PlayerPreLogin> preLogin;
     private final SimpleHookPoint<PlayerLogin> login;
     private final SimpleHookPoint<PlayerKick> kick;
+    private final SimpleHookPoint<PlayerCommand> command;
+    private final ActivatingHookPoint<PlayerCommand> commandActive;
+    private final TypedCommands typedCommands;
     private final Object loginPoolLock = new Object();
     private ThreadPoolExecutor loginPool;
 
@@ -122,6 +127,9 @@ final class ErisHooks implements PlayerHooks {
         this.preLogin = new SimpleHookPoint<>("player.preLogin", logger);
         this.login = new SimpleHookPoint<>("player.login", logger);
         this.kick = new SimpleHookPoint<>("player.kick", logger);
+        this.command = new SimpleHookPoint<>("player.command", logger);
+        this.commandActive = new ActivatingHookPoint<>(command, this::syncCommand);
+        this.typedCommands = new TypedCommands(bridge, command, logger);
         NeoForge.EVENT_BUS.addListener(joinListener);
         NeoForge.EVENT_BUS.addListener(quitListener);
         NeoForge.EVENT_BUS.addListener(CHAT_PRIORITY, true, ServerChatEvent.class, chatListener);
@@ -231,6 +239,23 @@ final class ErisHooks implements PlayerHooks {
     }
 
     @Override
+    public HookPoint<PlayerCommand> command() {
+        return commandActive;
+    }
+
+    TypedCommands typedCommands() {
+        return typedCommands;
+    }
+
+    private synchronized void syncCommand() {
+        if (command.hasSubscribers()) {
+            CommandMixinSupport.set(typedCommands);
+        } else {
+            CommandMixinSupport.clear(typedCommands);
+        }
+    }
+
+    @Override
     public HookPoint<PlayerMove> move() {
         return moveActive;
     }
@@ -262,6 +287,7 @@ final class ErisHooks implements PlayerHooks {
 
     void close() {
         LoginFlow.uninstall(this);
+        CommandMixinSupport.clear(typedCommands);
         PlatformHooks.JOIN.setActive(false);
         PlatformHooks.QUIT.setActive(false);
         synchronized (loginPoolLock) {
