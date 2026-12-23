@@ -71,6 +71,9 @@ public final class FiredEvents {
                     org.bukkit.event.player.PlayerDropItemEvent.class,
                     org.bukkit.event.entity.EntityPickupItemEvent.class,
                     org.bukkit.event.player.PlayerItemHeldEvent.class,
+                    // ADR-039: hoppers
+                    org.bukkit.event.inventory.InventoryMoveItemEvent.class,
+                    org.bukkit.event.inventory.InventoryPickupItemEvent.class,
                     // M3 blocks half
                     org.bukkit.event.block.BlockBreakEvent.class,
                     org.bukkit.event.block.BlockPlaceEvent.class,

@@ -747,6 +747,13 @@ public final class PaperBinding implements AutoCloseable {
                                                 manager.hasCancelAwareListeners(
                                                         org.bukkit.event.inventory
                                                                 .InventoryCreativeEvent.class)));
+        // ADR-039: hoppers. Neither has a NeoForge event, so no veto to hear about.
+        follow(
+                org.bukkit.event.inventory.InventoryMoveItemEvent.class,
+                () -> hooks.moveItem().subscribe(inventoryEvents::onMoveItem));
+        follow(
+                org.bukkit.event.inventory.InventoryPickupItemEvent.class,
+                () -> hooks.pickupItem().subscribe(inventoryEvents::onPickupItem));
         follow(
                 org.bukkit.event.player.PlayerDropItemEvent.class,
                 () ->
@@ -946,6 +953,8 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.player.PlayerDropItemEvent.class,
                     org.bukkit.event.entity.EntityPickupItemEvent.class,
                     org.bukkit.event.player.PlayerItemHeldEvent.class,
+                    org.bukkit.event.inventory.InventoryMoveItemEvent.class,
+                    org.bukkit.event.inventory.InventoryPickupItemEvent.class,
                     // BlockBreakEvent's handler list is BlockExpEvent's (Bukkit declares it there).
                     org.bukkit.event.block.BlockExpEvent.class,
                     org.bukkit.event.block.BlockDropItemEvent.class,

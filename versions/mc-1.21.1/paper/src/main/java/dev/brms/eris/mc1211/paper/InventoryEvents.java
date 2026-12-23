@@ -6,10 +6,14 @@ import dev.brms.eris.bridge.ClickKind;
 import dev.brms.eris.bridge.HeldSlotChange;
 import dev.brms.eris.bridge.InventoryClick;
 import dev.brms.eris.bridge.InventoryClose;
+import dev.brms.eris.bridge.InventoryMove;
 import dev.brms.eris.bridge.InventoryOpen;
+import dev.brms.eris.bridge.InventoryPickup;
 import dev.brms.eris.bridge.ItemDrop;
 import dev.brms.eris.bridge.ItemPickup;
 import dev.brms.eris.bridge.ItemSnapshot;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -17,10 +21,13 @@ import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.inventory.InventoryPickupItemEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
 /**
@@ -30,12 +37,16 @@ import org.bukkit.inventory.ItemStack;
  * <p>Known differences from Paper: {@code InventoryClickEvent} is fired for single clicks, not for
  * drags (no {@code InventoryDragEvent}); the action is derived from the click kind and the stacks
  * (no {@code PLACE_SOME} or {@code HOTBAR_MOVE_AND_READD} distinction); a cancelled {@code
- * InventoryOpenEvent} closes the screen after the open packet was sent.
+ * InventoryOpenEvent} closes the screen after the open packet was sent; {@code
+ * InventoryMoveItemEvent} is fired only for a transfer the target accepts and the moved item cannot
+ * be replaced (ADR-039, one WARN per plugin).
  */
 final class InventoryEvents {
 
     private final ErisServer server;
     private final ErisPluginManager manager;
+    private final Set<String> replacedMovedItems = ConcurrentHashMap.newKeySet();
+    private ItemStack placeholder;
 
     InventoryEvents(ErisServer server, ErisPluginManager manager) {
         this.server = server;
@@ -254,6 +265,96 @@ final class InventoryEvents {
             return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
         }
         drop.cancelled(event.isCancelled());
+    }
+
+    /** Hot path: no item snapshot and no block state until a plugin asks (ADR-039 section 9). */
+    void onMoveItem(InventoryMove move) {
+        if (!manager.hasListeners(InventoryMoveItemEvent.class)) {
+            return;
+        }
+        LazyMoveEvent event =
+                new LazyMoveEvent(
+                        Containers.endpoint(server, move.source()),
+                        placeholder(),
+                        Containers.endpoint(server, move.destination()),
+                        move);
+        manager.callEvent(event);
+        if (event.isCancelled()) {
+            move.cancelled(true);
+        } else if (event.item != null
+                && !server.items().snapshotOf(event.item).equals(move.item())) {
+            warnReplacedMovedItem(null);
+        }
+    }
+
+    void onPickupItem(InventoryPickup pickup) {
+        if (!manager.hasListeners(InventoryPickupItemEvent.class)) {
+            return;
+        }
+        InventoryPickupItemEvent event =
+                new InventoryPickupItemEvent(
+                        Containers.endpoint(server, pickup.inventory()),
+                        server.objects().itemEntity(pickup.item()));
+        manager.callEvent(event);
+        if (event.isCancelled()) {
+            pickup.cancelled(true);
+        }
+    }
+
+    /** Stands in for the event's item field, which must not be null; never handed out. */
+    private ItemStack placeholder() {
+        if (placeholder == null) {
+            placeholder = server.items().stack(ItemSnapshot.of("minecraft:stone", 1));
+        }
+        return placeholder;
+    }
+
+    private void warnReplacedMovedItem(String plugin) {
+        if (plugin == null && !replacedMovedItems.isEmpty()) {
+            return;
+        }
+        String name = plugin == null ? "A plugin" : plugin;
+        if (replacedMovedItems.add(name)) {
+            server.getLogger()
+                    .warning(
+                            name
+                                    + " changed the item of an InventoryMoveItemEvent, which Eris"
+                                    + " does not support: the game moves its own item (ADR-039).");
+        }
+    }
+
+    private final class LazyMoveEvent extends InventoryMoveItemEvent {
+
+        private final InventoryMove move;
+        private ItemStack item;
+
+        LazyMoveEvent(
+                Inventory source, ItemStack stand, Inventory destination, InventoryMove move) {
+            super(source, stand, destination, move.sourceInitiated());
+            this.move = move;
+        }
+
+        @Override
+        public ItemStack getItem() {
+            if (item == null) {
+                item = server.items().stack(move.item());
+            }
+            return item;
+        }
+
+        @Override
+        public void setItem(ItemStack replacement) {
+            super.setItem(replacement); // the API's own argument check
+            if (!server.items().snapshotOf(replacement).equals(move.item())) {
+                warnReplacedMovedItem(CallerPlugin.name());
+            }
+            item = replacement.clone();
+        }
+
+        @Override
+        public String getEventName() {
+            return "InventoryMoveItemEvent";
+        }
     }
 
     void onPickup(ItemPickup pickup) {

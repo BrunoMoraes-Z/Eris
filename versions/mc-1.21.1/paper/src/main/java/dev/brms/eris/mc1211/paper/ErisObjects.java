@@ -214,6 +214,17 @@ final class ErisObjects {
         return result[0];
     }
 
+    /** The wrapper of a dropped item; a mod's own item entity type is one too. */
+    org.bukkit.entity.Item itemEntity(EntityBridge entity) {
+        if (entity(entity) instanceof org.bukkit.entity.Item item) {
+            return item;
+        }
+        return (org.bukkit.entity.Item)
+                (facade == null
+                        ? new ErisItemEntity(server, entity)
+                        : facade.newItemEntity(server, entity));
+    }
+
     private Entity create(EntityBridge entity) {
         if ("minecraft:lightning_bolt".equals(entity.typeKey())) {
             return new ErisLightning(server, entity, false);
@@ -222,6 +233,12 @@ final class ErisObjects {
             return facade == null
                     ? new ErisItemEntity(server, entity)
                     : facade.newItemEntity(server, entity);
+        }
+        if (facade == null && "minecraft:hopper_minecart".equals(entity.typeKey())) {
+            return new ErisHopperMinecart(server, entity);
+        }
+        if (facade == null && "minecraft:chest_minecart".equals(entity.typeKey())) {
+            return new ErisStorageMinecart(server, entity);
         }
         if (entity instanceof LivingEntityBridge living) {
             return facade == null
@@ -396,6 +413,10 @@ final class ErisObjects {
             ErisChest chest = new ErisChest(block, data, placed, loot);
             return facade == null ? chest : facade.newChestState(block, data, placed, chest);
         }
+        if (name.equals("HOPPER")) {
+            ErisHopper hopper = new ErisHopper(block, data, placed, loot);
+            return facade == null ? hopper : facade.newHopperState(block, data, placed, hopper);
+        }
         if (loot != null) {
             ErisLootableState lootable = new ErisLootableState(block, data, placed, loot);
             return facade == null
@@ -405,6 +426,14 @@ final class ErisObjects {
         return facade == null
                 ? new ErisBlockState(block, data, placed)
                 : facade.newBlockState(block, data, placed);
+    }
+
+    /** The holder state of a block without a typed state, for an item transfer (ADR-039). */
+    ErisBlockState containerState(ErisBlockState state) {
+        ErisBlock block = (ErisBlock) state.getBlock();
+        ErisBlockData data = (ErisBlockData) state.getBlockData();
+        ErisContainerState holder = new ErisContainerState(block, data, true, state.capturedLoot());
+        return facade == null ? holder : facade.newContainerState(block, data, true, holder);
     }
 
     /** Only a block with a block entity is asked; asking never rolls the loot (Amendment E). */
@@ -484,12 +513,23 @@ final class ErisObjects {
         return new ErisInventoryView(server, player, top, bottom, false, open.legacyTitle());
     }
 
-    private ErisInventory newInventory(
+    /** A wrapper that is not cached: its holder belongs to the caller. */
+    ErisInventory newInventory(
             dev.brms.eris.bridge.InventoryBridge made,
             org.bukkit.inventory.InventoryHolder holder) {
         return facade == null
                 ? new ErisInventory(server, made, holder) {}
                 : facade.newInventory(server, made, holder);
+    }
+
+    /** The two halves of a double chest, uncached. */
+    org.bukkit.inventory.DoubleChestInventory doubleChestInventory(
+            dev.brms.eris.bridge.InventoryBridge both,
+            org.bukkit.inventory.Inventory left,
+            org.bukkit.inventory.Inventory right) {
+        return facade == null
+                ? new ErisDoubleChestInventory(server, both, left, right)
+                : facade.newDoubleChestInventory(server, both, left, right);
     }
 
     /** A player's inventory wrapper. */

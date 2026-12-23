@@ -124,6 +124,27 @@ public interface CraftFacade {
         return lootable;
     }
 
+    /** A hopper state; the facade's is a {@code CraftBlockState} that is a {@code Hopper}. */
+    default ErisBlockState newHopperState(
+            ErisBlock block, ErisBlockData data, boolean placed, ErisHopper hopper) {
+        return hopper;
+    }
+
+    /** The holder state of an item transfer end without a typed state (ADR-039). */
+    default ErisBlockState newContainerState(
+            ErisBlock block, ErisBlockData data, boolean placed, ErisContainerState state) {
+        return state;
+    }
+
+    /** Both halves of a double chest; the facade's {@code CraftInventoryDoubleChest}. */
+    default org.bukkit.inventory.DoubleChestInventory newDoubleChestInventory(
+            ErisServer server,
+            dev.brms.eris.bridge.InventoryBridge both,
+            org.bukkit.inventory.Inventory left,
+            org.bukkit.inventory.Inventory right) {
+        return new ErisDoubleChestInventory(server, both, left, right);
+    }
+
     /** A container wrapper (ADR-020); the facade's {@code CraftInventory} overrides it. */
     default ErisInventory newInventory(
             ErisServer server,

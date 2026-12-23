@@ -131,6 +131,14 @@ def generateForwards = tasks.register('generateForwards', JavaExec) {
                     ';extends=org.bukkit.craftbukkit.entity.CraftEntity' +
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge' +
                     ';delegate=org.bukkit.entity.Projectile;accessor=projectileDelegate',
+            'CraftMinecartHopperBase=org.bukkit.entity.minecart.HopperMinecart' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftEntity' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge' +
+                    ';delegate=org.bukkit.entity.minecart.HopperMinecart;accessor=cartDelegate',
+            'CraftMinecartChestBase=org.bukkit.entity.minecart.StorageMinecart' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftEntity' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge' +
+                    ';delegate=org.bukkit.entity.minecart.StorageMinecart;accessor=cartDelegate',
             'CraftSmallFireballBase=org.bukkit.entity.SmallFireball' +
                     ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
@@ -167,6 +175,7 @@ def generateBlockForwards = tasks.register('generateBlockForwards', JavaExec) {
             'org.bukkit.craftbukkit.block',
             stateForward('CraftSignBase', 'org.bukkit.block.Sign', 'signDelegate'),
             stateForward('CraftChestBase', 'org.bukkit.block.Chest', 'chestDelegate'),
+            stateForward('CraftHopperBase', 'org.bukkit.block.Hopper', 'hopperDelegate'),
     ]
 }
 sourceSets.main.java.srcDir(generateBlockForwards.map { blockForwardsDir })

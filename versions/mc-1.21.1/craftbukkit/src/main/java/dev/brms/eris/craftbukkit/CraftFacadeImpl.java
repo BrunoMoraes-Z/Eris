@@ -73,6 +73,12 @@ public final class CraftFacadeImpl implements CraftFacade {
         if ("minecraft:fireball".equals(entity.typeKey())) {
             return new org.bukkit.craftbukkit.entity.CraftLargeFireball(craft, entity);
         }
+        if ("minecraft:hopper_minecart".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftMinecartHopper(craft, entity);
+        }
+        if ("minecraft:chest_minecart".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftMinecartChest(craft, entity);
+        }
         return shape == EntityShape.PROJECTILE
                 ? new CraftProjectile(craft, entity)
                 : new CraftEntity(craft, entity);
@@ -155,6 +161,36 @@ public final class CraftFacadeImpl implements CraftFacade {
             dev.brms.eris.mc1211.paper.ErisLootableState lootable) {
         return new org.bukkit.craftbukkit.block.CraftLootableState(
                 (org.bukkit.craftbukkit.block.CraftBlock) block, data, placed, lootable);
+    }
+
+    @Override
+    public dev.brms.eris.mc1211.paper.ErisBlockState newHopperState(
+            dev.brms.eris.mc1211.paper.ErisBlock block,
+            dev.brms.eris.mc1211.paper.ErisBlockData data,
+            boolean placed,
+            dev.brms.eris.mc1211.paper.ErisHopper hopper) {
+        return new org.bukkit.craftbukkit.block.CraftHopper(
+                (org.bukkit.craftbukkit.block.CraftBlock) block, data, placed, hopper);
+    }
+
+    @Override
+    public dev.brms.eris.mc1211.paper.ErisBlockState newContainerState(
+            dev.brms.eris.mc1211.paper.ErisBlock block,
+            dev.brms.eris.mc1211.paper.ErisBlockData data,
+            boolean placed,
+            dev.brms.eris.mc1211.paper.ErisContainerState state) {
+        return new org.bukkit.craftbukkit.block.CraftContainerState(
+                (org.bukkit.craftbukkit.block.CraftBlock) block, data, placed, state);
+    }
+
+    @Override
+    public org.bukkit.inventory.DoubleChestInventory newDoubleChestInventory(
+            ErisServer server,
+            dev.brms.eris.bridge.InventoryBridge both,
+            org.bukkit.inventory.Inventory left,
+            org.bukkit.inventory.Inventory right) {
+        return new org.bukkit.craftbukkit.inventory.CraftInventoryDoubleChest(
+                server, both, left, right);
     }
 
     @Override

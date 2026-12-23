@@ -1,0 +1,9 @@
+name: HopperDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.hopperdrive.HopperDrivePlugin
+api-version: '1.21'
+softdepend: [WorldEdit, WorldGuard, GriefPrevention]
+description: Eris fixture (ADR-039) that stages hoppers, a minecart and a dropper and counts items.
+commands:
+  hopperdone:
+    description: The walking test client reports that its step ended.

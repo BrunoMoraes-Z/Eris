@@ -165,6 +165,29 @@ class FacadeShapeTest {
                 .isEqualTo(net.minecraft.world.entity.Entity.class);
     }
 
+    /** ADR-039: the holders protection plugins branch on, under Paper's chains. */
+    @Test
+    void theHopperHoldersKeepTheirBukkitInterfacesAndTheCraftChain() throws Exception {
+        Class<?> state = load("org.bukkit.craftbukkit.block.CraftBlockState");
+        Class<?> entity = load("org.bukkit.craftbukkit.entity.CraftEntity");
+
+        Class<?> hopper = load("org.bukkit.craftbukkit.block.CraftHopper");
+        assertThat(state).isAssignableFrom(hopper);
+        assertThat(org.bukkit.block.Hopper.class).isAssignableFrom(hopper);
+        Class<?> other = load("org.bukkit.craftbukkit.block.CraftContainerState");
+        assertThat(state).isAssignableFrom(other);
+        assertThat(org.bukkit.inventory.InventoryHolder.class).isAssignableFrom(other);
+        Class<?> cart = load("org.bukkit.craftbukkit.entity.CraftMinecartHopper");
+        assertThat(entity).isAssignableFrom(cart);
+        assertThat(org.bukkit.entity.minecart.HopperMinecart.class).isAssignableFrom(cart);
+        Class<?> chestCart = load("org.bukkit.craftbukkit.entity.CraftMinecartChest");
+        assertThat(entity).isAssignableFrom(chestCart);
+        assertThat(org.bukkit.entity.minecart.StorageMinecart.class).isAssignableFrom(chestCart);
+        assertThat(org.bukkit.inventory.DoubleChestInventory.class)
+                .isAssignableFrom(
+                        load("org.bukkit.craftbukkit.inventory.CraftInventoryDoubleChest"));
+    }
+
     @Test
     void humanEntityDeclaresThePermFieldLuckPermsReflectsOn() throws Exception {
         Field perm =

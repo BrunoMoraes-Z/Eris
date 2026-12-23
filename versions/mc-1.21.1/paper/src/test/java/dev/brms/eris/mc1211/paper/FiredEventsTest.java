@@ -223,6 +223,16 @@ class FiredEventsTest {
                                 false));
             }
 
+            // ADR-039: the hopper hooks.
+            var end =
+                    new dev.brms.eris.bridge.ItemEndpoint.Block(
+                            new dev.brms.eris.bridge.BlockRef("minecraft:overworld", fireAt),
+                            Optional.empty());
+            bridge.inventoryHooks.move.fire(
+                    new dev.brms.eris.bridge.InventoryMove(end, end, true, () -> dropped.stack));
+            bridge.inventoryHooks.pickupItem.fire(
+                    new dev.brms.eris.bridge.InventoryPickup(end, dropped));
+
             // M4: the gameplay hooks.
             var world = "minecraft:overworld";
             bridge.blocks.interactHook.fire(

@@ -100,6 +100,18 @@ final class FakeBlocks implements BlockBridge {
                 true,
                 "minecraft:oak_sign");
         add("barrel", Map.of(), false, true, true, true, "minecraft:barrel");
+        add(
+                "hopper",
+                Map.of(
+                        "facing",
+                        List.of("down", "north", "south", "west", "east"),
+                        "enabled",
+                        List.of("true", "false")),
+                false,
+                true,
+                false,
+                true,
+                "minecraft:hopper");
         add("furnace", Map.of(), false, true, true, true, "minecraft:furnace");
     }
 

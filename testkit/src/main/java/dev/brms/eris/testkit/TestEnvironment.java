@@ -231,6 +231,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.fluidprobe");
     }
 
+    /** The {@code hopperdrive} fixture plugin: stages automatic item transfers (ADR-039). */
+    public static Path hopperDrivePlugin() {
+        return required("eris.test.fixture.hopperdrive");
+    }
+
     /** The {@code wgdrive} fixture plugin: drives WorldGuard regions and flags as the bot. */
     public static Path wgdrivePlugin() {
         return required("eris.test.fixture.wgdrive");

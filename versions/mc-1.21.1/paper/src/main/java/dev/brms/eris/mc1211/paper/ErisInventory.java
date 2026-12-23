@@ -311,7 +311,7 @@ public class ErisInventory extends UnsupportedInventory {
     @Override
     public boolean isEmpty() {
         for (int i = 0; i < getSize(); i++) {
-            if (!bridge.get(i).isEmpty()) {
+            if (!bridge.peek(i).isEmpty()) {
                 return false;
             }
         }
@@ -477,6 +477,9 @@ public class ErisInventory extends UnsupportedInventory {
 
     @Override
     public InventoryType getType() {
+        if (holder instanceof ContainerHolder container) {
+            return container.type();
+        }
         Optional<String> menu = bridge.menuTypeKey();
         if (menu.isEmpty()) {
             return InventoryType.CHEST;
@@ -490,12 +493,12 @@ public class ErisInventory extends UnsupportedInventory {
 
     @Override
     public InventoryHolder getHolder() {
-        return holder;
+        return holder instanceof ContainerHolder container ? container.resolve() : holder;
     }
 
     @Override
     public InventoryHolder getHolder(boolean useSnapshot) {
-        return holder;
+        return getHolder();
     }
 
     @Override
@@ -513,6 +516,9 @@ public class ErisInventory extends UnsupportedInventory {
 
     @Override
     public Location getLocation() {
+        if (holder instanceof ContainerHolder container) {
+            return container.location();
+        }
         return bridge.holderBlock().map(at -> server.objects().location(at)).orElse(null);
     }
 
