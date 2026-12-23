@@ -98,7 +98,9 @@ public final class FiredEvents {
                     org.bukkit.event.block.BlockExplodeEvent.class,
                     org.bukkit.event.block.BlockPistonExtendEvent.class,
                     org.bukkit.event.block.BlockPistonRetractEvent.class,
-                    org.bukkit.event.block.SignChangeEvent.class);
+                    org.bukkit.event.block.SignChangeEvent.class,
+                    // ADR-039 T5: commands
+                    org.bukkit.event.player.PlayerCommandPreprocessEvent.class);
 
     private FiredEvents() {}
 

@@ -268,6 +268,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.dropsdrive");
     }
 
+    /** The {@code cmddrive} fixture plugin: cancels and rewrites typed commands (ADR-039 T5). */
+    public static Path cmddrivePlugin() {
+        return required("eris.test.fixture.cmddrive");
+    }
+
     /** The {@code protdrive} fixture plugin: drives GriefPrevention and ChestShop as the bot. */
     public static Path protdrivePlugin() {
         return required("eris.test.fixture.protdrive");

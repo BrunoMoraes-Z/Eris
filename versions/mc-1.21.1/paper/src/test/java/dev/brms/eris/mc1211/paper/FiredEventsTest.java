@@ -303,6 +303,9 @@ class FiredEventsTest {
                             true,
                             java.util.List.of("a", "b", "c", "d")));
 
+            // ADR-039 T5
+            bridge.command.fire(new dev.brms.eris.bridge.PlayerCommand(player, "/hello"));
+
             bridge.quit.fire(new PlayerQuit(player));
             bridge.tick(1);
             Bukkit.getServicesManager().register(String.class, "x", plugin, ServicePriority.Normal);
@@ -313,7 +316,6 @@ class FiredEventsTest {
                 seen.add(PluginEnableEvent.class);
             }
             Bukkit.getPluginManager().disablePlugin(plugin);
-
             assertThat(seen).containsExactlyInAnyOrderElementsOf(FiredEvents.types());
         }
     }

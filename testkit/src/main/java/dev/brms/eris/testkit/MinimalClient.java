@@ -43,6 +43,8 @@ public final class MinimalClient implements AutoCloseable {
     private static final int PLAY_CHUNK_BATCH_RECEIVED = 0x08;
     // Serverbound chat_command (unsigned), protocol 767 (minecraft-data pc/1.21.1/protocol.json).
     private static final int PLAY_CHAT_COMMAND = 0x04;
+    // Serverbound chat_command_signed, the next entry of the 1.21.1 serverbound play table.
+    private static final int PLAY_CHAT_COMMAND_SIGNED = 0x05;
 
     // Protocol 767 play ids for movement (minecraft-data pc/1.21.1/protocol.json): the server's
     // position packet, the client's confirmation of it, and the client's position packet.
@@ -943,6 +945,46 @@ public final class MinimalClient implements AutoCloseable {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         writeString(new DataOutputStream(bytes), command);
         send(PLAY_CHAT_COMMAND, bytes.toByteArray());
+    }
+
+    /**
+     * After {@link #join}: sends {@code command} (without the slash) as {@code
+     * chat_command_signed}, the packet of a command with a signed argument, but without any
+     * signature: a time stamp, a salt, no argument signatures and an empty "last seen" update
+     * (layout read from {@code ServerboundChatCommandSignedPacket} of 1.21.1). An offline server
+     * accepts it.
+     */
+    public void sendSignedChatCommand(String command) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream data = new DataOutputStream(bytes);
+        writeString(data, command);
+        data.writeLong(System.currentTimeMillis());
+        data.writeLong(0L);
+        data.writeByte(0); // argument signatures
+        data.writeByte(0); // messages seen since the last update
+        data.write(new byte[3]); // the fixed bit set of 20 acknowledged messages
+        send(PLAY_CHAT_COMMAND_SIGNED, bytes.toByteArray());
+    }
+
+    /** The texts of the system chat packets among {@code packets}, in order. */
+    public static List<String> systemChat(List<PlayPacket> packets) throws IOException {
+        List<String> chat = new ArrayList<>();
+        for (PlayPacket packet : packets) {
+            if (packet.id() == PLAY_SYSTEM_CHAT) {
+                chat.add(
+                        NbtText.read(new DataInputStream(new ByteArrayInputStream(packet.data()))));
+            }
+        }
+        return chat;
+    }
+
+    /** Whether {@code word} is in the bytes of a packet that is not system chat. */
+    public static boolean outsideSystemChat(List<PlayPacket> packets, String word) {
+        return packets.stream()
+                .filter(packet -> packet.id() != PLAY_SYSTEM_CHAT)
+                .anyMatch(packet ->
+                        new String(packet.data(), java.nio.charset.StandardCharsets.ISO_8859_1)
+                                .contains(word));
     }
 
     /**

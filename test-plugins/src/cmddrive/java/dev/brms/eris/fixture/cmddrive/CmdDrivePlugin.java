@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.fixture.cmddrive;
+
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/**
+ * Cancels and rewrites what a player types, and says to that player what it saw, so the protocol
+ * client can compare it between Paper and Eris. The text of a command is test data here; a real
+ * plugin must not repeat it.
+ */
+public final class CmdDrivePlugin extends JavaPlugin implements Listener {
+
+    @Override
+    public void onEnable() {
+        getServer().getPluginManager().registerEvents(this, this);
+        getLogger().info("cmddrive: enabled");
+    }
+
+    @EventHandler(priority = EventPriority.LOW)
+    public void rewrite(PlayerCommandPreprocessEvent event) {
+        String message = event.getMessage();
+        if (message.startsWith("/cmdrewrite ")) {
+            event.setMessage("/cmdecho rewritten " + message.substring("/cmdrewrite ".length()));
+        } else if (message.equals("/cmdnoslash")) {
+            event.setMessage("xcmdecho noslash");
+        } else if (message.startsWith("/cmdtomsg ")) {
+            event.setMessage("/msg @s " + message.substring("/cmdtomsg ".length()));
+        } else if (message.equals("/cmdcancel") || message.contains("blockme")) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void report(PlayerCommandPreprocessEvent event) {
+        event.getPlayer()
+                .sendMessage("cmd-saw cancelled=" + event.isCancelled() + " " + event.getMessage());
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        sender.sendMessage("cmd-ran " + command.getName() + " " + String.join(" ", args));
+        return true;
+    }
+}

@@ -12,6 +12,7 @@ import dev.brms.eris.bridge.LoginResult;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.PlayerChangedWorld;
 import dev.brms.eris.bridge.PlayerChat;
+import dev.brms.eris.bridge.PlayerCommand;
 import dev.brms.eris.bridge.PlayerJoin;
 import dev.brms.eris.bridge.PlayerKick;
 import dev.brms.eris.bridge.PlayerLogin;
@@ -62,6 +63,7 @@ import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerKickEvent;
 import org.bukkit.event.player.PlayerLoginEvent;
@@ -852,6 +854,10 @@ public final class PaperBinding implements AutoCloseable {
                 () -> server.bridge().hooks().bucket().subscribe(blockEvents::onBucket),
                 org.bukkit.event.player.PlayerBucketEmptyEvent.class,
                 org.bukkit.event.player.PlayerBucketFillEvent.class);
+        // ADR-039: commands. PlayerCommand is not Vetoable: mods decide later, in CommandEvent.
+        follow(
+                org.bukkit.event.player.PlayerCommandPreprocessEvent.class,
+                () -> server.bridge().hooks().command().subscribe(this::onCommand));
         var gameplay = server.bridge().blocks().gameplay();
         follow(
                 org.bukkit.event.player.PlayerInteractEvent.class,
@@ -967,6 +973,7 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.block.BlockFormEvent.class,
                     org.bukkit.event.player.PlayerBucketEmptyEvent.class,
                     org.bukkit.event.player.PlayerBucketFillEvent.class,
+                    org.bukkit.event.player.PlayerCommandPreprocessEvent.class,
                     org.bukkit.event.player.PlayerInteractEntityEvent.class,
                     org.bukkit.event.player.PlayerInteractAtEntityEvent.class,
                     org.bukkit.event.entity.EntityDamageEvent.class,
@@ -1276,18 +1283,45 @@ public final class PaperBinding implements AutoCloseable {
         return manager.hasCancelAwareListeners(AsyncPlayerChatEvent.class);
     }
 
+    /**
+     * ADR-039 section 6. Never log the text of the command: it may hold a password. Paper runs
+     * {@code getMessage().substring(1)} after the event, so the message is handed back as the
+     * plugin left it, and only when it changed.
+     */
+    private void onCommand(PlayerCommand command) {
+        if (!manager.hasListeners(PlayerCommandPreprocessEvent.class)) {
+            return;
+        }
+        PlayerCommandPreprocessEvent event =
+                new PlayerCommandPreprocessEvent(
+                        server.objects().player(command.player()), command.message(), recipients());
+        manager.callEvent(event);
+        if (event.isCancelled()) {
+            command.cancelled(true);
+        } else if (!event.getMessage().equals(command.message())) {
+            command.message(event.getMessage());
+        }
+    }
+
+    private Set<Player> recipients() {
+        Set<Player> recipients = new HashSet<>();
+        for (var online : server.bridge().onlinePlayers()) {
+            recipients.add(server.objects().player(online));
+        }
+        return recipients;
+    }
+
     @SuppressWarnings("deprecation") // the legacy chat event is the one implemented in F4a
     private void onChat(PlayerChat chat) {
         if (!manager.wants(AsyncPlayerChatEvent.class, chat.vetoed())) {
             return;
         }
-        Set<Player> recipients = new HashSet<>();
-        for (var online : server.bridge().onlinePlayers()) {
-            recipients.add(server.objects().player(online));
-        }
         AsyncPlayerChatEvent event =
                 new AsyncPlayerChatEvent(
-                        false, server.objects().player(chat.player()), chat.message(), recipients);
+                        false,
+                        server.objects().player(chat.player()),
+                        chat.message(),
+                        recipients());
         manager.dispatch(event, chat.vetoed());
         if (chat.vetoed()) {
             return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event

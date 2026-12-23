@@ -1,0 +1,12 @@
+name: CmdDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.cmddrive.CmdDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-039) that cancels and rewrites the commands a player types.
+commands:
+  cmdecho:
+    description: Says its arguments back.
+    usage: /cmdecho
+  wgblocked:
+    description: A command a region blocks.
+    usage: /wgblocked

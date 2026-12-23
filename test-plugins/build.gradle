@@ -9,7 +9,7 @@ dependencies {
 }
 
 // One jar per fixture, selected by source set so each carries only its own descriptor and classes.
-def fixtures = ['hello', 'failing', 'flaky', 'papermain', 'perms', 'lingering', 'login', 'worlds', 'items', 'blocks', 'essdrive', 'protdrive', 'wedrive', 'wgdrive', 'ghostload', 'ghostdep', 'papersolo', 'libuser', 'loaderuser', 'loaderfail', 'driveruser', 'driverlib', 'reflect', 'configprobe', 'joinmsg', 'msgprobe', 'dispatchdrive', 'skindrive', 'dropsdrive', 'lpdrive', 'asynctail', 'firedrive', 'fireprobe', 'fluiddrive', 'fluidprobe', 'hopperdrive', 'hopperload']
+def fixtures = ['hello', 'failing', 'flaky', 'papermain', 'perms', 'lingering', 'login', 'worlds', 'items', 'blocks', 'essdrive', 'protdrive', 'wedrive', 'wgdrive', 'ghostload', 'ghostdep', 'papersolo', 'libuser', 'loaderuser', 'loaderfail', 'driveruser', 'driverlib', 'reflect', 'configprobe', 'joinmsg', 'msgprobe', 'dispatchdrive', 'skindrive', 'dropsdrive', 'lpdrive', 'asynctail', 'firedrive', 'fireprobe', 'fluiddrive', 'fluidprobe', 'hopperdrive', 'hopperload', 'cmddrive']
 def fixtureJars = configurations.create('fixtureJars') {
     canBeConsumed = true
     canBeResolved = false

@@ -676,6 +676,7 @@ final class FakeBridge implements GameBridge {
     final FakeHook<PlayerKick> kick = new FakeHook<>();
     final FakeHook<PlayerMove> move = new FakeHook<>(); // ADR-030 track 3
     final FakeHook<dev.brms.eris.bridge.PlayerBucket> bucket = new FakeHook<>(); // ADR-039
+    final FakeHook<dev.brms.eris.bridge.PlayerCommand> command = new FakeHook<>(); // ADR-039 T5
     final FakeHook<WorldLoad> worldLoad = new FakeHook<>();
     final FakeHook<WorldUnload> worldUnload = new FakeHook<>();
     final FakeHook<EntitySpawn> entitySpawn = new FakeHook<>();
@@ -932,6 +933,11 @@ final class FakeBridge implements GameBridge {
             @Override
             public HookPoint<dev.brms.eris.bridge.PlayerBucket> bucket() {
                 return bucket;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.PlayerCommand> command() {
+                return command;
             }
         };
     }
