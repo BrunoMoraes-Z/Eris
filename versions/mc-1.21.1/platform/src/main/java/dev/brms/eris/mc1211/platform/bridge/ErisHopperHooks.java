@@ -344,8 +344,8 @@ final class ErisHopperHooks implements HopperMixinSupport.Move, HopperMixinSuppo
      * held. A hopper's item in transit was not in it: an allowed move goes on, a refused one drops
      * the item, which the game would put back into the removed block. A dropper's item and a
      * crafter's ingredients were still in them, so their move is refused whatever the answer, and
-     * the crafter's result, which the game would otherwise throw out, is emptied.
-     * Results already moved by earlier questions of the same craft stay moved.
+     * the crafter's result, which the game would otherwise throw out, is emptied. Results already
+     * moved by earlier questions of the same craft stay moved.
      */
     private boolean sourceRemoved(
             ServerLevel level, BlockEntity source, ItemStack stack, boolean refused) {
