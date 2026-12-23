@@ -165,6 +165,9 @@ class TabCompleteDifferentialTest {
                     .anyMatch(row -> row.contains("alpha-1, beta-1"))
                     .anyMatch(row -> row.contains("'/tabplain x eri' -> ") && row.contains(BOT))
                     .anyMatch(row -> row.contains("[hush]"))
+                    .anyMatch(row -> row.contains("'/tabsecret ' -> none"))
+                    .anyMatch(row ->
+                            row.contains("'/tabboom x' -> none") && row.contains("internal error"))
                     .anyMatch(row -> row.contains("[added, keep]"))
                     .anyMatch(row -> row.contains("[shadowed]"));
         }

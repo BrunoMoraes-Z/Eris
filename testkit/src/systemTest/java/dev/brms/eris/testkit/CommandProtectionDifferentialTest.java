@@ -108,7 +108,7 @@ class CommandProtectionDifferentialTest {
                 .awaitConsole("drive enabled", ".*cmddrive: enabled.*")
                 .console(
                         "rg flag -w world __global__ blocked-cmds /wgblocked,/me",
-                        ".*Blocked-Cmds.*")
+                        ".*Region flag blocked-cmds set on.*")
                 .client("typed", CommandProtectionDifferentialTest::type)
                 .stop()
                 .build();
@@ -129,6 +129,7 @@ class CommandProtectionDifferentialTest {
             assertThat(rows)
                     .as("%s", side.target())
                     .anyMatch(row -> row.contains("cmd-ran cmdecho rewritten a b"))
+                    .anyMatch(row -> row.contains("rewritten1") && row.endsWith("true"))
                     .anyMatch(row -> row.contains("/msg ErisBot signed4") && row.endsWith("true"))
                     .anyMatch(row -> row.contains("/msg ErisBot blockme3") && row.endsWith("false"))
                     .anyMatch(row -> row.contains("/me blocked5") && row.endsWith("false"))

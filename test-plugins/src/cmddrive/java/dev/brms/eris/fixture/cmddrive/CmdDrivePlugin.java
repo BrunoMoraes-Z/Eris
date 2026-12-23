@@ -31,7 +31,7 @@ public final class CmdDrivePlugin extends JavaPlugin implements Listener {
         } else if (message.equals("/cmdnoslash")) {
             event.setMessage("xcmdecho noslash");
         } else if (message.startsWith("/cmdtomsg ")) {
-            event.setMessage("/msg @s " + message.substring("/cmdtomsg ".length()));
+            event.setMessage("/msg ErisBot " + message.substring("/cmdtomsg ".length()));
         } else if (message.equals("/cmdcancel") || message.contains("blockme")) {
             event.setCancelled(true);
         }
