@@ -197,7 +197,8 @@ final class BrigadierCommands implements CommandBridge {
         } catch (Throwable t) {
             // The game reports a failing command itself; this is a listener of CommandEvent or a
             // mod's hook that threw. Never reaches the caller (ADR-034 decision 2).
-            LOGGER.error("Command '{}' threw while being dispatched; isolated", line, t);
+            // The label only: the arguments may hold a password.
+            LOGGER.error("Command '{}' threw while being dispatched; isolated", label, t);
         }
         return true;
     }

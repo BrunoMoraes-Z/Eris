@@ -33,8 +33,16 @@ import net.minecraft.world.entity.vehicle.MinecartCommandBlock;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.BaseCommandBlock;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.CommandEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.Filter;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.LoggerContext;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.Property;
 
 /**
  * {@code CommandBridge#dispatch} on the live server (ADR-034 part A): vanilla and mod commands run
@@ -462,6 +470,77 @@ public final class CommandDispatchGameTests {
                         && "Asynchronous Command Dispatched Async: tp a b!"
                                 .equals(thrown.get().getMessage()),
                 "the async dispatch threw " + thrown.get());
+        helper.succeed();
+    }
+
+    /** A dispatch that fails is logged with the label only: the arguments may hold a password. */
+    @GameTest(template = "empty")
+    public static void aFailingDispatchIsLoggedWithoutItsArguments(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        List<String> logged = new java.util.concurrent.CopyOnWriteArrayList<>();
+        LoggerContext context = (LoggerContext) LogManager.getContext(false);
+        AbstractAppender appender =
+                new AbstractAppender(
+                        "eris-dispatch-capture", (Filter) null, null, true, Property.EMPTY_ARRAY) {
+                    @Override
+                    public void append(LogEvent event) {
+                        logged.add(event.getMessage().getFormattedMessage());
+                    }
+                };
+        appender.start();
+        context.getConfiguration().getRootLogger().addAppender(appender, null, null);
+        context.updateLoggers();
+        java.util.function.Consumer<CommandEvent> failing =
+                event -> {
+                    if (event.getParseResults().getReader().getString().contains("hunter2")) {
+                        throw new IllegalStateException("eris-test listener failed");
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(failing);
+        try {
+            require(
+                    helper,
+                    bridge.commands().dispatch(bridge.console(), "say hunter2secret"),
+                    "say is a known label");
+        } finally {
+            NeoForge.EVENT_BUS.unregister(failing);
+            context.getConfiguration().getRootLogger().removeAppender(appender.getName());
+            context.updateLoggers();
+            appender.stop();
+            bridge.close();
+        }
+        require(
+                helper,
+                logged.stream().anyMatch(line -> line.contains("Command 'say' threw")),
+                "the failure was not logged: " + logged);
+        require(
+                helper,
+                logged.stream().noneMatch(line -> line.contains("hunter2secret")),
+                "the arguments were logged");
+        helper.succeed();
+    }
+
+    /** As Paper's handleCommand, one slash is dropped: "//x" runs the command "/x". */
+    @GameTest(template = "empty")
+    public static void chatKeepsTheSecondSlashOfACommand(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        ServerPlayer player = player(helper);
+        List<String> ran = new ArrayList<>();
+        try {
+            bridge.commands()
+                    .register(
+                            "/eriswand",
+                            List.of(),
+                            (sender, label, args) -> {
+                                ran.add(label);
+                                return true;
+                            });
+            bridge.wrap(player).chat("//eriswand");
+        } finally {
+            removePlayer(helper, player);
+            bridge.close();
+        }
+        require(helper, ran.equals(List.of("/eriswand")), "ran " + ran);
         helper.succeed();
     }
 
