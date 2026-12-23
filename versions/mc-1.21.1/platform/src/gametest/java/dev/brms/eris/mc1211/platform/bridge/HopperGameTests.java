@@ -333,7 +333,7 @@ public final class HopperGameTests {
         helper.succeed();
     }
 
-    private static void dropperAndCrafter(GameTestHelper helper, Block end) {
+    private static void dropperAndCrafter(GameTestHelper helper, Block end, boolean machine) {
         ServerLevel level = helper.getLevel();
         BlockPos base = origin(helper);
         try {
@@ -350,7 +350,9 @@ public final class HopperGameTests {
             BlockPos crafterAt = base.south(3);
             Container crafter = crafter(level, crafterAt);
             crafter.setItem(0, new ItemStack(Items.HONEY_BOTTLE, 2));
-            Container out = container(level, crafterAt.east(), end);
+            // A crafter only inserts through a handler where there is no container at all.
+            ItemStackHandler vault = machine ? vault(level, crafterAt.east(), 4) : null;
+            Container plain = machine ? null : container(level, crafterAt.east(), end);
             boolean[] refuse = {true};
             int[] events = {0};
             try (Subscription moves =
@@ -369,7 +371,9 @@ public final class HopperGameTests {
                 // Sugar and the bottle share the refusal; both drop, the ingredient is spent.
                 require(
                         helper,
-                        events[0] == 2 && out.isEmpty() && count(crafter, Items.HONEY_BOTTLE) == 1,
+                        events[0] == 2
+                                && (machine ? total(Items.SUGAR, vault) == 0 : plain.isEmpty())
+                                && count(crafter, Items.HONEY_BOTTLE) == 1,
                         "refused crafter, events " + events[0]);
                 require(
                         helper,
@@ -399,12 +403,12 @@ public final class HopperGameTests {
 
     @GameTest(template = "empty", batch = BATCH)
     public static void dropperAndCrafterThroughHandlers(GameTestHelper helper) {
-        dropperAndCrafter(helper, Blocks.BARREL);
+        dropperAndCrafter(helper, Blocks.BARREL, true);
     }
 
     @GameTest(template = "empty", batch = BATCH)
     public static void dropperAndCrafterIntoPlainContainers(GameTestHelper helper) {
-        dropperAndCrafter(helper, TestModBlocks.CRATE);
+        dropperAndCrafter(helper, TestModBlocks.CRATE, false);
     }
 
     /** The natural tick: a refused hopper asks again after 8 ticks, not every tick. */
@@ -674,6 +678,73 @@ public final class HopperGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aSourceHopperRemovedDuringAPushLosesNothing(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = origin(helper);
+        try {
+            HopperBlockEntity hopper = hopper(level, base, Direction.DOWN);
+            Container below = container(level, base.below(), TestModBlocks.CRATE);
+            hopper.setItem(0, new ItemStack(Items.DIRT, 5));
+            allowingAfter(
+                    helper,
+                    e -> put(level, base, Blocks.AIR.defaultBlockState()),
+                    () -> tick(level, hopper));
+            int floor = lying(level, base, Items.DIRT);
+            require(
+                    helper,
+                    floor + count(below, Items.DIRT) == 5,
+                    "floor " + floor + ", crate " + count(below, Items.DIRT));
+        } finally {
+            wipe(level, base, 6, 5);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aPlainSourceRemovedDuringAPullLosesNoMovedItem(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = origin(helper);
+        try {
+            HopperBlockEntity hopper = hopper(level, base, Direction.DOWN);
+            Container above = container(level, base.above(), TestModBlocks.CRATE);
+            above.setItem(0, new ItemStack(Items.STONE, 5));
+            allowingAfter(
+                    helper,
+                    e -> put(level, base.above(), Blocks.AIR.defaultBlockState()),
+                    () -> tick(level, hopper));
+            // The crate drops nothing of its own; only the item in transit is counted.
+            require(helper, count(hopper, Items.STONE) == 1, "the item in transit was lost");
+        } finally {
+            wipe(level, base, 6, 5);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aHopperRemovedDuringItsPickupLeavesTheItem(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = origin(helper);
+        try {
+            HopperBlockEntity hopper = hopper(level, base, Direction.DOWN);
+            ItemEntity diamond =
+                    drop(level, Vec3.atBottomCenterOf(base.above()), new ItemStack(Items.DIAMOND));
+            try (Subscription pickups =
+                    hooks(helper)
+                            .pickupItem()
+                            .subscribe(e -> put(level, base, Blocks.AIR.defaultBlockState()))) {
+                tick(level, hopper);
+            }
+            require(
+                    helper,
+                    diamond.isAlive() && diamond.getItem().getCount() == 1,
+                    "the item went into a removed hopper");
+        } finally {
+            wipe(level, base, 6, 5);
+        }
+        helper.succeed();
+    }
+
     // --- conservation ------------------------------------------------------------------------
 
     private static final int COPIES = 6;
@@ -762,10 +833,11 @@ public final class HopperGameTests {
             case 5, 6 -> {
                 Container crafter = keep(farm, crafter(level, at));
                 fill(farm, crafter, new ItemStack(Items.HONEY_BOTTLE, 16), 1);
-                keep(
-                        farm,
-                        container(
-                                level, at.east(), kind == 5 ? Blocks.BARREL : TestModBlocks.CRATE));
+                if (kind == 5) {
+                    farm.handlers.add(vault(level, at.east(), 4));
+                } else {
+                    keep(farm, container(level, at.east(), TestModBlocks.CRATE));
+                }
                 farm.pulsed.add(at);
             }
             case 7 -> {
@@ -936,7 +1008,6 @@ public final class HopperGameTests {
                     forced.forEach(c -> level.setChunkForced(c.x, c.z, false));
                 };
         boolean[] done = {false};
-        Map<String, Long> last = new HashMap<>();
         helper.onEachTick(() -> {
             if (done[0]) {
                 return;

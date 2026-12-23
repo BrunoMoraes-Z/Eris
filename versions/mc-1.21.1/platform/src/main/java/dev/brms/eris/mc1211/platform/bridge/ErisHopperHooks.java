@@ -291,9 +291,17 @@ final class ErisHopperHooks implements HopperMixinSupport.Move, HopperMixinSuppo
             boolean refused = ask(from, to, push, stack);
             if (!refused) {
                 ItemStack now = destination.getItem(slot);
+                // The item has already left the source, so a refusal puts it back there: only
+                // the destination may turn an allow into one. For a push that is the other end,
+                // for a pull the hopper itself.
+                boolean destinationGone =
+                        push
+                                ? (entity != null
+                                        ? !entity.isAlive()
+                                        : changed(level, at, state, there))
+                                : gone(initiator);
                 refused =
-                        (entity != null ? !entity.isAlive() : changed(level, at, state, there))
-                                || gone(initiator)
+                        destinationGone
                                 || (wasEmpty
                                         ? !now.isEmpty()
                                         : now != before || !containerSlotTakes(now, stack))
@@ -367,14 +375,18 @@ final class ErisHopperHooks implements HopperMixinSupport.Move, HopperMixinSuppo
             if (level == null || !pickupHook.hasSubscribers()) {
                 return false;
             }
-            if (!item.isAlive() || item.getItem().isEmpty()) {
+            if (gone(hopper) || !item.isAlive() || item.getItem().isEmpty()) {
                 return true;
             }
             InventoryPickup payload =
                     new InventoryPickup(hopperEnd(level, hopper), bridge.entity(item));
             pickupHook.fire(payload);
-            // A plugin may have removed the item it was asked about: taking it would copy it.
-            return payload.cancelled() || !item.isAlive() || item.getItem().isEmpty();
+            // A plugin may have removed the item it was asked about (taking it would copy it) or
+            // the hopper (taking it would lose it).
+            return payload.cancelled()
+                    || gone(hopper)
+                    || !item.isAlive()
+                    || item.getItem().isEmpty();
         } catch (Throwable t) {
             failed("pickup", t);
             return false;
