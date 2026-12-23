@@ -105,11 +105,13 @@ public final class LogNormalizer {
 
     /**
      * JourneyMap's update check asks {@code https://neoforge.curseupdate.com/32274/journeymap}, a
-     * remote service that does not always give the same answer: in 24 saved boots of the same test
-     * pack it was {@code BETA ... Target: 1.21.1-6.0.0-beta.52} 19 times and {@code UP_TO_DATE ...
-     * Target: null} 5 times, one of those on official NeoForge. Only these two answers for this one
-     * mod, on NeoForge's own thread and logger, are masked; the installed version stays compared,
-     * and so does the line being there at all.
+     * remote service that does not always give the same answer: {@code BETA ... Target:
+     * 1.21.1-6.0.0-beta.52} or {@code UP_TO_DATE ... Target: null}. The second one is in the test
+     * pack logs of the development machine {@code eris/logs/2026-12-22-1}, {@code -6}, {@code -7},
+     * {@code -8} and {@code official/logs/2026-12-23-2} ({@code .log.gz}), of 24 boots saved on
+     * 2026-12-23; the logs are not in the repository. Only these two answers for this one mod, on
+     * NeoForge's own thread and logger, are masked; the installed version stays compared, and so
+     * does the line being there at all.
      */
     private static final Pattern JOURNEYMAP_REMOTE_ANSWER =
             Pattern.compile(
