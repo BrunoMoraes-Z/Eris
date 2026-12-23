@@ -14,18 +14,18 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Assumptions;
 
 /**
- * Access to a real ATM10 server pack for the opt-in system tests. The pack is never part of the
- * repository: {@code eris.test.atm10} names a directory that holds two extractions of the same
- * server-files zip, {@code atm10-official} and {@code atm10-eris}, so that each launch mode owns
- * its world (a world remembers the mods that saved it). The pack's own {@code user_jvm_args.txt} is
- * used for both modes. The tests are skipped when the property is unset.
+ * Access to a test pack of testkit/testpack for the opt-in system tests. The pack is never part of
+ * the repository: {@code eris.test.pack} names a directory that holds two extractions of the same
+ * server-files zip, {@code official} and {@code eris}, so that each launch mode owns its world (a
+ * world remembers the mods that saved it). The pack's own {@code user_jvm_args.txt} is used for
+ * both modes. The tests are skipped when the property is unset.
  */
-final class Atm10Pack {
+final class TestPack {
 
-    static final String PROPERTY = "eris.test.atm10";
+    static final String PROPERTY = "eris.test.pack";
     static final int PORT = TestEnvironment.PORT;
 
-    /** The first boot of 468 mods generates configs and a world: it is allowed to be slow. */
+    /** The first boot of the pack generates configs and a world: it is allowed to be slow. */
     static final Duration WARM_UP_TIMEOUT = Duration.ofMinutes(25);
 
     static final int WARM_UP_BOOTS = 2;
@@ -33,7 +33,7 @@ final class Atm10Pack {
     static final Duration READY_TIMEOUT = Duration.ofMinutes(15);
     static final Duration STOP_TIMEOUT = Duration.ofMinutes(5);
 
-    private Atm10Pack() {}
+    private TestPack() {}
 
     /**
      * The result of one measured boot.
@@ -84,17 +84,19 @@ final class Atm10Pack {
         String value = System.getProperty(PROPERTY);
         Assumptions.assumeTrue(
                 value != null && !value.isBlank(),
-                "Set -D" + PROPERTY + " to run the ATM10 tests (see docs/BASELINE.md)");
+                "Set -D" + PROPERTY + " to run the test pack tests (see docs/BASELINE.md)");
         Path root = Path.of(value).toAbsolutePath().normalize();
         Assumptions.assumeTrue(Files.isDirectory(root), PROPERTY + " is not a directory: " + root);
         return root;
     }
 
     static Path directory(LaunchMode mode) {
-        Path dir = root().resolve(mode == LaunchMode.OFFICIAL ? "atm10-official" : "atm10-eris");
+        Path dir = root().resolve(mode == LaunchMode.OFFICIAL ? "official" : "eris");
         if (!Files.isDirectory(dir.resolve("mods"))) {
             throw new IllegalStateException(
-                    "Extract the ATM10 server files into " + dir + " (no mods/ directory there)");
+                    "Build the pack with :testkit:testPack; expected "
+                            + dir
+                            + " (no mods/ directory there)");
         }
         // The same guard as the other system tests: never write eula=true outside local/.
         boolean local = false;
@@ -105,7 +107,8 @@ final class Atm10Pack {
         }
         if (!local) {
             throw new IllegalStateException(
-                    "ATM10 test servers must live under a gitignored 'local' directory: " + dir);
+                    "test pack test servers must live under a gitignored 'local' directory: "
+                            + dir);
         }
         return dir;
     }
@@ -205,17 +208,17 @@ final class Atm10Pack {
         Path dir = directory(mode);
         configure(dir);
         for (int n = 1; n <= WARM_UP_BOOTS; n++) {
-            if (Files.exists(dir.resolve("test-logs/atm10-warmup-" + n + ".done"))) {
+            if (Files.exists(dir.resolve("test-logs/pack-warmup-" + n + ".done"))) {
                 continue;
             }
-            try (ServerProcess server = ServerProcess.start(launch(mode, "atm10-warmup-" + n))) {
+            try (ServerProcess server = ServerProcess.start(launch(mode, "pack-warmup-" + n))) {
                 server.awaitDone(WARM_UP_TIMEOUT);
                 int exit = server.stop(STOP_TIMEOUT);
                 if (exit != 0) {
                     throw new IllegalStateException(
-                            "ATM10 warm-up boot " + n + " exited with " + exit);
+                            "test pack warm-up boot " + n + " exited with " + exit);
                 }
-                Files.writeString(dir.resolve("test-logs/atm10-warmup-" + n + ".done"), "ok\n");
+                Files.writeString(dir.resolve("test-logs/pack-warmup-" + n + ".done"), "ok\n");
             }
         }
     }

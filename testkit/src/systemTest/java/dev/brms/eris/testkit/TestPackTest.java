@@ -4,8 +4,8 @@ package dev.brms.eris.testkit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import dev.brms.eris.testkit.Atm10Pack.Run;
 import dev.brms.eris.testkit.Boots.Command;
+import dev.brms.eris.testkit.TestPack.Run;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -18,10 +18,10 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
- * The F3 and F4 acceptance of ARCHITECTURE 16 on the real ATM10 server pack. Opt-in: it runs only
- * when {@code -Deris.test.atm10=<dir>} names a directory with two extractions of the server files
- * ({@code atm10-official}, {@code atm10-eris}); see {@link Atm10Pack}. The servers run one after
- * the other, never together:
+ * The F3 and F4 acceptance of ARCHITECTURE 16 on the test pack of testkit/testpack. Opt-in: it runs
+ * only when {@code -Deris.test.pack=<dir>} names a directory with two extractions of the server
+ * files ({@code official}, {@code eris}); see {@link TestPack}. The servers run one after the
+ * other, never together:
  *
  * <ol>
  *   <li>official NeoForge (the pack's installer and JVM arguments),
@@ -30,10 +30,10 @@ import org.junit.jupiter.api.Test;
  * </ol>
  *
  * Each run boots, samples idle MSPT, tries a vanilla-protocol join, soaks for {@code
- * eris.atm10.soakMinutes} (default 10) sampling MSPT every {@code eris.atm10.sampleSeconds}
- * (default 30), and stops. The numbers are written to {@code atm10.md} in the reports directory.
+ * eris.pack.soakMinutes} (default 10) sampling MSPT every {@code eris.pack.sampleSeconds} (default
+ * 30), and stops. The numbers are written to {@code atm10.md} in the reports directory.
  */
-class Atm10Test {
+class TestPackTest {
 
     /** A documented, deliberate difference between two logs. */
     private record Allowed(Pattern key, String reason) {}
@@ -68,17 +68,17 @@ class Atm10Test {
     }
 
     @Test
-    void atm10RunsLikeOfficialNeoForgeAndStaysStableWithAPlugin() throws Exception {
-        Atm10Pack.root();
-        Duration soak = Duration.ofMinutes(Integer.getInteger("eris.atm10.soakMinutes", 10));
-        Duration every = Duration.ofSeconds(Integer.getInteger("eris.atm10.sampleSeconds", 30));
+    void testPackRunsLikeOfficialNeoForgeAndStaysStableWithAPlugin() throws Exception {
+        TestPack.root();
+        Duration soak = Duration.ofMinutes(Integer.getInteger("eris.pack.soakMinutes", 10));
+        Duration every = Duration.ofSeconds(Integer.getInteger("eris.pack.sampleSeconds", 30));
 
-        Atm10Pack.prepare(LaunchMode.OFFICIAL);
-        Atm10Pack.prepare(LaunchMode.ERIS);
+        TestPack.prepare(LaunchMode.OFFICIAL);
+        TestPack.prepare(LaunchMode.ERIS);
 
-        Run official = Atm10Pack.run(LaunchMode.OFFICIAL, "official", soak, every, true, List.of());
+        Run official = TestPack.run(LaunchMode.OFFICIAL, "official", soak, every, true, List.of());
         Run eris =
-                Atm10Pack.run(
+                TestPack.run(
                         LaunchMode.ERIS,
                         "eris",
                         soak,
@@ -90,7 +90,7 @@ class Atm10Test {
                                         line -> line.contains("Eris platform | plugins active"))));
 
         Path plugins =
-                Files.createDirectories(Atm10Pack.directory(LaunchMode.ERIS).resolve("plugins"));
+                Files.createDirectories(TestPack.directory(LaunchMode.ERIS).resolve("plugins"));
         Path jar = plugins.resolve("hello.jar");
         Files.copy(
                 TestEnvironment.helloPlugin(),
@@ -99,7 +99,7 @@ class Atm10Test {
         Run plugin;
         try {
             plugin =
-                    Atm10Pack.run(
+                    TestPack.run(
                             LaunchMode.ERIS,
                             "plugin",
                             soak,
@@ -134,11 +134,11 @@ class Atm10Test {
 
         Files.createDirectories(TestEnvironment.reportsDir());
         Files.writeString(
-                TestEnvironment.reportsDir().resolve("atm10.md"),
+                TestEnvironment.reportsDir().resolve("testpack.md"),
                 report(soak, every, official, eris, plugin, boot, pluginBoot));
         System.out.println(report(soak, every, official, eris, plugin, boot, pluginBoot));
 
-        // Reached "Done (" and exit cleanly (Atm10Pack.run throws when Done never comes).
+        // Reached "Done (" and exit cleanly (TestPack.run throws when Done never comes).
         assertThat(official.exitCode()).as("official exit code").isZero();
         assertThat(eris.exitCode()).as("eris exit code").isZero();
         assertThat(plugin.exitCode()).as("eris + plugin exit code").isZero();
@@ -169,7 +169,7 @@ class Atm10Test {
                     .as("one spark in the mod list")
                     .hasSize(1);
         }
-        assertThat(Atm10Pack.directory(LaunchMode.ERIS).resolve(".eris/runtime/maven/me"))
+        assertThat(TestPack.directory(LaunchMode.ERIS).resolve(".eris/runtime/maven/me"))
                 .as("the bundled spark was never extracted")
                 .doesNotExist();
 
@@ -204,7 +204,7 @@ class Atm10Test {
         // The command-node census (ADR-014, A.8.5): recorded in the report, not asserted as N of N,
         // because a mod may legitimately register a custom node subclass.
         assertThat(eris.answers().get(0)).contains("CommandsMixin").contains("command nodes:");
-        System.out.println("ATM10 /eris status: " + eris.answers().get(0));
+        System.out.println("test pack /eris status: " + eris.answers().get(0));
         for (Run run : List.of(eris, plugin)) {
             assertThat(run.lines().stream().filter(l -> StressTest.MIXIN_FAILURE.matcher(l).find()))
                     .as("Mixin failure signatures")
@@ -219,7 +219,7 @@ class Atm10Test {
         }
 
         // Vanilla-protocol join: Eris must answer exactly like official NeoForge, whether that
-        // is a join or a refusal (ATM10 requires its mods on the client).
+        // is a join or a refusal (test pack requires its mods on the client).
         assertThat(eris.join().joined())
                 .as("join parity: eris")
                 .isEqualTo(official.join().joined());
@@ -251,7 +251,7 @@ class Atm10Test {
         // MSPT during the soak is a sanity check here, not a comparison: the spread between two
         // runs of the same server (about 0.1 ms) is larger than the spread inside one run, so a
         // one-run-each comparison would be a flaky test. The budget against official NeoForge is
-        // gated by Atm10PerfTest over interleaved rounds.
+        // gated by TestPackPerfTest over interleaved rounds.
         for (Run run : List.of(official, eris, plugin)) {
             List<Double> samples = run.soakMspt();
             assertThat(samples).as(run.mode() + " soak samples").isNotEmpty();
@@ -304,7 +304,7 @@ class Atm10Test {
             Run plugin,
             ParityComparison boot,
             ParityComparison pluginBoot) {
-        StringBuilder out = new StringBuilder("# ATM10 run (generated by Atm10Test)\n\n");
+        StringBuilder out = new StringBuilder("# test pack run (generated by TestPackTest)\n\n");
         out.append("Soak ")
                 .append(soak.toMinutes())
                 .append(" min per run, one `neoforge tps` sample every ")

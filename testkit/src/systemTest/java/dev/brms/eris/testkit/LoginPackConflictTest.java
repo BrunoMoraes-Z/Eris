@@ -14,9 +14,9 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 /**
- * Opt-in (needs the ATM10 extraction of {@link Atm10Pack}): the only mods of ATM10 whose Mixins
- * touch the login and kick classes the platform wraps, taken from the pack. Connectivity (with its
- * library Cupboard) injects into {@code
+ * Opt-in (needs the test pack extraction of {@link TestPack}): the only mods of test pack whose
+ * Mixins touch the login and kick classes the platform wraps, taken from the pack. Connectivity
+ * (with its library Cupboard) injects into {@code
  * ServerCommonPacketListenerImpl#disconnect(DisconnectionDetails)}, the method the kick hook wraps,
  * and into the login listener's {@code tick} and {@code finishLoginAndWaitForClient}; Unrestricted
  * into the common listener's {@code send}. They run with the platform's Mixins, a plugin that
@@ -30,8 +30,8 @@ class LoginPackConflictTest {
 
     @Test
     void packModsThatTouchTheSameClassesCoexistWithTheLoginAndKickWraps() throws Exception {
-        Path packMods = Atm10Pack.root().resolve("atm10-eris").resolve("mods");
-        Assumptions.assumeTrue(Files.isDirectory(packMods), "no ATM10 mods directory");
+        Path packMods = TestPack.root().resolve("eris").resolve("mods");
+        Assumptions.assumeTrue(Files.isDirectory(packMods), "no test pack mods directory");
         Path dir = Boots.prepared("loginconflict", LaunchMode.ERIS, false);
         Path mods = Files.createDirectories(dir.resolve("mods"));
         for (String prefix : MODS) {
