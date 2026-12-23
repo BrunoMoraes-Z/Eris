@@ -281,6 +281,9 @@ final class ErisObjects {
         if ("minecraft:leash_knot".equals(type)) {
             return new ErisLeashHitch(server, entity);
         }
+        if ("minecraft:tnt".equals(type)) {
+            return new ErisTntPrimed(server, entity);
+        }
         if ("minecraft:end_crystal".equals(type)) {
             return new ErisEnderCrystal(server, entity);
         }

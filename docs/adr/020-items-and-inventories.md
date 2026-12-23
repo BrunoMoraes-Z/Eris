@@ -110,3 +110,11 @@ Decisions for the architect (also in PLUGIN-ROADMAP, M3 status): (a) `ErisInvent
 ## Note: reading a loot container (approved by `eris-architect`)
 
 `InventoryBridge#peek` reads a slot without generating a pending loot table (single chests, chest minecarts and boats). `getContents`, `getStorageContents`, `contains*`, `containsAtLeast`, `all`, `first` and `firstEmpty` use it, as Paper reads its raw list. `getItem`, `isEmpty`, `addItem`, the removals, the iterator and every write use `get`, which generates the loot first, so a write never overwrites it. Known differences: a double chest and a mod's own container generate on any read; the removals generate where Paper may not; an item already stored in a container whose loot is pending generates it when its mirror is used. See ADR-022 Amendment E, Ruling 2.
+
+## Note: the item of an item frame (approved by `eris-architect`, 2026-12-23)
+
+`ItemBridge#entityItem` also covers item frames, glow item frames and mod subclasses of them; the signature is unchanged. `ItemFrame#getItem()` needs it: WorldGuard calls it on every click on a frame, and with air it skips its `item-frame-rotation` flag. Dropped items and frames are the same question, "which stack does this entity hold", so a second method would add nothing.
+
+- An empty frame answers a **present** empty snapshot; `Optional.empty()` means the entity is neither kind or is gone. The answer is a copy, as Paper's `CraftItemFrame#getItem` returns (`asBukkitCopy`, checked in the build 133 bytecode).
+- **Reading only.** `setEntityItem` and the pickup delay stay with dropped items. Paper's `ItemFrame#setItem` also takes a "play sound" flag, which this signature cannot carry; writing gets its own method when a plugin needs it, and until then `ItemFrame#setItem` stays unsupported.
+- Implementation, on the hangings track: `McItems#entityItem` reads `ItemFrame#getItem`; the fake gets a frame; the "known difference" text of `ErisItemFrame` goes away. GameTest: a filled, an empty, a glow and a removed frame, a changed snapshot that leaves the frame alone, and `setEntityItem` on a frame that changes nothing. The WorldGuard differential covers `item-frame-rotation` with a filled frame.

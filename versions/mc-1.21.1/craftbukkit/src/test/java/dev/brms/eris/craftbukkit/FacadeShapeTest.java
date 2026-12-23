@@ -205,6 +205,9 @@ class FacadeShapeTest {
         assertThat(hanging).isAssignableFrom(load(pkg + "CraftPainting"));
         assertThat(org.bukkit.entity.Painting.class).isAssignableFrom(load(pkg + "CraftPainting"));
         assertThat(org.bukkit.entity.LeashHitch.class).isAssignableFrom(load(pkg + "CraftLeash"));
+        assertThat(entity).isAssignableFrom(load(pkg + "CraftTNTPrimed"));
+        assertThat(org.bukkit.entity.TNTPrimed.class)
+                .isAssignableFrom(load(pkg + "CraftTNTPrimed"));
         assertThat(entity).isAssignableFrom(load(pkg + "CraftEnderCrystal"));
         assertThat(org.bukkit.entity.EnderCrystal.class)
                 .isAssignableFrom(load(pkg + "CraftEnderCrystal"));

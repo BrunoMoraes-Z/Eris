@@ -25,6 +25,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -302,8 +303,14 @@ final class McItems implements ItemBridge {
     @Override
     public Optional<ItemSnapshot> entityItem(EntityBridge itemEntity) {
         bridge.requireMainThread("item entity item");
-        ItemEntity item = itemEntity(itemEntity);
-        return item == null ? Optional.empty() : Optional.of(codec.snapshot(item.getItem()));
+        Object handle = itemEntity.nativeHandle();
+        if (handle instanceof ItemEntity item) {
+            return Optional.of(codec.snapshot(item.getItem()));
+        }
+        // Glow frames and mods' frames are ItemFrames (ADR-020); an empty one answers empty stack.
+        return handle instanceof ItemFrame frame
+                ? Optional.of(codec.snapshot(frame.getItem()))
+                : Optional.empty();
     }
 
     @Override

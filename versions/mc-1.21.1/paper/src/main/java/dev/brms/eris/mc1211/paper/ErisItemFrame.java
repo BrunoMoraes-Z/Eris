@@ -8,13 +8,8 @@ import dev.brms.eris.mc1211.paper.generated.UnsupportedItemFrame;
 import org.bukkit.inventory.ItemStack;
 
 /**
- * An item frame (ADR-039).
- *
- * <p>Known difference from Paper: {@link #getItem()} asks {@code ItemBridge#entityItem}, whose
- * contract covers dropped items only, so it answers air for a frame that holds an item. It must not
- * throw: WorldGuard calls it on every interaction with a frame, and a failing handler would let the
- * interaction through. With air WorldGuard skips its {@code item-frame-rotation} flag and judges
- * the click by build and interact rights.
+ * An item frame (ADR-039). {@link #getItem()} is a copy of the stack it holds, air when empty
+ * (ADR-020); writing the item is not supported.
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "this-escape"})
 public class ErisItemFrame extends UnsupportedItemFrame {

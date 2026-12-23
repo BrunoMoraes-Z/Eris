@@ -530,7 +530,10 @@ public final class MinimalClient implements AutoCloseable {
             this(x, z, doneCommand, null, null, null, null, null);
         }
 
-        /** A client that left clicks the entity {@code entityId} {@code times} times. */
+        /**
+         * A client that left clicks the entity {@code entityId} {@code times} times, or with {@code
+         * times} zero right clicks it once with the main hand.
+         */
         public static Walk attack(int entityId, int times) {
             int[] target = {entityId, times};
             return new Walk(Double.NaN, Double.NaN, null, null, null, null, target, null);
@@ -781,6 +784,15 @@ public final class MinimalClient implements AutoCloseable {
     private void attack(int entityId, int times, List<String> chat)
             throws IOException, DataFormatException, InterruptedException {
         drain(chat);
+        if (times == 0) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream data = new DataOutputStream(bytes);
+            writeVarInt(data, entityId);
+            writeVarInt(data, 0); // interact
+            writeVarInt(data, 0); // main hand
+            data.writeBoolean(false); // not sneaking
+            send(PLAY_INTERACT, bytes.toByteArray());
+        }
         for (int i = 0; i < times; i++) {
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             DataOutputStream data = new DataOutputStream(bytes);

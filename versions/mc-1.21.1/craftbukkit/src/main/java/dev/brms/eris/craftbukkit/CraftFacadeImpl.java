@@ -94,6 +94,9 @@ public final class CraftFacadeImpl implements CraftFacade {
         if ("minecraft:end_crystal".equals(entity.typeKey())) {
             return new org.bukkit.craftbukkit.entity.CraftEnderCrystal(craft, entity);
         }
+        if ("minecraft:tnt".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftTNTPrimed(craft, entity);
+        }
         return shape == EntityShape.PROJECTILE
                 ? new CraftProjectile(craft, entity)
                 : new CraftEntity(craft, entity);

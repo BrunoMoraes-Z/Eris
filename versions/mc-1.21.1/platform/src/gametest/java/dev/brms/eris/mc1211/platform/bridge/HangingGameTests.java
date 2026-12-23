@@ -8,6 +8,7 @@ import dev.brms.eris.bridge.BlockSide;
 import dev.brms.eris.bridge.EntityHooks;
 import dev.brms.eris.bridge.HangingBreak;
 import dev.brms.eris.bridge.HangingPlace;
+import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.ObjectDamage;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
@@ -41,6 +42,7 @@ import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.decoration.GlowItemFrame;
 import net.minecraft.world.entity.decoration.HangingEntity;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.decoration.LeashFenceKnotEntity;
@@ -968,6 +970,44 @@ public final class HangingGameTests {
             require(helper, level.capturedBlockSnapshots.isEmpty(), "a snapshot stayed");
         } finally {
             remove(helper, mock);
+            clear(helper, room);
+        }
+        helper.succeed();
+    }
+
+    // --- the stack a frame holds (ADR-020) ------------------------------------------------------
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void theItemOfAFrameIsReadAsACopyAndNeverWritten(GameTestHelper helper) {
+        ErisGameBridge bridge = PluginService.bridge();
+        require(helper, bridge != null, "The plugin service has no live bridge");
+        Room room = room(helper);
+        try {
+            ItemFrame filled = frame(helper, room, new ItemStack(Items.DIAMOND));
+            var entity = bridge.entity(filled);
+            var read = bridge.items().entityItem(entity).orElseThrow();
+            require(helper, read.typeKey().equals("minecraft:diamond"), "filled: " + read);
+            var changed = read.withCount(5);
+            require(helper, filled.getItem().getCount() == 1, "a changed copy " + changed);
+            bridge.items().setEntityItem(entity, ItemSnapshot.of("minecraft:stone", 1));
+            require(helper, filled.getItem().is(Items.DIAMOND), "the frame was written");
+            filled.discard();
+            require(
+                    helper,
+                    bridge.items().entityItem(entity).isEmpty(),
+                    "a removed frame still answers");
+
+            ItemFrame empty = frame(helper, room, ItemStack.EMPTY);
+            var none = bridge.items().entityItem(bridge.entity(empty));
+            require(helper, none.isPresent() && none.get().isEmpty(), "empty: " + none);
+            empty.discard();
+
+            ItemFrame glow = new GlowItemFrame(helper.getLevel(), room.front(), Direction.SOUTH);
+            glow.setItem(new ItemStack(Items.EMERALD));
+            add(helper, glow);
+            var lit = bridge.items().entityItem(bridge.entity(glow)).orElseThrow();
+            require(helper, lit.typeKey().equals("minecraft:emerald"), "glow: " + lit);
+        } finally {
             clear(helper, room);
         }
         helper.succeed();

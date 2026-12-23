@@ -23,6 +23,7 @@ class HangingProtectionDifferentialTest {
         "place painting",
         "hit empty frame",
         "hit framed item",
+        "rotate framed item",
         "hit painting",
         "shoot framed item",
         "shoot painting",
@@ -84,11 +85,21 @@ class HangingProtectionDifferentialTest {
                 .toList();
     }
 
+    /**
+     * The game reads the {@code TileX} of a summoned hanging before {@code /summon} positions it,
+     * so it logs one error for each of the seven hangings of an area, on Paper too.
+     */
+    private static final QuietLog.Expected SUMMONED_HANGING =
+            QuietLog.Expected.line(
+                    "a summoned hanging", 14, "Block-attached entity at invalid position");
+
     private static void requireSame(Result result) throws java.io.IOException {
         System.out.println(result.markdown());
         assertThat(result.failures()).isEmpty();
         assertThat(rows(result.eris())).containsExactlyElementsOf(rows(result.reference()));
-        assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
+        assertThat(QuietLog.ofErisRun(result.script().name(), List.of(SUMMONED_HANGING)))
+                .as("quiet Eris log")
+                .isEmpty();
     }
 
     /** Both servers show each of these rows: equal rows alone would also pass if nothing ran. */
@@ -119,7 +130,6 @@ class HangingProtectionDifferentialTest {
         "outside hit crystal: frames=0 paintings=0 stands=0 crystals=0",
         "inside shoot framed item: frames=1 paintings=0 stands=0 crystals=0 drops=[]",
         "outside shoot framed item: frames=1 paintings=0 stands=0 crystals=0 drops=[diamondx1]",
-        "inside support removed: frames=0",
         "outside support removed: frames=0",
     };
 
@@ -129,7 +139,13 @@ class HangingProtectionDifferentialTest {
 
         requireSame(result);
         requireOnBoth(result, PROTECTED);
-        requireOnBoth(result, "outside explosion: frames=0");
+        requireOnBoth(
+                result,
+                "inside support removed: frames=0",
+                "inside explosion: frames=1",
+                "outside explosion: frames=0",
+                "turned_inside",
+                "turned_outside");
     }
 
     @Test
@@ -139,6 +155,12 @@ class HangingProtectionDifferentialTest {
         requireSame(result);
         requireOnBoth(result, PROTECTED);
         // GriefPrevention refuses every explosion break of a hanging, claimed or not.
-        requireOnBoth(result, "inside explosion: frames=1", "outside explosion: frames=1");
+        requireOnBoth(
+                result,
+                "inside support removed: frames=1",
+                "inside explosion: frames=1",
+                "outside explosion: frames=1",
+                "unturned_inside",
+                "turned_outside");
     }
 }

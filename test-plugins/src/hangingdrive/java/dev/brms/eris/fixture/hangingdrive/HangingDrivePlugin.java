@@ -156,7 +156,7 @@ public final class HangingDrivePlugin extends JavaPlugin implements Listener {
 
     private void floor() {
         for (int x = 200; x <= 270; x++) {
-            for (int z = 180; z <= 290; z++) {
+            for (int z = 180; z <= 300; z++) {
                 world.getBlockAt(x, Y - 1, z).setType(Material.OBSIDIAN);
                 world.getBlockAt(x, Y, z).setType(Material.OBSIDIAN);
             }
@@ -165,9 +165,11 @@ public final class HangingDrivePlugin extends JavaPlugin implements Listener {
 
     private void worldGuard() {
         command("/pos1 210," + (Y - 1) + ",190");
-        command("/pos2 228," + (Y + 10) + ",290");
+        command("/pos2 228," + (Y + 10) + ",300");
         command("rg define inside");
         command("rg flag inside other-explosion deny");
+        // Only a filled frame reaches this flag; without its item a visitor would be refused.
+        command("rg flag inside item-frame-rotation allow");
         // WorldGuard caches the bypass permission of an operator for a moment.
         then(80, () -> bot.setOp(false));
     }
@@ -176,7 +178,7 @@ public final class HangingDrivePlugin extends JavaPlugin implements Listener {
         command("adminclaims");
         then(5, () -> bot.getInventory().setItemInMainHand(new ItemStack(Material.GOLDEN_SHOVEL)));
         corner(210, 190);
-        corner(228, 290);
+        corner(228, 300);
         command("basicclaims");
         then(80, () -> bot.setOp(false));
     }
@@ -194,6 +196,7 @@ public final class HangingDrivePlugin extends JavaPlugin implements Listener {
         place(area + " place painting", wall, z += 8, Material.PAINTING);
         hit(area + " hit empty frame", wall, z += 8, "item_frame", "", 1);
         hit(area + " hit framed item", wall, z += 8, "item_frame", framed(), 1);
+        rotate(area, wall, z += 8);
         hit(area + " hit painting", wall, z += 8, "painting", "", 1);
         shoot(area + " shoot framed item", wall, z += 8, "item_frame", framed());
         shoot(area + " shoot painting", wall, z += 8, "painting", "");
@@ -262,10 +265,13 @@ public final class HangingDrivePlugin extends JavaPlugin implements Listener {
 
     /**
      * Out of pickup and blast range but beside the case: the harness simulates four chunks, so
-     * entities far from the bot would not tick and a summon there could not find its chunk.
+     * entities far from the bot would not tick and a summon there could not find its chunk. The
+     * step after the teleport is a real movement packet, as a vanilla client sends one: without it
+     * a headless client leaves the server's idea of which chunks to tick behind.
      */
     private void park(int z) {
         then(30, () -> bot.teleport(new Location(world, 236.5, Y + 1, z + 0.5)));
+        then(30, () -> bot.sendMessage("wg: walk 237.5 " + (z + 0.5) + " hangingdone"));
     }
 
     private void place(String label, int x, int z, Material material) {
@@ -295,6 +301,41 @@ public final class HangingDrivePlugin extends JavaPlugin implements Listener {
                 });
         // The client reads for a quarter of a second before its first click.
         then(20, () -> {});
+        park(z);
+        report(label, x, z);
+    }
+
+    /**
+     * Right clicks a filled frame. The console asks the game whether the item turned, since the API
+     * under test has no rotation accessor, and the answer is broadcast.
+     */
+    private void rotate(String area, int x, int z) {
+        String label = area + " rotate framed item";
+        wall(x, z);
+        clear(x, z);
+        summon("item_frame", x, z, framed());
+        stand(x, z, null);
+        then(
+                8,
+                () -> {
+                    Entity target = target(x, z, "item_frame");
+                    if (target == null) {
+                        say(label + ": no target");
+                        return;
+                    }
+                    bot.sendMessage("wg: click " + target.getEntityId());
+                });
+        then(20, () -> {});
+        String frame =
+                "@e[type=minecraft:item_frame,x="
+                        + (x - 1)
+                        + ",y="
+                        + (Y + 2)
+                        + ",z="
+                        + z
+                        + ",distance=..1.5,nbt={ItemRotation:1b}]";
+        console("execute if entity " + frame + " run tellraw @a \"turned_" + area + "\"");
+        console("execute unless entity " + frame + " run tellraw @a \"unturned_" + area + "\"");
         park(z);
         report(label, x, z);
     }

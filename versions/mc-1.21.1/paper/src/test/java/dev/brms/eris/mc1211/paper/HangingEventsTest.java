@@ -151,12 +151,25 @@ class HangingEventsTest {
         assertThat(wrap(stand)).isSameAs(wrap(stand));
     }
 
-    /** WorldGuard calls this on every click on a frame: it must answer, not throw. */
+    /** WorldGuard judges TNT that has no member behind it; it must be told what TNT is. */
     @Test
-    void theFrameItemIsAirRatherThanAFailure() {
-        ItemFrame frame = (ItemFrame) wrap(entity("minecraft:item_frame"));
+    void primedTntIsTntPrimedWithNoKnownSourceOrOrigin() {
+        var tnt = (org.bukkit.entity.TNTPrimed) wrap(entity("minecraft:tnt"));
 
-        assertThat(frame.getItem().getType()).isEqualTo(Material.AIR);
+        assertThat(tnt.getType()).isEqualTo(EntityType.TNT);
+        assertThat(tnt.getSource()).isNull();
+        assertThat(tnt.getOrigin()).isNull();
+    }
+
+    /** WorldGuard reads this on every click on a frame. */
+    @Test
+    void theFrameItemIsTheStackItHoldsAndAirWhenEmpty() {
+        var frame = new FakeItems.FakeFrameEntity(bridge, "minecraft:item_frame", AT);
+        ItemFrame wrapper = (ItemFrame) wrap(frame);
+
+        assertThat(wrapper.getItem().getType()).isEqualTo(Material.AIR);
+        frame.stack = ItemSnapshot.of("minecraft:diamond", 1);
+        assertThat(wrapper.getItem().getType()).isEqualTo(Material.DIAMOND);
     }
 
     @Test
