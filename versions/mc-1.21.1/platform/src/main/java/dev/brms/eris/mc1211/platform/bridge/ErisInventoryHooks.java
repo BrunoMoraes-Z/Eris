@@ -10,7 +10,9 @@ import dev.brms.eris.bridge.InventoryClose;
 import dev.brms.eris.bridge.InventoryCreative;
 import dev.brms.eris.bridge.InventoryDrag;
 import dev.brms.eris.bridge.InventoryHooks;
+import dev.brms.eris.bridge.InventoryMove;
 import dev.brms.eris.bridge.InventoryOpen;
+import dev.brms.eris.bridge.InventoryPickup;
 import dev.brms.eris.bridge.ItemDrop;
 import dev.brms.eris.bridge.ItemPickup;
 import dev.brms.eris.bridge.SimpleHookPoint;
@@ -36,7 +38,8 @@ import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
  * Item and inventory hooks (ADR-020). Open, close, drop and pickup come from NeoForge events at
  * {@code LOW} priority (after mods at {@code NORMAL}); each listener exits at once when its hook
  * has no subscriber. The click and held-slot hooks are fired by Mixins through {@link #fireClick}
- * and {@link #fireHeld}, which also check {@code hasSubscribers()} first.
+ * and {@link #fireHeld}, which also check {@code hasSubscribers()} first. The hopper hooks of
+ * ADR-039 are {@link ErisHopperHooks}, with switches of their own.
  */
 final class ErisInventoryHooks
         implements InventoryHooks, dev.brms.eris.mc1211.platform.InventoryMixinSupport.Handler {
@@ -52,6 +55,7 @@ final class ErisInventoryHooks
     private final SimpleHookPoint<ItemDrop> drop;
     private final SimpleHookPoint<ItemPickup> pickup;
     private final SimpleHookPoint<HeldSlotChange> held;
+    private final ErisHopperHooks hoppers;
     private final ActivatingHookPoint<InventoryOpen> openHook;
     private final ActivatingHookPoint<InventoryClose> closeHook;
     private final ActivatingHookPoint<InventoryClick> clickHook;
@@ -84,6 +88,7 @@ final class ErisInventoryHooks
         this.drop = new SimpleHookPoint<>("item.drop", logger);
         this.pickup = new SimpleHookPoint<>("item.pickup", logger);
         this.held = new SimpleHookPoint<>("inventory.held", logger);
+        this.hoppers = new ErisHopperHooks(bridge, logger);
         this.openHook = new ActivatingHookPoint<>(open, this::sync);
         this.closeHook = new ActivatingHookPoint<>(close, this::sync);
         this.clickHook = new ActivatingHookPoint<>(click, this::sync);
@@ -152,6 +157,7 @@ final class ErisInventoryHooks
 
     synchronized void unregister() {
         closed = true;
+        hoppers.close();
         dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(null);
         if (openOn) {
             NeoForge.EVENT_BUS.unregister(openListener);
@@ -218,6 +224,16 @@ final class ErisInventoryHooks
     @Override
     public HookPoint<HeldSlotChange> heldChange() {
         return heldHook;
+    }
+
+    @Override
+    public HookPoint<InventoryMove> moveItem() {
+        return hoppers.moveItem();
+    }
+
+    @Override
+    public HookPoint<InventoryPickup> pickupItem() {
+        return hoppers.pickupItem();
     }
 
     /** The container above the player inventory in a menu, or null for the player's own screen. */
