@@ -201,7 +201,8 @@ public class ErisInventory extends UnsupportedInventory {
         if (amount <= 0) {
             return true;
         }
-        for (int i = 0; i < getSize(); i++) {
+        // Storage slots only, as Paper and removeItem: armor and off hand do not count.
+        for (int i = 0; i < storageSize(); i++) {
             ItemSnapshot snapshot = bridge.peek(i);
             if (!snapshot.isEmpty()
                     && item.isSimilar(items().stack(snapshot))

@@ -603,4 +603,13 @@ class ItemsTest {
         inventory.addItem(diamond);
         assertThat(calls).contains("get", "set").doesNotContain("peek");
     }
+
+    /** As on Paper, what removeItem cannot take does not count. */
+    @Test
+    void containsAtLeastIgnoresArmorAndOffHand() {
+        PlayerInventory inventory = player("offhand").getInventory();
+        inventory.setItem(40, new ItemStack(Material.DIAMOND, 5));
+
+        assertThat(inventory.containsAtLeast(new ItemStack(Material.DIAMOND), 1)).isFalse();
+    }
 }
