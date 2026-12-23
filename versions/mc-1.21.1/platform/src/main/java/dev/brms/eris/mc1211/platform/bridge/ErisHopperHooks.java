@@ -25,6 +25,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
+import net.minecraft.world.Containers;
 import net.minecraft.world.WorldlyContainer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -35,6 +36,8 @@ import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.entity.CrafterBlockEntity;
+import net.minecraft.world.level.block.entity.DropperBlockEntity;
 import net.minecraft.world.level.block.entity.Hopper;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -45,12 +48,14 @@ import net.neoforged.neoforge.items.IItemHandler;
  * The hopper hooks of ADR-039 ({@code InventoryMoveItemEvent}, {@code InventoryPickupItemEvent}),
  * decided at the action site after the target accepted the item and before it receives it.
  *
- * <p>Eris copies and holds no item: a refusal takes the game's own branch for a target that does
- * not take it, which puts the item back. A plugin may change either inventory while it is asked,
- * and the game then goes on with what it read before, so after an allow the destination (and, for a
- * handler pull, the source) is read again and any difference refuses the move. A plugin's change of
- * the slot a push takes from is overwritten when the game puts the item back, as with every server
- * that asks with the item already taken.
+ * <p>Eris holds no item: a refusal takes the game's own branch for a target that does not take it,
+ * which puts the item back. The one exception is a block that was removed while a plugin was asked:
+ * it takes nothing more, and an item in transit that would go back into it is dropped where it was.
+ * A plugin may change either inventory while it is asked, and the game then goes on with what it
+ * read before, so after an allow the destination (and, for a handler pull, the source) is read
+ * again and any difference refuses the move. A plugin's change of the slot a push takes from is
+ * overwritten when the game puts the item back, as with every server that asks with the item
+ * already taken.
  */
 final class ErisHopperHooks implements HopperMixinSupport.Move, HopperMixinSupport.Pickup {
 
@@ -131,6 +136,9 @@ final class ErisHopperHooks implements HopperMixinSupport.Move, HopperMixinSuppo
             if (level == null) {
                 return false;
             }
+            if (source.isRemoved()) {
+                return refusedFromRemoved(source, stack);
+            }
             if (refusedBefore(level, source, true)) {
                 return true;
             }
@@ -165,6 +173,9 @@ final class ErisHopperHooks implements HopperMixinSupport.Move, HopperMixinSuppo
                                     : changed(level, at, state, there))
                             || (wasEmpty && !handler.getStackInSlot(slot).isEmpty())
                             || !handler.insertItem(slot, stack, true).isEmpty();
+            if (source.isRemoved()) {
+                return sourceRemoved(level, source, stack, refused);
+            }
             return refused && refuse(level, source, true);
         } catch (Throwable t) {
             failed("push", t);
@@ -250,6 +261,9 @@ final class ErisHopperHooks implements HopperMixinSupport.Move, HopperMixinSuppo
             if (level == null) {
                 return false;
             }
+            if (push && source instanceof BlockEntity block && block.isRemoved()) {
+                return refusedFromRemoved(block, stack);
+            }
             if (refusedBefore(level, initiator, push)) {
                 return true;
             }
@@ -309,11 +323,51 @@ final class ErisHopperHooks implements HopperMixinSupport.Move, HopperMixinSuppo
                                 || (destination instanceof WorldlyContainer sided
                                         && !sided.canPlaceItemThroughFace(slot, stack, direction));
             }
+            if (push && source instanceof BlockEntity block && block.isRemoved()) {
+                return sourceRemoved(level, block, stack, refused);
+            }
+            // A pull puts a refused item back into its source; a removed one cannot take it.
+            if (refused
+                    && !push
+                    && (entity != null ? !entity.isAlive() : there != null && there.isRemoved())) {
+                drop(level, entity != null ? entity.blockPosition() : at, stack);
+            }
             return refused && refuse(level, initiator, push);
         } catch (Throwable t) {
             failed("move", t);
             return false;
         }
+    }
+
+    /**
+     * A plugin removed the block that pushes while it was asked, and the block dropped what it
+     * held. A hopper's item in transit was not in it: an allowed move goes on, a refused one drops
+     * the item, which the game would put back into the removed block. A dropper's item and a
+     * crafter's ingredients were still in them, so their move is refused whatever the answer, and
+     * the crafter's result, which the game would otherwise throw out, is emptied.
+     */
+    private boolean sourceRemoved(
+            ServerLevel level, BlockEntity source, ItemStack stack, boolean refused) {
+        if (source instanceof DropperBlockEntity || source instanceof CrafterBlockEntity) {
+            refusedFromRemoved(source, stack);
+        } else if (!refused) {
+            return false;
+        } else if (source instanceof HopperBlockEntity) {
+            drop(level, source.getBlockPos(), stack);
+        }
+        return refuse(level, source, true);
+    }
+
+    /** The answer for any further move of a removed block in the same attempt. Returns true. */
+    private static boolean refusedFromRemoved(BlockEntity source, ItemStack stack) {
+        if (source instanceof CrafterBlockEntity) {
+            stack.setCount(0);
+        }
+        return true;
+    }
+
+    private static void drop(ServerLevel level, BlockPos at, ItemStack stack) {
+        Containers.dropItemStack(level, at.getX(), at.getY(), at.getZ(), stack.copy());
     }
 
     private boolean ask(ItemEndpoint from, ItemEndpoint to, boolean push, ItemStack stack) {
