@@ -805,9 +805,13 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
             return;
         }
         if (message.startsWith("/")) {
-            server.getCommands()
-                    .performPrefixedCommand(
-                            player.createCommandSourceStack(), message.substring(1));
+            // Not performPrefixedCommand: it drops a second slash, and Paper's handleCommand
+            // runs "//wand" as the command "/wand".
+            String command = message.substring(1);
+            var commands = server.getCommands();
+            commands.performCommand(
+                    commands.getDispatcher().parse(command, player.createCommandSourceStack()),
+                    command);
             return;
         }
         // The decorator chain carries NeoForge's ServerChatEvent, which the chat hook rides on.

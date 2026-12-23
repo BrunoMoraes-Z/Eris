@@ -15,6 +15,7 @@ import dev.brms.eris.plugin.boundary.FailureBoundary;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -34,6 +35,7 @@ import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.command.SimpleCommandMap;
 import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.permissions.PermissibleBase;
 import org.bukkit.permissions.ServerOperator;
 import org.bukkit.plugin.PluginManager;
@@ -485,6 +487,18 @@ public class ErisServer extends UnsupportedServer {
                     .proxied(toBridge(proxied.getCaller()), toBridge(proxied.getCallee()));
         }
         throw new IllegalArgumentException("Cannot make " + sender + " a vanilla command listener");
+    }
+
+    /**
+     * Fires {@code PlayerCommandPreprocessEvent}; main thread. The caller checks for listeners.
+     *
+     * @param message the command with its leading slash; never logged (ADR-039 section 6)
+     */
+    PlayerCommandPreprocessEvent preprocessCommand(Player player, String message) {
+        PlayerCommandPreprocessEvent event =
+                new PlayerCommandPreprocessEvent(player, message, new HashSet<>(online()));
+        pluginManager.callEvent(event);
+        return event;
     }
 
     /** What {@code Command#tabComplete} asks before it offers the names of players (ADR-041). */

@@ -103,10 +103,34 @@ class CommandPreprocessTest {
         listener = event -> event.setMessage("xspawn");
         assertThat(type("/home").message()).isEqualTo("xspawn");
 
+        chatWithASlashFiresItToo();
         nothingLogsTheText();
 
         Bukkit.getPluginManager().disablePlugin(plugin);
         assertThat(bridge.command.hasSubscribers()).isFalse();
+    }
+
+    /** Paper's {@code Player#chat("/x")} goes through the same event. */
+    private void chatWithASlashFiresItToo() {
+        var target = Bukkit.getPlayerExact("Typist");
+        List<String> seen = new ArrayList<>();
+        listener = event -> seen.add(event.getMessage());
+
+        player.chats.clear();
+        target.chat("/home");
+        target.chat("//wand");
+        target.chat("hello there");
+        assertThat(seen).containsExactly("/home", "//wand");
+        assertThat(player.chats).containsExactly("/home", "//wand", "hello there");
+
+        player.chats.clear();
+        listener = event -> event.setCancelled(true);
+        target.chat("/home");
+        assertThat(player.chats).isEmpty();
+
+        listener = event -> event.setMessage("xspawn");
+        target.chat("/home");
+        assertThat(player.chats).containsExactly("/spawn");
     }
 
     /** A listener that throws is reported, without the command that may hold a password. */

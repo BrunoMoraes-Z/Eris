@@ -17,6 +17,7 @@ import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.Server;
 import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerKickEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.metadata.MetadataValue;
@@ -1037,7 +1038,25 @@ public class ErisPlayer extends UnsupportedPlayer {
         if (message == null) {
             throw new IllegalArgumentException("message");
         }
-        AsyncGuard.run(server, "Player#chat", () -> bridge.chat(message));
+        AsyncGuard.run(server, "Player#chat", () -> say(message));
+    }
+
+    /**
+     * Paper's {@code CraftPlayer#chat} hands a slash line to {@code handleCommand}, which fires
+     * {@code PlayerCommandPreprocessEvent}; the bridge's command hook covers packets only.
+     */
+    private void say(String message) {
+        if (!message.startsWith("/")
+                || !isOnline()
+                || !server.erisPluginManager().hasListeners(PlayerCommandPreprocessEvent.class)) {
+            bridge.chat(message);
+            return;
+        }
+        PlayerCommandPreprocessEvent event = server.preprocessCommand(this, message);
+        if (!event.isCancelled()) {
+            // Paper drops one character of what the listeners left, whatever it is.
+            bridge.chat("/" + event.getMessage().substring(1));
+        }
     }
 
     @Override

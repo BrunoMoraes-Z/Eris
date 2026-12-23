@@ -1293,9 +1293,8 @@ public final class PaperBinding implements AutoCloseable {
             return;
         }
         PlayerCommandPreprocessEvent event =
-                new PlayerCommandPreprocessEvent(
-                        server.objects().player(command.player()), command.message(), recipients());
-        manager.callEvent(event);
+                server.preprocessCommand(
+                        server.objects().player(command.player()), command.message());
         if (event.isCancelled()) {
             command.cancelled(true);
         } else if (!event.getMessage().equals(command.message())) {
