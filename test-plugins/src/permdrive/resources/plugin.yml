@@ -1,0 +1,7 @@
+name: PermDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.permdrive.PermDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-014, Amendment F) that reports and changes permissions.
+commands:
+  permdrive: {}

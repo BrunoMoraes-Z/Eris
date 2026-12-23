@@ -268,6 +268,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.dropsdrive");
     }
 
+    /** The {@code permdrive} fixture plugin: reports and changes permissions (ADR-014 F). */
+    public static Path permdrivePlugin() {
+        return required("eris.test.fixture.permdrive");
+    }
+
     /** The {@code tabdrive} fixture plugin: commands that complete their arguments (ADR-041). */
     public static Path tabdrivePlugin() {
         return required("eris.test.fixture.tabdrive");

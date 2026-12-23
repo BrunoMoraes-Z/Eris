@@ -155,25 +155,6 @@ class TabCompleteDifferentialTest {
         return side.observations().stream().map(DifferentialRun.Observation::text).toList();
     }
 
-    /**
-     * Paper gates {@code /random} behind {@code minecraft.command.random}, an operator default
-     * ({@code CommandPermissions}, build 133), so before the grant the bot gets nothing. Eris keeps
-     * the game's rule, under which everyone may use it. The row must differ exactly so, once.
-     */
-    private static void requireKnown(List<String> paper, List<String> eris) {
-        String row = "tab: '/minecraft:random ' -> ";
-        String onPaper = row + "none";
-        String onEris = row + "18+0 [reset, roll, value]";
-        List<Integer> found = new ArrayList<>();
-        for (int i = 0; i < eris.size() && i < paper.size(); i++) {
-            if (paper.get(i).equals(onPaper) && eris.get(i).equals(onEris)) {
-                found.add(i);
-            }
-        }
-        assertThat(found).as("the known difference of /minecraft:random").hasSize(1);
-        eris.set(found.get(0), onPaper);
-    }
-
     @Test
     void pluginCommandsCompleteAlikeOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(script());
@@ -182,7 +163,6 @@ class TabCompleteDifferentialTest {
         assertThat(result.failures()).isEmpty();
         List<String> paper = texts(result.reference());
         List<String> onEris = new ArrayList<>(texts(result.eris()));
-        requireKnown(paper, onEris);
         assertThat(onEris).containsExactlyElementsOf(paper);
         // Equal runs would also pass if nothing was completed.
         for (DifferentialRun.Observed side : List.of(result.reference(), result.eris())) {

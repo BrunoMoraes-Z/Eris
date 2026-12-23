@@ -48,6 +48,7 @@ public final class MinimalClient implements AutoCloseable {
     // Command completion, 1.21.1 play tables (GameProtocols): request and answer.
     private static final int PLAY_COMMAND_SUGGESTION = 0x0B;
     private static final int PLAY_COMMAND_SUGGESTIONS = 0x10;
+    private static final int PLAY_COMMANDS = 0x11;
 
     // Protocol 767 play ids for movement (minecraft-data pc/1.21.1/protocol.json): the server's
     // position packet, the client's confirmation of it, and the client's position packet.
@@ -1007,6 +1008,74 @@ public final class MinimalClient implements AutoCloseable {
             found.add(new Suggestions(id, start, length, List.copyOf(entries)));
         }
         return found;
+    }
+
+    /**
+     * The labels below the root of the last command tree ({@code commands}, layout of protocol 767)
+     * among {@code packets}, or {@code null} when there is none. Only vanilla argument types can be
+     * read, which is all a server sends to a client without mods.
+     */
+    public static java.util.SortedSet<String> commandRoots(List<PlayPacket> packets)
+            throws IOException {
+        java.util.SortedSet<String> roots = null;
+        for (PlayPacket packet : packets) {
+            if (packet.id() != PLAY_COMMANDS) {
+                continue;
+            }
+            DataInputStream in = new DataInputStream(new ByteArrayInputStream(packet.data()));
+            int count = readVarInt(in);
+            String[] names = new String[count];
+            int[][] children = new int[count][];
+            for (int i = 0; i < count; i++) {
+                int flags = in.readUnsignedByte();
+                children[i] = new int[readVarInt(in)];
+                for (int child = 0; child < children[i].length; child++) {
+                    children[i][child] = readVarInt(in);
+                }
+                if ((flags & 8) != 0) {
+                    readVarInt(in); // redirect
+                }
+                int type = flags & 3;
+                if (type != 0) {
+                    names[i] = readString(in);
+                }
+                if (type == 2) {
+                    skipArgumentProperties(in, readVarInt(in));
+                    if ((flags & 16) != 0) {
+                        readString(in); // suggestion provider
+                    }
+                }
+            }
+            roots = new java.util.TreeSet<>();
+            for (int child : children[readVarInt(in)]) {
+                roots.add(names[child]);
+            }
+        }
+        return roots;
+    }
+
+    /** The properties of one {@code command_argument_type} id, in registry order of 1.21.1. */
+    private static void skipArgumentProperties(DataInputStream in, int parser) throws IOException {
+        switch (parser) {
+            case 1 -> skipBounds(in, 4);
+            case 2, 4 -> skipBounds(in, 8);
+            case 3 -> skipBounds(in, 4);
+            case 5 -> readVarInt(in); // string
+            case 6, 30 -> in.readByte(); // entity, score_holder
+            case 42 -> in.readInt(); // time
+            case 43, 44, 45, 46 -> readString(in); // resource and tag keys
+            default -> {
+                if (parser > 49) {
+                    throw new IOException("Unknown command argument type " + parser);
+                }
+            }
+        }
+    }
+
+    private static void skipBounds(DataInputStream in, int width) throws IOException {
+        int flags = in.readUnsignedByte();
+        int bytes = ((flags & 1) != 0 ? width : 0) + ((flags & 2) != 0 ? width : 0);
+        in.skipNBytes(bytes);
     }
 
     /** The texts of the system chat packets among {@code packets}, in order. */

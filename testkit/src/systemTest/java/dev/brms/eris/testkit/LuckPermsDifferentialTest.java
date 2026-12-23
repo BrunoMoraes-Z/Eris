@@ -156,6 +156,132 @@ class LuckPermsDifferentialTest {
         assertQuietLog("diff-luckperms-bridge-eris");
     }
 
+    /** One cell of the vanilla command matrix: what to tell LuckPerms, then what to type. */
+    private static final List<List<String>> VANILLA_CELLS =
+            List.of(
+                    List.of(),
+                    List.of(
+                            "permission set minecraft.command.list true",
+                            "permission set minecraft.command.random true",
+                            "permission set minecraft.command.teleport true"),
+                    List.of(
+                            "permission set minecraft.command.list false",
+                            "permission set minecraft.command.random false",
+                            "permission set minecraft.command.teleport false"),
+                    List.of(
+                            "permission unset minecraft.command.list",
+                            "permission unset minecraft.command.random",
+                            "permission unset minecraft.command.teleport",
+                            "permission set minecraft.command true"));
+
+    private static final List<String> VANILLA_CELL_NAMES =
+            List.of("unset", "granted", "denied", "parent");
+
+    private static final List<String> VANILLA_LINES =
+            List.of("list", "random value 5..6", "tp ErisBot");
+
+    private static List<String> vanillaCommands(int port) throws Exception {
+        List<String> seen = new java.util.ArrayList<>();
+        try (PermissionBot player = PermissionBot.join(port, "ErisBot");
+                PermissionBot operator = PermissionBot.join(port, "ErisOp")) {
+            for (int cell = 0; cell < VANILLA_CELLS.size(); cell++) {
+                for (String user : List.of("ErisBot", "ErisOp")) {
+                    for (String change : VANILLA_CELLS.get(cell)) {
+                        operator.type("permdrive console lp user " + user + " " + change);
+                    }
+                }
+                Thread.sleep(2000);
+                // Drop what the changes and the other player's commands left behind.
+                player.type("permdrive");
+                operator.type("permdrive");
+                for (String line : VANILLA_LINES) {
+                    seen.add(
+                            VANILLA_CELL_NAMES.get(cell)
+                                    + " ErisBot /"
+                                    + line
+                                    + " -> "
+                                    + plain(player.type(line)));
+                    seen.add(
+                            VANILLA_CELL_NAMES.get(cell)
+                                    + " ErisOp /"
+                                    + line
+                                    + " -> "
+                                    + plain(operator.type(line)));
+                }
+            }
+        }
+        return seen;
+    }
+
+    /** Whether the command ran or was refused; the texts around it carry random numbers. */
+    private static String plain(List<String> chat) {
+        String all = String.join(" ", chat);
+        if (all.contains("Unknown or incomplete command")) {
+            return "refused";
+        }
+        if (all.contains("players online")
+                || all.contains("Teleported")
+                || all.matches("(?s).*[Rr]andom.*[56].*")) {
+            return "ran";
+        }
+        return "other " + chat;
+    }
+
+    /**
+     * ADR-014 Amendment F with the real LuckPerms: {@code /list} (no level), {@code /random} (none)
+     * and {@code /tp} (level 2) for a non-operator and an operator, with nothing set, granted,
+     * denied, and granted through the parent {@code minecraft.command}. The one known difference
+     * (F.7) is an explicit denial against an operator of a command with a level.
+     */
+    @Test
+    void vanillaCommandsUnderLuckPermsAreTheSameOnPaperAndOnEris() throws Exception {
+        java.util.UUID op =
+                java.util.UUID.nameUUIDFromBytes(
+                        "OfflinePlayer:ErisOp".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        FixtureScript script =
+                base("luckperms-vanilla")
+                        .plugin(TestEnvironment.permdrivePlugin())
+                        .file(
+                                "ops.json",
+                                "[{\"uuid\":\""
+                                        + op
+                                        + "\",\"name\":\"ErisOp\",\"level\":4,"
+                                        + "\"bypassesPlayerLimit\":false}]\n")
+                        .awaitConsole("luckperms enabled", "Successfully enabled\\.")
+                        .client("vanilla", LuckPermsDifferentialTest::vanillaCommands)
+                        .stop()
+                        .build();
+        Result result = DifferentialRun.both(script);
+        System.out.println(result.markdown());
+        keepLibraries("diff-luckperms-vanilla-paper");
+
+        assertThat(result.failures()).isEmpty();
+        List<String> paper =
+                new java.util.ArrayList<>(
+                        result.reference().observations().stream()
+                                .map(DifferentialRun.Observation::text)
+                                .toList());
+        List<String> eris =
+                new java.util.ArrayList<>(
+                        result.eris().observations().stream()
+                                .map(DifferentialRun.Observation::text)
+                                .toList());
+        String row = "vanilla: denied ErisOp /tp ErisBot -> ";
+        assertThat(paper).contains(row + "ran");
+        assertThat(eris).contains(row + "refused");
+        eris.set(eris.indexOf(row + "refused"), row + "ran");
+        assertThat(eris).containsExactlyElementsOf(paper);
+        assertThat(paper)
+                .contains(
+                        "vanilla: unset ErisBot /list -> refused",
+                        "vanilla: unset ErisOp /list -> ran",
+                        "vanilla: granted ErisBot /list -> ran",
+                        "vanilla: granted ErisBot /tp ErisBot -> ran",
+                        "vanilla: denied ErisOp /list -> refused",
+                        "vanilla: parent ErisBot /list -> ran")
+                .noneMatch(line -> line.contains(" -> other "));
+    }
+
     /** The report phases of the {@code defaults} scenario, in order. */
     private static final List<String> PHASES =
             List.of(
