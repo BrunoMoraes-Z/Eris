@@ -5,12 +5,16 @@ package dev.brms.eris.mc1211.platform.bridge;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.mojang.brigadier.tree.CommandNode;
 import dev.brms.eris.bridge.CommandBridge;
+import dev.brms.eris.bridge.CommandCompletionRequest;
 import dev.brms.eris.bridge.CommandHandler;
 import dev.brms.eris.bridge.CommandOwner;
 import dev.brms.eris.bridge.CommandSenderBridge;
 import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.command.CommandPolicy;
 import dev.brms.eris.mc1211.platform.command.ErisRootNode;
@@ -25,7 +29,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import net.minecraft.commands.CommandSourceStack;
@@ -34,6 +40,8 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.vehicle.MinecartCommandBlock;
+import net.minecraft.world.phys.Vec2;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
@@ -534,6 +542,9 @@ final class BrigadierCommands implements CommandBridge {
                         .executes(context -> run(label, "", context))
                         .then(
                                 Commands.argument("args", StringArgumentType.greedyString())
+                                        // A custom provider is what makes the client ask (ADR-041).
+                                        .suggests((context, suggestions) ->
+                                                suggest(label, context.getSource(), suggestions))
                                         .executes(context ->
                                                 run(
                                                         label,
@@ -578,6 +589,80 @@ final class BrigadierCommands implements CommandBridge {
             LOGGER.error("Plugin command /{} failed; isolated", label, t);
             return 0;
         }
+    }
+
+    // ---- argument completion (ADR-041) -----------------------------------------------------
+
+    /** How long a caller off the server thread waits for the server thread. */
+    private static final long COMPLETION_TIMEOUT_SECONDS = 5;
+
+    /**
+     * The completions of the {@code args} node. A player's request is already on the server thread
+     * and is answered at once; the console, and a mod that asks off-thread, are queued, so the
+     * handler always runs on the server thread. The future never fails: Brigadier never completes
+     * the combined future when one provider fails, which would block the console thread for ever.
+     */
+    private CompletableFuture<Suggestions> suggest(
+            String label, CommandSourceStack source, SuggestionsBuilder builder) {
+        if (server.isSameThread()) {
+            return CompletableFuture.completedFuture(completions(label, source, builder));
+        }
+        Suggestions none = Suggestions.empty().join();
+        CompletableFuture<Suggestions> answer =
+                new CompletableFuture<Suggestions>()
+                        .completeOnTimeout(none, COMPLETION_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        server.execute(() -> {
+            if (!answer.isDone()) {
+                // A stopped server runs the task on the calling thread: nothing to ask then.
+                answer.complete(server.isSameThread() ? completions(label, source, builder) : none);
+            }
+        });
+        return answer;
+    }
+
+    /** Server thread only. The label is looked up on every call, as {@link #run} does. */
+    private Suggestions completions(
+            String label, CommandSourceStack source, SuggestionsBuilder builder) {
+        try {
+            Registration registration = live.get(label);
+            if (registration != null) {
+                CommandCompletionRequest request =
+                        new CommandCompletionRequest(
+                                label,
+                                builder.getRemaining(),
+                                builder.getInput(),
+                                locationOf(source));
+                List<String> texts =
+                        registration.handler().complete(senders.apply(source), request);
+                SuggestionsBuilder word = builder.createOffset(request.replaceFrom());
+                for (String text : texts) {
+                    if (text != null) {
+                        word.suggest(text);
+                    }
+                }
+                return word.build();
+            }
+        } catch (Throwable t) {
+            // Everything, an Error included: this runs inside the packet handler and the console's
+            // completer. Only the class is logged, the message may repeat what was typed.
+            LOGGER.error(
+                    "Completion of plugin command /{} failed; isolated: {}",
+                    label,
+                    t.getClass().getName());
+        }
+        return Suggestions.empty().join();
+    }
+
+    private static LocationRecord locationOf(CommandSourceStack source) {
+        Vec3 at = source.getPosition();
+        Vec2 rotation = source.getRotation(); // x is the pitch, y the yaw
+        return new LocationRecord(
+                source.getLevel().dimension().location().toString(),
+                at.x,
+                at.y,
+                at.z,
+                rotation.y,
+                rotation.x);
     }
 
     /** The client's command tree changes with registrations. */
