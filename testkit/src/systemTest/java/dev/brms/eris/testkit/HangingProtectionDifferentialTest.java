@@ -144,8 +144,8 @@ class HangingProtectionDifferentialTest {
                 "inside support removed: frames=0",
                 "inside explosion: frames=1",
                 "outside explosion: frames=0",
-                "turned_inside",
-                "turned_outside");
+                "heard by ErisBot: turned_inside",
+                "heard by ErisBot: turned_outside");
     }
 
     @Test
@@ -160,7 +160,7 @@ class HangingProtectionDifferentialTest {
                 "inside support removed: frames=1",
                 "inside explosion: frames=1",
                 "outside explosion: frames=1",
-                "unturned_inside",
-                "turned_outside");
+                "heard by ErisBot: unturned_inside",
+                "heard by ErisBot: turned_outside");
     }
 }
