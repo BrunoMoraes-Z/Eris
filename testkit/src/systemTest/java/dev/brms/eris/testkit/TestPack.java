@@ -207,6 +207,8 @@ final class TestPack {
             installOfficial();
         }
         Path dir = directory(mode);
+        // A run that was killed leaves its fixture plugins and NMS grant behind.
+        PackFixtureState.restore(dir);
         configure(dir);
         for (int n = 1; n <= WARM_UP_BOOTS; n++) {
             if (Files.exists(dir.resolve("test-logs/pack-warmup-" + n + ".done"))) {

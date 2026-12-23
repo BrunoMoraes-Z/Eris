@@ -69,9 +69,9 @@ class TestPackPluginsTest {
                 TestEnvironment.nmsGrantedPlugin(),
                 jars.get(2),
                 StandardCopyOption.REPLACE_EXISTING);
-        // The pack directory is shared: put eris.toml back the way it was once the run is over.
-        Path erisToml = dir.resolve("eris.toml");
-        byte[] erisTomlBefore = Files.isRegularFile(erisToml) ? Files.readAllBytes(erisToml) : null;
+        // The pack directory is shared: put eris.toml back the way it was once the run is over. A
+        // killed run is undone by the next TestPack.prepare.
+        PackFixtureState.save(dir);
         ErisTomlFixture.grantNms(dir, "NmsGranted");
         Run withPlugins;
         try {
@@ -84,14 +84,7 @@ class TestPackPluginsTest {
                             true,
                             List.of(STATUS, PLUGINS));
         } finally {
-            for (Path jar : jars) {
-                Files.deleteIfExists(jar);
-            }
-            if (erisTomlBefore == null) {
-                Files.deleteIfExists(erisToml);
-            } else {
-                Files.write(erisToml, erisTomlBefore);
-            }
+            PackFixtureState.restore(dir);
         }
 
         System.out.println("test pack plain /eris status: " + plain.answers().get(0));
