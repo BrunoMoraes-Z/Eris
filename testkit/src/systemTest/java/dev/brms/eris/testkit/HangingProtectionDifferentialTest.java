@@ -87,11 +87,11 @@ class HangingProtectionDifferentialTest {
 
     /**
      * The game reads the {@code TileX} of a summoned hanging before {@code /summon} positions it,
-     * so it logs one error for each of the seven hangings of an area, on Paper too.
+     * so it logs one error for each of the eight hangings of an area, on Paper too.
      */
     private static final QuietLog.Expected SUMMONED_HANGING =
             QuietLog.Expected.line(
-                    "a summoned hanging", 14, "Block-attached entity at invalid position");
+                    "a summoned hanging", 16, "Block-attached entity at invalid position");
 
     private static void requireSame(Result result) throws java.io.IOException {
         System.out.println(result.markdown());
