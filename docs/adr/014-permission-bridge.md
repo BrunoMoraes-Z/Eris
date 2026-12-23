@@ -1,6 +1,6 @@
 # ADR-014: Bidirectional permission bridge
 
-- Status: accepted (requirement: user decision 2026-12-19; spike done 2026-12-19; amended 2026-12-19 with the generic mod path, see Amendment A; command hook redesigned in A.8 after the Brigadier boot-layer finding; Amendment D of 2026-12-21, live registry and replaced permissibles, implemented; its D.8, owner decision of 2026-12-22, makes the permission plugin govern mod-owned nodes too; Amendment E, automatic selection of `eris:bridge`, proposed and awaiting the owner)
+- Status: accepted (requirement: user decision 2026-12-19; spike done 2026-12-19; amended 2026-12-19 with the generic mod path, see Amendment A; command hook redesigned in A.8 after the Brigadier boot-layer finding; Amendment D of 2026-12-21, live registry and replaced permissibles, implemented; its D.8, owner decision of 2026-12-22, makes the permission plugin govern mod-owned nodes too; Amendment E, automatic selection of `eris:bridge`, proposed and awaiting the owner; Amendment F of 2026-12-23, owner decision, vanilla commands follow Paper's defaults while plugins are present, accepted, not implemented)
 - Date: 2026-12-19
 - Relates to: ADR-008, roadmap M1, ARCHITECTURE section 10 (FTB Ranks in ATM10)
 
@@ -313,7 +313,7 @@ It allocates nothing when no provider has an opinion.
 
 - An undeclared child named `command.*` or `minecraft.command.*` of a default permission gets no implied spec, so the bridge does not grant it as a plugin default.
 - A mod asking about a plugin node (through `eris:bridge`) gets the default from Eris's snapshot, not from the replacement. They differ when LuckPerms runs with `apply-bukkit-default-permissions: false`.
-- `minecraft.command.<x>` asked through a replaced permissible is answered by the replacement. Paper registers those nodes with defaults and Eris does not, so the query direction of ADR-034 Amendment A does not reach LuckPerms' players. Separate track.
+- `minecraft.command.<x>` asked through a replaced permissible is answered by the replacement. Paper registers those nodes with defaults and Eris does not, so the query direction of ADR-034 Amendment A does not reach LuckPerms' players. Amendment F closes this for vanilla commands.
 - The default subscriptions of Eris's players hold Eris's delegate, so a default change recalculates the original permissible, not the replacement. LuckPerms is unaffected (its maps notify it).
 - A plugin that adds children to a registered default permission and only calls `Permission#recalculatePermissibles` does not rebuild the expanded defaults until the next registry change.
 - The node specs follow a registration made off the main thread at the next tick.
@@ -405,3 +405,116 @@ Feasible, and safe enough to propose **once E.4 is fixed**. Not safe with the ha
 ### E.6 Tests if accepted
 
 GameTest: the Mixin applies; each condition of E.3(1) alone keeps the given value; another handler that selected itself is kept; an unselected foreign factory changes nothing; the file is byte-identical after a save. Handler: silence calls the delegate once with the same player and context objects; fake, pre-login and offline players; non-boolean and context nodes; `contains` does not iterate. System with the real LuckPerms on a default install: `spark` granted and denied for a non-operator and an operator, `*`, `"off"`, LuckPerms disabled while running, FTB Ranks alone, and official parity with no plugins. ATM10: query cost and boot log.
+
+## Amendment F (2026-12-23): vanilla commands follow Paper's defaults while plugins are present
+
+Status: **accepted (owner decision, 2026-12-23), not implemented.** It changes what decides a vanilla command when no provider has an opinion (A.3, A.4, step 3 of the table in D.4). Mod commands and servers without plugins are unchanged.
+
+### F.1 Problem
+
+The owner decided that vanilla commands follow Paper's permission rules: the nodes `minecraft.command.<name>` and Paper's defaults for them. Eris already asks the providers for those names (ADR-034 Amendment A), but falls back to the game's own requirement. `TabCompleteDifferentialTest` showed one consequence: a non-operator may use `/random` on Eris and not on Paper.
+
+### F.2 What Paper does
+
+**[Verified, `javap` on `paper-1.21.1.jar` build 133 and paper-api 1.21.1]**
+
+- **Commands with no requirement.** `Commands.<init>` replaces the requirement of every *root* node that has none. The new one allows a source whose `CommandSource` is `CommandSource.NULL`, and otherwise returns `sender.hasPermission("minecraft.command.<target>")`. `<target>` is the end of the redirect chain.
+- **Commands with a level.** `canUse` records the node being tested, so that `CommandSourceStack#hasPermission(int)` inside a requirement becomes `level >= n || sender.hasPermission("minecraft.command.<node>")`. Two kinds of source need **both** instead: `CommandSource.NULL`, for which the permission half is always true, and a command block while `force-follow-perm-level` is on (the default). `ignore-vanilla-permissions` in `commands.yml` (off by default) drops the level half.
+- **The name is taken from the node being tested**, not from the root: the nested node `random reset` asks `minecraft.command.reset`. This corrects ADR-034 Amendment A.
+- **Defaults.** `CraftServer#enablePlugins(POSTWORLD)`, after the plugins are enabled and before a late `permissions.yml`, registers `minecraft`, its child `minecraft.command` and the children of that one. `me`, `msg`, `help`, `trigger` and `teammsg` default to `TRUE`; every other one to `OP`. All 77 vanilla commands of a dedicated server are registered, plus `minecraft.command.selector`. A name a plugin registered first keeps the plugin's definition.
+- An unregistered name answers the operator status. **`OP` means "is in `ops.json`", whatever the level.**
+
+**[Verified]** The numeric levels in the command classes are identical in the NeoForge 21.1.268 jar and in Paper's.
+
+### F.3 Every vanilla command whose default differs
+
+"Game" is the level the requirement asks for; 0 means no requirement.
+
+| Commands | Game | Paper default | Non-operator | Operator below the game's level |
+|---|---|---|---|---|
+| `list`, `random` | 0 | `OP` | **game allows, Paper refuses** | same |
+| `help`, `me`, `msg` (`tell`, `w`), `teammsg` (`tm`), `trigger` | 0 | `TRUE` | same | same |
+| the 51 other commands | 2 | `OP` | same | **level 1: game refuses, Paper allows** |
+| `ban`, `ban-ip`, `banlist`, `debug`, `deop`, `kick`, `op`, `pardon`, `pardon-ip`, `setidletimeout`, `tick`, `transfer`, `whitelist` | 3 | `OP` | same | **levels 1 and 2: game refuses, Paper allows** |
+| `jfr`, `perf`, `save-all`, `save-off`, `save-on`, `stop` | 4 | `OP` | same | **levels 1 to 3: game refuses, Paper allows** |
+
+Three nested nodes have a level of their own: `random reset` (2), the sequence argument of `random value` and `random roll` (2), and `debug function` (3). Paper opens them to every operator too.
+
+So there are two differences: `/list` and `/random` close for non-operators, and **every operator gets every vanilla command, whatever level `ops.json` or `op-permission-level` gives**. The second widens rights: a level 1 operator can run `/op` and `/stop`. It is what the owner's decision says and what Paper does, but an operator moving from NeoForge may not expect it, so F.7 logs it.
+
+### F.4 When the rule applies
+
+The rule is on exactly while the bridge holds a PLUGIN-owned node named `minecraft.command`. The Paper binding registers it (F.5), and the binding exists only when `plugins/` holds at least one jar at `ServerAboutToStart` (ARCHITECTURE 8.1). Hence:
+
+- No plugin jar: no binding, no node, the game's rule. This holds with a permission *mod* too: `CommandPermissions.active()` is true with FTB Ranks alone, so it must **not** be used as the condition.
+- Plugin jars present: on from the end of the `POSTWORLD` enable, before any player can join, until the binding closes. A plugin that fails to load or is disabled does not switch it off: the rule must not change under players while the server runs.
+
+### F.5 Decision
+
+1. **The binding registers Paper's tree**, where Paper does: after `enableStage(POSTWORLD)` and before the late `ServerPermissions.register`. The names and defaults are facts read from the bytecode; the descriptions are Eris's own text. The plugin's definition wins on a duplicate. The `minecraft.nbt.*`, `minecraft.debugstick*`, `minecraft.commandblock` and `minecraft.admin.*` nodes are not registered, because Eris does not enforce them. The existing sync (D.3) turns the declarations into node specs, so a plugin's `setDefault` and the parent `minecraft.command` work, and LuckPerms sees the declarations as on Paper. **No `bridge-api` change.**
+2. **The gate.** The explicit step of `canUse` is unchanged and still comes first. When it has no answer, the rule is used only if all of these hold; otherwise the node's own requirement decides, as today:
+   - the rule is on (F.4);
+   - the root label of the gate is owned by `VANILLA` (`ErisRootNode#ownerOf`). The label comes from the node's permission name, so the overlay alias `minecraft:random` is covered;
+   - `source.source` is itself a `ServerPlayer` and not a `FakePlayer`. `getPlayer()` is not enough: a sign click has the player as its *entity* and `CommandSource.NULL` as its source.
+
+   Then, with `stock(s)` for the node's own requirement and `d` for the default of `minecraft.command.<target>` for this player (for a node below the root, `d` is the operator status):
+
+   | `d` | Answer |
+   |---|---|
+   | true | `stock(source)`, or else `stock(source.withMaximumPermission(4))` |
+   | false, root node | `stock(source) && source.hasPermission(1)` |
+   | false, node below the root | `stock(source)` |
+
+   Evaluating the requirement at level 4, instead of answering true, keeps any non-level condition in it, a predicate installed by FTB Ranks included. In the second row a non-operator's source has level 0, so `/list` and `/random` close and every other command was closed already. A source with a higher level was raised by a mod on purpose (`withPermission`), and mod stability comes first.
+3. **The query** `hasPermission("minecraft.command.<x>")` for a vanilla `<x>` must agree with the gate. `McPermissions#paperNameAnswer` returns null today once the name is registered, which would hide a grant on `command.<x>`. It must ask both names (`explicitOfEither`) and then the registered default. An unregistered name and a mod's command keep the present path.
+
+### F.6 Who is affected
+
+| Case | Result |
+|---|---|
+| LuckPerms or another permission plugin | An explicit answer on `command.<x>` or `minecraft.command.<x>` decides first, as today. With none, Paper's default. The parent `minecraft.command` now grants its children. |
+| Permission mod together with plugins | Its explicit answer still comes before the default (D.8). FTB Ranks granting `command.list` reopens `/list`. |
+| Permission mod, no plugins | Unchanged. |
+| Mod commands, and a vanilla label a mod extended (`touched`) | Unchanged, the mod's requirement. A mod's subcommand under a vanilla root must not close with the root. |
+| Plugin commands, also over a vanilla label | Unchanged (ADR-023). |
+| Console, RCON | Unchanged: level 4, and always operators on Paper. |
+| Command blocks and command minecarts | Unchanged. On Paper level **and** permission, and the block's sender is always an operator, so the level decides. |
+| Functions | Unchanged: they are parsed, macros included, with a `CommandSource.NULL` source at the function level. |
+| Signs | The default rule does not apply (`CommandSource.NULL`), as on Paper. |
+| `/execute as <player> run ...` | Parsed with the source of whoever typed it, on both servers. |
+
+### F.7 Differences kept
+
+- **An explicit denial binds an operator.** On Paper it does not for a command with a level, because `level >= n` is enough. D.8 and decision point 3 (an owner decision) say the permission plugin governs, so Eris keeps its behaviour. For `/list`, `/random` and the other level 0 commands both servers refuse.
+- Eris names nested nodes `command.random.reset`; Paper's `minecraft.command.reset` is not asked. A grant of `minecraft.command.*` therefore does not open the three nested nodes of F.3 to a non-operator.
+- `minecraft.command.selector` is not enforced, so an operator of level 1 still cannot use `@a`. `ignore-vanilla-permissions` and `force-follow-perm-level` are not read.
+- Source raised above level 0 by a mod, fake players and mod-extended labels: the game's rule (F.5).
+- An explicit denial still reaches a sign's command, because the explicit step asks `getPlayer()`. Older behaviour, not changed here; on Paper the sign works. Follow-up.
+- If a plugin sets the default of `/list` or `/random` to `FALSE`, operators keep it.
+- With LuckPerms' `apply-bukkit-default-permissions: false` the gate still uses the registered default (D.6).
+
+One INFO line at server start, only when the rule is on and either `op-permission-level` or an `ops.json` entry is below 4: `Plugins are present: vanilla commands follow Paper's permissions, so every operator may use all of them whatever the operator level.`
+
+### F.8 Implementation brief
+
+**`paper-plugin-engineer`** (`versions/mc-1.21.1/paper`)
+1. A `VanillaCommandPermissions` class with the 78 names and defaults, called from `PaperBinding#enable`. Add the children to the parents before the expanded defaults are rebuilt for the last time (D.6 notes that later children are not seen), in one batch.
+2. The nodes leave the bridge when the binding closes.
+3. Tests: the full list and defaults; a plugin that declared `minecraft.command.list` with `true` wins; `setDefault` reaches the node spec; `minecraft.command` granted by an attachment grants a child; order against `permissions.yml` in both settings; `PermissionRegistryTest` still shows that an *undeclared* child gets no implied spec.
+
+**`neoforge-platform-engineer`** (`versions/mc-1.21.1/platform`)
+1. The gate of F.5(2) in `CommandPermissions` and the two Eris node classes; a volatile flag in `McPermissions` for F.4, kept by `registerNode` and `unregisterNode`; the query of F.5(3); the INFO line.
+2. No allocation on the path with the rule off. With it on, read the spec directly (`nodeDefault` builds an `Optional`); `withMaximumPermission` may allocate, and only for an operator below the needed level.
+3. GameTests, rule on (nodes registered by the test): a non-operator loses `list` and `random` in parse, execution and client tree and keeps the five `TRUE` commands with their aliases; operators of level 1, 2 and 3 get `stop`, `op` and `random reset`; explicit grant and denial on either name; query equals gate for each vanilla root; `minecraft:random` over a shadowed label; sign, elevated source, fake player, command block, function with a macro, console; mod command and mod-extended label; `/reload`.
+4. GameTests, rule off: a mod provider alone leaves `list`, `random` and `stop` at the game's rule. The present assertions that `minecraft.command.list` is true for a non-operator stay as this case.
+5. A GameTest that reads the vanilla roots of the live tree with a level 0 source and fails if the set that passes is not the seven of F.3 with their aliases. It guards the table on a version change.
+
+**`stability-perf-engineer`** (`testkit`)
+1. `TabCompleteDifferentialTest`: delete `requireKnown`; the first `/minecraft:random ` row becomes `none` on Eris, the row after the grant stays `18+0 [reset, roll, value]`, and the test expects **zero** differences.
+2. New `VanillaPermissionDifferentialTest`, Paper against Eris: for a non-operator and for operators of level 1, 2, 3 and 4 (`ops.json`), the vanilla root labels of the client tree without the `minecraft:` ones, and `hasPermission` and the declared default of all 78 names. Zero differences expected. Then the denied operator of F.7 as an asserted known difference.
+3. `LuckPermsDifferentialTest`: `list`, `random` and `tp` for both kinds of player, unset, granted, denied, and granted through `minecraft.command`.
+4. `ParityTest` unchanged and green.
+
+**With the implementation:** update `PERMISSION-MODS.md` (step 3 of the order), `PROGRESS.md` and the README compatibility table, and tell operators about `/list` and operator levels.
+
+**To verify while implementing:** that no mod of the test pack sends `/list` or `/random` for a non-operator with an unraised source; that EssentialsX's `/list` shadows the vanilla one on both servers.

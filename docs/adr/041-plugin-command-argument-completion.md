@@ -110,7 +110,7 @@ Completion follows the node, so it always comes from the command that would run:
 - `CommandMap#tabComplete` for a vanilla or mod command gives nothing instead of the game's suggestions. A `CommandBridge` query is added when a plugin needs it (ARCHITECTURE 9.2).
 - An empty answer is sent to the client, as NeoForge does; Paper sends nothing.
 - Commands of the Brigadier lifecycle API are not supported on Eris at all, so neither are their suggestions.
-- Not a difference of completion, seen by the differential: Paper gates vanilla commands behind `minecraft.command.<name>`, an operator default for `/random`, so a non-operator gets no completions for `/minecraft:random` there; Eris keeps the game's own rule, under which everyone may use it (ADR-014 keeps Paper's defaults unregistered). After the permission is granted both answer alike.
+- Not a difference of completion, seen by the differential: Paper gates vanilla commands behind `minecraft.command.<name>`, an operator default for `/random`, so a non-operator gets no completions for `/minecraft:random` there; Eris keeps the game's own rule, under which everyone may use it (ADR-014 keeps Paper's defaults unregistered). After the permission is granted both answer alike. The owner decided on 2026-12-23 to follow Paper: ADR-014 Amendment F removes this difference once implemented.
 - The differential sends its requests through the existing `Client` step of `FixtureScript`; no `Complete` step was added (track 4 above).
 
 ## Consequences

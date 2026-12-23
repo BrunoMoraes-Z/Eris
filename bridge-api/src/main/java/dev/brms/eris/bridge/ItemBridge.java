@@ -101,12 +101,17 @@ public interface ItemBridge {
     Optional<EntityBridge> dropItem(LocationRecord at, ItemSnapshot stack);
 
     /**
-     * The stack an item entity holds, or empty when the entity is not an item entity or is gone.
+     * A copy of the stack an entity holds: a dropped item, or an item frame (glow item frames and
+     * mod subclasses included). An empty frame gives a present, empty snapshot; the result is empty
+     * only when the entity is neither kind or is gone.
      */
     @MainThread
     Optional<ItemSnapshot> entityItem(EntityBridge itemEntity);
 
-    /** Replaces the stack an item entity holds; ignored when it is not an item entity. */
+    /**
+     * Replaces the stack a dropped item holds; ignored for any other entity, item frames included
+     * (writing a frame also needs Paper's sound flag, ADR-020).
+     */
     @MainThread
     void setEntityItem(EntityBridge itemEntity, ItemSnapshot stack);
 
