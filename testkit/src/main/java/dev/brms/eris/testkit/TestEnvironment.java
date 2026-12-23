@@ -236,6 +236,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.hopperdrive");
     }
 
+    /** The {@code hopperload} fixture plugin: 1000 running hoppers (ADR-039 section 9). */
+    public static Path hopperLoadPlugin() {
+        return required("eris.test.fixture.hopperload");
+    }
+
     /** The {@code wgdrive} fixture plugin: drives WorldGuard regions and flags as the bot. */
     public static Path wgdrivePlugin() {
         return required("eris.test.fixture.wgdrive");

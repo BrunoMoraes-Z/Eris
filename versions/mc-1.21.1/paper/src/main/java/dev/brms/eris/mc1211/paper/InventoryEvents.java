@@ -267,17 +267,12 @@ final class InventoryEvents {
         drop.cancelled(event.isCancelled());
     }
 
-    /** Hot path: no item snapshot and no block state until a plugin asks (ADR-039 section 9). */
+    /** Hot path: nothing but the event is built until a plugin asks (ADR-039 section 9). */
     void onMoveItem(InventoryMove move) {
         if (!manager.hasListeners(InventoryMoveItemEvent.class)) {
             return;
         }
-        LazyMoveEvent event =
-                new LazyMoveEvent(
-                        Containers.endpoint(server, move.source()),
-                        placeholder(),
-                        Containers.endpoint(server, move.destination()),
-                        move);
+        LazyMoveEvent event = new LazyMoveEvent(placeholder(), move);
         manager.callEvent(event);
         if (event.isCancelled()) {
             move.cancelled(true);
@@ -323,15 +318,41 @@ final class InventoryEvents {
         }
     }
 
+    /**
+     * The inventories are built on first use too: the API's getters read its fields, so all three
+     * are overridden and the fields stay null.
+     */
     private final class LazyMoveEvent extends InventoryMoveItemEvent {
 
         private final InventoryMove move;
+        private Inventory source;
+        private Inventory destination;
         private ItemStack item;
 
-        LazyMoveEvent(
-                Inventory source, ItemStack stand, Inventory destination, InventoryMove move) {
-            super(source, stand, destination, move.sourceInitiated());
+        LazyMoveEvent(ItemStack stand, InventoryMove move) {
+            super(null, stand, null, move.sourceInitiated());
             this.move = move;
+        }
+
+        @Override
+        public Inventory getSource() {
+            if (source == null) {
+                source = Containers.endpoint(server, move.source());
+            }
+            return source;
+        }
+
+        @Override
+        public Inventory getDestination() {
+            if (destination == null) {
+                destination = Containers.endpoint(server, move.destination());
+            }
+            return destination;
+        }
+
+        @Override
+        public Inventory getInitiator() {
+            return move.sourceInitiated() ? getSource() : getDestination();
         }
 
         @Override

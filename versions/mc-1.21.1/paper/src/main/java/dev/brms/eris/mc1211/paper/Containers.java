@@ -146,7 +146,7 @@ final class Containers {
     private static InventoryHolder holderOf(ErisServer server, ErisBlock block) {
         var state = block.getState();
         if (state instanceof org.bukkit.block.Chest chest) {
-            InventoryHolder both = doubleChest(server, block);
+            InventoryHolder both = doubleChest(server, block, chest);
             return both != null ? both : chest;
         }
         if (state instanceof InventoryHolder holder) {
@@ -160,9 +160,10 @@ final class Containers {
      * a region joined to one inside shares its items. The left side is the {@code type=right}
      * block, the first of the game's compound container. Null for a single chest.
      */
-    private static DoubleChest doubleChest(ErisServer server, ErisBlock block) {
+    private static DoubleChest doubleChest(
+            ErisServer server, ErisBlock block, org.bukkit.block.Chest state) {
         // The canonical state text: chest data has no typed class in this binding.
-        String data = block.getBlockData().getAsString();
+        String data = state.getBlockData().getAsString();
         boolean reachedLeft = data.contains("type=left");
         if (!reachedLeft && !data.contains("type=right")) {
             return null;

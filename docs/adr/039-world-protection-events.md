@@ -1,6 +1,6 @@
 # ADR-039: World-protection events (fire, fluids, buckets, hoppers, hangings, commands)
 
-- Status: Accepted for the scope (approved by the owner); design by `eris-architect`. Contracts landed; the platform halves of fire (T1a) and of fluids and buckets (T2a) are implemented and approved; their bindings (T1b, T2b) are implemented and in review; the platform half of hoppers (T3a) is implemented, its binding (T3b) and T4 and T5 are pending. Owner questions at the end carry defaults
+- Status: Accepted for the scope (approved by the owner); design by `eris-architect`. Contracts landed; the platform halves of fire (T1a) and of fluids and buckets (T2a) are implemented and approved; their bindings (T1b, T2b) are implemented and in review; both halves of hoppers (T3a, T3b) are implemented and the differential passes, their review is pending; T4 and T5 are pending. Owner questions at the end carry defaults
 - Date: 2026-12-22
 - Relates to: ADR-008 (hybrid events), ADR-009 (threading), ADR-016 (fake players), ADR-022 and ADR-027 (block and dispenser hooks), ADR-028 (mod veto), ADR-030 (deciding at the action site), ADR-031 (a plugin cancel is final), roadmap M4
 - ADR-038 is taken by a proposal on another branch.
@@ -218,7 +218,9 @@ Static scan, every Mixin class of the pack, jar-in-jar included **[verified]**; 
 
 **T2a baselines (empty listener):** flow 56 B per event, form 80 to 104 B. Both are well inside their 400 B; the 2x rule counts from 56 B and 104 B.
 
-**T3a baselines (empty listener, item not read, C2):** push 344 B, pull 456 B, plain container 344 B per event (about 0.1 us); 1000 running hoppers, 250 events a tick, cost 27 to 48 us a tick more than without a listener, about 400 B per event. The 2x rule counts from 456 B and 344 B. With the real plugins the load is not measured yet (T3b).
+**T3a baselines (empty listener, item not read, C2):** push 344 B, pull 456 B, plain container 344 B per event (about 0.1 us); 1000 running hoppers, 250 events a tick, cost 27 to 48 us a tick more than without a listener, about 400 B per event. The 2x rule counts from 456 B and 344 B. With the real plugins: see the T3b baselines.
+
+**T3b measurement** (`HopperPerfTest`, a real server, 1000 hoppers, 250 move events a tick, main-thread allocation; each figure is the difference to a boot without a listener, so it carries the noise between boots): platform and binding with an empty listener about 450 to 470 B per event (560 to 810 B while the event built both inventories eagerly); a listener that asks the three holders 1 400 to 1 550 B; WorldGuard 7.0.12 in the wilderness 5 700 to 6 100 B per event, against 4 600 B on Paper build 133, about 1.8 MB a tick against 1.4 MB. The time per event is below what the main thread's CPU counter resolves in this set-up; the binding alone takes under 0.1 us in a loop with an empty listener. **The holders are outside the 600 B figure**, which is defined for an empty handler.
 
 The numbers of the other tracks are **provisional**: they were not measured. The first accepted run of each track records its baseline, and a later result above twice the baseline blocks the merge (as ADR-030).
 
