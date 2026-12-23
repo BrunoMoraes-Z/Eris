@@ -308,7 +308,11 @@ public final class VanillaPermissionGameTests {
         try (Subscription tree = paperTree(helper);
                 Subscription command =
                         bridge.commands()
-                                .register("random", List.of(), (sender, label, args) -> true)) {
+                                .register(
+                                        "random",
+                                        List.of("eristest:random"),
+                                        (sender, label, args) -> true)) {
+            require(helper, root(helper).overlay().containsKey("minecraft:random"), "no overlay");
             require(
                     helper,
                     !usable(
@@ -457,6 +461,8 @@ public final class VanillaPermissionGameTests {
                                 "help", "list", "me", "msg", "tell", "w", "random", "teammsg", "tm",
                                 "trigger"));
         Set<String> shown = shown(helper, nullSource(helper, 0, null));
+        // Registered by the game only in a development run; a server has no /test.
+        shown.remove("test");
         require(helper, shown.equals(expected), "level 0 vanilla commands: " + shown);
         helper.succeed();
     }
