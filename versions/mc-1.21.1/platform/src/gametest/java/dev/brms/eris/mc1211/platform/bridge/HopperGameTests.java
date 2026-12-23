@@ -1187,7 +1187,7 @@ public final class HopperGameTests {
                 return;
             }
             int tick = seen[4]++;
-            // An item dropped into a chunk whose entities are not loaded yet cannot be counted.
+            // An item dropped into a chunk that is not entity-ticking yet cannot be counted.
             // Loading is asynchronous, so a number of ticks does not say when it is done.
             if (!forced.stream()
                     .allMatch(c ->
