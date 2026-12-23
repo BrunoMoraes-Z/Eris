@@ -3,12 +3,12 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.ChunkBridge;
+import dev.brms.eris.bridge.ChunkCapture;
 import dev.brms.eris.bridge.ChunkCoord;
 import dev.brms.eris.bridge.EntityBridge;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.chunk.status.ChunkStatus;
 
 /** A view of a chunk by world and coordinates; it does not keep the chunk loaded. */
 final class McChunk implements ChunkBridge {
@@ -51,21 +51,14 @@ final class McChunk implements ChunkBridge {
     }
 
     @Override
+    public Optional<ChunkCapture> capture(boolean heightMap, boolean biomes, boolean light) {
+        return world.capture(x, z, heightMap, biomes, light);
+    }
+
+    @Override
     public Object nativeHandle() {
         ServerLevel level = world.levelOrNull();
-        if (level == null) {
-            return null;
-        }
-        LevelChunk chunk = level.getChunkSource().getChunkNow(x, z);
-        if (chunk == null && isLoaded()) {
-            // Reached FULL this tick; the visible map catches up at the next one.
-            chunk =
-                    level.getChunkSource().getChunk(x, z, ChunkStatus.FULL, false)
-                                    instanceof LevelChunk c
-                            ? c
-                            : null;
-        }
-        return chunk;
+        return level == null ? null : world.loadedNow(level, x, z);
     }
 
     @Override

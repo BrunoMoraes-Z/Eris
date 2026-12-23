@@ -23,7 +23,7 @@ An Eris server without plugins must be indistinguishable from official NeoForge,
 - Everything written into the repository is in English. Java of the MC version (21 for 1.21.1), no Lombok. Package `dev.brms.eris.mc1211.platform`.
 
 ## Tests
-NeoForge GameTests for in-game behaviour; `testkit` for log parity and Mixin audit (`-Dmixin.debug.verify=true`) against ATM10. A conflict with a pack mod is a blocking bug.
+NeoForge GameTests for in-game behaviour; `testkit` for log parity and Mixin audit (`-Dmixin.debug.verify=true`) against the test pack of `testkit/testpack`. A conflict with a pack mod is a blocking bug.
 
 ## Output
 What changed, evidence (logs, tests), impact on parity and performance.

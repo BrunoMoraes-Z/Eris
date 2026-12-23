@@ -8,7 +8,8 @@ import net.minecraft.world.level.LevelAccessor;
 /**
  * The factory of block states. Of Paper's {@code CraftBlockStates} only the snapshots of a level
  * and a position are provided (the members {@code BlockStateListPopulator} and the block-state
- * lists of WorldEdit's adapters use); the tile-entity state types are not captured (ADR-022).
+ * lists of WorldEdit's adapters use). Every state a facade block answers is a {@link
+ * CraftBlockState}, the typed ones included.
  */
 public final class CraftBlockStates {
 

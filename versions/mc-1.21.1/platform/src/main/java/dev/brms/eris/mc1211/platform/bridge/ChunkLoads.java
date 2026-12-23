@@ -245,6 +245,11 @@ final class ChunkLoads {
         if (level == null) {
             return null;
         }
+        LevelChunk unloading = world.unloadingChunk(x, z);
+        if (unloading != null) {
+            // Before anything else, and without a ticket: a load now would read the old file.
+            return unloading;
+        }
         LevelChunk loaded = level.getChunkSource().getChunkNow(x, z);
         if (loaded != null) {
             hold(level, x, z);

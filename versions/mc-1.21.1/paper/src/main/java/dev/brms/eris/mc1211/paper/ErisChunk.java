@@ -3,17 +3,18 @@
 package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.ChunkBridge;
+import dev.brms.eris.bridge.ChunkCapture;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedChunk;
 import org.bukkit.Chunk;
+import org.bukkit.ChunkSnapshot;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
 
 /**
  * A {@code Chunk} backed by a {@link ChunkBridge}: coordinates, world, loaded state, load and
- * entities. Block access (M3) throws a clear {@link UnsupportedOperationException}. A view, not an
- * owner: it does not keep the chunk loaded. Public and non-final only so the CraftBukkit facade can
- * extend it.
+ * entities, blocks and snapshots. A view, not an owner: it does not keep the chunk loaded. Public
+ * and non-final only so the CraftBukkit facade can extend it.
  */
 @SuppressWarnings({
     "unchecked",
@@ -91,6 +92,57 @@ public class ErisChunk extends UnsupportedChunk {
             }
         }
         return states;
+    }
+
+    @Override
+    public ChunkSnapshot getChunkSnapshot() {
+        return getChunkSnapshot(true, false, false);
+    }
+
+    @Override
+    public ChunkSnapshot getChunkSnapshot(
+            boolean includeMaxblocky, boolean includeBiome, boolean includeBiomeTemp) {
+        return getChunkSnapshot(includeMaxblocky, includeBiome, includeBiomeTemp, true);
+    }
+
+    /**
+     * A copy of the chunk (ADR-022 Amendment E). As Paper it may be asked from any thread and loads
+     * the chunk; unlike Paper it never generates one.
+     *
+     * @throws IllegalStateException when the chunk was never generated or is still generating, or
+     *     the world or the server is shutting down
+     */
+    @Override
+    public ChunkSnapshot getChunkSnapshot(
+            boolean includeMaxblocky,
+            boolean includeBiome,
+            boolean includeBiomeTemp,
+            boolean includeLightData) {
+        boolean biomes = includeBiome || includeBiomeTemp;
+        ChunkCapture capture =
+                bridge.capture(includeMaxblocky, biomes, includeLightData).orElse(null);
+        World world = getWorld();
+        if (capture == null || world == null) {
+            throw new IllegalStateException(
+                    "Cannot take a snapshot of chunk "
+                            + getX()
+                            + ", "
+                            + getZ()
+                            + " of "
+                            + bridge.worldKey()
+                            + ": it was never generated or is still generating, or the world or server is"
+                            + " shutting down"
+                            + " (Eris does not generate a chunk for a snapshot)");
+        }
+        return new ErisChunkSnapshot(
+                server,
+                capture,
+                getX(),
+                getZ(),
+                world.getName(),
+                includeMaxblocky,
+                biomes,
+                includeLightData);
     }
 
     @Override

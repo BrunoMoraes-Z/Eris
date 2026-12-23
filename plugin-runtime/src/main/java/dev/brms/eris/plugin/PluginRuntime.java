@@ -255,6 +255,12 @@ public final class PluginRuntime {
      */
     public void disableAll() {
         startQueuedAsync(null);
+        // All at once: a plugin's task may also fail on a call for a plugin disabled before it.
+        for (LoadedPlugin plugin : loadOrder) {
+            if (plugin.state() == PluginState.ENABLED) {
+                plugin.boundary().disabling();
+            }
+        }
         List<LoadedPlugin> reversed = new ArrayList<>(loadOrder);
         Collections.reverse(reversed);
         for (LoadedPlugin plugin : reversed) {
@@ -428,6 +434,7 @@ public final class PluginRuntime {
 
     /** Runs onDisable and removes listeners, tasks and the class loader. */
     private void cleanup(LoadedPlugin plugin) {
+        plugin.boundary().disabling();
         PluginInstance instance = plugin.instance();
         if (instance != null) {
             plugin.boundary().lifecycle("onDisable", instance::disable);

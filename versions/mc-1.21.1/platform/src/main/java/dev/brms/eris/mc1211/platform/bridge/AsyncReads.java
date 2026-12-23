@@ -4,11 +4,13 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import net.minecraft.server.MinecraftServer;
 import net.neoforged.neoforge.common.NeoForge;
@@ -36,19 +38,29 @@ final class AsyncReads {
     private final Set<String> warned = ConcurrentHashMap.newKeySet();
     private final java.util.function.Consumer<ServerTickEvent.Post> listener = this::drain;
     private boolean installed;
+    private boolean closed;
+
+    /** One per waiting caller: completes it when no server thread will serve it any more. */
+    private final Set<Runnable> callers = ConcurrentHashMap.newKeySet();
 
     AsyncReads(MinecraftServer server, System.Logger logger) {
         this.server = server;
         this.logger = logger;
     }
 
+    /**
+     * Stops serving: every waiting caller, and every later one, gets the answer it asked for in
+     * this case at once, instead of waiting for a server thread that is stopping.
+     */
     synchronized void close() {
+        closed = true;
         if (installed) {
             NeoForge.EVENT_BUS.unregister(listener);
             installed = false;
         }
-        // Waiting callers time out on their own; nothing runs off the server thread.
         queue.clear();
+        callers.forEach(Runnable::run);
+        callers.clear();
     }
 
     private synchronized void install() {
@@ -70,6 +82,19 @@ final class AsyncReads {
 
     /** One warning per plugin call site that reads blocks off the server thread. */
     void warnOnce(String operation) {
+        warnOnce(
+                "reads blocks off the server thread (" + operation + ")",
+                "it works, but a read of an unloaded chunk waits for the server thread");
+    }
+
+    /** The same for a chunk snapshot, which always waits for the server thread. */
+    void warnSnapshotOnce() {
+        warnOnce(
+                "takes a chunk snapshot off the server thread",
+                "it works, but every such call waits for the server thread to make the copy");
+    }
+
+    private void warnOnce(String what, String consequence) {
         String site =
                 StackWalker.getInstance()
                         .walk(frames ->
@@ -90,17 +115,34 @@ final class AsyncReads {
         if (warned.add(site)) {
             logger.log(
                     System.Logger.Level.WARNING,
-                    "A plugin reads blocks off the server thread ("
-                            + operation
-                            + ") at "
+                    "A plugin "
+                            + what
+                            + " at "
                             + site
-                            + ": it works, but a read of an unloaded chunk waits for the server"
-                            + " thread (once per call site)");
+                            + ": "
+                            + consequence
+                            + " (once per call site)");
         }
     }
 
     /** Runs {@code read} on the server thread and waits at most the timeout. */
     <T> T hop(Supplier<T> read) {
+        return hopAsync(
+                () -> CompletableFuture.completedFuture(read.get()),
+                () -> {
+                    throw new IllegalStateException(
+                            "Asynchronous block read aborted: the server is stopping");
+                });
+    }
+
+    /**
+     * Like {@link #hop} for a read that may have to wait for something else, such as a chunk load:
+     * {@code read} runs on the server thread, must not block, and the caller waits for the future
+     * it returns, with one bound over both steps. {@code onClose} is the answer once {@link #close}
+     * was called. One of the permits is held only until the server thread has served the request,
+     * so slow loads do not keep other reads out of the queue.
+     */
+    <T> T hopAsync(Supplier<CompletableFuture<T>> read, Supplier<T> onClose) {
         try {
             if (!waiting.tryAcquire(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                 throw new IllegalStateException("Asynchronous block read timed out");
@@ -109,19 +151,31 @@ final class AsyncReads {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Asynchronous block read interrupted", e);
         }
+        AtomicBoolean permit = new AtomicBoolean(true);
+        Runnable release =
+                () -> {
+                    if (permit.getAndSet(false)) {
+                        waiting.release();
+                    }
+                };
+        CompletableFuture<T> result = new CompletableFuture<>();
+        Runnable abandon =
+                () -> {
+                    try {
+                        result.complete(onClose.get());
+                    } catch (Throwable t) {
+                        result.completeExceptionally(t);
+                    }
+                };
         try {
-            CompletableFuture<T> result = new CompletableFuture<>();
-            queue.add(() -> {
-                if (result.isDone()) {
-                    return; // the caller gave up
+            synchronized (this) {
+                if (closed) {
+                    return onClose.get();
                 }
-                try {
-                    result.complete(read.get());
-                } catch (Throwable t) {
-                    result.completeExceptionally(t);
-                }
-            });
-            install();
+                callers.add(abandon);
+                queue.add(() -> serve(read, result, release));
+                install();
+            }
             try {
                 return result.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
             } catch (TimeoutException e) {
@@ -138,7 +192,33 @@ final class AsyncReads {
                 throw new IllegalStateException("Asynchronous block read interrupted", e);
             }
         } finally {
-            waiting.release();
+            callers.remove(abandon);
+            release.run();
+        }
+    }
+
+    private static <T> void serve(
+            Supplier<CompletableFuture<T>> read, CompletableFuture<T> result, Runnable release) {
+        if (result.isDone()) {
+            return; // the caller gave up, or was answered by close
+        }
+        try {
+            read.get()
+                    .whenComplete((value, failure) -> {
+                        if (failure == null) {
+                            result.complete(value);
+                        } else {
+                            result.completeExceptionally(
+                                    failure instanceof CompletionException
+                                                    && failure.getCause() != null
+                                            ? failure.getCause()
+                                            : failure);
+                        }
+                    });
+        } catch (Throwable t) {
+            result.completeExceptionally(t);
+        } finally {
+            release.run();
         }
     }
 }

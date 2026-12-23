@@ -222,6 +222,28 @@ class GameplayTest {
         assertThat(seeded.useItemResult()).isEqualTo(dev.brms.eris.bridge.Tri.TRUE);
     }
 
+    /** A plugin command under {@code /execute as <mob>} checks the mob's permission. */
+    @Test
+    void anEntityAnswersPermissionChecksAsAnUnprivilegedSender() {
+        var fake =
+                new FakeWorlds.FakeLiving(
+                        bridge,
+                        "minecraft:zombie",
+                        new dev.brms.eris.bridge.LocationRecord(WORLD, 1, 65, 1, 0, 0));
+        org.bukkit.entity.Entity zombie =
+                ((ErisServer) org.bukkit.Bukkit.getServer()).objects().entity(fake);
+        org.bukkit.Bukkit.getPluginManager()
+                .addPermission(
+                        new org.bukkit.permissions.Permission(
+                                "eris.test.everyone",
+                                org.bukkit.permissions.PermissionDefault.TRUE));
+
+        assertThat(zombie.hasPermission("eris.test.everyone")).isTrue();
+        assertThat(zombie.hasPermission("eris.test.nobody")).isFalse();
+        zombie.setOp(true);
+        assertThat(zombie.isOp()).isFalse();
+    }
+
     @Test
     void interactEntityAndAtEntityAreSeparateEventsWithTheirOwnHandlerList() {
         FakeBridge.FakePlayer player = player();

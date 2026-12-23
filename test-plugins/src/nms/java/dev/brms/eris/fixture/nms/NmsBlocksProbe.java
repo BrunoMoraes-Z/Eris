@@ -69,6 +69,62 @@ final class NmsBlocksProbe {
     }
 
     /**
+     * {@code CraftBlockStates#getBlockState} on the blocks with a typed or lootable state (ADR-022
+     * Amendment E): each must be a {@code CraftBlockState} that keeps its Bukkit interface. C is
+     * {@code Chest}, S is {@code Sign}, L is {@code Lootable}.
+     */
+    @SuppressWarnings("deprecation") // the legacy sign lines, which every version has
+    static String states(Player player) {
+        return "chest:"
+                + state(player, "minecraft:chest")
+                + ",sign:"
+                + state(player, "minecraft:oak_sign")
+                + ",barrel:"
+                + state(player, "minecraft:barrel");
+    }
+
+    @SuppressWarnings("deprecation")
+    private static String state(Player player, String data) {
+        org.bukkit.block.Block block = player.getLocation().getBlock().getRelative(0, 4, 0);
+        org.bukkit.block.data.BlockData before = block.getBlockData();
+        block.setBlockData(org.bukkit.Bukkit.createBlockData(data), false);
+        try {
+            net.minecraft.server.level.ServerLevel level =
+                    ((CraftWorld) player.getWorld()).getHandle();
+            net.minecraft.core.BlockPos pos =
+                    new net.minecraft.core.BlockPos(block.getX(), block.getY(), block.getZ());
+            CraftBlockState state =
+                    org.bukkit.craftbukkit.block.CraftBlockStates.getBlockState(level, pos);
+            boolean handle = state.getHandle() == level.getBlockState(pos);
+            String kind =
+                    (state instanceof org.bukkit.block.Chest ? "C" : "-")
+                            + (state instanceof org.bukkit.block.Sign ? "S" : "-")
+                            + (state instanceof org.bukkit.loot.Lootable ? "L" : "-");
+            if (state instanceof org.bukkit.block.Sign sign) {
+                sign.setLine(0, "eris");
+                sign.update();
+                kind +=
+                        ((org.bukkit.block.Sign) block.getState()).getLine(0).equals("eris")
+                                ? "W"
+                                : "-";
+            }
+            if (state instanceof org.bukkit.block.Chest chest) {
+                kind +=
+                        chest.getLootTable() == null
+                                        && chest.getInventory().getSize() == 27
+                                        && chest.copy() instanceof CraftBlockState
+                                ? "I"
+                                : "-";
+            }
+            return kind + (handle ? "H" : "-");
+        } catch (RuntimeException e) {
+            return "ERR(" + e.getClass().getSimpleName() + ")";
+        } finally {
+            block.setBlockData(before, false);
+        }
+    }
+
+    /**
      * The N2 round 2 members: the {@code worlds} map WorldEdit reads reflectively, {@code
      * CraftNamespacedKey}, the public {@code CraftBlock} constructor and a {@code
      * BlockStateListPopulator} that records a write, leaves the level alone until {@code

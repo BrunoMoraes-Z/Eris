@@ -55,9 +55,7 @@ public interface ChunkBridge {
      * @param light copy sky and block light, about as much memory as the blocks of a plain chunk
      */
     @AnyThread
-    default Optional<ChunkCapture> capture(boolean heightMap, boolean biomes, boolean light) {
-        throw new UnsupportedOperationException("ChunkBridge#capture is not implemented");
-    }
+    Optional<ChunkCapture> capture(boolean heightMap, boolean biomes, boolean light);
 
     /**
      * The live {@code LevelChunk}; {@code null} when not loaded. CraftBukkit layer and platform

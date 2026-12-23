@@ -12,6 +12,7 @@ import dev.brms.eris.plugin.NmsAccess;
 import dev.brms.eris.plugin.PluginBinding;
 import dev.brms.eris.plugin.compat.CompatDecisions;
 import dev.brms.eris.plugin.compat.CompatSettings;
+import dev.brms.eris.plugin.compat.NewerJavaSupport;
 import dev.brms.eris.plugin.descriptor.LoadStage;
 import dev.brms.eris.plugin.loader.FacadeLoader;
 import dev.brms.eris.plugin.loader.LayerFiles;
@@ -400,6 +401,8 @@ public final class PluginService {
         CompatDecisions decisions =
                 decideCompat(jars, gameLayer, plugins, settings, builtIns, compatLogger);
         NmsGrants grants = decisions.nmsGrants();
+        // Every decision source, and before any plugin class loads.
+        NewerJavaSupport.prepare(grants.granted("ProtocolLib"), compatLogger);
         // ADR-036 item 5: plugins on the facade-only tier see the facade classes but not Minecraft.
         NmsGrants facadeOnly = decisions.facadeOnlyGrants();
         boolean facadeOn = !grants.isEmpty() || !facadeOnly.isEmpty();
@@ -568,6 +571,9 @@ public final class PluginService {
             ErisGameBridge bridge,
             PluginLayerLoader layer,
             FacadeLoader facade) {
+        if (bridge != null) {
+            bridge.stopAsyncReads();
+        }
         try {
             if (binding != null) {
                 binding.close();

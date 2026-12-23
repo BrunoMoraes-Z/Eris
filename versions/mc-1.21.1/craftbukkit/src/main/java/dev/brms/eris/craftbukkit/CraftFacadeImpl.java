@@ -126,6 +126,36 @@ public final class CraftFacadeImpl implements CraftFacade {
     }
 
     @Override
+    public dev.brms.eris.mc1211.paper.ErisBlockState newSignState(
+            dev.brms.eris.mc1211.paper.ErisBlock block,
+            dev.brms.eris.mc1211.paper.ErisBlockData data,
+            boolean placed,
+            dev.brms.eris.mc1211.paper.ErisSign sign) {
+        return new org.bukkit.craftbukkit.block.CraftSign(
+                (org.bukkit.craftbukkit.block.CraftBlock) block, data, placed, sign);
+    }
+
+    @Override
+    public dev.brms.eris.mc1211.paper.ErisBlockState newChestState(
+            dev.brms.eris.mc1211.paper.ErisBlock block,
+            dev.brms.eris.mc1211.paper.ErisBlockData data,
+            boolean placed,
+            dev.brms.eris.mc1211.paper.ErisChest chest) {
+        return new org.bukkit.craftbukkit.block.CraftChest(
+                (org.bukkit.craftbukkit.block.CraftBlock) block, data, placed, chest);
+    }
+
+    @Override
+    public dev.brms.eris.mc1211.paper.ErisBlockState newLootableState(
+            dev.brms.eris.mc1211.paper.ErisBlock block,
+            dev.brms.eris.mc1211.paper.ErisBlockData data,
+            boolean placed,
+            dev.brms.eris.mc1211.paper.ErisLootableState lootable) {
+        return new org.bukkit.craftbukkit.block.CraftLootableState(
+                (org.bukkit.craftbukkit.block.CraftBlock) block, data, placed, lootable);
+    }
+
+    @Override
     public ErisInventory newInventory(
             ErisServer server,
             dev.brms.eris.bridge.InventoryBridge inventory,

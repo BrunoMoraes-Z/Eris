@@ -34,6 +34,8 @@ import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.command.SimpleCommandMap;
 import org.bukkit.entity.Player;
+import org.bukkit.permissions.PermissibleBase;
+import org.bukkit.permissions.ServerOperator;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.ServicesManager;
 import org.bukkit.plugin.messaging.Messenger;
@@ -67,6 +69,8 @@ public class ErisServer extends UnsupportedServer {
     private final ErisPlayerMetadata playerMetadata = new ErisPlayerMetadata();
     private final MainQueue mainQueue;
     private final PlayerCache playerCache = new PlayerCache();
+    // Created on first use: a PermissibleBase reads Bukkit.getServer() when it is built.
+    private PermissibleBase entityPermissions;
     private final ErisPermissions permissions;
     private final ErisObjects objects;
     private final ErisItems items = new ErisItems(this);
@@ -1300,5 +1304,26 @@ public class ErisServer extends UnsupportedServer {
         messenger.unregisterIncomingPluginChannel(plugin);
         messenger.unregisterOutgoingPluginChannel(plugin);
         playerMetadata.removeAll(plugin);
+    }
+
+    /**
+     * The permissions of every entity that is not a player: one shared base, never operator, and
+     * {@code setOp} does nothing, as CraftBukkit's {@code CraftEntity}.
+     */
+    synchronized PermissibleBase entityPermissions() {
+        if (entityPermissions == null) {
+            entityPermissions =
+                    new PermissibleBase(
+                            new ServerOperator() {
+                                @Override
+                                public boolean isOp() {
+                                    return false;
+                                }
+
+                                @Override
+                                public void setOp(boolean value) {}
+                            });
+        }
+        return entityPermissions;
     }
 }

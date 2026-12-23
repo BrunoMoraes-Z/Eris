@@ -373,18 +373,44 @@ final class ErisObjects {
                 : facade.newBlockData(server, state, explicit);
     }
 
-    /** A block state snapshot. */
+    /** A block state snapshot; a placed one reads the pending loot of its block once. */
     ErisBlockState blockState(ErisBlock block, ErisBlockData data, boolean placed) {
+        return blockState(block, data, placed, placed ? pendingLoot(block, data) : null);
+    }
+
+    /** A block state snapshot with a loot value already captured ({@code null}: not lootable). */
+    ErisBlockState blockState(
+            ErisBlock block,
+            ErisBlockData data,
+            boolean placed,
+            dev.brms.eris.bridge.BlockLoot loot) {
         String name = data.getMaterial().name();
         if (name.endsWith("_SIGN") || name.endsWith("_HANGING_SIGN")) {
-            return new ErisSign(block, data, placed);
+            ErisSign sign = new ErisSign(block, data, placed);
+            return facade == null ? sign : facade.newSignState(block, data, placed, sign);
         }
         if (name.equals("CHEST") || name.equals("TRAPPED_CHEST")) {
-            return new ErisChest(block, data, placed);
+            ErisChest chest = new ErisChest(block, data, placed, loot);
+            return facade == null ? chest : facade.newChestState(block, data, placed, chest);
+        }
+        if (loot != null) {
+            ErisLootableState lootable = new ErisLootableState(block, data, placed, loot);
+            return facade == null
+                    ? lootable
+                    : facade.newLootableState(block, data, placed, lootable);
         }
         return facade == null
                 ? new ErisBlockState(block, data, placed)
                 : facade.newBlockState(block, data, placed);
+    }
+
+    /** Only a block with a block entity is asked; asking never rolls the loot (Amendment E). */
+    private dev.brms.eris.bridge.BlockLoot pendingLoot(ErisBlock block, ErisBlockData data) {
+        var info = server.blocks().info(data.blockKey());
+        if (info.isEmpty() || !info.get().hasBlockEntity()) {
+            return null;
+        }
+        return block.bridge().blockLoot(block.getX(), block.getY(), block.getZ()).orElse(null);
     }
 
     // --- items and inventories (ADR-020) ---------------------------------------------------------

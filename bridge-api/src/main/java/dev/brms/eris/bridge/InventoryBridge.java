@@ -34,6 +34,16 @@ public interface InventoryBridge {
     ItemSnapshot get(int slot);
 
     /**
+     * The slot as stored, without generating a pending loot table where the platform can read it
+     * that way; otherwise the same as {@link #get}. A copy, never {@code null}. For reads only:
+     * never base a write on it.
+     */
+    @MainThread
+    default ItemSnapshot peek(int slot) {
+        return get(slot);
+    }
+
+    /**
      * Replaces the stack in a slot (an empty snapshot clears it) and marks the container changed so
      * the game syncs it to viewers. The write uses the lossless rule of {@link ItemSnapshot}.
      */

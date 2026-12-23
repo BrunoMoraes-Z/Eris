@@ -3,21 +3,33 @@
 package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.BlockTypeInfo;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Material;
+import org.bukkit.block.Biome;
 import org.bukkit.block.data.BlockData;
 
 /**
  * Block facts and block data for the binding (ADR-022): the bridge's registry facts cached by key,
  * the state-string helpers, and the one place that maps a block key to a {@link Material} (modded
- * blocks answer the placeholder of ADR-020, their key stays on the data).
+ * blocks answer the placeholder of ADR-020, their key stays on the data) and a biome key to a
+ * {@link Biome}.
  */
 public final class Blocks {
 
     private final ErisServer server;
     private final ConcurrentHashMap<String, Optional<BlockTypeInfo>> infos =
             new ConcurrentHashMap<>();
+
+    /**
+     * Material per canonical state string, so that reading a cell of a chunk snapshot allocates
+     * nothing (ADR-022 Amendment E). Bounded by the game's block states.
+     */
+    private final ConcurrentHashMap<String, Material> materials = new ConcurrentHashMap<>();
+
+    private static final Map<String, Biome> BIOMES = biomes();
 
     Blocks(ErisServer server) {
         this.server = server;
@@ -32,6 +44,35 @@ public final class Blocks {
     public static String keyOf(String state) {
         int open = state.indexOf('[');
         return open < 0 ? state : state.substring(0, open);
+    }
+
+    private static Map<String, Biome> biomes() {
+        Map<String, Biome> map = new HashMap<>();
+        for (Biome biome : Biome.values()) {
+            if (biome != Biome.CUSTOM) {
+                map.put(biome.getKey().toString(), biome);
+            }
+        }
+        return Map.copyOf(map);
+    }
+
+    /**
+     * The Bukkit biome of a registry key. A biome without a constant (a mod's or a datapack's) is
+     * {@link Biome#CUSTOM}, as Paper answers.
+     */
+    static Biome biomeOf(String biomeKey) {
+        Biome biome = BIOMES.get(biomeKey);
+        return biome != null ? biome : Biome.CUSTOM;
+    }
+
+    /** The material of a canonical state string, cached; the placeholder for a modded block. */
+    Material material(String state) {
+        Material material = materials.get(state);
+        if (material == null) {
+            material = materialOfState(state);
+            materials.put(state, material);
+        }
+        return material;
     }
 
     /** The material of a block key; the placeholder for a modded block. */

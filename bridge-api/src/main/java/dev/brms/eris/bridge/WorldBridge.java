@@ -241,20 +241,18 @@ public interface WorldBridge {
      * loot. Same threading rules as {@link #blockState}.
      */
     @AnyThread
-    default Optional<BlockLoot> blockLoot(int x, int y, int z) {
-        throw new UnsupportedOperationException("WorldBridge#blockLoot is not implemented");
-    }
+    Optional<BlockLoot> blockLoot(int x, int y, int z);
 
     /**
      * The key of the biome stored for a position, for example {@code minecraft:plains}, a mod's
      * included (ADR-022 Amendment E): the 4x4x4 cell without border blending, Bukkit's {@code
      * World#getBiome}. It never loads or generates a chunk and never waits: a chunk that is not
-     * loaded answers what the world generator would put there.
+     * loaded answers what the world generator would put there, and so does one that is still
+     * loading or generating. An unloaded world answers {@code minecraft:plains}; a biome that is in
+     * no registry answers {@code eris:unregistered}.
      */
     @AnyThread
-    default String biome(int x, int y, int z) {
-        throw new UnsupportedOperationException("WorldBridge#biome is not implemented");
-    }
+    String biome(int x, int y, int z);
 
     /**
      * Writes a block state. Replacing a {@code minecraft:} block that has a block entity with a

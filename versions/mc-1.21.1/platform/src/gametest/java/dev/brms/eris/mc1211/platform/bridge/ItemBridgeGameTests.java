@@ -804,4 +804,39 @@ public final class ItemBridgeGameTests {
         }
         helper.succeed();
     }
+
+    /**
+     * {@code peek} leaves a pending loot table alone; {@code get} generates it (chest, minecart).
+     */
+    @GameTest(template = "empty")
+    public static void peekDoesNotGenerateLoot(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        var table = net.minecraft.world.level.storage.loot.BuiltInLootTables.SIMPLE_DUNGEON;
+        var pos = new net.minecraft.core.BlockPos(1, 2, 1);
+        helper.setBlock(pos, net.minecraft.world.level.block.Blocks.CHEST);
+        var chest =
+                (net.minecraft.world.level.block.entity.ChestBlockEntity)
+                        helper.getBlockEntity(pos);
+        chest.setLootTable(table, 1L);
+        InventoryBridge stored = McInventory.ofBlock(bridge, chest, null);
+        for (int slot = 0; slot < stored.size(); slot++) {
+            require(helper, stored.peek(slot).isEmpty(), "a pending chest stores nothing");
+        }
+        require(helper, chest.getLootTable() != null, "peek generated the chest loot");
+        stored.get(0);
+        require(helper, chest.getLootTable() == null, "get did not generate the chest loot");
+
+        var cart =
+                helper.spawn(
+                        net.minecraft.world.entity.EntityType.CHEST_MINECART,
+                        new net.minecraft.core.BlockPos(1, 2, 2));
+        cart.setLootTable(table);
+        InventoryBridge carried = McInventory.ofContainer(bridge, cart, "minecraft:generic_9x3");
+        carried.peek(0);
+        require(helper, cart.getLootTable() != null, "peek generated the minecart loot");
+        carried.get(0);
+        require(helper, cart.getLootTable() == null, "get did not generate the minecart loot");
+        cart.discard();
+        helper.succeed();
+    }
 }
