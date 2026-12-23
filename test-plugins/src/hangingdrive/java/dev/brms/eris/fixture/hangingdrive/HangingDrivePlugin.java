@@ -1,0 +1,406 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.fixture.hangingdrive;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.EntityType;
+import org.bukkit.entity.Item;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/**
+ * Fixture (ADR-039 T4): when {@code ErisBot} joins it stages hangings, armor stands and end
+ * crystals on a stone platform in the sky, in a protected area and in an unprotected one, and
+ * reports what is left. It calls no event. Entities are summoned from the console; placing, hitting
+ * and shooting are real packets of the client, asked of the harness through chat cues ({@code wg:
+ * use}, {@code wg: attack}, {@code wg: shoot}); explosions are primed TNT and the support is
+ * removed with {@code /setblock}. The scenario is read from {@code
+ * plugins/HangingDrive/scenario.txt}: {@code worldguard} or {@code griefprevention}.
+ */
+public final class HangingDrivePlugin extends JavaPlugin implements Listener {
+
+    private static final String BOT = "ErisBot";
+    private static final int Y = 208;
+
+    /** The wall of the cases inside the area, and the wall outside it. */
+    private static final int INSIDE = 220;
+
+    private static final int OUTSIDE = 250;
+
+    private final Deque<Consumer<Runnable>> steps = new ArrayDeque<>();
+    private Player bot;
+    private World world;
+
+    @Override
+    public void onEnable() {
+        getServer().getPluginManager().registerEvents(this, this);
+        say("enabled");
+    }
+
+    private void say(String text) {
+        getServer().getConsoleSender().sendMessage("hanging: " + text);
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        if (!event.getPlayer().getName().equals(BOT)) {
+            return;
+        }
+        bot = event.getPlayer();
+        world = bot.getWorld();
+        bot.sendMessage("wg: welcome");
+        String scenario;
+        try {
+            scenario = Files.readString(Path.of(getDataFolder().getPath(), "scenario.txt")).trim();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        then(
+                20,
+                () -> {
+                    bot.setGameMode(GameMode.SURVIVAL);
+                    floor();
+                    bot.teleport(new Location(world, 236.5, Y + 1, 186.5));
+                    bot.setOp(true);
+                });
+        // One real step of the client, so that the chunks around the stages count as loaded.
+        then(40, () -> bot.sendMessage("wg: walk 237.5 186.5 hangingdone"));
+        for (String command :
+                new String[] {
+                    "gamerule logAdminCommands false",
+                    "gamerule doWeatherCycle false",
+                    "gamerule doDaylightCycle false",
+                    "gamerule doMobSpawning false",
+                    "gamerule randomTickSpeed 0",
+                    "weather clear",
+                    "time set noon",
+                    "difficulty normal"
+                }) {
+            console(command);
+        }
+        if (scenario.equals("worldguard")) {
+            worldGuard();
+        } else {
+            griefPrevention();
+        }
+        cases("inside", INSIDE);
+        cases("outside", OUTSIDE);
+        then(1, () -> bot.sendMessage("wg: scenario done"));
+        // Not from inside the join event: the stage starts once the player is settled.
+        later(40, this::run);
+    }
+
+    /** The walking client reports that its step ended. */
+    @Override
+    public boolean onCommand(
+            org.bukkit.command.CommandSender sender,
+            org.bukkit.command.Command command,
+            String label,
+            String[] args) {
+        return true;
+    }
+
+    // ---- the step queue -----------------------------------------------------------------------
+
+    private void later(int ticks, Runnable action) {
+        Bukkit.getScheduler().runTaskLater(this, action, ticks);
+    }
+
+    private void run() {
+        Consumer<Runnable> step = steps.poll();
+        if (step != null) {
+            step.accept(this::run);
+        }
+    }
+
+    private void then(int ticksAfter, Runnable action) {
+        steps.add(next -> {
+            try {
+                action.run();
+            } catch (Throwable t) {
+                say("step threw " + t);
+                getLogger().log(java.util.logging.Level.WARNING, "step", t);
+            }
+            later(ticksAfter, next);
+        });
+    }
+
+    private void console(String command) {
+        then(6, () -> bot.sendMessage("wg: console " + command));
+    }
+
+    private void command(String line) {
+        then(10, () -> bot.performCommand(line));
+    }
+
+    // ---- protection -----------------------------------------------------------------------------
+
+    private void floor() {
+        for (int x = 200; x <= 270; x++) {
+            for (int z = 180; z <= 290; z++) {
+                world.getBlockAt(x, Y - 1, z).setType(Material.OBSIDIAN);
+                world.getBlockAt(x, Y, z).setType(Material.OBSIDIAN);
+            }
+        }
+    }
+
+    private void worldGuard() {
+        command("/pos1 210," + (Y - 1) + ",190");
+        command("/pos2 228," + (Y + 10) + ",290");
+        command("rg define inside");
+        command("rg flag inside other-explosion deny");
+        // WorldGuard caches the bypass permission of an operator for a moment.
+        then(80, () -> bot.setOp(false));
+    }
+
+    private void griefPrevention() {
+        command("adminclaims");
+        then(5, () -> bot.getInventory().setItemInMainHand(new ItemStack(Material.GOLDEN_SHOVEL)));
+        corner(210, 190);
+        corner(228, 290);
+        command("basicclaims");
+        then(80, () -> bot.setOp(false));
+    }
+
+    private void corner(int x, int z) {
+        then(20, () -> bot.teleport(new Location(world, x - 1.5, Y + 1, z + 0.5, -90f, 30f)));
+        then(20, () -> bot.sendMessage("wg: use " + x + " " + Y + " " + z + " 1"));
+    }
+
+    // ---- cases ----------------------------------------------------------------------------------
+
+    private void cases(String area, int wall) {
+        int z = 194;
+        place(area + " place frame", wall, z, Material.ITEM_FRAME);
+        place(area + " place painting", wall, z += 8, Material.PAINTING);
+        hit(area + " hit empty frame", wall, z += 8, "item_frame", "", 1);
+        hit(area + " hit framed item", wall, z += 8, "item_frame", framed(), 1);
+        hit(area + " hit painting", wall, z += 8, "painting", "", 1);
+        shoot(area + " shoot framed item", wall, z += 8, "item_frame", framed());
+        shoot(area + " shoot painting", wall, z += 8, "painting", "");
+        hit(area + " hit stand", wall, z += 8, "armor_stand", "", 2);
+        support(area + " support removed", wall, z += 8);
+        explosion(area + " explosion", wall, z += 10);
+        hit(area + " hit crystal", wall, z + 14, "end_crystal", "", 1);
+    }
+
+    private static String framed() {
+        return "Item:{id:\"minecraft:diamond\",count:1},";
+    }
+
+    /** A wall three wide and four high at {@code x}, facing the bot in the west. */
+    private void wall(int x, int z) {
+        then(
+                2,
+                () -> {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        for (int y = Y + 1; y <= Y + 4; y++) {
+                            world.getBlockAt(x, y, z + dz).setType(Material.OBSIDIAN);
+                        }
+                    }
+                });
+    }
+
+    private void clear(int x, int z) {
+        then(
+                5,
+                () -> {
+                    for (Entity entity : near(x, z)) {
+                        entity.remove();
+                    }
+                });
+    }
+
+    /** Summons a hanging on the west face of the wall, or a stand or crystal in front of it. */
+    private void summon(String type, int x, int z, String data) {
+        String at = (x - 1) + " " + (Y + 2) + " " + z;
+        String tile = "TileX:" + (x - 1) + ",TileY:" + (Y + 2) + ",TileZ:" + z;
+        String nbt =
+                switch (type) {
+                    case "item_frame" -> "{" + data + "Facing:4b," + tile + "}";
+                    case "painting" -> "{variant:\"minecraft:kebab\",facing:1b," + tile + "}";
+                    default -> "{}";
+                };
+        if (type.equals("armor_stand") || type.equals("end_crystal")) {
+            at = (x - 1) + " " + (Y + 1) + " " + z;
+        }
+        console("summon minecraft:" + type + " " + at + " " + nbt);
+    }
+
+    private void stand(int x, int z, String item) {
+        then(
+                20,
+                () -> {
+                    bot.getInventory().clear();
+                    if (item != null) {
+                        bot.getInventory()
+                                .setItemInMainHand(new ItemStack(Material.matchMaterial(item)));
+                    }
+                    bot.teleport(new Location(world, x - 2.5, Y + 1, z + 0.5, -90f, 0f));
+                });
+    }
+
+    private void away() {
+        then(30, () -> bot.teleport(new Location(world, 236.5, Y + 1, 186.5)));
+    }
+
+    private void place(String label, int x, int z, Material material) {
+        wall(x, z);
+        clear(x, z);
+        stand(x, z, material.getKey().toString());
+        then(15, () -> bot.sendMessage("wg: use " + x + " " + (Y + 2) + " " + z + " 4"));
+        then(2, () -> say(label + " hand: " + bot.getInventory().getItemInMainHand().getAmount()));
+        away();
+        report(label, x, z);
+    }
+
+    private void hit(String label, int x, int z, String type, String data, int times) {
+        wall(x, z);
+        clear(x, z);
+        summon(type, x, z, data);
+        stand(x, z, null);
+        then(
+                8,
+                () -> {
+                    Entity target = target(x, z, type);
+                    if (target == null) {
+                        say(label + ": no target");
+                        return;
+                    }
+                    bot.sendMessage("wg: attack " + target.getEntityId() + " " + times);
+                });
+        away();
+        report(label, x, z);
+    }
+
+    private void shoot(String label, int x, int z, String type, String data) {
+        wall(x, z);
+        clear(x, z);
+        summon(type, x, z, data);
+        then(
+                20,
+                () -> {
+                    bot.getInventory().clear();
+                    bot.getInventory().setItemInMainHand(new ItemStack(Material.BOW));
+                    bot.getInventory().setItem(9, new ItemStack(Material.ARROW, 4));
+                    bot.teleport(new Location(world, x - 4.5, Y + 1, z + 0.5, -90f, 0f));
+                });
+        // A full draw, the release and the flight.
+        then(60, () -> bot.sendMessage("wg: shoot -90 0"));
+        away();
+        report(label, x, z);
+    }
+
+    private void support(String label, int x, int z) {
+        wall(x, z);
+        clear(x, z);
+        summon("item_frame", x, z, framed());
+        console("setblock " + x + " " + (Y + 2) + " " + z + " air");
+        // The game tests the support of a hanging every hundred ticks.
+        then(130, () -> {});
+        report(label, x, z);
+    }
+
+    private void explosion(String label, int x, int z) {
+        wall(x, z);
+        clear(x, z);
+        summon("item_frame", x, z, framed());
+        then(
+                5,
+                () -> {
+                    Location at = new Location(world, x - 1.5, Y + 1, z + 1.5);
+                    world.getBlockAt(x - 1, Y + 1, z + 1).setType(Material.AIR);
+                    say(label + " primed at " + at.getBlockX() + " " + at.getBlockZ());
+                });
+        console("summon minecraft:tnt " + (x - 2) + " " + (Y + 1) + " " + (z + 1) + " {fuse:10}");
+        then(40, () -> {});
+        report(label, x, z);
+    }
+
+    // ---- observation ----------------------------------------------------------------------------
+
+    private List<Entity> near(int x, int z) {
+        List<Entity> found = new ArrayList<>();
+        for (Entity entity : world.getEntities()) {
+            if (entity.equals(bot)) {
+                continue;
+            }
+            Location at = entity.getLocation();
+            if (Math.abs(at.getX() - x) < 6 && Math.abs(at.getZ() - z - 0.5) < 3.5) {
+                found.add(entity);
+            }
+        }
+        return found;
+    }
+
+    private Entity target(int x, int z, String type) {
+        for (Entity entity : near(x, z)) {
+            if (entity.getType().getKey().getKey().equals(type)) {
+                return entity;
+            }
+        }
+        return null;
+    }
+
+    private void report(String label, int x, int z) {
+        then(
+                2,
+                () -> {
+                    int frames = 0;
+                    int paintings = 0;
+                    int stands = 0;
+                    int crystals = 0;
+                    List<String> items = new ArrayList<>();
+                    for (Entity entity : near(x, z)) {
+                        EntityType type = entity.getType();
+                        if (type == EntityType.ITEM_FRAME) {
+                            frames++;
+                        } else if (type == EntityType.PAINTING) {
+                            paintings++;
+                        } else if (type == EntityType.ARMOR_STAND) {
+                            stands++;
+                        } else if (type == EntityType.END_CRYSTAL) {
+                            crystals++;
+                        } else if (entity instanceof Item item) {
+                            ItemStack stack = item.getItemStack();
+                            items.add(
+                                    stack.getType().name().toLowerCase(Locale.ROOT)
+                                            + "x"
+                                            + stack.getAmount());
+                        }
+                    }
+                    items.sort(null);
+                    say(
+                            label
+                                    + ": frames="
+                                    + frames
+                                    + " paintings="
+                                    + paintings
+                                    + " stands="
+                                    + stands
+                                    + " crystals="
+                                    + crystals
+                                    + " drops="
+                                    + items);
+                });
+    }
+}

@@ -232,6 +232,11 @@ public final class TestEnvironment {
     }
 
     /** The {@code hopperdrive} fixture plugin: stages automatic item transfers (ADR-039). */
+    public static Path hangingDrivePlugin() {
+        return required("eris.test.fixture.hangingdrive");
+    }
+
+    /** The {@code hopperdrive} fixture plugin. */
     public static Path hopperDrivePlugin() {
         return required("eris.test.fixture.hopperdrive");
     }

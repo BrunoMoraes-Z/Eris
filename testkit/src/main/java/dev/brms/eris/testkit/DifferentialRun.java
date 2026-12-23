@@ -581,6 +581,16 @@ public final class DifferentialRun {
                     Float.parseFloat(bucket.group(6)),
                     Float.parseFloat(bucket.group(7)));
         }
+        Matcher attack = FixtureScript.ATTACK_CUE.matcher(text);
+        if (attack.find()) {
+            return MinimalClient.Walk.attack(
+                    Integer.parseInt(attack.group(1)), Integer.parseInt(attack.group(2)));
+        }
+        Matcher shoot = FixtureScript.SHOOT_CUE.matcher(text);
+        if (shoot.find()) {
+            return MinimalClient.Walk.shoot(
+                    Float.parseFloat(shoot.group(1)), Float.parseFloat(shoot.group(2)));
+        }
         Matcher matcher = FixtureScript.WALK_CUE.matcher(text);
         return matcher.find()
                 ? new MinimalClient.Walk(

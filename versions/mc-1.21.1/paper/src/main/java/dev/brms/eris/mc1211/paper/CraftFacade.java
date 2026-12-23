@@ -89,6 +89,11 @@ public interface CraftFacade {
         return new ErisItemEntity(server, entity);
     }
 
+    /** A block-attached entity without an API type (ADR-039); the facade's {@code CraftHanging}. */
+    default Entity newHanging(ErisServer server, EntityBridge entity) {
+        return new ErisHanging(server, entity);
+    }
+
     /** Block data over a canonical state string (ADR-022); the facade's {@code CraftBlockData}. */
     default ErisBlockData newBlockData(
             ErisServer server, String state, java.util.Set<String> explicit) {

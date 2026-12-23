@@ -514,6 +514,7 @@ public final class PaperBinding implements AutoCloseable {
         inventoryEvents = new InventoryEvents(server, manager);
         blockEvents = new BlockEvents(server, manager);
         gameplayEvents = new GameplayEvents(server, manager);
+        hangingEvents = new HangingEvents(server, manager);
         manager.onRegistration(this::listenerRegistered);
         hooksReady = true;
         refreshLoginHooks();
@@ -691,6 +692,7 @@ public final class PaperBinding implements AutoCloseable {
     private InventoryEvents inventoryEvents;
     private BlockEvents blockEvents;
     private GameplayEvents gameplayEvents;
+    private HangingEvents hangingEvents;
     private final java.util.Map<Class<?>, Subscription> inventorySubscriptions =
             new java.util.HashMap<>();
 
@@ -915,6 +917,19 @@ public final class PaperBinding implements AutoCloseable {
         follow(
                 org.bukkit.event.block.SignChangeEvent.class,
                 () -> gameplay.signEdit().subscribe(gameplayEvents::onSign));
+        // ADR-039: hangings and the objects that take no living damage. No NeoForge veto to hear.
+        var entityHooks = server.bridge().entityHooks();
+        follow(
+                org.bukkit.event.hanging.HangingPlaceEvent.class,
+                () -> entityHooks.hangingPlace().subscribe(hangingEvents::onPlace));
+        follow(
+                org.bukkit.event.hanging.HangingBreakEvent.class,
+                () -> entityHooks.hangingBreak().subscribe(hangingEvents::onBreak));
+        // Its own key: the EntityDamageEvent one belongs to the living damage hook.
+        followAny(
+                dev.brms.eris.bridge.ObjectDamage.class,
+                () -> entityHooks.objectDamage().subscribe(hangingEvents::onObjectDamage),
+                org.bukkit.event.entity.EntityDamageEvent.class);
     }
 
     /** Like {@link #follow(Class, Supplier)}, for one hook that feeds several Bukkit events. */
@@ -975,6 +990,9 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.block.BlockPistonExtendEvent.class,
                     org.bukkit.event.block.BlockPistonRetractEvent.class,
                     org.bukkit.event.block.SignChangeEvent.class,
+                    org.bukkit.event.hanging.HangingPlaceEvent.class,
+                    // HangingBreakByEntityEvent shares this handler list.
+                    org.bukkit.event.hanging.HangingBreakEvent.class,
                     org.bukkit.event.player.PlayerInteractEvent.class);
 
     private void listenerRegistered(Class<?> registration) {

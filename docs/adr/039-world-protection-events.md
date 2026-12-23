@@ -1,6 +1,6 @@
 # ADR-039: World-protection events (fire, fluids, buckets, hoppers, hangings, commands)
 
-- Status: Accepted for the scope (approved by the owner); design by `eris-architect`. Contracts landed; the platform halves of fire (T1a) and of fluids and buckets (T2a) are implemented and approved; their bindings (T1b, T2b) are implemented and in review; both halves of hoppers (T3a, T3b) are implemented and the differential passes, reviewed and approved; T4 and T5 are pending. Owner questions at the end carry defaults
+- Status: Accepted for the scope (approved by the owner); design by `eris-architect`. Contracts landed; the platform halves of fire (T1a) and of fluids and buckets (T2a) are implemented and approved; their bindings (T1b, T2b) are implemented and in review; both halves of hoppers (T3a, T3b) are implemented and the differential passes, reviewed and approved; the binding half of hangings (T4b) is implemented and unit-tested, its differential is written but has not run (it needs T4a); T4a and T5 are pending. Owner questions at the end carry defaults
 - Date: 2026-12-22
 - Relates to: ADR-008 (hybrid events), ADR-009 (threading), ADR-016 (fake players), ADR-022 and ADR-027 (block and dispenser hooks), ADR-028 (mod veto), ADR-030 (deciding at the action site), ADR-031 (a plugin cancel is final), roadmap M4
 - ADR-038 is taken by a proposal on another branch.
@@ -162,6 +162,10 @@ Every hook changes one boolean or number **the game already tests**, so a refusa
 - **Object damage, frame with an item:** `@ModifyExpressionValue` on the client-side test inside the item branch of `ItemFrame#hurt`; a cancel answers true, so the item stays and `hurt` returns true.
 - **Object damage, end crystal and armor stand:** `@ModifyExpressionValue` on `isInvulnerableTo`; a cancel answers true and `hurt` returns false, as Paper does for the crystal. The handler fires only when the game would go on: not for a crystal that is removed or is hit by the ender dragon, not for an invisible or marker stand, only for damage a stand reacts to. An armor stand never reaches `LivingIncomingDamageEvent` (its `hurt` does not call the living one **[verified]**), so it cannot fire twice. A blow that bypasses invulnerability (`/kill`, the void) breaks a stand before this test; Paper fires there too, Eris does not (known difference).
 - `isInvulnerableTo` runs NeoForge's own invulnerability event and comes first in all of these methods, so a mod's decision is already made.
+
+- **Binding (T4b).** Frames, glow frames, paintings, leash knots, end crystals and armor stands are wrapped under their Paper interfaces (plain and facade); a mod's block-attached entity is a plain `Hanging` in the hanging events. Object damage follows Paper **[verified with `javap`, build 133]**: an explosion without a damager is an `EntityDamageByBlockEvent` with a null block, one of primed TNT is `BLOCK_EXPLOSION`, and only an armor stand takes damage set to zero as a cancel.
+- **Needed from T4a.** The entity of a `HangingPlace` is not in the world yet: its bridge must still answer type, location and world, since GriefPrevention judges the location.
+- **Known gaps of the binding.** `ItemFrame#getItem()` answers air, because `ItemBridge#entityItem` covers dropped items only; WorldGuard then skips `item-frame-rotation` and judges the click by build and interact rights, so a region that allows visitors to rotate frames still refuses them. The other members of these entities (facing, rotation, art, poses) throw. Living damage from primed TNT is still reported as `ENTITY_EXPLOSION`, unlike Paper.
 
 ### 6. Commands (T5)
 

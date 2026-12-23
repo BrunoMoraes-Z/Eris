@@ -98,7 +98,12 @@ public final class FiredEvents {
                     org.bukkit.event.block.BlockExplodeEvent.class,
                     org.bukkit.event.block.BlockPistonExtendEvent.class,
                     org.bukkit.event.block.BlockPistonRetractEvent.class,
-                    org.bukkit.event.block.SignChangeEvent.class);
+                    org.bukkit.event.block.SignChangeEvent.class,
+                    // ADR-039: hangings and object damage
+                    org.bukkit.event.hanging.HangingPlaceEvent.class,
+                    org.bukkit.event.hanging.HangingBreakEvent.class,
+                    org.bukkit.event.hanging.HangingBreakByEntityEvent.class,
+                    org.bukkit.event.entity.EntityDamageByBlockEvent.class);
 
     private FiredEvents() {}
 
