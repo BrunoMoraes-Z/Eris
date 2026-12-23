@@ -58,6 +58,24 @@ public final class PermissionService {
                 : permissions.commandAnswer(subject, node);
     }
 
+    /** Whether vanilla commands follow Paper's defaults (ADR-014, Amendment F.4). */
+    public static boolean paperDefaults() {
+        McPermissions permissions = current;
+        return permissions != null && permissions.paperDefaults();
+    }
+
+    /** Paper's default of the root command node {@code paperNode} for this player. */
+    public static boolean paperDefault(java.util.UUID subject, String paperNode) {
+        McPermissions permissions = current;
+        return permissions != null && permissions.paperDefault(subject, paperNode);
+    }
+
+    /** Whether the player is in the op list, at any level. */
+    public static boolean isOp(java.util.UUID subject) {
+        McPermissions permissions = current;
+        return permissions != null && permissions.isOp(subject);
+    }
+
     /** The service of {@code server}, created on first use. */
     static synchronized McPermissions of(MinecraftServer server, System.Logger logger) {
         McPermissions permissions = current;

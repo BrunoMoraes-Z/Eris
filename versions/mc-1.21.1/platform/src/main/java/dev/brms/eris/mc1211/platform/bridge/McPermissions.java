@@ -76,6 +76,8 @@ final class McPermissions implements PermissionsBridge {
     // (PermissionAPI mirror, the public API mirror) are not counted, see hasModOrPluginProvider().
     private final java.util.concurrent.atomic.AtomicInteger externalProviders =
             new java.util.concurrent.atomic.AtomicInteger();
+    // Whether vanilla commands follow Paper's defaults: a plugin binding declared its tree.
+    private volatile boolean paperDefaults;
     private final CommandTreeResender resender;
     private final Subscription invalidationSubscription;
 
@@ -159,6 +161,7 @@ final class McPermissions implements PermissionsBridge {
         synchronized (lock) {
             providers = emptyProviders();
             nodes = Map.of();
+            paperDefaults = false;
         }
     }
 
@@ -187,6 +190,8 @@ final class McPermissions implements PermissionsBridge {
 
     /** Paper's permission scheme for vanilla and mod commands (ADR-034 Amendment A). */
     private static final String PAPER_PREFIX = "minecraft.command.";
+
+    private static final String PAPER_ROOT = "minecraft.command";
 
     private static final String GATE_PREFIX = "command.";
 
@@ -278,15 +283,32 @@ final class McPermissions implements PermissionsBridge {
      * root command {@code x}: on the server thread for an online player the {@code canUse} of the
      * node (a level-0 command is true for everybody), otherwise the answer of {@code command.<x>}
      * with its defaults. Returns null when the name is not that case.
+     *
+     * <p>Under Amendment F the vanilla names are declared: for a vanilla command the query asks
+     * both names, in the gate's order, and then the registered default. A vanilla label that a mod
+     * extended keeps the live gate, since the game's rule decides it.
      */
     private Tri paperNameAnswer(UUID subject, String node) {
         String label = key(node).substring(PAPER_PREFIX.length());
-        if (label.isEmpty() || label.indexOf('.') >= 0 || nodes.containsKey(key(node))) {
+        if (label.isEmpty() || label.indexOf('.') >= 0) {
             return null;
         }
         ErisRootNode root = erisRoot();
         if (root == null || root.rawChild(label) == null) {
             return null;
+        }
+        if (nodes.containsKey(key(node))) {
+            if (!paperDefaults) {
+                return null;
+            }
+            if (root.ownerOf(label) == ErisRootNode.Owner.VANILLA) {
+                String gate = GATE_PREFIX + label;
+                Tri answer = explicitOfEither(subject, gate, node, gate);
+                return answer.isDefined() ? answer : checkKind(ProviderKind.DEFAULT, subject, node);
+            }
+            if (!root.vanillaLabels().contains(label)) {
+                return null;
+            }
         }
         Tri explicit = explicitOfEither(subject, node, GATE_PREFIX + label, GATE_PREFIX + label);
         if (explicit.isDefined()) {
@@ -478,12 +500,59 @@ final class McPermissions implements PermissionsBridge {
 
     @Override
     public void registerNode(PermissionNodeSpec spec) {
+        boolean switchedOn = false;
         synchronized (lock) {
             Map<String, PermissionNodeSpec> next = new HashMap<>(nodes);
             next.put(key(spec.node()), spec);
             nodes = Map.copyOf(next);
+            if (PAPER_ROOT.equals(key(spec.node()))) {
+                boolean on = spec.owner() == ProviderKind.PLUGIN;
+                switchedOn = on && !paperDefaults;
+                paperDefaults = on;
+            }
+        }
+        if (switchedOn) {
+            reportOperatorLevels();
         }
         notifyRegistered(spec);
+    }
+
+    // ---- Paper's defaults for vanilla commands (ADR-014, Amendment F) ---------------------------
+
+    /** Whether the bridge holds Paper's tree of vanilla command permissions. */
+    boolean paperDefaults() {
+        return paperDefaults;
+    }
+
+    /**
+     * The registered default of {@code paperNode} for this player, the operator status for a name
+     * nothing declares. Reads the spec directly: {@code canUse} asks it.
+     */
+    boolean paperDefault(UUID subject, String paperNode) {
+        PermissionNodeSpec spec = nodes.get(key(paperNode));
+        if (spec == null) {
+            return isOp(subject);
+        }
+        return switch (spec.defaultValue()) {
+            case TRUE -> true;
+            case FALSE -> false;
+            case OP -> isOp(subject);
+            case NOT_OP -> !isOp(subject);
+        };
+    }
+
+    /** One line when the rule gives an operator more than the configured level does. */
+    private void reportOperatorLevels() {
+        boolean below = server.getOperatorUserPermissionLevel() < 4;
+        for (ServerOpListEntry entry : server.getPlayerList().getOps().getEntries()) {
+            below |= entry.getLevel() < 4;
+        }
+        if (below) {
+            logger.log(
+                    System.Logger.Level.INFO,
+                    "Plugins are present: vanilla commands follow Paper's permissions, so every"
+                            + " operator may use all of them whatever the operator level.");
+        }
     }
 
     private volatile java.util.function.Consumer<PermissionNodeSpec> lateNodeListener = spec -> {};
@@ -528,6 +597,9 @@ final class McPermissions implements PermissionsBridge {
             Map<String, PermissionNodeSpec> next = new HashMap<>(nodes);
             next.remove(key(node));
             nodes = Map.copyOf(next);
+            if (PAPER_ROOT.equals(key(node))) {
+                paperDefaults = false;
+            }
         }
     }
 

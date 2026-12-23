@@ -93,6 +93,11 @@ public final class OriginRegistry {
             Collections.newSetFromMap(new IdentityHashMap<>());
     private int keptRedirects;
 
+    /** The root of the tree these nodes belong to. */
+    ErisRootNode root() {
+        return root;
+    }
+
     OriginRegistry(ErisRootNode root) {
         this.root = root;
     }

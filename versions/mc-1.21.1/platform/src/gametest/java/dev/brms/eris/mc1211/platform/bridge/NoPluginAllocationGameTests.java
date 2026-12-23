@@ -272,6 +272,27 @@ public final class NoPluginAllocationGameTests {
         return player;
     }
 
+    /** ADR-014 Amendment F: with no plugin the rule is off and a command check allocates 0 B. */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void commandCheckAllocatesNothingWithoutPlugins(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        var source = player.createCommandSourceStack();
+        var root = helper.getLevel().getServer().getCommands().getDispatcher().getRoot();
+        var list = root.getChild("list");
+        var stop = root.getChild("stop");
+        long bytes =
+                bytesPerCall(() -> {
+                    list.canUse(source);
+                    stop.canUse(source);
+                });
+        System.out.println("ERIS-ALLOC command canUse: " + bytes + " B/call");
+        if (PermissionService.paperDefaults() || bytes != 0) {
+            helper.fail("canUse allocated " + bytes + " B/call without plugins");
+        }
+        helper.getLevel().getServer().getPlayerList().remove(player);
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", batch = "eris_alloc")
     public static void movePacketAllocatesNothingWithoutPlugins(GameTestHelper helper) {
         Runnable restore = suspendPlugins();

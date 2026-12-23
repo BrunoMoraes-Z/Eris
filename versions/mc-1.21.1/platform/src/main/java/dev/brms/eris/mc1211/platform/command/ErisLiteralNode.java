@@ -16,6 +16,7 @@ public final class ErisLiteralNode extends LiteralCommandNode<CommandSourceStack
     private final OriginRegistry origins;
     private final String path;
     private final String permissionNode;
+    private VanillaGate vanillaGate;
 
     ErisLiteralNode(
             OriginRegistry origins,
@@ -67,11 +68,27 @@ public final class ErisLiteralNode extends LiteralCommandNode<CommandSourceStack
 
     @Override
     public boolean canUse(CommandSourceStack source) {
-        if (!CommandPermissions.active()) {
+        boolean active = CommandPermissions.active();
+        boolean paper = CommandPermissions.paperDefaults();
+        if (!active && !paper) {
             return super.canUse(source);
         }
-        int decision = CommandPermissions.decide(permissionNode, source);
-        return decision < 0 ? super.canUse(source) : decision == 1;
+        int decision = active ? CommandPermissions.decide(permissionNode, source) : -1;
+        if (decision >= 0) {
+            return decision == 1;
+        }
+        return paper
+                ? vanillaGate().canUse(origins, getRequirement(), source)
+                : super.canUse(source);
+    }
+
+    private VanillaGate vanillaGate() {
+        VanillaGate gate = vanillaGate;
+        if (gate == null) {
+            gate = VanillaGate.of(permissionNode);
+            vanillaGate = gate;
+        }
+        return gate;
     }
 
     @Override

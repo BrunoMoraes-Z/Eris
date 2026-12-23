@@ -11,9 +11,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The provider layer of {@code canUse} (ADR-014, Amendment A.3 and A.8). Both methods are free of
- * allocation: with no mod or plugin provider {@link #active} is a few volatile reads and the stock
- * requirement decides.
+ * The provider layer of {@code canUse} (ADR-014, Amendment A.3 and A.8). Its methods are free of
+ * allocation: with no mod or plugin provider {@link #active} and {@link #paperDefaults} are a few
+ * volatile reads and the stock requirement decides.
  */
 final class CommandPermissions {
 
@@ -25,6 +25,11 @@ final class CommandPermissions {
     /** Whether any mod or plugin permission provider exists. */
     static boolean active() {
         return PermissionService.commandProviders();
+    }
+
+    /** Whether vanilla commands follow Paper's defaults (ADR-014, Amendment F.4). */
+    static boolean paperDefaults() {
+        return PermissionService.paperDefaults();
     }
 
     /**
