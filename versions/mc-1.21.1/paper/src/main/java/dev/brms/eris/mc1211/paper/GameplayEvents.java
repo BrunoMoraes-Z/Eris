@@ -48,10 +48,11 @@ import org.bukkit.util.Vector;
  * {@code LEFT_CLICK_AIR} and {@code PHYSICAL} are not fired; the damage events carry the incoming
  * amount as the only modifier (no armor, resistance or absorption breakdown; Bukkit's {@code
  * DamageModifier} values other than {@code BASE} are computed by the API from the base, not taken
- * from the game) and {@code EntityDamageByBlockEvent} is not fired (block damage arrives as an
- * {@code EntityDamageEvent}); the explosion yield cannot be changed by a plugin and a cancelled
- * explosion still damages entities (as in CraftBukkit); piston events fire when the piston is told
- * to move, before the game resolves the structure again.
+ * from the game) and {@code EntityDamageByBlockEvent} is not fired for living victims (block damage
+ * arrives as an {@code EntityDamageEvent}; only {@code HangingEvents} fires it, for explosions on
+ * objects); the explosion yield cannot be changed by a plugin and a cancelled explosion still
+ * damages entities (as in CraftBukkit); piston events fire when the piston is told to move, before
+ * the game resolves the structure again.
  */
 final class GameplayEvents {
 

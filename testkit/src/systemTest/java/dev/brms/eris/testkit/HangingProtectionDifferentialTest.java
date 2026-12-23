@@ -117,6 +117,10 @@ class HangingProtectionDifferentialTest {
         "outside hit framed item: frames=1 paintings=0 stands=0 crystals=0 drops=[diamondx1]",
         "outside hit stand: frames=0 paintings=0 stands=0",
         "outside hit crystal: frames=0 paintings=0 stands=0 crystals=0",
+        "inside shoot framed item: frames=1 paintings=0 stands=0 crystals=0 drops=[]",
+        "outside shoot framed item: frames=1 paintings=0 stands=0 crystals=0 drops=[diamondx1]",
+        "inside support removed: frames=0",
+        "outside support removed: frames=0",
     };
 
     @Test
@@ -125,6 +129,7 @@ class HangingProtectionDifferentialTest {
 
         requireSame(result);
         requireOnBoth(result, PROTECTED);
+        requireOnBoth(result, "outside explosion: frames=0");
     }
 
     @Test
@@ -133,5 +138,7 @@ class HangingProtectionDifferentialTest {
 
         requireSame(result);
         requireOnBoth(result, PROTECTED);
+        // GriefPrevention refuses every explosion break of a hanging, claimed or not.
+        requireOnBoth(result, "inside explosion: frames=1", "outside explosion: frames=1");
     }
 }

@@ -248,6 +248,8 @@ class HangingEventsTest {
         EntityDamageByEntityEvent event = (EntityDamageByEntityEvent) seen.get(0);
         assertThat(event.getEntityType()).isEqualTo(EntityType.ITEM_FRAME);
         assertThat(event.getDamager()).isInstanceOf(Projectile.class);
+        // Both plugins judge an arrow by who shot it.
+        assertThat(((Projectile) event.getDamager()).getShooter()).isInstanceOf(Player.class);
         assertThat(event.getCause()).isEqualTo(DamageCause.PROJECTILE);
         assertThat(event.getDamage()).isEqualTo(2.0);
     }

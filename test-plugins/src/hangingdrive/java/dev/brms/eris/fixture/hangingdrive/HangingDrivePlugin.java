@@ -209,6 +209,7 @@ public final class HangingDrivePlugin extends JavaPlugin implements Listener {
 
     /** A wall three wide and four high at {@code x}, facing the bot in the west. */
     private void wall(int x, int z) {
+        park(z);
         then(
                 2,
                 () -> {
@@ -255,12 +256,16 @@ public final class HangingDrivePlugin extends JavaPlugin implements Listener {
                         bot.getInventory()
                                 .setItemInMainHand(new ItemStack(Material.matchMaterial(item)));
                     }
-                    bot.teleport(new Location(world, x - 2.5, Y + 1, z + 0.5, -90f, 0f));
+                    bot.teleport(new Location(world, x - 3.5, Y + 1, z + 0.5, -90f, 0f));
                 });
     }
 
-    private void away() {
-        then(30, () -> bot.teleport(new Location(world, 236.5, Y + 1, 186.5)));
+    /**
+     * Out of pickup and blast range but beside the case: the harness simulates four chunks, so
+     * entities far from the bot would not tick and a summon there could not find its chunk.
+     */
+    private void park(int z) {
+        then(30, () -> bot.teleport(new Location(world, 236.5, Y + 1, z + 0.5)));
     }
 
     private void place(String label, int x, int z, Material material) {
@@ -269,7 +274,7 @@ public final class HangingDrivePlugin extends JavaPlugin implements Listener {
         stand(x, z, material.getKey().toString());
         then(15, () -> bot.sendMessage("wg: use " + x + " " + (Y + 2) + " " + z + " 4"));
         then(2, () -> say(label + " hand: " + bot.getInventory().getItemInMainHand().getAmount()));
-        away();
+        park(z);
         report(label, x, z);
     }
 
@@ -288,7 +293,9 @@ public final class HangingDrivePlugin extends JavaPlugin implements Listener {
                     }
                     bot.sendMessage("wg: attack " + target.getEntityId() + " " + times);
                 });
-        away();
+        // The client reads for a quarter of a second before its first click.
+        then(20, () -> {});
+        park(z);
         report(label, x, z);
     }
 
@@ -306,7 +313,7 @@ public final class HangingDrivePlugin extends JavaPlugin implements Listener {
                 });
         // A full draw, the release and the flight.
         then(60, () -> bot.sendMessage("wg: shoot -90 0"));
-        away();
+        park(z);
         report(label, x, z);
     }
 
