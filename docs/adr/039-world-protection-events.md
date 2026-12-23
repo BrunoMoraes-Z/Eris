@@ -1,6 +1,6 @@
 # ADR-039: World-protection events (fire, fluids, buckets, hoppers, hangings, commands)
 
-- Status: Accepted for the scope (approved by the owner); design by `eris-architect`. Contracts landed; the platform halves of fire (T1a) and of fluids and buckets (T2a) are implemented and approved; their bindings (T1b, T2b) are implemented and in review; both halves of hoppers (T3a, T3b) are implemented and the differential passes, reviewed and approved; T4 and T5 are pending. Owner questions at the end carry defaults
+- Status: Accepted for the scope (approved by the owner); design by `eris-architect`. Contracts landed; the platform halves of fire (T1a) and of fluids and buckets (T2a) are implemented and approved; their bindings (T1b, T2b) are implemented and in review; both halves of hoppers (T3a, T3b) are implemented and the differential passes, reviewed and approved; T5 (commands, platform and binding) is implemented, `CommandProtectionDifferentialTest` passes against Paper build 133, and its review is pending; T4 is pending. Owner questions at the end carry defaults
 - Date: 2026-12-22
 - Relates to: ADR-008 (hybrid events), ADR-009 (threading), ADR-016 (fake players), ADR-022 and ADR-027 (block and dispenser hooks), ADR-028 (mod veto), ADR-030 (deciding at the action site), ADR-031 (a plugin cancel is final), roadmap M4
 - ADR-038 is taken by a proposal on another branch.
@@ -175,7 +175,7 @@ Every hook changes one boolean or number **the game already tests**, so a refusa
   - *Commands the game refuses.* Paper also fires for an unsigned command then refused under secure profiles, and for a signed one whose signatures fail to decode. Eris does not; neither server runs the command.
   - *The two rewrite paths differ.* Only the unsigned one refuses a rewrite that needs signed arguments. The signed one runs it with an empty signing context, as Paper does **[verified]**.
   - *Mod wraps.* A rewritten command is run by Eris, so a mod's wrap of the packet handler's `performCommand` call does not see it; `CommandEvent` still does.
-  - *Gap.* "For the player's command packets only" is narrower than Paper: `CraftPlayer#chat` reaches the same code through `handleCommand` **[verified]**, so `Player#chat("/...")` fires the event there. The hook is not widened; this belongs to the binding.
+  - *`Player#chat`.* "For the player's command packets only" is narrower than Paper: `CraftPlayer#chat` reaches the same code through `handleCommand` **[verified]**, so `Player#chat("/...")` fires the event there. The hook is not widened; the binding fires the event itself and hands the result to the bridge, which drops one slash only (`//wand` runs `/wand`). Unlike Paper, it does not refuse a command with signed arguments under secure profiles.
 
 ### 7. Who the actor is (ADR-016)
 

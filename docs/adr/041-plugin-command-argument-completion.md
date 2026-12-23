@@ -1,6 +1,6 @@
 # ADR-041: Argument completion of plugin commands
 
-- Status: **Accepted** (architect decision 2026-12-23; nothing here needs the owner). Contract landed, implementation pending.
+- Status: **Accepted** (architect decision 2026-12-23; nothing here needs the owner). Contract, platform and binding implemented; `TabCompleteDifferentialTest` passes against Paper build 133 with one known difference (vanilla permissions, below); review pending.
 - Date: 2026-12-23
 - Relates to: ADR-009 (threading), ADR-011 (reuse policy), ADR-014 A.8 (command nodes), ADR-023 (same-name commands), ADR-032 Amendment A (served config, aliases), ADR-034 (dispatch), ARCHITECTURE 4, 6.2, 9.2 to 9.4
 - Evidence tags: **[verified]** read in this repository, in the decompiled `paper-1.21.1.jar` build 133 and its API jar, in the NeoForge 21.1.268 sources, or in the Brigadier 1.3.10 jar; **[to verify]** at implementation.
@@ -68,7 +68,7 @@ record CommandCompletionRequest(String label, String arguments, String buffer, L
 1. One package-private helper completes a `Command` for a bridge sender. All three handlers use it: `PaperPluginInstance` (commands of `plugin.yml`), `ErisCommandMap` (registered at run time) and `ServerAliases` (`[commands.aliases]`).
 2. It calls the four-argument `Command#tabComplete` inside the plugin's `FailureBoundary#guarded`, so the call is timed, counted and gets the plugin layer as context class loader. A tripped or retired boundary answers nothing. A command with no owning plugin is called directly.
 3. **A failing completer does not count as a plugin failure.** The helper catches every `Throwable` inside the guarded step, sends the red line and logs SEVERE as Paper does. A boundary trips after 10 failures in 60 s and disables the plugin, and completion runs on every keystroke: counting them would let any player switch off a protection plugin by typing into a broken completer. Such failures are in the log but not in the boundary's failure count. `plugin-runtime` does not change.
-4. Eris's own log text names the label and the sender, never the arguments: they may hold a password (ADR-039 section 6). The message of the `CommandException` that Bukkit's `PluginCommand` builds does contain them, as on Paper.
+4. Eris's own log text names the label and the sender, never the arguments: they may hold a password (ADR-039 section 6). The message of the `CommandException` that Bukkit's `PluginCommand` builds does contain them, so for that exception the binding logs its cause and not the wrapper (Paper logs the wrapper). A message the plugin's own exception carries can still repeat what was typed.
 5. If the sender is a player, `TabCompleteEvent` fires next, after an error too, with an empty list. Cancelled means no completions. It is skipped when nothing listens. Its listeners run under their own boundaries like those of every other event, so a **listener** that throws does count and can trip its plugin. That is the existing rule for every bridged event, kept on purpose; item 3 covers completers only.
 6. `ErisServer#suggestPlayerNamesWhenNullTabCompletions()` answers the served `commands.suggest-player-names-when-null-tab-completions` of the Paper view (default `true`).
 7. `ErisBrigadierCommand#tabComplete` (the read-only wrapper of a vanilla or mod command, ADR-034) returns an empty list. Without this, item 6 would make it offer player names for `/gamemode`.
@@ -110,6 +110,8 @@ Completion follows the node, so it always comes from the command that would run:
 - `CommandMap#tabComplete` for a vanilla or mod command gives nothing instead of the game's suggestions. A `CommandBridge` query is added when a plugin needs it (ARCHITECTURE 9.2).
 - An empty answer is sent to the client, as NeoForge does; Paper sends nothing.
 - Commands of the Brigadier lifecycle API are not supported on Eris at all, so neither are their suggestions.
+- Not a difference of completion, seen by the differential: Paper gates vanilla commands behind `minecraft.command.<name>`, an operator default for `/random`, so a non-operator gets no completions for `/minecraft:random` there; Eris keeps the game's own rule, under which everyone may use it (ADR-014 keeps Paper's defaults unregistered). After the permission is granted both answer alike.
+- The differential sends its requests through the existing `Client` step of `FixtureScript`; no `Complete` step was added (track 4 above).
 
 ## Consequences
 
