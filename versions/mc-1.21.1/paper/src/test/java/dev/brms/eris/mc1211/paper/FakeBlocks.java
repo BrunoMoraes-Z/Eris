@@ -100,6 +100,10 @@ final class FakeBlocks implements BlockBridge {
                 true,
                 "minecraft:oak_sign");
         add("barrel", Map.of(), false, true, true, true, "minecraft:barrel");
+        for (String plain :
+                new String[] {"jukebox", "decorated_pot", "chiseled_bookshelf", "lectern"}) {
+            add(plain, Map.of(), false, true, true, true, "minecraft:" + plain);
+        }
         add(
                 "hopper",
                 Map.of(

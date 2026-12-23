@@ -12,7 +12,8 @@ import org.junit.jupiter.api.Test;
 /**
  * ADR-039 section 9: 1000 running hoppers on a real server with no listener, an empty listener, a
  * listener that asks the holders and the real WorldGuard 7.0.12, on Paper build 133 and on Eris.
- * Reported, not asserted: the lines carry the main thread's allocation and CPU time per 400 ticks.
+ * Reported, not asserted: the lines carry the main thread's allocation and CPU time per window of
+ * 200 ticks.
  */
 @Tag("perf")
 class HopperPerfTest {

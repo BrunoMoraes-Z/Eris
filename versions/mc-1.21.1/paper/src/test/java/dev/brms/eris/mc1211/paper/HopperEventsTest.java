@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.paper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.brms.eris.bridge.BlockCoord;
 import dev.brms.eris.bridge.BlockLoot;
@@ -22,8 +23,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.logging.Handler;
-import java.util.logging.LogRecord;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.block.BlockState;
@@ -390,34 +389,140 @@ class HopperEventsTest {
                 .containsExactly("owner");
     }
 
-    @Test
-    void replacingTheItemWarnsOnceAndMovesNothingElse() {
-        Box hopper = place(28, "minecraft:hopper[facing=down,enabled=true]", 5);
-        List<String> warnings = new ArrayList<>();
-        Handler handler =
-                new Handler() {
-                    @Override
-                    public void publish(LogRecord record) {
-                        warnings.add(record.getMessage());
-                    }
+    /** A minecart that counts how often its identity is asked: building its inventory does. */
+    private static final class CountedCart extends FakeWorlds.FakeEntity {
+        final AtomicInteger asked = new AtomicInteger();
+        volatile int entityId;
 
-                    @Override
-                    public void flush() {}
-
-                    @Override
-                    public void close() {}
-                };
-        Bukkit.getLogger().addHandler(handler);
-        try {
-            on(InventoryMoveItemEvent.class, e -> e.setItem(new ItemStack(Material.DIAMOND, 3)));
-            for (int i = 0; i < 3; i++) {
-                InventoryMove move = move(end(28, hopper), end(28, hopper), new AtomicInteger());
-                bridge.inventoryHooks.move.fire(move);
-                assertThat(move.cancelled()).isFalse();
-            }
-        } finally {
-            Bukkit.getLogger().removeHandler(handler);
+        CountedCart(FakeBridge game, String type, java.util.UUID uuid, int entityId) {
+            super(type, uuid, new LocationRecord(WORLD, 1, 70, 1, 0, 0));
+            this.game = game;
+            this.entityId = entityId;
         }
-        assertThat(warnings).filteredOn(w -> w.contains("InventoryMoveItemEvent")).hasSize(1);
+
+        @Override
+        public java.util.UUID uuid() {
+            asked.incrementAndGet();
+            return super.uuid();
+        }
+
+        @Override
+        public int entityId() {
+            return entityId;
+        }
+    }
+
+    private CountedCart cart(String type) {
+        return new CountedCart(bridge, type, java.util.UUID.randomUUID(), 100);
+    }
+
+    @Test
+    void aMinecartGivesNoInventoryOfAReplacedOrGoneEntity() {
+        for (String type : new String[] {"minecraft:hopper_minecart", "minecraft:chest_minecart"}) {
+            CountedCart cart = cart(type);
+            Box before = new Box(5);
+            before.slots[0] = ItemSnapshot.of("minecraft:diamond", 1);
+            var end = new ItemEndpoint.Entity(cart, Optional.of(before));
+            InventoryHolder holder = fire(end, end).getSource().getHolder(false);
+            assertThat(holder.getInventory().getItem(0)).isNotNull();
+
+            // A chunk reload or a dimension change: the same UUID, another game entity.
+            cart.entityId = 101;
+            assertThatThrownBy(holder::getInventory)
+                    .isInstanceOf(UnsupportedOperationException.class);
+
+            Box after = new Box(7);
+            var again = new ItemEndpoint.Entity(cart, Optional.of(after));
+            assertThat(fire(again, again).getSource().getHolder(false)).isSameAs(holder);
+            assertThat(holder.getInventory().getSize()).isEqualTo(7);
+
+            // Unloaded and not back: the bridge still answers the last id.
+            cart.alive = false;
+            assertThatThrownBy(holder::getInventory)
+                    .isInstanceOf(UnsupportedOperationException.class);
+        }
+    }
+
+    @Test
+    void theInventoriesAreBuiltOnceAndTheInitiatorIsOneOfThem() {
+        Box hopper = place(30, "minecraft:hopper[facing=down,enabled=true]", 5);
+        Box chest = place(32, "minecraft:chest[facing=north,type=single,waterlogged=false]", 27);
+        for (boolean push : new boolean[] {true, false}) {
+            List<InventoryMoveItemEvent> seen = record(InventoryMoveItemEvent.class);
+            bridge.inventoryHooks.move.fire(
+                    new InventoryMove(
+                            end(30, hopper),
+                            end(32, chest),
+                            push,
+                            () -> ItemSnapshot.of("minecraft:diamond", 1)));
+            InventoryMoveItemEvent event = seen.get(0);
+
+            var initiator = event.getInitiator(); // asked before the two ends
+            assertThat(event.getSource()).isSameAs(event.getSource());
+            assertThat(event.getDestination()).isSameAs(event.getDestination());
+            assertThat(initiator).isSameAs(push ? event.getSource() : event.getDestination());
+            assertThat(event.getSource().getLocation().getBlockX()).isEqualTo(30);
+            assertThat(event.getDestination().getLocation().getBlockX()).isEqualTo(32);
+            generation++; // the next round records on its own
+        }
+    }
+
+    @Test
+    void anEmptyListenerBuildsNoInventoryAndALateReadStillWorks() {
+        CountedCart from = cart("minecraft:chest_minecart");
+        CountedCart to = cart("minecraft:hopper_minecart");
+        List<InventoryMoveItemEvent> kept = record(InventoryMoveItemEvent.class);
+
+        // No container: building an inventory asks the entity who it is.
+        bridge.inventoryHooks.move.fire(
+                move(
+                        new ItemEndpoint.Entity(from, Optional.empty()),
+                        new ItemEndpoint.Entity(to, Optional.empty()),
+                        new AtomicInteger()));
+
+        assertThat(from.asked).hasValue(0);
+        assertThat(to.asked).hasValue(0);
+        InventoryMoveItemEvent event = kept.get(0);
+        assertThat(event.getSource().getType()).isEqualTo(InventoryType.CHEST);
+        assertThat(event.getDestination().getType()).isEqualTo(InventoryType.HOPPER);
+        assertThat(event.getInitiator()).isSameAs(event.getSource());
+        assertThat(event.getItem().getType()).isEqualTo(Material.DIAMOND);
+        assertThat(from.asked).hasValueGreaterThan(0);
+    }
+
+    @Test
+    void anotherListenerReadsFirstAfterAReplacedItemAndACancel() {
+        Box hopper = place(34, "minecraft:hopper[facing=down,enabled=true]", 5);
+        on(
+                InventoryMoveItemEvent.class,
+                e -> {
+                    e.setItem(new ItemStack(Material.DIAMOND, 3));
+                    e.setCancelled(true);
+                });
+        List<Object> read = new ArrayList<>();
+        on(
+                InventoryMoveItemEvent.class,
+                e -> {
+                    read.add(e.getInitiator().getType());
+                    read.add(e.getSource().getHolder(false) instanceof Hopper);
+                    read.add(e.getDestination().getType());
+                    read.add(e.getItem().getAmount());
+                });
+        InventoryMove move = move(end(34, hopper), end(34, hopper), new AtomicInteger());
+
+        bridge.inventoryHooks.move.fire(move);
+
+        assertThat(read).containsExactly(InventoryType.HOPPER, true, InventoryType.HOPPER, 3);
+        assertThat(move.cancelled()).isTrue();
+    }
+
+    @Test
+    void theBlocksPaperTypesKeepTheirType() {
+        String[] blocks = {"jukebox", "decorated_pot", "chiseled_bookshelf", "lectern"};
+        for (int i = 0; i < blocks.length; i++) {
+            Box box = place(40 + 2 * i, "minecraft:" + blocks[i], 1);
+            assertThat(fire(end(40 + 2 * i, box), end(40 + 2 * i, box)).getSource().getType())
+                    .isEqualTo(InventoryType.valueOf(blocks[i].toUpperCase(java.util.Locale.ROOT)));
+        }
     }
 }

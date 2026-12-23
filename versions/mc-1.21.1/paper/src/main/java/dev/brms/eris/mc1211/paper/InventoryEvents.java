@@ -47,6 +47,7 @@ final class InventoryEvents {
     private final ErisPluginManager manager;
     private final Set<String> replacedMovedItems = ConcurrentHashMap.newKeySet();
     private ItemStack placeholder;
+    private int replacements; // main thread only
 
     InventoryEvents(ErisServer server, ErisPluginManager manager) {
         this.server = server;
@@ -304,6 +305,14 @@ final class InventoryEvents {
         return placeholder;
     }
 
+    /**
+     * Naming the plugin walks the stack, and {@code setItem} may run for every move: after the
+     * first warning only one call in 1024 walks again, which still names another plugin in time.
+     */
+    private boolean namesPlugin() {
+        return replacedMovedItems.isEmpty() || (++replacements & 1023) == 0;
+    }
+
     private void warnReplacedMovedItem(String plugin) {
         if (plugin == null && !replacedMovedItems.isEmpty()) {
             return;
@@ -321,6 +330,11 @@ final class InventoryEvents {
     /**
      * The inventories are built on first use too: the API's getters read its fields, so all three
      * are overridden and the fields stay null.
+     *
+     * <p>The event keeps the payload, past the dispatch too if a plugin keeps the event, although
+     * the payload asks handlers not to: that is what lets the three getters build late. Its values
+     * stay valid; only the item is read from the game's live stack, so a {@code getItem} first
+     * called after the handlers returned answers the stack as it is by then, air once used up.
      */
     private final class LazyMoveEvent extends InventoryMoveItemEvent {
 
@@ -366,7 +380,7 @@ final class InventoryEvents {
         @Override
         public void setItem(ItemStack replacement) {
             super.setItem(replacement); // the API's own argument check
-            if (!server.items().snapshotOf(replacement).equals(move.item())) {
+            if (namesPlugin() && !server.items().snapshotOf(replacement).equals(move.item())) {
                 warnReplacedMovedItem(CallerPlugin.name());
             }
             item = replacement.clone();

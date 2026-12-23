@@ -11,31 +11,39 @@ import org.bukkit.inventory.Inventory;
 /**
  * A hopper minecart (ADR-039): an {@code InventoryHolder} entity, so a protection plugin can judge
  * a transfer that reaches it. {@code getInventory} works only for a minecart an item transfer has
- * shown; the other minecart members throw a clear {@link UnsupportedOperationException}.
+ * shown, and only for as long as that very minecart is in the world; the other minecart members
+ * throw a clear {@link UnsupportedOperationException}.
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "this-escape"})
 public final class ErisHopperMinecart extends UnsupportedHopperMinecart
         implements ErisContainerCart {
 
     private final ErisServer server;
-    private volatile InventoryBridge container;
+    private final EntityBridge bridge;
+    private volatile Shown shown;
+
+    /** The container of one game entity: a reloaded minecart is a new one with a new id. */
+    private record Shown(InventoryBridge container, int entityId) {}
 
     public ErisHopperMinecart(ErisServer server, EntityBridge bridge) {
         super(server, bridge);
         this.server = server;
+        this.bridge = bridge;
     }
 
     @Override
     public void container(InventoryBridge found) {
-        this.container = found;
+        this.shown = new Shown(found, bridge.entityId());
     }
 
     @Override
     public Inventory getInventory() {
-        InventoryBridge known = container;
-        if (known == null) {
+        Shown known = shown;
+        // The wrapper outlives the game entity (one per UUID): the old container of a reloaded
+        // minecart, or of one that changed dimension, would swallow or duplicate items.
+        if (known == null || !bridge.isAlive() || bridge.entityId() != known.entityId()) {
             throw Unsupported.method("HopperMinecart#getInventory() outside an item transfer");
         }
-        return Containers.of(server, known, self(), InventoryType.HOPPER);
+        return Containers.of(server, known.container(), self(), InventoryType.HOPPER);
     }
 }

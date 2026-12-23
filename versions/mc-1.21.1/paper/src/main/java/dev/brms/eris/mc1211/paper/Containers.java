@@ -75,6 +75,10 @@ final class Containers {
             case BREWING_STAND -> InventoryType.BREWING;
             case BARREL -> InventoryType.BARREL;
             case COMPOSTER -> InventoryType.COMPOSTER;
+            case JUKEBOX -> InventoryType.JUKEBOX;
+            case DECORATED_POT -> InventoryType.DECORATED_POT;
+            case CHISELED_BOOKSHELF -> InventoryType.CHISELED_BOOKSHELF;
+            case LECTERN -> InventoryType.LECTERN;
             default ->
                     material.name().endsWith("SHULKER_BOX")
                             ? InventoryType.SHULKER_BOX
