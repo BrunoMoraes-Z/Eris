@@ -487,6 +487,13 @@ public class ErisServer extends UnsupportedServer {
         throw new IllegalArgumentException("Cannot make " + sender + " a vanilla command listener");
     }
 
+    /** What {@code Command#tabComplete} asks before it offers the names of players (ADR-041). */
+    @Override
+    public boolean suggestPlayerNamesWhenNullTabCompletions() {
+        return views.paper()
+                .getBoolean("commands.suggest-player-names-when-null-tab-completions", true);
+    }
+
     @Override
     public boolean isPrimaryThread() {
         return bridge.ticks().isMainThread();

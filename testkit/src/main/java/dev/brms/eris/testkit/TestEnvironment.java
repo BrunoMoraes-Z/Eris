@@ -268,6 +268,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.dropsdrive");
     }
 
+    /** The {@code tabdrive} fixture plugin: commands that complete their arguments (ADR-041). */
+    public static Path tabdrivePlugin() {
+        return required("eris.test.fixture.tabdrive");
+    }
+
     /** The {@code cmddrive} fixture plugin: cancels and rewrites typed commands (ADR-039 T5). */
     public static Path cmddrivePlugin() {
         return required("eris.test.fixture.cmddrive");

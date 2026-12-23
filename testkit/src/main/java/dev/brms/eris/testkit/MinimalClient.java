@@ -45,6 +45,9 @@ public final class MinimalClient implements AutoCloseable {
     private static final int PLAY_CHAT_COMMAND = 0x04;
     // Serverbound chat_command_signed, the next entry of the 1.21.1 serverbound play table.
     private static final int PLAY_CHAT_COMMAND_SIGNED = 0x05;
+    // Command completion, 1.21.1 play tables (GameProtocols): request and answer.
+    private static final int PLAY_COMMAND_SUGGESTION = 0x0B;
+    private static final int PLAY_COMMAND_SUGGESTIONS = 0x10;
 
     // Protocol 767 play ids for movement (minecraft-data pc/1.21.1/protocol.json): the server's
     // position packet, the client's confirmation of it, and the client's position packet.
@@ -964,6 +967,46 @@ public final class MinimalClient implements AutoCloseable {
         data.writeByte(0); // messages seen since the last update
         data.write(new byte[3]); // the fixed bit set of 20 acknowledged messages
         send(PLAY_CHAT_COMMAND_SIGNED, bytes.toByteArray());
+    }
+
+    /** One {@code command_suggestions} answer. */
+    public record Suggestions(int id, int start, int length, List<String> entries) {}
+
+    /**
+     * After {@link #join}: asks for the completions of {@code line}, typed up to the cursor with
+     * its slash, under the transaction {@code id} ({@code command_suggestion}).
+     */
+    public void requestSuggestions(int id, String line) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream data = new DataOutputStream(bytes);
+        writeVarInt(data, id);
+        writeString(data, line);
+        send(PLAY_COMMAND_SUGGESTION, bytes.toByteArray());
+    }
+
+    /** The {@code command_suggestions} answers among {@code packets}; tooltips are skipped. */
+    public static List<Suggestions> suggestions(List<PlayPacket> packets)
+            throws IOException, DataFormatException {
+        List<Suggestions> found = new ArrayList<>();
+        for (PlayPacket packet : packets) {
+            if (packet.id() != PLAY_COMMAND_SUGGESTIONS) {
+                continue;
+            }
+            DataInputStream in = new DataInputStream(new ByteArrayInputStream(packet.data()));
+            int id = readVarInt(in);
+            int start = readVarInt(in);
+            int length = readVarInt(in);
+            int count = readVarInt(in);
+            List<String> entries = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                entries.add(readString(in));
+                if (in.readBoolean()) {
+                    NbtText.read(in);
+                }
+            }
+            found.add(new Suggestions(id, start, length, List.copyOf(entries)));
+        }
+        return found;
     }
 
     /** The texts of the system chat packets among {@code packets}, in order. */

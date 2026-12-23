@@ -100,7 +100,9 @@ public final class FiredEvents {
                     org.bukkit.event.block.BlockPistonRetractEvent.class,
                     org.bukkit.event.block.SignChangeEvent.class,
                     // ADR-039 T5: commands
-                    org.bukkit.event.player.PlayerCommandPreprocessEvent.class);
+                    org.bukkit.event.player.PlayerCommandPreprocessEvent.class,
+                    // ADR-041: completion of plugin commands
+                    org.bukkit.event.server.TabCompleteEvent.class);
 
     private FiredEvents() {}
 

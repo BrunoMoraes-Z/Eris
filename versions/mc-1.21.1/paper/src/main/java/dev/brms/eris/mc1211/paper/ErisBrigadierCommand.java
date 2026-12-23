@@ -46,6 +46,15 @@ final class ErisBrigadierCommand extends Command {
     }
 
     /**
+     * The game completes its own commands, so there is nothing to answer here; without this the
+     * default would offer player names for {@code /gamemode} (ADR-041 section 3).
+     */
+    @Override
+    public java.util.List<String> tabComplete(CommandSender sender, String alias, String[] args) {
+        return new java.util.ArrayList<>();
+    }
+
+    /**
      * Whether the sender may run it. The game enforces {@code command.<label>} (ADR-014 A.8) and
      * the platform has no alias to Paper's {@code minecraft.command.*} nodes, so an explicit
      * decision on either node counts, and a denial of either wins.

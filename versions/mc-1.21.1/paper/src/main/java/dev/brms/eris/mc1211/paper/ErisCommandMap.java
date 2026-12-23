@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import dev.brms.eris.bridge.CommandCompletionRequest;
 import dev.brms.eris.bridge.CommandHandler;
 import dev.brms.eris.bridge.CommandOwner;
 import dev.brms.eris.bridge.CommandSenderBridge;
@@ -350,6 +351,13 @@ final class ErisCommandMap extends SimpleCommandMap {
                 } catch (Throwable e) {
                     return true;
                 }
+            }
+
+            @Override
+            public List<String> complete(
+                    CommandSenderBridge sender, CommandCompletionRequest request) {
+                return CommandCompletion.complete(
+                        server, command, boundaryOf(command), sender, request);
             }
         };
     }

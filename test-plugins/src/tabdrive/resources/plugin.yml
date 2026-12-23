@@ -1,0 +1,21 @@
+name: TabDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.tabdrive.TabDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-041) whose commands complete their arguments in different ways.
+permissions:
+  tabdrive.secret:
+    default: false
+commands:
+  tabcompleter:
+    aliases: [tbal]
+  tabexec: {}
+  tabplain: {}
+  tabempty: {}
+  tabsecret:
+    permission: tabdrive.secret
+  tabboom: {}
+  tabevent: {}
+  tabgrant: {}
+  random:
+    description: Shadows the vanilla command of the same name.

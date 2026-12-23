@@ -306,6 +306,14 @@ class FiredEventsTest {
             // ADR-039 T5
             bridge.command.fire(new dev.brms.eris.bridge.PlayerCommand(player, "/hello"));
 
+            // ADR-041: completion of a plugin command.
+            bridge.commands
+                    .get("hello")
+                    .complete(
+                            player,
+                            new dev.brms.eris.bridge.CommandCompletionRequest(
+                                    "hello", "", "/hello ", player.location()));
+
             bridge.quit.fire(new PlayerQuit(player));
             bridge.tick(1);
             Bukkit.getServicesManager().register(String.class, "x", plugin, ServicePriority.Normal);

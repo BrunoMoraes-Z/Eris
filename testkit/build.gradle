@@ -35,6 +35,7 @@ def firedriveFixtureJar = project(':test-plugins').tasks.named('firedriveJar').f
 def fireprobeFixtureJar = project(':test-plugins').tasks.named('fireprobeJar').flatMap { it.archiveFile }
 def fluiddriveFixtureJar = project(':test-plugins').tasks.named('fluiddriveJar').flatMap { it.archiveFile }
 def fluidprobeFixtureJar = project(':test-plugins').tasks.named('fluidprobeJar').flatMap { it.archiveFile }
+def tabdriveFixtureJar = project(':test-plugins').tasks.named('tabdriveJar').flatMap { it.archiveFile }
 def cmddriveFixtureJar = project(':test-plugins').tasks.named('cmddriveJar').flatMap { it.archiveFile }
 def hopperloadFixtureJar = project(':test-plugins').tasks.named('hopperloadJar').flatMap { it.archiveFile }
 def hopperdriveFixtureJar = project(':test-plugins').tasks.named('hopperdriveJar').flatMap { it.archiveFile }
@@ -95,9 +96,10 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         systemProperty 'eris.test.jar', distributionJar.get().asFile.absolutePath
         dependsOn ':test-plugins:helloJar', ':test-plugins:lingeringJar', ':test-plugins:servicesJar', ':test-plugins:fetchServicePlugins'
         systemProperty 'eris.test.fixture.lingering', lingeringFixtureJar.get().asFile.absolutePath
-        dependsOn ':test-plugins:worldsJar', ':test-plugins:itemsJar', ':test-plugins:blocksJar', ':test-plugins:essdriveJar', ':test-plugins:protdriveJar', ':test-plugins:wedriveJar', ':test-plugins:wgdriveJar', ':test-plugins:firedriveJar', ':test-plugins:fireprobeJar', ':test-plugins:fluiddriveJar', ':test-plugins:fluidprobeJar', ':test-plugins:hopperdriveJar', ':test-plugins:hopperloadJar', ':test-plugins:cmddriveJar'
+        dependsOn ':test-plugins:worldsJar', ':test-plugins:itemsJar', ':test-plugins:blocksJar', ':test-plugins:essdriveJar', ':test-plugins:protdriveJar', ':test-plugins:wedriveJar', ':test-plugins:wgdriveJar', ':test-plugins:firedriveJar', ':test-plugins:fireprobeJar', ':test-plugins:fluiddriveJar', ':test-plugins:fluidprobeJar', ':test-plugins:hopperdriveJar', ':test-plugins:hopperloadJar', ':test-plugins:cmddriveJar', ':test-plugins:tabdriveJar'
         systemProperty 'eris.test.fixture.blocks', blocksFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.essdrive', essdriveFixtureJar.get().asFile.absolutePath
+        systemProperty 'eris.test.fixture.tabdrive', tabdriveFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.cmddrive', cmddriveFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.protdrive', protdriveFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.wedrive', wedriveFixtureJar.get().asFile.absolutePath
