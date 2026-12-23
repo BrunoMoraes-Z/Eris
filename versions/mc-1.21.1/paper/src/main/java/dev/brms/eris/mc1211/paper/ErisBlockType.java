@@ -79,7 +79,7 @@ final class ErisBlockType extends UnsupportedBlockType implements org.bukkit.blo
 
     @Override
     public boolean hasItemType() {
-        return info().itemKey() != null;
+        return key.equals("minecraft:air") || info().itemKey() != null;
     }
 
     @Override
