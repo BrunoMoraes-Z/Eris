@@ -44,6 +44,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [036](036-automatic-nms-grant-and-paper-identity.md) | Automatic NMS grant and Paper identity: six `[plugins]` keys, deny and force lists, a curated database (exact jar hash, or a later version of the same plugin), a conservative bytecode scan (grant only), a facade-only tier; supersedes ADR-013 decision 4, amends ADR-017 and ADR-035 item 2 | Accepted |
 | [037](037-plugin-messaging-bridge.md) | Plugin messaging bridge (`Player#sendPluginMessage`, `PluginMessageEvent` source, BungeeCord/Velocity channels) over NeoForge payloads, never shadowing a mod channel; `PluginMessagingBridge` in `bridge-api` | Accepted |
 | [039](039-world-protection-events.md) | World-protection events for WorldGuard and GriefPrevention: fire, fluids, buckets, hoppers, hangings, object damage, commands; decided at the action site; contracts and tracks | Accepted for the scope; contracts and fire landed, the rest pending |
+| [041](041-plugin-command-argument-completion.md) | Argument completion of plugin commands (`Command#tabComplete`, `TabCompleter`, `TabCompleteEvent`) through the Brigadier `args` node; `CommandHandler#complete` in `bridge-api` | Accepted; contract landed, implementation pending |
 
 ## Template
 

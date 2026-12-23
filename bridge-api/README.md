@@ -16,8 +16,8 @@ online players, command registration, a tick source, and join/quit/chat hooks.
   The alternatives (an Adventure `Component`, or a custom component model) would either pull
   Adventure into the game layer or duplicate it.
 - **Commands.** The platform owns the dispatcher (Brigadier in-game); the binding only supplies a
-  `(sender, label, args) -> boolean` handler. Tab completion is deliberately left out until a
-  plugin needs it.
+  `(sender, label, args) -> boolean` handler. `CommandHandler#complete` answers argument completion
+  (ADR-041); its default is no completion, so the handler stays a functional interface.
 - **Hooks.** `HookPoint<E>` is fire-by-platform, subscribe-by-binding. `hasSubscribers()` lets a
   platform hook return before it builds an event object, which is what makes the no-plugin path
   free (ARCHITECTURE section 4, principle 2). `PlayerChat` is mutable because Paper handlers may
