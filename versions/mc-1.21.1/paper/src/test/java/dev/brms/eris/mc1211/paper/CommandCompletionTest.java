@@ -285,6 +285,23 @@ class CommandCompletionTest {
     }
 
     @Test
+    @Order(4)
+    void aCompleterThatOverflowsTheStackIsHandledLikeAnyOtherFailure() {
+        command.setTabCompleter((sender, cmd, label, args) -> {
+            throw new StackOverflowError("recursive completer");
+        });
+        for (int i = 0; i < 20; i++) {
+            assertThat(complete("hello", alice, "x")).isEmpty();
+        }
+
+        assertThat(hello.isEnabled()).isTrue();
+        assertThat(server.pluginBoundary(hello).tripped()).isFalse();
+        assertThat(alice.messages).hasSize(20);
+        assertThat(events).hasSize(20);
+        command.setTabCompleter(null);
+    }
+
+    @Test
     @Order(5)
     void theWrapperOfAGameCommandCompletesNothing() {
         bridge.gameCommands.put("gamemode", CommandOwner.VANILLA);

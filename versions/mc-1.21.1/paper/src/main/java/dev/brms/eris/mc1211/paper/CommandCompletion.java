@@ -81,9 +81,9 @@ final class CommandCompletion {
             List<String> completions =
                     command.tabComplete(sender, request.label(), request.args(), location.clone());
             return completions == null ? new ArrayList<>() : completions;
-        } catch (VirtualMachineError e) {
-            throw e;
         } catch (Throwable e) {
+            // Every Throwable (ADR-041): a StackOverflowError of a recursive completer is a
+            // VirtualMachineError, and letting it out would count against the plugin.
             sender.sendMessage(ChatColor.RED + ERROR_MESSAGE);
             server.getLogger()
                     .log(
