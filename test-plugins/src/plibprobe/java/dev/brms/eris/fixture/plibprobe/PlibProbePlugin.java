@@ -4,10 +4,13 @@ package dev.brms.eris.fixture.plibprobe;
 
 import com.comphenix.protocol.PacketType;
 import com.comphenix.protocol.ProtocolLibrary;
+import com.comphenix.protocol.events.InternalStructure;
 import com.comphenix.protocol.events.ListenerPriority;
 import com.comphenix.protocol.events.PacketAdapter;
 import com.comphenix.protocol.events.PacketContainer;
 import com.comphenix.protocol.events.PacketEvent;
+import com.comphenix.protocol.reflect.EquivalentConverter;
+import com.comphenix.protocol.wrappers.BukkitConverters;
 import com.comphenix.protocol.wrappers.EnumWrappers;
 import com.comphenix.protocol.wrappers.PlayerInfoData;
 import com.comphenix.protocol.wrappers.WrappedChatComponent;
@@ -18,6 +21,10 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -41,6 +48,9 @@ import org.bukkit.plugin.java.JavaPlugin;
  *       disconnect packet, which only records it.
  *   <li>{@code cancel-register} (T3 negative control): cancels {@code c:register} payloads.
  *   <li>{@code spigot} (G2): logs {@code Util.isUsingSpigot()}, nothing else.
+ *   <li>{@code worlds} (ADR-012, reflective members): ProtocolLib's world and world-key converters,
+ *       on the server thread, on real RESPAWN packets while the player is teleported through the
+ *       three worlds, and in an inbound listener on a Netty thread.
  *   <li>{@code chunk} (T5): a listener on an inbound play packet that asks for a chunk, which runs
  *       on a Netty thread, and logs what happened.
  * </ul>
@@ -78,6 +88,7 @@ public final class PlibProbePlugin extends JavaPlugin implements Listener {
             case "payload-phases" -> registerPhases();
             case "cancel-register" -> registerPayloads(true, false, true);
             case "chunk" -> registerChunk();
+            case "worlds" -> registerWorlds();
             case "spigot" ->
                     // ADR-035 Amendment E (G2): ProtocolLib's own view of the server brand.
                     out("spigot=" + com.comphenix.protocol.utility.Util.isUsingSpigot());
@@ -172,6 +183,10 @@ public final class PlibProbePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
+        if (mode.equals("worlds")) {
+            worldsJoin(event.getPlayer());
+            return;
+        }
         if (mode.equals("payload-phases")) {
             Player player = event.getPlayer();
             Bukkit.getScheduler()
@@ -363,5 +378,171 @@ public final class PlibProbePlugin extends JavaPlugin implements Listener {
                                 out("chunk primary=" + primary + " outcome=" + outcome);
                             }
                         });
+    }
+
+    // ---- ADR-012 (reflective members): ProtocolLib's world converters ------------------------
+
+    private static final String[] WORLDS = {"overworld", "the_nether", "the_end"};
+
+    private volatile PacketContainer savedRespawn;
+    private volatile Object savedLevel;
+
+    private interface Step {
+        String run() throws Exception;
+    }
+
+    /** One observation; a failure prints the class of what was thrown, so later steps still run. */
+    private void step(String label, Step step) {
+        String outcome;
+        try {
+            outcome = step.run();
+        } catch (Throwable t) {
+            outcome = "threw " + t.getClass().getName();
+        }
+        out(label + " " + outcome);
+    }
+
+    private static String key(World world) {
+        return world == null ? "null" : world.getKey().toString();
+    }
+
+    private static World world(String name) {
+        return Bukkit.getWorld(NamespacedKey.minecraft(name));
+    }
+
+    private void registerWorlds() {
+        ProtocolLibrary.getProtocolManager()
+                .addPacketListener(
+                        new PacketAdapter(
+                                this, ListenerPriority.NORMAL, PacketType.Play.Server.RESPAWN) {
+                            @Override
+                            public void onPacketSending(PacketEvent event) {
+                                respawn(event.getPacket());
+                            }
+                        });
+        ProtocolLibrary.getProtocolManager()
+                .addPacketListener(
+                        new PacketAdapter(
+                                this,
+                                ListenerPriority.NORMAL,
+                                PacketType.Play.Client.CHAT_COMMAND) {
+                            @Override
+                            public void onPacketReceiving(PacketEvent event) {
+                                netty();
+                            }
+                        });
+    }
+
+    private void worldsJoin(Player player) {
+        later(
+                20L,
+                () -> {
+                    player.setGameMode(GameMode.CREATIVE);
+                    for (String name : WORLDS) {
+                        step("w14 " + name, () -> convert(name));
+                    }
+                    step(
+                            "w17 saved",
+                            () -> {
+                                savedLevel =
+                                        BukkitConverters.getWorldConverter()
+                                                .getGeneric(world("overworld"));
+                                return "level=" + (savedLevel != null);
+                            });
+                });
+        later(40L, () -> move(player, "the_nether"));
+        later(80L, () -> move(player, "the_end"));
+        later(120L, () -> move(player, "overworld"));
+        later(150L, () -> out("w done"));
+    }
+
+    private void later(long ticks, Runnable task) {
+        Bukkit.getScheduler().runTaskLater(this, task, ticks);
+    }
+
+    private void move(Player player, String name) {
+        step(
+                "teleport " + name,
+                () -> "" + player.teleport(new Location(world(name), 0.5, 100, 0.5)));
+    }
+
+    private String convert(String name) {
+        World world = world(name);
+        EquivalentConverter<World> converter = BukkitConverters.getWorldConverter();
+        Object level = converter.getGeneric(world);
+        World back = converter.getSpecific(level);
+        return "same="
+                + (back == world)
+                + " key="
+                + key(back)
+                + " handle="
+                + (back != null && converter.getGeneric(back) == level);
+    }
+
+    /** Runs on the thread that sends the packet (the server thread for a teleport). */
+    private void respawn(PacketContainer packet) {
+        boolean first = savedRespawn == null;
+        if (first) {
+            savedRespawn = packet;
+        }
+        step(
+                "w15 sizes",
+                () -> {
+                    InternalStructure info = packet.getStructures().read(0);
+                    return "structures="
+                            + packet.getStructures().size()
+                            + " worldKeys="
+                            + info.getWorldKeys().size()
+                            + " modifier="
+                            + info.getModifier().size();
+                });
+        step("w15 read", () -> key(packet.getStructures().read(0).getWorldKeys().read(0)));
+        if (first) {
+            for (String name : WORLDS) {
+                write(packet, name);
+            }
+        }
+    }
+
+    /** Writes a world as the key, prints what reads back, and puts the raw key object back. */
+    private void write(PacketContainer packet, String name) {
+        InternalStructure info = packet.getStructures().read(0);
+        int index = -1;
+        Object raw = null;
+        for (int i = 0; i < info.getModifier().size(); i++) {
+            Object value = info.getModifier().read(i);
+            if (value != null && value.getClass().getName().endsWith(".ResourceKey")) {
+                index = i;
+                raw = value;
+            }
+        }
+        if (raw == null) {
+            out("w16 write " + name + " no raw key");
+            return;
+        }
+        try {
+            step(
+                    "w16 write " + name,
+                    () -> {
+                        info.getWorldKeys().write(0, world(name));
+                        return "read back " + key(info.getWorldKeys().read(0));
+                    });
+        } finally {
+            int at = index;
+            Object original = raw;
+            step(
+                    "w16 restore " + name,
+                    () -> {
+                        info.getModifier().write(at, original);
+                        return "same=" + (info.getModifier().read(at) == original);
+                    });
+        }
+    }
+
+    /** The inbound listener: off the server thread. */
+    private void netty() {
+        out("w17 primary=" + Bukkit.isPrimaryThread());
+        step("w17 world", () -> key(BukkitConverters.getWorldConverter().getSpecific(savedLevel)));
+        step("w17 key", () -> key(savedRespawn.getStructures().read(0).getWorldKeys().read(0)));
     }
 }

@@ -69,7 +69,7 @@ This section is the architect's ruling on the M5 shim proposal made by the Skins
 
 ## Amendment (reflective members, 2026-12-23, `eris-architect`): `Level#world` and `Level#getWorld()` for ProtocolLib
 
-- Status: ruled, **not implemented**. Owners: `paper-plugin-engineer` (rows, facade, fixture), `stability-perf-engineer` (system test), `neoforge-platform-engineer` (GameTest).
+- Status: **implemented** (test 18 compares the `BukkitConverters` frames that are not the failure with Paper's: ProtocolLib's debug output prints a `WorldType` lookup failure on both servers). Owners: `paper-plugin-engineer` (rows, facade, fixture), `stability-perf-engineer` (system test), `neoforge-platform-engineer` (GameTest).
 - Amends items 1, 5, 6 and 7 of the M5 ruling above. The rule that a CraftBukkit member is never added to a game class stands.
 
 ### Facts

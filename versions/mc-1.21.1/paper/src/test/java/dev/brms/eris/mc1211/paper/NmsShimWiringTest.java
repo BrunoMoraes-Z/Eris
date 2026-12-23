@@ -21,6 +21,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -130,5 +132,132 @@ class NmsShimWiringTest {
     @Test
     void aGrantedPluginKeepsItsShimsWithoutAMappingsProvider() throws IOException {
         check("", null);
+    }
+
+    // ---- ADR-012, amendment on reflective members (test 5) ------------------------------------
+
+    /** A plugin whose main class has {@code static Object probe(Class)}, one reflective call. */
+    private static void pluginJar(Path jar, String name, String main) throws IOException {
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC,
+                main,
+                null,
+                "org/bukkit/plugin/java/JavaPlugin",
+                null);
+        MethodVisitor init = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(
+                Opcodes.INVOKESPECIAL, "org/bukkit/plugin/java/JavaPlugin", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(1, 1);
+        init.visitEnd();
+        MethodVisitor probe =
+                writer.visitMethod(
+                        Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                        "probe",
+                        "(Ljava/lang/Class;)Ljava/lang/Object;",
+                        null,
+                        null);
+        probe.visitCode();
+        probe.visitVarInsn(Opcodes.ALOAD, 0);
+        probe.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "java/lang/Class",
+                "getDeclaredFields",
+                "()[Ljava/lang/reflect/Field;",
+                false);
+        probe.visitInsn(Opcodes.ARETURN);
+        probe.visitMaxs(1, 1);
+        probe.visitEnd();
+        writer.visitEnd();
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(jar))) {
+            zip.putNextEntry(new ZipEntry("plugin.yml"));
+            zip.write(
+                    ("name: "
+                                    + name
+                                    + "\nversion: 5.3.0\nmain: "
+                                    + main.replace('/', '.')
+                                    + "\napi-version: '1.21'\n")
+                            .getBytes(StandardCharsets.UTF_8));
+            zip.putNextEntry(new ZipEntry(main + ".class"));
+            zip.write(writer.toByteArray());
+            // The test has no facade: a stand-in in the jar answers for the shim.
+            zip.putNextEntry(new ZipEntry(NmsShimRewriter.SHIMS + ".class"));
+            zip.write(shimStandIn());
+        }
+    }
+
+    /** A stand-in for the facade's shim, which answers with a marker. */
+    private static byte[] shimStandIn() {
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC,
+                NmsShimRewriter.SHIMS,
+                null,
+                "java/lang/Object",
+                null);
+        MethodVisitor m =
+                writer.visitMethod(
+                        Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                        "getDeclaredFields",
+                        "(Ljava/lang/Class;)[Ljava/lang/reflect/Field;",
+                        null,
+                        null);
+        m.visitCode();
+        m.visitInsn(Opcodes.ICONST_0);
+        m.visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/reflect/Field");
+        m.visitInsn(Opcodes.ARETURN);
+        m.visitMaxs(1, 1);
+        m.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static Object probe(PaperBinding binding, String plugin, String main) throws Exception {
+        return binding.runtime()
+                .plugin(plugin)
+                .orElseThrow()
+                .classLoader()
+                .loadClass(main)
+                .getMethod("probe", Class.class)
+                .invoke(null, NmsShimWiringTest.class);
+    }
+
+    @Test
+    void theHostGivesTheReflectiveRowsByThePluginYmlName() throws Exception {
+        Path services = root.resolve("facade/META-INF/services");
+        Files.createDirectories(services);
+        Files.writeString(
+                services.resolve(CraftFacade.class.getName()), OnlyServer.class.getName() + "\n");
+        Path plugins = Files.createDirectories(root.resolve("plugins"));
+        pluginJar(plugins.resolve("a-jar-name.jar"), "ProtocolLib", "wiring/Plib");
+        pluginJar(plugins.resolve("other.jar"), "Other", "wiring/Other");
+        Files.writeString(root.resolve("eris.toml"), "");
+        ClassLoader layer = getClass().getClassLoader();
+        try (FacadeLoader facade =
+                new FacadeLoader(List.of(root.resolve("facade")), layer, layer)) {
+            PaperBinding binding =
+                    new PaperBinding(
+                            new FakeBridge(),
+                            layer,
+                            plugins,
+                            System.getLogger("eris-test"),
+                            new NmsAccess(
+                                    facade,
+                                    new Object(),
+                                    NmsGrants.parse(List.of("ProtocolLib", "Other"))));
+            try {
+                binding.start();
+
+                assertThat((Object[]) probe(binding, "ProtocolLib", "wiring.Plib")).isEmpty();
+                assertThat((Object[]) probe(binding, "Other", "wiring.Other")).isNotEmpty();
+            } finally {
+                binding.close();
+            }
+        }
     }
 }

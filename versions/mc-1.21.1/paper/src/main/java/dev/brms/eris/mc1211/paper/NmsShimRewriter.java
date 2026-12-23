@@ -6,6 +6,7 @@ import dev.brms.eris.plugin.loader.PluginClassTransformer;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -20,22 +21,36 @@ import org.objectweb.asm.Opcodes;
  * of {@code org.bukkit.craftbukkit.util.NmsShims} in the facade, which does what the Paper member
  * does with vanilla calls.
  *
- * <p>Only plugins that hold the NMS grant get this transformer (see {@link PluginTransformers}). A
- * class file that mentions no owner of the table is returned as the same array after one pass over
- * its bytes. The rewrite keeps the operand stack (receiver plus argument become the two static
- * arguments), so it needs no frame computation. After a rewrite the call is an {@code invokestatic}
- * on the shim class, which no row matches, so a second pass changes nothing and returns the same
- * array. A class that cannot be parsed is defined unchanged with one ERROR.
+ * <p>Only plugins that hold the NMS grant get this transformer (see {@link PluginTransformers}).
+ * The reflective rows (ADR-012, amendment on reflective members: {@code Level#world} and {@code
+ * Level#getWorld()} found by reflection) are active only for the plugins of {@link
+ * #REFLECTIVE_PLUGINS}; for any other plugin neither those rows nor their prefilter names are
+ * consulted. A class file that contains no prefilter text of the active rows is returned as the
+ * same array after one pass over its bytes. The rewrite keeps the operand stack (the receiver
+ * becomes the first static argument), so it needs no frame computation. After a rewrite the call is
+ * an {@code invokestatic} on the shim class, which no row matches, so a second pass changes nothing
+ * and returns the same array. A class that cannot be parsed is defined unchanged with one ERROR.
  *
- * <p>Not covered: reflection on such a member, and method references to one.
+ * <p>The mapped {@code findGetter} and {@code findSetter} rows match what {@link
+ * ReflectionRedirects} writes, so this transformer must run after it.
+ *
+ * <p>Not covered: {@code getFields} and {@code getMethods}, lookups by name on {@code Level},
+ * direct calls and field reads of the reflective members, method references to a rewritten method,
+ * and classes a plugin defines at run time.
  */
 final class NmsShimRewriter implements PluginClassTransformer {
 
     static final String SHIMS = "org/bukkit/craftbukkit/util/NmsShims";
 
+    /** The plugins whose reflective lookups are rewritten, by the {@code name} of plugin.yml. */
+    static final Set<String> REFLECTIVE_PLUGINS = Set.of("ProtocolLib");
+
     /**
      * One rewritten call: the instruction ({@code opcode}, {@code owner}, {@code name}, {@code
      * descriptor}) becomes {@code invokestatic} of {@link #SHIMS}{@code .shimName shimDescriptor}.
+     *
+     * @param hint the text a class file must contain to be worth parsing for this row
+     * @param reflective whether the row is limited to {@link #REFLECTIVE_PLUGINS}
      */
     record Row(
             int opcode,
@@ -43,7 +58,9 @@ final class NmsShimRewriter implements PluginClassTransformer {
             String name,
             String descriptor,
             String shimName,
-            String shimDescriptor) {
+            String shimDescriptor,
+            String hint,
+            boolean reflective) {
 
         String key() {
             return opcode + owner + '.' + name + descriptor;
@@ -52,11 +69,23 @@ final class NmsShimRewriter implements PluginClassTransformer {
 
     private static final String CONNECTION =
             "net/minecraft/server/network/ServerGamePacketListenerImpl";
+    private static final String CLASS = "java/lang/Class";
+    private static final String LOOKUP = "java/lang/invoke/MethodHandles$Lookup";
+    private static final String SPIGOT = "dev/brms/eris/mc1211/paper/SpigotReflection";
+    private static final String LOOKUP_ARG = "L" + LOOKUP + ";";
+    private static final String HANDLE = "Ljava/lang/invoke/MethodHandle;";
+    private static final String FIELD_LOOKUP =
+            "(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/Class;)" + HANDLE;
+    private static final String FIELD_LOOKUP_STATIC =
+            "(" + LOOKUP_ARG + "Ljava/lang/Class;Ljava/lang/String;Ljava/lang/Class;)" + HANDLE;
 
     /**
      * The table. {@code ServerGamePacketListenerImpl#teleport(Location)} (SkinsRestorer's {@code
      * Mapping1_21}); Paper's body, read with {@code javap -c} on build 133, calls {@code
-     * internalTeleport(x, y, z, yaw, pitch, Set.of())}.
+     * internalTeleport(x, y, z, yaw, pitch, Set.of())}. The seven reflective rows are the call
+     * sites ProtocolLib 5.3.0 uses to find {@code Level}'s CraftBukkit members ({@code
+     * FuzzyReflection}, {@code ExactReflection}, {@code MethodHandleHelper}), in the form written
+     * in the source and in the form {@link ReflectionRedirects} leaves.
      */
     static final List<Row> ROWS =
             List.of(
@@ -66,38 +95,107 @@ final class NmsShimRewriter implements PluginClassTransformer {
                             "teleport",
                             "(Lorg/bukkit/Location;)V",
                             "teleport",
-                            "(L" + CONNECTION + ";Lorg/bukkit/Location;)V"));
+                            "(L" + CONNECTION + ";Lorg/bukkit/Location;)V",
+                            CONNECTION,
+                            false),
+                    reflective(
+                            Opcodes.INVOKEVIRTUAL,
+                            CLASS,
+                            "getDeclaredFields",
+                            "()[Ljava/lang/reflect/Field;",
+                            "getDeclaredFields",
+                            "(Ljava/lang/Class;)[Ljava/lang/reflect/Field;"),
+                    reflective(
+                            Opcodes.INVOKEVIRTUAL,
+                            CLASS,
+                            "getDeclaredMethods",
+                            "()[Ljava/lang/reflect/Method;",
+                            "getDeclaredMethods",
+                            "(Ljava/lang/Class;)[Ljava/lang/reflect/Method;"),
+                    reflective(
+                            Opcodes.INVOKEVIRTUAL,
+                            LOOKUP,
+                            "unreflect",
+                            "(Ljava/lang/reflect/Method;)" + HANDLE,
+                            "unreflect",
+                            "(" + LOOKUP_ARG + "Ljava/lang/reflect/Method;)" + HANDLE),
+                    reflective(
+                            Opcodes.INVOKEVIRTUAL,
+                            LOOKUP,
+                            "findGetter",
+                            FIELD_LOOKUP,
+                            "findGetter",
+                            FIELD_LOOKUP_STATIC),
+                    reflective(
+                            Opcodes.INVOKEVIRTUAL,
+                            LOOKUP,
+                            "findSetter",
+                            FIELD_LOOKUP,
+                            "findSetter",
+                            FIELD_LOOKUP_STATIC),
+                    reflective(
+                            Opcodes.INVOKESTATIC,
+                            SPIGOT,
+                            "findGetter",
+                            FIELD_LOOKUP_STATIC,
+                            "findGetterMapped",
+                            FIELD_LOOKUP_STATIC),
+                    reflective(
+                            Opcodes.INVOKESTATIC,
+                            SPIGOT,
+                            "findSetter",
+                            FIELD_LOOKUP_STATIC,
+                            "findSetterMapped",
+                            FIELD_LOOKUP_STATIC));
 
-    private static final Map<String, Row> BY_KEY =
-            ROWS.stream().collect(Collectors.toUnmodifiableMap(Row::key, row -> row));
+    private static Row reflective(
+            int opcode,
+            String owner,
+            String name,
+            String descriptor,
+            String shimName,
+            String shimDescriptor) {
+        return new Row(opcode, owner, name, descriptor, shimName, shimDescriptor, name, true);
+    }
 
-    /** The distinct owners as bytes: the prefilter. */
-    private static final List<byte[]> OWNERS =
-            ROWS.stream()
-                    .map(Row::owner)
-                    .distinct()
-                    .map(owner -> owner.getBytes(StandardCharsets.US_ASCII))
-                    .toList();
+    /** The rows a plugin gets, and the distinct prefilter texts of those rows as bytes. */
+    private record Table(Map<String, Row> byKey, List<byte[]> hints) {
 
+        static Table of(List<Row> rows) {
+            return new Table(
+                    rows.stream().collect(Collectors.toUnmodifiableMap(Row::key, row -> row)),
+                    rows.stream()
+                            .map(Row::hint)
+                            .distinct()
+                            .map(hint -> hint.getBytes(StandardCharsets.US_ASCII))
+                            .toList());
+        }
+    }
+
+    private static final Table DIRECT =
+            Table.of(ROWS.stream().filter(row -> !row.reflective()).toList());
+    private static final Table REFLECTIVE = Table.of(ROWS);
+
+    private final Table table;
     private final String plugin;
     private final System.Logger log;
-    private final java.util.Set<String> reported =
-            java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Set<String> reported = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     NmsShimRewriter(String plugin, System.Logger log) {
+        this.table = REFLECTIVE_PLUGINS.contains(plugin) ? REFLECTIVE : DIRECT;
         this.plugin = plugin;
         this.log = log;
     }
 
     @Override
     public byte[] transform(String className, byte[] bytes) {
-        if (!mentionsAnOwner(bytes)) {
+        if (!mentionsAHint(bytes)) {
             return bytes;
         }
         try {
             ClassReader reader = new ClassReader(bytes);
             ClassWriter writer = new ClassWriter(reader, 0);
-            Rewrite rewrite = new Rewrite(writer);
+            Rewrite rewrite = new Rewrite(writer, table.byKey());
             reader.accept(rewrite, 0);
             return rewrite.changed ? writer.toByteArray() : bytes;
         } catch (RuntimeException failed) {
@@ -115,9 +213,9 @@ final class NmsShimRewriter implements PluginClassTransformer {
         }
     }
 
-    static boolean mentionsAnOwner(byte[] bytes) {
-        for (byte[] owner : OWNERS) {
-            if (contains(bytes, owner)) {
+    private boolean mentionsAHint(byte[] bytes) {
+        for (byte[] hint : table.hints()) {
+            if (contains(bytes, hint)) {
                 return true;
             }
         }
@@ -143,10 +241,12 @@ final class NmsShimRewriter implements PluginClassTransformer {
 
     private static final class Rewrite extends ClassVisitor {
 
+        private final Map<String, Row> rows;
         boolean changed;
 
-        Rewrite(ClassVisitor next) {
+        Rewrite(ClassVisitor next, Map<String, Row> rows) {
             super(Opcodes.ASM9, next);
+            this.rows = rows;
         }
 
         @Override
@@ -162,7 +262,7 @@ final class NmsShimRewriter implements PluginClassTransformer {
                         String methodName,
                         String methodDescriptor,
                         boolean isInterface) {
-                    Row row = BY_KEY.get(opcode + owner + '.' + methodName + methodDescriptor);
+                    Row row = rows.get(opcode + owner + '.' + methodName + methodDescriptor);
                     if (row != null) {
                         changed = true;
                         super.visitMethodInsn(

@@ -26,6 +26,7 @@ java -Xmx8G -jar eris-1.21.1-<version>.jar nogui
 | Minecraft 26.1 | Not started | `[----------]` |
 
 - One member is added to a game class: the public static `MinecraftServer#getServer()` accessor (ADR-018, an exception to the CraftBukkit-member rule of ADR-012 M5). ProtocolLib finds the server through it by reflection; it returns NeoForge's own `ServerLifecycleHooks.getCurrentServer()`, adds no field and changes no behaviour, and a member of the same signature added by a mod wins.
+- ProtocolLib with the NMS grant finds `Level#world` and `Level#getWorld()`, which CraftBukkit adds and Eris does not, through its own reflective calls, rewritten to the facade (ADR-012); the game class is unchanged. `Field.get` and `Method.invoke` on those two members throw, and writing the field throws.
 - Known limit while a plugin with the NMS grant is enabled, in the configuration phase only: a packet sent from the network thread is handed to the server thread and sent later, so it is encoded after `send` has returned (ADR-018 E.4). A mod that releases or reuses a buffer inside its payload right after such a send works on NeoForge and breaks here.
 - Stage 1 (phases F0–F4) is done: the single jar prepares and starts NeoForge 1.21.1 in-process with the Eris platform and loads basic Paper plugins.
 - Parity with official NeoForge is checked by `:testkit:systemTest` on Windows and Linux; ATM10 runs are opt-in (`docs/BASELINE.md`).

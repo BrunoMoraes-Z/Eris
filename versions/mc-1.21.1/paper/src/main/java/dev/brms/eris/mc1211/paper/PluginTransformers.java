@@ -7,8 +7,10 @@ import dev.brms.eris.plugin.loader.PluginClassTransformer;
 /**
  * Composes the class transformers of a plugin's loader through the seam of ADR-007: the legacy API
  * rewrite first (ADR-024), then the reflection redirects (ADR-017 Amendment C), so the redirects
- * see the final owners. With both off the result is {@link PluginClassTransformer#IDENTITY} itself,
- * so the loader keeps its unmodified fast path.
+ * see the final owners, and the NMS shims last. The last order is required (ADR-012, amendment on
+ * reflective members): the shim rows for {@code findGetter} and {@code findSetter} of a remapped
+ * plugin match the calls the reflection redirects write. With all off the result is {@link
+ * PluginClassTransformer#IDENTITY} itself, so the loader keeps its unmodified fast path.
  */
 final class PluginTransformers {
 

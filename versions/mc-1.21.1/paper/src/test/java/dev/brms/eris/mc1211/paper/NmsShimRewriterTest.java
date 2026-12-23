@@ -194,4 +194,177 @@ class NmsShimRewriterTest {
         byte[] input = callerOf(CONNECTION, false);
         assertThat(granted.transform("T", input)).isNotSameAs(input);
     }
+
+    // ---- ADR-012, amendment on reflective members (tests 1 to 4 and 6) -------------------------
+
+    private static final String CLASS = "java/lang/Class";
+    private static final String LOOKUP = "java/lang/invoke/MethodHandles$Lookup";
+    private static final String SPIGOT = "dev/brms/eris/mc1211/paper/SpigotReflection";
+    private static final String HANDLE = "Ljava/lang/invoke/MethodHandle;";
+    private static final String NAMED =
+            "(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/Class;)" + HANDLE;
+    private static final String NAMED_STATIC = "(L" + LOOKUP + ";" + NAMED.substring(1);
+
+    /** One call, in a static method of its own whose parameters are what the call consumes. */
+    private record Call(int opcode, String owner, String name, String descriptor) {
+
+        String parameters() {
+            String receiver = opcode == Opcodes.INVOKESTATIC ? "" : "L" + owner + ";";
+            return "(" + receiver + descriptor.substring(1, descriptor.indexOf(')')) + ")V";
+        }
+    }
+
+    private static final Call FIELDS =
+            new Call(
+                    Opcodes.INVOKEVIRTUAL,
+                    CLASS,
+                    "getDeclaredFields",
+                    "()[Ljava/lang/reflect/Field;");
+    private static final Call METHODS =
+            new Call(
+                    Opcodes.INVOKEVIRTUAL,
+                    CLASS,
+                    "getDeclaredMethods",
+                    "()[Ljava/lang/reflect/Method;");
+    private static final Call UNREFLECT =
+            new Call(
+                    Opcodes.INVOKEVIRTUAL,
+                    LOOKUP,
+                    "unreflect",
+                    "(Ljava/lang/reflect/Method;)" + HANDLE);
+    private static final Call GETTER = new Call(Opcodes.INVOKEVIRTUAL, LOOKUP, "findGetter", NAMED);
+    private static final Call SETTER = new Call(Opcodes.INVOKEVIRTUAL, LOOKUP, "findSetter", NAMED);
+    private static final Call MAPPED_GETTER =
+            new Call(Opcodes.INVOKESTATIC, SPIGOT, "findGetter", NAMED_STATIC);
+    private static final Call MAPPED_SETTER =
+            new Call(Opcodes.INVOKESTATIC, SPIGOT, "findSetter", NAMED_STATIC);
+
+    private static byte[] calling(Call... made) {
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "T", null, "java/lang/Object", null);
+        for (int i = 0; i < made.length; i++) {
+            Call call = made[i];
+            MethodVisitor m =
+                    writer.visitMethod(Opcodes.ACC_STATIC, "m" + i, call.parameters(), null, null);
+            m.visitCode();
+            int slot = 0;
+            for (org.objectweb.asm.Type type :
+                    org.objectweb.asm.Type.getArgumentTypes(call.parameters())) {
+                m.visitVarInsn(Opcodes.ALOAD, slot++);
+            }
+            m.visitMethodInsn(call.opcode(), call.owner(), call.name(), call.descriptor(), false);
+            m.visitInsn(Opcodes.POP);
+            m.visitInsn(Opcodes.RETURN);
+            m.visitMaxs(slot, slot);
+            m.visitEnd();
+        }
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static String shim(String name, String descriptor) {
+        return Opcodes.INVOKESTATIC + " " + NmsShimRewriter.SHIMS + "." + name + descriptor;
+    }
+
+    private static final String FIELDS_SHIM =
+            shim("getDeclaredFields", "(Ljava/lang/Class;)[Ljava/lang/reflect/Field;");
+    private static final String METHODS_SHIM =
+            shim("getDeclaredMethods", "(Ljava/lang/Class;)[Ljava/lang/reflect/Method;");
+    private static final String UNREFLECT_SHIM =
+            shim("unreflect", "(L" + LOOKUP + ";Ljava/lang/reflect/Method;)" + HANDLE);
+
+    @Test
+    void eachOfTheSevenRowsBecomesItsShim() {
+        byte[] input =
+                calling(FIELDS, METHODS, UNREFLECT, GETTER, SETTER, MAPPED_GETTER, MAPPED_SETTER);
+
+        byte[] output = new NmsShimRewriter("ProtocolLib", new Log()).transform("T", input);
+
+        assertThat(calls(output))
+                .containsExactly(
+                        FIELDS_SHIM,
+                        METHODS_SHIM,
+                        UNREFLECT_SHIM,
+                        shim("findGetter", NAMED_STATIC),
+                        shim("findSetter", NAMED_STATIC),
+                        shim("findGetterMapped", NAMED_STATIC),
+                        shim("findSetterMapped", NAMED_STATIC));
+    }
+
+    @Test
+    void theReflectionRedirectsRunFirstSoTheMappedShimsApply() {
+        byte[] input = calling(FIELDS, METHODS, UNREFLECT, GETTER, SETTER);
+        for (boolean reflection : new boolean[] {true, false}) {
+            byte[] output =
+                    PluginTransformers.forPlugin("ProtocolLib", false, reflection, true, new Log())
+                            .transform("T", input);
+
+            String suffix = reflection ? "Mapped" : "";
+            assertThat(calls(output))
+                    .as("reflection " + reflection)
+                    .containsExactly(
+                            FIELDS_SHIM,
+                            METHODS_SHIM,
+                            UNREFLECT_SHIM,
+                            shim("findGetter" + suffix, NAMED_STATIC),
+                            shim("findSetter" + suffix, NAMED_STATIC));
+        }
+    }
+
+    @Test
+    void aSecondPassOfAReflectiveRewriteReturnsTheSameArrayAndTheClassLoads() throws Exception {
+        for (boolean reflection : new boolean[] {true, false}) {
+            PluginClassTransformer transformer =
+                    PluginTransformers.forPlugin("ProtocolLib", false, reflection, true, new Log());
+            byte[] once =
+                    transformer.transform("T", calling(FIELDS, METHODS, UNREFLECT, GETTER, SETTER));
+
+            byte[] twice = new NmsShimRewriter("ProtocolLib", new Log()).transform("T", once);
+
+            assertThat(twice).isSameAs(once);
+            Loader loader = new Loader();
+            loader.define(twice);
+            // Initialising links the class, which runs the verifier.
+            Class.forName("T", true, loader);
+        }
+    }
+
+    @Test
+    void withoutTheGrantOrTheNameNoReflectiveShimAppears() {
+        byte[] input = calling(FIELDS, METHODS, UNREFLECT, GETTER, SETTER, MAPPED_GETTER);
+        byte[] ungranted =
+                PluginTransformers.forPlugin("ProtocolLib", false, true, false, new Log())
+                        .transform("T", input);
+
+        assertThat(calls(ungranted)).noneMatch(call -> call.contains(NmsShimRewriter.SHIMS));
+        NmsShimRewriter other = new NmsShimRewriter("SkinsRestorer", new Log());
+        assertThat(other.transform("T", input)).isSameAs(input);
+        byte[] teleport = callerOf(CONNECTION, false);
+        assertThat(calls(other.transform("T", teleport)))
+                .anyMatch(call -> call.contains(NmsShimRewriter.SHIMS + ".teleport"));
+    }
+
+    @Test
+    void theNeighbouringCallsAreUnchanged() {
+        NmsShimRewriter rewriter = new NmsShimRewriter("ProtocolLib", new Log());
+        byte[] input =
+                calling(
+                        new Call(
+                                Opcodes.INVOKEVIRTUAL,
+                                LOOKUP,
+                                "unreflectConstructor",
+                                "(Ljava/lang/reflect/Constructor;)" + HANDLE),
+                        new Call(
+                                Opcodes.INVOKEVIRTUAL,
+                                CLASS,
+                                "getFields",
+                                "()[Ljava/lang/reflect/Field;"),
+                        new Call(
+                                Opcodes.INVOKEVIRTUAL,
+                                "x/Other",
+                                "getDeclaredFields",
+                                "()[Ljava/lang/reflect/Field;"));
+
+        assertThat(rewriter.transform("T", input)).isSameAs(input);
+    }
 }

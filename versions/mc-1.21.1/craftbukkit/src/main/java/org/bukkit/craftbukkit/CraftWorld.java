@@ -31,6 +31,14 @@ public class CraftWorld extends ErisWorld {
     }
 
     /**
+     * The game's level for this world right now, null when it is not loaded. Unlike {@link
+     * #getHandle()} it never answers with a remembered handle and never throws.
+     */
+    Object liveHandle() {
+        return bridge().nativeHandle();
+    }
+
+    /**
      * The live {@code ServerLevel}.
      *
      * @throws IllegalStateException when the world never was available to this object

@@ -10,6 +10,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -269,6 +270,28 @@ public final class NmsGameTests {
             Class<?> fromLayer = Class.forName(name, false, layer);
             Class<?> fromGame = Class.forName(name, false, game);
             require(helper, fromLayer == fromGame, name + " exists twice (layer and game)");
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-012, amendment on reflective members: the plugin rewrite that serves {@code Level#world}
+     * to ProtocolLib leaves the game class alone, so a mod that enumerates {@code Level} sees it
+     * load and finds no member of the Bukkit API.
+     */
+    @GameTest(template = "empty")
+    public static void levelReflectsWithoutBukkitTypes(GameTestHelper helper) {
+        for (java.lang.reflect.Field field : Level.class.getDeclaredFields()) {
+            require(helper, !field.getType().getName().startsWith("org.bukkit."), "field " + field);
+        }
+        for (java.lang.reflect.Method method : Level.class.getDeclaredMethods()) {
+            require(
+                    helper,
+                    !method.getReturnType().getName().startsWith("org.bukkit."),
+                    "method " + method);
+            for (Class<?> parameter : method.getParameterTypes()) {
+                require(helper, !parameter.getName().startsWith("org.bukkit."), "method " + method);
+            }
         }
         helper.succeed();
     }
