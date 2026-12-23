@@ -21,6 +21,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
@@ -856,6 +857,26 @@ public final class HangingGameTests {
                 player.setItemInHand(hand, new ItemStack(item, 2));
                 seen.forget();
                 resent(mock);
+                // The entity is not in the world yet; its wrapper must answer all the same.
+                List<String> entity = new ArrayList<>();
+                seen.during =
+                        () -> {
+                            var pending = seen.places.get(0).entity();
+                            var at = pending.location();
+                            entity.add(
+                                    pending.typeKey()
+                                            + " "
+                                            + pending.isAlive()
+                                            + " "
+                                            + pending.world().isPresent()
+                                            + " "
+                                            + pending.worldKey().equals(at.worldKey())
+                                            + " "
+                                            + room.front()
+                                                    .equals(
+                                                            BlockPos.containing(
+                                                                    at.x(), at.y(), at.z())));
+                        };
                 int used = player.getStats().getValue(Stats.ITEM_USED.get(item));
                 InteractionResult result = useOn(player, hand, room.support(), Direction.SOUTH);
                 require(helper, seen.places.size() == 1, item + ": " + seen.counts());
@@ -867,6 +888,13 @@ public final class HangingGameTests {
                                 && event.offHand() == (hand == InteractionHand.OFF_HAND)
                                 && event.player().uuid().equals(player.getUUID()),
                         item + ": wrong payload");
+                require(
+                        helper,
+                        entity.equals(
+                                List.of(
+                                        BuiltInRegistries.ITEM.getKey(item)
+                                                + " true true true true")),
+                        item + ": the pending entity answered " + entity);
                 require(helper, hangings(helper, room).isEmpty(), item + " was placed");
                 require(helper, player.getItemInHand(hand).getCount() == 2, item + " was used up");
                 require(helper, resent(mock), item + ": no inventory resend");
