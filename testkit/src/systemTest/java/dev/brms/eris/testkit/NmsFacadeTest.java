@@ -77,6 +77,9 @@ class NmsFacadeTest {
                 // A dedicated server: getServer() and getHandle() work as on Paper.
                 .contains("server=DedicatedServer/DedicatedPlayerList")
                 .contains("perm=PermissibleBase/false/true/false/true")
+                // CraftBlockStates answers a CraftBlockState for a chest, a sign and a barrel, each
+                // still its Bukkit type (ADR-022 Amendment E).
+                .contains("states=chest:C-LIH,sign:-S-WH,barrel:--LH")
                 // The facade keeps the Bukkit interfaces of the entity shape (ADR-025 decision 3,
                 // ADR-036 item 7): A Animals, M Monster, T Tameable, C Creature, B Mob, P
                 // Projectile, L CraftLivingEntity, H working getHandle, S one wrapper per entity.

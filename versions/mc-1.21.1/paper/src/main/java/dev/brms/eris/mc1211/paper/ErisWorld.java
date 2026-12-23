@@ -210,6 +210,22 @@ public class ErisWorld extends UnsupportedWorld {
         return new ErisBlock(server, this, x, y, z);
     }
 
+    /** Paper: the stored biome cell, never loading a chunk (ADR-022 Amendment E). */
+    @Override
+    public org.bukkit.block.Biome getBiome(int x, int y, int z) {
+        return Blocks.biomeOf(bridge.biome(x, y, z));
+    }
+
+    @Override
+    public org.bukkit.block.Biome getBiome(int x, int z) {
+        return getBiome(x, 0, z);
+    }
+
+    @Override
+    public org.bukkit.block.Biome getBiome(Location location) {
+        return getBiome(location.getBlockX(), location.getBlockY(), location.getBlockZ());
+    }
+
     @Override
     public org.bukkit.block.Block getBlockAt(int x, int y, int z) {
         return newBlock(x, y, z);

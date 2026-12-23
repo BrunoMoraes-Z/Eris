@@ -7,6 +7,7 @@ import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.mc1211.platform.mixin.BaseContainerAccess;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -16,6 +17,8 @@ import java.util.function.Supplier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.vehicle.ContainerEntity;
+import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 
 /**
  * A container behind the bridge. The game object is resolved on each call through a supplier: a
@@ -132,6 +135,31 @@ final class McInventory implements InventoryBridge {
             return ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0);
         }
         return bridge.itemCodec().snapshot(container.getItem(slot));
+    }
+
+    @Override
+    public ItemSnapshot peek(int slot) {
+        bridge.requireMainThread("inventory peek");
+        List<net.minecraft.world.item.ItemStack> stored = pendingLoot(source.get());
+        if (stored == null || slot < 0 || slot >= stored.size()) {
+            return get(slot);
+        }
+        return bridge.itemCodec().snapshot(stored.get(slot));
+    }
+
+    /**
+     * The stored list of a container whose loot table is still pending, or null. A double chest and
+     * a mod's own container are not covered: reading them goes through {@code getItem}.
+     */
+    private static List<net.minecraft.world.item.ItemStack> pendingLoot(Container container) {
+        if (container instanceof RandomizableContainerBlockEntity block
+                && block.getLootTable() != null) {
+            return ((BaseContainerAccess) block).eris$getItems();
+        }
+        if (container instanceof ContainerEntity entity && entity.getLootTable() != null) {
+            return entity.getItemStacks();
+        }
+        return null;
     }
 
     @Override

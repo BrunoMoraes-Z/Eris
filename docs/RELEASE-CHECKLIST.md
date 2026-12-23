@@ -7,9 +7,9 @@ Steps that are not part of `./gradlew build` and must be done for every Eris rel
    `DistributionContentsTest` (they run with the shipped default, bundled spark on).
 3. `:testkit:perfTest --tests '*SparkPerfTest' -Deris.perf.runs=5`: the bundled spark stays within
    the performance budget.
-4. `:testkit:systemTest --tests '*Atm10Test' -Deris.test.atm10=<dir>` (the pack ships its own spark:
+4. `:testkit:systemTest --tests '*TestPackTest' -Deris.test.pack=<repo>/local/testpack` (the pack ships its own spark:
    the bundled copy must step aside).
-5. **Stripped ATM10 run of the bundled copy (ADR-021):** boot the 468-mod pack with the spark jar
+5. **Stripped test pack run of the bundled copy (ADR-021):** boot the pack of `testkit/testpack` with the spark jar
    removed from `mods/` and no `eris.toml`; it must reach `Done (`, show `bundled spark <v> enabled`
    once, one `spark` in the mod list, `spark tps` must answer and the log must have no new WARN or
    ERROR against the same pack on official NeoForge with the same spark jar in `mods/`.

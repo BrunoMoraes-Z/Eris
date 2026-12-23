@@ -319,6 +319,11 @@ public final class TestEnvironment {
 
     /** The Java executable of the running JVM. */
     public static Path java() {
+        // -Deris.test.java=<java executable> runs the servers on another JDK.
+        String override = System.getProperty("eris.test.java");
+        if (override != null) {
+            return Path.of(override);
+        }
         String exe =
                 System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT).contains("win")
                         ? "java.exe"

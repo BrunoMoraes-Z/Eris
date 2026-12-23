@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import net.kyori.adventure.text.Component;
@@ -26,6 +27,9 @@ import org.bukkit.entity.EntityType;
 import org.bukkit.event.entity.EntityTeleportEvent;
 import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 import org.bukkit.metadata.MetadataValue;
+import org.bukkit.permissions.Permission;
+import org.bukkit.permissions.PermissionAttachment;
+import org.bukkit.permissions.PermissionAttachmentInfo;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.util.Vector;
 
@@ -80,6 +84,74 @@ public class ErisEntity extends UnsupportedEntity {
     protected final Entity self() {
         Entity current = owner;
         return current != null ? current : this;
+    }
+
+    // --- Permissions (players override all of these) ------------------------------------------
+
+    @Override
+    public boolean isPermissionSet(String name) {
+        return server.entityPermissions().isPermissionSet(name);
+    }
+
+    @Override
+    public boolean isPermissionSet(Permission permission) {
+        return server.entityPermissions().isPermissionSet(permission);
+    }
+
+    @Override
+    public boolean hasPermission(String name) {
+        return server.entityPermissions().hasPermission(name);
+    }
+
+    @Override
+    public boolean hasPermission(Permission permission) {
+        return server.entityPermissions().hasPermission(permission);
+    }
+
+    @Override
+    public PermissionAttachment addAttachment(Plugin plugin) {
+        return server.entityPermissions().addAttachment(plugin);
+    }
+
+    @Override
+    public PermissionAttachment addAttachment(Plugin plugin, String name, boolean value) {
+        return server.entityPermissions().addAttachment(plugin, name, value);
+    }
+
+    @Override
+    public PermissionAttachment addAttachment(Plugin plugin, int ticks) {
+        return server.entityPermissions().addAttachment(plugin, ticks);
+    }
+
+    @Override
+    public PermissionAttachment addAttachment(
+            Plugin plugin, String name, boolean value, int ticks) {
+        return server.entityPermissions().addAttachment(plugin, name, value, ticks);
+    }
+
+    @Override
+    public void removeAttachment(PermissionAttachment attachment) {
+        server.entityPermissions().removeAttachment(attachment);
+    }
+
+    @Override
+    public void recalculatePermissions() {
+        server.entityPermissions().recalculatePermissions();
+    }
+
+    @Override
+    public Set<PermissionAttachmentInfo> getEffectivePermissions() {
+        return server.entityPermissions().getEffectivePermissions();
+    }
+
+    @Override
+    public boolean isOp() {
+        return false;
+    }
+
+    @Override
+    public void setOp(boolean value) {
+        // As CraftEntity: an entity cannot be made operator.
     }
 
     // --- Identity ---------------------------------------------------------------------------

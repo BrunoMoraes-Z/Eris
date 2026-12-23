@@ -4,6 +4,7 @@ package dev.brms.eris.plugin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.brms.eris.plugin.boundary.FailureBoundary;
 import dev.brms.eris.plugin.descriptor.YamlTreeParser;
 import dev.brms.eris.plugin.event.EventBus;
 import dev.brms.eris.plugin.loader.PluginClassLoader;
@@ -426,6 +427,28 @@ class PluginRuntimeTest {
 
         assertThat(log).contains("disable Alpha");
         assertThat(recorded).anyMatch(line -> line.contains("Disabling Beta failed"));
+    }
+
+    @Test
+    void tasksFailingAfterTheirPluginWasDisabledNeverTripItsBoundary() throws Exception {
+        jar("Alpha", "");
+        runtime.loadAll(plugins);
+        runtime.enableAll();
+        LoadedPlugin alpha = runtime.plugin("Alpha").orElseThrow();
+        List<Integer> ran = new ArrayList<>();
+
+        runtime.disableAll();
+        for (int i = 0; i < 3 * FailureBoundary.DEFAULT_THRESHOLD; i++) {
+            int task = i;
+            alpha.boundary()
+                    .runAccepted(() -> {
+                        ran.add(task);
+                        throw new IllegalStateException("disabled");
+                    });
+        }
+
+        assertThat(alpha.boundary().tripped()).isFalse();
+        assertThat(ran).hasSize(3 * FailureBoundary.DEFAULT_THRESHOLD);
     }
 
     private static boolean await(CountDownLatch latch) {

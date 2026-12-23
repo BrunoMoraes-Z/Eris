@@ -4,8 +4,8 @@ package dev.brms.eris.testkit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import dev.brms.eris.testkit.Atm10Pack.Run;
 import dev.brms.eris.testkit.Boots.Command;
+import dev.brms.eris.testkit.TestPack.Run;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -19,16 +19,16 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
- * Opt-in (needs the ATM10 extraction of {@link Atm10Pack}): the 468-mod pack with the fixture
- * plugins, one of them granted NMS access ({@code [plugins] nms-plugins} in {@code eris.toml}),
- * against the same pack without plugins. It checks that the plugin machinery, the command-node
- * conversion and the login Mixins coexist with the pack: every plugin enables, FTB Ranks sees the
- * same command nodes with and without plugins, no WARN or ERROR appears that the plain Eris run did
- * not log, and the server stops with exit code 0 (the stop Mixin is active only with plugins). The
- * one exception is the facade notice that ADR-036 requires for a granted plugin: it must appear
- * exactly once, with exactly this fixture's text.
+ * Opt-in (needs the test pack extraction of {@link TestPack}): the pack with the fixture plugins,
+ * one of them granted NMS access ({@code [plugins] nms-plugins} in {@code eris.toml}), against the
+ * same pack without plugins. It checks that the plugin machinery, the command-node conversion and
+ * the login Mixins coexist with the pack: every plugin enables, FTB Ranks sees the same command
+ * nodes with and without plugins, no WARN or ERROR appears that the plain Eris run did not log, and
+ * the server stops with exit code 0 (the stop Mixin is active only with plugins). The one exception
+ * is the facade notice that ADR-036 requires for a granted plugin: it must appear exactly once,
+ * with exactly this fixture's text.
  */
-class Atm10PluginsTest {
+class TestPackPluginsTest {
 
     private static final Pattern COMMAND_NODES = Pattern.compile("Loaded (\\d+) command nodes");
 
@@ -44,12 +44,12 @@ class Atm10PluginsTest {
 
     @Test
     void pluginsAndAnNmsGrantRunOnTheFullPackAsCleanlyAsWithoutPlugins() throws Exception {
-        Atm10Pack.root();
-        Atm10Pack.prepare(LaunchMode.ERIS);
-        Path dir = Atm10Pack.directory(LaunchMode.ERIS);
+        TestPack.root();
+        TestPack.prepare(LaunchMode.ERIS);
+        Path dir = TestPack.directory(LaunchMode.ERIS);
 
         Run plain =
-                Atm10Pack.run(
+                TestPack.run(
                         LaunchMode.ERIS,
                         "plugins-plain",
                         Duration.ZERO,
@@ -76,7 +76,7 @@ class Atm10PluginsTest {
         Run withPlugins;
         try {
             withPlugins =
-                    Atm10Pack.run(
+                    TestPack.run(
                             LaunchMode.ERIS,
                             "plugins-granted",
                             Duration.ZERO,
@@ -94,11 +94,11 @@ class Atm10PluginsTest {
             }
         }
 
-        System.out.println("ATM10 plain /eris status: " + plain.answers().get(0));
-        System.out.println("ATM10 plugins /eris status: " + withPlugins.answers().get(0));
-        System.out.println("ATM10 plugins /eris plugins: " + withPlugins.answers().get(1));
-        System.out.println("ATM10 FTB Ranks plain: " + nodes(plain));
-        System.out.println("ATM10 FTB Ranks with plugins: " + nodes(withPlugins));
+        System.out.println("test pack plain /eris status: " + plain.answers().get(0));
+        System.out.println("test pack plugins /eris status: " + withPlugins.answers().get(0));
+        System.out.println("test pack plugins /eris plugins: " + withPlugins.answers().get(1));
+        System.out.println("test pack FTB Ranks plain: " + nodes(plain));
+        System.out.println("test pack FTB Ranks with plugins: " + nodes(withPlugins));
 
         assertThat(plain.exitCode()).as("plain exit code").isZero();
         assertThat(withPlugins.exitCode()).as("plugins exit code (clean stop)").isZero();
@@ -119,7 +119,7 @@ class Atm10PluginsTest {
         // ADR-036: a grant turns the facade on, and Eris says so in one WARN.
         assertThat(
                         LogParser.parse(withPlugins.lines()).stream()
-                                .filter(Atm10PluginsTest::isFacadeNotice))
+                                .filter(TestPackPluginsTest::isFacadeNotice))
                 .as("facade notice for the granted fixture")
                 .hasSize(1);
 

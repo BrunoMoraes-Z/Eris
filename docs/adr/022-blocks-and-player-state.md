@@ -155,7 +155,7 @@ Accepted with changes: `ChunkBridge#capture(boolean heightMap, boolean biomes, b
 
 The palette read itself is not in these numbers. The second form is required, in `Blocks`, so that ADR-029 changes one place. A per-palette form would save one map read per cell and put palette indices in the contract; it can be added later without breaking anything if a map renderer needs it.
 
-**Memory** (computed from the storage layout, 24 sections, not measured): 2 to 4 KB per section for blocks, so up to about 100 KB per snapshot; at worst about 260 KB, when every section has more than 256 states and the pack needs 20 bits per state. Light adds up to 96 KB, and Bukkit's shorter overload always asks for it. The plugin owns the snapshot, so nothing caps how many it keeps; Paper does not either.
+**Memory** (24 sections, measured on the platform implementation): 58 to 203 KB per snapshot for blocks, palettes included, on chunks with every section filled (up to 600 states), and a few KB for a flat chunk; the computed worst case, when every section has more than 256 states and the pack needs 20 bits per state, is about 260 KB. Light adds up to 96 KB, and Bukkit's shorter overload always asks for it. A copied palette shares its resize handler with the original, so a snapshot also keeps the live section containers reachable, as on Paper, though not the chunk or the world. The plugin owns the snapshot, so nothing caps how many it keeps; Paper does not either.
 
 **Modded content.** The bridge always gives the real key. The Bukkit enums cannot: a mod's biome is `Biome.CUSTOM`, as Paper answers for a datapack biome, and a mod's block is the placeholder `STRUCTURE_VOID` until ADR-029. GriefPrevention's list of player blocks never contains `STRUCTURE_VOID`: it does not name it, and the 35 tags it adds (`PLANKS`, `LOGS`, ...) come from `ErisMaterialTag`, which drops members without a `Material` constant instead of answering the placeholder. So modded terrain never drags a claim down, and **a claim is not extended to a build made only of modded blocks**. That is a known difference that ADR-029 may change.
 
@@ -182,9 +182,28 @@ Known difference: a brushable block (suspicious sand or gravel) is not `Lootable
 
 The three new methods are `default` and throw only so that this contract compiles before its implementation. **The slice is not done until those defaults are removed.** `capture`, `blockLoot` and the binding work land together (fact 8).
 
+Status: implemented. In the binding, `getBlockType` and `getBiome` of a snapshot allocate nothing (`ChunkSnapshotAllocationTest`); `getBlockData` answers a new object per call, as Paper does, because a `BlockData` is mutable, so only the material and biome maps are kept. With the facade, signs, chests and lootable blocks are `CraftBlockState`s from `CraftFacade` factories (`NmsFacadeTest`). A missing light layer answers as Paper's snapshot does (sky 15 in a dimension with sky light, block 0), which can differ from `WorldBridge#light`, where the live engine reads the layer above.
+
+Correction to the platform row above: it first asked for an access transformer and no Mixin. ModernFix replaces `Biome#getTemperature` with a private `@Overwrite` (default on), so widening the method made a server with mods and no plugins log a static binding warning, and a mod built without `conformVisibility` would fail to apply. An invoker does not change the method's visibility. `ModConflictParityTest` covers it.
+
+"Loaded" on the platform is the game's `getChunkNow` or the set kept from `ChunkEvent.Load` and `Unload`, never the ticket level. For a chunk that has a ticket and is still loading or generating, without waiting for it:
+
+| Caller | Answer |
+|---|---|
+| `WorldBridge#biome` | the generator's biome |
+| `ChunkBridge#capture` | empty if it is not saved as fully generated; a saved full chunk is loaded |
+| `ChunkBridge#nativeHandle` | `null` |
+| `ChunkBridge#isLoaded`, `WorldBridge#isChunkLoaded` | `false` |
+
+`ChunkEvent.Unload` fires before the save. While the event is dispatched (from a `HIGHEST` to a `LOWEST` listener of Eris), the chunk still counts as loaded, so `capture` and `biome` read it, and a chunk load answers with it instead of reading the old file. Outside that window a mod's listener gets what vanilla gives: one at `HIGHEST` registered before Eris already sees the chunk as loaded but a chunk load there reads the old file, as `Level#getChunk` does; one at `LOWEST` registered after Eris runs when the chunk no longer counts as loaded, so a capture or a load there reads the old file.
+
+Open before a plugin-facing `ChunkUnloadEvent` is added: `WorldBridge#blockState` and `#blockLoot` called inside `ChunkEvent.Unload` still go through `Level`, load the old file and roll the block back. No plugin can run there today.
+
+Known difference: in `onDisable`, a snapshot taken off the server thread of a loaded chunk works on Paper and is empty on Eris, because reads that need the server thread are refused from the start of the stop.
+
 | Module | Work | Tests |
 |---|---|---|
-| `versions/*/platform` | `McChunk#capture` with `PalettedContainer#copy()`, `DataLayer#copy()` and a height map copy; `McWorld#blockLoot` and `biome`; one access transformer line for `Biome#getTemperature`; no Mixin | GameTests: a later write does not change the capture; a modded state and biome keep their keys; capture from another thread; an ungenerated chunk gives empty and stays ungenerated; the same `String` instance twice; `blockLoot` on a dungeon chest, a placed barrel, a furnace and a mod container, with the loot still pending afterwards |
+| `versions/*/platform` | `McChunk#capture` with `PalettedContainer#copy()`, `DataLayer#copy()` and a height map copy; `McWorld#blockLoot` and `biome`; an `@Invoker` accessor Mixin (`BiomeAccess`) for `Biome#getTemperature`, not an access transformer (see the note above) | GameTests: a later write does not change the capture; a modded state and biome keep their keys; capture from another thread; an ungenerated chunk gives empty and stays ungenerated; the same `String` instance twice; `blockLoot` on a dungeon chest, a placed barrel, a furnace and a mod container, with the loot still pending afterwards |
 | `versions/*/paper` | `ErisChunkSnapshot`, `Chunk#getChunkSnapshot` (three overloads; `biomes = includeBiome or includeTemperature`), the state and biome maps, the loot states, `World#getBiome` and `Block#getBiome` | Fake-bridge unit tests: a tag with modded members never contains the placeholder, flag mapping, Paper's messages, `CUSTOM`, coordinate checks, empty to `IllegalStateException` |
 | `versions/*/craftbukkit` | Factory for the lootable state; the `CraftBlockStates` cast | `getBlockState` on a chest, a sign and a barrel |
 | `testkit` | `ProtectionDifferentialTest`: the claim depth step becomes equal to Paper; add a buried chest and a buried barrel | The GriefPrevention scenario logs no exception, with and without an NMS grant |

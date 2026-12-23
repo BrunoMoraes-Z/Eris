@@ -565,4 +565,51 @@ class ItemsTest {
     private static Map<String, String> unused() {
         return new HashMap<>();
     }
+
+    /** Reads go through peek, so they never generate a pending loot table; writes use get. */
+    @Test
+    void readingAnInventoryNeverCallsGet() {
+        var real = ((ErisInventory) Bukkit.createInventory(null, 9, "Peek")).bridge();
+        var calls = new ArrayList<String>();
+        var counting =
+                (dev.brms.eris.bridge.InventoryBridge)
+                        java.lang.reflect.Proxy.newProxyInstance(
+                                getClass().getClassLoader(),
+                                new Class<?>[] {dev.brms.eris.bridge.InventoryBridge.class},
+                                (proxy, method, args) -> {
+                                    calls.add(method.getName());
+                                    // The fake has no loot: its peek is the interface default.
+                                    return method.getName().equals("peek")
+                                            ? real.get((int) args[0])
+                                            : method.invoke(real, args);
+                                });
+        Inventory inventory = new ErisInventory((ErisServer) Bukkit.getServer(), counting, null) {};
+        ItemStack diamond = new ItemStack(Material.DIAMOND);
+
+        inventory.getContents();
+        inventory.getStorageContents();
+        inventory.contains(Material.DIAMOND);
+        inventory.contains(Material.DIAMOND, 1);
+        inventory.contains(diamond);
+        inventory.contains(diamond, 1);
+        inventory.containsAtLeast(diamond, 1);
+        inventory.all(Material.DIAMOND);
+        inventory.all(diamond);
+        inventory.first(diamond);
+        inventory.firstEmpty();
+        assertThat(calls).doesNotContain("get").contains("peek");
+
+        calls.clear();
+        inventory.addItem(diamond);
+        assertThat(calls).contains("get", "set").doesNotContain("peek");
+    }
+
+    /** As on Paper, what removeItem cannot take does not count. */
+    @Test
+    void containsAtLeastIgnoresArmorAndOffHand() {
+        PlayerInventory inventory = player("offhand").getInventory();
+        inventory.setItem(40, new ItemStack(Material.DIAMOND, 5));
+
+        assertThat(inventory.containsAtLeast(new ItemStack(Material.DIAMOND), 1)).isFalse();
+    }
 }

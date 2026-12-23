@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
  * 6.5 s differences were seen on a busy machine, passing on rerun), so any fixed threshold on it is
  * either noise or too loose to catch a regression. Boot time is gated by {@link PerfBudget}
  * (Student-t bound over interleaved runs, at most +2 s, minimum run count) in {@code
- * PerfBaselineTest} and {@code Atm10PerfTest}.
+ * PerfBaselineTest} and {@code TestPackPerfTest}.
  */
 class ParityTest {
 

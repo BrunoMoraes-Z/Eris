@@ -148,7 +148,7 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         systemProperty 'eris.test.fixture.nmsUngranted', nmsUngrantedJar.get().asFile.absolutePath
         systemProperty 'eris.test.work', workRoot.asFile.absolutePath
         systemProperty 'eris.test.reports', reportsDir.get().asFile.absolutePath
-        ['eris.perf.runs', 'eris.test.heap', 'eris.test.atm10', 'eris.atm10.soakMinutes', 'eris.atm10.sampleSeconds'].each { name ->
+        ['eris.perf.runs', 'eris.test.heap', 'eris.test.pack', 'eris.test.java', 'eris.pack.soakMinutes', 'eris.pack.sampleSeconds'].each { name ->
             providers.systemProperty(name).orNull?.with { value -> systemProperty name, value }
         }
         useJUnitPlatform {
@@ -164,5 +164,52 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
             exceptionFormat = 'full'
         }
         outputs.upToDateWhen { false }
+    }
+}
+
+// The test modpack (testpack/README.md): `./gradlew :testkit:testPack -Deris.testpack.source=<dir>`
+// assembles it under <repo>/local/testpack from extracted ATM10 server files.
+def testPackDir = rootProject.layout.projectDirectory.dir('local/testpack').asFile
+def testPackList = layout.projectDirectory.file('testpack/mods.txt').asFile
+def testPackSource = providers.systemProperty('eris.testpack.source')
+
+tasks.register('testPack') {
+    group = 'verification'
+    description = 'Assembles the test modpack (server directories and client zip).'
+    notCompatibleWithConfigurationCache('copies files chosen at run time')
+    doLast {
+        if (!testPackSource.present) {
+            throw new GradleException('Set -Deris.testpack.source=<ATM10 server files directory>')
+        }
+        def source = new File(testPackSource.get())
+        def jars = testPackList.readLines().findAll { it.trim() }.collect { line ->
+            def (sha, name) = line.split('  ', 2)
+            def jar = new File(source, "mods/${name}")
+            if (!jar.file) {
+                throw new GradleException("Missing in the source: mods/${name}")
+            }
+            def actual = java.security.MessageDigest.getInstance('SHA-256').digest(jar.bytes).encodeHex().toString()
+            if (actual != sha) {
+                throw new GradleException("Different file than the pack lists: ${name}")
+            }
+            jar
+        }
+        def installers = source.listFiles().findAll { it.name ==~ /neoforge-.*-installer\.jar/ }
+        ['official', 'eris'].each { side ->
+            def dir = new File(testPackDir, side)
+            delete new File(dir, 'mods')
+            copy {
+                from jars
+                into new File(dir, 'mods')
+            }
+            copy {
+                from installers
+                into dir
+            }
+            new File(dir, 'user_jvm_args.txt').text = '-Xms2G\n-Xmx4G\n-XX:+UseG1GC\n'
+        }
+        ant.zip(destfile: new File(testPackDir, 'eris-testpack-client.zip'), update: false) {
+            zipfileset(dir: new File(testPackDir, 'official/mods'), prefix: 'mods')
+        }
     }
 }

@@ -248,6 +248,10 @@ final class FakeItems implements ItemBridge {
         if ("minecraft:music_discs".equals(tagKey)) {
             return Optional.of(List.of("minecraft:music_disc_13"));
         }
+        if ("minecraft:planks".equals(tagKey)) {
+            // A tag a mod added its own block to.
+            return Optional.of(List.of("minecraft:oak_planks", "examplemod:maple_planks"));
+        }
         return "minecraft:logs".equals(tagKey)
                 ? Optional.of(List.of("minecraft:stone"))
                 : Optional.empty();

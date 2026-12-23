@@ -94,6 +94,8 @@ Botania has no NeoForge 1.21.1 file on Modrinth and the Immersive Engineering sl
 
 ## ATM10 (real server pack)
 
+Historical: the tests now run on the smaller pack of `testkit/testpack` (`TestPackTest`, `TestPackPerfTest`, `-Deris.test.pack`), which has no recorded baseline yet; the commands below are the ones of that time.
+
 Measured on 2026-12-19 on the same machine as above, with the ATM10 server files 8.8 (468 jars, NeoForge 21.1.268, Minecraft 1.21.1). The pack is never committed: it is extracted into the gitignored `local/atm10-official` and `local/atm10-eris` and the tests are opt-in (`-Deris.test.atm10=<dir>`, skipped otherwise).
 
 | Item | Value |

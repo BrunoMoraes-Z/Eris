@@ -246,38 +246,6 @@ class FluidProtectionDifferentialTest {
         assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
     }
 
-    /**
-     * The Eris log is quiet apart from one known gap of GriefPrevention (docs/PLUGIN-ROADMAP.md):
-     * after a claim is made its auto-extend task asks for {@code Chunk#getChunkSnapshot}, which is
-     * not implemented. Each of the three claims of the script logs it once, and nothing else may be
-     * logged.
-     */
-    private static void requireQuietButForChunkSnapshots(Result result) throws java.io.IOException {
-        List<String> lines =
-                QuietLog.output(
-                        java.nio.file.Path.of(
-                                System.getProperty("eris.test.work"),
-                                "servers",
-                                "diff-" + result.script().name() + "-eris"));
-        List<String> rest = new ArrayList<>();
-        int gaps = 0;
-        for (int i = 0; i < lines.size(); i++) {
-            if (lines.get(i).contains("Plugin GriefPrevention threw while handling")
-                    && i + 1 < lines.size()
-                    && lines.get(i + 1).contains("Chunk#getChunkSnapshot")) {
-                gaps++;
-                i++;
-                while (i + 1 < lines.size() && lines.get(i + 1).matches("\\s+(at |\\.\\.\\.).*")) {
-                    i++;
-                }
-            } else {
-                rest.add(lines.get(i));
-            }
-        }
-        assertThat(gaps).as("claims whose auto-extend task failed").isEqualTo(3);
-        assertThat(QuietLog.problems(rest)).as("quiet Eris log apart from the known gap").isEmpty();
-    }
-
     /** Both servers show each of these rows: equal rows alone would also pass if nothing ran. */
     private static void requireOnBoth(Result result, String... texts) {
         for (DifferentialRun.Observed side : List.of(result.reference(), result.eris())) {
@@ -351,7 +319,7 @@ class FluidProtectionDifferentialTest {
         Result result = DifferentialRun.both(griefPrevention());
 
         requireSame(result);
-        requireQuietButForChunkSnapshots(result);
+        requireQuiet(result);
         requireOnBoth(result, BUCKETS_PROTECTED);
         requireOnBoth(
                 result,

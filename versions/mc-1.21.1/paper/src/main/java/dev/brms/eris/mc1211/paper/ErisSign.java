@@ -22,7 +22,7 @@ import org.bukkit.entity.Player;
  * glowing), the allowed editor is always absent, and {@code setWaxed} is kept on the snapshot only.
  */
 @SuppressWarnings({"unchecked", "removal", "deprecation"})
-final class ErisSign extends UnsupportedSign {
+public final class ErisSign extends UnsupportedSign {
 
     private static final LegacyComponentSerializer LEGACY =
             LegacyComponentSerializer.legacySection();
@@ -67,12 +67,19 @@ final class ErisSign extends UnsupportedSign {
     @Override
     public boolean update(boolean force, boolean applyPhysics) {
         boolean updated = super.update(force, applyPhysics);
-        if (updated && isPlaced() && !waxed) {
+        if (updated) {
+            writeText();
+        }
+        return updated;
+    }
+
+    /** Writes the lines of both sides to the block, once the block itself was updated. */
+    public void writeText() {
+        if (isPlaced() && !waxed) {
             ErisBlock block = (ErisBlock) getBlock();
             block.bridge().setSign(getX(), getY(), getZ(), true, json(front));
             block.bridge().setSign(getX(), getY(), getZ(), false, json(back));
         }
-        return updated;
     }
 
     private static void checkLine(int index) {

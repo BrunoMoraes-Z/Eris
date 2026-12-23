@@ -24,15 +24,19 @@ Mod stability > performance > plugin compatibility. Without plugins, Eris behave
 - `paper-plugin-engineer`: `plugin-runtime`, `versions/*/paper`, `test-plugins`.
 - `mc-internals-investigator`: read-only research on MC/NeoForge/Paper and the reference projects.
 - `stability-perf-engineer`: `testkit`, `benchmarks`, parity, stress, crash reports.
+- `eris-compat-tester`: tries a build as a server owner and a player would, against Paper or official NeoForge; reports, does not fix.
 - `eris-reviewer`: independent validation of finished work before it is committed.
 
-Model policy: engineers (`*-engineer`) run on **Sonnet** for implementation; `eris-architect`, `mc-internals-investigator` and `eris-reviewer` run on **Opus** for design, research, validation and complex debugging.
+Model policy: engineers (`*-engineer`) and `eris-compat-tester` run on **Sonnet**; `eris-architect`, `mc-internals-investigator` and `eris-reviewer` run on **Opus** for design, research, validation and complex debugging.
 
 ## Workflow
 1. The coordinator splits a phase into tracks (with `eris-architect` when contracts are involved).
 2. Each track goes to its engineer agent; independent tracks run in parallel.
 3. `eris-reviewer` validates each track: build, tests, rules. Findings go back to the engineer until approved.
 4. Commit per approved track. Commit messages in English, imperative mood, without any session links.
+
+## Test modpack
+Every test with real mods runs on the pack of `testkit/testpack` (76 mods); the full ATM10 comes back at a much later stage.
 
 ## Definition of done
 Unit and contract tests green, architecture rules green, the phase's system test green, performance budget met, docs/ADRs updated.
