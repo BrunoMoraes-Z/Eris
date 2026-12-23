@@ -170,6 +170,12 @@ Every hook changes one boolean or number **the game already tests**, so a refusa
 - **The signature trap.** The signed path must collect the signed arguments even for a cancelled command, as Paper does **[verified]**; skipping it earlier would leave the client's message chain ahead of the server's, and later signed messages would be refused **[inferred]**. The chosen call is after that step.
 - A rewritten text is parsed and run without signatures by the handler, which then answers "do not run the original". With secure profiles enforced, a rewritten unsigned command that needs signed arguments is refused with the game's message, as Paper.
 - The command text may hold a password (`/login`): Eris never logs it.
+- **Corrections made by T5a**, found while implementing:
+  - *Order.* Paper fires before it parses **[verified: build 133]**; Eris's call site is after the parse. A command the listeners leave unchanged therefore runs with the parse and the command source from before they ran (a listener that moves the player or changes permissions is seen by the next command). Running it from the handler instead would bypass mods' wraps of that call.
+  - *Commands the game refuses.* Paper also fires for an unsigned command then refused under secure profiles, and for a signed one whose signatures fail to decode. Eris does not; neither server runs the command.
+  - *The two rewrite paths differ.* Only the unsigned one refuses a rewrite that needs signed arguments. The signed one runs it with an empty signing context, as Paper does **[verified]**.
+  - *Mod wraps.* A rewritten command is run by Eris, so a mod's wrap of the packet handler's `performCommand` call does not see it; `CommandEvent` still does.
+  - *Gap.* "For the player's command packets only" is narrower than Paper: `CraftPlayer#chat` reaches the same code through `handleCommand` **[verified]**, so `Player#chat("/...")` fires the event there. The hook is not widened; this belongs to the binding.
 
 ### 7. Who the actor is (ADR-016)
 
