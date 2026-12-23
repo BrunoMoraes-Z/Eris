@@ -98,6 +98,21 @@ on that read, or on a type test for the encode, and add no allocation
 Eris holds and copies no item: a refusal takes the game's branch for a target that does not take
 it. `HopperGameTests` checks conservation every tick over 10 000 questions with random refusals.
 
+## Hangings and object damage (ADR-039)
+
+`EntityHooks#hangingPlace`, `#hangingBreak` and `#objectDamage`, decided at the action site. Each
+switch of `HangingMixinSupport` is on only while a plugin listens.
+
+| Mixin | Target | What it asks about |
+|---|---|---|
+| `HangingEntityItemMixin` | `useOn` | a real player hanging a painting or a frame |
+| `BlockAttachedEntityMixin` | `hurt`, `tick`, `move` | paintings, frames, leash knots and mod subclasses breaking |
+| `ItemFrameMixin` | `hurt` | a hit that knocks the item out of a frame |
+| `EndCrystalMixin`, `ArmorStandMixin` | `hurt` | damage to a crystal or a stand |
+
+`push` is left as the game has it: nothing in the game calls it on a hanging entity, so only a
+mod's own call breaks one without an event.
+
 ## A plugin's cancel is final (ADR-031)
 
 A plugin's cancel or deny survives every NeoForge listener that runs after the bridge. The bridge

@@ -7,8 +7,11 @@ import dev.brms.eris.bridge.EntityDeath;
 import dev.brms.eris.bridge.EntityHooks;
 import dev.brms.eris.bridge.EntitySpawn;
 import dev.brms.eris.bridge.EntityTeleport;
+import dev.brms.eris.bridge.HangingBreak;
+import dev.brms.eris.bridge.HangingPlace;
 import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.ObjectDamage;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.TeleportReason;
 import dev.brms.eris.mc1211.platform.MoveSupport;
@@ -31,11 +34,12 @@ import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 
 /**
- * Entity hooks from NeoForge events, no Mixin (roadmap M2). Each listener checks {@code
- * hasSubscribers()} first and builds no payload otherwise. They run on the server thread; an event
- * that arrives on another thread is dropped when it is cancellable or carries an outcome (spawn,
- * teleport) and re-posted to the server thread when it is a notification (death), as ADR-009
- * decision 7 says; drops are counted and warned about once per event class.
+ * Entity hooks. Spawn, death and teleport come from NeoForge events, no Mixin (roadmap M2); the
+ * hanging and object damage hooks of ADR-039 are {@link ErisHangingHooks}. Each listener checks
+ * {@code hasSubscribers()} first and builds no payload otherwise. They run on the server thread; an
+ * event that arrives on another thread is dropped when it is cancellable or carries an outcome
+ * (spawn, teleport) and re-posted to the server thread when it is a notification (death), as
+ * ADR-009 decision 7 says; drops are counted and warned about once per event class.
  *
  * <ul>
  *   <li>spawn: {@code EntityJoinLevelEvent} at {@code LOW} (after mods at NORMAL), not for players;
@@ -62,6 +66,7 @@ final class ErisEntityHooks implements EntityHooks {
     private final SimpleHookPoint<EntityDeath> death;
     private final SimpleHookPoint<EntityTeleport> teleport;
     private final ActivatingHookPoint<EntityTeleport> teleportActive;
+    private final ErisHangingHooks hanging;
     private final Consumer<EntityJoinLevelEvent> joinListener = this::onJoin;
     private final Consumer<LivingDeathEvent> deathListener = this::onDeath;
     private final Consumer<EntityTeleportEvent> teleportListener = this::onTeleport;
@@ -101,6 +106,7 @@ final class ErisEntityHooks implements EntityHooks {
                             }
                             PlatformHooks.TELEPORT.setActive(wanted);
                         });
+        this.hanging = new ErisHangingHooks(bridge, logger);
         NeoForge.EVENT_BUS.addListener(
                 EventPriority.LOW, true, EntityJoinLevelEvent.class, joinListener);
         NeoForge.EVENT_BUS.addListener(
@@ -110,6 +116,7 @@ final class ErisEntityHooks implements EntityHooks {
     }
 
     void close() {
+        hanging.close();
         NeoForge.EVENT_BUS.unregister(joinListener);
         NeoForge.EVENT_BUS.unregister(deathListener);
         NeoForge.EVENT_BUS.unregister(teleportListener);
@@ -210,6 +217,21 @@ final class ErisEntityHooks implements EntityHooks {
     @Override
     public HookPoint<EntityTeleport> teleport() {
         return teleportActive;
+    }
+
+    @Override
+    public HookPoint<HangingPlace> hangingPlace() {
+        return hanging.place();
+    }
+
+    @Override
+    public HookPoint<HangingBreak> hangingBreak() {
+        return hanging.breaking();
+    }
+
+    @Override
+    public HookPoint<ObjectDamage> objectDamage() {
+        return hanging.damage();
     }
 
     private void drop(Object event) {

@@ -229,6 +229,10 @@ public final class NoPluginAllocationGameTests {
         var moves = dev.brms.eris.mc1211.platform.HopperMixinSupport.move();
         var pickups = dev.brms.eris.mc1211.platform.HopperMixinSupport.pickup();
         dev.brms.eris.mc1211.platform.HopperMixinSupport.set(null, null);
+        var hangPlace = dev.brms.eris.mc1211.platform.HangingMixinSupport.place();
+        var hangBreak = dev.brms.eris.mc1211.platform.HangingMixinSupport.breaking();
+        var hangDamage = dev.brms.eris.mc1211.platform.HangingMixinSupport.damage();
+        dev.brms.eris.mc1211.platform.HangingMixinSupport.set(null, null, null);
         Object placements = PlacementFrames.listener();
         PlacementFrames.listen(placements, false);
         dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler(null);
@@ -245,6 +249,7 @@ public final class NoPluginAllocationGameTests {
             FireMixinSupport.set(ignite, spreading, burn);
             FluidMixinSupport.set(place, flow, bucket);
             dev.brms.eris.mc1211.platform.HopperMixinSupport.set(moves, pickups);
+            dev.brms.eris.mc1211.platform.HangingMixinSupport.set(hangPlace, hangBreak, hangDamage);
             if (placements != null) {
                 PlacementFrames.listen(placements, true);
             }
@@ -1365,6 +1370,177 @@ public final class NoPluginAllocationGameTests {
                 long read = smallestRound(entry.getValue()) / PER_CALL_SAMPLES;
                 System.out.println(
                         "ERIS-ALLOC fluid " + entry.getKey() + " control bytes/call=" + read);
+                if (read < 16) {
+                    failures.add(entry.getKey() + " control reads " + read + " B/call");
+                }
+            }
+            if (!failures.isEmpty()) {
+                helper.fail(String.join("; ", failures));
+            }
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-039 section 9: the hanging and object damage hooks, measured on the merged method alone,
+     * with no plugin allocate 0 B. The control installs handlers that allocate one 16 B object,
+     * which must be seen through every hook. Run also with C1 only.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void hangingHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        Runnable restore = suspendPlugins();
+        ServerPlayer player = player(helper);
+        var level = helper.getLevel();
+        var support = helper.absolutePos(new net.minecraft.core.BlockPos(2, 3, 2));
+        var front = support.south();
+        var frame =
+                new net.minecraft.world.entity.decoration.ItemFrame(
+                        level, front, net.minecraft.core.Direction.SOUTH);
+        var crystal =
+                new net.minecraft.world.entity.boss.enderdragon.EndCrystal(
+                        level, front.getX() + 0.5, front.getY(), front.getZ() + 0.5);
+        var stand =
+                new net.minecraft.world.entity.decoration.ArmorStand(
+                        level, front.getX() + 0.5, front.getY(), front.getZ() + 0.5);
+        try {
+            var source = level.damageSources().playerAttack(player);
+            var item =
+                    (net.minecraft.world.item.HangingEntityItem)
+                            net.minecraft.world.item.Items.ITEM_FRAME;
+            var context =
+                    new net.minecraft.world.item.context.UseOnContext(
+                            player,
+                            net.minecraft.world.InteractionHand.MAIN_HAND,
+                            new net.minecraft.world.phys.BlockHitResult(
+                                    net.minecraft.world.phys.Vec3.atCenterOf(support),
+                                    net.minecraft.core.Direction.SOUTH,
+                                    support,
+                                    false));
+            var attached = net.minecraft.world.entity.decoration.BlockAttachedEntity.class;
+            var place =
+                    merged(net.minecraft.world.item.HangingEntityItem.class, "eris$hangingPlace");
+            var hurt = merged(attached, "eris$hangingHurt");
+            var unsupported = merged(attached, "eris$hangingUnsupported");
+            var moved = merged(attached, "eris$hangingMoved");
+            var frameItem =
+                    merged(net.minecraft.world.entity.decoration.ItemFrame.class, "eris$frameItem");
+            var crystalDamage =
+                    merged(
+                            net.minecraft.world.entity.boss.enderdragon.EndCrystal.class,
+                            "eris$crystalDamage");
+            var standDamage =
+                    merged(
+                            net.minecraft.world.entity.decoration.ArmorStand.class,
+                            "eris$standDamage");
+
+            java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
+            calls.put(
+                    "place",
+                    () ->
+                            intSink =
+                                    (boolean)
+                                                    place.invokeExact(
+                                                            item,
+                                                            true,
+                                                            context,
+                                                            (net.minecraft.world.entity.decoration
+                                                                            .HangingEntity)
+                                                                    frame)
+                                            ? 1
+                                            : 0);
+            calls.put(
+                    "hurt",
+                    () ->
+                            intSink =
+                                    (boolean)
+                                                    hurt.invokeExact(
+                                                            (net.minecraft.world.entity.decoration
+                                                                            .BlockAttachedEntity)
+                                                                    frame,
+                                                            false,
+                                                            source)
+                                            ? 1
+                                            : 0);
+            calls.put(
+                    "tick",
+                    () ->
+                            intSink =
+                                    (boolean)
+                                                    unsupported.invokeExact(
+                                                            (net.minecraft.world.entity.decoration
+                                                                            .BlockAttachedEntity)
+                                                                    frame,
+                                                            false)
+                                            ? 1
+                                            : 0);
+            calls.put(
+                    "move",
+                    () ->
+                            intSink =
+                                    (int)
+                                            (double)
+                                                    moved.invokeExact(
+                                                            (net.minecraft.world.entity.decoration
+                                                                            .BlockAttachedEntity)
+                                                                    frame,
+                                                            1.0));
+            calls.put(
+                    "frame item",
+                    () ->
+                            intSink =
+                                    (boolean) frameItem.invokeExact(frame, false, source, 1f)
+                                            ? 1
+                                            : 0);
+            calls.put(
+                    "crystal",
+                    () ->
+                            intSink =
+                                    (boolean) crystalDamage.invokeExact(crystal, false, source, 1f)
+                                            ? 1
+                                            : 0);
+            calls.put(
+                    "stand",
+                    () ->
+                            intSink =
+                                    (boolean) standDamage.invokeExact(stand, false, source, 1f)
+                                            ? 1
+                                            : 0);
+
+            java.util.List<String> failures = new java.util.ArrayList<>();
+            for (var entry : calls.entrySet()) {
+                long idle = smallestRound(entry.getValue());
+                System.out.println(
+                        "ERIS-ALLOC hanging "
+                                + entry.getKey()
+                                + " idle bytes="
+                                + idle
+                                + "/"
+                                + PER_CALL_SAMPLES);
+                if (idle != 0) {
+                    failures.add(entry.getKey() + " allocates " + idle + " B with no plugin");
+                }
+            }
+            dev.brms.eris.mc1211.platform.HangingMixinSupport.set(
+                    (p, hanging, pos, face, hand) -> {
+                        sink = new Object();
+                        return false;
+                    },
+                    (entity, cause, remover) -> {
+                        sink = new Object();
+                        return false;
+                    },
+                    (victim, damage, amount) -> {
+                        sink = new Object();
+                        return false;
+                    });
+            for (var entry : calls.entrySet()) {
+                long read = smallestRound(entry.getValue()) / PER_CALL_SAMPLES;
+                System.out.println(
+                        "ERIS-ALLOC hanging " + entry.getKey() + " control bytes/call=" + read);
                 if (read < 16) {
                     failures.add(entry.getKey() + " control reads " + read + " B/call");
                 }
