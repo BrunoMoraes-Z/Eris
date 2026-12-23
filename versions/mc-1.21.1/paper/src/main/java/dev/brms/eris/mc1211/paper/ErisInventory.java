@@ -106,7 +106,8 @@ public class ErisInventory extends UnsupportedInventory {
     public ItemStack[] getContents() {
         ItemStack[] result = new ItemStack[getSize()];
         for (int i = 0; i < result.length; i++) {
-            result[i] = getItem(i);
+            // peek, not getItem: listing a loot chest does not generate its loot, as on Paper.
+            result[i] = bridge.peek(i).isEmpty() ? null : items().mirror(bridge, i);
         }
         return result;
     }
@@ -164,9 +165,11 @@ public class ErisInventory extends UnsupportedInventory {
         if (amount <= 0) {
             return true;
         }
-        for (ItemStack item : all(material).values()) {
-            amount -= item.getAmount();
-            if (amount <= 0) {
+        for (int i = 0; i < getSize(); i++) {
+            ItemSnapshot snapshot = bridge.peek(i);
+            if (!snapshot.isEmpty()
+                    && typeOf(snapshot, items()) == material
+                    && (amount -= snapshot.count()) <= 0) {
                 return true;
             }
         }
@@ -181,8 +184,9 @@ public class ErisInventory extends UnsupportedInventory {
         if (amount <= 0) {
             return true;
         }
-        for (ItemStack candidate : getContents()) {
-            if (item.equals(candidate) && --amount <= 0) {
+        for (int i = 0; i < getSize(); i++) {
+            ItemSnapshot snapshot = bridge.peek(i);
+            if (!snapshot.isEmpty() && item.equals(items().stack(snapshot)) && --amount <= 0) {
                 return true;
             }
         }
@@ -197,8 +201,11 @@ public class ErisInventory extends UnsupportedInventory {
         if (amount <= 0) {
             return true;
         }
-        for (ItemStack candidate : getStorageContents()) {
-            if (item.isSimilar(candidate) && (amount -= candidate.getAmount()) <= 0) {
+        for (int i = 0; i < getSize(); i++) {
+            ItemSnapshot snapshot = bridge.peek(i);
+            if (!snapshot.isEmpty()
+                    && item.isSimilar(items().stack(snapshot))
+                    && (amount -= snapshot.count()) <= 0) {
                 return true;
             }
         }
@@ -210,7 +217,7 @@ public class ErisInventory extends UnsupportedInventory {
         Preconditions.checkArgument(material != null, "Material cannot be null");
         HashMap<Integer, ItemStack> slots = new HashMap<>();
         for (int i = 0; i < getSize(); i++) {
-            ItemSnapshot snapshot = bridge.get(i);
+            ItemSnapshot snapshot = bridge.peek(i);
             if (!snapshot.isEmpty() && typeOf(snapshot, items()) == material) {
                 slots.put(i, items().mirror(bridge, i));
             }
@@ -224,8 +231,8 @@ public class ErisInventory extends UnsupportedInventory {
         if (item != null) {
             ItemSnapshot wanted = items().snapshotOf(item);
             for (int i = 0; i < getSize(); i++) {
-                if (items().similar(bridge.get(i), wanted)
-                        && bridge.get(i).count() == wanted.count()) {
+                ItemSnapshot snapshot = bridge.peek(i);
+                if (items().similar(snapshot, wanted) && snapshot.count() == wanted.count()) {
                     slots.put(i, items().mirror(bridge, i));
                 }
             }
@@ -237,7 +244,7 @@ public class ErisInventory extends UnsupportedInventory {
     public int first(Material material) {
         Preconditions.checkArgument(material != null, "Material cannot be null");
         for (int i = 0; i < getSize(); i++) {
-            ItemSnapshot snapshot = bridge.get(i);
+            ItemSnapshot snapshot = bridge.peek(i);
             if (!snapshot.isEmpty() && typeOf(snapshot, items()) == material) {
                 return i;
             }
@@ -256,7 +263,7 @@ public class ErisInventory extends UnsupportedInventory {
         }
         ItemSnapshot wanted = items().snapshotOf(item);
         for (int i = 0; i < getSize(); i++) {
-            ItemSnapshot snapshot = bridge.get(i);
+            ItemSnapshot snapshot = bridge.peek(i);
             if (snapshot.isEmpty()) {
                 continue;
             }
@@ -270,6 +277,16 @@ public class ErisInventory extends UnsupportedInventory {
 
     @Override
     public int firstEmpty() {
+        for (int i : storageSlots()) {
+            if (bridge.peek(i).isEmpty()) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** The free slot for a write: reads with get, so pending loot is generated first. */
+    private int freeSlotForWrite() {
         for (int i : storageSlots()) {
             if (bridge.get(i).isEmpty()) {
                 return i;
@@ -333,7 +350,7 @@ public class ErisInventory extends UnsupportedInventory {
             while (true) {
                 int partial = firstPartial(remaining, itemMax);
                 if (partial == -1) {
-                    int free = firstEmpty();
+                    int free = freeSlotForWrite();
                     if (free == -1) {
                         item.setAmount(remaining.count());
                         leftover.put(i, item);
