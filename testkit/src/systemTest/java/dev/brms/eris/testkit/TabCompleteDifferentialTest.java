@@ -96,6 +96,7 @@ class TabCompleteDifferentialTest {
             session.complete("/tabdrive:tabcompleter ");
             // 4. A command the bot may not use, then the same with the permission.
             session.complete("/tabsecret ");
+            session.complete("/minecraft:random ");
             session.type("tabgrant");
             session.complete("/tabsecret ");
             // 5. A throwing completer, then a working command of the same plugin.
@@ -107,7 +108,8 @@ class TabCompleteDifferentialTest {
             session.complete("/tabevent ");
             session.complete("/tabevent add ");
             session.complete("/tabevent cancel ");
-            // 7. A plugin command that shadows a vanilla label, and the vanilla one.
+            // 7. A plugin command that shadows a vanilla label, and the vanilla one (asked once
+            // before the grant too, in step 4).
             session.complete("/random ");
             session.complete("/minecraft:random ");
             // 8. A real plugin.
@@ -149,17 +151,42 @@ class TabCompleteDifferentialTest {
                 .build();
     }
 
+    private static List<String> texts(DifferentialRun.Observed side) {
+        return side.observations().stream().map(DifferentialRun.Observation::text).toList();
+    }
+
+    /**
+     * Paper gates {@code /random} behind {@code minecraft.command.random}, an operator default
+     * ({@code CommandPermissions}, build 133), so before the grant the bot gets nothing. Eris keeps
+     * the game's rule, under which everyone may use it. The row must differ exactly so, once.
+     */
+    private static void requireKnown(List<String> paper, List<String> eris) {
+        String row = "tab: '/minecraft:random ' -> ";
+        String onPaper = row + "none";
+        String onEris = row + "18+0 [reset, roll, value]";
+        List<Integer> found = new ArrayList<>();
+        for (int i = 0; i < eris.size() && i < paper.size(); i++) {
+            if (paper.get(i).equals(onPaper) && eris.get(i).equals(onEris)) {
+                found.add(i);
+            }
+        }
+        assertThat(found).as("the known difference of /minecraft:random").hasSize(1);
+        eris.set(found.get(0), onPaper);
+    }
+
     @Test
     void pluginCommandsCompleteAlikeOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(script());
 
         System.out.println(result.markdown());
         assertThat(result.failures()).isEmpty();
-        assertThat(result.differences()).isEmpty();
+        List<String> paper = texts(result.reference());
+        List<String> onEris = new ArrayList<>(texts(result.eris()));
+        requireKnown(paper, onEris);
+        assertThat(onEris).containsExactlyElementsOf(paper);
         // Equal runs would also pass if nothing was completed.
         for (DifferentialRun.Observed side : List.of(result.reference(), result.eris())) {
-            List<String> rows =
-                    side.observations().stream().map(DifferentialRun.Observation::text).toList();
+            List<String> rows = texts(side);
             assertThat(rows)
                     .as("%s", side.target())
                     .anyMatch(row -> row.contains("alpha-1, beta-1"))
@@ -169,7 +196,9 @@ class TabCompleteDifferentialTest {
                     .anyMatch(row ->
                             row.contains("'/tabboom x' -> none") && row.contains("internal error"))
                     .anyMatch(row -> row.contains("[added, keep]"))
-                    .anyMatch(row -> row.contains("[shadowed]"));
+                    .anyMatch(row -> row.contains("[shadowed]"))
+                    // After the grant the vanilla command completes on both.
+                    .anyMatch(row -> row.contains("'/minecraft:random ' -> 18+0 [reset, roll"));
         }
         java.nio.file.Path eris =
                 java.nio.file.Path.of(

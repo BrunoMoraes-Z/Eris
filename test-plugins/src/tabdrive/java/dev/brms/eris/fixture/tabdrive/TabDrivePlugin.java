@@ -57,6 +57,7 @@ public final class TabDrivePlugin extends JavaPlugin implements Listener {
         if (command.getName().equals("tabgrant") && sender instanceof Player player) {
             player.addAttachment(this, "tabdrive.secret", true);
             player.addAttachment(this, "essentials.essentials", true);
+            player.addAttachment(this, "minecraft.command.random", true);
             player.updateCommands();
             player.sendMessage("tabdrive: granted");
         }

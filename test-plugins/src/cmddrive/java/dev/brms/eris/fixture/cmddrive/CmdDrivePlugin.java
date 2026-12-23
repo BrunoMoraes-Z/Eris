@@ -4,6 +4,7 @@ package dev.brms.eris.fixture.cmddrive;
 
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -45,6 +46,12 @@ public final class CmdDrivePlugin extends JavaPlugin implements Listener {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equals("cmdchat") && sender instanceof Player player) {
+            player.chat("/cmdrewrite viachat");
+            player.chat("/cmdcancel");
+            player.chat("//cmdslash");
+            return true;
+        }
         sender.sendMessage("cmd-ran " + command.getName() + " " + String.join(" ", args));
         return true;
     }

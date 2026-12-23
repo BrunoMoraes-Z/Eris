@@ -36,6 +36,8 @@ class CommandProtectionDifferentialTest {
                     new Line("cmdrewrite a b", false, null),
                     new Line("cmdnoslash", false, null),
                     new Line("cmdcancel", false, null),
+                    // Player#chat with a slash line fires the event too.
+                    new Line("cmdchat", false, null),
                     new Line("cmdtomsg rewritten1", false, "rewritten1"),
                     new Line("msg ErisBot unsigned2", false, "unsigned2"),
                     // The signature trap: a cancelled signed command, then another one.
@@ -133,7 +135,11 @@ class CommandProtectionDifferentialTest {
                     .anyMatch(row -> row.contains("/msg ErisBot signed4") && row.endsWith("true"))
                     .anyMatch(row -> row.contains("/msg ErisBot blockme3") && row.endsWith("false"))
                     .anyMatch(row -> row.contains("/me blocked5") && row.endsWith("false"))
-                    .anyMatch(row -> row.contains("cmd-ran cmdecho alive"));
+                    .anyMatch(row -> row.contains("cmd-ran cmdecho alive"))
+                    .anyMatch(row ->
+                            row.contains("cmd-ran cmdecho rewritten viachat")
+                                    && row.contains("cancelled=true /cmdcancel")
+                                    && row.contains("cmd-ran /cmdslash"));
         }
         // Eris itself never logs what was typed.
         Pattern secret = Pattern.compile("hunter2secret");

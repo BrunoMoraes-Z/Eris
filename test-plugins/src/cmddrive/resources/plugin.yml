@@ -7,6 +7,11 @@ commands:
   cmdecho:
     description: Says its arguments back.
     usage: /cmdecho
+  cmdchat:
+    description: Makes the player say command lines.
+    usage: /cmdchat
+  /cmdslash:
+    description: A label with a slash of its own, as WorldEdit has.
   wgblocked:
     description: A command a region blocks.
     usage: /wgblocked
