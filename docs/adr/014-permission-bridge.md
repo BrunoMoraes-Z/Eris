@@ -1,6 +1,6 @@
 # ADR-014: Bidirectional permission bridge
 
-- Status: accepted (requirement: user decision 2026-12-19; spike done 2026-12-19; amended 2026-12-19 with the generic mod path, see Amendment A; command hook redesigned in A.8 after the Brigadier boot-layer finding; Amendment D of 2026-12-21, live registry and replaced permissibles, implemented; its D.8, owner decision of 2026-12-22, makes the permission plugin govern mod-owned nodes too; Amendment E, automatic selection of `eris:bridge`, proposed and awaiting the owner; Amendment F of 2026-12-23, owner decision, vanilla commands follow Paper's defaults while plugins are present, accepted, not implemented)
+- Status: accepted (requirement: user decision 2026-12-19; spike done 2026-12-19; amended 2026-12-19 with the generic mod path, see Amendment A; command hook redesigned in A.8 after the Brigadier boot-layer finding; Amendment D of 2026-12-21, live registry and replaced permissibles, implemented; its D.8, owner decision of 2026-12-22, makes the permission plugin govern mod-owned nodes too; Amendment E, automatic selection of `eris:bridge`, proposed and awaiting the owner; Amendment F of 2026-12-23, owner decision, vanilla commands follow Paper's defaults while plugins are present, implemented)
 - Date: 2026-12-19
 - Relates to: ADR-008, roadmap M1, ARCHITECTURE section 10 (FTB Ranks in ATM10)
 
@@ -408,7 +408,7 @@ GameTest: the Mixin applies; each condition of E.3(1) alone keeps the given valu
 
 ## Amendment F (2026-12-23): vanilla commands follow Paper's defaults while plugins are present
 
-Status: **accepted (owner decision, 2026-12-23), not implemented.** It changes what decides a vanilla command when no provider has an opinion (A.3, A.4, step 3 of the table in D.4). Mod commands and servers without plugins are unchanged.
+Status: **accepted (owner decision, 2026-12-23), implemented (F.9).** It changes what decides a vanilla command when no provider has an opinion (A.3, A.4, step 3 of the table in D.4). Mod commands and servers without plugins are unchanged.
 
 ### F.1 Problem
 

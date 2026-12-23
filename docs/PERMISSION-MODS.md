@@ -48,6 +48,14 @@ plugin-owned, unregistered and mod-owned nodes, commands included:
 3. the default (the `plugin.yml` default, your node's own default, or the command's requirement);
 4. operator status.
 
+While `plugins/` holds a plugin, the default of a vanilla command is Paper's and not the command's
+requirement (ADR-014, Amendment F): `help`, `me`, `msg`, `teammsg` and `trigger` are open to
+everybody, every other vanilla command to operators. So a non-operator loses `/list` and `/random`,
+and every operator gets every vanilla command, `/op` and `/stop` included, whatever level
+`ops.json` or `op-permission-level` gives. Your explicit answer on `command.<name>` or
+`minecraft.command.<name>` still comes first. Mod commands, command blocks, functions, signs and
+servers without plugins are unchanged.
+
 This holds for commands and `Player#hasPermission`. A direct `PermissionAPI.getPermission` call reaches
 the plugin only when the operator sets `permissionHandler = "eris:bridge"` (`config/neoforge-server.toml`);
 with any other handler that handler alone answers. With `eris:bridge`, only an explicit provider answer

@@ -223,7 +223,7 @@ Done:
 Missing:
 - [ ] Release Maven repository for `eris-permission-api` (local publishing only today).
 - [ ] `eris.toml` settings for provider order (a system property is the stopgap).
-- [ ] Vanilla commands follow Paper's permission defaults while plugins are present (ADR-014 Amendment F, decided 2026-12-23, not implemented).
+- [x] Vanilla commands follow Paper's permission defaults while plugins are present (ADR-014 Amendment F): a non-operator loses `/list` and `/random`, every operator gets every vanilla command whatever the operator level (one INFO line says so); compared with Paper build 133 by `VanillaPermissionDifferentialTest` and, with the real LuckPerms, `LuckPermsDifferentialTest`. The one known difference: an explicit denial also binds an operator.
 - [ ] Residual command gaps, counted by the census: nodes inserted by reflection, third-party node classes, permission checks inside command bodies.
 
 ---
