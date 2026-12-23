@@ -1,6 +1,6 @@
 # ADR-039: World-protection events (fire, fluids, buckets, hoppers, hangings, commands)
 
-- Status: Accepted for the scope (approved by the owner); design by `eris-architect`. Contracts landed; the platform halves of fire (T1a) and of fluids and buckets (T2a) are implemented and approved; their bindings (T1b, T2b) are implemented and in review; both halves of hoppers (T3a, T3b) are implemented and the differential passes, reviewed and approved; T4 and T5 are pending. Owner questions at the end carry defaults
+- Status: Accepted for the scope (approved by the owner); design by `eris-architect`. Contracts landed; the platform halves of fire (T1a) and of fluids and buckets (T2a) are implemented and approved; their bindings (T1b, T2b) are implemented and in review; both halves of hoppers (T3a, T3b) are implemented and the differential passes, reviewed and approved; the platform half of hangings (T4a) is implemented and in review; T4b and T5 are pending. Owner questions at the end carry defaults
 - Date: 2026-12-22
 - Relates to: ADR-008 (hybrid events), ADR-009 (threading), ADR-016 (fake players), ADR-022 and ADR-027 (block and dispenser hooks), ADR-028 (mod veto), ADR-030 (deciding at the action site), ADR-031 (a plugin cancel is final), roadmap M4
 - ADR-038 is taken by a proposal on another branch.
@@ -240,6 +240,16 @@ The numbers of the other tracks are **provisional**: they were not measured. The
 | `EntityHooks#hangingPlace`, `hangingBreak`, `objectDamage` | `HangingPlace`, `HangingBreak`, `ObjectDamage` |
 
 Editable values: the new state of a spread and a form, the command text. Everything else is cancel only. Contract tests: `ProtectionPayloadsTest`, and `ThreadContractTest` for the closed set of player hooks. No contract is added for the events left out; each later track brings its own.
+
+**Corrections made by T4a**, found in the code and in the bytecode of Paper build 133:
+
+- *Refused placement.* No swing either way, but "consume" is not "fail" for the game: the item-used statistic of the hanging item is still awarded **[verified: GameTest]**, and the `ITEM_USED_ON_BLOCK` criterion is triggered **[inferred from `ServerPlayerGameMode#useItemOn`]**. Left as is.
+- *Invisible armor stand.* Paper does fire, with the event already cancelled, so that a plugin can allow the damage. Eris stays silent: a hook never turns a "no" into a "yes".
+- *Damage a stand ignores.* Paper fires for every damage that passes the invulnerability and marker tests, also for damage the stand does not react to and for a player who may not build. Eris fires only when the game would act.
+- *Zero damage on a stand.* Paper treats a final damage of 0 as a cancel. `ObjectDamage#amount` is read-only, so the binding maps it (T4b).
+- *Leash knots and mod entities.* `hangingBreak` fires for every `BlockAttachedEntity`, as Paper's sites do, so the binding sees entities that are neither frames nor paintings.
+- *`push`.* A scan of the calls in the 21.1.268 jar found no caller that can reach a `BlockAttachedEntity`: every one targets a living or pushable entity, or (the player's knockback) needs a `hurt` that succeeded after the attack was not skipped. Only a mod's own call breaks a hanging without an event.
+- *Cost with an empty listener* (C2, one boot): place 336 B, break 256 B, damage 344 B, about 0.1 us each, payloads and entity wrappers included.
 
 ## Tracks
 
