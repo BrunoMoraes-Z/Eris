@@ -2,6 +2,8 @@
 
 package dev.brms.eris.bridge;
 
+import java.util.List;
+
 /** The plugin-side executor of a command registered through {@link CommandBridge}. */
 @FunctionalInterface
 public interface CommandHandler {
@@ -30,5 +32,20 @@ public interface CommandHandler {
     @MainThread
     default boolean testPermissionSilent(CommandSenderBridge sender) {
         return true;
+    }
+
+    /**
+     * The completions of the word being typed, for a source that passed the command's requirement
+     * (ADR-041). The platform calls it on the main thread, replaces the text from {@link
+     * CommandCompletionRequest#replaceFrom()} with the chosen entry, skips null entries and leaves
+     * sorting, duplicates and the packet limit to the game. It does not filter by what was typed,
+     * as Paper does not: the handler answers what should be shown. If the handler throws, the
+     * platform logs it and shows nothing.
+     *
+     * @return never null; empty (the default) for no completion
+     */
+    @MainThread
+    default List<String> complete(CommandSenderBridge sender, CommandCompletionRequest request) {
+        return List.of();
     }
 }
