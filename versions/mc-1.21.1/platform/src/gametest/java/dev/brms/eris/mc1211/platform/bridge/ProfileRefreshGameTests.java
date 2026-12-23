@@ -156,18 +156,25 @@ public final class ProfileRefreshGameTests {
             ServerPlayer viewer,
             ServerPlayer hiddenViewer,
             ServerPlayer target) {
+        // Per tracker: the mock players of other tests stand close enough to track the target
+        // too, and the refresh may pair one of them for the first time.
         List<String> trackingEvents = new ArrayList<>();
+        List<String> hiddenTrackingEvents = new ArrayList<>();
         AtomicReference<Integer> modEvents = new AtomicReference<>(0);
         Consumer<PlayerEvent.StopTracking> stop =
                 e -> {
-                    if (e.getTarget() == target) {
+                    if (e.getTarget() == target && e.getEntity() == viewer) {
                         trackingEvents.add("stop");
+                    } else if (e.getTarget() == target && e.getEntity() == hiddenViewer) {
+                        hiddenTrackingEvents.add("stop");
                     }
                 };
         Consumer<PlayerEvent.StartTracking> start =
                 e -> {
-                    if (e.getTarget() == target) {
+                    if (e.getTarget() == target && e.getEntity() == viewer) {
                         trackingEvents.add("start");
+                    } else if (e.getTarget() == target && e.getEntity() == hiddenViewer) {
+                        hiddenTrackingEvents.add("start");
                     }
                 };
         Consumer<PlayerEvent.Clone> clone = e -> modEvents.updateAndGet(n -> n + 1);
@@ -199,6 +206,7 @@ public final class ProfileRefreshGameTests {
             sent(hiddenViewer);
             sent(target);
             trackingEvents.clear();
+            hiddenTrackingEvents.clear();
 
             GameProfile before = target.getGameProfile();
             targetBridge.setProfileProperties(TEXTURES);
@@ -250,6 +258,10 @@ public final class ProfileRefreshGameTests {
                     "StopTracking then StartTracking: " + trackingEvents);
 
             // A viewer that hides the target receives nothing.
+            require(
+                    helper,
+                    hiddenTrackingEvents.isEmpty(),
+                    "a hidden viewer starts no tracking: " + hiddenTrackingEvents);
             List<Packet<?>> hidden = sent(hiddenViewer);
             require(
                     helper,
