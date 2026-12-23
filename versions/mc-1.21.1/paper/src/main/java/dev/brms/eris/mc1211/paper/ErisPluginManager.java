@@ -507,6 +507,39 @@ final class ErisPluginManager extends UnsupportedPluginManager {
         return name;
     }
 
+    /**
+     * Declares a server-owned tree of two levels below {@code top}, as Paper's {@code
+     * DefaultPermissions#registerPermission(perm, parent)} does: a name that is already defined is
+     * kept silently and still becomes a child. One rebuild of the defaults for the whole tree.
+     */
+    void addCorePermissions(Permission top, Permission parent, List<Permission> leaves) {
+        List<String> names = new ArrayList<>(leaves.size() + 2);
+        Permission root = defineIfAbsent(top, names);
+        Permission middle = defineIfAbsent(parent, names);
+        root.getChildren().put(lower(middle.getName()), true);
+        for (Permission leaf : leaves) {
+            middle.getChildren().put(lower(leaf.getName()), true);
+            defineIfAbsent(leaf, names);
+        }
+        changed(names);
+        dirtyPermissibles();
+    }
+
+    /**
+     * The registered permission of that name, defining it first when there is none. The name is
+     * reported as changed either way, so the node specs follow new children.
+     */
+    private Permission defineIfAbsent(Permission permission, List<String> changed) {
+        String name = lower(permission.getName());
+        changed.add(name);
+        Permission existing = getPermission(name);
+        if (existing != null) {
+            return existing;
+        }
+        define(permission);
+        return permission;
+    }
+
     /** Registers the permissions a plugin declares, logging (not throwing) on a duplicate. */
     void addPluginPermissions(Plugin plugin, List<Permission> declared) {
         List<String> names = new ArrayList<>();

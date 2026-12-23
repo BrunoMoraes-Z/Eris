@@ -583,6 +583,15 @@ final class ErisPermissions {
         }
     }
 
+    /** Takes the nodes Eris registered for {@code names} out of the bridge. Main thread. */
+    void releaseCoreNodes(java.util.Collection<String> names) {
+        for (String name : names) {
+            if (registered.remove(name)) {
+                bridge.unregisterNode(name);
+            }
+        }
+    }
+
     /** Whether a mod already owns the node (ADR-014); such a node is never overridden. */
     boolean ownedByMod(String name) {
         Optional<PermissionNodeSpec> spec = bridge.node(name.toLowerCase(Locale.ROOT));
