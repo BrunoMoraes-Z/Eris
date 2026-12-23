@@ -925,7 +925,6 @@ public final class HopperGameTests {
     private static final int COPIES = 6;
     private static final int RIGS = 9;
     private static final int WANTED_EVENTS = 10_000;
-    private static final int WARM_TICKS = 40;
     private static final int CART_RIG = 7;
 
     /** What one unit of each item counts, so that a craft conserves the total. */
@@ -1188,8 +1187,11 @@ public final class HopperGameTests {
                 return;
             }
             int tick = seen[4]++;
-            // The forced chunks show their entities only after a few ticks.
-            if (tick < WARM_TICKS) {
+            // An item dropped into a chunk whose entities are not loaded yet cannot be counted.
+            // Loading is asynchronous, so a number of ticks does not say when it is done.
+            if (!forced.stream()
+                    .allMatch(c ->
+                            level.isPositionEntityTicking(c.getMiddleBlockPosition(base.getY())))) {
                 return;
             }
             for (HopperBlockEntity hopper : farm.hoppers) {
