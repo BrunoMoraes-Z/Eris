@@ -31,7 +31,7 @@ import org.junit.jupiter.api.Test;
  *
  * Each run boots, samples idle MSPT, tries a vanilla-protocol join, soaks for {@code
  * eris.pack.soakMinutes} (default 10) sampling MSPT every {@code eris.pack.sampleSeconds} (default
- * 30), and stops. The numbers are written to {@code atm10.md} in the reports directory.
+ * 30), and stops. The numbers are written to {@code testpack.md} in the reports directory.
  */
 class TestPackTest {
 

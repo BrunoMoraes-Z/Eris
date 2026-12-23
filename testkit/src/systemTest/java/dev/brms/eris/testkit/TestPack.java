@@ -15,10 +15,11 @@ import org.junit.jupiter.api.Assumptions;
 
 /**
  * Access to a test pack of testkit/testpack for the opt-in system tests. The pack is never part of
- * the repository: {@code eris.test.pack} names a directory that holds two extractions of the same
- * server-files zip, {@code official} and {@code eris}, so that each launch mode owns its world (a
- * world remembers the mods that saved it). The pack's own {@code user_jvm_args.txt} is used for
- * both modes. The tests are skipped when the property is unset.
+ * the repository: {@code eris.test.pack} names a directory that holds two server directories built
+ * by {@code :testkit:testPack}, taken from the same server-files zip, {@code official} and {@code
+ * eris}, so that each launch mode owns its world (a world remembers the mods that saved it). The
+ * pack's own {@code user_jvm_args.txt} is used for both modes. The tests are skipped when the
+ * property is unset.
  */
 final class TestPack {
 
