@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-package dev.brms.eris.mc1211.paper.compat;
+package dev.brms.eris.plugin.compat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

@@ -4,22 +4,53 @@ package dev.brms.eris.testkit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
-/** With ProtocolLib installed the server still answers the server list ping and takes a join. */
+/**
+ * With ProtocolLib installed the server still answers the server list ping and takes a join. The
+ * Java newer than 21 case needs {@code -Deris.test.java=<java executable>}; on Java 21 it passes
+ * without the fix of {@code NewerJavaSupport}.
+ */
 class ProtocolLibStatusPingTest {
 
     @Test
     void serverAnswersPingAndJoinWithProtocolLib() throws Exception {
+        pingAndJoin("plib-ping", List.of(), dir -> {});
+    }
+
+    /** ADR-036: both automatic modes off, so only the admin list grants ProtocolLib. */
+    @Test
+    void serverAnswersPingAndJoinWithAGrantFromTheAdminListAlone() throws Exception {
+        pingAndJoin(
+                "plib-ping-lists",
+                List.of("ProtocolLib"),
+                dir -> {
+                    try {
+                        ErisTomlFixture.put(
+                                dir, "plugins", "nms-auto = false", "paper-identity-auto = false");
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                });
+    }
+
+    private static void pingAndJoin(String name, List<String> granted, Consumer<Path> prepare)
+            throws Exception {
         PlibSupport.Run<List<String>> run =
                 PlibSupport.runEris(
-                        "plib-ping",
+                        name,
                         List.of(TestEnvironment.protocolLibPlugin()),
                         Map.of("plugins/ProtocolLib/config.yml", PlibSupport.PLIB_CONFIG),
+                        granted,
                         List.of(),
+                        prepare,
                         port -> {
                             String status;
                             try (MinimalClient client =
@@ -41,7 +72,10 @@ class ProtocolLibStatusPingTest {
         run.log().forEach(l -> System.out.println("PLIB LOG: " + l));
         assertThat(run.result().get(0)).contains("\"version\"");
         assertThat(run.result().get(1)).isEqualTo("(still connected)");
-        assertThat(PlibSupport.errors(run.log())).isEmpty();
+        // Without the auto modes ProtocolLib sees no Spigot and its updater says so (ADR-036 G2).
+        assertThat(PlibSupport.errors(run.log()))
+                .filteredOn(line -> !line.contains("Cannot perform automatic updates"))
+                .isEmpty();
         assertThat(run.exit()).isZero();
     }
 }

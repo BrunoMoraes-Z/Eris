@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-package dev.brms.eris.mc1211.paper.compat;
+package dev.brms.eris.plugin.compat;
 
 /**
  * Lets ProtocolLib 5.3.0 run on a Java newer than the Java 21 it was built for. Its bundled,
