@@ -3,7 +3,6 @@
 package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.BlockLoot;
-import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 
@@ -36,6 +35,6 @@ public final class ErisContainerState extends ErisBlockState implements Inventor
 
     @Override
     public Inventory getInventory() {
-        return Containers.of(this, holder, InventoryType.CHEST);
+        return Containers.of(this, holder, Containers.typeOf(getType()));
     }
 }

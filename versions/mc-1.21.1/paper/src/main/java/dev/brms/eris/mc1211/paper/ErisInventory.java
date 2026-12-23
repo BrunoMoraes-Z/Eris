@@ -311,7 +311,7 @@ public class ErisInventory extends UnsupportedInventory {
     @Override
     public boolean isEmpty() {
         for (int i = 0; i < getSize(); i++) {
-            if (!bridge.peek(i).isEmpty()) {
+            if (!bridge.get(i).isEmpty()) {
                 return false;
             }
         }

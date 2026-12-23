@@ -63,7 +63,7 @@ final class Containers {
                         bridge, new StateHolder((InventoryHolder) cart, type, cart.getLocation()));
     }
 
-    private static InventoryType typeOf(Material material) {
+    static InventoryType typeOf(Material material) {
         return switch (material) {
             case HOPPER -> InventoryType.HOPPER;
             case DROPPER -> InventoryType.DROPPER;
@@ -82,8 +82,14 @@ final class Containers {
         };
     }
 
-    private record StateHolder(InventoryHolder resolve, InventoryType type, Location location)
+    private record StateHolder(InventoryHolder resolve, InventoryType type, Location at)
             implements ContainerHolder {
+        /** A copy: Bukkit locations are mutable and callers do arithmetic on them. */
+        @Override
+        public Location location() {
+            return at.clone();
+        }
+
         @Override
         public Inventory getInventory() {
             return resolve.getInventory();

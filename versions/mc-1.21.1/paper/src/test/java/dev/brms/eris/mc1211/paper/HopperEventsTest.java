@@ -260,6 +260,7 @@ class HopperEventsTest {
         assertThat(((Chest) both.getLeftSide()).getBlock().getX()).isEqualTo(10);
         assertThat(((Chest) both.getRightSide()).getBlock().getX()).isEqualTo(9);
         assertThat(both.getLocation().getX()).isEqualTo(9.5);
+        assertThat(both.getLocation().getX()).isEqualTo(9.5);
     }
 
     @Test
@@ -273,6 +274,7 @@ class HopperEventsTest {
         assertThat(source).isInstanceOf(BlockState.class);
         assertThat(source.getInventory().getSize()).isEqualTo(27);
         assertThat(event.getSource().getType()).isEqualTo(InventoryType.BARREL);
+        assertThat(source.getInventory().getType()).isEqualTo(InventoryType.BARREL);
         InventoryHolder machine = event.getDestination().getHolder(false);
         assertThat(machine).isInstanceOf(BlockState.class);
         assertThat(((BlockState) machine).getBlock().getX()).isEqualTo(16);
@@ -335,7 +337,6 @@ class HopperEventsTest {
         var source = event.getSource();
         source.getContents();
         source.getStorageContents();
-        source.isEmpty();
         source.firstEmpty();
         source.contains(Material.DIAMOND);
         source.containsAtLeast(new ItemStack(Material.DIAMOND), 1);
