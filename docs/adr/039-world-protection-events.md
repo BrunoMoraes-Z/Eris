@@ -1,6 +1,6 @@
 # ADR-039: World-protection events (fire, fluids, buckets, hoppers, hangings, commands)
 
-- Status: Accepted for the scope (approved by the owner); design by `eris-architect`. Contracts landed; the platform halves of fire (T1a) and of fluids and buckets (T2a) are implemented and approved; their bindings (T1b, T2b) are implemented and in review; T3 to T5 are pending. Owner questions at the end carry defaults
+- Status: Accepted for the scope (approved by the owner); design by `eris-architect`. Contracts landed; the platform halves of fire (T1a) and of fluids and buckets (T2a) are implemented and approved; their bindings (T1b, T2b) are implemented and in review; the platform half of hoppers (T3a) is implemented, its binding (T3b) and T4 and T5 are pending. Owner questions at the end carry defaults
 - Date: 2026-12-22
 - Relates to: ADR-008 (hybrid events), ADR-009 (threading), ADR-016 (fake players), ADR-022 and ADR-027 (block and dispenser hooks), ADR-028 (mod veto), ADR-030 (deciding at the action site), ADR-031 (a plugin cancel is final), roadmap M4
 - ADR-038 is taken by a proposal on another branch.
@@ -136,6 +136,10 @@ Every hook changes one boolean or number **the game already tests**, so a refusa
 - **Deliberate differences from Paper:** Paper fires before it knows whether the target accepts; Eris does not fire for a transfer that would fail. Paper lets a plugin replace the moved item; Eris does not (one WARN per plugin). Neither WG nor GP uses it.
 - **Mod blocks.** A machine that is a hopper's source or target appears as an `ItemEndpoint.Block` with its position and, if it is not a game container, no slots. The binding must give it a holder that is a `BlockState`, because WorldGuard decides from the holder **[verified]**.
 - **Not covered:** pipes, conveyors and machines that call item handlers directly (AE2, Create, Mekanism and so on). There is no common call site, and a wrapper around every item handler lookup would touch the hottest path of the pack. Same limit as every hybrid.
+- **Corrections made by T3a**, found in the code while implementing:
+  - *The minecart searches twice.* `MinecartHopper#suckInItems` has a second loop over the items beside the cart, so an item refused in the first would be taken by the second without a question. It gets the same view (`MinecartHopperMixin`); a cart that is refused may be asked twice in a tick, as on Paper.
+  - *A falling item is not asked at `intersects`.* `tryMoveItems` ejects first and tests the room afterwards, so "not full" at `intersects` would skip the question for an item a full hopper is about to take. `intersects` only remembers the item (hopper enabled and off cooldown); it is asked when the game's `inventoryFull` test answers "not full", and a refusal answers "full".
+  - *A listener that changes things.* The game goes on with what it read before the question: a filled destination slot would be overwritten and an emptied source of a handler pull would still grow the hopper's stack. After an allow, the destination (and, for a handler pull, the source) is read again, and any difference, a replaced or removed block included, refuses the move. An item entity a listener removed is not taken. A listener's change of the slot a push takes from is overwritten when the game puts the item back, as with any server that asks with the item already taken.
 
 ### 5. Hangings and object damage (T4)
 
@@ -210,6 +214,8 @@ Static scan, every Mixin class of the pack, jar-in-jar included **[verified]**; 
 **T1a baseline (ignite-only spread):** with a listener for `BlockIgnite` and none for `BlockSpread`, one spread attempt measured 368 to 520 B against the 400 B above. The cause is two reads of the fire state, before and after the listeners, which are needed to see a block a listener changed. Accepted: 520 B is the recorded baseline of this path, and the 2x rule below counts from it. The 400 B budget stands for the other hot hooks.
 
 **T2a baselines (empty listener):** flow 56 B per event, form 80 to 104 B. Both are well inside their 400 B; the 2x rule counts from 56 B and 104 B.
+
+**T3a baselines (empty listener, item not read, C2):** push 344 B, pull 456 B, plain container 344 B per event (about 0.1 us); 1000 running hoppers, 250 events a tick, cost 27 to 48 us a tick more than without a listener, about 400 B per event. The 2x rule counts from 456 B and 344 B. With the real plugins the load is not measured yet (T3b).
 
 The numbers of the other tracks are **provisional**: they were not measured. The first accepted run of each track records its baseline, and a later result above twice the baseline blocks the merge (as ADR-030).
 

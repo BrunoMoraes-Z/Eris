@@ -84,6 +84,20 @@ disconnect. `PlatformHooks.MESSAGING` is on only while plugins run; without plug
 on that read, or on a type test for the encode, and add no allocation
 (`NoPluginAllocationGameTests`).
 
+## Hoppers (ADR-039)
+
+`InventoryHooks#moveItem` and `#pickupItem`, decided at the action site. Each switch of
+`HopperMixinSupport` is on only while a plugin listens.
+
+| Mixin | Target | What it asks about |
+|---|---|---|
+| `VanillaInventoryCodeHooksMixin` | `insertStack`, `lambda$extractHook$0` | pushes into and pulls from an item handler |
+| `HopperBlockEntityMixin` | `tryMoveInItem`, `suckInItems`, `entityInside`, `tryMoveItems` | moves between plain containers; item entities |
+| `MinecartHopperMixin` | `suckInItems` | the cart's own search for items beside it |
+
+Eris holds and copies no item: a refusal takes the game's branch for a target that does not take
+it. `HopperGameTests` checks conservation every tick over 10 000 questions with random refusals.
+
 ## A plugin's cancel is final (ADR-031)
 
 A plugin's cancel or deny survives every NeoForge listener that runs after the bridge. The bridge

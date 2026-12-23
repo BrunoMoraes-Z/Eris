@@ -226,6 +226,9 @@ public final class NoPluginAllocationGameTests {
         var flow = FluidMixinSupport.flow();
         var bucket = FluidMixinSupport.bucket();
         FluidMixinSupport.set(null, null, null);
+        var moves = dev.brms.eris.mc1211.platform.HopperMixinSupport.move();
+        var pickups = dev.brms.eris.mc1211.platform.HopperMixinSupport.pickup();
+        dev.brms.eris.mc1211.platform.HopperMixinSupport.set(null, null);
         Object placements = PlacementFrames.listener();
         PlacementFrames.listen(placements, false);
         dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler(null);
@@ -241,6 +244,7 @@ public final class NoPluginAllocationGameTests {
             PlatformHooks.TELEPORT.setActive(teleport);
             FireMixinSupport.set(ignite, spreading, burn);
             FluidMixinSupport.set(place, flow, bucket);
+            dev.brms.eris.mc1211.platform.HopperMixinSupport.set(moves, pickups);
             if (placements != null) {
                 PlacementFrames.listen(placements, true);
             }
@@ -918,6 +922,231 @@ public final class NoPluginAllocationGameTests {
             restore.run();
         }
         helper.succeed();
+    }
+
+    /**
+     * ADR-039 section 9: every hopper hook, measured on the merged method alone, with no plugin
+     * allocates 0 B. The control installs handlers that allocate one 16 B object, which must be
+     * seen through every hook that asks. Run also with C1 only.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void hopperHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        Runnable restore = suspendPlugins();
+        try {
+            var level = helper.getLevel();
+            var pos = helper.absolutePos(new net.minecraft.core.BlockPos(2, 3, 2));
+            var state = net.minecraft.world.level.block.Blocks.HOPPER.defaultBlockState();
+            var hopper = new net.minecraft.world.level.block.entity.HopperBlockEntity(pos, state);
+            hopper.setLevel(level);
+            var cart = new net.minecraft.world.entity.vehicle.MinecartHopper(level, 0, 0, 0);
+            var item =
+                    new net.minecraft.world.entity.item.ItemEntity(
+                            level,
+                            0,
+                            0,
+                            0,
+                            new net.minecraft.world.item.ItemStack(
+                                    net.minecraft.world.item.Items.STONE));
+            var stack =
+                    new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE);
+            var handler = new net.neoforged.neoforge.items.ItemStackHandler(1);
+            var pair = org.apache.commons.lang3.tuple.Pair.of(handler, hopper);
+            java.util.List<net.minecraft.world.entity.item.ItemEntity> items =
+                    java.util.List.of(item);
+            var hooks = net.neoforged.neoforge.items.VanillaInventoryCodeHooks.class;
+            var type = net.minecraft.world.level.block.entity.HopperBlockEntity.class;
+            var push = merged(hooks, "eris$push");
+            var pull = merged(hooks, "eris$pull");
+            var move = merged(type, "eris$move");
+            var found = merged(type, "eris$items");
+            var fallingIn = merged(type, "eris$fallingIn");
+            var fallen = merged(type, "eris$fallenItem");
+            var beside =
+                    merged(
+                            net.minecraft.world.entity.vehicle.MinecartHopper.class,
+                            "eris$besideItems");
+
+            java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
+            calls.put(
+                    "push",
+                    () -> {
+                        intSink =
+                                (boolean)
+                                                push.invokeExact(
+                                                        true,
+                                                        (net.minecraft.world.level.block.entity
+                                                                        .BlockEntity)
+                                                                hopper,
+                                                        (Object) null,
+                                                        (net.neoforged.neoforge.items.IItemHandler)
+                                                                handler,
+                                                        stack,
+                                                        0)
+                                        ? 1
+                                        : 0;
+                    });
+            calls.put(
+                    "pull",
+                    () -> {
+                        intSink =
+                                (boolean)
+                                                pull.invokeExact(
+                                                        true,
+                                                        (net.minecraft.world.level.block.entity
+                                                                        .Hopper)
+                                                                hopper,
+                                                        (org.apache.commons.lang3.tuple.Pair<?, ?>)
+                                                                pair,
+                                                        0,
+                                                        0,
+                                                        stack)
+                                        ? 1
+                                        : 0;
+                    });
+            calls.put(
+                    "move",
+                    () -> {
+                        intSink =
+                                (boolean)
+                                                move.invokeExact(
+                                                        true,
+                                                        (net.minecraft.world.Container) hopper,
+                                                        (net.minecraft.world.Container) cart,
+                                                        stack,
+                                                        0,
+                                                        net.minecraft.core.Direction.UP)
+                                        ? 1
+                                        : 0;
+                    });
+            calls.put(
+                    "items",
+                    () -> {
+                        intSink =
+                                ((java.util.List<?>)
+                                                found.invokeExact(
+                                                        items,
+                                                        (net.minecraft.world.level.block.entity
+                                                                        .Hopper)
+                                                                hopper))
+                                        .size();
+                    });
+            calls.put(
+                    "minecart items",
+                    () -> {
+                        intSink = ((java.util.List<?>) beside.invokeExact(cart, items)).size();
+                    });
+            calls.put(
+                    "falling in",
+                    () -> {
+                        intSink =
+                                (boolean)
+                                                fallingIn.invokeExact(
+                                                        true,
+                                                        (net.minecraft.world.level.Level) level,
+                                                        state,
+                                                        (net.minecraft.world.entity.Entity) item,
+                                                        hopper)
+                                        ? 1
+                                        : 0;
+                    });
+            calls.put(
+                    "fallen item",
+                    () -> {
+                        intSink = (boolean) fallen.invokeExact(false, hopper) ? 1 : 0;
+                    });
+
+            java.util.List<String> failures = new java.util.ArrayList<>();
+            for (var entry : calls.entrySet()) {
+                long idle = smallestRound(entry.getValue());
+                System.out.println(
+                        "ERIS-ALLOC hopper "
+                                + entry.getKey()
+                                + " idle bytes="
+                                + idle
+                                + "/"
+                                + PER_CALL_SAMPLES);
+                if (idle != 0) {
+                    failures.add(entry.getKey() + " allocates " + idle + " B with no plugin");
+                }
+            }
+            var control = new AllocatingHopperHandler();
+            dev.brms.eris.mc1211.platform.HopperMixinSupport.set(control, control);
+            // The two falling hooks only hand the item over; the others ask at once.
+            for (String name :
+                    java.util.List.of("push", "pull", "move", "items", "minecart items")) {
+                long read = smallestRound(calls.get(name)) / PER_CALL_SAMPLES;
+                System.out.println("ERIS-ALLOC hopper " + name + " control bytes/call=" + read);
+                if (read != 16) {
+                    failures.add(name + " control reads " + read + " B/call");
+                }
+            }
+            dev.brms.eris.mc1211.platform.HopperMixinSupport.set(null, null);
+            if (!failures.isEmpty()) {
+                helper.fail(String.join("; ", failures));
+            }
+        } finally {
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    /** One 16 B object per question, the control of the hopper measurement. */
+    private static final class AllocatingHopperHandler
+            implements dev.brms.eris.mc1211.platform.HopperMixinSupport.Move,
+                    dev.brms.eris.mc1211.platform.HopperMixinSupport.Pickup {
+        static volatile Object sink;
+
+        private boolean allocate() {
+            sink = new Object();
+            return false;
+        }
+
+        @Override
+        public boolean pushRefused(
+                net.minecraft.world.level.block.entity.BlockEntity source,
+                Object destination,
+                net.neoforged.neoforge.items.IItemHandler handler,
+                net.minecraft.world.item.ItemStack stack,
+                int slot) {
+            return allocate();
+        }
+
+        @Override
+        public boolean pullRefused(
+                net.minecraft.world.level.block.entity.Hopper hopper,
+                Object sourceOwner,
+                net.neoforged.neoforge.items.IItemHandler handler,
+                int handlerSlot,
+                int hopperSlot,
+                net.minecraft.world.item.ItemStack simulated) {
+            return allocate();
+        }
+
+        @Override
+        public boolean containerRefused(
+                net.minecraft.world.Container source,
+                net.minecraft.world.Container destination,
+                net.minecraft.world.item.ItemStack stack,
+                int slot,
+                net.minecraft.core.Direction direction) {
+            return allocate();
+        }
+
+        @Override
+        public boolean pickupRefused(
+                net.minecraft.world.level.block.entity.Hopper hopper,
+                net.minecraft.world.entity.item.ItemEntity item) {
+            return allocate();
+        }
+
+        @Override
+        public java.util.List<net.minecraft.world.entity.item.ItemEntity> asked(
+                net.minecraft.world.level.block.entity.Hopper hopper,
+                java.util.List<net.minecraft.world.entity.item.ItemEntity> found) {
+            allocate();
+            return found;
+        }
     }
 
     /**
