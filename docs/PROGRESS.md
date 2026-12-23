@@ -16,7 +16,7 @@ Last update: 2026-12-23, `main` at 1418ca33. Coverage and event figures come fro
 | [Permissions](#permissions) | Plugins and any mod manage each other's permissions, commands included | Bridge, mod API, Bukkit side and per-command nodes done; ATM10 census taken | `[########--]` |
 | [CraftBukkit](#craftbukkit-layer) | Plugins that cast to `Craft*` classes work | N1 done for servers, players, worlds, chunks and entities; N2 started: `CraftItemStack`, `CraftInventory`, `CraftInventoryPlayer`, `CraftItem`, `CraftMagicNumbers`, `CraftBlock`, `CraftBlockState`, `CraftBlockData` | `[#---------]` |
 | [NMS](#nms) | Plugins that use `net.minecraft` directly work | N1 done: per-plugin grant, decided automatically (ADR-036), `getHandle()` returns `ServerPlayer`; Guava/Gson spike done | `[##--------]` |
-| [Packets](#packets) | ProtocolLib-style packet access without breaking mod networking | In progress (track N3): ProtocolLib 5.3.0 enables, listeners and rewrites match Paper in the tests; a real NeoForge client behind it is not tested | `[######----]` |
+| [Packets](#packets) | ProtocolLib-style packet access without breaking mod networking | In progress (track N3): ProtocolLib 5.3.0 enables, listeners and rewrites match Paper in the tests; a real NeoForge client behind it is not tested | `[#####-----]` |
 | [Minecraft 26.1](#minecraft-261) | Same feature set on 26.1 | Not started (phase F7) | `[----------]` |
 
 Legend: one `#` is about 10%. For the Paper API and events the bar is the measured share; for the other rows it is the share of checklist items done.
@@ -323,7 +323,7 @@ Missing:
 ## Known differences and open items (recorded 2026-12-23)
 
 **Kept by owner decision: `op` and `whitelist add` before a first join, offline mode.** In offline mode, `op` or `whitelist add` for a player who has never joined keeps NeoForge behaviour, which lowercases the name (and asks Mojang for premium names). For names with capitals or premium names the entry therefore does not match the joining player, as it would on Paper. Workarounds:
-- `op`: run it again after the player's first join (tested).
+- `op`: run it again after the player's first join (manual run on 2026-12-23; no automated test).
 - `whitelist add`: let the player join once with the whitelist off, then add them (inferred, not tested).
 
 **Open items:**
