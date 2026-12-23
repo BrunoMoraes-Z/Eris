@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import com.google.common.base.Preconditions;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedBlockType;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -79,6 +80,18 @@ final class ErisBlockType extends UnsupportedBlockType implements org.bukkit.blo
     @Override
     public boolean hasItemType() {
         return info().itemKey() != null;
+    }
+
+    @Override
+    public org.bukkit.inventory.ItemType getItemType() {
+        // As CraftBlockType: air has the air item; a block with no item is an illegal argument.
+        if (key.equals("minecraft:air")) {
+            return org.bukkit.inventory.ItemType.AIR;
+        }
+        String item = info().itemKey();
+        Preconditions.checkArgument(
+                item != null, "The block type %s has no corresponding item type", namespacedKey);
+        return org.bukkit.Registry.ITEM.get(NamespacedKey.fromString(item));
     }
 
     @Override

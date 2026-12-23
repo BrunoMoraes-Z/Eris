@@ -175,6 +175,20 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
                             EquipmentSlot.HAND);
             call(place);
             say("non-owner place inside cancelled=" + place.isCancelled());
+            // A wall torch has no item of its own name: GriefPrevention asks by its item type.
+            above.setBlockData(Bukkit.createBlockData("minecraft:wall_torch"), false);
+            BlockPlaceEvent torch =
+                    new BlockPlaceEvent(
+                            above,
+                            above.getState(),
+                            inside,
+                            new ItemStack(Material.TORCH),
+                            actor,
+                            true,
+                            EquipmentSlot.HAND);
+            call(torch);
+            say("non-owner wall torch inside cancelled=" + torch.isCancelled());
+            above.setType(Material.AIR, false);
         });
         at(() -> {
             Block chest = block(BASE_X + 5, top + 1, BASE_Z + 5);

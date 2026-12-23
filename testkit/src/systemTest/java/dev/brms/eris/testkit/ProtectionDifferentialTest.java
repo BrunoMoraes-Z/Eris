@@ -82,6 +82,7 @@ class ProtectionDifferentialTest {
                 .awaitConsole("non-owner break inside", "prot: non-owner break inside.*")
                 .awaitConsole("break outside", "prot: break outside.*")
                 .awaitConsole("non-owner place inside", "prot: non-owner place inside.*")
+                .awaitConsole("non-owner wall torch", "prot: non-owner wall torch.*")
                 .awaitConsole("non-owner container", "prot: non-owner container.*")
                 .awaitConsole("non-owner ignite", "prot: non-owner ignite.*")
                 .awaitConsole("private corner one", "prot: private corner one.*")
