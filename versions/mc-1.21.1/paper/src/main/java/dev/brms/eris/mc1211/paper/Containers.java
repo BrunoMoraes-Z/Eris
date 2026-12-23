@@ -28,14 +28,22 @@ final class Containers {
 
     private Containers() {}
 
+    /**
+     * The entity id of an entity end, to be read while the transfer is asked about: later the
+     * bridge answers for whatever entity has the UUID by then. Zero for a block end.
+     */
+    static int entityId(ItemEndpoint endpoint) {
+        return endpoint instanceof ItemEndpoint.Entity end ? end.entity().entityId() : 0;
+    }
+
     /** One end of an item transfer. Not cached: the holder belongs to this end. */
-    static ErisInventory endpoint(ErisServer server, ItemEndpoint endpoint) {
+    static ErisInventory endpoint(ErisServer server, ItemEndpoint endpoint, int entityId) {
         InventoryBridge found = endpoint.container().orElse(null);
         InventoryBridge bridge = found != null ? found : NoSlotInventory.of(endpoint);
         ContainerHolder holder =
                 endpoint instanceof ItemEndpoint.Block block
                         ? new BlockEnd(server, block.at())
-                        : new EntityEnd(server, (ItemEndpoint.Entity) endpoint);
+                        : new EntityEnd(server, (ItemEndpoint.Entity) endpoint, entityId);
         return server.objects().newInventory(bridge, holder);
     }
 
@@ -224,7 +232,10 @@ final class Containers {
         private final ErisServer server;
         private final ItemEndpoint.Entity end;
 
-        EntityEnd(ErisServer server, ItemEndpoint.Entity end) {
+        private final int entityId;
+
+        EntityEnd(ErisServer server, ItemEndpoint.Entity end, int entityId) {
+            this.entityId = entityId;
             this.server = server;
             this.end = end;
         }
@@ -233,7 +244,7 @@ final class Containers {
         public InventoryHolder resolve() {
             Entity entity = server.objects().entity(end.entity());
             if (entity instanceof ErisContainerCart cart) {
-                end.container().ifPresent(cart::container);
+                end.container().ifPresent(found -> cart.container(found, entityId));
             }
             return entity instanceof InventoryHolder holder ? holder : null;
         }

@@ -11,5 +11,9 @@ import dev.brms.eris.bridge.InventoryBridge;
  */
 public interface ErisContainerCart {
 
-    void container(InventoryBridge container);
+    /**
+     * @param entityId the minecart's entity id at the time of the transfer; ignored when the entity
+     *     behind the wrapper is another one by now
+     */
+    void container(InventoryBridge container, int entityId);
 }

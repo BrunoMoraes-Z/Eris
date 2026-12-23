@@ -28,7 +28,7 @@ public class CraftMinecartHopper extends CraftMinecartHopperBase implements Eris
     }
 
     @Override
-    public void container(InventoryBridge container) {
-        cart.container(container);
+    public void container(InventoryBridge container, int entityId) {
+        cart.container(container, entityId);
     }
 }

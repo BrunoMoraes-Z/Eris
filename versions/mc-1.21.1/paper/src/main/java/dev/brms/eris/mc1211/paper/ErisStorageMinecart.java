@@ -32,8 +32,11 @@ public final class ErisStorageMinecart extends UnsupportedStorageMinecart
     }
 
     @Override
-    public void container(InventoryBridge found) {
-        this.shown = new Shown(found, bridge.entityId());
+    public void container(InventoryBridge found, int entityId) {
+        // A late read of an old transfer must not bring its container back.
+        if (bridge.entityId() == entityId) {
+            this.shown = new Shown(found, entityId);
+        }
     }
 
     @Override

@@ -57,6 +57,7 @@ class HopperReplacedItemTest {
                     public void close() {}
                 };
         AtomicInteger walks = new AtomicInteger();
+        String[] calling = new String[1];
         var source = CallerPlugin.source;
         FakeBridge bridge = new FakeBridge();
         try (PaperBinding binding =
@@ -66,39 +67,33 @@ class HopperReplacedItemTest {
                         plugins,
                         System.getLogger("eris-test"))) {
             binding.start();
-            CallerPlugin.source = () -> walks.incrementAndGet() == 1 ? "First" : "Second";
+            CallerPlugin.source =
+                    () -> {
+                        walks.incrementAndGet();
+                        return calling[0];
+                    };
             Bukkit.getLogger().addHandler(handler);
-            Bukkit.getPluginManager()
-                    .registerEvent(
-                            InventoryMoveItemEvent.class,
-                            new Listener() {},
-                            EventPriority.NORMAL,
-                            (listener, event) ->
+            // Two plugins taking turns on every event.
+            for (String name : new String[] {"First", "Second"}) {
+                Bukkit.getPluginManager()
+                        .registerEvent(
+                                InventoryMoveItemEvent.class,
+                                new Listener() {},
+                                EventPriority.NORMAL,
+                                (listener, event) -> {
+                                    calling[0] = name;
                                     ((InventoryMoveItemEvent) event)
-                                            .setItem(new ItemStack(Material.DIAMOND, 3)),
-                            Bukkit.getPluginManager().getPlugin("Hello"));
-            var end =
-                    new ItemEndpoint.Block(
-                            new BlockRef("minecraft:overworld", new BlockCoord(1, 70, 1)),
-                            Optional.empty());
-
-            for (int i = 0; i < 1024; i++) {
-                InventoryMove move =
-                        new InventoryMove(
-                                end, end, true, () -> ItemSnapshot.of("minecraft:diamond", 1));
-                bridge.inventoryHooks.move.fire(move);
-                assertThat(move.cancelled()).isFalse();
+                                            .setItem(new ItemStack(Material.DIAMOND, 3));
+                                },
+                                Bukkit.getPluginManager().getPlugin("Hello"));
             }
+
+            fire(bridge, 400);
             assertThat(walks).hasValue(1);
             assertThat(warnings).filteredOn(w -> w.contains("InventoryMoveItemEvent")).hasSize(1);
 
-            // The periodic walk still names a second plugin, once.
-            for (int i = 0; i < 2048; i++) {
-                bridge.inventoryHooks.move.fire(
-                        new InventoryMove(
-                                end, end, true, () -> ItemSnapshot.of("minecraft:diamond", 1)));
-            }
-            assertThat(walks).hasValue(3);
+            fire(bridge, 200);
+            assertThat(walks).hasValue(2);
             assertThat(warnings)
                     .filteredOn(w -> w.contains("InventoryMoveItemEvent"))
                     .hasSize(2)
@@ -107,6 +102,20 @@ class HopperReplacedItemTest {
         } finally {
             CallerPlugin.source = source;
             Bukkit.getLogger().removeHandler(handler);
+        }
+    }
+
+    private static void fire(FakeBridge bridge, int events) {
+        var end =
+                new ItemEndpoint.Block(
+                        new BlockRef("minecraft:overworld", new BlockCoord(1, 70, 1)),
+                        Optional.empty());
+        for (int i = 0; i < events; i++) {
+            InventoryMove move =
+                    new InventoryMove(
+                            end, end, true, () -> ItemSnapshot.of("minecraft:diamond", 1));
+            bridge.inventoryHooks.move.fire(move);
+            assertThat(move.cancelled()).isFalse();
         }
     }
 }

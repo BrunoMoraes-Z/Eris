@@ -444,6 +444,33 @@ class HopperEventsTest {
     }
 
     @Test
+    void aLateReadOfAnOldTransferDoesNotBringTheOldContainerBack() {
+        for (String type : new String[] {"minecraft:hopper_minecart", "minecraft:chest_minecart"}) {
+            CountedCart cart = cart(type);
+            var old = new ItemEndpoint.Entity(cart, Optional.of(new Box(5)));
+            // Kept by a plugin; one holder never read, the other read once before the reload.
+            InventoryMoveItemEvent unread = fire(old, old);
+            InventoryMoveItemEvent read = fire(old, old);
+            var inventory = read.getSource();
+            InventoryHolder holder = inventory.getHolder(false);
+
+            cart.entityId = 101;
+            assertThat(unread.getSource().getHolder(false)).isSameAs(holder);
+            assertThatThrownBy(holder::getInventory)
+                    .isInstanceOf(UnsupportedOperationException.class);
+            assertThat(inventory.getHolder(false)).isSameAs(holder);
+            assertThatThrownBy(holder::getInventory)
+                    .isInstanceOf(UnsupportedOperationException.class);
+
+            var now = new ItemEndpoint.Entity(cart, Optional.of(new Box(7)));
+            assertThat(fire(now, now).getSource().getHolder(false)).isSameAs(holder);
+            unread.getDestination().getHolder(false);
+            inventory.getHolder(false);
+            assertThat(holder.getInventory().getSize()).isEqualTo(7);
+        }
+    }
+
+    @Test
     void theInventoriesAreBuiltOnceAndTheInitiatorIsOneOfThem() {
         Box hopper = place(30, "minecraft:hopper[facing=down,enabled=true]", 5);
         Box chest = place(32, "minecraft:chest[facing=north,type=single,waterlogged=false]", 27);

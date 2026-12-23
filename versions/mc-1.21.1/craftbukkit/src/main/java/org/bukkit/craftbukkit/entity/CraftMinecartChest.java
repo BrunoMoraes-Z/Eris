@@ -28,7 +28,7 @@ public class CraftMinecartChest extends CraftMinecartChestBase implements ErisCo
     }
 
     @Override
-    public void container(InventoryBridge container) {
-        cart.container(container);
+    public void container(InventoryBridge container, int entityId) {
+        cart.container(container, entityId);
     }
 }

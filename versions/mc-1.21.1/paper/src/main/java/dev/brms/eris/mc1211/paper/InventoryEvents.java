@@ -289,7 +289,10 @@ final class InventoryEvents {
         }
         InventoryPickupItemEvent event =
                 new InventoryPickupItemEvent(
-                        Containers.endpoint(server, pickup.inventory()),
+                        Containers.endpoint(
+                                server,
+                                pickup.inventory(),
+                                Containers.entityId(pickup.inventory())),
                         server.objects().itemEntity(pickup.item()));
         manager.callEvent(event);
         if (event.isCancelled()) {
@@ -307,10 +310,11 @@ final class InventoryEvents {
 
     /**
      * Naming the plugin walks the stack, and {@code setItem} may run for every move: after the
-     * first warning only one call in 1024 walks again, which still names another plugin in time.
+     * first warning only one call in 1021 walks again. The period is odd so that two plugins taking
+     * turns are both named in time.
      */
     private boolean namesPlugin() {
-        return replacedMovedItems.isEmpty() || (++replacements & 1023) == 0;
+        return replacedMovedItems.isEmpty() || ++replacements % 1021 == 0;
     }
 
     private void warnReplacedMovedItem(String plugin) {
@@ -339,6 +343,8 @@ final class InventoryEvents {
     private final class LazyMoveEvent extends InventoryMoveItemEvent {
 
         private final InventoryMove move;
+        private final int sourceEntityId;
+        private final int destinationEntityId;
         private Inventory source;
         private Inventory destination;
         private ItemStack item;
@@ -346,12 +352,14 @@ final class InventoryEvents {
         LazyMoveEvent(ItemStack stand, InventoryMove move) {
             super(null, stand, null, move.sourceInitiated());
             this.move = move;
+            this.sourceEntityId = Containers.entityId(move.source());
+            this.destinationEntityId = Containers.entityId(move.destination());
         }
 
         @Override
         public Inventory getSource() {
             if (source == null) {
-                source = Containers.endpoint(server, move.source());
+                source = Containers.endpoint(server, move.source(), sourceEntityId);
             }
             return source;
         }
@@ -359,7 +367,7 @@ final class InventoryEvents {
         @Override
         public Inventory getDestination() {
             if (destination == null) {
-                destination = Containers.endpoint(server, move.destination());
+                destination = Containers.endpoint(server, move.destination(), destinationEntityId);
             }
             return destination;
         }
