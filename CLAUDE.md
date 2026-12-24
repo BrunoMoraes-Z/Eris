@@ -39,8 +39,8 @@ Model policy: engineers (`*-engineer`) and `eris-compat-tester` run on **Sonnet*
 Run what the change can break, not everything (areas and commands: `docs/TESTING.md`). Tests are grouped by area; a scope is the changed area plus the areas around it (item spawning means items, entities and whatever consumes them, such as inventories and hoppers).
 - While developing and fixing review findings: only the tests of the changed area.
 - Review: read the diff and attack it with targeted probes; do not repeat a run that already passed on the same commit.
-- Before main, once, on the final commit: build, then the GameTests and Paper differentials of the scope; `*ParityTest` and `MixinAuditTest` only when hooks or Mixins change; the test pack only when `versions/*/platform`, `versions/*/boot` or `bootstrap*` change.
-- Full regression (every GameTest, system test and the test pack): once a day, at the end of the day, on main. A failure there is fixed or the change that caused it is reverted.
+- Before main, once, on the final commit: build, then the GameTests and Paper differentials of the scope; `MixinAuditTest` only when hooks or Mixins change. No `*ParityTest` and no test pack per delivery.
+- Full regression (every GameTest, system test, the parity tests and the test pack): once a day, at the end of the day (around midnight), on main. Failures are recorded and queued for a fix; changes are not reverted.
 - Only item or data loss, crashes, hangs and broken mods block a merge in review; other findings become tasks. Keep tracks small.
 
 ## Test modpack
