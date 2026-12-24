@@ -1083,17 +1083,38 @@ public final class BlockBridgeGameTests {
         helper.succeed();
     }
 
-    /** A read from another thread, made again when a stalled server thread could not serve it. */
-    private static <T> T patiently(GameTestHelper helper, java.util.function.Supplier<T> read) {
+    /**
+     * A read from another thread, made again when a stalled server thread could not serve it. A
+     * stall in which the server thread is serving a read is not excused: the read caused it.
+     */
+    private static <T> T patiently(
+            GameTestHelper helper, Thread serverThread, java.util.function.Supplier<T> read) {
         var server = helper.getLevel().getServer();
+        var retries = new AtomicInteger();
         while (true) {
             int asked = server.getTickCount();
             try {
                 return read.get();
             } catch (IllegalStateException e) {
-                if (!ServerStalls.excuse(e, server, asked)) {
+                if (ServerStalls.servingARead(serverThread)
+                        || !ServerStalls.excuse(
+                                e, server, asked, ServerStalls.STALLED_TICKS, retries)) {
                     throw e;
                 }
+                // A read after a stall gives up at once until a tick has ended.
+                awaitNextTick(server);
+            }
+        }
+    }
+
+    private static void awaitNextTick(net.minecraft.server.MinecraftServer server) {
+        int tick = server.getTickCount();
+        while (server.getTickCount() == tick) {
+            try {
+                Thread.sleep(10);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
             }
         }
     }
@@ -1113,6 +1134,7 @@ public final class BlockBridgeGameTests {
                 new java.util.concurrent.atomic.AtomicReference<>();
         java.util.concurrent.atomic.AtomicBoolean done =
                 new java.util.concurrent.atomic.AtomicBoolean();
+        Thread serverThread = Thread.currentThread();
         Thread scan =
                 new Thread(
                         () -> {
@@ -1132,9 +1154,11 @@ public final class BlockBridgeGameTests {
                                     int x = near.getX() + 6400 + chunk * 16;
                                     patiently(
                                             helper,
+                                            serverThread,
                                             () -> world.blockState(x, near.getY(), near.getZ()));
                                     patiently(
                                             helper,
+                                            serverThread,
                                             () ->
                                                     world.highestBlockY(
                                                             x, near.getZ(), "MOTION_BLOCKING"));

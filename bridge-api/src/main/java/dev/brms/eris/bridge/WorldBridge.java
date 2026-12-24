@@ -228,8 +228,10 @@ public interface WorldBridge {
      * without blocking, and the read is retried once if it tears; a chunk that is not loaded costs
      * a bounded hop to the server thread: the platform queues the read, serves a few per tick so a
      * scan cannot starve the tick, and fails with {@code IllegalStateException("Asynchronous block
-     * read timed out")} after five seconds. It never waits without a bound. The platform logs one
-     * warning per call site that reads off the server thread.
+     * read timed out")} after a bounded wait: 30 seconds, less under a strict {@code max-tick-time}
+     * (ADR-022 Amendment F). While the server thread stands still and a read already gave up on it,
+     * later reads fail at once. It never waits without a bound. The platform logs one warning per
+     * call site that reads off the server thread.
      */
     @AnyThread
     String blockState(int x, int y, int z);

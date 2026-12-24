@@ -107,7 +107,7 @@ Decision 7 says every hook fires on the server thread. `PlayerHooks#preLogin()` 
 - Handlers of this hook must not touch game state and run in the same failure boundary as every other handler; a plugin exception is isolated by the event bus. The happens-before edges that make the payload's plain fields safe are the executor submit (payload built before it) and the read of the outcome on the same thread after the handlers returned.
 - `PlayerLogin` (main thread) carries the game's ban, whitelist and player-limit verdict as its initial result, so a plugin can override it as on Paper. While a login subscriber exists the platform skips the game's login-phase check and decides once, when the configuration phase ends. Vanilla's order (verdict first, then disconnecting an online session of the same profile) is kept: a connection the game would have refused never kicks an online player (`aRefusedJoinerNeverKicksTheOnlineSessionOfTheSameProfile`).
 
-Amendment (M4 slice 2): an `@AnyThread` read of world state may take the bounded hop to the server thread of ADR-022 (queued, a few per tick, five second bound) instead of reading directly; the annotation promises that any thread may call, not that the call never waits.
+Amendment (M4 slice 2): an `@AnyThread` read of world state may take the bounded hop to the server thread of ADR-022 (queued, a few per tick, bounded: ADR-022 Amendment F) instead of reading directly; the annotation promises that any thread may call, not that the call never waits.
 
 
 ## Amendment B: item stack copies through the opaque handle are any-thread (2026-12-21, ruling of `eris-architect`, ADR-018 blocker B2)
