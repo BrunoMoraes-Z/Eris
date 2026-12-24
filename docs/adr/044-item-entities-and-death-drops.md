@@ -1,6 +1,6 @@
 # ADR-044: Item entities and death drops
 
-- Status: **Implemented** (design by `eris-architect`), Amendment A (the death of a player) included. Still to run before the merge into main: no-plugin parity and the test-pack death with a Curios item and a Tombstone grave
+- Status: **Implemented** (design by `eris-architect`), Amendment A (the death of a player) included. No-plugin parity is green (`MixinAuditTest` and every `*ParityTest`, run in review). The test pack passed, and a death on it with Curios items and a Tombstone grave left every item exactly once (server-side player, no modded client)
 - Date: 2026-12-24
 - Relates to: ADR-008 and ADR-028 (event order, mod veto), ADR-009 (threads), ADR-031 (final cancel, drop lists), ADR-039 (hook form, hopper pickup, the gap closed here), ADR-042 (listener registry, in flight)
 - Evidence tags: **[verified]** read for this ADR in the NeoForge 21.1.268 patched sources, with `javap` on Paper 1.21.1 build 133 and the pinned GriefPrevention 16.18.5 and EssentialsX 2.21.0, or by a static scan of the test pack. **[inferred]** follows from those, not run. **[to verify]** is for the implementer. WorldGuard's jar was not available, so whether it listens to these events is **[to verify]**; the design does not depend on it. Behaviour is described, not copied (ADR-011).
