@@ -195,8 +195,13 @@ tasks.named('test') {
             }
         }
         if (scopedSystemTests != null) {
-            scopedSystemTests.each { filter.includeTestsMatching "dev.brms.eris.testkit.${it}" }
-            onlyIf('the scope has system tests') { !scopedSystemTests.isEmpty() }
+            // Gradle fails a filter that matches only excluded tags: keep this task's classes.
+            def selected = scopedSystemTests.findAll {
+                file("src/systemTest/java/dev/brms/eris/testkit/${it}.java").text.contains('@Tag("perf")') ==
+                        (taskName == 'perfTest')
+            }
+            selected.each { filter.includeTestsMatching "dev.brms.eris.testkit.${it}" }
+            onlyIf('the scope has system tests') { !selected.isEmpty() }
         }
         testLogging {
             events 'passed', 'failed', 'skipped'

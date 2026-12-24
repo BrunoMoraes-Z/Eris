@@ -11,10 +11,11 @@ names are unique across classes.
 
 | Area | Covers | Neighbours (added by `+`) |
 |---|---|---|
-| `items` | item entities, entities, drops, dispensers | `inventory`, `blocks` |
+| `items` | item entities, entities, drops, death, dispensers | `inventory`, `blocks`, `events` |
 | `inventory` | inventories, views, hoppers | `items`, `players` |
-| `blocks` | blocks, fire, fluids, world protection, chunk reads | `items`, `worlds` |
-| `players` | players, join and login, events and vetoes, plugin messaging | `inventory`, `commands`, `worlds`, `runtime` |
+| `blocks` | blocks, fire, fluids, world protection, chunk reads | `items`, `worlds`, `events` |
+| `players` | players, join and login, movement, plugin messaging | `inventory`, `commands`, `worlds`, `runtime`, `events` |
+| `events` | plugin events and mod vetoes | `items`, `blocks`, `players` |
 | `commands` | commands and permissions | `players`, `runtime` |
 | `worlds` | worlds and level events | `blocks`, `players` |
 | `runtime` | plugin runtime, NMS, ProtocolLib, libraries | `commands`, `players` |
@@ -50,14 +51,14 @@ reserved entry there; a reserved name without a file is allowed.
 
 ## Measured
 
-GameTests only, one run each on one Windows development machine with a warm Gradle build and
-`--no-daemon` (2026-12-24). The times are single samples, for orientation, not a baseline.
+GameTests only (plus `:testkit:test`), one run each on one Windows development machine with a warm
+Gradle build and `--no-daemon` (2026-12-24). Single samples, for orientation, not a baseline.
 
 | Scope | GameTests | GameTest server time | Whole Gradle run |
 |---|---|---|---|
-| `items` | 81 | 4 s | 29 s |
-| `items+` | 222 | 32 s | 67 s |
-| none (everything) | 630 + 20 allocation | 94 s + 12 s | 164 s |
+| `items` | 110 | 5 s | 30 s |
+| `items+` | 367 | 32 s | 56 s |
+| none, at commit `bb9c8663` | 630 + 20 allocation | 94 s + 12 s | 164 s |
 
-System test times are not measured. `--test-dry-run` selects 12 classes for `items+` and 65 without
+System test times are not measured. `--test-dry-run` selects 13 classes for `items+` and 66 without
 the property.
