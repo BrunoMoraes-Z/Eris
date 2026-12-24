@@ -23,8 +23,9 @@ import java.util.regex.Pattern;
  *
  * <p>The shortfall is tolerated only with positive evidence: FTB Ranks logs one DEBUG line per node
  * ({@code command.<path>}) into {@code logs/debug.log}, and that run's list has the other game-rule
- * nodes but neither {@link #RACE_NAMES}. A count that is two short without that evidence (for
- * example an Eris-side loss of two other nodes) is not tolerated.
+ * nodes but neither {@link #RACE_NAMES}. Each run is corrected on its own evidence, so it does not
+ * matter which side of a comparison lost the race. A count that is two short without that evidence
+ * (for example an Eris-side loss of two other nodes) is not tolerated.
  */
 public final class FtbRanksNodes {
 
@@ -74,26 +75,23 @@ public final class FtbRanksNodes {
     }
 
     /**
-     * The count to compare: {@code logged - offset}, replaced by {@code reference} when it is
-     * exactly {@link #RACE_NODES} below it and {@code raceEvidence} says why.
+     * The count to compare: {@code logged - offset}, plus the {@link #RACE_NODES} when this run's
+     * {@code raceEvidence} shows that exactly they are not there.
      */
-    public static int canonical(int logged, int offset, int reference, boolean raceEvidence) {
-        int count = logged - offset;
-        return raceEvidence && count == reference - RACE_NODES ? reference : count;
+    public static int canonical(int logged, int offset, boolean raceEvidence) {
+        return logged - offset + (raceEvidence ? RACE_NODES : 0);
     }
 
-    /** The entries with FTB Ranks' count replaced by {@link #canonical(int, int, int, boolean)}. */
+    /** The entries with FTB Ranks' count replaced by {@link #canonical(int, int, boolean)}. */
     public static List<LogEntry> canonical(
-            List<LogEntry> entries, int offset, int reference, boolean raceEvidence) {
+            List<LogEntry> entries, int offset, boolean raceEvidence) {
         return entries.stream()
                 .map(entry -> {
                     Matcher m = COMMAND_NODES.matcher(entry.message());
                     if (!entry.logger().equals("FTB Ranks/") || !m.find()) {
                         return entry;
                     }
-                    int count =
-                            canonical(
-                                    Integer.parseInt(m.group(1)), offset, reference, raceEvidence);
+                    int count = canonical(Integer.parseInt(m.group(1)), offset, raceEvidence);
                     return new LogEntry(
                             entry.level(),
                             entry.thread(),

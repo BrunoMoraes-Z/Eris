@@ -55,12 +55,11 @@ class TestPackTest {
     private static final int ERIS_COMMAND_NODES = 4;
 
     /**
-     * The Eris log with its four {@code /eris} nodes removed from FTB Ranks' count and the Twilight
-     * Forest game-rule race tolerated when the run's debug log shows it ({@link FtbRanksNodes}).
+     * The boot log with {@code offset} nodes removed from FTB Ranks' count and the Twilight Forest
+     * game-rule race tolerated when the run's debug log shows it ({@link FtbRanksNodes}).
      */
-    private static List<LogEntry> withoutErisCommands(Run run, int reference) {
-        return FtbRanksNodes.canonical(
-                run.bootEntries(), ERIS_COMMAND_NODES, reference, run.twilightRuleRace());
+    private static List<LogEntry> comparable(Run run, int offset) {
+        return FtbRanksNodes.canonical(run.bootEntries(), offset, run.twilightRuleRace());
     }
 
     private static boolean allowed(List<Allowed> list, String key) {
@@ -110,17 +109,19 @@ class TestPackTest {
             PackFixtureState.restore(server);
         }
 
-        int nodes = FtbRanksNodes.count(official.bootEntries()).orElseThrow();
+        assertThat(FtbRanksNodes.count(official.bootEntries()))
+                .as("FTB Ranks command nodes logged")
+                .isPresent();
         ParityComparison boot =
                 ParityComparison.compare(
-                        official.bootEntries(),
-                        withoutErisCommands(eris, nodes),
+                        comparable(official, 0),
+                        comparable(eris, ERIS_COMMAND_NODES),
                         true,
                         LogNormalizer.Profile.MODPACK);
         ParityComparison pluginBoot =
                 ParityComparison.compare(
-                        withoutErisCommands(eris, nodes),
-                        withoutErisCommands(plugin, nodes),
+                        comparable(eris, ERIS_COMMAND_NODES),
+                        comparable(plugin, ERIS_COMMAND_NODES),
                         false,
                         LogNormalizer.Profile.MODPACK);
         List<String> erisAfter = problems(eris.afterBootEntries());

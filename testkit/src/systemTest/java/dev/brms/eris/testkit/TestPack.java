@@ -215,7 +215,7 @@ final class TestPack {
                 continue;
             }
             try (ServerProcess server = ServerProcess.start(launch(mode, "pack-warmup-" + n))) {
-                server.awaitDone(WARM_UP_TIMEOUT);
+                awaitDone(server, WARM_UP_TIMEOUT);
                 int exit = server.stop(STOP_TIMEOUT);
                 if (exit != 0) {
                     throw new IllegalStateException(
@@ -223,6 +223,20 @@ final class TestPack {
                 }
                 Files.writeString(dir.resolve("test-logs/pack-warmup-" + n + ".done"), "ok\n");
             }
+        }
+    }
+
+    /** {@link ServerProcess#awaitDone}, naming the Twilight Forest race when it explains an OOM. */
+    private static Duration awaitDone(ServerProcess server, Duration timeout)
+            throws InterruptedException {
+        try {
+            return server.awaitDone(timeout);
+        } catch (IllegalStateException e) {
+            String diagnosis = TwilightRuleRace.outOfMemoryDiagnosis(server.lines()).orElse(null);
+            if (diagnosis == null) {
+                throw e;
+            }
+            throw new IllegalStateException(e.getMessage() + ". " + diagnosis, e);
         }
     }
 
@@ -252,7 +266,7 @@ final class TestPack {
         Path crashes = dir.resolve("crash-reports");
         List<String> crashesBefore = crashReports(crashes);
         try (ServerProcess server = ServerProcess.start(launch(mode, name))) {
-            Duration bootTime = server.awaitDone(READY_TIMEOUT);
+            Duration bootTime = awaitDone(server, READY_TIMEOUT);
             System.out.println("[" + name + "] boot " + bootTime.toMillis() / 1000.0 + " s");
             Thread.sleep(Duration.ofSeconds(30).toMillis());
             List<Double> idle = new ArrayList<>();
@@ -284,6 +298,13 @@ final class TestPack {
             }
             int exit = server.stop(STOP_TIMEOUT);
             List<String> lines = server.lines();
+            // Tolerated by the comparisons (LogNormalizer, MODPACK), but never silently.
+            long races =
+                    LogParser.parse(lines).stream().filter(TwilightRuleRace::isRaceError).count();
+            if (races > 0) {
+                System.out.println(
+                        "[" + name + "] tolerated Twilight Forest game-rule race ERROR: " + races);
+            }
             int done = 0;
             while (done < lines.size()
                     && !(lines.get(done).contains(" Done (")
@@ -303,6 +324,16 @@ final class TestPack {
                                     .filter(l -> l.contains("[FTB Ranks/]"))
                                     .toList()
                             : List.of();
+            if (FtbRanksNodes.raceEvidence(debugLines)) {
+                System.out.println(
+                        "["
+                                + name
+                                + "] tolerated Twilight Forest game-rule race: FTB Ranks listed neither "
+                                + FtbRanksNodes.RACE_NAMES
+                                + ", "
+                                + FtbRanksNodes.RACE_NODES
+                                + " added to its command-node count");
+            }
             List<String> newCrashes = new ArrayList<>(crashReports(crashes));
             newCrashes.removeAll(crashesBefore);
             return new Run(
