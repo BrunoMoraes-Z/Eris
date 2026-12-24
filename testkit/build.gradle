@@ -42,6 +42,7 @@ def cmddriveFixtureJar = project(':test-plugins').tasks.named('cmddriveJar').fla
 def permdriveFixtureJar = project(':test-plugins').tasks.named('permdriveJar').flatMap { it.archiveFile }
 def hopperloadFixtureJar = project(':test-plugins').tasks.named('hopperloadJar').flatMap { it.archiveFile }
 def itemdriveFixtureJar = project(':test-plugins').tasks.named('itemdriveJar').flatMap { it.archiveFile }
+def viewdriveFixtureJar = project(':test-plugins').tasks.named('viewdriveJar').flatMap { it.archiveFile }
 def hopperdriveFixtureJar = project(':test-plugins').tasks.named('hopperdriveJar').flatMap { it.archiveFile }
 def worldsFixtureJar = project(':test-plugins').tasks.named('worldsJar').flatMap { it.archiveFile }
 def servicesFixtureJar = project(':test-plugins').tasks.named('servicesJar').flatMap { it.archiveFile }
@@ -88,6 +89,20 @@ def distributionJar = project(':distribution').tasks.named('jar').flatMap { it.a
 def workRoot = rootProject.layout.projectDirectory.dir('local/systemtest')
 def reportsDir = layout.buildDirectory.dir('reports/system')
 
+// -Peris.scope (docs/TESTING.md): the system test classes of the scope, or null without it.
+def scopedSystemTests = rootProject.erisScope == null ? null : rootProject.erisScope.findAll {
+    file("src/systemTest/java/dev/brms/eris/testkit/${it}.java").exists()
+}
+
+// TestAreasTest reads the areas file and both test trees: a new class must rerun it.
+tasks.named('test') {
+    systemProperty 'eris.repoRoot', rootProject.projectDir.absolutePath
+    inputs.file('test-areas.properties').withPropertyName('testAreas')
+    inputs.files(fileTree('src/systemTest/java'), rootProject.fileTree('versions') {
+        include '*/platform/src/gametest/java/**'
+    }).withPropertyName('scopedTestSources')
+}
+
 ['systemTest', 'perfTest'].each { taskName ->
     tasks.register(taskName, Test) {
         group = 'verification'
@@ -97,11 +112,15 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         testClassesDirs = sourceSets.systemTest.output.classesDirs
         classpath = sourceSets.systemTest.runtimeClasspath
         dependsOn ':distribution:jar'
+        // One server at a time in scopedTest.
+        mustRunAfter ':versions:mc-1.21.1:platform:runGameTestServer',
+                ':versions:mc-1.21.1:platform:runAllocationGameTestServer'
         systemProperty 'eris.test.jar', distributionJar.get().asFile.absolutePath
         dependsOn ':test-plugins:helloJar', ':test-plugins:lingeringJar', ':test-plugins:servicesJar', ':test-plugins:fetchServicePlugins'
         systemProperty 'eris.test.fixture.lingering', lingeringFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:worldsJar', ':test-plugins:itemsJar', ':test-plugins:blocksJar', ':test-plugins:essdriveJar', ':test-plugins:protdriveJar', ':test-plugins:wedriveJar', ':test-plugins:wgdriveJar', ':test-plugins:firedriveJar', ':test-plugins:fireprobeJar', ':test-plugins:fluiddriveJar', ':test-plugins:fluidprobeJar', ':test-plugins:hopperdriveJar', ':test-plugins:hopperloadJar', ':test-plugins:cmddriveJar', ':test-plugins:tabdriveJar', ':test-plugins:permdriveJar', ':test-plugins:hangingdriveJar'
-        dependsOn ':test-plugins:handlerdriveJar', ':test-plugins:itemdriveJar'
+        dependsOn ':test-plugins:handlerdriveJar', ':test-plugins:itemdriveJar', ':test-plugins:viewdriveJar'
+        systemProperty 'eris.test.fixture.viewdrive', viewdriveFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.itemdrive', itemdriveFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.handlerdrive', handlerdriveFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.blocks', blocksFixtureJar.get().asFile.absolutePath
@@ -174,6 +193,15 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
             } else {
                 includeTags 'perf'
             }
+        }
+        if (scopedSystemTests != null) {
+            // Gradle fails a filter that matches only excluded tags: keep this task's classes.
+            def selected = scopedSystemTests.findAll {
+                file("src/systemTest/java/dev/brms/eris/testkit/${it}.java").text.contains('@Tag("perf")') ==
+                        (taskName == 'perfTest')
+            }
+            selected.each { filter.includeTestsMatching "dev.brms.eris.testkit.${it}" }
+            onlyIf('the scope has system tests') { !selected.isEmpty() }
         }
         testLogging {
             events 'passed', 'failed', 'skipped'

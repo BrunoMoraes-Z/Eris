@@ -6,6 +6,7 @@ import dev.brms.eris.bridge.DeathDrops;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityDeath;
 import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.LiveStack;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.PlayerDeath;
 import java.util.ArrayList;
@@ -85,8 +86,15 @@ final class DeathEvents {
             return;
         }
         Player player = server.objects().player(death.player());
-        DeathSlots slots = new DeathSlots(server, death.player().inventory());
-        DeathDropList drops = drops(death.drops(), slots);
+        DeathStacks held = new DeathStacks(death.player().inventory());
+        // Before the first listener runs: a read of the inventory must find the listed stacks.
+        for (int i = 0; i < death.drops().size(); i++) {
+            LiveStack listed = death.drops().live(i);
+            if (listed != null) {
+                held.listed(listed);
+            }
+        }
+        DeathDropList drops = drops(death.drops(), held);
         PlayerDeathEvent event =
                 new PlayerDeathEvent(
                         player,
@@ -95,7 +103,7 @@ final class DeathEvents {
                         0,
                         (Component) null);
         event.setKeepInventory(death.gameKeepsInventory());
-        DeathSlots outer = server.objects().dying(slots);
+        DeathStacks outer = server.objects().dying(held);
         try {
             manager.callEvent(event);
             if (event.isCancelled()) {
@@ -109,7 +117,7 @@ final class DeathEvents {
             death.itemsToKeep(keep);
         } finally {
             server.objects().dying(outer);
-            slots.detachAll();
+            held.detachAll();
             drops.close();
         }
     }
@@ -129,8 +137,8 @@ final class DeathEvents {
         return keep;
     }
 
-    private DeathDropList drops(DeathDrops payload, DeathSlots slots) {
-        return new DeathDropList(server, payload, slots, this::unreadable);
+    private DeathDropList drops(DeathDrops payload, DeathStacks held) {
+        return new DeathDropList(server, payload, held, this::unreadable);
     }
 
     private ErisDamageSource source(String damageTypeKey, Optional<EntityBridge> killer) {

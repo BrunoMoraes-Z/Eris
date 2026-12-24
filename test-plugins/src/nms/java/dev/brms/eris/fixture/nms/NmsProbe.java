@@ -61,6 +61,11 @@ final class NmsProbe {
         out.append(" blocks=").append(step(() -> NmsBlocksProbe.blocks(player)));
         out.append(" states=").append(step(() -> NmsBlocksProbe.states(player)));
         out.append(" perm=").append(step(() -> perm(player)));
+        // These two fill and clear the inventory, so only for the player the system test joins.
+        if (player.getName().equals("NmsBot")) {
+            out.append(" views=").append(step(() -> NmsViewsProbe.views(player)));
+            out.append(" budget=").append(step(() -> NmsViewsProbe.budget(player)));
+        }
         return out.toString();
     }
 

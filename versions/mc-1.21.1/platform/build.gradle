@@ -18,6 +18,27 @@ sourceSets {
     }
 }
 
+// -Peris.scope (docs/TESTING.md): the GameTest classes of the scope for each of the two servers,
+// or null without the property.
+def scopedGameTests = { boolean allocation ->
+    if (rootProject.erisScope == null) {
+        return null
+    }
+    def classes = []
+    fileTree('src/gametest/java') { include '**/*GameTests.java' }.visit { entry ->
+        if (!entry.directory) {
+            def simple = entry.name - '.java'
+            def inAllocation = entry.file.text.contains('@GameTestHolder(NoPluginAllocationGameTests.NAMESPACE)')
+            if (rootProject.erisScope.contains(simple) && inAllocation == allocation) {
+                classes << entry.relativePath.pathString.replace('/', '.') - '.java'
+            }
+        }
+    }
+    classes.sort()
+}
+def scopedMain = scopedGameTests(false)
+def scopedAllocation = scopedGameTests(true)
+
 neoForge {
     version = '21.1.268'
     mods {
@@ -44,6 +65,9 @@ neoForge {
             type = 'gameTestServer'
             gameDirectory = layout.projectDirectory.dir('run/gametest')
             systemProperty 'neoforge.enabledGameTestNamespaces', 'eris'
+            if (scopedMain != null) {
+                systemProperty 'eris.test.gametestClasses', scopedMain.join(',')
+            }
             systemProperty 'eris.test.mixinProbe', 'true'
             systemProperty 'eris.debug', 'true'
             systemProperty 'mixin.debug.verify', 'true'
@@ -67,6 +91,9 @@ neoForge {
             type = 'gameTestServer'
             gameDirectory = layout.projectDirectory.dir('run/allocation')
             systemProperty 'neoforge.enabledGameTestNamespaces', 'eris_alloc'
+            if (scopedAllocation != null) {
+                systemProperty 'eris.test.gametestClasses', scopedAllocation.join(',')
+            }
             systemProperty 'eris.debug', 'true'
             systemProperty 'mixin.debug.verify', 'true'
             // -Xbatch: foreground compilation, so that background-compilation timing is not part of
@@ -211,6 +238,16 @@ def prepareGameTestGrants = tasks.register('prepareGameTestGrants') {
 }
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     dependsOn prepareGameTestPlugins, prepareGameTestGrants
+}
+// A scope without GameTests skips the server: the GameTest server refuses an empty test set.
+tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+    onlyIf('the scope has GameTests') { scopedMain == null || !scopedMain.isEmpty() }
+}
+tasks.matching { it.name == 'runAllocationGameTestServer' }.configureEach {
+    mustRunAfter 'runGameTestServer'
+    onlyIf('the scope has allocation GameTests') {
+        scopedAllocation == null || !scopedAllocation.isEmpty()
+    }
 }
 
 // neoforge.mods.toml is a template so the version comes from gradle.properties.

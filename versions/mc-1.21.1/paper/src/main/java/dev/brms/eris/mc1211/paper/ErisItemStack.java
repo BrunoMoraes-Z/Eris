@@ -3,9 +3,9 @@
 package dev.brms.eris.mc1211.paper;
 
 import com.google.common.base.Preconditions;
-import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.ItemTypeInfo;
+import dev.brms.eris.bridge.LiveStack;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,9 +28,10 @@ import org.bukkit.material.MaterialData;
 /**
  * The real stack class of the binding (ADR-020). Bukkit's {@code ItemStack} of this API build only
  * forwards to a delegate it gets from {@code Material#asItemType}, so every plugin-visible stack
- * ends up here: either detached (its own snapshot) or a live <em>mirror</em> of one inventory slot,
- * as Paper's {@code CraftItemStack.asCraftMirror}: a write through a mirror changes the slot, and
- * the slot's changes show in the mirror.
+ * ends up here: either a stack of its own, or a view of a game stack object (ADR-049), as Paper's
+ * {@code CraftItemStack}. A view is tied to the object and not to a slot: a write through it
+ * changes the object wherever the game keeps it, and a slot that is given another stack leaves the
+ * view with what it had.
  *
  * <p>Identity is the item key plus the component patch, not the {@code Material}: two different
  * modded items share the placeholder material and never compare equal. Public and non-final only
@@ -43,13 +44,49 @@ import org.bukkit.material.MaterialData;
 @SuppressWarnings({"cast", "deprecation", "removal"})
 public class ErisItemStack extends ItemStack {
 
-    /** Where the snapshot lives. */
+    /**
+     * Where the data of a stack lives. The defaults are the rule of a cell that has nothing but its
+     * snapshot, where an emptied stack stays empty.
+     */
     public interface Cell {
         ItemSnapshot get();
 
         void set(ItemSnapshot snapshot);
+
+        /** The item key, {@link ItemSnapshot#EMPTY_KEY} when empty. */
+        default String typeKey() {
+            ItemSnapshot now = get();
+            return now.isEmpty() ? ItemSnapshot.EMPTY_KEY : now.typeKey();
+        }
+
+        /** The stack size, 0 when empty. */
+        default int count() {
+            ItemSnapshot now = get();
+            return now.isEmpty() ? 0 : now.count();
+        }
+
+        default void setCount(int amount) {
+            ItemSnapshot now = get();
+            set(amount <= 0 || now.isEmpty() ? air() : now.withCount(amount));
+        }
+
+        /** Whether the count emptied a stack that still has its item and can come back. */
+        default boolean emptied() {
+            return false;
+        }
+
+        /** The cell of the stack after {@code setType(AIR)}. */
+        default Cell toAir() {
+            set(air());
+            return this;
+        }
     }
 
+    private static ItemSnapshot air() {
+        return ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0);
+    }
+
+    /** A stack of its own. At count 0 it keeps its content and reads as empty. */
     private static final class Own implements Cell {
         private volatile ItemSnapshot value;
 
@@ -59,37 +96,77 @@ public class ErisItemStack extends ItemStack {
 
         @Override
         public ItemSnapshot get() {
-            return value;
+            ItemSnapshot now = value;
+            return now.isEmpty() ? air() : now;
         }
 
         @Override
         public void set(ItemSnapshot snapshot) {
             this.value = snapshot;
         }
+
+        @Override
+        public void setCount(int amount) {
+            ItemSnapshot now = value;
+            if (!ItemSnapshot.EMPTY_KEY.equals(now.typeKey())) {
+                value = now.withCount(Math.max(0, amount));
+            }
+        }
+
+        @Override
+        public boolean emptied() {
+            ItemSnapshot now = value;
+            return now.count() == 0 && !ItemSnapshot.EMPTY_KEY.equals(now.typeKey());
+        }
     }
 
-    private static final class Slot implements Cell {
-        private final InventoryBridge inventory;
-        private final int slot;
+    /** A view of a game stack object; type and amount are read without a snapshot. */
+    private static final class Live implements Cell {
+        private final LiveStack stack;
 
-        Slot(InventoryBridge inventory, int slot) {
-            this.inventory = inventory;
-            this.slot = slot;
+        Live(LiveStack stack) {
+            this.stack = stack;
         }
 
         @Override
         public ItemSnapshot get() {
-            return inventory.get(slot);
+            return stack.get();
         }
 
         @Override
         public void set(ItemSnapshot snapshot) {
-            inventory.set(slot, snapshot);
+            stack.set(snapshot);
+        }
+
+        @Override
+        public String typeKey() {
+            return stack.typeKey();
+        }
+
+        @Override
+        public int count() {
+            return stack.count();
+        }
+
+        @Override
+        public void setCount(int amount) {
+            stack.setCount(Math.max(0, amount));
+        }
+
+        @Override
+        public boolean emptied() {
+            return stack.count() == 0;
+        }
+
+        /** The view lets the object go: the slot keeps its item, as on Paper. */
+        @Override
+        public Cell toAir() {
+            return new Own(air());
         }
     }
 
     private final ErisServer server;
-    private final Cell cell;
+    private volatile Cell cell;
 
     protected ErisItemStack(ErisServer server, ItemSnapshot snapshot) {
         super();
@@ -103,10 +180,10 @@ public class ErisItemStack extends ItemStack {
         this.cell = cell;
     }
 
-    protected ErisItemStack(ErisServer server, InventoryBridge inventory, int slot) {
+    protected ErisItemStack(ErisServer server, LiveStack stack) {
         super();
         this.server = server;
-        this.cell = new Slot(inventory, slot);
+        this.cell = new Live(stack);
     }
 
     private ErisItems items() {
@@ -126,7 +203,7 @@ public class ErisItemStack extends ItemStack {
 
     @Override
     public Material getType() {
-        return items().materialOf(snapshot().typeKey());
+        return items().materialOf(cell.typeKey());
     }
 
     @Override
@@ -135,10 +212,15 @@ public class ErisItemStack extends ItemStack {
         if (type.isLegacy()) {
             type = Bukkit_fromLegacy(type);
         }
-        ItemSnapshot now = snapshot();
         if (type == Material.AIR) {
-            snapshot(ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
-        } else if (type == ErisItems.PLACEHOLDER
+            cell = cell.toAir();
+            return;
+        }
+        if (cell.emptied()) {
+            return; // ADR-049: it stays empty; making one item appear would create items
+        }
+        ItemSnapshot now = snapshot();
+        if (type == ErisItems.PLACEHOLDER
                 && !now.isEmpty()
                 && items().materialOf(now.typeKey()) == type) {
             // already a placeholder-typed (modded or structure void) stack: keep its identity
@@ -160,18 +242,12 @@ public class ErisItemStack extends ItemStack {
 
     @Override
     public int getAmount() {
-        ItemSnapshot now = snapshot();
-        return now.isEmpty() ? 0 : now.count();
+        return cell.count();
     }
 
     @Override
     public void setAmount(int amount) {
-        ItemSnapshot now = snapshot();
-        if (amount <= 0 || now.isEmpty()) {
-            snapshot(ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
-        } else {
-            snapshot(now.withCount(amount));
-        }
+        cell.setCount(amount);
     }
 
     @Override
@@ -257,9 +333,9 @@ public class ErisItemStack extends ItemStack {
 
     @Override
     public int hashCode() {
-        ItemSnapshot now = snapshot();
+        int count = cell.count();
         // Equal stacks may differ in the text of a component, so hash type and count only.
-        return now.isEmpty() ? 0 : 31 * now.typeKey().hashCode() + now.count();
+        return count == 0 ? 0 : 31 * cell.typeKey().hashCode() + count;
     }
 
     @Override
@@ -468,7 +544,7 @@ public class ErisItemStack extends ItemStack {
 
     @Override
     public boolean isEmpty() {
-        return snapshot().isEmpty();
+        return cell.count() == 0;
     }
 
     // --- serialisation -----------------------------------------------------------------------
@@ -491,7 +567,7 @@ public class ErisItemStack extends ItemStack {
 
     @Override
     public String getTranslationKey() {
-        return items().info(snapshot().typeKey())
+        return items().info(cell.typeKey())
                 .map(ItemTypeInfo::translationKey)
                 .orElse("block.minecraft.air");
     }
@@ -503,7 +579,7 @@ public class ErisItemStack extends ItemStack {
 
     @Override
     public String getI18NDisplayName() {
-        String path = snapshot().typeKey();
+        String path = cell.typeKey();
         path = path.substring(path.indexOf(':') + 1).replace('_', ' ');
         StringBuilder out = new StringBuilder();
         for (String word : path.split(" ")) {
@@ -604,6 +680,6 @@ public class ErisItemStack extends ItemStack {
 
     /** The bridge info of the stack's item, if registered. */
     Optional<ItemTypeInfo> typeInfo() {
-        return items().info(snapshot().typeKey());
+        return items().info(cell.typeKey());
     }
 }

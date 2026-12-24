@@ -246,6 +246,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.itemdrive");
     }
 
+    /** The {@code viewdrive} fixture plugin: stacks a plugin takes from inventories (ADR-049). */
+    public static Path viewDrivePlugin() {
+        return required("eris.test.fixture.viewdrive");
+    }
+
     /** The {@code hopperload} fixture plugin: 1000 running hoppers (ADR-039 section 9). */
     public static Path hopperLoadPlugin() {
         return required("eris.test.fixture.hopperload");

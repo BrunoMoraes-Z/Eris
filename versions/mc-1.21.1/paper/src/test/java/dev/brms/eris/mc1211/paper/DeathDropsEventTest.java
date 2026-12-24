@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.brms.eris.bridge.DeathDrops;
 import dev.brms.eris.bridge.EntityDeath;
 import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.LiveStack;
 import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerDeath;
@@ -165,7 +166,27 @@ class DeathDropsEventTest {
             player.inventory().set(i, stacks[i]);
         }
         return new PlayerDeath(
-                player, "minecraft:fall", Optional.empty(), keeps ? drops() : drops(stacks), keeps);
+                player,
+                "minecraft:fall",
+                Optional.empty(),
+                keeps ? drops() : listed(player, stacks),
+                keeps);
+    }
+
+    /** As the platform lists a real player's drops: the stack objects recorded before the event. */
+    private DeathDrops listed(FakeBridge.FakePlayer player, ItemSnapshot... stacks) {
+        LiveStack[] recorded = new LiveStack[stacks.length];
+        for (int i = 0; i < stacks.length; i++) {
+            recorded[i] = player.inventory().live(i);
+        }
+        reads.set(0);
+        return new DeathDrops(
+                stacks.length,
+                index -> {
+                    reads.incrementAndGet();
+                    return stacks[index];
+                },
+                index -> recorded[index]);
     }
 
     private PlayerDeath playerDies(boolean keeps, ItemSnapshot... stacks) {
@@ -533,6 +554,85 @@ class DeathDropsEventTest {
         assertThat(death.drops().replacement(0)).isEqualTo(DIAMOND.withCount(2));
         assertThat(removed(death.drops())).containsExactly(1);
         assertThat(death.drops().replacement(2)).isEqualTo(ItemSnapshot.of("minecraft:stick", 3));
+    }
+
+    /** ADR-049 section 5: an emptied or retyped listed stack, with the list never read. */
+    @Test
+    @SuppressWarnings("deprecation")
+    void aStackEmptiedOrRetypedThroughAViewIsNotInTheListThatIsNeverRead() {
+        on(
+                PlayerDeathEvent.class,
+                event -> {
+                    var inventory = event.getEntity().getInventory();
+                    inventory.getItem(0).setAmount(0);
+                    inventory.getItem(1).setType(Material.DIRT);
+                });
+
+        PlayerDeath death = playerDies(false, DIAMOND, STONE);
+
+        assertThat(removed(death.drops())).containsExactly(0);
+        assertThat(death.drops().replacement(1)).isEqualTo(ItemSnapshot.of("minecraft:dirt", 64));
+        assertThat(death.drops().addedItems()).isEmpty();
+    }
+
+    /** The list read afterwards shows the same objects. */
+    @Test
+    @SuppressWarnings("deprecation")
+    void theListReadAfterAChangeThroughAViewShowsIt() {
+        List<String> seen = new ArrayList<>();
+        on(
+                PlayerDeathEvent.class,
+                event -> {
+                    var inventory = event.getEntity().getInventory();
+                    inventory.getItem(0).setAmount(0);
+                    inventory.getItem(1).setType(Material.DIRT);
+                    event.getDrops().forEach(s -> seen.add(s.getType() + " " + s.getAmount()));
+                });
+
+        PlayerDeath death = playerDies(false, DIAMOND, STONE);
+
+        assertThat(seen).containsExactly("AIR 0", "DIRT 64");
+        assertThat(removed(death.drops())).containsExactly(0);
+        assertThat(death.drops().replacement(1)).isEqualTo(ItemSnapshot.of("minecraft:dirt", 64));
+    }
+
+    /**
+     * Stored stacks are private once the event is over, also when the inventory was never cleared
+     * and the game then changes the objects, as a pickup of the dropped items does.
+     */
+    @Test
+    void storedStacksAreDetachedFromTheObjectsWhenTheEventEnds() {
+        for (boolean cancel : new boolean[] {false, true}) {
+            List<ItemStack> stored = new ArrayList<>();
+            PlayerDeath death = realDeath(false, DIAMOND, STONE);
+            on(
+                    PlayerDeathEvent.class,
+                    event -> {
+                        stored.add(event.getEntity().getInventory().getContents()[0]);
+                        stored.add(event.getDrops().get(1));
+                        event.setCancelled(cancel);
+                    });
+            var slots = ((FakeItems.FakeInventory) death.player().inventory()).slots();
+            FakeStack first = slots.object(0);
+            FakeStack second = slots.object(1);
+
+            bridge.playerDeath.fire(death);
+            first.count(0);
+            second.count(0);
+
+            assertThat(stored).extracting(ItemStack::getAmount).containsExactly(5, 64);
+            HandlerList.unregisterAll(marker);
+        }
+    }
+
+    @Test
+    void aListenerThatTouchesNoStackCopiesNoneOfThem() {
+        on(PlayerDeathEvent.class, event -> event.setKeepInventory(false));
+
+        PlayerDeath death = playerDies(false, DIAMOND, STONE);
+
+        assertThat(reads).hasValue(0);
+        assertThat(death.drops().edited()).isFalse();
     }
 
     @Test
