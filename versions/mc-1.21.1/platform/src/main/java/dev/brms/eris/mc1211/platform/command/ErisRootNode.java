@@ -182,6 +182,7 @@ public final class ErisRootNode extends RootCommandNode<CommandSourceStack> impl
                 end instanceof ErisNode eris
                         ? eris.permissionNode()
                         : NodeNames.PREFIX + NodeNames.segment(end.getName());
+        ErisLiteralNode literal = end instanceof ErisLiteralNode eris ? eris : null;
         return new ErisLiteralNode(
                 origins,
                 NodeNames.segment(name),
@@ -191,7 +192,10 @@ public final class ErisRootNode extends RootCommandNode<CommandSourceStack> impl
                 end,
                 null,
                 false,
-                permission);
+                permission,
+                literal == null ? null : literal.rootLabel(),
+                literal != null && literal.rootChild(),
+                literal != null && literal.bare());
     }
 
     /**

@@ -199,7 +199,8 @@ public final class CommandNamesAndSendersGameTests {
         PermissionsBridge permissions = permissions(helper);
         ServerPlayer player = player(helper);
         UUID id = player.getUUID();
-        try {
+        // The game's rule: the query without Paper's tree.
+        try (VanillaRule rule = VanillaRule.off(helper)) {
             require(
                     helper,
                     permissions.check(id, "minecraft.command.list") == Tri.TRUE,

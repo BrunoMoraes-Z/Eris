@@ -18,6 +18,8 @@ public final class ErisArgumentNode<T> extends ArgumentCommandNode<CommandSource
     private final OriginRegistry origins;
     private final String path;
     private final String permissionNode;
+    private final String rootLabel;
+    // Created on first use. Read without a lock: every field of a VanillaGate is final.
     private VanillaGate vanillaGate;
 
     ErisArgumentNode(
@@ -30,11 +32,18 @@ public final class ErisArgumentNode<T> extends ArgumentCommandNode<CommandSource
             CommandNode<CommandSourceStack> redirect,
             RedirectModifier<CommandSourceStack> modifier,
             boolean forks,
-            SuggestionProvider<CommandSourceStack> customSuggestions) {
+            SuggestionProvider<CommandSourceStack> customSuggestions,
+            String rootLabel) {
         super(name, type, command, requirement, redirect, modifier, forks, customSuggestions);
         this.origins = origins;
         this.path = path;
         this.permissionNode = NodeNames.PREFIX + path;
+        this.rootLabel = rootLabel;
+    }
+
+    @Override
+    public String rootLabel() {
+        return rootLabel;
     }
 
     @Override
@@ -63,18 +72,15 @@ public final class ErisArgumentNode<T> extends ArgumentCommandNode<CommandSource
         if (decision >= 0) {
             return decision == 1;
         }
-        return paper
-                ? vanillaGate().canUse(origins, getRequirement(), source)
-                : super.canUse(source);
-    }
-
-    private VanillaGate vanillaGate() {
+        if (!paper || rootLabel == null) {
+            return super.canUse(source);
+        }
         VanillaGate gate = vanillaGate;
         if (gate == null) {
-            gate = VanillaGate.of(permissionNode);
+            gate = VanillaGate.of(origins.root(), rootLabel, false, false);
             vanillaGate = gate;
         }
-        return gate;
+        return gate.canUse(origins.root(), getRequirement(), source);
     }
 
     @Override

@@ -8,16 +8,15 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.tree.CommandNode;
 import dev.brms.eris.api.permission.ErisPermissions;
 import dev.brms.eris.bridge.PermissionDefault;
-import dev.brms.eris.bridge.PermissionNodeSpec;
 import dev.brms.eris.bridge.PermissionsBridge;
 import dev.brms.eris.bridge.ProviderKind;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.Tri;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.command.ErisCommandDispatcher;
+import dev.brms.eris.mc1211.platform.command.ErisLiteralNode;
 import dev.brms.eris.mc1211.platform.command.ErisRootNode;
 import io.netty.channel.embedded.EmbeddedChannel;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -46,9 +45,9 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * ADR-014 Amendment F on the live server: with Paper's permission tree in the bridge, vanilla
- * commands follow Paper's defaults; without it they follow the game. The tests stand for the Paper
- * binding by registering the PLUGIN-owned nodes it declares and take them out again. Each test is
- * one synchronous body on the server thread, so no other test sees the rule.
+ * commands follow Paper's defaults; without it they follow the game. A real plugin binding may have
+ * declared that tree already, so every test sets the state it needs through {@link VanillaRule}.
+ * Each test is one synchronous body on the server thread, so no other test sees it.
  */
 @SuppressWarnings("try") // providers are scoped by try-with-resources and never read
 @GameTestHolder(ErisPlatform.MOD_ID)
@@ -58,9 +57,6 @@ public final class VanillaPermissionGameTests {
     private VanillaPermissionGameTests() {}
 
     private static final String PREFIX = "minecraft.command.";
-
-    /** The commands everybody may use on Paper. */
-    private static final Set<String> EVERYONE = Set.of("help", "me", "msg", "teammsg", "trigger");
 
     private static MinecraftServer server(GameTestHelper helper) {
         return helper.getLevel().getServer();
@@ -113,26 +109,6 @@ public final class VanillaPermissionGameTests {
         server(helper).getPlayerList().remove(player);
     }
 
-    /** Declares Paper's tree for every vanilla root command; closing takes it out again. */
-    private static Subscription paperTree(GameTestHelper helper) {
-        List<String> names = new ArrayList<>();
-        declare(names, "minecraft.command", PermissionDefault.OP);
-        for (String label : root(helper).vanillaLabels()) {
-            if (label.equals(root(helper).redirectTarget(label))) {
-                declare(
-                        names,
-                        PREFIX + label,
-                        EVERYONE.contains(label) ? PermissionDefault.TRUE : PermissionDefault.OP);
-            }
-        }
-        return () -> names.forEach(permissions()::unregisterNode);
-    }
-
-    private static void declare(List<String> names, String name, PermissionDefault value) {
-        permissions().registerNode(new PermissionNodeSpec(name, "", value, ProviderKind.PLUGIN));
-        names.add(name);
-    }
-
     private static boolean usable(
             CommandDispatcher<CommandSourceStack> dispatcher,
             CommandSourceStack source,
@@ -177,7 +153,7 @@ public final class VanillaPermissionGameTests {
     @GameTest(template = "empty")
     public static void aNonOperatorLosesListAndRandomAndKeepsTheFive(GameTestHelper helper) {
         ServerPlayer player = player(helper, 0);
-        try (Subscription tree = paperTree(helper)) {
+        try (VanillaRule rule = VanillaRule.on(helper)) {
             CommandSourceStack source = player.createCommandSourceStack();
             for (String input : List.of("list", "random value 1..5", "random roll 1..5")) {
                 require(helper, !usable(helper, source, input), "parsed: " + input);
@@ -208,7 +184,7 @@ public final class VanillaPermissionGameTests {
     public static void everyOperatorLevelGetsEveryVanillaCommand(GameTestHelper helper) {
         for (int level = 1; level <= 3; level++) {
             ServerPlayer player = player(helper, level);
-            try (Subscription tree = paperTree(helper)) {
+            try (VanillaRule rule = VanillaRule.on(helper)) {
                 CommandSourceStack source = player.createCommandSourceStack();
                 require(helper, !source.hasPermission(level + 1), "the level is " + level);
                 for (String input :
@@ -238,7 +214,7 @@ public final class VanillaPermissionGameTests {
     public static void anExplicitAnswerOnEitherNameComesFirst(GameTestHelper helper) {
         ServerPlayer player = player(helper, 0);
         ServerPlayer operator = player(helper, 2);
-        try (Subscription tree = paperTree(helper)) {
+        try (VanillaRule rule = VanillaRule.on(helper)) {
             CommandSourceStack source = player.createCommandSourceStack();
             CommandSourceStack op = operator.createCommandSourceStack();
             for (String name : List.of("command.list", PREFIX + "list")) {
@@ -284,7 +260,7 @@ public final class VanillaPermissionGameTests {
     public static void theQueryEqualsTheGateForEveryVanillaRoot(GameTestHelper helper) {
         ServerPlayer player = player(helper, 0);
         ServerPlayer operator = player(helper, 2);
-        try (Subscription tree = paperTree(helper)) {
+        try (VanillaRule rule = VanillaRule.on(helper)) {
             for (ServerPlayer subject : List.of(player, operator)) {
                 CommandSourceStack source = subject.createCommandSourceStack();
                 for (String label : root(helper).vanillaLabels()) {
@@ -306,14 +282,18 @@ public final class VanillaPermissionGameTests {
         ErisGameBridge bridge = new ErisGameBridge(server(helper), System.getLogger("eris-test"));
         ServerPlayer player = player(helper, 0);
         ServerPlayer operator = player(helper, 1);
-        try (Subscription tree = paperTree(helper);
+        try (VanillaRule rule = VanillaRule.on(helper);
                 Subscription command =
                         bridge.commands()
                                 .register(
                                         "random",
                                         List.of("eristest:random"),
                                         (sender, label, args) -> true)) {
-            require(helper, root(helper).overlay().containsKey("minecraft:random"), "no overlay");
+            require(
+                    helper,
+                    root(helper).overlay().get("minecraft:random") instanceof ErisLiteralNode alias
+                            && alias.bare(),
+                    "no overlay, or the alias lost the bare flag");
             require(
                     helper,
                     !usable(
@@ -343,7 +323,7 @@ public final class VanillaPermissionGameTests {
         ServerPlayer fake =
                 FakePlayerFactory.get(
                         helper.getLevel(), new GameProfile(UUID.randomUUID(), "eris-v-fake"));
-        try (Subscription tree = paperTree(helper)) {
+        try (VanillaRule rule = VanillaRule.on(helper)) {
             // A sign: the player is the entity, not the source.
             require(helper, usable(helper, nullSource(helper, 2, player), "list"), "sign");
             require(helper, !usable(helper, nullSource(helper, 2, player), "stop"), "sign stop");
@@ -385,7 +365,7 @@ public final class VanillaPermissionGameTests {
     public static void aModCommandAndAModExtendedLabelKeepTheirRequirement(GameTestHelper helper) {
         ServerPlayer operator = player(helper, 1);
         ServerPlayer player = player(helper, 0);
-        try (Subscription tree = paperTree(helper)) {
+        try (VanillaRule rule = VanillaRule.on(helper)) {
             require(
                     helper,
                     !usable(helper, operator.createCommandSourceStack(), "eristestmod"),
@@ -429,7 +409,7 @@ public final class VanillaPermissionGameTests {
     public static void theTreeAReloadBuildsFollowsTheRule(GameTestHelper helper) {
         ServerPlayer operator = player(helper, 1);
         ServerPlayer player = player(helper, 0);
-        try (Subscription tree = paperTree(helper)) {
+        try (VanillaRule rule = VanillaRule.on(helper)) {
             CommandDispatcher<CommandSourceStack> reloaded =
                     new Commands(
                                     Commands.CommandSelection.DEDICATED,
@@ -457,14 +437,148 @@ public final class VanillaPermissionGameTests {
         helper.succeed();
     }
 
+    // ---- what a mod adds ------------------------------------------------------------------
+
+    /** A tree of its own, with four commands of vanilla's before the seal and a mod's after. */
+    private static ErisCommandDispatcher moddedTree() {
+        ErisCommandDispatcher own = new ErisCommandDispatcher();
+        own.register(Commands.literal("list").executes(c -> 1));
+        own.register(Commands.literal("time").requires(s -> s.hasPermission(2)).executes(c -> 1));
+        own.register(Commands.literal("stop").requires(s -> s.hasPermission(4)).executes(c -> 1));
+        own.register(Commands.literal("ban").requires(s -> s.hasPermission(3)).executes(c -> 1));
+        // As a mod that opened vanilla's command to everybody would leave it.
+        own.register(Commands.literal("seed").requires(s -> true).executes(c -> 1));
+        own.getRoot().seal();
+        own.register(Commands.literal("List").executes(c -> 1));
+        own.register(Commands.literal("Stop").requires(s -> s.hasPermission(2)).executes(c -> 1));
+        own.register(
+                Commands.literal("time.foo").requires(s -> s.hasPermission(2)).executes(c -> 1));
+        return own;
+    }
+
+    @GameTest(template = "empty")
+    public static void aModRootThatLooksLikeAVanillaOneKeepsItsRequirement(GameTestHelper helper) {
+        ServerPlayer operator = player(helper, 1);
+        ServerPlayer player = player(helper, 0);
+        try (VanillaRule rule = VanillaRule.on(helper)) {
+            ErisCommandDispatcher own = moddedTree();
+            CommandSourceStack source = player.createCommandSourceStack();
+            CommandSourceStack op = operator.createCommandSourceStack();
+            require(helper, usable(own, source, "List"), "non-operator loses /List");
+            require(helper, !usable(own, op, "Stop"), "level 1 gains /Stop");
+            require(helper, !usable(own, op, "time.foo"), "level 1 gains /time.foo");
+            require(helper, usable(own, op, "stop"), "vanilla stop follows the rule");
+
+            // A child under a mod's root does not make vanilla's command the mod's.
+            own.register(Commands.literal("Stop").then(Commands.literal("a").executes(c -> 1)));
+            own.register(Commands.literal("time.foo").then(Commands.literal("a").executes(c -> 1)));
+            for (String label : List.of("stop", "time")) {
+                require(
+                        helper,
+                        own.getRoot().ownerOf(label) == ErisRootNode.Owner.VANILLA,
+                        label + " was taken for extended");
+            }
+        } finally {
+            remove(helper, operator);
+            remove(helper, player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aVanillaCommandAModOpenedStaysOpenInGateAndQuery(GameTestHelper helper) {
+        ServerPlayer player = player(helper, 0);
+        try (VanillaRule rule = VanillaRule.on(helper)) {
+            ErisCommandDispatcher own = moddedTree();
+            require(helper, usable(own, player.createCommandSourceStack(), "seed"), "gate");
+            McPermissions permissions = (McPermissions) permissions();
+            Tri seed =
+                    permissions.paperNameAnswer(player.getUUID(), PREFIX + "seed", own.getRoot());
+            require(helper, seed == Tri.TRUE, "query of the opened command: " + seed);
+            Tri ban = permissions.paperNameAnswer(player.getUUID(), PREFIX + "ban", own.getRoot());
+            require(helper, ban == Tri.FALSE, "query of a closed command: " + ban);
+        } finally {
+            remove(helper, player);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Guards the identity check of the bare flag on the live tree: only the commands registered
+     * without a requirement carry it.
+     */
+    @GameTest(template = "empty")
+    public static void theBareVanillaRootsAreTheSevenOfTheTable(GameTestHelper helper) {
+        Set<String> bare = new TreeSet<>();
+        for (String label : root(helper).vanillaLabels()) {
+            if (root(helper).rawChild(label) instanceof ErisLiteralNode node && node.bare()) {
+                bare.add(label);
+            }
+        }
+        // Registered by the game only in a development run; a server has no /test.
+        bare.remove("test");
+        Set<String> expected =
+                new TreeSet<>(
+                        List.of(
+                                "help", "list", "me", "msg", "tell", "w", "random", "teammsg", "tm",
+                                "trigger"));
+        require(helper, bare.equals(expected), "bare vanilla roots: " + bare);
+        helper.succeed();
+    }
+
+    /** With the stock dispatcher the rule is off and the query reads the stock gate. */
+    @GameTest(template = "empty")
+    public static void theStockDispatcherKeepsTheGameRuleAndItsQuery(GameTestHelper helper) {
+        ServerPlayer player = player(helper, 0);
+        // The property is restored before the rule puts the specs back: it decides the flag.
+        try (VanillaRule rule = VanillaRule.off(helper)) {
+            stockGate(helper, player);
+        } finally {
+            remove(helper, player);
+        }
+        helper.succeed();
+    }
+
+    private static void stockGate(GameTestHelper helper, ServerPlayer player) {
+        String previous = System.getProperty(ErisCommandDispatcher.KILL_SWITCH);
+        try {
+            System.setProperty(ErisCommandDispatcher.KILL_SWITCH, "false");
+            VanillaRule.declare("minecraft.command", PermissionDefault.OP);
+            VanillaRule.declare(PREFIX + "list", PermissionDefault.OP);
+            VanillaRule.declare(PREFIX + "stop", PermissionDefault.OP);
+            require(helper, !PermissionService.paperDefaults(), "the rule is on");
+
+            CommandDispatcher<CommandSourceStack> stock = new CommandDispatcher<>();
+            stock.register(Commands.literal("list").executes(c -> 1));
+            stock.register(
+                    Commands.literal("stop").requires(s -> s.hasPermission(4)).executes(c -> 1));
+            McPermissions permissions = (McPermissions) permissions();
+            Tri list =
+                    permissions.stockNameAnswer(player.getUUID(), PREFIX + "list", stock.getRoot());
+            Tri stop =
+                    permissions.stockNameAnswer(player.getUUID(), PREFIX + "stop", stock.getRoot());
+            require(
+                    helper,
+                    list == Tri.TRUE && stop == Tri.FALSE,
+                    "list " + list + " stop " + stop);
+        } finally {
+            if (previous == null) {
+                System.clearProperty(ErisCommandDispatcher.KILL_SWITCH);
+            } else {
+                System.setProperty(ErisCommandDispatcher.KILL_SWITCH, previous);
+            }
+        }
+    }
+
     // ---- rule off -------------------------------------------------------------------------
 
     @GameTest(template = "empty")
     public static void aModProviderAloneKeepsTheGameRule(GameTestHelper helper) {
         ServerPlayer player = player(helper, 0);
         ServerPlayer operator = player(helper, 2);
-        try (Subscription mod =
-                ErisPermissions.get().addProvider((subject, asked) -> Tri.UNDEFINED)) {
+        try (VanillaRule rule = VanillaRule.off(helper);
+                Subscription mod =
+                        ErisPermissions.get().addProvider((subject, asked) -> Tri.UNDEFINED)) {
             CommandSourceStack source = player.createCommandSourceStack();
             require(helper, usable(helper, source, "list"), "list");
             require(helper, usable(helper, source, "random value 1..5"), "random");

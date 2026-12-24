@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform.command;
 
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.RedirectModifier;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import java.util.function.Predicate;
@@ -16,7 +17,18 @@ public final class ErisLiteralNode extends LiteralCommandNode<CommandSourceStack
     private final OriginRegistry origins;
     private final String path;
     private final String permissionNode;
+    private final String rootLabel;
+    private final boolean rootChild;
+    private final boolean bare;
+    // Created on first use. Read without a lock: every field of a VanillaGate is final.
     private VanillaGate vanillaGate;
+
+    /**
+     * Brigadier's requirement of a literal registered without one, the same instance for every such
+     * builder (a non-capturing lambda; a GameTest guards it).
+     */
+    private static final Predicate<CommandSourceStack> NO_REQUIREMENT =
+            LiteralArgumentBuilder.<CommandSourceStack>literal("eris").getRequirement();
 
     ErisLiteralNode(
             OriginRegistry origins,
@@ -26,14 +38,29 @@ public final class ErisLiteralNode extends LiteralCommandNode<CommandSourceStack
             Predicate<CommandSourceStack> requirement,
             CommandNode<CommandSourceStack> redirect,
             RedirectModifier<CommandSourceStack> modifier,
-            boolean forks) {
-        this(origins, path, literal, command, requirement, redirect, modifier, forks, null);
+            boolean forks,
+            String rootLabel,
+            boolean rootChild) {
+        this(
+                origins,
+                path,
+                literal,
+                command,
+                requirement,
+                redirect,
+                modifier,
+                forks,
+                NodeNames.PREFIX + path,
+                rootLabel,
+                rootChild,
+                // Read now: a permission mod may replace the requirement later.
+                requirement == NO_REQUIREMENT);
     }
 
     /**
      * With an explicit permission node, for the overlay nodes of {@link ErisRootNode} whose
      * identity differs from their path (a {@code minecraft:gamemode} alias asks the node of the
-     * vanilla command it leads to).
+     * vanilla command it leads to, and takes its facts).
      */
     ErisLiteralNode(
             OriginRegistry origins,
@@ -44,11 +71,32 @@ public final class ErisLiteralNode extends LiteralCommandNode<CommandSourceStack
             CommandNode<CommandSourceStack> redirect,
             RedirectModifier<CommandSourceStack> modifier,
             boolean forks,
-            String permissionNode) {
+            String permissionNode,
+            String rootLabel,
+            boolean rootChild,
+            boolean bare) {
         super(literal, command, requirement, redirect, modifier, forks);
         this.origins = origins;
         this.path = path;
-        this.permissionNode = permissionNode != null ? permissionNode : NodeNames.PREFIX + path;
+        this.permissionNode = permissionNode;
+        this.rootLabel = rootLabel;
+        this.rootChild = rootChild;
+        this.bare = bare;
+    }
+
+    @Override
+    public String rootLabel() {
+        return rootLabel;
+    }
+
+    /** Whether this node is a child of the root (or an alias of one). */
+    boolean rootChild() {
+        return rootChild;
+    }
+
+    /** Whether this literal was registered without a requirement of its own. */
+    public boolean bare() {
+        return bare;
     }
 
     @Override
@@ -77,18 +125,15 @@ public final class ErisLiteralNode extends LiteralCommandNode<CommandSourceStack
         if (decision >= 0) {
             return decision == 1;
         }
-        return paper
-                ? vanillaGate().canUse(origins, getRequirement(), source)
-                : super.canUse(source);
-    }
-
-    private VanillaGate vanillaGate() {
+        if (!paper || rootLabel == null) {
+            return super.canUse(source);
+        }
         VanillaGate gate = vanillaGate;
         if (gate == null) {
-            gate = VanillaGate.of(permissionNode);
+            gate = VanillaGate.of(origins.root(), rootLabel, rootChild, bare);
             vanillaGate = gate;
         }
-        return gate;
+        return gate.canUse(origins.root(), getRequirement(), source);
     }
 
     @Override

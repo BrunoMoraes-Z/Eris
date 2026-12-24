@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import com.mojang.authlib.GameProfile;
+import com.mojang.brigadier.tree.CommandNode;
 import dev.brms.eris.api.permission.ErisPermissions;
 import dev.brms.eris.bridge.PermissionDefaults;
 import dev.brms.eris.bridge.PermissionNodeSpec;
@@ -13,6 +14,7 @@ import dev.brms.eris.bridge.ProviderKind;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.Tri;
 import dev.brms.eris.mc1211.platform.command.CommandTreeResender;
+import dev.brms.eris.mc1211.platform.command.ErisCommandDispatcher;
 import dev.brms.eris.mc1211.platform.command.ErisRootNode;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -26,6 +28,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.ServerOpListEntry;
@@ -285,16 +288,27 @@ final class McPermissions implements PermissionsBridge {
      * with its defaults. Returns null when the name is not that case.
      *
      * <p>Under Amendment F the vanilla names are declared: for a vanilla command the query asks
-     * both names, in the gate's order, and then the registered default. A vanilla label that a mod
-     * extended keeps the live gate, since the game's rule decides it.
+     * both names, in the gate's order, then the registered default. A level-0 player also reads
+     * true where the gate is open to it although the default is not (a mod opened the command). A
+     * vanilla label that a mod extended keeps the live gate, since the game's rule decides it.
      */
     private Tri paperNameAnswer(UUID subject, String node) {
-        String label = key(node).substring(PAPER_PREFIX.length());
-        if (label.isEmpty() || label.indexOf('.') >= 0) {
-            return null;
-        }
         ErisRootNode root = erisRoot();
-        if (root == null || root.rawChild(label) == null) {
+        return root == null
+                ? stockNameAnswer(subject, node, server.getCommands().getDispatcher().getRoot())
+                : paperNameAnswer(subject, node, root);
+    }
+
+    /** The label of the Paper name {@code node}, or {@code null} when it names no root command. */
+    private static String paperLabel(String node) {
+        String label = key(node).substring(PAPER_PREFIX.length());
+        return label.isEmpty() || label.indexOf('.') >= 0 ? null : label;
+    }
+
+    /** {@link #paperNameAnswer} over the Eris tree {@code root}. */
+    Tri paperNameAnswer(UUID subject, String node, ErisRootNode root) {
+        String label = paperLabel(node);
+        if (label == null || root.rawChild(label) == null) {
             return null;
         }
         if (nodes.containsKey(key(node))) {
@@ -302,9 +316,7 @@ final class McPermissions implements PermissionsBridge {
                 return null;
             }
             if (root.ownerOf(label) == ErisRootNode.Owner.VANILLA) {
-                String gate = GATE_PREFIX + label;
-                Tri answer = explicitOfEither(subject, gate, node, gate);
-                return answer.isDefined() ? answer : checkKind(ProviderKind.DEFAULT, subject, node);
+                return vanillaNameAnswer(subject, node, root, label);
             }
             if (!root.vanillaLabels().contains(label)) {
                 return null;
@@ -321,6 +333,49 @@ final class McPermissions implements PermissionsBridge {
                     : Tri.FALSE;
         }
         return check(subject, GATE_PREFIX + label);
+    }
+
+    private Tri vanillaNameAnswer(UUID subject, String node, ErisRootNode root, String label) {
+        String gate = GATE_PREFIX + label;
+        Tri answer = explicitOfEither(subject, gate, node, gate);
+        if (answer.isDefined()) {
+            return answer;
+        }
+        answer = checkKind(ProviderKind.DEFAULT, subject, node);
+        ServerPlayer player = online.get(subject);
+        if (answer != Tri.TRUE && player != null && server.isSameThread()) {
+            CommandSourceStack source = player.createCommandSourceStack();
+            if (!source.hasPermission(1) && root.rawChild(label).canUse(source)) {
+                return Tri.TRUE;
+            }
+        }
+        return answer;
+    }
+
+    /**
+     * The query with the stock dispatcher ({@code eris.command-nodes=false}), whose gates ask no
+     * provider: for a declared name of a root command an explicit answer, else the node's own
+     * requirement for an online player on the server thread. Otherwise null, and the registered
+     * default answers.
+     */
+    Tri stockNameAnswer(UUID subject, String node, CommandNode<CommandSourceStack> root) {
+        String label = paperLabel(node);
+        if (label == null || !nodes.containsKey(key(node))) {
+            return null;
+        }
+        CommandNode<CommandSourceStack> command = root.getChild(label);
+        if (command == null) {
+            return null;
+        }
+        Tri explicit = explicitOfEither(subject, node, GATE_PREFIX + label, GATE_PREFIX + label);
+        if (explicit.isDefined()) {
+            return explicit;
+        }
+        ServerPlayer player = online.get(subject);
+        if (player == null || !server.isSameThread()) {
+            return null;
+        }
+        return command.canUse(player.createCommandSourceStack()) ? Tri.TRUE : Tri.FALSE;
     }
 
     /**
@@ -506,7 +561,8 @@ final class McPermissions implements PermissionsBridge {
             next.put(key(spec.node()), spec);
             nodes = Map.copyOf(next);
             if (PAPER_ROOT.equals(key(spec.node()))) {
-                boolean on = spec.owner() == ProviderKind.PLUGIN;
+                // With the stock dispatcher no command gate is Eris's, so the rule is not on.
+                boolean on = spec.owner() == ProviderKind.PLUGIN && ErisCommandDispatcher.enabled();
                 switchedOn = on && !paperDefaults;
                 paperDefaults = on;
             }

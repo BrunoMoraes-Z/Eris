@@ -16,4 +16,13 @@ public interface ErisNode {
 
     /** The registry that records the stock originals of this tree. */
     OriginRegistry origins();
+
+    /**
+     * The exact literal of the root child this node was built under, or {@code null} for the root
+     * and for the nodes of a plugin command. Unlike {@link #path} it is not normalised: a mod's
+     * {@code /Stop} or {@code /time.foo} is not vanilla's {@code stop} or {@code time}.
+     */
+    default String rootLabel() {
+        return null;
+    }
 }

@@ -27,6 +27,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /** {@code CommandBridge#senderOf} on the live server (ADR-034 Amendment B). */
+@SuppressWarnings("try") // the rule is scoped by try-with-resources
 @GameTestHolder(ErisPlatform.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CommandSenderOfGameTests {
@@ -154,7 +155,7 @@ public final class CommandSenderOfGameTests {
     public static void aPlayerGivesPlayerAndTheJoinPathSender(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         ServerPlayer player = player(helper);
-        try {
+        try (VanillaRule rule = VanillaRule.off(helper)) {
             CommandSenderBridge joined = (CommandSenderBridge) bridge.entity(player);
             CommandSenderBridge sender = bridge.commands().senderOf(bridge.entity(player));
             require(helper, sender.kind() == SenderKind.PLAYER, "kind " + sender.kind());

@@ -141,7 +141,10 @@ public final class OriginRegistry {
             stockAdd.accept(incoming);
             return;
         }
-        Conversion conversion = new Conversion();
+        boolean atRoot = parent instanceof ErisRootNode;
+        Conversion conversion =
+                new Conversion(
+                        atRoot ? incoming.getName() : parent.rootLabel(), atRoot ? incoming : null);
         conversion.collectPaths(incoming, NodeNames.child(parent.path(), incoming.getName()));
         CommandNode<CommandSourceStack> converted = conversion.build(incoming, parentNode);
         stockAdd.accept(converted);
@@ -156,15 +159,10 @@ public final class OriginRegistry {
         if (!root.isSealed() || entries.containsKey(incoming) || mergedAway.contains(incoming)) {
             return;
         }
-        String label;
-        if (parent instanceof ErisRootNode) {
-            label = incoming.getName();
-        } else {
-            String path = parent.path();
-            int dot = path.indexOf('.');
-            label = dot < 0 ? path : path.substring(0, dot);
+        String label = parent instanceof ErisRootNode ? incoming.getName() : parent.rootLabel();
+        if (label != null) {
+            root.touch(label);
         }
-        root.touch(label);
     }
 
     /**
@@ -174,7 +172,7 @@ public final class OriginRegistry {
      */
     public synchronized CommandNode<CommandSourceStack> convertDetached(
             CommandNode<CommandSourceStack> stock, String path) {
-        Conversion conversion = new Conversion();
+        Conversion conversion = new Conversion(null, null);
         conversion.collectPaths(stock, path);
         return conversion.build(stock, null);
     }
@@ -314,6 +312,16 @@ public final class OriginRegistry {
         private final Set<CommandNode<CommandSourceStack>> pending =
                 Collections.newSetFromMap(new IdentityHashMap<>());
 
+        private final String rootLabel;
+
+        /** The node that becomes a child of the root, or {@code null}. */
+        private final CommandNode<CommandSourceStack> rootChild;
+
+        Conversion(String rootLabel, CommandNode<CommandSourceStack> rootChild) {
+            this.rootLabel = rootLabel;
+            this.rootChild = rootChild;
+        }
+
         /** First path wins: depth-first order, nodes already converted or foreign are skipped. */
         void collectPaths(CommandNode<CommandSourceStack> node, String path) {
             if (node instanceof ErisNode
@@ -399,7 +407,9 @@ public final class OriginRegistry {
                         literal.getRequirement(),
                         redirect,
                         literal.getRedirectModifier(),
-                        literal.isFork());
+                        literal.isFork(),
+                        rootLabel,
+                        literal == rootChild);
             }
             return argument((ArgumentCommandNode<CommandSourceStack, ?>) node, path, redirect);
         }
@@ -418,7 +428,8 @@ public final class OriginRegistry {
                     redirect,
                     node.getRedirectModifier(),
                     node.isFork(),
-                    node.getCustomSuggestions());
+                    node.getCustomSuggestions(),
+                    rootLabel);
         }
     }
 }

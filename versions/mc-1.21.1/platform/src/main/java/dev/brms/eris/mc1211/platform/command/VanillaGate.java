@@ -11,42 +11,46 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 /**
  * Paper's default for a vanilla command on one node (ADR-014, Amendment F.5), used when no provider
  * has an opinion and plugins are present. A node creates it on the first such question, so a server
- * without plugins never does.
+ * without plugins never does. Immutable, every field final, so a node may publish it to other
+ * threads through a plain reference; two threads racing only build equal objects twice.
  */
 final class VanillaGate {
 
     private static final String PAPER_PREFIX = "minecraft.command.";
 
-    private final String gate;
     private final String label;
     private final boolean root;
-    // Computed on first use; a race only computes the same value twice.
-    private String paperNode;
-    private String target;
+    private final boolean bare;
+    private final String target;
+    private final String paperNode;
 
-    private VanillaGate(String gate, String label, boolean root) {
-        this.gate = gate;
+    private VanillaGate(String label, boolean root, boolean bare, String target) {
         this.label = label;
         this.root = root;
+        this.bare = bare;
+        this.target = target;
+        this.paperNode = PAPER_PREFIX + target;
     }
 
-    /** From the permission name, so that an alias such as {@code minecraft:random} is covered. */
-    static VanillaGate of(String permissionNode) {
-        int start = NodeNames.PREFIX.length();
-        int end = permissionNode.indexOf('.', start);
-        String label =
-                end < 0 ? permissionNode.substring(start) : permissionNode.substring(start, end);
-        return new VanillaGate(permissionNode, label, end < 0);
+    /**
+     * @param label the exact literal of the root child the node belongs to
+     * @param root whether the node is that child
+     * @param bare whether it was registered without a requirement
+     */
+    static VanillaGate of(ErisRootNode tree, String label, boolean root, boolean bare) {
+        String target = tree.redirectTarget(label);
+        return new VanillaGate(label, root, bare, target == null ? label : target);
     }
 
     /**
      * Whether {@code source} may use a node with this {@code requirement}. Only a player typing for
      * itself is affected, on a command Minecraft registered and no mod extended; everything else
      * gets the requirement's own answer. A requirement that is not about the level, such as one a
-     * permission mod installed, is still evaluated.
+     * permission mod installed, is still evaluated, and one a mod gave a command to open it is
+     * respected: only a command registered without a requirement closes.
      */
     boolean canUse(
-            OriginRegistry origins,
+            ErisRootNode tree,
             Predicate<CommandSourceStack> requirement,
             CommandSourceStack source) {
         boolean stock = requirement.test(source);
@@ -54,7 +58,7 @@ final class VanillaGate {
         if (stock && source.hasPermission(1)
                 || !(source.source instanceof ServerPlayer player)
                 || player instanceof FakePlayer
-                || !vanilla(origins.root())) {
+                || !vanilla(tree)) {
             return stock;
         }
         boolean granted =
@@ -64,26 +68,15 @@ final class VanillaGate {
         if (granted) {
             return stock || requirement.test(source.withMaximumPermission(4));
         }
-        // A root node closes for a source of level 0; one that passed above returned already.
-        return !root && stock;
+        // A bare root command closes for a source of level 0; one above returned already.
+        return stock && !(root && bare);
     }
 
     private boolean vanilla(ErisRootNode tree) {
         if (tree.ownerOf(label) != ErisRootNode.Owner.VANILLA) {
             return false;
         }
-        String end = target;
-        if (end == null) {
-            end = tree.redirectTarget(label);
-            paperNode = PAPER_PREFIX + end;
-            target = end;
-        }
         // An alias of a command a mod extended is the mod's too.
-        return end.equals(label) || tree.ownerOf(end) == ErisRootNode.Owner.VANILLA;
-    }
-
-    @Override
-    public String toString() {
-        return gate;
+        return target.equals(label) || tree.ownerOf(target) == ErisRootNode.Owner.VANILLA;
     }
 }

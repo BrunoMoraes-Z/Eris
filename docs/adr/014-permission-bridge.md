@@ -454,7 +454,7 @@ The rule is on exactly while the bridge holds a PLUGIN-owned node named `minecra
 1. **The binding registers Paper's tree**, where Paper does: after `enableStage(POSTWORLD)` and before the late `ServerPermissions.register`. The names and defaults are facts read from the bytecode; the descriptions are Eris's own text. The plugin's definition wins on a duplicate. The `minecraft.nbt.*`, `minecraft.debugstick*`, `minecraft.commandblock` and `minecraft.admin.*` nodes are not registered, because Eris does not enforce them. The existing sync (D.3) turns the declarations into node specs, so a plugin's `setDefault` and the parent `minecraft.command` work, and LuckPerms sees the declarations as on Paper. **No `bridge-api` change.**
 2. **The gate.** The explicit step of `canUse` is unchanged and still comes first. When it has no answer, the rule is used only if all of these hold; otherwise the node's own requirement decides, as today:
    - the rule is on (F.4);
-   - the root label of the gate is owned by `VANILLA` (`ErisRootNode#ownerOf`). The label comes from the node's permission name, so the overlay alias `minecraft:random` is covered;
+   - the root label of the gate is owned by `VANILLA` (`ErisRootNode#ownerOf`). The label is the exact literal of the root child the node was built under, kept on the node (not read from the lower-cased permission name, under which a mod's `/Stop` or `/time.foo` would pass for vanilla's). The overlay alias `minecraft:random` takes its target's;
    - `source.source` is itself a `ServerPlayer` and not a `FakePlayer`. `getPlayer()` is not enough: a sign click has the player as its *entity* and `CommandSource.NULL` as its source.
 
    Then, with `stock(s)` for the node's own requirement and `d` for the default of `minecraft.command.<target>` for this player (for a node below the root, `d` is the operator status):
@@ -462,11 +462,12 @@ The rule is on exactly while the bridge holds a PLUGIN-owned node named `minecra
    | `d` | Answer |
    |---|---|
    | true | `stock(source)`, or else `stock(source.withMaximumPermission(4))` |
-   | false, root node | `stock(source) && source.hasPermission(1)` |
+   | false, root command registered without a requirement | `stock(source) && source.hasPermission(1)` |
+   | false, any other root command | `stock(source)` |
    | false, node below the root | `stock(source)` |
 
-   Evaluating the requirement at level 4, instead of answering true, keeps any non-level condition in it, a predicate installed by FTB Ranks included. In the second row a non-operator's source has level 0, so `/list` and `/random` close and every other command was closed already. A source with a higher level was raised by a mod on purpose (`withPermission`), and mod stability comes first.
-3. **The query** `hasPermission("minecraft.command.<x>")` for a vanilla `<x>` must agree with the gate. `McPermissions#paperNameAnswer` returns null today once the name is registered, which would hide a grant on `command.<x>`. It must ask both names (`explicitOfEither`) and then the registered default. An unregistered name and a mod's command keep the present path.
+   Evaluating the requirement at level 4, instead of answering true, keeps any non-level condition in it, a predicate installed by FTB Ranks included. In the second row a non-operator's source has level 0, so `/list` and `/random` close and every other command was closed already. "Without a requirement" means Brigadier's default requirement, compared by identity when the node is built (a permission mod may replace it later); `/help`, `/list`, `/me`, `/msg`, `/random`, `/teammsg`, `/trigger` and their aliases qualify, and no other row changes. A vanilla command that a mod gave a requirement of its own, such as one opening `/seed` to everybody, keeps the mod's answer: mod stability comes first. A source with a higher level was raised by a mod on purpose (`withPermission`), and mod stability comes first.
+3. **The query** `hasPermission("minecraft.command.<x>")` for a vanilla `<x>` must agree with the gate. `McPermissions#paperNameAnswer` returns null today once the name is registered, which would hide a grant on `command.<x>`. It must ask both names (`explicitOfEither`) and then the registered default; where the default says no and the gate is open to an online player of level 0 (a mod opened the command), it reads true. Off the main thread and for offline players only the names and the default answer. An unregistered name and a mod's command keep the present path.
 
 ### F.6 Who is affected
 
@@ -491,6 +492,8 @@ The rule is on exactly while the bridge holds a PLUGIN-owned node named `minecra
 - Source raised above level 0 by a mod, fake players and mod-extended labels: the game's rule (F.5).
 - An explicit denial still reaches a sign's command, because the explicit step asks `getPlayer()`. Older behaviour, not changed here; on Paper the sign works. Follow-up.
 - If a plugin sets the default of `/list` or `/random` to `FALSE`, operators keep it.
+- An operator source that a mod lowered with `withPermission(0)` is raised back: the rule reads the player, so the operator may use the command through that source.
+- With `eris.command-nodes=false` the dispatcher is the stock one: the rule is off, no INFO line is logged, and `hasPermission` of a vanilla name reads the stock requirement for an online player on the main thread (elsewhere the registered default).
 - With LuckPerms' `apply-bukkit-default-permissions: false` the gate still uses the registered default (D.6).
 
 One INFO line at server start, only when the rule is on and either `op-permission-level` or an `ops.json` entry is below 4: `Plugins are present: vanilla commands follow Paper's permissions, so every operator may use all of them whatever the operator level.`
@@ -527,6 +530,8 @@ Details F.5 does not fix:
 
 - An alias of a vanilla command that a mod extended (`/tp` when a mod added to `/teleport`) keeps the game's rule, like its target.
 - `hasPermission("minecraft.command.<x>")` of a vanilla label that a mod extended reads the live gate, although the name is declared.
+- The root literal, whether the node is the root command and whether it has a requirement are recorded when the node is built (`OriginRegistry`); a mod's change to the tree is attributed to the same exact literal. Plugin command nodes carry none.
+- A permission mod that only replaces requirements by reflection (FTB Ranks) does not change which commands count as registered without one.
 - When providers answer the two names differently, the query of a vanilla command takes the gate's order, `command.<x>` first.
 
 Checked against Paper build 133:
