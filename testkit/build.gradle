@@ -88,6 +88,20 @@ def distributionJar = project(':distribution').tasks.named('jar').flatMap { it.a
 def workRoot = rootProject.layout.projectDirectory.dir('local/systemtest')
 def reportsDir = layout.buildDirectory.dir('reports/system')
 
+// -Peris.scope (docs/TESTING.md): the system test classes of the scope, or null without it.
+def scopedSystemTests = rootProject.erisScope == null ? null : rootProject.erisScope.findAll {
+    file("src/systemTest/java/dev/brms/eris/testkit/${it}.java").exists()
+}
+
+// TestAreasTest reads the areas file and both test trees: a new class must rerun it.
+tasks.named('test') {
+    systemProperty 'eris.repoRoot', rootProject.projectDir.absolutePath
+    inputs.file('test-areas.properties').withPropertyName('testAreas')
+    inputs.files(fileTree('src/systemTest/java'), rootProject.fileTree('versions') {
+        include '*/platform/src/gametest/java/**'
+    }).withPropertyName('scopedTestSources')
+}
+
 ['systemTest', 'perfTest'].each { taskName ->
     tasks.register(taskName, Test) {
         group = 'verification'
@@ -97,6 +111,9 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
         testClassesDirs = sourceSets.systemTest.output.classesDirs
         classpath = sourceSets.systemTest.runtimeClasspath
         dependsOn ':distribution:jar'
+        // One server at a time in scopedTest.
+        mustRunAfter ':versions:mc-1.21.1:platform:runGameTestServer',
+                ':versions:mc-1.21.1:platform:runAllocationGameTestServer'
         systemProperty 'eris.test.jar', distributionJar.get().asFile.absolutePath
         dependsOn ':test-plugins:helloJar', ':test-plugins:lingeringJar', ':test-plugins:servicesJar', ':test-plugins:fetchServicePlugins'
         systemProperty 'eris.test.fixture.lingering', lingeringFixtureJar.get().asFile.absolutePath
@@ -174,6 +191,10 @@ def reportsDir = layout.buildDirectory.dir('reports/system')
             } else {
                 includeTags 'perf'
             }
+        }
+        if (scopedSystemTests != null) {
+            scopedSystemTests.each { filter.includeTestsMatching "dev.brms.eris.testkit.${it}" }
+            onlyIf('the scope has system tests') { !scopedSystemTests.isEmpty() }
         }
         testLogging {
             events 'passed', 'failed', 'skipped'
