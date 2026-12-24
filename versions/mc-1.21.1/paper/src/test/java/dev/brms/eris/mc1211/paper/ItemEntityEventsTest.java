@@ -8,8 +8,10 @@ import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntitySpawn;
 import dev.brms.eris.bridge.InventoryPickup;
 import dev.brms.eris.bridge.ItemDespawn;
+import dev.brms.eris.bridge.ItemDrop;
 import dev.brms.eris.bridge.ItemEndpoint;
 import dev.brms.eris.bridge.ItemMerge;
+import dev.brms.eris.bridge.ItemPickup;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LocationRecord;
 import java.lang.management.ManagementFactory;
@@ -27,11 +29,13 @@ import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.EntitySpawnEvent;
 import org.bukkit.event.entity.ItemDespawnEvent;
 import org.bukkit.event.entity.ItemMergeEvent;
 import org.bukkit.event.entity.ItemSpawnEvent;
 import org.bukkit.event.inventory.InventoryPickupItemEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.metadata.FixedMetadataValue;
 import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.AfterAll;
@@ -219,6 +223,12 @@ class ItemEntityEventsTest {
             on(ItemMergeEvent.class, event -> owners.add(owner(event.getEntity())));
             on(InventoryPickupItemEvent.class, event -> owners.add(owner(event.getItem())));
 
+            on(PlayerDropItemEvent.class, event -> owners.add(owner(event.getItemDrop())));
+            on(EntityPickupItemEvent.class, event -> owners.add(owner(event.getItem())));
+            var player = new FakeBridge.FakePlayer("Probe");
+            player.game = bridge;
+            ItemSnapshot stack = ItemSnapshot.of("minecraft:diamond", 1);
+
             bridge.entitySpawn.fire(spawnOf(entity));
             for (int i = 0; i < 50 && spawned.get(0).get() != null; i++) {
                 System.gc();
@@ -230,8 +240,12 @@ class ItemEntityEventsTest {
                             new ItemEndpoint.Entity(
                                     item(), Optional.of(bridge.items.createContainer(9))),
                             entity));
+            bridge.inventoryHooks.drop.fire(new ItemDrop(player, entity, stack));
+            bridge.inventoryHooks.pickup.fire(new ItemPickup(player, entity, stack));
 
-            assertThat(owners).as(entity.typeKey()).containsExactly("alice", "alice");
+            assertThat(owners)
+                    .as(entity.typeKey())
+                    .containsExactly("alice", "alice", "alice", "alice");
             HandlerList.unregisterAll(marker);
             binding.reconcileHooks();
         }

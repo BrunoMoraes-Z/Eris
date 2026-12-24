@@ -162,10 +162,11 @@ class ItemProtectionDifferentialTest {
 
     /**
      * Known difference of the game, not of the plugin layer: Paper's {@code ItemEntity#tryToMerge}
-     * lets the item that searches absorb the other whatever the sizes, so the locked stack (the
-     * older one) ends up with the free one. NeoForge keeps the vanilla rule, the larger stack
-     * absorbs, so the locked one would disappear and GriefPrevention refuses: both stay. On both
-     * servers no diamond is lost and the locked ones stay locked.
+     * lets the item that searches absorb the other whatever the sizes. When the free stack
+     * searches, GriefPrevention refuses; when the locked one does, it absorbs the free one.
+     * NeoForge keeps the vanilla rule, the larger stack absorbs, so the locked one is always the
+     * one that would disappear: both stay. On both servers no diamond is lost and the locked ones
+     * stay locked.
      */
     @Test
     void aLargerFreeStackNeverTakesALockedOne() throws Exception {
