@@ -11,6 +11,7 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
+import org.bukkit.block.PistonMoveReaction;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.metadata.MetadataValue;
 import org.bukkit.plugin.Plugin;
@@ -109,6 +110,11 @@ public class ErisBlock extends UnsupportedBlock {
     @Override
     public Material getType() {
         return Blocks.materialOfState(stateString());
+    }
+
+    @Override
+    public PistonMoveReaction getPistonMoveReaction() {
+        return server.blocks().pistonReaction(stateString());
     }
 
     @Override
