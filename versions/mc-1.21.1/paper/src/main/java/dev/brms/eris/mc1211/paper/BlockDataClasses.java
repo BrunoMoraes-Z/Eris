@@ -42,6 +42,11 @@ public final class BlockDataClasses {
     private static final Set<String> HORIZONTAL = Set.of("north", "east", "south", "west");
     private static final Set<String> CUBE = Set.of("north", "east", "south", "west", "up", "down");
 
+    private static final Set<String> RAIL_SHAPES =
+            java.util.Arrays.stream(org.bukkit.block.data.Rail.Shape.values())
+                    .map(shape -> shape.name().toLowerCase(java.util.Locale.ROOT))
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+
     private enum Trait {
         DIRECTIONAL("Directional", BlockDataTraits.DirectionalData.class, "facing"),
         WATERLOGGED("Waterlogged", BlockDataTraits.WaterloggedData.class, "waterlogged"),
@@ -84,7 +89,17 @@ public final class BlockDataClasses {
         FENCE("Fence", BlockDataTraits.FenceData.class, "waterlogged"),
         GLASS_PANE("GlassPane", BlockDataTraits.GlassPaneData.class, "waterlogged"),
         WALL("Wall", BlockDataTraits.WallData.class, "up", "north", "waterlogged"),
-        SWITCH("Switch", BlockDataTraits.SwitchData.class, "face", "facing", "powered");
+        SWITCH("Switch", BlockDataTraits.SwitchData.class, "face", "facing", "powered"),
+        HANGABLE("Hangable", BlockDataTraits.HangableData.class, "hanging"),
+        HATCHABLE("Hatchable", BlockDataTraits.HatchableData.class, "hatch"),
+        BRUSHABLE("Brushable", BlockDataTraits.BrushableData.class, "dusted"),
+        RAIL("Rail", BlockDataTraits.RailData.class, "shape"),
+        REDSTONE_RAIL("RedstoneRail", BlockDataTraits.RedstoneRailData.class),
+        LANTERN("Lantern", BlockDataTraits.LanternData.class),
+        SAPLING("Sapling", BlockDataTraits.SaplingData.class, "stage"),
+        BAMBOO("Bamboo", BlockDataTraits.BambooData.class, "leaves"),
+        MANGROVE_PROPAGULE("MangrovePropagule", BlockDataTraits.MangrovePropaguleData.class),
+        TURTLE_EGG("TurtleEgg", BlockDataTraits.TurtleEggData.class, "eggs");
 
         final String apiName;
         final Class<?> type;
@@ -147,8 +162,18 @@ public final class BlockDataClasses {
         if (only(properties, "waterlogged", BOOLEANS)) {
             traits.add(Trait.WATERLOGGED);
         }
-        traits.removeIf(trait -> !properties.keySet().containsAll(trait.properties));
+        traits.removeIf(trait -> !hasProperties(trait, properties.keySet()));
         return traits;
+    }
+
+    /** Whether the block has the properties of the trait and of every trait it extends. */
+    private static boolean hasProperties(Trait trait, Set<String> names) {
+        for (Trait part : Trait.values()) {
+            if (part.type.isAssignableFrom(trait.type) && !names.containsAll(part.properties)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Whether the block has the property and every value of it is one of {@code allowed}. */
@@ -186,6 +211,18 @@ public final class BlockDataClasses {
         }
         if (only(properties, "lit", BOOLEANS)) {
             traits.add(Trait.LIGHTABLE);
+        }
+        if (only(properties, "hanging", BOOLEANS)) {
+            traits.add(Trait.HANGABLE);
+        }
+        if (integers(properties, "hatch")) {
+            traits.add(Trait.HATCHABLE);
+        }
+        if (integers(properties, "dusted")) {
+            traits.add(Trait.BRUSHABLE);
+        }
+        if (only(properties, "shape", RAIL_SHAPES)) {
+            traits.add(Trait.RAIL);
         }
         // Protection and shop plugins branch on the sign types; a mod's signs follow the names.
         if (key.endsWith("_hanging_sign") || !only(properties, "waterlogged", BOOLEANS)) {

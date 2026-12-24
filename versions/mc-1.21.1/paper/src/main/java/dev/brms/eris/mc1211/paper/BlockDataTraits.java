@@ -14,17 +14,22 @@ import org.bukkit.block.data.Ageable;
 import org.bukkit.block.data.AnaloguePowerable;
 import org.bukkit.block.data.Attachable;
 import org.bukkit.block.data.Bisected;
+import org.bukkit.block.data.Brushable;
 import org.bukkit.block.data.Directional;
 import org.bukkit.block.data.FaceAttachable;
+import org.bukkit.block.data.Hangable;
+import org.bukkit.block.data.Hatchable;
 import org.bukkit.block.data.Levelled;
 import org.bukkit.block.data.Lightable;
 import org.bukkit.block.data.MultipleFacing;
 import org.bukkit.block.data.Openable;
 import org.bukkit.block.data.Orientable;
 import org.bukkit.block.data.Powerable;
+import org.bukkit.block.data.Rail;
 import org.bukkit.block.data.Rotatable;
 import org.bukkit.block.data.Snowable;
 import org.bukkit.block.data.Waterlogged;
+import org.bukkit.block.data.type.Bamboo;
 import org.bukkit.block.data.type.Bed;
 import org.bukkit.block.data.type.Chest;
 import org.bukkit.block.data.type.Door;
@@ -32,13 +37,18 @@ import org.bukkit.block.data.type.Fence;
 import org.bukkit.block.data.type.Gate;
 import org.bukkit.block.data.type.GlassPane;
 import org.bukkit.block.data.type.HangingSign;
+import org.bukkit.block.data.type.Lantern;
 import org.bukkit.block.data.type.Leaves;
+import org.bukkit.block.data.type.MangrovePropagule;
+import org.bukkit.block.data.type.RedstoneRail;
+import org.bukkit.block.data.type.Sapling;
 import org.bukkit.block.data.type.Sign;
 import org.bukkit.block.data.type.Slab;
 import org.bukkit.block.data.type.Snow;
 import org.bukkit.block.data.type.Stairs;
 import org.bukkit.block.data.type.Switch;
 import org.bukkit.block.data.type.TrapDoor;
+import org.bukkit.block.data.type.TurtleEgg;
 import org.bukkit.block.data.type.Wall;
 import org.bukkit.block.data.type.WallHangingSign;
 import org.bukkit.block.data.type.WallSign;
@@ -133,6 +143,15 @@ public final class BlockDataTraits {
                     "Index " + face.ordinal() + " out of bounds for length " + faces);
         }
         return lower(face);
+    }
+
+    /** The values a block allows for an enum property. */
+    private static <E extends Enum<E>> Set<E> allowed(State data, String name, Class<E> type) {
+        EnumSet<E> values = EnumSet.noneOf(type);
+        for (String value : data.erisValues(name)) {
+            values.add(Enum.valueOf(type, value.toUpperCase(Locale.ROOT)));
+        }
+        return Collections.unmodifiableSet(values);
     }
 
     public interface DirectionalData extends State, Directional {
@@ -246,11 +265,7 @@ public final class BlockDataTraits {
 
         @Override
         default Set<Axis> getAxes() {
-            EnumSet<Axis> axes = EnumSet.noneOf(Axis.class);
-            for (String value : erisValues("axis")) {
-                axes.add(Axis.valueOf(value.toUpperCase(Locale.ROOT)));
-            }
-            return Collections.unmodifiableSet(axes);
+            return allowed(this, "axis", Axis.class);
         }
     }
 
@@ -594,6 +609,127 @@ public final class BlockDataTraits {
         @Override
         default void setFace(Switch.Face face) {
             erisSet("face", lower(face));
+        }
+    }
+
+    public interface HangableData extends State, Hangable {
+        @Override
+        default boolean isHanging() {
+            return flag(this, "hanging");
+        }
+
+        @Override
+        default void setHanging(boolean hanging) {
+            erisSet("hanging", Boolean.toString(hanging));
+        }
+    }
+
+    public interface HatchableData extends State, Hatchable {
+        @Override
+        default int getHatch() {
+            return number(this, "hatch");
+        }
+
+        @Override
+        default void setHatch(int hatch) {
+            erisSet("hatch", Integer.toString(hatch));
+        }
+
+        @Override
+        default int getMaximumHatch() {
+            return highest(this, "hatch");
+        }
+    }
+
+    public interface BrushableData extends State, Brushable {
+        @Override
+        default int getDusted() {
+            return number(this, "dusted");
+        }
+
+        @Override
+        default void setDusted(int dusted) {
+            erisSet("dusted", Integer.toString(dusted));
+        }
+
+        @Override
+        default int getMaximumDusted() {
+            return highest(this, "dusted");
+        }
+    }
+
+    public interface RailData extends WaterloggedData, Rail {
+        @Override
+        default Rail.Shape getShape() {
+            return read(this, "shape", Rail.Shape.class);
+        }
+
+        @Override
+        default void setShape(Rail.Shape shape) {
+            erisSet("shape", lower(shape));
+        }
+
+        @Override
+        default Set<Rail.Shape> getShapes() {
+            return allowed(this, "shape", Rail.Shape.class);
+        }
+    }
+
+    public interface RedstoneRailData extends PowerableData, RailData, RedstoneRail {}
+
+    public interface LanternData extends HangableData, WaterloggedData, Lantern {}
+
+    public interface SaplingData extends State, Sapling {
+        @Override
+        default int getStage() {
+            return number(this, "stage");
+        }
+
+        @Override
+        default void setStage(int stage) {
+            erisSet("stage", Integer.toString(stage));
+        }
+
+        @Override
+        default int getMaximumStage() {
+            return highest(this, "stage");
+        }
+    }
+
+    public interface BambooData extends AgeableData, SaplingData, Bamboo {
+        @Override
+        default Bamboo.Leaves getLeaves() {
+            return read(this, "leaves", Bamboo.Leaves.class);
+        }
+
+        @Override
+        default void setLeaves(Bamboo.Leaves leaves) {
+            erisSet("leaves", lower(leaves));
+        }
+    }
+
+    public interface MangrovePropaguleData
+            extends AgeableData, HangableData, SaplingData, WaterloggedData, MangrovePropagule {}
+
+    public interface TurtleEggData extends HatchableData, TurtleEgg {
+        @Override
+        default int getEggs() {
+            return number(this, "eggs");
+        }
+
+        @Override
+        default void setEggs(int eggs) {
+            erisSet("eggs", Integer.toString(eggs));
+        }
+
+        @Override
+        default int getMinimumEggs() {
+            return lowest(this, "eggs");
+        }
+
+        @Override
+        default int getMaximumEggs() {
+            return highest(this, "eggs");
         }
     }
 }
