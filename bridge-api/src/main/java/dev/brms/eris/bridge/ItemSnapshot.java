@@ -7,8 +7,9 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * An immutable, version-neutral copy of an item stack (ADR-020). It is the only way a stack crosses
- * the bridge, in both directions; {@code net.minecraft} types never do.
+ * An immutable, version-neutral copy of an item stack (ADR-020). It is the only way the content of
+ * a stack crosses the bridge, in both directions; {@code net.minecraft} types never do. A {@link
+ * LiveStack} stands for one game object and exchanges its content as snapshots (ADR-049).
  *
  * <p>Lossless rule. The data components of a stack are a <em>patch</em> over the item's defaults:
  * components that were set, and default components that were removed. {@link #set()} holds each set

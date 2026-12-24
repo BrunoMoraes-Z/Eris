@@ -5,6 +5,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.LiveStack;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.mc1211.platform.mixin.BaseContainerAccess;
@@ -160,6 +161,17 @@ final class McInventory implements InventoryBridge {
             return entity.getItemStacks();
         }
         return null;
+    }
+
+    // ADR-049 track V2 replaces both stubs; nothing calls them before V3.
+    @Override
+    public LiveStack live(int slot) {
+        throw new UnsupportedOperationException("live stacks: ADR-049 track V2");
+    }
+
+    @Override
+    public LiveStack peekLive(int slot) {
+        throw new UnsupportedOperationException("live stacks: ADR-049 track V2");
     }
 
     @Override

@@ -6,6 +6,7 @@ import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.ItemEndpoint;
 import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.LiveStack;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerBridge;
 import java.util.List;
@@ -33,6 +34,16 @@ record NoSlotInventory(Object end) implements InventoryBridge {
 
     @Override
     public ItemSnapshot get(int slot) {
+        throw new IndexOutOfBoundsException("This container has no slots: " + slot);
+    }
+
+    @Override
+    public LiveStack live(int slot) {
+        throw new IndexOutOfBoundsException("This container has no slots: " + slot);
+    }
+
+    @Override
+    public LiveStack peekLive(int slot) {
         throw new IndexOutOfBoundsException("This container has no slots: " + slot);
     }
 
