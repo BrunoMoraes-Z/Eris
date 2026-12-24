@@ -68,6 +68,13 @@ class LuckPermsDifferentialTest {
                 .prepare((target, directory) -> seedLibraries(directory));
     }
 
+    /** LuckPerms without the drive fixture, whose scenarios change the bot's permissions. */
+    private static FixtureScript.Builder luckPermsOnly(String name) {
+        return FixtureScript.named(name)
+                .plugin(TestEnvironment.luckPermsPlugin())
+                .prepare((target, directory) -> seedLibraries(directory));
+    }
+
     static final FixtureScript SCENARIO = scenario();
 
     private static FixtureScript scenario() {
@@ -213,15 +220,16 @@ class LuckPermsDifferentialTest {
         return seen;
     }
 
-    /** Whether the command ran or was refused; the texts around it carry random numbers. */
+    /** Whether the command ran or was refused, read from the translation keys of the answer. */
     private static String plain(List<String> chat) {
-        String all = String.join(" ", chat);
-        if (all.contains("Unknown or incomplete command")) {
+        String all = String.join("", chat);
+        // First: a refusal echoes the typed line.
+        if (all.contains("command.unknown.")) {
             return "refused";
         }
-        if (all.contains("players online")
-                || all.contains("Teleported")
-                || all.matches("(?s).*[Rr]andom.*[56].*")) {
+        if (all.contains("commands.list.players")
+                || all.contains("commands.random.sample")
+                || all.contains("commands.teleport.success")) {
             return "ran";
         }
         return "other " + chat;
@@ -239,7 +247,7 @@ class LuckPermsDifferentialTest {
                 java.util.UUID.nameUUIDFromBytes(
                         "OfflinePlayer:ErisOp".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         FixtureScript script =
-                base("luckperms-vanilla")
+                luckPermsOnly("luckperms-vanilla")
                         .plugin(TestEnvironment.permdrivePlugin())
                         .file(
                                 "ops.json",
@@ -280,6 +288,49 @@ class LuckPermsDifferentialTest {
                         "vanilla: denied ErisOp /list -> refused",
                         "vanilla: parent ErisBot /list -> ran")
                 .noneMatch(line -> line.contains(" -> other "));
+    }
+
+    /** ADR-041 with the real plugin: {@code /lp} completes its arguments as on Paper. */
+    @Test
+    void lpCompletesItsArgumentsOnPaperAndOnEris() throws Exception {
+        java.util.UUID op =
+                java.util.UUID.nameUUIDFromBytes(
+                        "OfflinePlayer:ErisOp".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        FixtureScript script =
+                luckPermsOnly("luckperms-complete")
+                        .file(
+                                "ops.json",
+                                "[{\"uuid\":\""
+                                        + op
+                                        + "\",\"name\":\"ErisOp\",\"level\":4,"
+                                        + "\"bypassesPlayerLimit\":false}]\n")
+                        .awaitConsole("luckperms enabled", "Successfully enabled\\.")
+                        .client(
+                                "complete",
+                                port -> {
+                                    try (PermissionBot bot = PermissionBot.join(port, "ErisOp")) {
+                                        List<String> seen = new java.util.ArrayList<>();
+                                        for (String line :
+                                                List.of(
+                                                        "/lp ",
+                                                        "/lp us",
+                                                        "/lp user ErisOp ",
+                                                        "/lp user ErisOp permission ")) {
+                                            seen.add("'" + line + "' -> " + bot.complete(line));
+                                        }
+                                        return seen;
+                                    }
+                                })
+                        .stop()
+                        .build();
+        Result result = DifferentialRun.both(script);
+        System.out.println(result.markdown());
+        keepLibraries("diff-luckperms-complete-paper");
+
+        result.requireMatch();
+        assertThat(result.eris().observations())
+                .extracting(DifferentialRun.Observation::text)
+                .anyMatch(row -> row.startsWith("complete: '/lp ' -> [") && row.contains("user"));
     }
 
     /** The report phases of the {@code defaults} scenario, in order. */

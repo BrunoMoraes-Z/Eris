@@ -84,14 +84,14 @@ class VanillaPermissionDifferentialTest {
         // no level requirement.
         try (PermissionBot bot = PermissionBot.join(port, "ErisOp4")) {
             bot.type("permdrive deny minecraft.command.gamemode");
-            seen.add(DENIED + bot.type("gamemode creative"));
+            seen.add(DENIED + bot.answer("gamemode creative"));
             bot.type("permdrive deny minecraft.command.list");
-            seen.add("ErisOp4: denied /list -> " + bot.type("list"));
+            seen.add("ErisOp4: denied /list -> " + bot.answer("list"));
         }
         try (PermissionBot bot = PermissionBot.join(port, "ErisBot")) {
-            seen.add("ErisBot: /list -> " + bot.type("list"));
+            seen.add("ErisBot: /list -> " + bot.answer("list"));
             bot.type("permdrive grant minecraft.command.list");
-            seen.add("ErisBot: granted /list -> " + bot.type("list"));
+            seen.add("ErisBot: granted /list -> " + bot.answer("list"));
         }
         return seen;
     }
@@ -114,15 +114,15 @@ class VanillaPermissionDifferentialTest {
         // The known difference: on Paper the level is enough, on Eris the denial binds (F.7).
         String deniedOnPaper = only(paper, DENIED);
         String deniedOnEris = only(eris, DENIED);
-        assertThat(deniedOnPaper).contains("Creative");
-        assertThat(deniedOnEris).contains("Unknown or incomplete command");
+        assertThat(deniedOnPaper).contains("commands.gamemode.success");
+        assertThat(deniedOnEris).contains("command.unknown.command");
         eris.set(eris.indexOf(deniedOnEris), deniedOnPaper);
         assertThat(eris).containsExactlyElementsOf(paper);
 
         // Equal runs would also pass if nothing had been reported.
         for (List<String> rows : List.of(paper, texts(result.eris()))) {
             assertThat(rows)
-                    .filteredOn(row -> row.contains("ErisBot: permdrive: minecraft.command"))
+                    .filteredOn(row -> row.contains("ErisBot: permdrive: minecraft/command"))
                     .hasSize(79);
             assertThat(only(rows, "ErisBot: tree "))
                     .isEqualTo("perms: ErisBot: tree " + new TreeSet<>(EVERYBODY));
@@ -132,9 +132,9 @@ class VanillaPermissionDifferentialTest {
                         .contains(" random,")
                         .contains(" tp,");
             }
-            assertThat(only(rows, "ErisBot: /list -> ")).contains("Unknown or incomplete");
-            assertThat(only(rows, "ErisBot: granted /list -> ")).contains("players online");
-            assertThat(only(rows, "ErisOp4: denied /list -> ")).contains("Unknown or incomplete");
+            assertThat(only(rows, "ErisBot: /list -> ")).contains("command.unknown.command");
+            assertThat(only(rows, "ErisBot: granted /list -> ")).contains("commands.list.players");
+            assertThat(only(rows, "ErisOp4: denied /list -> ")).contains("command.unknown.command");
         }
     }
 
@@ -149,7 +149,7 @@ class VanillaPermissionDifferentialTest {
                                 "list",
                                 port -> {
                                     try (PermissionBot bot = PermissionBot.join(port, "ErisBot")) {
-                                        return List.of("/list -> " + bot.type("list"));
+                                        return List.of("/list -> " + bot.answer("list"));
                                     }
                                 })
                         .stop()
@@ -157,7 +157,8 @@ class VanillaPermissionDifferentialTest {
         Result result = DifferentialRun.both(script);
         System.out.println(result.markdown());
         result.requireMatch();
-        assertThat(texts(result.eris())).anyMatch(row -> row.contains("/list -> ["));
+        assertThat(texts(result.eris()))
+                .anyMatch(row -> row.contains("/list -> You do not have access"));
     }
 
     private static List<String> texts(DifferentialRun.Observed side) {

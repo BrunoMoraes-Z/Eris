@@ -518,3 +518,23 @@ One INFO line at server start, only when the rule is on and either `op-permissio
 **With the implementation:** update `PERMISSION-MODS.md` (step 3 of the order), `PROGRESS.md` and the README compatibility table, and tell operators about `/list` and operator levels.
 
 **To verify while implementing:** that no mod of the test pack sends `/list` or `/random` for a non-operator with an unraised source; that EssentialsX's `/list` shadows the vanilla one on both servers.
+
+### F.9 Implementation (2026-12-23)
+
+Implemented as F.5 describes: `VanillaCommandPermissions` in the Paper binding, `VanillaGate` and the flag in `McPermissions` in the platform. No `bridge-api` change.
+
+Details F.5 does not fix:
+
+- An alias of a vanilla command that a mod extended (`/tp` when a mod added to `/teleport`) keeps the game's rule, like its target.
+- `hasPermission("minecraft.command.<x>")` of a vanilla label that a mod extended reads the live gate, although the name is declared.
+- When providers answer the two names differently, the query of a vanilla command takes the gate's order, `command.<x>` first.
+
+Checked against Paper build 133:
+
+- `VanillaPermissionDifferentialTest`: the client command trees, restricted to vanilla labels, and the declared default and `hasPermission` of `minecraft.command` and its 78 children are equal for a non-operator and operators of level 1 to 4. The one difference is the denied operator of F.7. EssentialsX's `/list` takes the label on both.
+- `LuckPermsDifferentialTest`: `/list`, `/random` and `/tp` with nothing set, granted, denied and granted through `minecraft.command`. The difference is again the denied operator, on `/tp`.
+- `TabCompleteDifferentialTest`: no difference.
+
+Unrelated to this amendment and seen by these runs: a refused command reaches the client as one chat message on Paper and as two on Eris, which keeps NeoForge's behaviour.
+
+Not verified: that no mod of the test pack sends `/list` or `/random` for a non-operator with an unraised source. The pack was not run.

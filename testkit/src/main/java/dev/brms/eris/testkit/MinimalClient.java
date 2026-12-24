@@ -1065,7 +1065,7 @@ public final class MinimalClient implements AutoCloseable {
             case 42 -> in.readInt(); // time
             case 43, 44, 45, 46 -> readString(in); // resource and tag keys
             default -> {
-                if (parser > 49) {
+                if (parser > 53) {
                     throw new IOException("Unknown command argument type " + parser);
                 }
             }

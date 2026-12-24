@@ -56,6 +56,26 @@ final class PermissionBot implements AutoCloseable {
         return MinimalClient.systemChat(client.collectPackets(ANSWER));
     }
 
+    /**
+     * The chat that answers a typed command, as one text: Paper sends the two lines of a syntax
+     * error as one message and NeoForge as two, which Eris keeps.
+     */
+    String answer(String command) throws IOException, DataFormatException {
+        return String.join("", type(command));
+    }
+
+    private int nextRequest = 1;
+
+    /** Asks for the completions of {@code line} (with its slash); empty when none came. */
+    List<String> complete(String line) throws IOException, DataFormatException {
+        int id = nextRequest++;
+        client.requestSuggestions(id, line);
+        return MinimalClient.suggestions(client.collectPackets(ANSWER)).stream()
+                .filter(answer -> answer.id() == id)
+                .flatMap(answer -> answer.entries().stream())
+                .toList();
+    }
+
     @Override
     public void close() throws IOException {
         client.close();

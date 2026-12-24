@@ -47,10 +47,11 @@ public final class PermDrivePlugin extends JavaPlugin {
                 .filter(name ->
                         name.equals("minecraft.command") || name.startsWith("minecraft.command."))
                 .sorted()
+                // With slashes: Paper turns a dotted name in a chat string into a link.
                 .forEach(name ->
                         player.sendMessage(
                                 "permdrive: "
-                                        + name
+                                        + name.replace('.', '/')
                                         + " def="
                                         + Bukkit.getPluginManager().getPermission(name).getDefault()
                                         + " has="
