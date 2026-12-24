@@ -107,7 +107,12 @@ public final class FiredEvents {
                     org.bukkit.event.hanging.HangingPlaceEvent.class,
                     org.bukkit.event.hanging.HangingBreakEvent.class,
                     org.bukkit.event.hanging.HangingBreakByEntityEvent.class,
-                    org.bukkit.event.entity.EntityDamageByBlockEvent.class);
+                    org.bukkit.event.entity.EntityDamageByBlockEvent.class,
+                    // ADR-045: entities changing blocks
+                    org.bukkit.event.entity.EntityChangeBlockEvent.class,
+                    org.bukkit.event.entity.EntityBreakDoorEvent.class,
+                    org.bukkit.event.entity.EntityInteractEvent.class,
+                    org.bukkit.event.block.EntityBlockFormEvent.class);
 
     private FiredEvents() {}
 

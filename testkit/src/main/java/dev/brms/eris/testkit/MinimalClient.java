@@ -531,9 +531,18 @@ public final class MinimalClient implements AutoCloseable {
             int[] use,
             float[] look,
             int[] attack,
-            float[] shoot) {
+            float[] shoot,
+            Double fallTo) {
         public Walk(double x, double z, String doneCommand) {
-            this(x, z, doneCommand, null, null, null, null, null);
+            this(x, z, doneCommand, null, null, null, null, null, null);
+        }
+
+        /**
+         * A client that falls straight down to the height {@code y}, landing there: movement
+         * packets in the air, the last one on the ground, as a vanilla client sends a fall.
+         */
+        public static Walk fall(double y) {
+            return new Walk(Double.NaN, Double.NaN, null, null, null, null, null, null, y);
         }
 
         /**
@@ -542,13 +551,13 @@ public final class MinimalClient implements AutoCloseable {
          */
         public static Walk attack(int entityId, int times) {
             int[] target = {entityId, times};
-            return new Walk(Double.NaN, Double.NaN, null, null, null, null, target, null);
+            return new Walk(Double.NaN, Double.NaN, null, null, null, null, target, null, null);
         }
 
         /** A client that draws the bow in its main hand fully and releases it. */
         public static Walk shoot(float yaw, float pitch) {
             float[] aim = {yaw, pitch};
-            return new Walk(Double.NaN, Double.NaN, null, null, null, null, null, aim);
+            return new Walk(Double.NaN, Double.NaN, null, null, null, null, null, aim, null);
         }
 
         /**
@@ -562,7 +571,7 @@ public final class MinimalClient implements AutoCloseable {
         /** {@link #use(int, int, int, int)} with the main or the off hand. */
         public static Walk use(int x, int y, int z, int face, boolean offHand) {
             int[] target = {x, y, z, face, offHand ? 1 : 0};
-            return new Walk(Double.NaN, Double.NaN, null, null, target, null, null, null);
+            return new Walk(Double.NaN, Double.NaN, null, null, target, null, null, null, null);
         }
 
         /**
@@ -574,7 +583,7 @@ public final class MinimalClient implements AutoCloseable {
                 int x, int y, int z, int face, boolean offHand, float yaw, float pitch) {
             int[] target = {x, y, z, face, offHand ? 1 : 0};
             float[] aim = {yaw, pitch};
-            return new Walk(Double.NaN, Double.NaN, null, null, target, aim, null, null);
+            return new Walk(Double.NaN, Double.NaN, null, null, target, aim, null, null, null);
         }
 
         /**
@@ -584,7 +593,7 @@ public final class MinimalClient implements AutoCloseable {
          */
         public static Walk dig(int x, int y, int z) {
             int[] block = {x, y, z};
-            return new Walk(Double.NaN, Double.NaN, null, block, null, null, null, null);
+            return new Walk(Double.NaN, Double.NaN, null, block, null, null, null, null, null);
         }
     }
 
@@ -695,6 +704,10 @@ public final class MinimalClient implements AutoCloseable {
             dig(walk.dig()[0], walk.dig()[1], walk.dig()[2], chat);
             return;
         }
+        if (walk.fallTo() != null) {
+            fall(walk.fallTo(), chat);
+            return;
+        }
         if (walk.use() != null) {
             useOn(walk.use(), chat);
             if (walk.look() != null) {
@@ -740,6 +753,28 @@ public final class MinimalClient implements AutoCloseable {
         if (walk.doneCommand() != null) {
             sendChatCommand(walk.doneCommand());
         }
+    }
+
+    /** See {@link Walk#fall}. */
+    private void fall(double target, List<String> chat)
+            throws IOException, DataFormatException, InterruptedException {
+        // The teleport that lifted the player is confirmed first.
+        drain(chat);
+        int before = positionPackets;
+        double y = posY;
+        while (y > target && positionPackets == before) {
+            y = Math.max(target, y - 0.5);
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream data = new DataOutputStream(bytes);
+            data.writeDouble(posX);
+            data.writeDouble(y);
+            data.writeDouble(posZ);
+            data.writeByte(y == target ? 1 : 0);
+            send(PLAY_POSITION_SERVERBOUND, bytes.toByteArray());
+            posY = y;
+            Thread.sleep(50);
+        }
+        drain(chat);
     }
 
     private int digSequence;

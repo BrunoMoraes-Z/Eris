@@ -261,6 +261,29 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.ObjectDamage(
                             frame, "minecraft:explosion", Optional.empty(), Optional.empty(), 1));
 
+            // ADR-045: entities changing blocks.
+            var trampled = new dev.brms.eris.bridge.BlockCoord(0, 62, 0);
+            var walker =
+                    new FakeWorlds.FakeLiving(
+                            bridge,
+                            "minecraft:zombie",
+                            new LocationRecord("minecraft:overworld", 0, 63, 0, 0, 0));
+            for (var kind : dev.brms.eris.bridge.EntityBlockChange.Kind.values()) {
+                bridge.changeBlock.fire(
+                        new dev.brms.eris.bridge.EntityBlockChange(
+                                kind,
+                                walker,
+                                "minecraft:overworld",
+                                trampled,
+                                () -> "minecraft:air"));
+            }
+            bridge.useBlock.fire(
+                    new dev.brms.eris.bridge.EntityBlockUse(
+                            walker, "minecraft:overworld", trampled));
+            bridge.formBlock.fire(
+                    new dev.brms.eris.bridge.EntityBlockForm(
+                            walker, "minecraft:overworld", trampled, () -> "minecraft:stone"));
+
             // M4: the gameplay hooks.
             var world = "minecraft:overworld";
             bridge.blocks.interactHook.fire(

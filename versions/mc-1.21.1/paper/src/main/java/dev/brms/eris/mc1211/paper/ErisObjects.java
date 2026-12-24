@@ -248,7 +248,7 @@ final class ErisObjects {
         }
         if (entity instanceof LivingEntityBridge living) {
             return facade == null
-                    ? livingOf(living)
+                    ? named(living)
                     : facade.newLivingEntity(server, living, shapeOf(living));
         }
         if (facade == null && "minecraft:small_fireball".equals(entity.typeKey())) {
@@ -263,6 +263,21 @@ final class ErisObjects {
         return facade == null
                 ? new ErisEntity(server, entity)
                 : facade.newEntity(server, entity, shapeOf(entity));
+    }
+
+    /** The wrapper of a mob plugins test by its own type (ADR-045), or else the shape's. */
+    private Entity named(LivingEntityBridge living) {
+        String type = living.typeKey();
+        if ("minecraft:enderman".equals(type)) {
+            return new ErisEnderman(server, living);
+        }
+        if ("minecraft:snow_golem".equals(type)) {
+            return new ErisSnowman(server, living);
+        }
+        if ("minecraft:wither".equals(type)) {
+            return new ErisWither(server, living);
+        }
+        return livingOf(living);
     }
 
     /** The wrapper of a type protection plugins test for (ADR-039), or null for any other. */

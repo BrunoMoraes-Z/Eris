@@ -554,6 +554,10 @@ public final class DifferentialRun {
             }
             return null;
         }
+        Matcher fall = FixtureScript.FALL_CUE.matcher(text);
+        if (fall.find()) {
+            return MinimalClient.Walk.fall(Double.parseDouble(fall.group(1)));
+        }
         Matcher dig = FixtureScript.DIG_CUE.matcher(text);
         if (dig.find()) {
             return MinimalClient.Walk.dig(

@@ -109,6 +109,15 @@ public final class CraftFacadeImpl implements CraftFacade {
         if ("minecraft:armor_stand".equals(entity.typeKey())) {
             return new org.bukkit.craftbukkit.entity.CraftArmorStand(craft, entity);
         }
+        if ("minecraft:enderman".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftEnderman(craft, entity);
+        }
+        if ("minecraft:snow_golem".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftSnowman(craft, entity);
+        }
+        if ("minecraft:wither".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftWither(craft, entity);
+        }
         return switch (shape) {
             case TAMEABLE -> new CraftTameable(craft, entity);
             case ANIMALS -> new CraftAnimals(craft, entity);

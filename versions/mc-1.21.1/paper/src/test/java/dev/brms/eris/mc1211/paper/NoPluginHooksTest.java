@@ -38,6 +38,9 @@ class NoPluginHooksTest {
                                     bridge.kick,
                                     bridge.move,
                                     bridge.blocks.dropItemsHook,
+                                    bridge.changeBlock,
+                                    bridge.useBlock,
+                                    bridge.formBlock,
                                     bridge.hangingPlace,
                                     bridge.objectDamage))
                     .noneMatch(FakeBridge.FakeHook::hasSubscribers);

@@ -122,6 +122,9 @@ public record FixtureScript(
     public static final Pattern WALK_CUE =
             Pattern.compile("^wg: walk (-?\\d+(?:\\.\\d+)?) (-?\\d+(?:\\.\\d+)?) (.+?)\\s*$");
 
+    /** {@code wg: fall <y>}: falls straight down and lands at that height. */
+    public static final Pattern FALL_CUE = Pattern.compile("^wg: fall (-?\\d+(?:\\.\\d+)?)\\s*$");
+
     /** {@code wg: attack <entity id> <times>}: left clicks on one entity, a tick apart. */
     public static final Pattern ATTACK_CUE = Pattern.compile("^wg: attack (\\d+) (\\d+)\\s*$");
 

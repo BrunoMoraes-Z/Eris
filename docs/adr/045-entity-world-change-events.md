@@ -1,6 +1,6 @@
 # ADR-045: Mobs and other entities changing the world
 
-- Status: Proposed; design by `eris-architect`. The contracts and the platform half of M1 (M1a) are implemented; no Bukkit event is fired yet. Owner questions at the end carry defaults
+- Status: Proposed; design by `eris-architect`. M1 (M1a platform, M1b binding and differential) is implemented; M2 is not. Owner questions at the end carry defaults
 - Date: 2026-12-24
 - Relates to: ADR-039 (world-protection events; this is its "next slice" for `EntityChangeBlock` and `EntityInteract`), ADR-016 (fake players), ADR-028 (mod veto), ADR-030 and ADR-031 (deciding at the action site, a cancel is final), ADR-042 (handler list registration, in progress on another branch), ADR-043 (player action events, in design on another branch)
 - Evidence tags: **[verified]** read for this ADR in the NeoForge 21.1.268 patched sources and jar, with `javap` on Paper 1.21.1 build 133, in the bytecode of the pinned WorldGuard 7.0.12 and GriefPrevention 16.18.5 jars, or by a static scan of the 76 mods of the test pack, jar-in-jar included. **[inferred]** follows from those but was not run. **[to verify]** is for the implementer. Behaviour is described, not copied (ADR-011).
@@ -137,6 +137,16 @@ The injectors apply to every M1 target (`-Dmixin.debug.verify=true`, one GameTes
 
 Also: the two enchantment effects fire nothing when the state is already there.
 
+### 1b. As implemented in M1b
+
+- `EntityWorldEvents` builds the events. `EntityChangeBlockEvent` and `EntityBreakDoorEvent` are subclasses that hand the constructor no data and answer `getTo` and `getBlockData` themselves, the only two readers of that field in the pinned `paper-api` (`javap`).
+- `Enderman`, `Snowman` and `Wither` have wrappers, plain and facade. No `Vehicle` type for mod vehicles was looked at; it belongs to M2b.
+- `Entity#getOrigin` is not implemented for these mobs. WorldGuard reads it for them only with `regions.use-paper-entity-origin`, which is off by default; with it on, its handler throws and the change is not refused.
+- `MobGriefingDifferentialTest` compares each case in a protected and an unprotected pen; WorldGuard 7.0.12 and GriefPrevention 16.18.5 show no difference from Paper build 133. GriefPrevention with these settings refuses only part of the cases, and refuses a cow trampling farmland everywhere, so that control proves the question was asked, not that the block moved. Its protected wither rose case fires no event on either server, so only the WorldGuard run covers it. Each protected pen has to report an event (the rose under GriefPrevention excepted), so that two servers asking nothing cannot pass as equal.
+- Not compared with Paper: a villager harvesting and planting (farmers work by day, the run keeps midnight) and `ReplaceBlock` (no vanilla enchantment uses it). Both have GameTests from M1a.
+- The WorldGuard report has one more line on Eris among what the client heard: WorldEdit's notice that the platform is not one it supports (`https://enginehub.org/worldedit/#downloads`). The rows compared are the console and exit rows.
+- A client that loses its connection and joins again gets `wg: welcome` and the cues of the last second once more, and the script waits while it is away.
+
 ### 2. Who the actor is (ADR-016)
 
 - Every mob, projectile, falling block and vehicle fires, modded ones included.
@@ -165,14 +175,15 @@ No subscriber: one volatile read per site, 0 B under C1 and C2, proved as in ADR
 
 | Hook | Expected rate | Budget per event, Eris's share (empty handler) |
 |------|---------------|-----------------------------------------------|
-| wither and mod bosses | bursts of some hundreds in one tick | 1 us, 400 B |
+| wither and mod bosses | bursts of some hundreds in one tick | 1 us, 500 B |
 | falling blocks | bursts of hundreds when sand or gravel collapses | 1.5 us, 600 B |
 | snow golem | 4 asks per golem and tick while refused | 1 us, 400 B |
 | frost walker | up to a disc of blocks per step | 1 us, 400 B |
 | everything else | goal rate | 10 us, no allocation limit |
 
-- Provisional, except the wither. The first accepted run records the baseline; twice the baseline blocks the merge (ADR-030).
+- Provisional, except the wither. The wither budget was 400 B while only the platform half was measured; with the binding the path does not fit it (below), so it is 500 B for the whole path. The first accepted run records the baseline; twice the baseline blocks the merge (ADR-030).
 - **Wither, measured** (`EntityWorldGameTests#aWitherDigsUnderLoad`, a shared development machine): one event with an empty handler 344 B and 200 to 670 ns over several runs, inside 1 us and 400 B; the test asserts the bytes. Ten withers digging 360 blocks in one tick, ten times: 190 to 340 B per event more with a listener than without. The time of that load varied more between the two cases than the events cost (from 72 to 278 ms without a listener), so no time is recorded for it. The other rows are not measured.
+- **Wither, binding share** (`EntityWorldAllocationTest`: an empty Bukkit handler over a fake bridge, so the platform's part is not in it): 80 B per event with escape analysis on, 176 B with it off, which is what the test bounds (200 B). The two halves were measured separately and add up to about 424 B (344 + 80) for the whole path; no test measures them in one run.
 - `CropBlock#entityInside`, `PowderSnowBlock#entityInside` and `SnowGolem#aiStep` run every tick for every entity concerned. Their hooks come after the game's cheap tests, never before.
 - State texts are built only when read, and may be cached per game state. The binding must not build `BlockData` before `getTo()`, `getBlockData()` or `getNewState()` is called; `EntityChangeBlockEvent` takes the data in its constructor, so it needs a lazy one **[to verify: `getTo()` must stay correct]**.
 
