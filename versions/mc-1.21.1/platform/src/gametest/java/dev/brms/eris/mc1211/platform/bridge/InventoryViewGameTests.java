@@ -681,4 +681,66 @@ public final class InventoryViewGameTests {
         }
         succeed(helper);
     }
+
+    // --- cost -------------------------------------------------------------------------------
+
+    private static volatile Object sink;
+
+    private static long allocatedPerRead(Runnable work) {
+        var bean =
+                (com.sun.management.ThreadMXBean)
+                        java.lang.management.ManagementFactory.getThreadMXBean();
+        long id = Thread.currentThread().threadId();
+        for (int i = 0; i < 20_000; i++) {
+            work.run();
+        }
+        long before = bean.getThreadAllocatedBytes(id);
+        for (int i = 0; i < 10_000; i++) {
+            work.run();
+        }
+        return (bean.getThreadAllocatedBytes(id) - before) / 10_000;
+    }
+
+    /**
+     * The bridge's half of the ADR-049 budget for {@code getContents()} of 41 full slots, beside
+     * what the same read cost as snapshots, which is what the binding asked for before.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void readingFullSlotsAsLiveStacksStaysInBudget(GameTestHelper helper) {
+        for (boolean withComponents : new boolean[] {false, true}) {
+            SimpleContainer container = new SimpleContainer(41);
+            for (int slot = 0; slot < 41; slot++) {
+                container.setItem(
+                        slot,
+                        withComponents
+                                ? named("Sting", Items.DIAMOND_SWORD, 1)
+                                : new ItemStack(Items.DIAMOND, 1 + slot));
+            }
+            InventoryBridge inventory = wrap(helper, container);
+            LiveStack[] lives = new LiveStack[41];
+            ItemSnapshot[] copies = new ItemSnapshot[41];
+            long live =
+                    allocatedPerRead(() -> {
+                        for (int slot = 0; slot < 41; slot++) {
+                            lives[slot] = inventory.peekLive(slot);
+                        }
+                        sink = lives;
+                    });
+            long snapshots =
+                    allocatedPerRead(() -> {
+                        for (int slot = 0; slot < 41; slot++) {
+                            copies[slot] = inventory.peek(slot);
+                        }
+                        sink = copies;
+                    });
+            com.mojang.logging.LogUtils.getLogger()
+                    .info(
+                            "ADR-049 bridge half, 41 {} slots: peekLive {} B, peek {} B",
+                            withComponents ? "named" : "plain",
+                            live,
+                            snapshots);
+            require(helper, live <= 4096, "41 live stacks allocate " + live + " B");
+        }
+        helper.succeed();
+    }
 }

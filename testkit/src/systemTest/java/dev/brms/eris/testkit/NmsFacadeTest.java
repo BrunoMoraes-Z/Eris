@@ -85,7 +85,13 @@ class NmsFacadeTest {
                 // Projectile, L CraftLivingEntity, H working getHandle, S one wrapper per entity.
                 .contains(
                         "shapes=cow:A--CB-LHS,zombie:-M-CB-LHS,wolf:A-TCB-LHS,"
-                                + "villager:---CB-LHS,slime:----B-LHS,arrow:-----P-HS");
+                                + "villager:---CB-LHS,slime:----B-LHS,arrow:-----P-HS")
+                // ADR-049: the facade's stacks are views of the game's stack objects.
+                .contains("views=true/true/true/true/true/true/true/true/true");
+        // getContents() of 41 plain and 41 named stacks, and one getType + getAmount + setAmount.
+        String budget = granted.replaceAll(".* budget=(\\S+).*", "$1");
+        System.out.println("ADR-049 budget on the platform, bytes: " + budget);
+        assertThat(budget).matches("\\d+,\\d+,\\d+");
         assertThat(ungranted)
                 .contains("ERR(NoClassDefFoundError")
                 .contains("plugin NmsUngranted has no NMS access")
