@@ -25,9 +25,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.GameRules;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
@@ -99,7 +99,10 @@ final class ErisDeathHooks implements DeathMixinSupport.Drops {
             return;
         }
         LivingEntity entity = event.getEntity();
-        // For these the game does nothing. A player's death runs whatever its state.
+        if (entity instanceof ServerPlayer && !(entity instanceof FakePlayer)) {
+            return;
+        }
+        // For these the game does nothing. A fake player's death runs whatever its state.
         if (!(entity instanceof ServerPlayer)
                 && (entity.isRemoved() || ((LivingEntityAccess) entity).eris$dead())) {
             return;
@@ -175,14 +178,9 @@ final class ErisDeathHooks implements DeathMixinSupport.Drops {
                     new DeathDrops(
                             items.length,
                             index -> bridge.itemCodec().snapshot(items[index].getItem()));
-            boolean keeps =
-                    death.entity() instanceof ServerPlayer player
-                            && (player.isSpectator()
-                                    || level.getGameRules()
-                                            .getBoolean(GameRules.RULE_KEEPINVENTORY));
             hook.fire(
                     new EntityDeath(
-                            death.bridge(), death.damageType(), death.killer(), payload, keeps));
+                            death.bridge(), death.damageType(), death.killer(), payload, false));
             if (payload.edited()) {
                 apply(death, items, drops, payload);
             }

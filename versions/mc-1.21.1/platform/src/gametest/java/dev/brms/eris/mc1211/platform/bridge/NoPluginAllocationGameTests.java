@@ -245,6 +245,8 @@ public final class NoPluginAllocationGameTests {
         dev.brms.eris.mc1211.platform.ItemMixinSupport.set(null, null, null);
         var drops = dev.brms.eris.mc1211.platform.DeathMixinSupport.drops();
         dev.brms.eris.mc1211.platform.DeathMixinSupport.set(null);
+        var playerDeaths = dev.brms.eris.mc1211.platform.DeathMixinSupport.playerDeaths();
+        dev.brms.eris.mc1211.platform.DeathMixinSupport.setPlayers(null);
         Object placements = PlacementFrames.listener();
         PlacementFrames.listen(placements, false);
         dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler(null);
@@ -265,6 +267,7 @@ public final class NoPluginAllocationGameTests {
             dev.brms.eris.mc1211.platform.HangingMixinSupport.set(hangPlace, hangBreak, hangDamage);
             dev.brms.eris.mc1211.platform.ItemMixinSupport.set(merge, despawn, travel);
             dev.brms.eris.mc1211.platform.DeathMixinSupport.set(drops);
+            dev.brms.eris.mc1211.platform.DeathMixinSupport.setPlayers(playerDeaths);
             if (placements != null) {
                 PlacementFrames.listen(placements, true);
             }
@@ -615,6 +618,21 @@ public final class NoPluginAllocationGameTests {
                                                             fallen)
                                             ? 1
                                             : 0);
+            var dying = merged(net.neoforged.neoforge.common.CommonHooks.class, "eris$livingDeath");
+            ServerPlayer player = player(helper);
+            calls.put(
+                    "player death",
+                    () ->
+                            intSink =
+                                    (boolean)
+                                                    dying.invokeExact(
+                                                            false,
+                                                            (net.minecraft.world.entity
+                                                                            .LivingEntity)
+                                                                    player,
+                                                            source)
+                                            ? 1
+                                            : 0);
 
             java.util.List<String> failures = new java.util.ArrayList<>();
             for (var entry : calls.entrySet()) {
@@ -642,6 +660,8 @@ public final class NoPluginAllocationGameTests {
                     a -> sink = new Object());
             dev.brms.eris.mc1211.platform.DeathMixinSupport.set(
                     (entity, items, cancelled) -> sink = new Object());
+            dev.brms.eris.mc1211.platform.DeathMixinSupport.setPlayers(
+                    (dead, cause) -> sink = new Object());
             // At the age limit, so that the despawn question is asked.
             item.lifespan = 0;
             for (var entry : calls.entrySet()) {
@@ -652,12 +672,14 @@ public final class NoPluginAllocationGameTests {
                     failures.add(entry.getKey() + " control reads " + read + " B/call");
                 }
             }
+            helper.getLevel().getServer().getPlayerList().remove(player);
             if (!failures.isEmpty()) {
                 helper.fail(String.join("; ", failures));
             }
         } finally {
             dev.brms.eris.mc1211.platform.ItemMixinSupport.set(null, null, null);
             dev.brms.eris.mc1211.platform.DeathMixinSupport.set(null);
+            dev.brms.eris.mc1211.platform.DeathMixinSupport.setPlayers(null);
             restore.run();
         }
         helper.succeed();

@@ -2,7 +2,6 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
-import com.mojang.authlib.GameProfile;
 import dev.brms.eris.bridge.DeathDrops;
 import dev.brms.eris.bridge.EntityDeath;
 import dev.brms.eris.bridge.ItemSnapshot;
@@ -10,7 +9,6 @@ import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.MixinAudit;
 import dev.brms.eris.mc1211.platform.PluginService;
-import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -19,12 +17,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -36,8 +30,6 @@ import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.GameRules;
-import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
@@ -114,30 +106,6 @@ public final class DeathHookGameTests {
         lying(helper, tag).forEach(ItemEntity::discard);
     }
 
-    private static ServerPlayer player(GameTestHelper helper) {
-        UUID id = UUID.randomUUID();
-        CommonListenerCookie cookie =
-                CommonListenerCookie.createInitial(
-                        new GameProfile(id, "eris-d-" + id.toString().substring(0, 8)), false);
-        ServerPlayer player =
-                new ServerPlayer(
-                        helper.getLevel().getServer(),
-                        helper.getLevel(),
-                        cookie.gameProfile(),
-                        cookie.clientInformation());
-        Connection connection = new Connection(PacketFlow.SERVERBOUND);
-        new EmbeddedChannel(connection);
-        helper.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
-        player.setGameMode(GameType.SURVIVAL);
-        Vec3 at = spot(helper);
-        player.moveTo(at.x, at.y, at.z);
-        return player;
-    }
-
-    private static void leave(ServerPlayer player) {
-        player.server.getPlayerList().remove(player);
-    }
-
     private static Pig mob(GameTestHelper helper) {
         Pig pig = EntityType.PIG.create(helper.getLevel());
         pig.setBaby(true);
@@ -206,47 +174,6 @@ public final class DeathHookGameTests {
     // --- the list ----------------------------------------------------------------------------
 
     @GameTest(template = "empty", batch = BATCH)
-    public static void playerWith41StacksListsAndDropsEveryOne(GameTestHelper helper) {
-        ServerPlayer player = player(helper);
-        List<String> expected = new ArrayList<>();
-        require(helper, player.getInventory().getContainerSize() == 41, "inventory size");
-        for (int i = 0; i < 41; i++) {
-            player.getInventory().setItem(i, named("p41-" + i, Items.STONE, i + 1));
-            expected.add("p41-" + i + " x" + (i + 1));
-        }
-        expected.sort(null);
-        List<String> listed = new ArrayList<>();
-        List<EntityDeath> seen = new ArrayList<>();
-        try (var subscription =
-                deaths(
-                        helper,
-                        player,
-                        event -> {
-                            seen.add(event);
-                            for (int i = 0; i < event.drops().size(); i++) {
-                                ItemStack stack =
-                                        (ItemStack)
-                                                event.drops().original(i).origin().nativeHandle();
-                                listed.add(
-                                        stack.getHoverName().getString() + " x" + stack.getCount());
-                            }
-                        })) {
-            player.kill();
-        }
-        listed.sort(null);
-        require(helper, seen.size() == 1, "events " + seen.size());
-        require(helper, !seen.get(0).keepsInventory(), "keepsInventory");
-        require(helper, listed.equals(expected), "listed " + listed);
-        require(
-                helper,
-                ground(helper, "p41-").equals(expected),
-                "ground " + ground(helper, "p41-"));
-        sweep(helper, "p41-");
-        leave(player);
-        helper.succeed();
-    }
-
-    @GameTest(template = "empty", batch = BATCH)
     public static void hundredDropsCanAllBeEdited(GameTestHelper helper) throws Exception {
         Pig pig = mob(helper);
         ItemStack[] stacks = new ItemStack[100];
@@ -286,46 +213,34 @@ public final class DeathHookGameTests {
         helper.succeed();
     }
 
-    /** The same three edits for a player's inventory and for a mob's drops. */
     @GameTest(template = "empty", batch = BATCH)
-    public static void removeReplaceAndAddForPlayerAndMob(GameTestHelper helper) throws Exception {
-        ServerPlayer player = player(helper);
+    public static void removeReplaceAndAddForAMob(GameTestHelper helper) throws Exception {
         Pig pig = mob(helper);
         ItemStack[] stacks = {
             named("e-a", Items.STONE, 3), named("e-b", Items.DIRT, 4), named("e-c", Items.SAND, 5)
         };
-        for (int i = 0; i < stacks.length; i++) {
-            player.getInventory().setItem(i, stacks[i].copy());
-        }
         List<String> expected =
                 List.of("e-add x2", "e-c x5", "e-new x7").stream().sorted().toList();
-        for (LivingEntity victim : new LivingEntity[] {player, pig}) {
-            int[] events = {0};
-            try (var mod = victim == pig ? adds(pig, stacks) : (AutoCloseable) () -> {};
-                    var subscription =
-                            deaths(
-                                    helper,
-                                    victim,
-                                    event -> {
-                                        events[0]++;
-                                        DeathDrops drops = event.drops();
-                                        drops.remove(index(drops, "e-a"));
-                                        drops.replace(
-                                                index(drops, "e-b"),
-                                                snapshot(helper, "e-new", Items.GOLD_INGOT, 7));
-                                        drops.add(snapshot(helper, "e-add", Items.EMERALD, 2));
-                                    })) {
-                victim.kill();
-            }
-            require(helper, events[0] == 1, "events " + events[0]);
-            require(
-                    helper,
-                    ground(helper, "e-").equals(expected),
-                    victim.getType() + " ground " + ground(helper, "e-"));
-            sweep(helper, "e-");
+        int[] events = {0};
+        try (var mod = adds(pig, stacks);
+                var subscription =
+                        deaths(
+                                helper,
+                                pig,
+                                event -> {
+                                    events[0]++;
+                                    DeathDrops drops = event.drops();
+                                    drops.remove(index(drops, "e-a"));
+                                    drops.replace(
+                                            index(drops, "e-b"),
+                                            snapshot(helper, "e-new", Items.GOLD_INGOT, 7));
+                                    drops.add(snapshot(helper, "e-add", Items.EMERALD, 2));
+                                })) {
+            pig.kill();
         }
-        require(helper, player.getInventory().isEmpty(), "the inventory kept something");
-        leave(player);
+        require(helper, events[0] == 1, "events " + events[0]);
+        require(helper, ground(helper, "e-").equals(expected), "ground " + ground(helper, "e-"));
+        sweep(helper, "e-");
         helper.succeed();
     }
 
@@ -623,68 +538,6 @@ public final class DeathHookGameTests {
                             .forEach(ZombieVillager::discard);
                     helper.succeed();
                 });
-    }
-
-    @GameTest(template = "empty", batch = BATCH)
-    public static void aSpectatorGetsOneEventWithoutDrops(GameTestHelper helper) {
-        ServerPlayer player = player(helper);
-        player.getInventory().setItem(0, named("s-a", Items.STONE, 3));
-        player.setGameMode(GameType.SPECTATOR);
-        List<EntityDeath> seen = new ArrayList<>();
-        var subscription = deaths(helper, player, seen::add);
-        player.die(player.damageSources().generic());
-        helper.runAfterDelay(
-                2,
-                () -> {
-                    subscription.close();
-                    require(helper, seen.size() == 1, "events " + seen.size());
-                    require(helper, seen.get(0).keepsInventory(), "keepsInventory");
-                    int drops = seen.get(0).drops().size();
-                    require(helper, drops == 0, "drops " + drops);
-                    leave(player);
-                    helper.succeed();
-                });
-    }
-
-    @GameTest(template = "empty", batch = BATCH)
-    public static void theKeepInventoryRuleIsReported(GameTestHelper helper) {
-        ServerPlayer player = player(helper);
-        player.getInventory().setItem(0, named("k-a", Items.STONE, 3));
-        Pig pig = mob(helper);
-        List<String> seen = new ArrayList<>();
-        GameRules.BooleanValue rule =
-                helper.getLevel().getGameRules().getRule(GameRules.RULE_KEEPINVENTORY);
-        boolean before = rule.get();
-        rule.set(true, helper.getLevel().getServer());
-        try (var mine =
-                        deaths(
-                                helper,
-                                player,
-                                event ->
-                                        seen.add(
-                                                "player "
-                                                        + event.keepsInventory()
-                                                        + " "
-                                                        + event.drops().size()));
-                var other =
-                        deaths(
-                                helper,
-                                pig,
-                                event ->
-                                        seen.add(
-                                                "pig "
-                                                        + event.keepsInventory()
-                                                        + " "
-                                                        + event.drops().size()))) {
-            player.kill();
-            pig.kill();
-        } finally {
-            rule.set(before, helper.getLevel().getServer());
-        }
-        require(helper, seen.equals(List.of("player true 0", "pig false 0")), "seen " + seen);
-        require(helper, player.getInventory().getItem(0).getCount() == 3, "inventory lost");
-        leave(player);
-        helper.succeed();
     }
 
     /** A listener that runs after the bridge's may still cancel: then nobody died. */

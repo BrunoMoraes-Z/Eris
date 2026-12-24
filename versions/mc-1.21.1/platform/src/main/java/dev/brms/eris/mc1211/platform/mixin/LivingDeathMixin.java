@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.platform.mixin;
+
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import dev.brms.eris.mc1211.platform.DeathMixinSupport;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.LivingEntity;
+import net.neoforged.neoforge.common.CommonHooks;
+import net.neoforged.neoforge.common.util.FakePlayer;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+
+/** ADR-044: {@code PlayerDeathEvent}, while the player still holds the whole inventory. */
+@Mixin(value = CommonHooks.class, priority = ProtectionMixinPriority.VALUE)
+abstract class LivingDeathMixin {
+
+    /**
+     * Target: the result of {@code onLivingDeath}. Reason: every {@code LivingDeathEvent} listener
+     * ran, so the death is certain, and the game has not yet touched the inventory or sent the
+     * message. The result is never changed.
+     */
+    @ModifyReturnValue(
+            method =
+                    "onLivingDeath(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/damagesource/DamageSource;)Z",
+            at = @At("RETURN"),
+            require = 1)
+    private static boolean eris$livingDeath(
+            boolean cancelled, LivingEntity entity, DamageSource source) {
+        DeathMixinSupport.PlayerDeaths handler = DeathMixinSupport.playerDeaths();
+        if (handler != null
+                && !cancelled
+                && entity instanceof ServerPlayer player
+                && !(player instanceof FakePlayer)) {
+            handler.died(player, source);
+        }
+        return cancelled;
+    }
+}

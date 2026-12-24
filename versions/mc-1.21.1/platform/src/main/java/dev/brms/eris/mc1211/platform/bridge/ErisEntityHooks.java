@@ -13,6 +13,7 @@ import dev.brms.eris.bridge.ItemDespawn;
 import dev.brms.eris.bridge.ItemMerge;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.ObjectDamage;
+import dev.brms.eris.bridge.PlayerDeath;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.TeleportReason;
 import dev.brms.eris.mc1211.platform.MoveSupport;
@@ -46,7 +47,7 @@ import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
  *       hook cancels the event. Registered with {@code receiveCanceled=true} (ADR-028): a
  *       mod-cancelled event reaches plugins that asked for it, as a {@code vetoed} payload whose
  *       outcome is never applied;
- *   <li>death: {@link ErisDeathHooks} (ADR-044);
+ *   <li>death: {@link ErisDeathHooks}, and {@link ErisPlayerDeathHook} for a real player (ADR-044);
  *   <li>teleport: the {@code EntityTeleportEvent} subclasses (command, spread players, ender pearl,
  *       chorus fruit, ender entity) at {@code LOW}. The event carries no destination level and no
  *       rotation (verified in 21.1.268), so {@code to} is expressed in the entity's current world
@@ -67,6 +68,7 @@ final class ErisEntityHooks implements EntityHooks {
     private final ErisHangingHooks hanging;
     private final ErisItemHooks items;
     private final ErisDeathHooks deaths;
+    private final ErisPlayerDeathHook playerDeaths;
     private final Consumer<EntityJoinLevelEvent> joinListener = this::onJoin;
     private final Consumer<EntityTeleportEvent> teleportListener = this::onTeleport;
     private final AtomicInteger dropped = new AtomicInteger();
@@ -107,6 +109,7 @@ final class ErisEntityHooks implements EntityHooks {
         this.hanging = new ErisHangingHooks(bridge, logger);
         this.items = new ErisItemHooks(bridge, logger, spawn);
         this.deaths = new ErisDeathHooks(bridge, logger);
+        this.playerDeaths = new ErisPlayerDeathHook(bridge, logger, this::drop);
         NeoForge.EVENT_BUS.addListener(
                 EventPriority.LOW, true, EntityJoinLevelEvent.class, joinListener);
         NeoForge.EVENT_BUS.addListener(
@@ -117,6 +120,7 @@ final class ErisEntityHooks implements EntityHooks {
         hanging.close();
         items.close();
         deaths.close();
+        playerDeaths.close();
         NeoForge.EVENT_BUS.unregister(joinListener);
         NeoForge.EVENT_BUS.unregister(teleportListener);
     }
@@ -221,6 +225,11 @@ final class ErisEntityHooks implements EntityHooks {
     @Override
     public HookPoint<EntityDeath> death() {
         return deaths.death();
+    }
+
+    @Override
+    public HookPoint<PlayerDeath> playerDeath() {
+        return playerDeaths.playerDeath();
     }
 
     @Override
