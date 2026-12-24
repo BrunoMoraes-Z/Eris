@@ -47,6 +47,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [041](041-plugin-command-argument-completion.md) | Argument completion of plugin commands (`Command#tabComplete`, `TabCompleter`, `TabCompleteEvent`) through the Brigadier `args` node; `CommandHandler#complete` in `bridge-api` | Accepted; implemented, review pending |
 | [044](044-item-entities-and-death-drops.md) | Item entities and death drops: `ItemSpawnEvent`, `ItemMergeEvent`, `ItemDespawnEvent`, and the real drops in `EntityDeathEvent`/`PlayerDeathEvent`, the latter with the full inventory still in place; closes GriefPrevention's unlocked death drops | Implemented, Amendment A included; no-plugin parity and test pack green |
 | [049](049-inventory-stacks-hold-the-stack-object.md) | Inventory stacks hold the game's stack object instead of a slot, as Paper: `LiveStack` in `bridge-api`; ends item loss in plugins that save, clear and restore without cloning; replaces `DeathSlots` | Implemented; gate passed, mod containers checked at bridge level only |
+| [050](050-weather-and-entity-state-events.md) | Weather and entity state events: rain, thunder, lightning, combust, tame, transform, zap, creeper power; contracts, tracks and differential rows. Mob targets wait for entity persistent data | Proposed; not implemented |
 
 ## Template
 
