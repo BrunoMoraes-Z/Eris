@@ -538,15 +538,42 @@ final class ErisObjects {
                 : facade.newItemStack(server, cell);
     }
 
-    /** A stack that is a live view of one slot. */
-    ErisItemStack mirror(dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
+    /** A view of a game stack object (ADR-049). */
+    ErisItemStack mirror(dev.brms.eris.bridge.LiveStack stack) {
+        return facade == null
+                ? new ErisItemStack(server, stack) {}
+                : facade.newItemStackMirror(server, stack);
+    }
+
+    /**
+     * The view of the stack in a slot, or {@code null} for an empty slot.
+     *
+     * @param peek whether pending loot is left alone where the platform can do so
+     */
+    ErisItemStack view(dev.brms.eris.bridge.InventoryBridge inventory, int slot, boolean peek) {
+        DeathSlots slots = dying(inventory);
+        if (slots != null) {
+            dev.brms.eris.bridge.ItemSnapshot now =
+                    peek ? inventory.peek(slot) : inventory.get(slot);
+            return now.isEmpty() ? null : slots.view(slot);
+        }
+        dev.brms.eris.bridge.LiveStack stack =
+                peek ? inventory.peekLive(slot) : inventory.live(slot);
+        return stack == null ? null : mirror(stack);
+    }
+
+    /** The stack in a hand: never null, and for an empty slot a stack that is in no slot. */
+    ErisItemStack hand(dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
         DeathSlots slots = dying(inventory);
         if (slots != null) {
             return slots.view(slot);
         }
-        return facade == null
-                ? new ErisItemStack(server, inventory, slot) {}
-                : facade.newItemStackMirror(server, inventory, slot);
+        dev.brms.eris.bridge.LiveStack stack = inventory.live(slot);
+        return stack != null
+                ? mirror(stack)
+                : itemStack(
+                        dev.brms.eris.bridge.ItemSnapshot.of(
+                                dev.brms.eris.bridge.ItemSnapshot.EMPTY_KEY, 0));
     }
 
     /** The wrapper of a container, with the holder and title a plugin gave it when it made it. */

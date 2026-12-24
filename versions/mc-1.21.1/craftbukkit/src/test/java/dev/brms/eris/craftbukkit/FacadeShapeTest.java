@@ -47,6 +47,16 @@ class FacadeShapeTest {
                 .isFalse();
     }
 
+    /** A view is made from the stack object, never from a slot (ADR-049). */
+    @Test
+    void theCraftItemStackViewsAStackObject() throws Exception {
+        Class<?> stack = load("org.bukkit.craftbukkit.inventory.CraftItemStack");
+
+        assertThat(stack.getConstructors())
+                .extracting(constructor -> constructor.getParameterTypes()[1].getSimpleName())
+                .containsExactlyInAnyOrder("ItemSnapshot", "LiveStack", "Cell");
+    }
+
     @Test
     void theChainReachesTheEverythingThePlayerIs() throws Exception {
         Class<?> craftPlayer = load("org.bukkit.craftbukkit.entity.CraftPlayer");

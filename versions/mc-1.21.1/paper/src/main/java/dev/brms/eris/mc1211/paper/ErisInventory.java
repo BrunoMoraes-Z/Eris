@@ -5,6 +5,7 @@ package dev.brms.eris.mc1211.paper;
 import com.google.common.base.Preconditions;
 import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.LiveStack;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedInventory;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -19,11 +20,13 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 
 /**
- * A Bukkit {@code Inventory} over a bridge container (ADR-020). Slot reads return live mirrors, as
- * Paper's {@code CraftInventory}: changing a returned stack changes the slot. The bulk operations
- * ({@code addItem}, {@code removeItem}, {@code contains}, {@code first}, {@code remove}) follow
- * Paper's documented behaviour (stack merging up to the item's maximum, leftovers keyed by argument
- * index) over {@code get}/{@code set}, so the bridge needs nothing more.
+ * A Bukkit {@code Inventory} over a bridge container (ADR-020). Slot reads return views of the
+ * stack objects (ADR-049), as Paper's {@code CraftInventory}: changing a returned stack changes the
+ * slot while the slot holds that object, and a write to the slot leaves the returned stack as it
+ * was. The bulk operations ({@code addItem}, {@code removeItem}, {@code contains}, {@code first},
+ * {@code remove}) follow Paper's documented behaviour (stack merging up to the item's maximum,
+ * leftovers keyed by argument index) over {@code get}/{@code set}, so the bridge needs nothing
+ * more.
  *
  * <p>Container operations belong to the server thread: the bridge throws {@code Asynchronous
  * inventory ...!} from other threads, as Paper does. Public and non-final for the CraftBukkit
@@ -83,6 +86,12 @@ public class ErisInventory extends UnsupportedInventory {
         if (dying != null) {
             dying.change(slot, stack);
         } else {
+            // As Paper: the amount changes on the stack object, so an older view shows it, and
+            // the slot then gets a copy.
+            LiveStack live = bridge.live(slot);
+            if (live != null) {
+                live.setCount(stack.count());
+            }
             bridge.set(slot, stack);
         }
     }
@@ -112,7 +121,7 @@ public class ErisInventory extends UnsupportedInventory {
     @Override
     public ItemStack getItem(int index) {
         Preconditions.checkElementIndex(index, getSize(), "index");
-        return bridge.get(index).isEmpty() ? null : items().mirror(bridge, index);
+        return server.objects().view(bridge, index, false);
     }
 
     @Override
@@ -126,7 +135,7 @@ public class ErisInventory extends UnsupportedInventory {
         ItemStack[] result = new ItemStack[getSize()];
         for (int i = 0; i < result.length; i++) {
             // peek, not getItem: listing a loot chest does not generate its loot, as on Paper.
-            result[i] = bridge.peek(i).isEmpty() ? null : items().mirror(bridge, i);
+            result[i] = server.objects().view(bridge, i, true);
         }
         return result;
     }
@@ -237,9 +246,9 @@ public class ErisInventory extends UnsupportedInventory {
         Preconditions.checkArgument(material != null, "Material cannot be null");
         HashMap<Integer, ItemStack> slots = new HashMap<>();
         for (int i = 0; i < getSize(); i++) {
-            ItemSnapshot snapshot = bridge.peek(i);
-            if (!snapshot.isEmpty() && typeOf(snapshot, items()) == material) {
-                slots.put(i, items().mirror(bridge, i));
+            ItemStack view = server.objects().view(bridge, i, true);
+            if (view != null && view.getType() == material) {
+                slots.put(i, view);
             }
         }
         return slots;
@@ -252,8 +261,10 @@ public class ErisInventory extends UnsupportedInventory {
             ItemSnapshot wanted = items().snapshotOf(item);
             for (int i = 0; i < getSize(); i++) {
                 ItemSnapshot snapshot = bridge.peek(i);
-                if (items().similar(snapshot, wanted) && snapshot.count() == wanted.count()) {
-                    slots.put(i, items().mirror(bridge, i));
+                if (!snapshot.isEmpty()
+                        && items().similar(snapshot, wanted)
+                        && snapshot.count() == wanted.count()) {
+                    slots.put(i, server.objects().view(bridge, i, true));
                 }
             }
         }

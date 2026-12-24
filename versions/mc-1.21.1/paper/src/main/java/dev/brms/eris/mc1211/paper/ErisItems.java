@@ -82,11 +82,6 @@ public final class ErisItems {
         return server.objects().itemStack(snapshot);
     }
 
-    /** A Bukkit stack that is a live view of one slot (Paper's {@code asCraftMirror}). */
-    ErisItemStack mirror(dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
-        return server.objects().mirror(inventory, slot);
-    }
-
     /** The snapshot of any Bukkit stack; null becomes the empty snapshot. */
     public ItemSnapshot snapshotOf(ItemStack stack) {
         if (stack == null) {

@@ -83,10 +83,10 @@ public interface CraftFacade {
         return new ErisItemStack(server, cell) {};
     }
 
-    /** A live view of one inventory slot (Paper's {@code asCraftMirror}). */
+    /** A view of a game stack object, ADR-049 (Paper's {@code asCraftMirror}). */
     default ErisItemStack newItemStackMirror(
-            ErisServer server, dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
-        return new ErisItemStack(server, inventory, slot) {};
+            ErisServer server, dev.brms.eris.bridge.LiveStack stack) {
+        return new ErisItemStack(server, stack) {};
     }
 
     /** A dropped item entity (ADR-020); the facade's {@code CraftItem} overrides it. */

@@ -6,14 +6,15 @@ import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
 
 /**
- * The inventory of a dying player while {@code PlayerDeathEvent} runs (ADR-044 section 4a). A stack
- * a plugin takes from an inventory is a view of its slot here, but on Paper it is a view of the
- * stack object: it keeps its content when the slot is emptied or given another stack, and a change
- * through it is a change of the listed drop. So for the length of the event every view of a slot
- * and the listed drop of that slot share one {@link Cell}; a write that puts another stack into the
- * slot first detaches the cell with what it holds, and so does the end of the event, before the
- * platform writes the slots. Without this a grave plugin that stores {@code getContents()} and
- * clears the inventory would be left with empty stacks.
+ * The inventory of a dying player while {@code PlayerDeathEvent} runs (ADR-044 section 4a). On
+ * Paper a stack a plugin takes from an inventory is a view of the stack object: it keeps its
+ * content when the slot is emptied or given another stack, and a change through it is a change of
+ * the listed drop. Until ADR-049 track V4 the event does this with cells of its own instead of the
+ * live stacks: every view of a slot taken during the event and the listed drop of that slot share
+ * one {@link Cell}; a write that puts another stack into the slot first detaches the cell with what
+ * it holds, and so does the end of the event, before the platform writes the slots. Without this a
+ * grave plugin that stores {@code getContents()} and clears the inventory would be left with empty
+ * stacks.
  *
  * <p>Main thread only. Views taken before the event are not covered.
  */
