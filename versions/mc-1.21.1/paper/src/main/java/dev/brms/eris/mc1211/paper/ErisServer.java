@@ -113,9 +113,7 @@ public class ErisServer extends UnsupportedServer {
         this.views =
                 new ServerConfigViews(
                         settings, () -> getWorlds().stream().map(World::getName).toList(), logger);
-        // ItemMeta is stored in YAML under the alias "ItemMeta" (ADR-020).
-        org.bukkit.configuration.serialization.ConfigurationSerialization.registerClass(
-                ErisItemMeta.class);
+        SavedTypes.register();
     }
 
     @SuppressWarnings("removal")

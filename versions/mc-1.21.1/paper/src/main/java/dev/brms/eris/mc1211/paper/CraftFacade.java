@@ -75,13 +75,13 @@ public interface CraftFacade {
     /** A detached item stack (ADR-020); the facade's {@code CraftItemStack} overrides it. */
     default ErisItemStack newItemStack(
             ErisServer server, dev.brms.eris.bridge.ItemSnapshot snapshot) {
-        return new ErisItemStack(server, snapshot) {};
+        return new ErisItemStack(server, snapshot);
     }
 
     /** A live view of one inventory slot (Paper's {@code asCraftMirror}). */
     default ErisItemStack newItemStackMirror(
             ErisServer server, dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
-        return new ErisItemStack(server, inventory, slot) {};
+        return new ErisItemStack(server, inventory, slot);
     }
 
     /** A dropped item entity (ADR-020); the facade's {@code CraftItem} overrides it. */

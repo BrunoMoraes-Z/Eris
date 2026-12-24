@@ -511,14 +511,14 @@ final class ErisObjects {
     /** A detached stack over a snapshot. */
     ErisItemStack itemStack(dev.brms.eris.bridge.ItemSnapshot snapshot) {
         return facade == null
-                ? new ErisItemStack(server, snapshot) {}
+                ? new ErisItemStack(server, snapshot)
                 : facade.newItemStack(server, snapshot);
     }
 
     /** A stack that is a live view of one slot. */
     ErisItemStack mirror(dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
         return facade == null
-                ? new ErisItemStack(server, inventory, slot) {}
+                ? new ErisItemStack(server, inventory, slot)
                 : facade.newItemStackMirror(server, inventory, slot);
     }
 

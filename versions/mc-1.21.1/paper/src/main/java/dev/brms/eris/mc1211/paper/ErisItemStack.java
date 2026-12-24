@@ -16,6 +16,7 @@ import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.HoverEvent;
 import org.bukkit.Material;
+import org.bukkit.configuration.serialization.DelegateDeserialization;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -34,7 +35,11 @@ import org.bukkit.material.MaterialData;
  * <p>Identity is the item key plus the component patch, not the {@code Material}: two different
  * modded items share the placeholder material and never compare equal. Public and non-final only
  * for the CraftBukkit facade ({@code CraftItemStack}).
+ *
+ * <p>Saved in a configuration as {@code org.bukkit.inventory.ItemStack}, as Paper's {@code
+ * CraftItemStack}. The annotation is not inherited: every subclass must repeat it.
  */
+@DelegateDeserialization(ItemStack.class)
 @SuppressWarnings({"cast", "deprecation", "removal"})
 public class ErisItemStack extends ItemStack {
 
