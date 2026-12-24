@@ -327,7 +327,7 @@ Missing:
 
 **Entity visibility in a chunk that was just force-loaded (2026-12-24).** NeoForge, and so Eris, promotes such a chunk a few ticks later, so a selector run at once does not find an entity summoned into it; Paper finds it immediately. Official NeoForge behaves like Eris. Kept: changing it would change behaviour against NeoForge.
 
-**Flaky GameTest (2026-12-24).** `ChunkCaptureGameTests.aSavedChunkIsLoadedForACapture` can stop the whole GameTest server with "Asynchronous block read timed out" (5 s limit) on a loaded machine. The cause is not established.
+**Flaky GameTest (2026-12-24, addressed).** `ChunkCaptureGameTests.aSavedChunkIsLoadedForACapture` stopped the whole GameTest server on a loaded machine: its off-thread capture reached the 5 s limit of `AsyncReads`, and the exception escaped the test and ended the tick loop (crash report of that run). The test now fails alone and asks again only after a stall of the server thread, and the limit is 30 s (ADR-022 Amendment F). What held up the read for more than 5 s in that run was not measured.
 
 **Kept by owner decision: `op` and `whitelist add` before a first join, offline mode.** In offline mode, `op` or `whitelist add` for a player who has never joined keeps NeoForge behaviour, which lowercases the name (and asks Mojang for premium names). For names with capitals or premium names the entry therefore does not match the joining player, as it would on Paper. Workarounds:
 - `op`: run it again after the player's first join (manual run on 2026-12-23; no automated test).

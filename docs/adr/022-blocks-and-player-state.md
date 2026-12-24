@@ -1,6 +1,6 @@
 # ADR-022: Blocks, block events and player state (M3 block half)
 
-- Status: accepted (implemented in M3 and M4; amended in M4 slice 2: `breakNaturally`, `blockEntities`, tile-entity states)
+- Status: accepted (implemented in M3 and M4; amended in M4 slice 2: `breakNaturally`, `blockEntities`, tile-entity states; Amendment F, the wait of off-thread reads, awaits review by the project owner)
 - Date: 2026-12-20
 - Relates to: ADR-008 (hybrid events), ADR-009 (threading), ADR-012 (CraftBukkit facade), ADR-015 (modded content), ADR-016 (fake players), ADR-020 (items), roadmap M3 and N2
 
@@ -35,7 +35,7 @@ A block state is a string in the command form (`minecraft:oak_log[axis=y]`), the
 
 `blockState`, `hasBlockEntity`, `highestBlockY` and `ChunkBridge#blockEntities` are `@AnyThread` with Paper's semantics (build 133, checked with `javap`; the architect rejected the first draft, which failed fast off the server thread). On the server thread they load the chunk. Off it:
 - a chunk that is loaded and fully published is read racily without blocking, through the holder in `ChunkMap#getVisibleChunkIfPresent` and a polled `getFullChunkFuture` (`ServerChunkCache#getChunkNow` answers null off the server thread, so it is not used); a `RuntimeException` from a torn palette read is retried once;
-- otherwise (an unloaded chunk, or a second tear) the read hops to the server thread through `AsyncReads`: a queue drained at most eight entries per tick, at most 64 callers waiting, and a five second bound after which the caller gets `IllegalStateException("Asynchronous block read timed out")`. Nothing waits without a bound;
+- otherwise (an unloaded chunk, or a second tear) the read hops to the server thread through `AsyncReads`: a queue drained at most eight entries per tick, at most 64 callers waiting, and a bound (30 s by default, Amendment F; first five seconds) after which the caller gets `IllegalStateException("Asynchronous block read timed out")`. Nothing waits without a bound;
 - one WARN per plugin call site (first non-Eris, non-Bukkit stack frame) names the read.
 `blockEntities` differs in one respect: the block entity map is a plain `HashMap` that a resize can tear silently, so off the server thread it always takes the bounded hop and never the racy copy. Writes stay main-thread and fail fast with Paper's `Asynchronous block change!`. `LivingEntityBridge.equipment` stays `@MainThread` on purpose (it encodes data components with registry-aware codecs). `BlockTypeInfo` and `parseState` are `@AnyThread` (frozen registry). Evidence: `anAsyncScanNeitherDeadlocksNorStarvesTheTick` (2000 racy reads plus three unloaded chunks from another thread while the server ticks).
 
@@ -73,7 +73,7 @@ Verified against Paper 1.21.1 build 133 (differentials `BlocksDifferentialTest` 
 
 Known differences from Paper (all documented in the classes):
 
-- Block writes off the server thread fail with `Asynchronous block change!`. Reads off the server thread follow Paper (see Threading); a read of an unloaded chunk off the thread is bounded at five seconds where Paper waits as long as the server thread takes.
+- Block writes off the server thread fail with `Asynchronous block change!`. Reads off the server thread follow Paper (see Threading); a read of an unloaded chunk off the thread is bounded (30 s by default, Amendment F) where Paper waits as long as the server thread takes.
 - `BlockPlaceEvent` fires after the game placed the block and a cancel restores it (Paper fires before). `BlockMultiPlaceEvent` is a plain `BlockPlaceEvent` at the first position. No `BlockDamageEvent`, `BlockBreakEvent` for non-player breakers, or fake-player events (ADR-016 default).
 - `Sign` and `Chest` states exist (M4); `CreatureSpawner` and the other tile-entity states throw a clear error. `BlockData` has the sign sub-interfaces only (`Sign`, `WallSign`, `Rotatable`, `Directional`, `Waterlogged`), not the rest.
 - `EntityEquipment` of a mob returns copies, not live mirrors; `Player#setSleepingIgnored` is recorded but the game's sleep percentage ignores it; `hidePlayer` hides through one packet pair and the entity can reappear when it leaves and re-enters view range; `getPlayerTime` of a relative time follows the game time from the moment of the call, not the world's later jumps; `World#spawn(Location, Class)` accepts only `Entity`/`LivingEntity` (the entity sub-interfaces `Animals`, `Monster`, `Creature` and `Mob` exist for entities from the world, not yet for `spawn`); `LightningStrike` flash counts are fixed.
@@ -141,7 +141,7 @@ Accepted with changes: `ChunkBridge#capture(boolean heightMap, boolean biomes, b
 |---|---|
 | Shape | An interface, as proposed. `fullTime` is renamed `dayTimeTotal` (fact 2) |
 | Loading | Loaded: copied. Saved as fully generated but not loaded: loaded with `generate = false`. Never generated, world unloaded or server stopping: empty, and nothing is generated. The binding turns empty into an `IllegalStateException` that names the chunk; an all-air snapshot would be a wrong answer |
-| Threads | The copy is always made on the server thread. Another thread takes the bounded hop of section 2, as `blockEntities` does and for the same reason: a palette copied during a resize can be wrong without failing, and would only show when a cell is read, too late to retry. Off-thread, a missing chunk is loaded through the asynchronous path and copied on completion, so the tick does not block on disk; the same five second bound covers it |
+| Threads | The copy is always made on the server thread. Another thread takes the bounded hop of section 2, as `blockEntities` does and for the same reason: a palette copied during a resize can be wrong without failing, and would only show when a cell is read, too late to retry. Off-thread, a missing chunk is loaded through the asynchronous path and copied on completion, so the tick does not block on disk; the same bound covers it (Amendment F) |
 | States | Strings, no palette form. `blockState` and `biome` must return the same `String` instance for the same value and allocate nothing |
 | Precision of `contains*` | As Paper (fact 3): `false` is certain, `true` may be stale |
 | Data not captured | `IllegalStateException`; the binding uses Paper's messages |
@@ -209,3 +209,116 @@ Known difference: in `onDisable`, a snapshot taken off the server thread of a lo
 | `testkit` | `ProtectionDifferentialTest`: the claim depth step becomes equal to Paper; add a buried chest and a buried barrel | The GriefPrevention scenario logs no exception, with and without an NMS grant |
 
 With no plugin nothing calls any of this, so the idle cost is zero.
+
+## Amendment F: how long an off-thread read may wait (2026-12-24)
+
+Status: **decided by the coordinating session and completed by `eris-architect`; not yet reviewed by the project owner; implemented on 2026-12-24.** It replaces the five second bound of section 2 and Amendment E. From the coordinating session: keep a bound, raise it to 30 s, log one WARN at 5 s. Added here by the architect: one deadline for the whole call, giving up at once during a stall that already cost a read its time, following `max-tick-time`, and the limit on the WARN.
+
+### Context
+
+Any stall of the server thread longer than 5 s (a full save, a garbage collection, a heavy mod tick, a slow load) made a plugin's read fail with `IllegalStateException("Asynchronous block read timed out")`. Paper has no such limit, so plugins do not expect the exception.
+
+Read in the NeoForge 21.1.268 sources, and with `javap` on Paper 1.21.1 build 133:
+
+1. **Paper waits without a limit.** Off the main thread `ServerChunkCache#syncLoad` schedules the load and calls `CompletableFuture#join`. If the main thread is itself waiting for that thread, only the watchdog ends it.
+2. **The waits in `AsyncReads#hopAsync` add up.** It waits up to 5 s for one of the 64 permits, then up to 5 s for the answer: 10 s for one read, not 5 s. Raising only the constant would make it 60 s.
+3. **NeoForge's watchdog** (`ServerWatchdog`) is started by `DedicatedServer#initServer`, after the worlds are loaded, only when `max-tick-time` is above 0. The default is 60000 ms. It reads the value once. When `now - nextTickTimeNanos` exceeds it, whatever the cause, it writes a crash report and calls `System.exit(1)`, with `halt(1)` after 10 s. It gives no earlier warning.
+4. **That clock is not reset by every tick.** `nextTickTimeNanos` is the schedule: it advances 50 ms per tick, and a server that is behind skips ahead only in the "Can't keep up!" branch, at most about every 15 s of schedule. Long stalls close together therefore add up.
+5. **Paper does not start that watchdog.** `DedicatedServer` starts `WatchdogThread` with `spigot.yml` `settings.timeout-time` (60 s by default; 0 or less becomes 300 s), which dumps the threads and shuts the server down. Eris serves `spigot.yml` to plugins only, so on Eris just `max-tick-time` counts.
+
+### Options
+
+| Option | Verdict |
+|---|---|
+| No bound, as Paper | Rejected. A server thread that waits for the reader never comes back, and with the watchdog disabled nothing ends it |
+| Keep 5 s | Rejected. Ordinary stalls of a modded server break plugins that work on Paper |
+| 30 s for each of the two waits | Rejected. One read could hold the server thread for 60 s, the default `max-tick-time` |
+| **30 s for the whole call, with the rules below** | Chosen |
+
+### Decision
+
+1. **One deadline per call.** It is taken on entry and covers the permit, the queue and a chunk load.
+2. **The bound is 30 s, lower when the watchdog is stricter.** On a dedicated server with `max-tick-time` above 0 it is half of `max-tick-time`, but never below 5 s nor above 30 s. In every other case, a disabled watchdog included, it is 30 s.
+
+   | `max-tick-time` | Bound |
+   |---|---|
+   | 60 s (default) or more, or disabled | 30 s |
+   | 40 s | 20 s |
+   | 20 s | 10 s |
+   | 10 s or less | 5 s |
+
+   The bound cannot save a server that stalls for another reason; the watchdog ends that one with or without a read. It matters only when the server thread waits for the reader. There a fixed 30 s would let the watchdog kill a server that the 5 s bound used to rescue.
+3. **A stall is paid for once.** When a read gives up and the server thread has not finished a tick for 5 s or more, every read that starts before the end of the next tick gives up at once, with the same exception. Without this rule a task that reads three unloaded chunks, while the server thread waits for the task, would hold it for 90 s. Reads already waiting keep their own deadline.
+4. **One WARN, rate limited.** A read that has waited 5 s logs a WARN and goes on waiting. There is at most one such line per minute for the whole server, not one per read or per plugin: one stall can hold 64 readers and more. The others are not counted or logged. When the bound is 5 s there is no WARN, because the exception comes at the same moment. This is separate from the existing once per call site WARN, which stays. Giving up logs nothing: the plugin gets the exception.
+5. **Unchanged:** the exception type and message, `close()` answering every waiting caller at once, the 64 permits, eight entries per tick, and permits released when the request is served.
+
+### The server thread waiting for the reader
+
+This is a plugin whose server-thread code calls `Future#get` or `join` on its own async task while the task reads an unloaded chunk or takes a snapshot. The queue is drained only at the end of a tick, so the read cannot be served. The time the server thread stands still, with a bound of 30 s:
+
+| Case | Before | Only the constant raised | This decision |
+|---|---|---|---|
+| One read | 5 s, or 10 s if no permit was free | 30 s, or 60 s | 30 s |
+| N reads in a row in one task | N times that | N times that | 30 s. At most 35 s after the last finished tick if the first read gave up within 5 s of that tick |
+| Several tasks waited for in one tick | 5 s or more for each | 30 s or more for each | under 60 s: a read that began just before the first one gave up keeps its own 30 s |
+
+The usual cost of this plugin bug therefore rises from 5 s to 30 s of frozen server, on every tick that repeats it. That is the price of the decision. On Paper the same code never returns and the watchdog ends the server. It is **not** a guarantee against the watchdog: time already spent in the tick, a backlog (fact 4), repeated stalls and the last row all count towards `max-tick-time`.
+
+Rejected: detecting that the server thread waits for the caller. A parked server thread looks the same during a legitimate `managedBlock`, and guessing wrong fails a good read.
+
+### No plugins
+
+Nothing changes. `AsyncReads` belongs to `ErisGameBridge`, which exists only when `plugins/` holds a jar, and its tick listener is installed by the first read that hops. No Mixin and no thread is added, `max-tick-time` is only read, and the WARN can only come from a plugin's call. Once a plugin's read has hopped, each tick costs one `System.nanoTime()` and one volatile write more.
+
+### Work for the platform engineer (`versions/*/platform`; in `bridge-api` only the Javadoc of `WorldBridge#blockState` and `ChunkBridge#capture` changes)
+
+**`ReadLimits`** (new, package-private record, no Minecraft import): `(long boundNanos, long warnNanos)`, with `static ReadLimits of(long maxTickMillis)`. A value of 0 or less gives 30 s; otherwise clamp `maxTickMillis / 2` to 5000..30000 ms. `warnNanos` is 5 s.
+
+**`AsyncReads`**
+
+- The constructor `(server, logger)` calls a new `(server, logger, ReadLimits)`, with the limits of `limitsOf(server)`: `of(getProperties().maxTickTime)` for a `ServerInterface`, which only a dedicated server is, and `of(0)` otherwise. `DedicatedServer#getMaxTickLength`, which the watchdog uses, reads the same property; the interface lets a test pass a stand-in. `TIMEOUT_SECONDS` goes. The message becomes a package-private constant `TIMED_OUT`.
+- New fields: `volatile long lastTick`, `volatile long stalledTick`, `AtomicLong` for the last WARN (the last two with a separate "never" state: `nanoTime` may be negative). The server counts as stalled while `stalledTick` equals `lastTick`, so the next tick ends the stall by itself. A boolean cleared by the tick could be set by a reader just after the tick cleared it.
+- `install()` sets `lastTick` when it registers the listener. `drain` only sets `lastTick`, then serves.
+- `hopAsync`, in this order:
+  1. `start = nanoTime()`. Under the lock: if `closed`, return `onClose.get()`.
+  2. If stalled, throw the timeout. This comes after `closed`, so that a stopping server still answers `onClose`.
+  3. Call `install()` here, not after the permit, so that `lastTick` is always set.
+  4. Take the permit, then queue as today with the second `closed` check, then wait for the result. Each wait goes through one helper that waits until `start + warnNanos`, logs, then waits until `start + boundNanos`; a wait that begins after the first mark goes straight to the second. Compare `nanoTime` values by subtraction.
+  5. On giving up, in either wait: read `lastTick` into `seen`, then the clock into `now` (in that order); `if (now - seen >= warnNanos) stalledTick = seen`, storing the value read and not reading `lastTick` again. Then `result.cancel(false)` where there is a result, and throw.
+- Interrupts and the `finally` block stay as they are. Neither the wait for the permit nor the WARN runs under the lock.
+- The WARN is skipped when `boundNanos <= warnNanos`, or when the last one is less than 60 s old (compare and set, so that one thread wins). It is logged by the waiting thread and uses the call site walk of `warnOnce`, moved into its own method. Text:
+
+  `A plugin's block read off the server thread at <site> (thread <name>) has waited 5 s and gives up after <bound> s: <reason> (at most one such line per minute)`
+
+  `<reason>` is `the server thread has not finished a tick for <n> s` when that is 5 s or more, otherwise `the server is ticking, so it waits for its turn or for the chunk to load`.
+- Rewrite the class Javadoc and that of `hop` and `hopAsync`: one bound over every step, Amendment F.
+
+**Regression tests.** Use short limits through the new constructor (for example a bound of 600 ms and a WARN at 200 ms), a recording `System.Logger`, and the tests' own `AsyncReads`, always closed at the end. Assert lower bounds exactly and upper bounds loosely.
+
+| Test | Must show |
+|---|---|
+| `ReadLimitsTest` (JUnit) | -1, 0, 1, 10000, 20000, 40000, 60000 and `Long.MAX_VALUE` ms give 30, 30, 5, 5, 10, 20, 30 and 30 s |
+| `theServerThreadWaitingForAReaderIsReleasedOnce` (GameTest) | The server thread joins a task that makes five reads in a row. All five fail with `TIMED_OUT`; the total is at least one bound and under two. In a later tick a new read is served |
+| `thePermitAndTheAnswerShareOneBound` | With the server thread held and 64 readers waiting, a 65th gives up between one bound and one and a half. Start it half a bound after the others: on the old code it gets a permit when they give up and waits a second full time. It must start before they give up, or rule 3 answers it at once |
+| `aStallShorterThanTheBoundIsNotAnError` | The server thread is held past the WARN mark but not the bound, then ticks: the read returns its value and exactly one WARN was logged, with the call site and the reason "has not finished a tick" |
+| `aStallLogsOneWarningForAllReaders` | 20 readers in one stall and 20 more in the next, within a minute: one WARN in all |
+| `aSlowLoadDoesNotFailOtherReads` | A `hopAsync` whose future never completes gives up while the server ticks; a read started right after it is served, so no stall was recorded |
+| `aGiveUpThatRacedATickIsNotAStall` | A reader that read `lastTick` before a tick ended, and gives up after it, records no stall. With no tick in between it records one at the WARN mark, and none just short of it |
+| `theBoundComesFromMaxTickTime` | `limitsOf` gives the limits of `max-tick-time=20000` for a `ServerInterface` with that property, and those of 0 for the GameTest server |
+| `noWarningWhenTheBoundIsTheWarningMark` | Equal limits: the exception and no WARN |
+| `closingAnswersTheWaitingCallersAtOnce` (existing) | Stays green; add a call to `close()` during a recorded stall, after which `hopAsync` answers `onClose` |
+
+`anAsyncScanNeitherDeadlocksNorStarvesTheTick` and `slowLoadsDoNotKeepOtherReadsOut` must stay green. In `aSlowLoadDoesNotFailOtherReads` hold each tick for about 1 ms, as the other tests do, because the GameTest server does not wait between ticks.
+
+**`ServerStalls`** (GameTest helper) assumed 5 s:
+
+- Compare with `AsyncReads.TIMED_OUT`, not a copy of the text, and correct the Javadoc.
+- The excuse is narrow, not scaled with the bound (review finding): at most 2 ticks for a read of a loaded chunk and in the scan test, at most 20 for a read that goes to disk, at most 2 retries, and never for a stall caused by the read itself. Scaling with the bound would let a lost request pass on a server that still ticks.
+- A read that gives up at once (rule 3) passes `excuse` with 0 ticks. `BlockBridgeGameTests#patiently` would then spin and log a line per turn, so after an excused failure it must sleep (10 ms) until `getTickCount()` has changed. `askAgainAfterAStall` retries once per tick and needs no change.
+- Keep the helper: a stall over 30 s is still possible on a loaded machine.
+
+### Consequences and open points
+
+- A blocked async thread is now held for up to 30 s instead of 5 s. The async pool is bounded (ADR-009 Amendment C), so during a stall other async tasks wait longer in its queue. Paper's pool has no limit.
+- To verify: a ProtocolLib listener that reads an unloaded chunk on a Netty thread holds every connection of that event loop while it waits. Paper does the same without a limit, but whether 30 s trips the game's read timeout on the other connections was not tested.
+- To verify: the behaviour with the real watchdog armed. `testkit` sets `max-tick-time=-1` by default, and its one test about the watchdog (`PluginLibrariesBootTest`) covers only the boot. An optional system test: `max-tick-time=20000` and a fixture plugin whose server-thread code joins a task that makes three reads of unloaded chunks; the server must survive with a frozen time of about 10 s.

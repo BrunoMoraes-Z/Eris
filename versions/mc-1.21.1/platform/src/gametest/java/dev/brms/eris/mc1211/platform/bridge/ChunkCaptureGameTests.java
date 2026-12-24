@@ -129,7 +129,7 @@ public final class ChunkCaptureGameTests {
         require(helper, result.left().isPresent(), "fillbiome failed: " + result.right());
     }
 
-    private static <T> CompletableFuture<T> offThread(Supplier<T> task) {
+    static <T> CompletableFuture<T> offThread(Supplier<T> task) {
         return CompletableFuture.supplyAsync(
                 task, runnable -> new Thread(runnable, "eris-capture-test").start());
     }
@@ -150,7 +150,7 @@ public final class ChunkCaptureGameTests {
      * failed on another thread, takes the whole server down. Such a failure is kept and fails every
      * later tick, so that a retry cannot pass over it.
      */
-    private static void eventually(GameTestHelper helper, Runnable check) {
+    static void eventually(GameTestHelper helper, Runnable check) {
         AtomicReference<String> broken = new AtomicReference<>();
         helper.succeedWhen(() -> {
             if (broken.get() == null) {
@@ -174,13 +174,19 @@ public final class ChunkCaptureGameTests {
      * makes it again. Any other failure stays, for the check to throw.
      */
     private static <T> void askAgainAfterAStall(
-            GameTestHelper helper, AtomicReference<CompletableFuture<T>> call, int askedAtTick) {
+            GameTestHelper helper,
+            AtomicReference<CompletableFuture<T>> call,
+            int askedAtTick,
+            int maxTicks,
+            AtomicInteger retries) {
         CompletableFuture<T> answered = call.get();
         if (answered.isCompletedExceptionally()
                 && ServerStalls.excuse(
                         answered.handle((value, failure) -> failure).join(),
                         helper.getLevel().getServer(),
-                        askedAtTick)) {
+                        askedAtTick,
+                        maxTicks,
+                        retries)) {
             call.set(null);
             helper.fail("asking again after a stall");
         }
@@ -509,6 +515,7 @@ public final class ChunkCaptureGameTests {
         AtomicReference<CompletableFuture<Optional<ChunkCapture>>> call = new AtomicReference<>();
         AtomicBoolean doneWithoutTheServerThread = new AtomicBoolean();
         AtomicInteger asked = new AtomicInteger();
+        AtomicInteger retries = new AtomicInteger();
         eventually(
                 helper,
                 () -> {
@@ -527,7 +534,8 @@ public final class ChunkCaptureGameTests {
                     }
                     awaitWallClock(call.get());
                     require(helper, call.get().isDone(), "pending");
-                    askAgainAfterAStall(helper, call, asked.get());
+                    askAgainAfterAStall(
+                            helper, call, asked.get(), ServerStalls.STALLED_TICKS, retries);
                     require(
                             helper,
                             !doneWithoutTheServerThread.get(),
@@ -562,6 +570,7 @@ public final class ChunkCaptureGameTests {
         require(helper, savedAsFull(level, onServer) && savedAsFull(level, off), "saved");
         AtomicReference<CompletableFuture<Optional<ChunkCapture>>> call = new AtomicReference<>();
         AtomicInteger asked = new AtomicInteger();
+        AtomicInteger retries = new AtomicInteger();
         eventually(
                 helper,
                 () -> {
@@ -587,7 +596,8 @@ public final class ChunkCaptureGameTests {
                     }
                     awaitWallClock(call.get());
                     require(helper, call.get().isDone(), "off-thread load pending");
-                    askAgainAfterAStall(helper, call, asked.get());
+                    askAgainAfterAStall(
+                            helper, call, asked.get(), ServerStalls.STALLED_LOAD_TICKS, retries);
                     require(
                             helper,
                             call.get()
@@ -619,6 +629,7 @@ public final class ChunkCaptureGameTests {
         ChunkBridge chunk = view(helper, off);
         AtomicReference<CompletableFuture<Optional<ChunkCapture>>> call = new AtomicReference<>();
         AtomicInteger asked = new AtomicInteger();
+        AtomicInteger retries = new AtomicInteger();
         AtomicInteger ticks = new AtomicInteger();
         eventually(
                 helper,
@@ -629,7 +640,8 @@ public final class ChunkCaptureGameTests {
                     }
                     awaitWallClock(call.get());
                     require(helper, call.get().isDone(), "pending");
-                    askAgainAfterAStall(helper, call, asked.get());
+                    askAgainAfterAStall(
+                            helper, call, asked.get(), ServerStalls.STALLED_LOAD_TICKS, retries);
                     require(helper, call.get().join().isEmpty(), "off-thread: empty");
                     require(helper, ticks.incrementAndGet() > 40, "give a generation time to show");
                     level.getChunkSource().save(true);
@@ -1069,6 +1081,19 @@ public final class ChunkCaptureGameTests {
                                         IllegalStateException.class,
                                         () -> reads.hop(() -> "served")))),
                 "a plain read fails at once");
+        // Close comes before the stall: a stopping server still answers onClose.
+        AsyncReads stalled = AsyncReadsGameTests.stalledReads(helper);
+        stalled.close();
+        require(
+                helper,
+                withoutTheServerThread(
+                                helper,
+                                offThread(() ->
+                                        stalled.hopAsync(
+                                                () -> CompletableFuture.completedFuture("served"),
+                                                () -> "closed")))
+                        .equals("closed"),
+                "a caller after a stall and a close");
         helper.succeed();
     }
 
