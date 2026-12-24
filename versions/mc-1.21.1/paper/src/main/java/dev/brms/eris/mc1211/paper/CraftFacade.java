@@ -99,10 +99,9 @@ public interface CraftFacade {
         return new ErisHanging(server, entity);
     }
 
-    /** Block data over a canonical state string (ADR-022); the facade's {@code CraftBlockData}. */
-    default ErisBlockData newBlockData(
-            ErisServer server, String state, java.util.Set<String> explicit) {
-        return new ErisBlockData(server, state, explicit);
+    /** The block data classes over the facade's {@code CraftBlockData} (ADR-022). */
+    default BlockDataClasses blockDataClasses() {
+        return new BlockDataClasses(java.lang.invoke.MethodHandles.lookup(), ErisBlockData.class);
     }
 
     /** A block state snapshot (ADR-022); the facade's {@code CraftBlockState}. */

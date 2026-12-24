@@ -1419,6 +1419,8 @@ Source:  derived from PaperMC/Paper paper-api
          repository, versions/mc-1.21.1/paper/src/shadow/java.
 The files under served-defaults/ in the same jar hold configuration values taken
 from the files Paper 1.21.1 generates on first start.
+dev/brms/eris/mc1211/paper/block-data.tsv lists the block data interfaces the
+Paper 1.21.1 server gives each vanilla block.
 
 
 Protocol Buffers (protobuf-java) 3.25.1

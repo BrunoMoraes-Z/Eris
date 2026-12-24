@@ -5,6 +5,7 @@ package dev.brms.eris.mc1211.paper;
 import dev.brms.eris.bridge.BlockTypeInfo;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedBlockData;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -16,12 +17,16 @@ import org.bukkit.block.data.BlockData;
  * merge and match. A data made from text remembers which properties the text named, because Paper's
  * {@code getAsString(true)}, {@code merge} and {@code matches} work on those.
  *
- * <p>Known differences from Paper: of the property sub-interfaces only {@code Waterlogged} (and the
- * two sign types) exist; an {@code instanceof Directional} or the like is false and those
- * properties are reachable through the string form only.
+ * <p>The typed sub-interfaces ({@code Directional}, {@code Stairs} and so on) are added per block
+ * by {@link BlockDataClasses}.
+ *
+ * <p>Known differences from Paper: the sub-interfaces outside {@link BlockDataTraits} (rails,
+ * redstone wire, pistons and others) are missing, so an {@code instanceof} of them is false and
+ * those properties are reachable through the string form only.
  */
 @SuppressWarnings({"unchecked", "this-escape", "removal", "deprecation"})
-public class ErisBlockData extends UnsupportedBlockData implements Cloneable {
+public class ErisBlockData extends UnsupportedBlockData
+        implements BlockDataTraits.State, Cloneable {
 
     private final ErisServer server;
     private volatile String state;
@@ -38,26 +43,28 @@ public class ErisBlockData extends UnsupportedBlockData implements Cloneable {
         this.explicit = explicit;
     }
 
-    /** The value of a property of the state, or {@code null} when the block has none. */
-    protected final String property(String name) {
+    @Override
+    public final String erisValue(String name) {
         return properties().get(name);
     }
 
-    /**
-     * Sets a property the way the typed setters of Paper's {@code BlockData} do: the data object
-     * changes, the world does not until it is applied. An unknown name or value is rejected.
-     */
-    protected final void setProperty(String name, String value) {
+    @Override
+    public final List<String> erisValues(String name) {
+        return info().properties().getOrDefault(name, List.of());
+    }
+
+    /** The data object changes, the world does not until it is applied. */
+    @Override
+    public final void erisSet(String name, String value) {
         Map<String, String> values = properties();
         if (!values.containsKey(name)) {
             throw new IllegalArgumentException(blockKey() + " has no property " + name);
         }
-        values.put(name, value);
-        String composed = compose(blockKey(), values);
-        if (server.blocks().data(composed) == null) {
+        if (!erisValues(name).contains(value)) {
             throw new IllegalArgumentException(value + " is not a value of " + name);
         }
-        this.state = composed;
+        values.put(name, value);
+        this.state = compose(blockKey(), values);
         this.explicit = null;
     }
 
@@ -127,25 +134,27 @@ public class ErisBlockData extends UnsupportedBlockData implements Cloneable {
         return compose(blockKey(), shown);
     }
 
+    /**
+     * As Paper: only a data parsed from a text can be merged in, only the properties that text
+     * named are taken, and the result names none.
+     */
     @Override
     public BlockData merge(BlockData data) {
         ErisBlockData other = asErisData(data);
+        Set<String> names = other.explicit;
+        if (names == null) {
+            throw new IllegalArgumentException("Data not created via string parsing");
+        }
         if (!other.blockKey().equals(blockKey())) {
-            throw new IllegalArgumentException("States must be of the same type");
+            throw new IllegalArgumentException(
+                    "States have different types (got " + data + ", expected " + this + ")");
         }
-        Map<String, String> merged = new TreeMap<>(properties());
+        Map<String, String> merged = properties();
         Map<String, String> theirs = other.properties();
-        Set<String> names = other.explicit == null ? theirs.keySet() : other.explicit;
-        Set<String> kept = new java.util.LinkedHashSet<>();
-        if (explicit != null) {
-            kept.addAll(explicit);
-        }
         for (String name : names) {
             merged.put(name, theirs.get(name));
-            kept.add(name);
         }
-        return server.objects()
-                .blockData(compose(blockKey(), merged), explicit == null ? null : kept);
+        return server.objects().blockData(compose(blockKey(), merged), null);
     }
 
     @Override
