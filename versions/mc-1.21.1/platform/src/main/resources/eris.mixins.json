@@ -11,6 +11,7 @@
     "BiomeAccess",
     "ChunkMapTrackedEntityMixin",
     "CommandsMixin",
+    "CompoundContainerAccess",
     "ConfigCurrentTaskAccess",
     "ConfigDisconnectPendingMixin",
     "ConfigPongHoldMixin",

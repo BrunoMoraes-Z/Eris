@@ -6,6 +6,7 @@ import dev.brms.eris.bridge.DeathDrops;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.PlayerDeath;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.mc1211.platform.DeathMixinSupport;
@@ -18,6 +19,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -116,6 +118,7 @@ final class ErisPlayerDeathHook implements DeathMixinSupport.PlayerDeaths {
         int[] listedSlots = new int[size];
         ItemStack[] originals = new ItemStack[size];
         ItemStack[] copies = new ItemStack[size];
+        Item[] items = new Item[size];
         int count = 0;
         for (int slot = 0; !gameKeeps && slot < size; slot++) {
             ItemStack stack = inventory.getItem(slot);
@@ -123,19 +126,31 @@ final class ErisPlayerDeathHook implements DeathMixinSupport.PlayerDeaths {
                 listedSlots[count] = slot;
                 originals[count] = stack;
                 copies[count] = stack.copy();
+                items[count] = stack.getItem();
                 count++;
             }
         }
-        // Read from the copies: a handler may empty the inventory before it reads the list.
+        PlayerBridge victim = bridge.wrap(player);
+        McInventory home = (McInventory) victim.inventory();
+        // Read from the copies: a handler may empty the inventory before it reads the list. The
+        // live stack of an entry is the recorded object, whatever its slot holds by then.
         DeathDrops drops =
-                new DeathDrops(count, index -> bridge.itemCodec().snapshot(copies[index]));
+                new DeathDrops(
+                        count,
+                        index -> bridge.itemCodec().snapshot(copies[index]),
+                        index ->
+                                McLiveStack.inPlace(
+                                        bridge,
+                                        home,
+                                        listedSlots[index],
+                                        originals[index],
+                                        items[index]));
         String damageType =
                 source.typeHolder().unwrapKey().map(k -> k.location().toString()).orElse("unknown");
         Entity killer = source.getEntity();
         Optional<EntityBridge> killerBridge =
                 killer == null ? Optional.empty() : Optional.of(bridge.entity(killer));
-        PlayerDeath death =
-                new PlayerDeath(bridge.wrap(player), damageType, killerBridge, drops, gameKeeps);
+        PlayerDeath death = new PlayerDeath(victim, damageType, killerBridge, drops, gameKeeps);
         hook.fire(death);
 
         int[] slots = new int[count];
