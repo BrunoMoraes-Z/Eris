@@ -191,7 +191,7 @@ Known differences:
 
 ## Stacks above 99
 
-A player's inventory takes any count in `setItem`, and the game cannot save a count above 99: the whole player is then not saved (`Value must be within range [1;99]`), on Paper 133 as on Eris **[probe]**. Eris differs from Paper here on purpose: `InventoryBridge#set` on a player's inventory and `setEquipment` on a living entity clamp to 99. What exceeds 99 is dropped, as it already is by a chest, by an ender chest and by a write through a view. Other containers are not changed, so bulk storage keeps its counts.
+A player's inventory takes any count in `setItem`, and the game cannot save a count above 99: the whole player is then not saved (`Value must be within range [1;99]`), on Paper 133 as on Eris **[probe]**. Eris differs from Paper here on purpose: `InventoryBridge#set` on a player's inventory and `setEquipment` on a living entity clamp to the limit of a view (section 3): 99, or more where the slot already holds more or the container declares more. What exceeds it is dropped, as it already is by a chest, by an ender chest and by a write through a view. Other containers are not changed, so bulk storage keeps its counts.
 
 ## Tracks
 

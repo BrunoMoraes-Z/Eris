@@ -259,19 +259,14 @@ final class McInventory implements InventoryBridge {
             }
         }
         net.minecraft.world.item.ItemStack made = bridge.itemCodec().toStack(stack);
+        // The game cannot save a count above 99, a player with one such stack is not saved at all,
+        // and a player's inventory, unlike other containers, takes any count in setItem. The limit
+        // is a view's (ADR-049), so that a mod's larger stacks are not cut.
         if (container instanceof Inventory) {
-            clampToSaveable(made);
+            made.limitSize(McLiveStack.limit(container, stored(container, slot).getCount()));
         }
         container.setItem(slot, made);
         container.setChanged();
-    }
-
-    /**
-     * The game cannot save a count above 99, and a player with one such stack is not saved at all.
-     * A player's inventory, unlike other containers, takes any count in {@code setItem}.
-     */
-    static void clampToSaveable(net.minecraft.world.item.ItemStack stack) {
-        stack.limitSize(net.minecraft.world.item.Item.ABSOLUTE_MAX_STACK_SIZE);
     }
 
     @Override

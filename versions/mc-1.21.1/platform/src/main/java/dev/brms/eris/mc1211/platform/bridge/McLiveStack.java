@@ -181,7 +181,7 @@ final class McLiveStack implements LiveStack {
      * stack has already, and what its home container declares ({@code null} when the slot no longer
      * holds the stack). A lower limit would destroy items in a mod's bulk storage.
      */
-    private static int limit(Container container, int current) {
+    static int limit(Container container, int current) {
         int limit = Math.max(Item.ABSOLUTE_MAX_STACK_SIZE, current);
         return container == null ? limit : Math.max(limit, container.getMaxStackSize());
     }

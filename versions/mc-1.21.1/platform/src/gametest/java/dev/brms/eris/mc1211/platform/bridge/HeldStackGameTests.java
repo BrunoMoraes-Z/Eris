@@ -133,6 +133,26 @@ public final class HeldStackGameTests {
         helper.succeed();
     }
 
+    /** A mod's larger stack in a player's slot survives being written back, as through a view. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aLargerStackAlreadyHeldIsNotCut(GameTestHelper helper) {
+        ServerPlayer player = mockPlayer(helper);
+        try {
+            var wrapped = bridge(helper).wrap(player);
+            player.getInventory().setItem(0, new ItemStack(Items.DIAMOND, 500));
+            player.getInventory().armor.set(3, new ItemStack(Items.IRON_HELMET, 300));
+
+            wrapped.inventory().set(0, wrapped.inventory().get(0));
+            wrapped.setEquipment(EquipmentSlotKind.HEAD, wrapped.equipment(EquipmentSlotKind.HEAD));
+
+            expectStack(helper, "slot", player.getInventory().getItem(0), 500);
+            expectStack(helper, "helmet", player.getInventory().armor.get(3), 300);
+        } finally {
+            removePlayer(helper, player);
+        }
+        helper.succeed();
+    }
+
     /** Only a player is clamped: a mod's bulk storage keeps its counts. */
     @GameTest(template = "empty", batch = BATCH)
     public static void aBulkContainerKeepsItsCounts(GameTestHelper helper) {
