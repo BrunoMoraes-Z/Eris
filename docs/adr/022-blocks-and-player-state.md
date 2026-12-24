@@ -209,3 +209,33 @@ Known difference: in `onDisable`, a snapshot taken off the server thread of a lo
 | `testkit` | `ProtectionDifferentialTest`: the claim depth step becomes equal to Paper; add a buried chest and a buried barrel | The GriefPrevention scenario logs no exception, with and without an NMS grant |
 
 With no plugin nothing calls any of this, so the idle cost is zero.
+
+## Amendment G: piston move reaction (2026-12-24, ruling of `eris-architect`)
+
+WorldGuard 7.0.12 calls `Block#getPistonMoveReaction()` for every block an extending piston pushes. The binding throws there, and ten failures disable the plugin, which leaves every region unprotected (`PistonDisableDifferentialTest`).
+
+**Facts** (`javap` on Paper 1.21.1 build 133, NeoForge 21.1.268 sources)
+
+- `CraftBlock` and `CraftBlockData` both read `BlockState#getPistonPushReaction` of the current state, on every call and with no thread check, and map it by ordinal.
+- NeoForge's `BlockState#getPistonPushReaction` first asks the block (`IBlockExtension#getPistonPushReaction(BlockState)`), then falls back to the block's properties. A mod can therefore answer differently per state.
+
+**Ruling:** `BlockBridge#pistonReaction(String state)`, `@AnyThread`, returns the new enum `PistonReaction`, or empty for an invalid state. It is a separate live read, not a field of `BlockTypeInfo`: that record is cached per block from the default state. The platform may cache the parsed state, never the reaction.
+
+| `PistonReaction` | NeoForge `PushReaction` | Bukkit `PistonMoveReaction` |
+|---|---|---|
+| `NORMAL` | `NORMAL` | `MOVE` |
+| `DESTROY` | `DESTROY` | `BREAK` |
+| `BLOCK` | `BLOCK` | `BLOCK` |
+| `IGNORE` | `IGNORE` | `IGNORE` |
+| `PUSH_ONLY` | `PUSH_ONLY` | `PUSH_ONLY` |
+
+Both mappings go by name, not by ordinal. The method is a throwing `default` only so that this contract compiles before its implementation; **the slice is not done until that default is removed**. The test fakes of the paper module implement the interface too, so it goes in a last commit, once both halves are merged.
+
+| Module | Work | Tests |
+|---|---|---|
+| `versions/*/platform` | `McBlocks#pistonReaction` over the cached parsed state | GameTests: one vanilla block for each of `NORMAL`, `DESTROY`, `BLOCK` and `PUSH_ONLY`, compared with the game's own answer; a test mod block that answers per state; an invalid state gives empty; a call from another thread |
+| `versions/*/paper` | `ErisBlock#getPistonMoveReaction` from the state now at the position, `ErisBlockData#getPistonMoveReaction` from its own state; `FakeBlocks` | Unit tests of the five mappings and of both callers; a block changed between two calls gives the new answer |
+| `versions/*/craftbukkit` | None expected: the generated forwards carry the method | `CraftBlock` and `CraftBlockData` answer (`NmsFacadeTest`) |
+| `testkit` | None | `PistonDisableDifferentialTest` green, `-Peris.scope=blocks` |
+
+Nothing calls this without plugins, so the idle cost is zero. `Entity#getPistonMoveReaction` is a different read and stays unsupported.
