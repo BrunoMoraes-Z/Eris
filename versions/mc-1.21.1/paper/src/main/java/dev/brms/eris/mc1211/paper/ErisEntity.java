@@ -71,6 +71,11 @@ public class ErisEntity extends UnsupportedEntity {
         return server;
     }
 
+    /** A write that runs now on the server thread, otherwise on the next tick (facade use). */
+    protected final void onServerThread(String method, Runnable write) {
+        AsyncGuard.run(server, method, write);
+    }
+
     /**
      * Tells this object that another one is the Bukkit object plugins see (the CraftBukkit facade
      * forwards to an Eris object it owns). Events and results then carry the owner, so identity and

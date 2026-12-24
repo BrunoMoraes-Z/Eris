@@ -126,6 +126,8 @@ def generateForwards = tasks.register('generateForwards', JavaExec) {
             'CraftTameableBase=org.bukkit.entity.Tameable' +
                     ';extends=org.bukkit.craftbukkit.entity.CraftAnimals' +
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    // CraftAnimals has the members of Animals, some answered by the game entity.
+                    ';minus=org.bukkit.entity.Animals' +
                     ';delegate=org.bukkit.entity.Tameable;accessor=tameableDelegate',
             'CraftProjectileBase=org.bukkit.entity.Projectile' +
                     ';extends=org.bukkit.craftbukkit.entity.CraftEntity' +
