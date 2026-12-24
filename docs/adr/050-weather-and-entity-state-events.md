@@ -1,6 +1,6 @@
 # ADR-050: Weather and entity state events
 
-- Status: Proposed; design by `eris-architect`. The platform half of weather and lightning (track E1a) is implemented, the rest is not. Owner questions at the end carry defaults
+- Status: Proposed; design by `eris-architect`. Weather and lightning (tracks E1a and E1b) are implemented, the entity state events (E2) are not. Owner questions at the end carry defaults
 - Date: 2026-12-24
 - Relates to: ADR-016 (fake players), ADR-019 (persistent data format, not written), ADR-022 (`strikeLightning`, `ErisLightning`), ADR-027 (mob targets), ADR-028 and ADR-031 (mod veto, plugin cancel), ADR-039 (hook form), ADR-042 (handler lists), ADR-044 (entity spawn hook)
 - Not here: ADR-043 (player actions), ADR-045 (entities changing blocks), ADR-046 (growth), ADR-047 (vehicles, brewed and thrown potions, portals)
@@ -211,7 +211,7 @@ Same jars and script on Paper build 133 and on Eris. A logging fixture records c
 | 6 | a zombie under water with a short `DrownedConversionTime`, refused by the fixture, control allowed | reason; type; the number of asks in a fixed time |
 | 7 | a zombie villager near the end of its cure, allowed | `CURED` |
 
-WorldGuard's configuration keys for these settings are **[to verify]**; the fields read are `disableWeather`, `disableThunder`, `disablePigZap`, `disableVillagerZap` and `disableCreeperPower`.
+WorldGuard 7.0.12 reads the weather settings from `weather.disable-weather` and `weather.disable-thunderstorm` **[verified in E1b]**; the keys of the other settings are **[to verify]**. The fields read are `disableWeather`, `disableThunder`, `disablePigZap`, `disableVillagerZap` and `disableCreeperPower`.
 
 **GameTests**, for what Paper cannot show. `WeatherGameTests` (`worlds`): a level with derived data fires nothing; a mod bolt is `UNKNOWN`; a mod veto is sticky and a `LOWEST` mod cannot undo a plugin's cancel. `EntityStateGameTests` (`events`): `FakePlayer` silent; a refused conversion **keeps its equipment** and no item exists twice; no new ask before the timer runs out; a refused pig keeps its health and mods get no `LivingConversionEvent.Post`; notes never leak to another entity; each Mixin applied.
 

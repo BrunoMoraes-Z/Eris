@@ -3,6 +3,8 @@
 package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.LightningInfo;
+import dev.brms.eris.bridge.PlayerBridge;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LightningStrike;
 import org.bukkit.entity.Player;
@@ -11,11 +13,17 @@ import org.bukkit.entity.Player;
 @SuppressWarnings({"unchecked", "this-escape", "deprecation"})
 final class ErisLightning extends ErisEntity implements LightningStrike {
 
+    private final ErisServer erisServer;
     private final boolean effect;
+    private final PlayerBridge causingPlayer;
 
-    ErisLightning(ErisServer server, EntityBridge bridge, boolean effect) {
+    ErisLightning(ErisServer server, EntityBridge bridge) {
         super(server, bridge);
-        this.effect = effect;
+        this.erisServer = server;
+        // Read once: nothing holds a refused bolt, so the bridge may not answer later.
+        LightningInfo info = bridge.lightning().orElse(null);
+        this.effect = info != null && info.effect();
+        this.causingPlayer = info == null ? null : info.causingPlayer().orElse(null);
     }
 
     @Override
@@ -45,7 +53,7 @@ final class ErisLightning extends ErisEntity implements LightningStrike {
 
     @Override
     public Player getCausingPlayer() {
-        return null;
+        return causingPlayer == null ? null : erisServer.objects().player(causingPlayer);
     }
 
     @Override
@@ -65,7 +73,7 @@ final class ErisLightning extends ErisEntity implements LightningStrike {
 
     @Override
     public Entity getCausingEntity() {
-        return null;
+        return getCausingPlayer();
     }
 
     @Override

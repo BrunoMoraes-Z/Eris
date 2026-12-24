@@ -428,11 +428,9 @@ public class ErisWorld extends UnsupportedWorld {
             throw new IllegalArgumentException("location");
         }
         AsyncGuard.catchOp(server, "lightning strike");
+        // A refused bolt is returned too, as on Paper; the event marked its wrapper.
         return bridge.strikeLightning(server.objects().record(location), effect)
-                .map(bolt ->
-                        effect
-                                ? new ErisLightning(server, bolt, true)
-                                : (org.bukkit.entity.LightningStrike) server.objects().entity(bolt))
+                .map(bolt -> (org.bukkit.entity.LightningStrike) server.objects().entity(bolt))
                 .orElse(null);
     }
 

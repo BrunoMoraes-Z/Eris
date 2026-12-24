@@ -111,7 +111,11 @@ public final class FiredEvents {
                     org.bukkit.event.hanging.HangingPlaceEvent.class,
                     org.bukkit.event.hanging.HangingBreakEvent.class,
                     org.bukkit.event.hanging.HangingBreakByEntityEvent.class,
-                    org.bukkit.event.entity.EntityDamageByBlockEvent.class);
+                    org.bukkit.event.entity.EntityDamageByBlockEvent.class,
+                    // ADR-050: weather and lightning
+                    org.bukkit.event.weather.WeatherChangeEvent.class,
+                    org.bukkit.event.weather.ThunderChangeEvent.class,
+                    org.bukkit.event.weather.LightningStrikeEvent.class);
 
     private FiredEvents() {}
 

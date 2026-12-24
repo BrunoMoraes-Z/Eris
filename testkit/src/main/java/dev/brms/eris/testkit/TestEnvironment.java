@@ -206,6 +206,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.lpdrive");
     }
 
+    /** The {@code weatherdrive} fixture plugin: drives weather and lightning (ADR-050). */
+    public static Path weatherDrivePlugin() {
+        return required("eris.test.fixture.weatherdrive");
+    }
+
     /** The {@code wedrive} fixture plugin: drives WorldEdit commands as the bot. */
     public static Path wedrivePlugin() {
         return required("eris.test.fixture.wedrive");
