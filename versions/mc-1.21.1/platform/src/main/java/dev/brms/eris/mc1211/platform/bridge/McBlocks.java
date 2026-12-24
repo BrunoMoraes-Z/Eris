@@ -5,6 +5,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 import dev.brms.eris.bridge.BlockBridge;
 import dev.brms.eris.bridge.BlockHooks;
 import dev.brms.eris.bridge.BlockTypeInfo;
+import dev.brms.eris.bridge.PistonReaction;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -131,6 +132,20 @@ final class McBlocks implements BlockBridge {
         } catch (com.mojang.brigadier.exceptions.CommandSyntaxException | RuntimeException bad) {
             return Optional.empty();
         }
+    }
+
+    @Override
+    public Optional<PistonReaction> pistonReaction(String state) {
+        // Asked on every call: NeoForge lets the block answer per state (ADR-022 Amendment G).
+        return state(state)
+                .map(parsedState ->
+                        switch (parsedState.getPistonPushReaction()) {
+                            case NORMAL -> PistonReaction.NORMAL;
+                            case DESTROY -> PistonReaction.DESTROY;
+                            case BLOCK -> PistonReaction.BLOCK;
+                            case IGNORE -> PistonReaction.IGNORE;
+                            case PUSH_ONLY -> PistonReaction.PUSH_ONLY;
+                        });
     }
 
     @Override

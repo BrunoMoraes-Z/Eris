@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import org.bukkit.Material;
+import org.bukkit.block.PistonMoveReaction;
 import org.bukkit.block.data.BlockData;
 
 /**
@@ -184,6 +185,11 @@ public class ErisBlockData extends UnsupportedBlockData
      */
     final ErisBlockData unspecified() {
         return server.objects().blockData(state, null);
+    }
+
+    @Override
+    public PistonMoveReaction getPistonMoveReaction() {
+        return server.blocks().pistonReaction(state);
     }
 
     @Override
