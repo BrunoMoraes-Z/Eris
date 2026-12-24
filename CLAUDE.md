@@ -35,6 +35,14 @@ Model policy: engineers (`*-engineer`) and `eris-compat-tester` run on **Sonnet*
 3. `eris-reviewer` validates each track: build, tests, rules. Findings go back to the engineer until approved.
 4. Commit per approved track. Commit messages in English, imperative mood, without any session links.
 
+## Test scope
+Run what the change can break, not everything. Tests are grouped by area; a scope is the changed area plus the areas around it (item spawning means items, entities and whatever consumes them, such as inventories and hoppers).
+- While developing and fixing review findings: only the tests of the changed area.
+- Review: read the diff and attack it with targeted probes; do not repeat a run that already passed on the same commit.
+- Before main, once, on the final commit: build, then the GameTests and Paper differentials of the scope; `*ParityTest` and `MixinAuditTest` only when hooks or Mixins change; the test pack only when `versions/*/platform`, `versions/*/boot` or `bootstrap*` change.
+- Full regression (every GameTest, system test and the test pack): once a day, at the end of the day, on main. A failure there is fixed or the change that caused it is reverted.
+- Only item or data loss, crashes, hangs and broken mods block a merge in review; other findings become tasks. Keep tracks small.
+
 ## Test modpack
 Every test with real mods runs on the pack of `testkit/testpack` (76 mods); the full ATM10 comes back at a much later stage.
 
