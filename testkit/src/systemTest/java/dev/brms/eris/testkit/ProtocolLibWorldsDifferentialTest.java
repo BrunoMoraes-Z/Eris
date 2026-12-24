@@ -25,6 +25,7 @@ class ProtocolLibWorldsDifferentialTest {
 
     private static final String SCRIPT = "plib-worlds";
     private static final int PLAY_RESPAWN = 0x47;
+    private static final int PLAY_SYSTEM_CHAT = 0x6C;
 
     /** A stack frame in BukkitConverters; the group is what both servers print alike. */
     private static final Pattern FRAME =
@@ -44,15 +45,36 @@ class ProtocolLibWorldsDifferentialTest {
     private static List<String> client(int port) throws Exception {
         List<String> out = new ArrayList<>();
         try (MinimalClient client = PlibSupport.connect(port, "PlibBot")) {
-            for (MinimalClient.PlayPacket packet : client.collectPackets(Duration.ofSeconds(12))) {
-                if (packet.id() == PLAY_RESPAWN) {
-                    out.add("respawn " + dimension(packet.data()));
-                }
+            // The probe teleports on the server's tick clock and tells the player when it is
+            // done, so the client reads until that line, however long the ticks take.
+            List<MinimalClient.PlayPacket> packets =
+                    client.collectPackets(
+                            Duration.ofMinutes(3), ProtocolLibWorldsDifferentialTest::isDone);
+            if (packets.isEmpty() || !isDone(packets.get(packets.size() - 1))) {
+                out.add("MISSING: plibworlds-done within 3 minutes");
             }
+            addRespawns(packets, out);
             client.sendChatCommand("plibworlds");
-            client.collectPackets(Duration.ofSeconds(3));
+            // A respawn that arrives after the last expected one is compared too.
+            addRespawns(client.collectPackets(Duration.ofSeconds(3)), out);
         }
         return out;
+    }
+
+    private static void addRespawns(List<MinimalClient.PlayPacket> packets, List<String> out)
+            throws IOException {
+        for (MinimalClient.PlayPacket packet : packets) {
+            if (packet.id() == PLAY_RESPAWN) {
+                out.add("respawn " + dimension(packet.data()));
+            }
+        }
+    }
+
+    /** The system chat line the probe sends after its last teleport. */
+    private static boolean isDone(MinimalClient.PlayPacket packet) {
+        return packet.id() == PLAY_SYSTEM_CHAT
+                && new String(packet.data(), java.nio.charset.StandardCharsets.UTF_8)
+                        .contains("plibworlds-done");
     }
 
     /** {@code CommonPlayerSpawnInfo}: the dimension type id (varint), then the dimension key. */

@@ -954,6 +954,17 @@ public final class MinimalClient implements AutoCloseable {
      */
     public List<PlayPacket> collectPackets(Duration window)
             throws IOException, DataFormatException {
+        return collectPackets(window, packet -> false);
+    }
+
+    /**
+     * Like {@link #collectPackets(Duration)}, but returns as soon as a packet matches {@code last}:
+     * for a scenario the server runs on its own tick clock, which a busy machine stretches, and
+     * that ends with a recognisable packet. {@code window} is only the limit.
+     */
+    public List<PlayPacket> collectPackets(
+            Duration window, java.util.function.Predicate<PlayPacket> last)
+            throws IOException, DataFormatException {
         long deadline = System.nanoTime() + window.toNanos();
         List<PlayPacket> packets = new ArrayList<>();
         try {
@@ -975,6 +986,9 @@ public final class MinimalClient implements AutoCloseable {
                                 java.nio.ByteBuffer.allocate(4).putFloat(25f).array());
                     }
                     packets.add(new PlayPacket(packet.id(), packet.data()));
+                    if (last.test(packets.get(packets.size() - 1))) {
+                        break;
+                    }
                 }
             }
         } catch (java.net.SocketTimeoutException e) {
