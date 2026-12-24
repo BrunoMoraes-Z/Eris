@@ -22,8 +22,8 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 /**
  * The item placements of real players that {@code CommonHooks#onPlaceItemIntoWorld} is asking
  * about, innermost first. A frame tells the place hook which hand and stack the game used, which
- * the NeoForge event does not say. Frames exist only while a plugin listens to placements; server
- * thread only.
+ * the NeoForge event does not say, and keeps what listeners did to that stack. Frames exist only
+ * while a plugin listens to placements; server thread only.
  */
 public final class PlacementFrames {
 

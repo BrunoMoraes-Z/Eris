@@ -187,6 +187,7 @@ Known differences:
 
 - A `setType` of the event's stack in `BlockPlaceEvent` refuses the placement. Paper places the old block and consumes one of the new item. The game on Eris still holds the old object, so nothing would be consumed and a block would appear for free.
 - A `setType` of the event's stack in a right click in the air denies the use of the item. The game still holds the old object, and the result of using it would overwrite the new item. Paper goes on with the new type, so an item that acts by itself does not act on Eris in that click.
+- Both checks see only a type change made through the event's own stack. A `setType` through another view of the hand, such as `getInventory().getItemInMainHand()`, is not seen: the game goes on with the old object, so in `BlockPlaceEvent` the new item stays whole and the block is free, and in an air click the old item is used **[from the code, not run]**.
 
 ## Stacks above 99
 
