@@ -20,6 +20,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.Chest;
 import org.bukkit.block.Hopper;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
@@ -34,6 +35,7 @@ import org.bukkit.event.entity.ItemDespawnEvent;
 import org.bukkit.event.entity.ItemSpawnEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.metadata.MetadataValue;
@@ -46,8 +48,9 @@ import org.bukkit.plugin.java.JavaPlugin;
  * writes {@code GP_ITEMOWNER}. A second client, {@code Stranger}, may be online.
  *
  * <p>The scenario is read from {@code plugins/ItemDrive/scenario.txt}: {@code lock}, {@code
- * merge-larger}, {@code edit}, {@code spawn}, {@code keep-essentials} or {@code keep-fixture} or
- * {@code grave}.
+ * merge-larger}, {@code edit}, {@code spawn}, {@code keep-essentials}, {@code keep-fixture}, {@code
+ * grave}, {@code partial} (ADR-049: repeated partial changes in a death) or {@code overfill}
+ * (ADR-049: a chest set past its limit through a view).
  *
  * <p>In the {@code grave} scenario the bot dies once for each way a grave plugin can take the items
  * in {@code PlayerDeathEvent}. The fixture keeps the stacks as the API hands them out, without
@@ -188,6 +191,19 @@ public final class ItemDrivePlugin extends JavaPlugin implements Listener {
                 inventory.getItem(0).setAmount(2);
                 inventory.getItem(1).setAmount(0);
             }
+            // ADR-049: repeated partial changes of one listed stack, the list never read.
+            case "removetwice" -> {
+                inventory.removeItem(new ItemStack(Material.DIAMOND, 2));
+                inventory.removeItem(new ItemStack(Material.DIAMOND, 2));
+            }
+            case "removeadd" -> {
+                inventory.removeItem(new ItemStack(Material.DIAMOND, 2));
+                inventory.addItem(new ItemStack(Material.DIAMOND, 2));
+            }
+            case "addtwice" -> {
+                inventory.addItem(new ItemStack(Material.DIAMOND, 2));
+                inventory.addItem(new ItemStack(Material.DIAMOND, 2));
+            }
             default -> {
                 drops.remove(0);
                 event.getItemsToKeep().add(inventory.getItem(0).clone());
@@ -202,6 +218,7 @@ public final class ItemDrivePlugin extends JavaPlugin implements Listener {
     private static boolean changesBeforeReading(String mode) {
         return switch (mode) {
             case "empty", "emptyread", "retype", "retyperead" -> true;
+            case "removetwice", "removeadd", "addtwice" -> true;
             default -> false;
         };
     }
@@ -330,6 +347,8 @@ public final class ItemDrivePlugin extends JavaPlugin implements Listener {
             case "edit" -> edit();
             case "spawn" -> spawns();
             case "grave" -> graves();
+            case "partial" -> partials();
+            case "overfill" -> overfill();
             default -> keep();
         }
         then(1, () -> bot().sendMessage("wg: scenario done"));
@@ -514,6 +533,32 @@ public final class ItemDrivePlugin extends JavaPlugin implements Listener {
                     List<String> asked = new ArrayList<>(despawns);
                     asked.sort(null);
                     say("despawn: events=" + asked + " ground=" + ground(233.5, PICKUP_Z, 5));
+                });
+    }
+
+    private void partials() {
+        graveDeath("removetwice");
+        graveDeath("removeadd");
+        graveDeath("addtwice");
+    }
+
+    /** Sets a chest slot to 127 through a view; the test restarts the server and reads it. */
+    private void overfill() {
+        console("forceload add 222 220");
+        then(
+                20,
+                () -> {
+                    Block block = world.getBlockAt(222, Y + 1, 220);
+                    block.setType(Material.CHEST);
+                    Inventory chest = ((Chest) block.getState()).getInventory();
+                    chest.setItem(0, new ItemStack(Material.DIAMOND, 5));
+                    ItemStack view = chest.getItem(0);
+                    view.setAmount(127);
+                    say(
+                            "overfill set: view="
+                                    + view.getAmount()
+                                    + " slot="
+                                    + chest.getItem(0).getAmount());
                 });
     }
 

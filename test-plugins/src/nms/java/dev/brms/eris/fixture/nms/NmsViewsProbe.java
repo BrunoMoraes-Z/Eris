@@ -85,7 +85,8 @@ final class NmsViewsProbe {
 
     /**
      * Bytes allocated by {@code getContents()} of 41 full slots, plain stacks and then named ones,
-     * and by {@code getType()}, {@code getAmount()} and {@code setAmount()} on a view.
+     * by {@code getType()} and {@code getAmount()} on a view, and by those two with {@code
+     * setAmount()}.
      */
     @SuppressWarnings("deprecation")
     static String budget(Player player) {
@@ -104,12 +105,17 @@ final class NmsViewsProbe {
             long named = allocated(() -> sink = inventory.getContents());
             inventory.setItem(0, new ItemStack(Material.DIAMOND, 5));
             ItemStack view = inventory.getItem(0);
+            long read =
+                    allocated(() -> {
+                        sink = view.getType();
+                        sink = view.getAmount();
+                    });
             long access =
                     allocated(() -> {
                         sink = view.getType();
                         view.setAmount(view.getAmount() == 4 ? 5 : 4);
                     });
-            return plain + "," + named + "," + access;
+            return plain + "," + named + "," + read + "," + access;
         } finally {
             inventory.clear();
         }

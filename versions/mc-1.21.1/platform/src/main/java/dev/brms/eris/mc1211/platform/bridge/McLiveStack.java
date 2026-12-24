@@ -16,11 +16,11 @@ import net.minecraft.world.item.ItemStack;
  * <p>Where the container keeps its own stacks ({@link Mode#IN_PLACE}) the object is the game's and
  * a write changes it in place. While the slot still holds it, the object is then put back with
  * {@code setItem}, so the container clamps it and keeps its own bookkeeping; a container that
- * refuses or stores a copy has the last word, and one that throws is left as it was. A write never
- * sets more than the game can save. Where the container only adapts another storage ({@link
- * Mode#ADAPTER}) the object is a private copy, and a write goes to the slot only while the slot
- * still equals that copy: the storage's own stack is never changed. A {@link Mode#DETACHED} stack
- * reaches nothing and has no limit.
+ * refuses or stores a copy has the last word, and one that throws is left as it was. Where the
+ * container only adapts another storage ({@link Mode#ADAPTER}) the object is a private copy, and a
+ * write goes to the slot only while the slot still equals that copy: the storage's own stack is
+ * never changed, and once emptied the view lets go of the slot. A write never raises a count past
+ * {@link #limit}. A {@link Mode#DETACHED} stack reaches nothing and has no limit.
  *
  * <p>The game answers air and no components for a stack of count 0, so the item is remembered and a
  * copy of a held object is always taken with {@link #copyOf}. {@code ItemStack.EMPTY} is never
@@ -94,18 +94,22 @@ final class McLiveStack implements LiveStack {
         requireWrite();
         int wanted = Math.max(0, count);
         ItemStack held = stack;
-        if (mode == Mode.ADAPTER) {
-            ItemStack next = copyOf(held, wanted);
-            writeThrough(next);
-            held.setCount(next.getCount());
-            return;
-        }
         if (mode == Mode.DETACHED) {
             held.setCount(wanted);
             return;
         }
-        wanted = Math.min(wanted, Item.ABSOLUTE_MAX_STACK_SIZE);
+        if (mode == Mode.ADAPTER) {
+            Container container = homeMatching(held);
+            ItemStack next = copyOf(held, Math.min(wanted, limit(container, held.getCount())));
+            if (container != null) {
+                next = writeThrough(container, next);
+            }
+            held.setCount(next.getCount());
+            letGoIfEmptied();
+            return;
+        }
         Container container = homeHolding(held);
+        wanted = Math.min(wanted, limit(container, held.getCount()));
         if (container == null) {
             held.setCount(wanted);
         } else if (wanted == 0) {
@@ -130,14 +134,18 @@ final class McLiveStack implements LiveStack {
         // what the object is restored from.
         ItemStack before = copyOf(held, 1);
         ItemStack next = bridge.itemCodec().toStackOnto(snapshot, before);
-        Item nextItem = next.getItem();
-        if (mode == Mode.IN_PLACE && next.getCount() > Item.ABSOLUTE_MAX_STACK_SIZE) {
-            next.setCount(Item.ABSOLUTE_MAX_STACK_SIZE);
+        Container container = null;
+        if (mode != Mode.DETACHED) {
+            container = mode == Mode.ADAPTER ? homeMatching(held) : homeHolding(held);
+            next.setCount(Math.min(next.getCount(), limit(container, held.getCount())));
         }
         if (mode == Mode.ADAPTER) {
-            writeThrough(next);
+            if (container != null) {
+                next = writeThrough(container, next);
+            }
+            container = null;
         }
-        Container container = mode == Mode.IN_PLACE ? homeHolding(held) : null;
+        Item nextItem = next.getItem();
         if (nextItem == item) {
             int oldCount = held.getCount();
             ItemCodec.writeInPlace(held, next);
@@ -154,11 +162,45 @@ final class McLiveStack implements LiveStack {
                 putBack(container, held, next, failure);
                 throw failure;
             }
+            ItemStack now = McInventory.stored(container, slot);
+            if (now == held || !now.isEmpty() && ItemStack.isSameItemSameComponents(now, held)) {
+                // Refused: this still stands for the old stack.
+                stack = now;
+                return;
+            }
         }
         stack = next;
         item = nextItem;
         if (container != null) {
             follow(container, next);
+        }
+    }
+
+    /**
+     * The most a write may set on a stack of {@code current}: what the game can save, what the
+     * stack has already, and what its home container declares ({@code null} when the slot no longer
+     * holds the stack). A lower limit would destroy items in a mod's bulk storage.
+     */
+    private static int limit(Container container, int current) {
+        int limit = Math.max(Item.ABSOLUTE_MAX_STACK_SIZE, current);
+        return container == null ? limit : Math.max(limit, container.getMaxStackSize());
+    }
+
+    /** The home container while its slot still equals the copy of an adapter view. */
+    private Container homeMatching(ItemStack copy) {
+        Container container = home.container();
+        return container != null && ItemStack.matches(McInventory.stored(container, slot), copy)
+                ? container
+                : null;
+    }
+
+    /**
+     * An emptied adapter view has nothing that could show whether the slot is still the same, and
+     * refilling a slot that is merely empty could create items.
+     */
+    private void letGoIfEmptied() {
+        if (mode == Mode.ADAPTER && stack.getCount() <= 0) {
+            mode = Mode.DETACHED;
         }
     }
 
@@ -199,9 +241,15 @@ final class McLiveStack implements LiveStack {
         int oldCount = held.getCount();
         try {
             McInventory.store(container, slot, ItemStack.EMPTY);
-            if (!McInventory.stored(container, slot).isEmpty()) {
-                // Refused: the stack keeps its count.
-                follow(container, held);
+            ItemStack now = McInventory.stored(container, slot);
+            if (!now.isEmpty()) {
+                if (now == held || ItemStack.isSameItemSameComponents(now, held)) {
+                    // Refused: the stack keeps its count.
+                    follow(container, held);
+                } else {
+                    // Refilled with something else, which is left alone.
+                    held.setCount(0);
+                }
                 return;
             }
             held.setCount(0);
@@ -259,25 +307,23 @@ final class McLiveStack implements LiveStack {
     }
 
     /**
-     * The write of an adapter view: {@code next} goes to the slot as a new stack, only while the
-     * slot's content equals this view's copy. A container that stores a smaller amount lowers the
-     * count of {@code next}, so that the view keeps matching the slot.
+     * The write of an adapter view whose slot equals its copy: {@code next} goes to the slot as a
+     * new stack. Returns what the view holds afterwards: {@code next} with the count the slot
+     * really has, the old content when the container refused the write, or else {@code next}
+     * unchanged.
      */
-    private void writeThrough(ItemStack next) {
-        Container container = home.container();
-        if (container == null || !ItemStack.matches(McInventory.stored(container, slot), stack)) {
-            return;
-        }
+    private ItemStack writeThrough(Container container, ItemStack next) {
         // A copy of its own for the container; an empty one is ItemStack.EMPTY.
         container.setItem(slot, next.copy());
         ItemStack now = McInventory.stored(container, slot);
-        if (!now.isEmpty()
-                && !next.isEmpty()
-                && now.getCount() < next.getCount()
-                && ItemStack.isSameItemSameComponents(now, next)) {
+        ItemStack taken = next;
+        if (ItemStack.isSameItemSameComponents(now, next)) {
             next.setCount(now.getCount());
+        } else if (ItemStack.isSameItemSameComponents(now, stack)) {
+            taken = copyOf(stack, now.getCount());
         }
         container.setChanged();
+        return taken;
     }
 
     /**

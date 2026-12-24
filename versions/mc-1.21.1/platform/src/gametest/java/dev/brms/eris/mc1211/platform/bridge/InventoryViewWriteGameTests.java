@@ -35,6 +35,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.MinecartChest;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -44,6 +45,7 @@ import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity;
+import net.minecraft.world.level.block.entity.DecoratedPotBlockEntity;
 import net.minecraft.world.level.block.entity.FurnaceBlockEntity;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -312,10 +314,10 @@ public final class InventoryViewWriteGameTests {
 
     /**
      * The shelf is not one of the containers that keep their own stacks, so it is written as an
-     * adapter.
+     * adapter, whose view lets go of the slot once emptied.
      */
     @GameTest(template = "empty", batch = BATCH)
-    public static void anEmptiedBookShelfShowsTheSlotEmpty(GameTestHelper helper) {
+    public static void anEmptiedBookShelfStaysEmpty(GameTestHelper helper) {
         BlockPos at = new BlockPos(1, 2, 1);
         helper.setBlock(at, Blocks.CHISELED_BOOKSHELF);
         ChiseledBookShelfBlockEntity shelf =
@@ -326,16 +328,257 @@ public final class InventoryViewWriteGameTests {
         LiveStack view = wrap(helper, shelf).live(0);
 
         view.setCount(0);
-
         require(helper, shelf.getItem(0).isEmpty(), "the slot is empty");
         require(helper, !helper.getBlockState(at).getValue(occupied), "no book is shown");
         view.setCount(1);
-        com.mojang.logging.LogUtils.getLogger()
-                .info(
-                        "ADR-049 chiseled bookshelf after setCount(1): slot {}, shown {}",
-                        name(shelf.getItem(0)),
-                        helper.getBlockState(at).getValue(occupied));
-        shelf.clearContent();
+        require(helper, shelf.getItem(0).isEmpty(), "the slot stays empty");
+        require(helper, !helper.getBlockState(at).getValue(occupied), "still no book");
+        require(helper, view.count() == 1, "the view reads " + view.count());
+        succeed(helper);
+    }
+
+    // --- bulk storage and the count limit ----------------------------------------------------
+
+    /** A mod's storage that declares its own limit and does not clamp. */
+    private static class Stored implements Container {
+        final NonNullList<ItemStack> items = NonNullList.withSize(3, ItemStack.EMPTY);
+        int limit = 99;
+        boolean refusesOtherItems;
+        boolean frozen;
+        int atLeast;
+        ItemStack refill = ItemStack.EMPTY;
+
+        @Override
+        public int getContainerSize() {
+            return items.size();
+        }
+
+        @Override
+        public boolean isEmpty() {
+            return items.stream().allMatch(ItemStack::isEmpty);
+        }
+
+        @Override
+        public ItemStack getItem(int slot) {
+            return items.get(slot);
+        }
+
+        @Override
+        public ItemStack removeItem(int slot, int amount) {
+            return items.get(slot).split(amount);
+        }
+
+        @Override
+        public ItemStack removeItemNoUpdate(int slot) {
+            return items.set(slot, ItemStack.EMPTY);
+        }
+
+        @Override
+        public void setItem(int slot, ItemStack stack) {
+            ItemStack old = items.get(slot);
+            if (frozen
+                    || refusesOtherItems
+                            && !old.isEmpty()
+                            && !stack.isEmpty()
+                            && stack.getItem() != old.getItem()) {
+                return;
+            }
+            if (!stack.isEmpty() && stack.getCount() < atLeast) {
+                stack.setCount(atLeast);
+            }
+            items.set(slot, stack.isEmpty() && !refill.isEmpty() ? refill.copy() : stack);
+        }
+
+        @Override
+        public int getMaxStackSize() {
+            return limit;
+        }
+
+        @Override
+        public void setChanged() {}
+
+        @Override
+        public boolean stillValid(Player player) {
+            return true;
+        }
+
+        @Override
+        public void clearContent() {
+            items.clear();
+        }
+    }
+
+    /** The same storage, as one of the containers that keep their own stacks. */
+    private static final class Own extends SimpleContainer {
+        final Stored storage = new Stored();
+
+        Own() {
+            super(3);
+        }
+
+        @Override
+        public ItemStack getItem(int slot) {
+            return storage.getItem(slot);
+        }
+
+        @Override
+        public void setItem(int slot, ItemStack stack) {
+            storage.setItem(slot, stack);
+        }
+
+        @Override
+        public int getMaxStackSize() {
+            return storage.getMaxStackSize();
+        }
+    }
+
+    private static void holds(GameTestHelper helper, Container container, LiveStack view, int n) {
+        require(
+                helper,
+                container.getItem(0).getCount() == n && view.count() == n,
+                "expected "
+                        + n
+                        + ": slot "
+                        + container.getItem(0).getCount()
+                        + ", view "
+                        + view.count());
+    }
+
+    private static void bulk(GameTestHelper helper, Container container, Stored storage) {
+        for (int limit : new int[] {4096, 99}) {
+            storage.limit = limit;
+            storage.items.set(0, new ItemStack(Items.DIAMOND, 2048));
+            LiveStack view = wrap(helper, container).live(0);
+
+            view.setCount(2047);
+            holds(helper, container, view, 2047);
+            view.set(ItemSnapshot.of("minecraft:diamond", 2046));
+            holds(helper, container, view, 2046);
+            view.setCount(3000);
+            holds(helper, container, view, limit == 4096 ? 3000 : 2046);
+        }
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void bulkStorageKeepsItsCounts(GameTestHelper helper) {
+        Own own = new Own();
+        bulk(helper, own, own.storage);
+        Stored adapter = new Stored();
+        bulk(helper, adapter, adapter);
+        succeed(helper);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aDecoratedPotHoldsWhatItCanSave(GameTestHelper helper) {
+        BlockPos at = new BlockPos(1, 2, 1);
+        helper.setBlock(at, Blocks.DECORATED_POT);
+        DecoratedPotBlockEntity pot = blockEntity(helper, at, DecoratedPotBlockEntity.class);
+        pot.setTheItem(new ItemStack(Items.DIAMOND, 5));
+        LiveStack view = wrap(helper, pot).live(0);
+
+        view.setCount(127);
+
+        holds(helper, pot, view, 99);
+        reloads(helper, pot, 0, 99);
+        pot.clearContent();
+        succeed(helper);
+    }
+
+    // --- adapter views -----------------------------------------------------------------------
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anEmptiedAdapterViewLetsGoOfTheSlot(GameTestHelper helper) {
+        for (boolean outOfDate : new boolean[] {false, true}) {
+            Stored storage = new Stored();
+            storage.items.set(0, new ItemStack(Items.DIAMOND, 5));
+            LiveStack view = wrap(helper, storage).live(0);
+            if (outOfDate) {
+                storage.items.set(0, new ItemStack(Items.EMERALD, 2));
+            }
+            view.setCount(0);
+            if (outOfDate) {
+                expect(helper, storage, "not its slot", "0: 2x minecraft:emerald");
+            }
+            // The game fills the slot and takes it all again.
+            storage.items.set(0, new ItemStack(Items.IRON_INGOT, 3));
+            storage.items.set(0, ItemStack.EMPTY);
+            view.setCount(5);
+            expect(helper, storage, "nothing is created, out of date " + outOfDate);
+            require(helper, view.count() == 5, "the view reads " + view.count());
+        }
+        succeed(helper);
+    }
+
+    private static void refusesAnotherItem(
+            GameTestHelper helper, Container container, Stored storage) {
+        storage.items.set(0, new ItemStack(Items.DIAMOND, 5));
+        storage.refusesOtherItems = true;
+        LiveStack view = wrap(helper, container).live(0);
+
+        view.set(ItemSnapshot.of("minecraft:stone", 7));
+
+        require(helper, view.typeKey().equals("minecraft:diamond"), view.typeKey());
+        holds(helper, container, view, 5);
+        view.setCount(3);
+        expect(helper, container, "still its slot", "0: 3x minecraft:diamond");
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aRefusedItemChangeLeavesTheViewOnTheOldStack(GameTestHelper helper) {
+        Own own = new Own();
+        refusesAnotherItem(helper, own, own.storage);
+        Stored adapter = new Stored();
+        refusesAnotherItem(helper, adapter, adapter);
+        succeed(helper);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anAdapterViewReadsWhatTheSlotHolds(GameTestHelper helper) {
+        Stored storage = new Stored();
+        storage.items.set(0, named("ore", Items.DIAMOND, 5));
+        LiveStack view = wrap(helper, storage).live(0);
+        storage.frozen = true;
+
+        view.setCount(3);
+        holds(helper, storage, view, 5);
+        view.setCount(0);
+        holds(helper, storage, view, 5);
+        view.set(snapshot(helper, named("bar", Items.DIAMOND, 2)));
+        holds(helper, storage, view, 5);
+        require(
+                helper,
+                view.get().equals(snapshot(helper, named("ore", Items.DIAMOND, 5))),
+                "the old data: " + view.get());
+
+        // Still attached, and a container that stores more is followed as one that stores less.
+        storage.frozen = false;
+        storage.atLeast = 8;
+        view.setCount(2);
+        holds(helper, storage, view, 8);
+        storage.atLeast = 0;
+        view.setCount(6);
+        holds(helper, storage, view, 6);
+        succeed(helper);
+    }
+
+    private static void refillsItself(GameTestHelper helper, Container container, Stored storage) {
+        storage.items.set(0, new ItemStack(Items.DIAMOND, 5));
+        storage.refill = new ItemStack(Items.IRON_INGOT, 1);
+        LiveStack view = wrap(helper, container).live(0);
+
+        view.setCount(0);
+        require(helper, view.count() == 0, "the view is empty: " + view.count());
+        expect(helper, container, "refilled", "0: 1x minecraft:iron_ingot");
+        view.setCount(5);
+        expect(helper, container, "left alone", "0: 1x minecraft:iron_ingot");
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aContainerThatRefillsItselfIsLeftAlone(GameTestHelper helper) {
+        Own own = new Own();
+        refillsItself(helper, own, own.storage);
+        Stored adapter = new Stored();
+        refillsItself(helper, adapter, adapter);
         succeed(helper);
     }
 

@@ -88,14 +88,16 @@ class NmsFacadeTest {
                                 + "villager:---CB-LHS,slime:----B-LHS,arrow:-----P-HS")
                 // ADR-049: the facade's stacks are views of the game's stack objects.
                 .contains("views=true/true/true/true/true/true/true/true/true");
-        // getContents() of 41 plain and 41 named stacks, and one getType + getAmount + setAmount.
+        // getContents() of 41 plain and 41 named stacks, one getType + getAmount, and the two with
+        // setAmount.
         String budget = granted.replaceAll(".* budget=(\\S+).*", "$1");
         System.out.println("ADR-049 budget on the platform, bytes: " + budget);
-        assertThat(budget).matches("\\d+,\\d+,\\d+");
+        assertThat(budget).matches("\\d+,\\d+,\\d+,\\d+");
         String[] bytes = budget.split(",");
         assertThat(Long.parseLong(bytes[0])).as("41 plain stacks").isLessThanOrEqualTo(6656L);
         assertThat(Long.parseLong(bytes[1])).as("41 named stacks").isLessThanOrEqualTo(6656L);
-        assertThat(Long.parseLong(bytes[2])).as("type and amount").isLessThanOrEqualTo(128L);
+        assertThat(Long.parseLong(bytes[2])).as("type and amount").isLessThanOrEqualTo(96L);
+        assertThat(Long.parseLong(bytes[3])).as("with setAmount").isLessThanOrEqualTo(192L);
         assertThat(ungranted)
                 .contains("ERR(NoClassDefFoundError")
                 .contains("plugin NmsUngranted has no NMS access")

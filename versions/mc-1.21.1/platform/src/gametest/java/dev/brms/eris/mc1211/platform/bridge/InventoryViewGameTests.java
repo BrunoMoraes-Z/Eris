@@ -349,7 +349,10 @@ public final class InventoryViewGameTests {
         view.setCount(0);
         expect(helper, adapter, "emptied");
         view.setCount(4);
-        expect(helper, adapter, "revived", "0: 4x minecraft:diamond ore");
+        expect(helper, adapter, "an emptied view has let go");
+        require(helper, view.count() == 4, "only its own stack came back: " + view.count());
+        adapter.handler.setStackInSlot(0, named("ore", Items.DIAMOND, 4));
+        view = inventory.live(0);
         view.set(snapshot(helper, named("bar", Items.DIAMOND, 2)));
         expect(helper, adapter, "set", "0: 2x minecraft:diamond bar");
         view.set(snapshot(helper, new ItemStack(Items.STONE, 3)));

@@ -313,6 +313,67 @@ class ItemProtectionDifferentialTest {
                 .anyMatch(row -> row.contains("grave twin: store=[] ground=[STONEx6] has=[]"));
     }
 
+    /**
+     * ADR-049, a known difference: a partial {@code removeItem} or {@code addItem} in a death
+     * leaves the changed stack in the slot on Eris, so repeated changes add up in the drop. On
+     * Paper only the first one reaches it, which loses or takes items.
+     */
+    @Test
+    void repeatedPartialChangesInADeathAddUpOnEris() throws Exception {
+        Result result = DifferentialRun.both(partials());
+
+        System.out.println(result.markdown());
+        assertThat(result.failures()).isEmpty();
+        requirePartials(rows(result.reference()), "Paper", 3, 3, 7);
+        requirePartials(rows(result.eris()), "Eris", 1, 5, 9);
+    }
+
+    private static FixtureScript partials() {
+        return script(
+                walk(drive("partial")), "grave removetwice", "grave removeadd", "grave addtwice");
+    }
+
+    private static void requirePartials(
+            List<String> rows, String where, int removeTwice, int removeAdd, int addTwice) {
+        int[] diamonds = {removeTwice, removeAdd, addTwice};
+        String[] ways = {"removetwice", "removeadd", "addtwice"};
+        for (int i = 0; i < ways.length; i++) {
+            String text =
+                    "grave "
+                            + ways[i]
+                            + ": store=[] ground=[DIAMONDx"
+                            + diamonds[i]
+                            + " GOLD_INGOTx3 IRON_BOOTSx1 IRON_INGOTx16 OAK_LOGx7 STONEx64] has=[]";
+            assertThat(rows).as("%s on %s", text, where).anyMatch(row -> row.contains(text));
+        }
+    }
+
+    /**
+     * ADR-049, Eris only: a chest set to 127 through a view holds what it can save, and the items
+     * are there after a restart. A count the game cannot save would empty the chest.
+     */
+    @Test
+    void aChestSetPastItsLimitThroughAViewKeepsItsItemsOverARestart() throws Exception {
+        FixtureScript script =
+                walk(drive("overfill"))
+                        .awaitConsole("overfill set", "item: overfill set:.*")
+                        .restart()
+                        .console(
+                                "data get block 222 209 220 Items",
+                                ".*222, 209, 220 has the following block data.*")
+                        .stop()
+                        .build();
+
+        DifferentialRun.Observed eris = DifferentialRun.run(script, DifferentialRun.Target.ERIS);
+
+        assertThat(rows(eris))
+                .anyMatch(row -> row.contains("overfill set: view=64 slot=64"))
+                .anyMatch(row ->
+                        row.contains("has the following block data")
+                                && row.contains("count: 64")
+                                && row.contains("minecraft:diamond"));
+    }
+
     @Test
     void anEditedDropListFallsAlikeOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(edit());
