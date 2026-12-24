@@ -243,6 +243,8 @@ public final class NoPluginAllocationGameTests {
         var despawn = dev.brms.eris.mc1211.platform.ItemMixinSupport.despawn();
         var travel = dev.brms.eris.mc1211.platform.ItemMixinSupport.travel();
         dev.brms.eris.mc1211.platform.ItemMixinSupport.set(null, null, null);
+        var drops = dev.brms.eris.mc1211.platform.DeathMixinSupport.drops();
+        dev.brms.eris.mc1211.platform.DeathMixinSupport.set(null);
         Object placements = PlacementFrames.listener();
         PlacementFrames.listen(placements, false);
         dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler(null);
@@ -262,6 +264,7 @@ public final class NoPluginAllocationGameTests {
             dev.brms.eris.mc1211.platform.HopperMixinSupport.set(moves, pickups);
             dev.brms.eris.mc1211.platform.HangingMixinSupport.set(hangPlace, hangBreak, hangDamage);
             dev.brms.eris.mc1211.platform.ItemMixinSupport.set(merge, despawn, travel);
+            dev.brms.eris.mc1211.platform.DeathMixinSupport.set(drops);
             if (placements != null) {
                 PlacementFrames.listen(placements, true);
             }
@@ -549,10 +552,11 @@ public final class NoPluginAllocationGameTests {
     }
 
     /**
-     * ADR-044: the item entity hooks, measured on the merged method alone, with no plugin allocate
-     * 0 B. The control installs handlers that allocate one 16 B object, which must be seen through
-     * every hook. Run also with C1 only. The {@code CallbackInfo} of the travel injection is built
-     * at its call site, so it is not part of this number (that path is one dimension change).
+     * ADR-044: the item entity and death drop hooks, measured on the merged method alone, with no
+     * plugin allocate 0 B. The control installs handlers that allocate one 16 B object, which must
+     * be seen through every hook. Run also with C1 only. The {@code CallbackInfo} of the travel
+     * injection is built at its call site, so it is not part of this number (that path is one
+     * dimension change).
      */
     @GameTest(template = "empty", batch = "eris_alloc")
     public static void itemHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
@@ -575,6 +579,12 @@ public final class NoPluginAllocationGameTests {
             var travelling = merged(net.minecraft.server.level.ServerLevel.class, "eris$travel");
             var info =
                     new org.spongepowered.asm.mixin.injection.callback.CallbackInfo("test", false);
+            var dropping =
+                    merged(net.neoforged.neoforge.common.CommonHooks.class, "eris$livingDrops");
+            var victim = net.minecraft.world.entity.EntityType.PIG.create(level);
+            var source = level.damageSources().generic();
+            java.util.Collection<net.minecraft.world.entity.item.ItemEntity> fallen =
+                    java.util.List.of();
             java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
             calls.put(
                     "merge",
@@ -590,6 +600,21 @@ public final class NoPluginAllocationGameTests {
                         travelling.invokeExact(
                                 level, (net.minecraft.world.entity.Entity) item, info);
                     });
+
+            calls.put(
+                    "drops",
+                    () ->
+                            intSink =
+                                    (boolean)
+                                                    dropping.invokeExact(
+                                                            false,
+                                                            (net.minecraft.world.entity
+                                                                            .LivingEntity)
+                                                                    victim,
+                                                            source,
+                                                            fallen)
+                                            ? 1
+                                            : 0);
 
             java.util.List<String> failures = new java.util.ArrayList<>();
             for (var entry : calls.entrySet()) {
@@ -615,6 +640,8 @@ public final class NoPluginAllocationGameTests {
                         return false;
                     },
                     a -> sink = new Object());
+            dev.brms.eris.mc1211.platform.DeathMixinSupport.set(
+                    (entity, items, cancelled) -> sink = new Object());
             // At the age limit, so that the despawn question is asked.
             item.lifespan = 0;
             for (var entry : calls.entrySet()) {
@@ -630,6 +657,7 @@ public final class NoPluginAllocationGameTests {
             }
         } finally {
             dev.brms.eris.mc1211.platform.ItemMixinSupport.set(null, null, null);
+            dev.brms.eris.mc1211.platform.DeathMixinSupport.set(null);
             restore.run();
         }
         helper.succeed();

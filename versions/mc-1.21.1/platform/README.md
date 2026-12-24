@@ -128,6 +128,13 @@ one cannot make items vanish. The spawn hook sees no loaded entity, no traveller
 dimensions, no empty item entity and no item entity that NeoForge replaced with the item's own.
 `ItemHookGameTests` counts the items.
 
+`EntityHooks#death` fires once for each death, with the drops the game is about to add
+(`ErisDeathHooks`): `LivingDeathEvent` only records the death, and the event fires from
+`LivingDropsMixin` (the result of `CommonHooks#onLivingDrops`, after every `LivingDropsEvent`
+listener), or at the end of the tick for a death that drops nothing. Removals and replacements act on
+the game's own item entities, and every edited stack is built before any of them changes.
+`DeathHookGameTests` counts the items.
+
 ## A plugin's cancel is final (ADR-031)
 
 A plugin's cancel or deny survives every NeoForge listener that runs after the bridge. The bridge

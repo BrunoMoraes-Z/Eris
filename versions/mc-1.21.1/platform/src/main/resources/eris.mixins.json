@@ -29,6 +29,7 @@
     "FlintAndSteelFireMixin",
     "HopperBlockEntityMixin",
     "ItemEntityMixin",
+    "LivingDropsMixin",
     "ServerLevelTravelMixin",
     "MinecartHopperMixin",
     "VanillaInventoryCodeHooksMixin",
