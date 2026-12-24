@@ -1,6 +1,6 @@
 # ADR-049: Inventory stacks hold the game's stack object
 
-- Status: **Accepted, tracks V1 to V4 implemented** (V1 approved by `eris-architect`, 3d68c390). Open: V5 (changes after the review of 2a50c318), and the test pack run of the Differential section
+- Status: **Implemented**, V1 to V5 (V5 approved by review at df967752). Gate passed: scoped differentials, parity, `MixinAuditTest` and the test pack. The Refined Storage disk, Ars Nouveau repository, filled backpack and Curios checks were done as review GameTests with the real mod jars, at bridge level: no plugin, client, mod screen or restart on the booted pack
 - Date: 2026-12-24
 - Relates to: ADR-009 Amendment B (threads), ADR-011 (code reuse), ADR-020 (items; changes point 3 of its amendment), ADR-044 section 4a (replaces `DeathSlots`)
 - Evidence tags: **[verified]** read for this ADR with `javap` on Paper 1.21.1 build 133, in the NeoForge 21.1.268 patched sources, or by a static scan of the 76-mod test pack. **[probe]** measured by the reviewer's probe on Paper 133, `main` and `feature/item-spawn`. **[to verify]** is for the implementer. Behaviour is described, not copied (ADR-011).
