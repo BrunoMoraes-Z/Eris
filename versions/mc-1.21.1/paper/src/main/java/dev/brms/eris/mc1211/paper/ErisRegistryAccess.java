@@ -88,6 +88,14 @@ public final class ErisRegistryAccess extends UnsupportedRegistryAccess {
         return (ErisServer) org.bukkit.Bukkit.getServer();
     }
 
+    /** Whether {@link #getRegistry(Class)} answers from the game, not with an empty registry. */
+    static boolean hasContent(Class<?> type) {
+        return BRIDGE_IDS.containsKey(type)
+                && (type == org.bukkit.enchantments.Enchantment.class
+                        || type == org.bukkit.potion.PotionEffectType.class
+                        || type.isInterface());
+    }
+
     @Override
     public Registry getRegistry(Class type) {
         return cached(type, () -> build(type));

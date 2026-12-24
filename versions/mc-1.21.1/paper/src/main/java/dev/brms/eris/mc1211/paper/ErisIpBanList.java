@@ -5,11 +5,11 @@ package dev.brms.eris.mc1211.paper;
 import com.google.common.base.Preconditions;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.net.InetAddresses;
-import dev.brms.eris.bridge.ServerInfoBridge;
 import java.net.InetAddress;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
 import java.util.Set;
 import org.bukkit.BanEntry;
 import org.bukkit.ban.IpBanList;
@@ -17,22 +17,28 @@ import org.bukkit.ban.IpBanList;
 /**
  * The read side of Paper's {@code CraftIpBanList} (build 133) over {@link ServerInfoBridge}: the
  * entries are snapshots without the expired bans. Adding, pardoning, saving and removing need a
- * bridge write that does not exist yet and throw {@link UnsupportedOperationException}. Unlike
- * Paper's, the reads are restricted to the server thread, as the bridge's ban reads are.
+ * bridge write that does not exist yet and throw {@link UnsupportedOperationException}. Reads work
+ * from any thread: off the server thread they wait for the next tick, where the game's list (a
+ * plain map) is safe to read (see {@link ErisServer#readOnMainThread}).
  */
 @SuppressWarnings({"unchecked", "rawtypes", "deprecation"})
 final class ErisIpBanList implements IpBanList {
 
-    private final ServerInfoBridge info;
+    private final ErisServer server;
 
-    ErisIpBanList(ServerInfoBridge info) {
-        this.info = info;
+    ErisIpBanList(ErisServer server) {
+        this.server = server;
+    }
+
+    private List<dev.brms.eris.bridge.BanEntry> bans() {
+        return server.readOnMainThread(
+                "ban list read", () -> server.bridge().serverInfo().bannedIps());
     }
 
     @Override
     public BanEntry<InetAddress> getBanEntry(String target) {
         Preconditions.checkArgument(target != null, "Target cannot be null");
-        for (dev.brms.eris.bridge.BanEntry entry : info.bannedIps()) {
+        for (dev.brms.eris.bridge.BanEntry entry : bans()) {
             if (entry.target().equals(target)) {
                 return new Entry(entry);
             }
@@ -48,7 +54,7 @@ final class ErisIpBanList implements IpBanList {
     @Override
     public Set getEntries() {
         ImmutableSet.Builder<BanEntry<InetAddress>> entries = ImmutableSet.builder();
-        for (dev.brms.eris.bridge.BanEntry entry : info.bannedIps()) {
+        for (dev.brms.eris.bridge.BanEntry entry : bans()) {
             entries.add(new Entry(entry));
         }
         return entries.build();
@@ -61,8 +67,8 @@ final class ErisIpBanList implements IpBanList {
 
     @Override
     public boolean isBanned(String target) {
-        Preconditions.checkArgument(target != null, "Target cannot be null");
-        return info.isIpBanned(target);
+        // Not ServerInfoBridge#isIpBanned: the game's lookup counts a ban that has expired.
+        return getBanEntry(target) != null;
     }
 
     @Override

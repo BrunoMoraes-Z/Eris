@@ -113,12 +113,55 @@ class ApiReadsTest {
                 .isSameAs(
                         io.papermc.paper.registry.RegistryAccess.registryAccess()
                                 .getRegistry(org.bukkit.enchantments.Enchantment.class));
+        assertThat(Bukkit.getServer().getRegistry(Material.class))
+                .isSameAs(org.bukkit.Registry.MATERIAL);
+        assertThat(Bukkit.getServer().getRegistry(org.bukkit.Sound.class))
+                .isSameAs(org.bukkit.Registry.SOUNDS);
+        assertThatThrownBy(() ->
+                        Bukkit.getServer()
+                                .getRegistry(org.bukkit.generator.structure.Structure.class))
+                .isInstanceOf(UnsupportedOperationException.class);
         assertThat(Bukkit.isOwnedByCurrentRegion(overworld(), 0, 0)).isTrue();
         assertThat(
                         CompletableFuture.supplyAsync(
                                         () -> Bukkit.isOwnedByCurrentRegion(overworld(), 0, 0))
                                 .join())
                 .isFalse();
+    }
+
+    @Test
+    void expiredIpBanIsNotBanned() {
+        bridge.serverInfo.ipBans.add(
+                new BanEntry(
+                        "10.0.0.3", "old", "Console", Instant.EPOCH, Optional.of(Instant.EPOCH)));
+        try {
+            assertThat(bridge.serverInfo.isIpBanned("10.0.0.3")).isTrue();
+            IpBanList list = Bukkit.getBanList(BanList.Type.IP);
+            assertThat(list.isBanned("10.0.0.3")).isFalse();
+            assertThat(list.getEntries()).isEmpty();
+        } finally {
+            bridge.serverInfo.ipBans.clear();
+        }
+    }
+
+    @Test
+    void banReadsOffThreadWaitForTheTick() {
+        bridge.serverInfo.ipBans.add(
+                new BanEntry("10.0.0.4", "", "Console", Instant.EPOCH, Optional.empty()));
+        try {
+            IpBanList list = Bukkit.getBanList(BanList.Type.IP);
+            var banned =
+                    CompletableFuture.supplyAsync(() ->
+                            list.isBanned("10.0.0.4") && Bukkit.getIPBans().contains("10.0.0.4"));
+            long deadline = System.nanoTime() + java.time.Duration.ofSeconds(20).toNanos();
+            while (!banned.isDone() && System.nanoTime() < deadline) {
+                bridge.tick(1);
+                Thread.onSpinWait();
+            }
+            assertThat(banned.getNow(false)).isTrue();
+        } finally {
+            bridge.serverInfo.ipBans.clear();
+        }
     }
 
     @Test
