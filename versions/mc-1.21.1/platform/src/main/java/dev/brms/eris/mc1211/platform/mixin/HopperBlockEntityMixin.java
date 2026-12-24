@@ -112,8 +112,10 @@ abstract class HopperBlockEntityMixin {
     }
 
     /**
-     * Target: the {@code inventoryFull} of {@code tryMoveItems}. Reason: the game takes the fallen
-     * item only when this answers false, after ejecting; a refusal answers "full".
+     * Target: the {@code inventoryFull} of {@code tryMoveItems}. Reason: the game pulls or takes
+     * the fallen item only when this answers false, after ejecting. A refused item answers "full";
+     * so does a hopper that a plugin removed while asked about the ejection, which would otherwise
+     * take its own drop into the removed block.
      */
     @ModifyExpressionValue(
             method = "tryMoveItems",
@@ -127,11 +129,14 @@ abstract class HopperBlockEntityMixin {
     private static boolean eris$fallenItem(
             boolean full, @Local(argsOnly = true) HopperBlockEntity hopper) {
         HopperMixinSupport.Pickup pickup = HopperMixinSupport.pickup();
-        if (pickup == null) {
+        if (pickup == null && HopperMixinSupport.move() == null) {
             return full;
         }
         ItemEntity item = HopperMixinSupport.takeFalling(hopper);
-        if (item == null || full) {
+        if (hopper.isRemoved()) {
+            return true;
+        }
+        if (pickup == null || item == null || full) {
             return full;
         }
         return pickup.pickupRefused(hopper, item);

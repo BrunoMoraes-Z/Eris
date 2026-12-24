@@ -16,7 +16,8 @@ abstract class MinecartHopperMixin {
 
     /**
      * Target: the {@code getEntitiesOfClass} of {@code MinecartHopper#suckInItems}. Reason: this
-     * second loop would take an item the first one was refused.
+     * second loop would take an item the first one was refused, or take one into a cart that a
+     * plugin removed during the first.
      */
     @ModifyExpressionValue(
             method = "suckInItems",
@@ -29,9 +30,13 @@ abstract class MinecartHopperMixin {
             order = ProtectionMixinPriority.VALUE_ORDER)
     private List<ItemEntity> eris$besideItems(List<ItemEntity> found) {
         HopperMixinSupport.Pickup pickup = HopperMixinSupport.pickup();
-        if (pickup == null || found.isEmpty()) {
+        if (found.isEmpty() || (pickup == null && HopperMixinSupport.move() == null)) {
             return found;
         }
-        return pickup.asked((MinecartHopper) (Object) this, found);
+        MinecartHopper cart = (MinecartHopper) (Object) this;
+        if (cart.isRemoved()) {
+            return List.of();
+        }
+        return pickup == null ? found : pickup.asked(cart, found);
     }
 }
