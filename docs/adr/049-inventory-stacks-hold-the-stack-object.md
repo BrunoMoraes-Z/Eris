@@ -162,7 +162,7 @@ This replaces `DeathSlots` (147 lines) with a short list. It is the last track: 
 
 - `getContents()` of 41 full slots, called by a plugin in a booted server with the CraftBukkit facade on: **6416 B**, the same for plain and for named stacks (`NmsFacadeTest`). Without the facade it was not measured on the platform; the binding test over the fakes stays within 4 KB.
 - The bridge's half, 41 `peekLive` on a `SimpleContainer`: 1640 B. The same read as snapshots, which the binding asked for before this ADR: 11480 B plain, 46576 B named (`InventoryViewGameTests`). The old full `getContents()` was not measured.
-- `getType()`, `getAmount()` and `setAmount()` together: 164 B with V5 (96 B before). `getType()` and `getAmount()` alone: not measured yet.
+- `getType()` and `getAmount()` together: 64 B. With `setAmount()`: 182 B after the second round of V5 (164 B after the first, 96 B before V5) (`NmsFacadeTest`).
 
 ## Known differences from Paper
 
