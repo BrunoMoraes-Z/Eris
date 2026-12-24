@@ -103,4 +103,31 @@ class ItemPayloadsTest {
         despawn.cancelled(true);
         assertThat(despawn.cancelled()).isTrue();
     }
+
+    @Test
+    void aPlayerDeathStartsWithTheAnswerOfTheGame() {
+        for (boolean rule : new boolean[] {false, true}) {
+            PlayerDeath death =
+                    new PlayerDeath(
+                            null, "minecraft:fall", Optional.empty(), DeathDrops.none(), rule);
+            assertThat(death.gameKeepsInventory()).isEqualTo(rule);
+            assertThat(death.keepInventory()).isEqualTo(rule);
+            assertThat(death.itemsToKeep()).isEmpty();
+            assertThat(death.cancelled()).isFalse();
+
+            death.keepInventory(!rule);
+            assertThat(death.keepInventory()).isEqualTo(!rule);
+            assertThat(death.gameKeepsInventory()).isEqualTo(rule);
+        }
+    }
+
+    @Test
+    void theItemsToKeepAreCopied() {
+        PlayerDeath death =
+                new PlayerDeath(null, "minecraft:fall", Optional.empty(), DeathDrops.none(), false);
+        List<ItemSnapshot> asked = new ArrayList<>(List.of(DIRT));
+        death.itemsToKeep(asked);
+        asked.clear();
+        assertThat(death.itemsToKeep()).containsExactly(DIRT);
+    }
 }

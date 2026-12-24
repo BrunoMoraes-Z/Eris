@@ -33,6 +33,12 @@ public interface EntityHooks {
         return HookPoint.none();
     }
 
+    /** A real player died and still holds the whole inventory (ADR-044). */
+    @AnyThread
+    default HookPoint<PlayerDeath> playerDeath() {
+        return HookPoint.none();
+    }
+
     /** Two item entities are about to become one (ADR-044). Every source. */
     @AnyThread
     default HookPoint<ItemMerge> itemMerge() {
