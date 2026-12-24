@@ -95,8 +95,9 @@ record PlayerDeathPlan(ItemStack[] writes, List<ItemStack> falls, boolean unsupp
             if (keep.isEmpty()) {
                 continue;
             }
-            // A slot that also holds what is listed for it comes first: Paper would keep and drop
-            // that item, and here it exists once.
+            // Paper keeps one equal stack and drops all that is listed. So the kept one is a slot
+            // that does not itself stand for an equal listed stack, and only without such a slot
+            // the listed one, which then exists once where Paper would keep and drop it.
             int slot = find(current, kept, keep, listed);
             if (slot < 0) {
                 slot = find(current, kept, keep, null);
@@ -162,14 +163,18 @@ record PlayerDeathPlan(ItemStack[] writes, List<ItemStack> falls, boolean unsupp
         }
     }
 
-    /** The first free slot equal to {@code stack} (item, components, count), or -1. */
+    /**
+     * The first free slot equal to {@code stack} (item, components, count), or -1. With {@code
+     * listed}, only a slot whose listed stack is not equal to it.
+     */
     private static int find(
             ItemStack[] current, boolean[] taken, ItemStack stack, ItemStack[] listed) {
         for (int slot = 0; slot < current.length; slot++) {
             if (!taken[slot]
                     && ItemStack.matches(current[slot], stack)
                     && (listed == null
-                            || listed[slot] != null && ItemStack.matches(listed[slot], stack))) {
+                            || listed[slot] == null
+                            || !ItemStack.matches(listed[slot], stack))) {
                 return slot;
             }
         }

@@ -507,6 +507,48 @@ public final class PlayerDeathGameTests {
         helper.succeed();
     }
 
+    /**
+     * Two equal stacks, one of them taken from the drops or replaced there and asked to be kept:
+     * Paper keeps one and drops what is listed, so nothing may be taken for the other.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aKeptTwinDoesNotTakeTheOtherOne(GameTestHelper helper) {
+        for (int removed = 0; removed < 2; removed++) {
+            Victim twins = new Victim(helper, "tw" + removed + "-");
+            twins.give(0, "t", Items.STONE, 3);
+            twins.give(1, "t", Items.STONE, 3);
+            int index = removed;
+            twins.die(event -> {
+                event.drops().remove(index);
+                event.itemsToKeep(
+                        List.of(snapshot(helper, twins.inventory().getItem(index).copy())));
+            });
+            twins.expect("twin " + removed + " removed", "ground t x3", "ground t x3");
+            twins.leave();
+        }
+        for (int replaced = 0; replaced < 2; replaced++) {
+            String tag = "tr" + replaced + "-";
+            Victim twins = new Victim(helper, tag);
+            twins.give(0, "t", Items.STONE, 3);
+            twins.give(1, "t", Items.STONE, 3);
+            int index = replaced;
+            twins.die(event -> {
+                event.itemsToKeep(List.of(snapshot(helper, twins.inventory().getItem(0).copy())));
+                event.drops().replace(index, snapshot(helper, named(tag + "r", Items.DIRT, 1)));
+            });
+            twins.expect(
+                    "twin " + replaced + " replaced", "ground t x3", "ground t x3", "ground r x1");
+            twins.leave();
+        }
+        Victim single = new Victim(helper, "on-");
+        single.give(0, "t", Items.STONE, 3);
+        single.die(event ->
+                event.itemsToKeep(List.of(snapshot(helper, single.inventory().getItem(0).copy()))));
+        single.expect("listed and kept", "ground t x3");
+        single.leave();
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", batch = BATCH)
     public static void theKeepInventoryRule(GameTestHelper helper) {
         GameRules.BooleanValue rule =
@@ -549,6 +591,7 @@ public final class PlayerDeathGameTests {
     @GameTest(template = "empty", batch = BATCH)
     public static void thePlanWarnsOnlyWhereItCannotObey(GameTestHelper helper) {
         ItemStack a = new ItemStack(Items.STONE, 3);
+        ItemStack b = a.copy();
         ItemStack[] full = {a, ItemStack.EMPTY};
         ItemStack[] empty = {ItemStack.EMPTY, ItemStack.EMPTY};
         int[] slots = {0};
@@ -624,6 +667,32 @@ public final class PlayerDeathGameTests {
                                 "items to keep",
                                 full,
                                 answer(slots, wants, List.of(a.copy()), false, false),
+                                false,
+                                true,
+                                0,
+                                0),
+                        new Case(
+                                "kept twin, first removed",
+                                new ItemStack[] {a, b},
+                                answer(
+                                        new int[] {0, 1},
+                                        new ItemStack[] {null, b},
+                                        List.of(a.copy()),
+                                        false,
+                                        false),
+                                false,
+                                true,
+                                0,
+                                0),
+                        new Case(
+                                "kept twin, second removed",
+                                new ItemStack[] {a, b},
+                                answer(
+                                        new int[] {0, 1},
+                                        new ItemStack[] {a, null},
+                                        List.of(a.copy()),
+                                        false,
+                                        false),
                                 false,
                                 true,
                                 0,

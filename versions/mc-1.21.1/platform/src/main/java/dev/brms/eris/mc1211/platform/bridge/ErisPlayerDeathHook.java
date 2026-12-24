@@ -12,7 +12,6 @@ import dev.brms.eris.mc1211.platform.DeathMixinSupport;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.Consumer;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -39,7 +38,7 @@ final class ErisPlayerDeathHook implements DeathMixinSupport.PlayerDeaths {
     private final ErisGameBridge bridge;
     private final MinecraftServer server;
     private final System.Logger logger;
-    private final Consumer<Object> offThread;
+    private final Runnable offThread;
     private final SimpleHookPoint<PlayerDeath> hook;
     private final ActivatingHookPoint<PlayerDeath> active;
     // Main-thread only: the players whose death is being asked about.
@@ -50,7 +49,7 @@ final class ErisPlayerDeathHook implements DeathMixinSupport.PlayerDeaths {
     // Guarded by this.
     private boolean closed;
 
-    ErisPlayerDeathHook(ErisGameBridge bridge, System.Logger logger, Consumer<Object> offThread) {
+    ErisPlayerDeathHook(ErisGameBridge bridge, System.Logger logger, Runnable offThread) {
         this.bridge = bridge;
         this.server = bridge.server();
         this.logger = logger;
@@ -81,7 +80,7 @@ final class ErisPlayerDeathHook implements DeathMixinSupport.PlayerDeaths {
         }
         // Off the server thread the inventory cannot be read safely (ADR-009).
         if (!server.isSameThread()) {
-            offThread.accept(source);
+            offThread.run();
             return;
         }
         if (!(player.level() instanceof ServerLevel level)) {

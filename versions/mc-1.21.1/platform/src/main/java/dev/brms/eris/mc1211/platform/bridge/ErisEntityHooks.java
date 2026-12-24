@@ -109,7 +109,7 @@ final class ErisEntityHooks implements EntityHooks {
         this.hanging = new ErisHangingHooks(bridge, logger);
         this.items = new ErisItemHooks(bridge, logger, spawn);
         this.deaths = new ErisDeathHooks(bridge, logger);
-        this.playerDeaths = new ErisPlayerDeathHook(bridge, logger, this::drop);
+        this.playerDeaths = new ErisPlayerDeathHook(bridge, logger, () -> drop("player death"));
         NeoForge.EVENT_BUS.addListener(
                 EventPriority.LOW, true, EntityJoinLevelEvent.class, joinListener);
         NeoForge.EVENT_BUS.addListener(
@@ -253,12 +253,16 @@ final class ErisEntityHooks implements EntityHooks {
     }
 
     private void drop(Object event) {
+        drop(event.getClass().getSimpleName());
+    }
+
+    private void drop(String what) {
         dropped.incrementAndGet();
-        if (warned.add(event.getClass().getName())) {
+        if (warned.add(what)) {
             logger.log(
                     System.Logger.Level.WARNING,
                     "Dropped {0} fired off the server thread; plugins do not see it (ADR-009)",
-                    event.getClass().getSimpleName());
+                    what);
         }
     }
 
