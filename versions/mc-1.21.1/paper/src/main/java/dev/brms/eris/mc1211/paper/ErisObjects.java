@@ -366,11 +366,14 @@ final class ErisObjects {
         if (Animals.class.isAssignableFrom(type)) {
             return EntityShape.ANIMALS;
         }
+        // Only the API knows which of the others are Ageable: a mod's entity (category only)
+        // never gets these two shapes.
+        boolean ageable = org.bukkit.entity.Ageable.class.isAssignableFrom(type);
         if (Monster.class.isAssignableFrom(type)) {
-            return EntityShape.MONSTER;
+            return ageable ? EntityShape.AGEABLE_MONSTER : EntityShape.MONSTER;
         }
         if (Creature.class.isAssignableFrom(type)) {
-            return EntityShape.CREATURE;
+            return ageable ? EntityShape.AGEABLE_CREATURE : EntityShape.CREATURE;
         }
         if (Mob.class.isAssignableFrom(type)) {
             return EntityShape.MOB;
@@ -413,10 +416,12 @@ final class ErisObjects {
         if (shape == EntityShape.ANIMALS) {
             return new ErisAnimals(server, living);
         }
-        if (shape == EntityShape.MONSTER) {
+        // Ageable is the facade's alone: nothing answers it here, and a plugin that skips what is
+        // not Ageable must keep skipping these.
+        if (shape == EntityShape.MONSTER || shape == EntityShape.AGEABLE_MONSTER) {
             return new ErisMonster(server, living);
         }
-        if (shape == EntityShape.CREATURE) {
+        if (shape == EntityShape.CREATURE || shape == EntityShape.AGEABLE_CREATURE) {
             return new ErisCreature(server, living);
         }
         if (shape == EntityShape.MOB) {
