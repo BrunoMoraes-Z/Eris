@@ -282,6 +282,14 @@ public final class ItemHookGameTests {
         // forced chunk adds no ticket.
         level.setChunkForced(chunk.x, chunk.z, false);
         level.setChunkForced(chunk.x, chunk.z, true);
+        // Generated here and now, with the neighbours that entity ticking needs: the GameTest
+        // server
+        // ticks as fast as it can, so a wait counted in ticks can end before a new chunk exists.
+        for (int x = -2; x <= 2; x++) {
+            for (int z = -2; z <= 2; z++) {
+                level.getChunk(chunk.x + x, chunk.z + z);
+            }
+        }
         helper.startSequence()
                 .thenWaitUntil(() ->
                         helper.assertTrue(
