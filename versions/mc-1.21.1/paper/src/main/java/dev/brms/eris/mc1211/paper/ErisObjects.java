@@ -416,17 +416,13 @@ final class ErisObjects {
         if (shape == EntityShape.ANIMALS) {
             return new ErisAnimals(server, living);
         }
-        if (shape == EntityShape.MONSTER) {
+        // Ageable is the facade's alone: nothing answers it here, and a plugin that skips what is
+        // not Ageable must keep skipping these.
+        if (shape == EntityShape.MONSTER || shape == EntityShape.AGEABLE_MONSTER) {
             return new ErisMonster(server, living);
         }
-        if (shape == EntityShape.CREATURE) {
+        if (shape == EntityShape.CREATURE || shape == EntityShape.AGEABLE_CREATURE) {
             return new ErisCreature(server, living);
-        }
-        if (shape == EntityShape.AGEABLE_MONSTER) {
-            return new ErisAgeableMonster(server, living);
-        }
-        if (shape == EntityShape.AGEABLE_CREATURE) {
-            return new ErisAgeableCreature(server, living);
         }
         if (shape == EntityShape.MOB) {
             return new ErisMob(server, living);

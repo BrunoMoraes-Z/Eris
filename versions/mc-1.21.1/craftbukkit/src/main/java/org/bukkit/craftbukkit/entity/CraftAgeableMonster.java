@@ -3,7 +3,7 @@
 package org.bukkit.craftbukkit.entity;
 
 import dev.brms.eris.bridge.LivingEntityBridge;
-import dev.brms.eris.mc1211.paper.UnsupportedAgeableMembers;
+import dev.brms.eris.mc1211.paper.Unsupported;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Zoglin;
 import net.minecraft.world.entity.monster.Zombie;
@@ -18,7 +18,7 @@ import org.bukkit.craftbukkit.CraftServer;
  * breeding members are not implemented.
  */
 @SuppressWarnings({"unchecked", "deprecation"}) // erased stubs inherited from the binding
-public class CraftAgeableMonster extends CraftMonster implements UnsupportedAgeableMembers {
+public class CraftAgeableMonster extends CraftMonster implements org.bukkit.entity.Ageable {
 
     public CraftAgeableMonster(CraftServer server, LivingEntityBridge bridge) {
         super(server, bridge);
@@ -79,5 +79,25 @@ public class CraftAgeableMonster extends CraftMonster implements UnsupportedAgea
     @Override
     public void setAdult() {
         onServerThread("Ageable#setAdult", () -> writeBaby(false));
+    }
+
+    @Override
+    public void setAgeLock(boolean lock) {
+        throw Unsupported.method("Ageable#setAgeLock");
+    }
+
+    @Override
+    public boolean getAgeLock() {
+        throw Unsupported.method("Ageable#getAgeLock");
+    }
+
+    @Override
+    public boolean canBreed() {
+        throw Unsupported.method("Ageable#canBreed");
+    }
+
+    @Override
+    public void setBreed(boolean breed) {
+        throw Unsupported.method("Ageable#setBreed");
     }
 }

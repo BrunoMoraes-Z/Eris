@@ -98,9 +98,6 @@ class EntityShapeTest {
                         "piglin",
                         "piglin_brute",
                         "zoglin");
-        for (Class<?> type : new Class<?>[] {ErisAgeableCreature.class, ErisAgeableMonster.class}) {
-            assertThat(org.bukkit.entity.Ageable.class).isAssignableFrom(type);
-        }
         assertThat(ErisObjects.shapeOf("somemod:zombie", EntityCategory.MONSTER, false, true))
                 .isEqualTo(EntityShape.MONSTER);
     }

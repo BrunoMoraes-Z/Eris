@@ -4,18 +4,18 @@ package org.bukkit.craftbukkit.entity;
 
 import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.mc1211.paper.ErisLivingEntity;
-import dev.brms.eris.mc1211.paper.UnsupportedAgeableMembers;
+import dev.brms.eris.mc1211.paper.Unsupported;
 import net.minecraft.world.entity.AgeableMob;
 import org.bukkit.craftbukkit.CraftServer;
 
 /**
  * Paper's {@code CraftAgeable}: the Ageable creatures the game models as {@code AgeableMob} (a
  * villager, a wandering trader and, through {@link CraftAnimals}, every animal, a mod's too). The
- * age is read and written on the game entity; the plain Eris object cannot answer it (no bridge
+ * age is read and written on the game entity; the plain Eris object is not Ageable (no bridge
  * method). The age lock and the breeding members are not implemented.
  */
 @SuppressWarnings({"unchecked", "deprecation"}) // erased stubs inherited from the binding
-public class CraftAgeable extends CraftCreature implements UnsupportedAgeableMembers {
+public class CraftAgeable extends CraftCreature implements org.bukkit.entity.Ageable {
 
     public CraftAgeable(CraftServer server, LivingEntityBridge bridge) {
         super(server, bridge);
@@ -59,25 +59,23 @@ public class CraftAgeable extends CraftCreature implements UnsupportedAgeableMem
                 () -> AgeRules.setAdult(ageableHandle()::getAge, ageableHandle()::setAge));
     }
 
-    // Breedable declares these four again, so an animal needs them from a class.
-
     @Override
     public void setAgeLock(boolean lock) {
-        UnsupportedAgeableMembers.super.setAgeLock(lock);
+        throw Unsupported.method("Ageable#setAgeLock");
     }
 
     @Override
     public boolean getAgeLock() {
-        return UnsupportedAgeableMembers.super.getAgeLock();
+        throw Unsupported.method("Ageable#getAgeLock");
     }
 
     @Override
     public boolean canBreed() {
-        return UnsupportedAgeableMembers.super.canBreed();
+        throw Unsupported.method("Ageable#canBreed");
     }
 
     @Override
     public void setBreed(boolean breed) {
-        UnsupportedAgeableMembers.super.setBreed(breed);
+        throw Unsupported.method("Ageable#setBreed");
     }
 }
