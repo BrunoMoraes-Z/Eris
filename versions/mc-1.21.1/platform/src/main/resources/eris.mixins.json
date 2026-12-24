@@ -28,6 +28,8 @@
     "FireChargeFireMixin",
     "FlintAndSteelFireMixin",
     "HopperBlockEntityMixin",
+    "ItemEntityMixin",
+    "ServerLevelTravelMixin",
     "MinecartHopperMixin",
     "VanillaInventoryCodeHooksMixin",
     "BucketItemMixin",

@@ -10,6 +10,8 @@ import dev.brms.eris.bridge.EntityTeleport;
 import dev.brms.eris.bridge.HangingBreak;
 import dev.brms.eris.bridge.HangingPlace;
 import dev.brms.eris.bridge.HookPoint;
+import dev.brms.eris.bridge.ItemDespawn;
+import dev.brms.eris.bridge.ItemMerge;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.ObjectDamage;
 import dev.brms.eris.bridge.SimpleHookPoint;
@@ -27,6 +29,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
@@ -42,10 +45,12 @@ import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
  * ADR-009 decision 7 says; drops are counted and warned about once per event class.
  *
  * <ul>
- *   <li>spawn: {@code EntityJoinLevelEvent} at {@code LOW} (after mods at NORMAL), not for players;
- *       cancelling in the hook cancels the event. Registered with {@code receiveCanceled=true}
- *       (ADR-028): a mod-cancelled event reaches plugins that asked for it, as a {@code vetoed}
- *       payload whose outcome is never applied;
+ *   <li>spawn: {@code EntityJoinLevelEvent} at {@code LOW} (after mods at NORMAL), not for players,
+ *       loaded entities, travellers between dimensions, empty item entities or item entities that
+ *       NeoForge replaced (ADR-044); merge and despawn are {@link ErisItemHooks}; cancelling in the
+ *       hook cancels the event. Registered with {@code receiveCanceled=true} (ADR-028): a
+ *       mod-cancelled event reaches plugins that asked for it, as a {@code vetoed} payload whose
+ *       outcome is never applied;
  *   <li>death: {@code LivingDeathEvent} at {@code LOWEST} with {@code receiveCanceled=false}, so a
  *       death a mod cancelled is never reported;
  *   <li>teleport: the {@code EntityTeleportEvent} subclasses (command, spread players, ender pearl,
@@ -67,6 +72,7 @@ final class ErisEntityHooks implements EntityHooks {
     private final SimpleHookPoint<EntityTeleport> teleport;
     private final ActivatingHookPoint<EntityTeleport> teleportActive;
     private final ErisHangingHooks hanging;
+    private final ErisItemHooks items;
     private final Consumer<EntityJoinLevelEvent> joinListener = this::onJoin;
     private final Consumer<LivingDeathEvent> deathListener = this::onDeath;
     private final Consumer<EntityTeleportEvent> teleportListener = this::onTeleport;
@@ -107,6 +113,7 @@ final class ErisEntityHooks implements EntityHooks {
                             PlatformHooks.TELEPORT.setActive(wanted);
                         });
         this.hanging = new ErisHangingHooks(bridge, logger);
+        this.items = new ErisItemHooks(bridge, logger, spawn);
         NeoForge.EVENT_BUS.addListener(
                 EventPriority.LOW, true, EntityJoinLevelEvent.class, joinListener);
         NeoForge.EVENT_BUS.addListener(
@@ -117,6 +124,7 @@ final class ErisEntityHooks implements EntityHooks {
 
     void close() {
         hanging.close();
+        items.close();
         NeoForge.EVENT_BUS.unregister(joinListener);
         NeoForge.EVENT_BUS.unregister(deathListener);
         NeoForge.EVENT_BUS.unregister(teleportListener);
@@ -206,7 +214,17 @@ final class ErisEntityHooks implements EntityHooks {
 
     @Override
     public HookPoint<EntitySpawn> spawn() {
-        return spawn;
+        return items.spawn();
+    }
+
+    @Override
+    public HookPoint<ItemMerge> itemMerge() {
+        return items.merge();
+    }
+
+    @Override
+    public HookPoint<ItemDespawn> itemDespawn() {
+        return items.despawn();
     }
 
     @Override
@@ -258,8 +276,18 @@ final class ErisEntityHooks implements EntityHooks {
             drop(event);
             return;
         }
-        EntitySpawn payload =
-                new EntitySpawn(bridge.entity(event.getEntity()), event.loadedFromDisk(), mod);
+        Entity entity = event.getEntity();
+        // Loaded entities and travellers between dimensions are no spawn (ADR-044).
+        if (event.loadedFromDisk() || items.consumeTraveller(entity)) {
+            return;
+        }
+        boolean item = entity instanceof ItemEntity;
+        // An item entity without a stack leaves at its first tick. One that is cancelled and
+        // removed was replaced by the item's own entity, which has a join of its own.
+        if (item && (((ItemEntity) entity).getItem().isEmpty() || mod && entity.isRemoved())) {
+            return;
+        }
+        EntitySpawn payload = new EntitySpawn(bridge.entity(entity), false, mod, item);
         spawn.fire(payload);
         if (!mod && payload.cancelled()) {
             event.setCanceled(true);

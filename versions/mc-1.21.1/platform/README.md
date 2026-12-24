@@ -113,6 +113,21 @@ switch of `HangingMixinSupport` is on only while a plugin listens.
 `push` is left as the game has it: nothing in the game calls it on a hanging entity, so only a
 mod's own call breaks one without an event.
 
+## Item entities (ADR-044)
+
+`EntityHooks#spawn` also carries items (`EntitySpawn#item`); `#itemMerge` and `#itemDespawn` are
+decided at the action site. Each switch of `ItemMixinSupport` is on only while a plugin listens.
+
+| Mixin | Target | What it does |
+|---|---|---|
+| `ItemEntityMixin` | `tryToMerge`, `tick` | asks before two items merge and before one despawns |
+| `ServerLevelTravelMixin` | `addDuringTeleport` | notes a traveller, which is no spawn |
+
+After an allowed merge both entities and both stacks are compared again, so a listener that touched
+one cannot make items vanish. The spawn hook sees no loaded entity, no traveller between
+dimensions, no empty item entity and no item entity that NeoForge replaced with the item's own.
+`ItemHookGameTests` counts the items.
+
 ## A plugin's cancel is final (ADR-031)
 
 A plugin's cancel or deny survives every NeoForge listener that runs after the bridge. The bridge
