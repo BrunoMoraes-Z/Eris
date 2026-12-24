@@ -39,9 +39,7 @@ class CommandDispatchTest {
         bridge = new FakeBridge();
         bridge.serverInfo.pluginsFolder = Files.createDirectories(root.resolve("plugins"));
         server = new ErisServer(bridge);
-        server.install(
-                new ErisPluginManager(server, new dev.brms.eris.plugin.event.EventBus(e -> false)),
-                null);
+        server.install(new ErisPluginManager(server), null);
         server.getLogger()
                 .addHandler(
                         new Handler() {

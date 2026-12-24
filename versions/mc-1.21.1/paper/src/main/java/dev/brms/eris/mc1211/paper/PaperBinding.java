@@ -29,7 +29,6 @@ import dev.brms.eris.plugin.BuiltIn;
 import dev.brms.eris.plugin.NmsAccess;
 import dev.brms.eris.plugin.PluginRuntime;
 import dev.brms.eris.plugin.boundary.FailureBoundary;
-import dev.brms.eris.plugin.event.EventBus;
 import dev.brms.eris.plugin.scheduler.Scheduler;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -53,7 +52,6 @@ import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
-import org.bukkit.event.Cancellable;
 import org.bukkit.event.Event;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
@@ -150,16 +148,12 @@ public final class PaperBinding implements AutoCloseable {
         rootBridge =
                 JulRootBridge.install(
                         java.util.logging.Logger.getLogger(""), JulRootBridge.best(logger));
-        EventBus bus = new EventBus(event -> event instanceof Cancellable c && c.isCancelled());
-        this.manager = new ErisPluginManager(server, bus);
+        this.manager = new ErisPluginManager(server);
         // Subscribed before the scheduler subscribes itself, so that on the first tick
         // ServerLoadEvent fires before any task a plugin scheduled while enabling (Paper fires it
         // before the first tick as well, but earlier: right after the worlds are loaded).
         subscriptions.add(bridge.ticks().subscribe(this::onTick));
-        manager.onDisable(() -> {
-            refreshLoginHooks();
-            refreshInventoryHooks();
-        });
+        manager.onDisable(this::reconcileHooks);
         if (!LegacyApiRewriter.enabled(pluginsDirectory)) {
             logger.log(
                     System.Logger.Level.INFO,
@@ -188,7 +182,12 @@ public final class PaperBinding implements AutoCloseable {
         }
         this.runtime =
                 new PluginRuntime(
-                        host, pluginLayer, bus, scheduler, bridge.ticks()::isMainThread, logger);
+                        host,
+                        pluginLayer,
+                        manager,
+                        scheduler,
+                        bridge.ticks()::isMainThread,
+                        logger);
         manager.attach(runtime);
         server.install(manager, new ErisScheduler(scheduler, manager::boundaryOf));
     }
@@ -389,7 +388,10 @@ public final class PaperBinding implements AutoCloseable {
         hooksReady = false;
         for (Subscription s :
                 java.util.Arrays.asList(
-                        preLoginSubscription, loginSubscription, kickSubscription)) {
+                        preLoginSubscription,
+                        loginSubscription,
+                        kickSubscription,
+                        moveSubscription)) {
             if (s != null) {
                 s.close();
             }
@@ -397,8 +399,11 @@ public final class PaperBinding implements AutoCloseable {
         preLoginSubscription = null;
         loginSubscription = null;
         kickSubscription = null;
+        moveSubscription = null;
         subscriptions.forEach(Subscription::close);
         subscriptions.clear();
+        subscribedHooks.values().forEach(Subscription::close);
+        subscribedHooks.clear();
         inventorySubscriptions.values().forEach(Subscription::close);
         inventorySubscriptions.clear();
     }
@@ -687,12 +692,46 @@ public final class PaperBinding implements AutoCloseable {
                 : GsonComponentSerializer.gson().deserialize(json);
     }
 
+    private static final int RECONCILE_TICKS = 20;
+
     private final Map<Class<?>, Supplier<Subscription>> lazyHooks = new HashMap<>();
-    private final Set<Supplier<Subscription>> subscribedHooks = new HashSet<>();
+    private final Map<Supplier<Subscription>, List<Class<? extends Event>>> lazyHookEvents =
+            new HashMap<>();
+    private final Map<Supplier<Subscription>, Subscription> subscribedHooks = new HashMap<>();
+    private int ticksSinceReconcile;
 
     private void lazy(Supplier<Subscription> subscribe, Class<?>... events) {
+        List<Class<? extends Event>> types = new ArrayList<>(events.length);
         for (Class<?> event : events) {
             lazyHooks.put(event, subscribe);
+            types.add(event.asSubclass(Event.class));
+        }
+        lazyHookEvents.put(subscribe, types);
+    }
+
+    /**
+     * Subscribes every lazy hook that has a listener and closes every one that has none. A plugin's
+     * {@code HandlerList} calls are invisible to Eris, so this also runs once a second (ADR-042).
+     */
+    synchronized void reconcileHooks() {
+        if (!hooksReady) {
+            return;
+        }
+        refreshLoginHooks();
+        refreshInventoryHooks();
+        lazyHookEvents.keySet().forEach(this::reconcile);
+    }
+
+    private synchronized void reconcile(Supplier<Subscription> hook) {
+        boolean wanted = false;
+        for (Class<? extends Event> event : lazyHookEvents.get(hook)) {
+            wanted |= manager.hasListeners(event);
+        }
+        Subscription next = follow(subscribedHooks.get(hook), wanted, hook);
+        if (next == null) {
+            subscribedHooks.remove(hook);
+        } else {
+            subscribedHooks.put(hook, next);
         }
     }
 
@@ -1020,13 +1059,8 @@ public final class PaperBinding implements AutoCloseable {
             return;
         }
         Supplier<Subscription> hook = lazyHooks.get(registration);
-        if (hook == null) {
-            return;
-        }
-        synchronized (this) {
-            if (subscribedHooks.add(hook)) {
-                subscriptions.add(hook.get());
-            }
+        if (hook != null) {
+            reconcile(hook);
         }
     }
 
@@ -1205,6 +1239,10 @@ public final class PaperBinding implements AutoCloseable {
             server.permissions().registryChanged(java.util.List.of());
         }
         server.permissions().tick();
+        if (++ticksSinceReconcile >= RECONCILE_TICKS) {
+            ticksSinceReconcile = 0;
+            reconcileHooks();
+        }
         if (!loadEventFired) {
             loadEventFired = true;
             if (manager.hasListeners(ServerLoadEvent.class)) {

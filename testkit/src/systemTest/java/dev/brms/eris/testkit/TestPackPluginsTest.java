@@ -96,7 +96,9 @@ class TestPackPluginsTest {
                 .anyMatch(line -> line.contains("Eris enabled 3 of 3 plugin(s)"));
 
         // The plugins do not change what FTB Ranks counts: it runs before plugins enable.
-        assertThat(nodes(withPlugins)).as("FTB Ranks command nodes").isEqualTo(nodes(plain));
+        assertThat(comparableNodes(withPlugins))
+                .as("FTB Ranks command nodes")
+                .isEqualTo(comparableNodes(plain));
 
         // ADR-036: a grant turns the facade on, and Eris says so in one WARN.
         assertThat(
@@ -127,8 +129,13 @@ class TestPackPluginsTest {
 
         ParityComparison boot =
                 ParityComparison.compare(
-                        plain.bootEntries(),
-                        withPlugins.bootEntries().stream().filter(e -> !isFacadeNotice(e)).toList(),
+                        FtbRanksNodes.canonical(plain.bootEntries(), 0, plain.twilightRuleRace()),
+                        FtbRanksNodes.canonical(
+                                withPlugins.bootEntries().stream()
+                                        .filter(e -> !isFacadeNotice(e))
+                                        .toList(),
+                                0,
+                                withPlugins.twilightRuleRace()),
                         false,
                         LogNormalizer.Profile.MODPACK);
         assertThat(boot.newProblems()).as("new WARN/ERROR at boot with plugins").isEmpty();
@@ -160,6 +167,11 @@ class TestPackPluginsTest {
             }
         }
         throw new IllegalStateException("FTB Ranks did not log its command nodes");
+    }
+
+    /** The count with the Twilight Forest game-rule race tolerated ({@link FtbRanksNodes}). */
+    private static int comparableNodes(Run run) {
+        return FtbRanksNodes.canonical(nodes(run), 0, run.twilightRuleRace());
     }
 
     private static List<String> problems(Run run) {

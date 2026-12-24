@@ -16,9 +16,7 @@ class VanillaCommandDeclarationTest {
     void aDeclarationOfTheSameNameWinsAndIsStillAChild() {
         FakeBridge bridge = new FakeBridge();
         ErisServer server = new ErisServer(bridge);
-        server.install(
-                new ErisPluginManager(server, new dev.brms.eris.plugin.event.EventBus(e -> false)),
-                null);
+        server.install(new ErisPluginManager(server), null);
         Permission own =
                 new Permission(
                         "minecraft.command.list",
@@ -41,9 +39,7 @@ class VanillaCommandDeclarationTest {
     void anEarlyPermissionsFileWins() {
         FakeBridge bridge = new FakeBridge();
         ErisServer server = new ErisServer(bridge);
-        server.install(
-                new ErisPluginManager(server, new dev.brms.eris.plugin.event.EventBus(e -> false)),
-                null);
+        server.install(new ErisPluginManager(server), null);
         ServerPermissions.register(
                 server,
                 dev.brms.eris.meta.config.ErisConfigFile.parse(

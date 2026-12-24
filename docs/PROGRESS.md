@@ -39,8 +39,8 @@ Legend: one `#` is about 10%. For the Paper API and events the bar is the measur
 | Boot time vs official, ATM10, 5 rounds | +0.8 s (budget +2 s) | `Atm10PerfTest` |
 | Idle MSPT vs official, ATM10 | +0.006 ms, within noise | `Atm10PerfTest` |
 | ATM10 boot gate noise guard | boot FAILS on `delta - noise > 2 s`, `delta > 4 s` or a minimum-to-minimum gap above 2 s, and is skipped only when the interval straddles the budget (ARCHITECTURE section 10); shared-machine run 2026-12-20: delta -0.9 s, noise +/-16.5 s, not judged, idle MSPT +0.034 ms (allowed 0.166 ms). **Owed: a quiet-machine ATM10 run that reaches a conclusive boot verdict** | `Atm10PerfTest`, `PerfBudgetTest` |
-| ATM10 parity flakes | none left: patreon line masked; Iron's Lib timeouts masked on its own thread and logger; Twilight Forest game-rule race tolerated in `Atm10Test` only when the run's FTB Ranks debug list shows the two missing names (not in `Atm10PluginsTest`) (2026-12-20, `Atm10Test` and `Atm10PluginsTest` green) | `LogNormalizerTest`, `FtbRanksNodesTest` |
-| Test pack and GameTest flakes | fixed (2026-12-23): JourneyMap update-check answer masked in the modpack profile; a killed pack test is undone by the next `TestPack.prepare`, which takes back only what was recorded (a jar already there is never overwritten, a file changed since is moved aside); the profile-refresh GameTest counts tracking events per tracker. Unchanged: `sendsOfSeveralThreadsKeepTheirOrderBeforeTwoKicks` (its only saved failure is reproduced exactly by removing the server-thread drain of `ConfigSendQueue.disconnect`, so it is taken for a deliberate mutation run; 9000 rounds pass, 5000 of them under CPU load). Not reproduced, unchanged: JustDireThings listener order (the 76-mod pack does not log that error) | `LogNormalizerTest`, `PackFixtureStateTest`, `ProfileRefreshGameTests` |
+| ATM10 parity flakes | none left: patreon line masked; Iron's Lib timeouts masked on its own thread and logger; Twilight Forest game-rule race tolerated in `TestPackTest` and `TestPackPluginsTest` only in its exact forms: the two FTB Ranks nodes when the run's debug list lacks both names, and the `TreeMap` rotation `NullPointerException` from `TFGameRules`; an OutOfMemoryError at boot still fails, and names the race only when the output shows it (`Atm10Test` and `Atm10PluginsTest` green 2026-12-20; the current matching is unit-tested, not yet run on the pack) | `LogNormalizerTest`, `FtbRanksNodesTest`, `TwilightRuleRaceTest` |
+| Test pack and GameTest flakes | fixed (2026-12-23): NeoForge version-check lines (per-mod start, status and failure) not compared in the modpack profile, as they depend on the network; a killed pack test is undone by the next `TestPack.prepare`, which takes back only what was recorded (a jar already there is never overwritten, a file changed since is moved aside); the profile-refresh GameTest counts tracking events per tracker. Unchanged: `sendsOfSeveralThreadsKeepTheirOrderBeforeTwoKicks` (its only saved failure is reproduced exactly by removing the server-thread drain of `ConfigSendQueue.disconnect`, so it is taken for a deliberate mutation run; 9000 rounds pass, 5000 of them under CPU load). Not reproduced, unchanged: JustDireThings listener order (the 76-mod pack does not log that error) | `LogNormalizerTest`, `PackFixtureStateTest`, `ProfileRefreshGameTests` |
 | Allocation on idle Eris paths | 0 B/op | `benchmarks` (every build and nightly) |
 | Real players tested | 1 (manual, ATM10 client, 20 TPS) | manual test 2026-12-19 |
 | Operating systems in CI | Windows, Linux | `ci.yml`, `nightly.yml` |
@@ -325,14 +325,19 @@ Missing:
 
 ## Known differences and open items (recorded 2026-12-23)
 
+**Entity visibility in a chunk that was just force-loaded (2026-12-24).** NeoForge, and so Eris, promotes such a chunk a few ticks later, so a selector run at once does not find an entity summoned into it; Paper finds it immediately. Official NeoForge behaves like Eris. Kept: changing it would change behaviour against NeoForge.
+
+**Flaky GameTest (2026-12-24).** `ChunkCaptureGameTests.aSavedChunkIsLoadedForACapture` can stop the whole GameTest server with "Asynchronous block read timed out" (5 s limit) on a loaded machine. The cause is not established.
+
 **Kept by owner decision: `op` and `whitelist add` before a first join, offline mode.** In offline mode, `op` or `whitelist add` for a player who has never joined keeps NeoForge behaviour, which lowercases the name (and asks Mojang for premium names). For names with capitals or premium names the entry therefore does not match the joining player, as it would on Paper. Workarounds:
 - `op`: run it again after the player's first join (manual run on 2026-12-23; no automated test).
 - `whitelist add`: let the player join once with the whitelist off, then add them (inferred, not tested).
 
+**Listener registry (ADR-042).** Listeners live in Bukkit's `HandlerList` (ADR-042), so `unregisterAll`, `getRegisteredListeners` and hand-made registrations work (`HandlerListDifferentialTest` against Paper). Known differences: a `RegisteredListener` a plugin registers by hand for a game event starts that event's platform hook within one second, not at once, and a hook whose last listener was removed through `HandlerList` switches off within one second (nothing is delivered in between). As on Paper, `registerEvent` hands an executor every event of the handler list, sibling classes included, so an executor that casts blindly to its class throws.
+
 **Open items:**
 - Argument completion of plugin commands (ADR-041) works; `AsyncTabCompleteEvent`, `AsyncPlayerSendSuggestionsEvent` and the console `TabCompleteEvent` are not fired, so a plugin that offers completions only there gets none.
 - ProtocolLib on a user's Java 25: no action needed, fixed (see the ProtocolLib row).
-- `HandlerList.unregisterAll` and `getRegisteredListeners` do not see listeners registered on Eris: the calls do nothing, so a listener a running plugin removes keeps receiving events. Disabling a plugin does remove its listeners. PlaceholderAPI and EssentialsX call `unregisterAll`; WorldGuard reads the registrations. Not implemented.
 
 ---
 
