@@ -31,13 +31,42 @@ class AgeRulesTest {
         assertThat(written).containsExactly(-24000, 0);
     }
 
+    @Test
+    void aMonsterWithABabyFlagAnswersWithMinusOneOrZero() {
+        assertThat(AgeRules.ageOfBabyFlag(true)).isEqualTo(-1);
+        assertThat(AgeRules.ageOfBabyFlag(false)).isZero();
+        assertThat(AgeRules.babyFlagOfAge(-24000)).isTrue();
+        assertThat(AgeRules.babyFlagOfAge(0)).isFalse();
+        assertThat(AgeRules.babyFlagOfAge(6000)).isFalse();
+    }
+
+    @Test
+    void theAgeableChainsAnswerFromTheirOwnClass() throws Exception {
+        assertThat(CraftAgeable.class).isAssignableFrom(CraftAnimals.class);
+        for (Class<?> type : new Class<?>[] {CraftAgeable.class, CraftAgeableMonster.class}) {
+            assertThat(org.bukkit.entity.Ageable.class).isAssignableFrom(type);
+            for (java.lang.reflect.Method method :
+                    new java.lang.reflect.Method[] {
+                        type.getMethod("getAge"),
+                        type.getMethod("setAge", int.class),
+                        type.getMethod("isAdult"),
+                        type.getMethod("setBaby"),
+                        type.getMethod("setAdult")
+                    }) {
+                assertThat(method.getDeclaringClass()).as(method.getName()).isEqualTo(type);
+            }
+        }
+        assertThat(CraftAnimals.class.getMethod("getAge").getDeclaringClass())
+                .isEqualTo(CraftAgeable.class);
+    }
+
     /** The generated Tameable base must not forward over what {@code CraftAnimals} answers. */
     @Test
     void aTameableAnswersWithTheAnimalMethods() throws Exception {
-        for (String name : new String[] {"isAdult", "setBaby", "setAdult"}) {
+        for (String name : new String[] {"getAge", "isAdult", "setBaby", "setAdult"}) {
             assertThat(CraftTameable.class.getMethod(name).getDeclaringClass())
                     .as(name)
-                    .isEqualTo(CraftAnimals.class);
+                    .isEqualTo(CraftAgeable.class);
         }
         assertThat(org.bukkit.entity.Tameable.class).isAssignableFrom(CraftTameable.class);
     }

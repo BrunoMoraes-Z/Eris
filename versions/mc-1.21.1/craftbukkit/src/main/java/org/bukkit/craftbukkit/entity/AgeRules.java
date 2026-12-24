@@ -17,6 +17,15 @@ final class AgeRules {
 
     private AgeRules() {}
 
+    /** The age of a monster that only has a baby flag. */
+    static int ageOfBabyFlag(boolean baby) {
+        return baby ? -1 : 0;
+    }
+
+    static boolean babyFlagOfAge(int age) {
+        return age < 0;
+    }
+
     static boolean isAdult(int age) {
         return age >= 0;
     }
