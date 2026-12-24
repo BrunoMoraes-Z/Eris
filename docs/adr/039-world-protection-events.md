@@ -304,11 +304,11 @@ Same jars and script on Paper build 133 and on Eris. The steps must cause the **
 |------|--------------------------|---------------|
 | a member lights TNT in their own region | the block breaks | the regression above |
 | a member lights TNT outside, beside the border | the block inside breaks | the source decides, not the location |
-| a stranger lights TNT inside a region with `interact allow` | the block stays | the same, the other way round; without that flag WorldGuard refuses the click and nothing explodes. Not `tnt allow`: the break check reads that flag as well. That the flag is enough to light it is **[to verify]** on Paper first; otherwise light it as a member and leave the region before the fuse ends |
+| a stranger lights TNT inside a region with `interact allow` | the block stays | the same, the other way round; without that flag WorldGuard refuses the click and nothing explodes. Not `tnt allow`: the break check reads that flag as well. The flag is enough to light it |
 | a stranger lights TNT outside any region | the block breaks | control |
 | TNT without an owner (`/summon`) inside the member's region | the block stays | no source is still nobody |
 
-The expected column is read from the bytecode **[inferred]**; the run on Paper decides it.
+The expected column was read from the bytecode and then confirmed by the run: Paper build 133 and Eris give every row as listed **[verified]**.
 
 Fire is random: compare end states after a bound, never event counts or order across positions. The order of events *within* one position is checked by a fixture that logs it.
 
