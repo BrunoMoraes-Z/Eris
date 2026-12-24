@@ -11,12 +11,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.BlockState;
 import org.bukkit.entity.Player;
+import org.bukkit.util.BoundingBox;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,7 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
 
-/** The fake block packets of a player. */
+/** The fake block packets of a player and the argument checks of the nearby entity search. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @SuppressWarnings({"deprecation", "unchecked", "rawtypes"})
 class BlockChangeAndNearbyTest {
@@ -117,5 +119,34 @@ class BlockChangeAndNearbyTest {
         player.sendBlockChanges(List.of());
 
         assertThat(fake.blockChanges).isEmpty();
+    }
+
+    @Test
+    void theNearbySearchChecksItsArgumentsAsOnPaper() {
+        Location there = new Location(nether(), 0, 62, 0);
+
+        assertThatThrownBy(() -> overworld().getNearbyEntities((Location) null, 1, 1, 1))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Location cannot be null");
+        assertThatThrownBy(() -> overworld().getNearbyEntities(there, 1, 1, 1))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Location cannot be in a different world");
+        assertThatThrownBy(() -> overworld().getNearbyEntities((BoundingBox) null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("BoundingBox cannot be null");
+        assertThatThrownBy(() ->
+                        CompletableFuture.runAsync(
+                                        () -> overworld().getNearbyEntities((BoundingBox) null))
+                                .join())
+                .hasRootCauseInstanceOf(IllegalStateException.class)
+                .hasRootCauseMessage("Asynchronous getNearbyEntities!");
+    }
+
+    /** Positions alone cannot answer a bounding box search: the facade does (ADR-012). */
+    @Test
+    void withoutTheFacadeTheNearbySearchStaysUnsupported() {
+        assertThatThrownBy(() -> nether().getNearbyEntities(new BoundingBox(0, 0, 0, 1, 1, 1)))
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessageContaining("World#getNearbyEntities");
     }
 }

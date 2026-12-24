@@ -655,6 +655,52 @@ public class ErisWorld extends UnsupportedWorld {
         return matching;
     }
 
+    // --- Nearby entities --------------------------------------------------------------------
+
+    @Override
+    @SuppressWarnings("rawtypes")
+    public Collection getNearbyEntities(Location location, double x, double y, double z) {
+        return getNearbyEntities(location, x, y, z, null);
+    }
+
+    @Override
+    @SuppressWarnings("rawtypes")
+    public Collection getNearbyEntities(
+            Location location, double x, double y, double z, java.util.function.Predicate filter) {
+        Preconditions.checkArgument(location != null, "Location cannot be null");
+        Preconditions.checkArgument(
+                this.equals(location.getWorld()), "Location cannot be in a different world");
+        return getNearbyEntities(org.bukkit.util.BoundingBox.of(location, x, y, z), filter);
+    }
+
+    @Override
+    @SuppressWarnings("rawtypes")
+    public Collection getNearbyEntities(org.bukkit.util.BoundingBox box) {
+        return getNearbyEntities(box, null);
+    }
+
+    /** Guarded as Paper's {@code AsyncCatcher.catchOp("getNearbyEntities")}, before the check. */
+    @Override
+    @SuppressWarnings("rawtypes")
+    public Collection getNearbyEntities(
+            org.bukkit.util.BoundingBox box, java.util.function.Predicate filter) {
+        AsyncGuard.catchOp(server, "getNearbyEntities");
+        Preconditions.checkArgument(box != null, "BoundingBox cannot be null");
+        return nearbyEntities(box, filter);
+    }
+
+    /**
+     * The entities whose bounding box intersects {@code box}. Only the CraftBukkit facade can
+     * answer (ADR-012): {@code bridge-api} carries positions, not entity bounding boxes.
+     *
+     * @param filter a {@code Predicate<? super Entity>}, or {@code null}
+     */
+    @SuppressWarnings("rawtypes")
+    protected Collection<Entity> nearbyEntities(
+            org.bukkit.util.BoundingBox box, java.util.function.Predicate filter) {
+        throw Unsupported.method("World#getNearbyEntities");
+    }
+
     // --- Chunks -----------------------------------------------------------------------------
 
     @Override
