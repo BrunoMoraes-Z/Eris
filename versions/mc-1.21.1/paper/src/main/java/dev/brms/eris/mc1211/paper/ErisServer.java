@@ -550,6 +550,12 @@ public class ErisServer extends UnsupportedServer {
     }
 
     @Override
+    public World getWorld(net.kyori.adventure.key.Key key) {
+        com.google.common.base.Preconditions.checkArgument(key != null, "Key cannot be null");
+        return bridge.worlds().byKey(key.asString()).map(objects::world).orElse(null);
+    }
+
+    @Override
     public World getWorld(NamespacedKey key) {
         return key == null
                 ? null
@@ -1001,6 +1007,87 @@ public class ErisServer extends UnsupportedServer {
     @Override
     public double getAverageTickTime() {
         return bridge.serverInfo().tickStats().mspt();
+    }
+
+    /** Paper: the first world that holds the entity; no thread guard. */
+    @Override
+    public org.bukkit.entity.Entity getEntity(UUID uuid) {
+        com.google.common.base.Preconditions.checkArgument(uuid != null, "UUID id cannot be null");
+        for (var world : bridge.worlds().list()) {
+            var found = world.entity(uuid);
+            if (found.isPresent()) {
+                return objects.entity(found.get());
+            }
+        }
+        return null;
+    }
+
+    @Override
+    @SuppressWarnings({"rawtypes", "unchecked", "removal"})
+    public org.bukkit.Registry getRegistry(Class type) {
+        return io.papermc.paper.registry.RegistryAccess.registryAccess().getRegistry(type);
+    }
+
+    // Paper is not Folia: its TickThread#isTickThreadFor answers isTickThread for every region.
+
+    @Override
+    public boolean isOwnedByCurrentRegion(World world, io.papermc.paper.math.Position position) {
+        return isPrimaryThread();
+    }
+
+    @Override
+    public boolean isOwnedByCurrentRegion(
+            World world, io.papermc.paper.math.Position position, int squareRadiusChunks) {
+        return isPrimaryThread();
+    }
+
+    @Override
+    public boolean isOwnedByCurrentRegion(org.bukkit.Location location) {
+        return isPrimaryThread();
+    }
+
+    @Override
+    public boolean isOwnedByCurrentRegion(org.bukkit.Location location, int squareRadiusChunks) {
+        return isPrimaryThread();
+    }
+
+    @Override
+    public boolean isOwnedByCurrentRegion(World world, int chunkX, int chunkZ) {
+        return isPrimaryThread();
+    }
+
+    @Override
+    public boolean isOwnedByCurrentRegion(
+            World world, int chunkX, int chunkZ, int squareRadiusChunks) {
+        return isPrimaryThread();
+    }
+
+    @Override
+    public boolean isOwnedByCurrentRegion(org.bukkit.entity.Entity entity) {
+        return isPrimaryThread();
+    }
+
+    /** IP bans, read only; profile bans need the banned UUID, which the bridge does not give. */
+    @Override
+    @SuppressWarnings("rawtypes")
+    public org.bukkit.BanList getBanList(io.papermc.paper.ban.BanListType type) {
+        com.google.common.base.Preconditions.checkArgument(
+                type != null, "BanList.BanType cannot be null");
+        if (type != io.papermc.paper.ban.BanListType.IP) {
+            throw Unsupported.method("Server#getBanList(BanListType.PROFILE)");
+        }
+        return new ErisIpBanList(bridge.serverInfo());
+    }
+
+    @Override
+    @SuppressWarnings({"rawtypes", "deprecation"})
+    public org.bukkit.BanList getBanList(org.bukkit.BanList.Type type) {
+        com.google.common.base.Preconditions.checkArgument(
+                type != null, "BanList.Type cannot be null");
+        if (type != org.bukkit.BanList.Type.IP) {
+            throw Unsupported.method("Server#getBanList(BanList.Type." + type.name() + ")");
+        }
+        return new ErisIpBanList(bridge.serverInfo());
     }
 
     @Override

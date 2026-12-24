@@ -90,16 +90,29 @@ public final class ErisRegistryAccess extends UnsupportedRegistryAccess {
 
     @Override
     public Registry getRegistry(Class type) {
-        return registries.computeIfAbsent(type, ErisRegistryAccess::build);
+        return cached(type, () -> build(type));
+    }
+
+    /**
+     * Not {@code computeIfAbsent}: the first registry ever built initialises {@code Registry},
+     * whose constants come back here, which a {@code ConcurrentHashMap} refuses as a recursive
+     * update. The first instance stored wins.
+     */
+    private Registry cached(Class<?> type, java.util.function.Supplier<Registry> build) {
+        Registry known = registries.get(type);
+        if (known != null) {
+            return known;
+        }
+        Registry built = build.get();
+        Registry first = registries.putIfAbsent(type, built);
+        return first == null ? built : first;
     }
 
     @Override
     public Registry getRegistry(RegistryKey key) {
         Class<?> type = BY_KEY.get(key);
         // An unmapped key (sounds, biomes, ...) is its own empty registry, still one per key.
-        return type == null
-                ? registries.computeIfAbsent(key.getClass(), k -> ErisRegistry.empty())
-                : getRegistry(type);
+        return type == null ? cached(key.getClass(), ErisRegistry::empty) : getRegistry(type);
     }
 
     private static Registry build(Class<?> type) {
