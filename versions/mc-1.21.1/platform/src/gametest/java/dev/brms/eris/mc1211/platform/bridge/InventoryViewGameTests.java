@@ -67,7 +67,7 @@ public final class InventoryViewGameTests {
 
     // --- fixture -----------------------------------------------------------------------------
 
-    private static void require(GameTestHelper helper, boolean condition, String message) {
+    static void require(GameTestHelper helper, boolean condition, String message) {
         if (!condition) {
             helper.fail(message);
         }
@@ -81,22 +81,22 @@ public final class InventoryViewGameTests {
         return bridge;
     }
 
-    private static InventoryBridge wrap(GameTestHelper helper, Container container) {
+    static InventoryBridge wrap(GameTestHelper helper, Container container) {
         return McInventory.ofContainer(bridge(helper), container, null);
     }
 
-    private static ItemSnapshot snapshot(GameTestHelper helper, ItemStack stack) {
+    static ItemSnapshot snapshot(GameTestHelper helper, ItemStack stack) {
         return bridge(helper).itemCodec().snapshot(stack);
     }
 
-    private static ItemStack named(String name, Item item, int count) {
+    static ItemStack named(String name, Item item, int count) {
         ItemStack stack = new ItemStack(item, count);
         stack.set(DataComponents.CUSTOM_NAME, Component.literal(name));
         return stack;
     }
 
     /** Count, item and custom name of every non-empty slot, in slot order. */
-    private static List<String> contents(Container container) {
+    static List<String> contents(Container container) {
         List<String> all = new ArrayList<>();
         for (int slot = 0; slot < container.getContainerSize(); slot++) {
             ItemStack stack = container.getItem(slot);
@@ -107,7 +107,7 @@ public final class InventoryViewGameTests {
         return all;
     }
 
-    private static String describe(ItemStack stack) {
+    static String describe(ItemStack stack) {
         Component name = stack.get(DataComponents.CUSTOM_NAME);
         return stack.getCount()
                 + "x "
@@ -115,7 +115,7 @@ public final class InventoryViewGameTests {
                 + (name == null ? "" : " " + name.getString());
     }
 
-    private static void expect(
+    static void expect(
             GameTestHelper helper, Container container, String what, String... expected) {
         require(
                 helper,
@@ -123,7 +123,7 @@ public final class InventoryViewGameTests {
                 what + ": expected " + List.of(expected) + " got " + contents(container));
     }
 
-    private static void succeed(GameTestHelper helper) {
+    static void succeed(GameTestHelper helper) {
         require(helper, emptyCount() == 0, "ItemStack.EMPTY was changed: " + emptyCount());
         helper.succeed();
     }
@@ -139,7 +139,7 @@ public final class InventoryViewGameTests {
         }
     }
 
-    private static ServerPlayer mockPlayer(GameTestHelper helper) {
+    static ServerPlayer mockPlayer(GameTestHelper helper) {
         UUID id = UUID.randomUUID();
         CommonListenerCookie cookie =
                 CommonListenerCookie.createInitial(
@@ -159,11 +159,11 @@ public final class InventoryViewGameTests {
         return player;
     }
 
-    private static void removePlayer(GameTestHelper helper, ServerPlayer player) {
+    static void removePlayer(GameTestHelper helper, ServerPlayer player) {
         helper.getLevel().getServer().getPlayerList().remove(player);
     }
 
-    private static <T extends BlockEntity> T blockEntity(
+    static <T extends BlockEntity> T blockEntity(
             GameTestHelper helper, BlockPos at, Class<T> type) {
         return type.cast(helper.getLevel().getBlockEntity(helper.absolutePos(at)));
     }
@@ -266,7 +266,7 @@ public final class InventoryViewGameTests {
     @GameTest(template = "empty", batch = BATCH)
     public static void aHeldObjectSeesTheWritesAndStaysInTheSlot(GameTestHelper helper) {
         SimpleContainer chest = new SimpleContainer(9);
-        ItemStack stack = new ItemStack(Items.DIAMOND_SWORD, 1);
+        ItemStack stack = new ItemStack(Items.DIAMOND, 1);
         stack.set(DataComponents.CREATIVE_SLOT_LOCK, Unit.INSTANCE);
         chest.setItem(0, stack);
         InventoryBridge inventory = wrap(helper, chest);
@@ -277,10 +277,10 @@ public final class InventoryViewGameTests {
 
         view.setCount(3);
         require(helper, held.getCount() == 3, "the mod sees the amount: " + held.getCount());
-        view.set(snapshot(helper, named("renamed", Items.DIAMOND_SWORD, 2)).withoutOrigin());
+        view.set(snapshot(helper, named("renamed", Items.DIAMOND, 2)).withoutOrigin());
 
         require(helper, chest.getItem(0) == held, "the slot holds the same object");
-        expect(helper, chest, "after", "0: 2x minecraft:diamond_sword renamed");
+        expect(helper, chest, "after", "0: 2x minecraft:diamond renamed");
         require(
                 helper,
                 held.has(DataComponents.CREATIVE_SLOT_LOCK),
@@ -289,7 +289,7 @@ public final class InventoryViewGameTests {
         // Another type: a new object takes the place, only this view follows.
         view.set(snapshot(helper, new ItemStack(Items.STONE, 4)));
         expect(helper, chest, "after a type change", "0: 4x minecraft:stone");
-        require(helper, second.typeKey().equals("minecraft:diamond_sword"), second.typeKey());
+        require(helper, second.typeKey().equals("minecraft:diamond"), second.typeKey());
         require(helper, !view.equals(second), "they stand for different objects now");
         succeed(helper);
     }

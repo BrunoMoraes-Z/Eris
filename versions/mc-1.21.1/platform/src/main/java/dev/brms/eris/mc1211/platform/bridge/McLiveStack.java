@@ -14,9 +14,13 @@ import net.minecraft.world.item.ItemStack;
  * was taken from only to tell the container about a write.
  *
  * <p>Where the container keeps its own stacks ({@link Mode#IN_PLACE}) the object is the game's and
- * a write changes it in place. Where it only adapts another storage ({@link Mode#ADAPTER}) the
- * object is a private copy, and a write goes to the slot only while the slot still equals that
- * copy: the storage's own stack is never changed. A {@link Mode#DETACHED} stack reaches nothing.
+ * a write changes it in place. While the slot still holds it, the object is then put back with
+ * {@code setItem}, so the container clamps it and keeps its own bookkeeping; a container that
+ * refuses or stores a copy has the last word, and one that throws is left as it was. A write never
+ * sets more than the game can save. Where the container only adapts another storage ({@link
+ * Mode#ADAPTER}) the object is a private copy, and a write goes to the slot only while the slot
+ * still equals that copy: the storage's own stack is never changed. A {@link Mode#DETACHED} stack
+ * reaches nothing and has no limit.
  *
  * <p>The game answers air and no components for a stack of count 0, so the item is remembered and a
  * copy of a held object is always taken with {@link #copyOf}. {@code ItemStack.EMPTY} is never
@@ -94,9 +98,22 @@ final class McLiveStack implements LiveStack {
             ItemStack next = copyOf(held, wanted);
             writeThrough(next);
             held.setCount(next.getCount());
-        } else {
+            return;
+        }
+        if (mode == Mode.DETACHED) {
             held.setCount(wanted);
-            changed();
+            return;
+        }
+        wanted = Math.min(wanted, Item.ABSOLUTE_MAX_STACK_SIZE);
+        Container container = homeHolding(held);
+        if (container == null) {
+            held.setCount(wanted);
+        } else if (wanted == 0) {
+            empty(container, held);
+        } else {
+            int oldCount = held.getCount();
+            held.setCount(wanted);
+            tell(container, held, oldCount, null);
         }
     }
 
@@ -109,28 +126,117 @@ final class McLiveStack implements LiveStack {
         }
         ItemStack held = stack;
         // Built completely before anything changes. The revived copy keeps the components without
-        // a codec for a snapshot without origin, also when the held object is empty.
-        ItemStack next = bridge.itemCodec().toStackOnto(snapshot, copyOf(held, 1));
+        // a codec for a snapshot without origin, also when the held object is empty; it is also
+        // what the object is restored from.
+        ItemStack before = copyOf(held, 1);
+        ItemStack next = bridge.itemCodec().toStackOnto(snapshot, before);
         Item nextItem = next.getItem();
+        if (mode == Mode.IN_PLACE && next.getCount() > Item.ABSOLUTE_MAX_STACK_SIZE) {
+            next.setCount(Item.ABSOLUTE_MAX_STACK_SIZE);
+        }
         if (mode == Mode.ADAPTER) {
             writeThrough(next);
         }
+        Container container = mode == Mode.IN_PLACE ? homeHolding(held) : null;
         if (nextItem == item) {
+            int oldCount = held.getCount();
             ItemCodec.writeInPlace(held, next);
-            if (mode == Mode.IN_PLACE) {
-                changed();
+            if (container != null) {
+                tell(container, held, oldCount, before);
             }
             return;
         }
         // The item of a game object cannot change: from here on this stands for another one.
-        if (mode == Mode.IN_PLACE) {
-            Container container = home.container();
-            if (container != null && McInventory.stored(container, slot) == held) {
+        if (container != null) {
+            try {
                 McInventory.store(container, slot, next);
+            } catch (RuntimeException | Error failure) {
+                putBack(container, held, next, failure);
+                throw failure;
             }
         }
         stack = next;
         item = nextItem;
+        if (container != null) {
+            follow(container, next);
+        }
+    }
+
+    /** The home container while its slot still holds {@code held}, otherwise null. */
+    private Container homeHolding(ItemStack held) {
+        Container container = home.container();
+        return container != null && McInventory.stored(container, slot) == held ? container : null;
+    }
+
+    /**
+     * Tells the container of a change made in place by putting the object back into its slot. If
+     * that throws, the object gets {@code oldCount} and the data of {@code oldData} (null when only
+     * the count changed) back.
+     */
+    private void tell(Container container, ItemStack held, int oldCount, ItemStack oldData) {
+        try {
+            McInventory.store(container, slot, held);
+        } catch (RuntimeException | Error failure) {
+            if (oldData != null) {
+                ItemCodec.writeInPlace(held, oldData);
+            }
+            held.setCount(oldCount);
+            putBack(container, held, null, failure);
+            throw failure;
+        }
+        follow(container, held);
+    }
+
+    /**
+     * Emptying, in the order ADR-049 section 3 gives: the slot is emptied while the object still
+     * has its count, so that the container sees that something left it, and then gets the emptied
+     * object back.
+     */
+    private void empty(Container container, ItemStack held) {
+        if (held.isEmpty()) {
+            return;
+        }
+        int oldCount = held.getCount();
+        try {
+            McInventory.store(container, slot, ItemStack.EMPTY);
+            if (!McInventory.stored(container, slot).isEmpty()) {
+                // Refused: the stack keeps its count.
+                follow(container, held);
+                return;
+            }
+            held.setCount(0);
+            McInventory.store(container, slot, held);
+        } catch (RuntimeException | Error failure) {
+            held.setCount(oldCount);
+            putBack(container, held, null, failure);
+            throw failure;
+        }
+    }
+
+    /** Moves on to the copy a container stored instead of {@code written}. */
+    private void follow(Container container, ItemStack written) {
+        ItemStack now = McInventory.stored(container, slot);
+        if (now != written && !now.isEmpty() && ItemStack.isSameItemSameComponents(now, written)) {
+            stack = now;
+        }
+    }
+
+    /**
+     * After a write that threw: one attempt to put {@code held} back, if the slot lost it to
+     * nothing or to {@code written}.
+     */
+    private void putBack(
+            Container container, ItemStack held, ItemStack written, Throwable failure) {
+        try {
+            ItemStack now = McInventory.stored(container, slot);
+            if (now != held && (now.isEmpty() || now == written)) {
+                McInventory.store(container, slot, held);
+            }
+        } catch (RuntimeException | Error again) {
+            if (again != failure) {
+                failure.addSuppressed(again);
+            }
+        }
     }
 
     @Override
@@ -149,17 +255,6 @@ final class McLiveStack implements LiveStack {
     private void requireWrite() {
         if (mode != Mode.DETACHED) {
             bridge.requireMainThread("item write");
-        }
-    }
-
-    /** Tells the home container of a change in place, while its slot still holds the object. */
-    private void changed() {
-        if (mode != Mode.IN_PLACE) {
-            return;
-        }
-        Container container = home.container();
-        if (container != null && McInventory.stored(container, slot) == stack) {
-            container.setChanged();
         }
     }
 
