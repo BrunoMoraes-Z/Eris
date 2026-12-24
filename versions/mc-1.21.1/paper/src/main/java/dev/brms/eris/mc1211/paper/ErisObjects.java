@@ -530,8 +530,35 @@ final class ErisObjects {
                 : facade.newItemStack(server, snapshot);
     }
 
+    // The inventory of the player whose death event is running, main thread only.
+    private DeathSlots dying;
+
+    /** The dying player's inventory when {@code inventory} is that one, or null. */
+    DeathSlots dying(dev.brms.eris.bridge.InventoryBridge inventory) {
+        DeathSlots slots = dying;
+        return slots != null && server.isPrimaryThread() && slots.covers(inventory) ? slots : null;
+    }
+
+    /** Sets the dying player's inventory and returns the one of an outer death event. */
+    DeathSlots dying(DeathSlots slots) {
+        DeathSlots outer = dying;
+        dying = slots;
+        return outer;
+    }
+
+    /** A stack over a cell of its own kind. */
+    ErisItemStack itemStack(ErisItemStack.Cell cell) {
+        return facade == null
+                ? new ErisItemStack(server, cell) {}
+                : facade.newItemStack(server, cell);
+    }
+
     /** A stack that is a live view of one slot. */
     ErisItemStack mirror(dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
+        DeathSlots slots = dying(inventory);
+        if (slots != null) {
+            return slots.view(slot);
+        }
         return facade == null
                 ? new ErisItemStack(server, inventory, slot) {}
                 : facade.newItemStackMirror(server, inventory, slot);

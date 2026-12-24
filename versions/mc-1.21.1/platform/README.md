@@ -134,6 +134,34 @@ ADR-045 M2.
 | `SnowGolemMixin`, `WitherRoseMixin` | `aiStep`, `createWitherRose` | snow trail, wither rose |
 | `ReplaceDiskMixin`, `ReplaceBlockMixin` | `apply` | frost walker and other enchantment blocks |
 
+## Item entities (ADR-044)
+
+`EntityHooks#spawn` also carries items (`EntitySpawn#item`); `#itemMerge` and `#itemDespawn` are
+decided at the action site. Each switch of `ItemMixinSupport` is on only while a plugin listens.
+
+| Mixin | Target | What it does |
+|---|---|---|
+| `ItemEntityMixin` | `tryToMerge`, `tick` | asks before two items merge and before one despawns |
+| `ServerLevelTravelMixin` | `addDuringTeleport` | notes a traveller, which is no spawn |
+
+After an allowed merge both entities and both stacks are compared again, so a listener that touched
+one cannot make items vanish. The spawn hook sees no loaded entity, no traveller between
+dimensions, no empty item entity and no item entity that NeoForge replaced with the item's own.
+`ItemHookGameTests` counts the items.
+
+`EntityHooks#death` fires once for each death of anything but a real player, with the drops the game is about to add
+(`ErisDeathHooks`): `LivingDeathEvent` only records the death, and the event fires from
+`LivingDropsMixin` (the result of `CommonHooks#onLivingDrops`, after every `LivingDropsEvent`
+listener), or at the end of the tick for a death that drops nothing. Removals and replacements act on
+the game's own item entities, and every edited stack is built before any of them changes.
+`DeathHookGameTests` counts the items.
+
+`EntityHooks#playerDeath` fires from `LivingDeathMixin` (the result of `CommonHooks#onLivingDeath`,
+so no mod can still prevent the death), with the inventory full. `ErisPlayerDeathHook` then brings
+the inventory into line with the plugins' answer (`PlayerDeathPlan`, the table of ADR-044 section 4a)
+and the game drops it as always; only what the inventory cannot carry is dropped by Eris.
+`PlayerDeathGameTests` counts the items in the world, the inventory and a plugin's store.
+
 ## A plugin's cancel is final (ADR-031)
 
 A plugin's cancel or deny survives every NeoForge listener that runs after the bridge. The bridge

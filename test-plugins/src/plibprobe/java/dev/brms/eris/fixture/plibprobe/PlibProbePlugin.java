@@ -453,7 +453,13 @@ public final class PlibProbePlugin extends JavaPlugin implements Listener {
         later(40L, () -> move(player, "the_nether"));
         later(80L, () -> move(player, "the_end"));
         later(120L, () -> move(player, "overworld"));
-        later(150L, () -> out("w done"));
+        later(
+                150L,
+                () -> {
+                    out("w done");
+                    // The test's client waits for this before it types its command.
+                    player.sendMessage("plibworlds-done");
+                });
     }
 
     private void later(long ticks, Runnable task) {

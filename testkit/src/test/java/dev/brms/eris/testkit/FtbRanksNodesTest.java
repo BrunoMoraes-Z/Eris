@@ -40,21 +40,29 @@ class FtbRanksNodesTest {
     }
 
     @Test
-    void theOffsetIsRemovedAndTheRaceShortfallIsTolerated() {
-        assertThat(FtbRanksNodes.canonical(4939, 4, 4935, false)).isEqualTo(4935);
-        assertThat(FtbRanksNodes.canonical(4937, 4, 4935, true)).as("race").isEqualTo(4935);
-        assertThat(FtbRanksNodes.canonical(4936, 4, 4935, true)).as("one short").isEqualTo(4932);
-        assertThat(FtbRanksNodes.canonical(4941, 4, 4935, true)).as("two extra").isEqualTo(4937);
-        assertThat(FtbRanksNodes.canonical(4935, 0, 4935, true)).isEqualTo(4935);
+    void eachRunIsCorrectedOnItsOwnEvidence() {
+        int full = 4935;
+        assertThat(FtbRanksNodes.canonical(4939, 4, false)).isEqualTo(full);
+        assertThat(FtbRanksNodes.canonical(4937, 4, true)).as("raced, offset").isEqualTo(full);
+        assertThat(FtbRanksNodes.canonical(4933, 0, true)).as("raced reference").isEqualTo(full);
+        assertThat(FtbRanksNodes.canonical(4935, 0, false)).isEqualTo(full);
     }
 
     @Test
-    void anErisSideLossOfTwoOtherNodesIsNotTolerated() {
+    void anyOtherShortfallIsNotTolerated() {
+        int full = 4935;
+        assertThat(FtbRanksNodes.canonical(4933, 0, false))
+                .as("two short, no evidence")
+                .isNotEqualTo(full);
+        assertThat(FtbRanksNodes.canonical(4932, 0, true)).as("three short").isNotEqualTo(full);
+        assertThat(FtbRanksNodes.canonical(4934, 0, true)).as("one short").isNotEqualTo(full);
+        assertThat(FtbRanksNodes.canonical(4931, 0, true))
+                .as("race and two more")
+                .isNotEqualTo(full);
         // The /eris offset case: four nodes expected, only two present, and no race in the debug
-        // log. The count stays two below the reference and the comparison reports it.
-        assertThat(FtbRanksNodes.canonical(4937, 4, 4935, false)).isEqualTo(4933);
+        // log. The count stays two below and the comparison reports it.
         List<LogEntry> entries = List.of(ftb("FTB Ranks/", "Loaded 4937 command nodes"));
-        assertThat(FtbRanksNodes.canonical(entries, 4, 4935, false).get(0).message())
+        assertThat(FtbRanksNodes.canonical(entries, 4, false).get(0).message())
                 .isEqualTo("Loaded 4933 command nodes");
     }
 
@@ -65,7 +73,7 @@ class FtbRanksNodesTest {
                         ftb("FTB Ranks/", "Loaded 4937 command nodes"),
                         ftb("Other/", "Loaded 4937 command nodes"),
                         ftb("FTB Ranks/", "Loading command nodes..."));
-        List<LogEntry> out = FtbRanksNodes.canonical(entries, 4, 4935, true);
+        List<LogEntry> out = FtbRanksNodes.canonical(entries, 4, true);
         assertThat(out.get(0).message()).isEqualTo("Loaded 4935 command nodes");
         assertThat(out.get(1)).isEqualTo(entries.get(1));
         assertThat(out.get(2)).isEqualTo(entries.get(2));

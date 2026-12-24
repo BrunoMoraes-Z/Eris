@@ -246,6 +246,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.hopperdrive");
     }
 
+    /** The {@code itemdrive} fixture plugin: item entities and death drops (ADR-044). */
+    public static Path itemDrivePlugin() {
+        return required("eris.test.fixture.itemdrive");
+    }
+
     /** The {@code hopperload} fixture plugin: 1000 running hoppers (ADR-039 section 9). */
     public static Path hopperLoadPlugin() {
         return required("eris.test.fixture.hopperload");

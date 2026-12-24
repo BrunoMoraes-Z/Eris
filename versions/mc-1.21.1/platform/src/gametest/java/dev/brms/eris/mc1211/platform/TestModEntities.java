@@ -4,10 +4,14 @@ package dev.brms.eris.mc1211.platform;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -35,6 +39,12 @@ public final class TestModEntities {
 
     public static volatile EntityType<Hound> HOUND;
 
+    /** An item that NeoForge turns into its own entity when it is dropped. */
+    public static final ResourceLocation OWN_ENTITY_ITEM_ID =
+            ResourceLocation.fromNamespaceAndPath("erismod", "own_entity_item");
+
+    public static volatile Item OWN_ENTITY_ITEM;
+
     private TestModEntities() {}
 
     @SubscribeEvent
@@ -56,9 +66,43 @@ public final class TestModEntities {
     }
 
     @SubscribeEvent
+    public static void onRegisterItems(RegisterEvent event) {
+        event.register(
+                Registries.ITEM,
+                helper -> {
+                    OWN_ENTITY_ITEM = new OwnEntityItem();
+                    helper.register(OWN_ENTITY_ITEM_ID, OWN_ENTITY_ITEM);
+                });
+    }
+
+    @SubscribeEvent
     public static void onAttributes(EntityAttributeCreationEvent event) {
         event.put(GRUMBLER, Zombie.createAttributes().build());
         event.put(HOUND, Wolf.createAttributes().build());
+    }
+
+    private static final class OwnEntityItem extends Item {
+        OwnEntityItem() {
+            super(new Item.Properties());
+        }
+
+        @Override
+        public boolean hasCustomEntity(ItemStack stack) {
+            return true;
+        }
+
+        @Override
+        public Entity createEntity(Level level, Entity location, ItemStack stack) {
+            return new OwnItemEntity(level, location, stack);
+        }
+    }
+
+    /** The entity of {@link #OWN_ENTITY_ITEM}. */
+    public static final class OwnItemEntity extends ItemEntity {
+        public OwnItemEntity(Level level, Entity at, ItemStack stack) {
+            super(level, at.getX(), at.getY(), at.getZ(), stack, 0, 0, 0);
+            setNoGravity(true);
+        }
     }
 
     /** A zombie by another name. */
