@@ -631,17 +631,7 @@ public final class DeathHookGameTests {
         player.getInventory().setItem(0, named("s-a", Items.STONE, 3));
         player.setGameMode(GameType.SPECTATOR);
         List<EntityDeath> seen = new ArrayList<>();
-        var subscription =
-                deaths(
-                        helper,
-                        player,
-                        event -> {
-                            seen.add(event);
-                            require(
-                                    helper,
-                                    event.drops().size() == 0,
-                                    "drops " + event.drops().size());
-                        });
+        var subscription = deaths(helper, player, seen::add);
         player.die(player.damageSources().generic());
         helper.runAfterDelay(
                 2,
@@ -649,6 +639,8 @@ public final class DeathHookGameTests {
                     subscription.close();
                     require(helper, seen.size() == 1, "events " + seen.size());
                     require(helper, seen.get(0).keepsInventory(), "keepsInventory");
+                    int drops = seen.get(0).drops().size();
+                    require(helper, drops == 0, "drops " + drops);
                     leave(player);
                     helper.succeed();
                 });
