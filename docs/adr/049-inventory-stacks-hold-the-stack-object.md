@@ -1,6 +1,6 @@
 # ADR-049: Inventory stacks hold the game's stack object
 
-- Status: **Accepted, tracks V1 to V4 implemented** (V1 approved by `eris-architect`, 3d68c390). Open: `InventoryViewDifferentialTest` and the test pack run of the Differential section
+- Status: **Accepted, tracks V1 to V4 implemented** (V1 approved by `eris-architect`, 3d68c390). Open: V5 (changes after the review of 2a50c318), and the test pack run of the Differential section
 - Date: 2026-12-24
 - Relates to: ADR-009 Amendment B (threads), ADR-011 (code reuse), ADR-020 (items; changes point 3 of its amendment), ADR-044 section 4a (replaces `DeathSlots`)
 - Evidence tags: **[verified]** read for this ADR with `javap` on Paper 1.21.1 build 133, in the NeoForge 21.1.268 patched sources, or by a static scan of the 76-mod test pack. **[probe]** measured by the reviewer's probe on Paper 133, `main` and `feature/item-spawn`. **[to verify]** is for the implementer. Behaviour is described, not copied (ADR-011).
@@ -87,7 +87,7 @@ public interface LiveStack {
 | an empty slot | array and `getItem` give `null` as today; an empty hand is a stack of its own, and nothing done to it reaches the slot. `ItemStack.EMPTY` is never wrapped or changed |
 | the player is gone | the view keeps its content (today it reads empty) |
 
-`addItem` and `removeItem` follow Paper for a partial change: `setCount` on the live stack, then `InventoryBridge#set`.
+`addItem` and `removeItem` follow Paper for a partial change: `setCount` on the live stack, then `InventoryBridge#set`. **Not in the death event of the inventory's owner:** there the changed object stays in the slot (section 5).
 
 ### 3. Mods hold or replace the stack
 
@@ -99,12 +99,31 @@ public interface LiveStack {
 
 | Container | Write |
 |---|---|
-| **keeps its own stacks**: a player's inventory, `SimpleContainer`, `BaseContainerBlockEntity`, `ContainerEntity`, a `CompoundContainer` of two such halves, **and** two `getItem` calls gave the same object | in place, then `setChanged()`, the game's own way |
+| **keeps its own stacks**: a player's inventory, `SimpleContainer`, `BaseContainerBlockEntity`, `ContainerEntity`, a `CompoundContainer` of two such halves, **and** two `getItem` calls gave the same object | in place, then `setItem(slot, the same object)` and `setChanged()`; see "Telling the container" below |
 | **any other** (adapters) | the view holds a **copy made when it was read**, never the mod's object. A write goes to the slot, today's way (new stack, `setItem`, `setChanged()`), only while the slot's content equals that copy; then the copy is updated. Otherwise only the copy changes |
 
 The second row exists because of item handlers: changing their stack in place breaks their contract, and AE2 would never hear of it. Comparing content instead of identity can mistake an equal stack for the same one. That is no worse than today, where the view always writes to the slot.
 
-A write must never go to a slot that holds something else, and a write that throws must leave the slot as it was: build first, then write.
+**Telling the container (amended after the review of 2a50c318).** The first version called only `setChanged()`. That skipped what `setItem` does **[verified in the NeoForge sources and the pack's jars]**:
+
+- the clamp to the container's limit. A view set to 127 diamonds stayed at 127, a count above 99 has no codec form, the chest failed to save and came back empty. `main` keeps 64;
+- a mod's bookkeeping. Refined Storage's `DiskInventory` and `PatternInventory` and Ars Nouveau's `RepositoryTile` tell their network or cache from `setItem` and `removeItem`, not from `setChanged`.
+
+While the home slot still holds the object, a write now does this:
+
+| Write | Steps |
+|---|---|
+| count above 0, or new data | change the object, `setItem(slot, object)`, `setChanged()`. The clamp lowers the object itself, so every view of it reads the stored amount |
+| count 0 | `setItem(slot, ItemStack.EMPTY)` **while the object still has its count**, as `main` does; then set the count to 0; then `setItem(slot, object)` to put the emptied object back; `setChanged()` |
+| another item | as before: the new object goes in with `setItem` |
+
+- *Why two calls for 0.* `ChiseledBookShelfBlockEntity#setItem` updates the block only if the slot was **not** empty before, so emptying the object first would leave a book visible. The second call keeps the object in the slot, so `setAmount(5)` brings it back exactly while that object is still there. A slot that is merely empty is not enough: the game may have taken the items, and refilling it would create them. `setItem` with an empty stack on an empty slot happens in every `setContents`, so mods cope with it.
+- *If the container does not take the write*, it has the last word: a stack it refuses to empty keeps its count. If it stored a copy with the same item and components, the view moves on to that copy.
+- *Count limit.* A write through a view never sets more than `Item.ABSOLUTE_MAX_STACK_SIZE` (99), wherever the object is. A player's inventory has no clamp in `setItem`, and an object that has moved can lie in a chest that is not told, so without the limit both could still become impossible to save. A detached stack has no limit.
+- *Furnace.* With the same object and a count above 0 the cooking goes on, as on `main` for a count change. Emptying the input resets it, as on `main`. A component change of the input no longer resets it, as on Paper.
+- *Pending loot.* All of this goes through `McInventory#store`, which writes the stored list and does not generate the loot.
+
+A write must never go to a slot that holds something else, and a write that throws must leave the slot as it was: build first, then write. If `setItem` throws, the object gets its old count and data back and the exception goes on.
 
 ### 4. Threads
 
@@ -118,6 +137,9 @@ Reads work on any thread and may race, as on Paper and as ADR-009 Amendment B al
 - Each listed stack has **one** `LiveStack` for the whole event. The binding takes all of `DeathDrops#live(i)` before the first listener runs (small objects, no codec), and an inventory read that finds an equal one gives out that one. Otherwise `getItem(0).setType(X)` before the first read of the list would leave the old item in the list, and it would fall.
 - If any of them was given out, the write-back runs even when the list was never read. This replaces the `changed` flag of `DeathSlots`.
 
+- **A partial `addItem` or `removeItem` leaves the changed object in the slot** (amended after the review). With Paper's copy in the slot, a second partial change would hit the copy and not the listed drop: `removeItem(2)` twice took 4 and dropped 3 of 5, and `removeItem(2)` then `addItem(2)` lost 2. Paper has both effects. `DeathSlots` did not, and item safety relative to `main` comes first here. The listed drop always shows the sum of the changes.
+- Taking a **whole** stack out (`removeItem`, `clear`, `setItem`) stays as on Paper and on `main`: the listed drop keeps its content and falls unless the plugin removes it from the list. Emptying the object would destroy what a plugin has just stored with `store.add(stack); removeItem(stack)`.
+
 This replaces `DeathSlots` (147 lines) with a short list. It is the last track: if a grave row fails, `DeathSlots` stays for the event and the rest still ships.
 
 ### 6. Answers from the review of V1
@@ -130,7 +152,7 @@ This replaces `DeathSlots` (147 lines) with a short list. It is the last track: 
 
 ## Cost
 
-- **No plugin: none.** No Mixin, no hook, no listener, no table. The code runs only when a plugin asks for a stack.
+- **No plugin: none.** No hook, no listener, no table. The one Mixin is `CompoundContainerAccess`, an accessor for the two halves of a double chest (accepted): it adds two methods, injects no code and is called only for a plugin. The code runs only when a plugin asks for a stack.
 - **With plugins:** one small object for each non-empty slot read, next to the Bukkit stack that is made today. It should be cheaper than now: today `getContents` encodes every component of every stack to find out whether the slot is empty, and `getType` and `getAmount` encode them again.
 - **Budget:** `getContents()` of a player's 41 full slots allocates at most 6656 B with the facade on, whatever components the stacks have, and calls no component codec. The bridge's half (41 `peekLive` on a `SimpleContainer`) allocates at most 2048 B. `getType()`, `getAmount()` and `setAmount()` on a view together allocate at most 128 B and call no codec. Tests assert all three limits.
 - **Why not the 4 KB of the first version.** That was an estimate of Eris's own objects only: 88 B for each slot and the array, 3792 B. The measured 6416 B has 64 B more for each slot. Most of that is attributed to the game's `Inventory#getItem`, which makes an iterator on each call and is called twice **[from the source and the object sizes, not profiled]**. The second call tells a container that hands out its own stack object from an adapter, and it stays: writing in place into a mod's adapter would break it. Folding the cell into the Bukkit stack (about 656 B) or reading the player's compartments directly (about 1 KB) was rejected: the first mixes the live, private and facade cases, the second bypasses a mod's change to `getItem`. Reconsider them only if a profile shows this path.
@@ -144,6 +166,9 @@ This replaces `DeathSlots` (147 lines) with a short list. It is the last track: 
 
 ## Known differences from Paper
 
+- **A write through an object that has moved may not be saved.** If the game or a mod moved the object to another slot or container, a write changes it there, but the new container is not told: no `setItem`, no `setChanged`. If nothing else marks its chunk, the change is lost at a restart, and a mod's bookkeeping does not see it. The platform cannot know where an object went. Paper has the same limit for every write through a view. On `main` the write went to the old slot.
+- A write through a view is clamped by the container and to 99; Paper keeps any amount in memory. A stack emptied through a view of a chiseled bookshelf does not come back with `setAmount`.
+- In the death event, repeated partial changes of one stack add up (section 5); on Paper only the first reaches the drop.
 - A type change does not reach *other* views of the same stack, and a mod holding the object keeps the old item.
 - Writes off the main thread throw.
 - In adapter containers a view is a copy: it does not show later changes of the slot, also not those made through a second view, and `setItem` may clamp the amount, as today.
@@ -191,6 +216,32 @@ V1 comes first. V2 and V3 can then run in parallel. V4 needs both. Nothing merge
 ### V4: death event (`paper-plugin-engineer`)
 
 Section 5. All grave rows of `ItemProtectionDifferentialTest` and the reviewer's 24 grave probes give the same result as before the track. New rows, both with the list never read and with it read afterwards: a listed stack emptied through a view does not fall; one whose type is changed through a view falls as the new type **[verified on Paper 133 by the `retype` grave rows]**. Also new: a plugin stores `getContents()` in the event **without** clearing anything, then the items are picked up: the store is unchanged, as on Paper.
+
+### V5: changes after the review of 2a50c318
+
+**Platform** (`neoforge-platform-engineer`), all in `McLiveStack`; `McInventory#store` stays as it is:
+
+1. `setCount`, in place: limit to 99. Not in the home slot: set the count, done. In it: the steps of section 3, with a separate path for 0. Replace `changed()` by one method that calls `McInventory.store(container, slot, stack)` and then handles "refused" and "stored a copy".
+2. `set` with the same item: remember the old count and patch, `writeInPlace`, then the same method; restore on an exception. With another item: limit to 99, `store`, then the same check for a copy.
+3. The adapter and detached paths do not change.
+4. GameTests; each fails on 2a50c318 except where marked:
+   - `setCount(127)` and `set` with 127 on a chest, a double chest (both halves), a barrel and a chest minecart: the slot and all views read 64; save and load the block entity or entity, and 64 are there;
+   - the same on a player's inventory, and on an object moved to a second chest: 99, and both save and load;
+   - a `SimpleContainer` subclass that records its calls, as Refined Storage's: a count change, a data change and emptying each reach `setItem`, and at the first call for emptying the slot still holds the old content;
+   - a `RandomizableContainerBlockEntity` subclass with an item cache, as Ars Nouveau's: the cache is right after emptying and after bringing back;
+   - a chiseled bookshelf: emptied through a view, its block state shows the slot empty;
+   - zero and back in a chest and a player's inventory: the same object (guard, already green). The slot emptied by a view, then filled and emptied by the game, then `setCount(5)`: the slot stays empty (guard);
+   - a furnace: a count change keeps the cooking progress, emptying the input resets it;
+   - pending loot: a count change, emptying and bringing back do not generate it, and nothing stored is lost (guard);
+   - a container that refuses to empty, one that stores a copy, and one that throws in `setItem`: counts before and after.
+
+**Binding** (`paper-plugin-engineer`):
+
+1. `ErisInventory#change`: after `setCount` on the held stack, return without `bridge.set` when `ErisObjects` says that this inventory is the dying player's; otherwise as now. Add a small query next to `ErisObjects#held` with the same three conditions, and use it in both.
+2. `FakeSlots` and `FakeLiveStack` tell the container as section 3 says: clamp to a maximum, record the calls, limit to 99.
+3. Unit tests, plain and facade, in the death event, with the list never read, read before and read after: `removeItem(2)` twice on 5 drops 1; `removeItem(2)` then `addItem(2)` drops 5; `addItem(2)` twice drops 9; `removeItem(3)` then `removeItem(2)` still drops 2, as on Paper; a stored view taken between two changes keeps its content after the event. Outside the event an older view is still detached after a partial change.
+
+**Differential** (`stability-perf-engineer`): the first three death rows with exact values for each server, because they differ on purpose; a chest set to 127 through a view, server restarted, 64 diamonds there on Eris. The 24 grave probes, `ItemsDifferentialTest` and the three allocation limits stay green. On the test pack: take a disk out of a Refined Storage disk drive and a stack out of an Ars Nouveau repository through `setAmount(0)`; the network and the repository stop offering the items.
 
 ### Differential (`InventoryViewDifferentialTest`, `stability-perf-engineer`)
 
