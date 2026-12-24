@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.DeathDrops;
 import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.LiveStack;
 import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -18,41 +19,40 @@ import org.bukkit.inventory.ItemStack;
  * #writeBack} then compares by identity what the plugins left with what they were given.
  *
  * <p>The bridge payload is valid only during the dispatch: a list that was never used by then reads
- * as empty afterwards. For a player each listed stack is a view of its slot ({@link DeathSlots}).
+ * as empty afterwards. For a player each listed stack is a view of the stack object in the
+ * inventory, the same one the inventory views hold ({@link DeathStacks}).
  */
 final class DeathDropList extends AbstractList<ItemStack> implements RandomAccess {
 
     private final ErisServer server;
     private final DeathDrops drops;
-    private final DeathSlots slots;
+    private final DeathStacks held;
     private final Runnable unreadable;
     private List<ItemStack> stacks;
     private ItemStack[] listed;
     private boolean closed;
 
     /**
-     * @param slots the inventory the drops come from, or null for an entity that is no real player
+     * @param held the stacks of the dying player's inventory, or null for an entity that is no real
+     *     player
      * @param unreadable told about a stack that cannot be read
      */
-    DeathDropList(ErisServer server, DeathDrops drops, DeathSlots slots, Runnable unreadable) {
+    DeathDropList(ErisServer server, DeathDrops drops, DeathStacks held, Runnable unreadable) {
         this.server = server;
         this.drops = drops;
-        this.slots = slots;
+        this.held = held;
         this.unreadable = unreadable;
     }
 
     private List<ItemStack> stacks() {
         if (stacks == null) {
             listed = new ItemStack[closed ? 0 : drops.size()];
-            int from = 0;
             for (int i = 0; i < listed.length; i++) {
-                int slot = slots == null ? -1 : slots.find(drops.original(i), from);
-                if (slot < 0) {
-                    listed[i] = server.items().stack(drops.original(i));
-                } else {
-                    listed[i] = slots.original(slot);
-                    from = slot + 1;
-                }
+                LiveStack live = drops.live(i);
+                listed[i] =
+                        live == null
+                                ? server.items().stack(drops.original(i))
+                                : server.objects().mirror(live);
             }
             stacks = new ArrayList<>(List.of(listed));
         }
@@ -102,7 +102,8 @@ final class DeathDropList extends AbstractList<ItemStack> implements RandomAcces
      * giving up on all of it loses the items a plugin took out of the inventory and left listed.
      */
     void writeBack() {
-        if (stacks == null && (slots == null || !slots.changed())) {
+        // A stack of the inventory may have been changed although the list was never read.
+        if (stacks == null && (held == null || !held.givenOut())) {
             return;
         }
         stacks();

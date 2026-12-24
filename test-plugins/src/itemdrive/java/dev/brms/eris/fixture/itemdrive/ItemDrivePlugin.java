@@ -112,6 +112,7 @@ public final class ItemDrivePlugin extends JavaPlugin implements Listener {
 
     /** What grave plugins do, one way for each death of the {@code grave} scenario. */
     @EventHandler(priority = EventPriority.NORMAL)
+    @SuppressWarnings("deprecation") // setType is what the retype ways are about
     public void onGrave(PlayerDeathEvent event) {
         if (grave == null) {
             return;
@@ -120,13 +121,28 @@ public final class ItemDrivePlugin extends JavaPlugin implements Listener {
         PlayerInventory inventory = dead.getInventory();
         List<ItemStack> drops = event.getDrops();
         graveSeen =
-                "listedInInventory="
-                        + drops.stream().allMatch(drop -> holds(inventory, drop))
-                        + " drops="
-                        + texts(drops)
-                        + " inventory="
-                        + inventory(dead);
+                changesBeforeReading(grave)
+                        ? "unread"
+                        : "listedInInventory="
+                                + drops.stream().allMatch(drop -> holds(inventory, drop))
+                                + " drops="
+                                + texts(drops)
+                                + " inventory="
+                                + inventory(dead);
         switch (grave) {
+            // ADR-049: a listed stack emptied or retyped through a view, then the list read or not.
+            case "empty" -> inventory.getItem(0).setAmount(0);
+            case "emptyread" -> {
+                inventory.getItem(0).setAmount(0);
+                graveSeen = "after=" + texts(drops);
+            }
+            case "retype" -> inventory.getItem(0).setType(Material.EMERALD);
+            case "retyperead" -> {
+                inventory.getItem(0).setType(Material.EMERALD);
+                graveSeen = "after=" + texts(drops);
+            }
+            // Stored without clearing: the drops are picked up again later.
+            case "store" -> keep(inventory.getContents());
             case "both" -> {
                 keep(inventory.getContents());
                 inventory.clear();
@@ -179,6 +195,17 @@ public final class ItemDrivePlugin extends JavaPlugin implements Listener {
         }
     }
 
+    /**
+     * The ways that change a stack before anything reads the drop list: two never read it, two read
+     * it afterwards. Neither the header of the grave listener nor the monitor listener may read it.
+     */
+    private static boolean changesBeforeReading(String mode) {
+        return switch (mode) {
+            case "empty", "emptyread", "retype", "retyperead" -> true;
+            default -> false;
+        };
+    }
+
     private static boolean holds(PlayerInventory inventory, ItemStack wanted) {
         for (ItemStack stack : inventory.getContents()) {
             if (stack != null && wanted.equals(stack) && stack.equals(wanted)) {
@@ -210,6 +237,9 @@ public final class ItemDrivePlugin extends JavaPlugin implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onDeath(EntityDeathEvent event) {
+        if (grave != null && changesBeforeReading(grave)) {
+            return;
+        }
         List<String> drops = new ArrayList<>();
         for (ItemStack stack : event.getDrops()) {
             drops.add(text(stack));
@@ -498,6 +528,12 @@ public final class ItemDrivePlugin extends JavaPlugin implements Listener {
         graveDeath("rule");
         console("gamerule keepInventory false");
         graveDeath("toll");
+        graveDeath("empty");
+        graveDeath("emptyread");
+        graveDeath("retype");
+        graveDeath("retyperead");
+        graveDeath("store");
+        pickUpAgain();
         graveDeath("twin");
     }
 
@@ -538,10 +574,30 @@ public final class ItemDrivePlugin extends JavaPlugin implements Listener {
                                     + totals(DEATH_X, DEATH_Z, 20)
                                     + " has="
                                     + inventory(bot()));
-                    clearGround(DEATH_X, DEATH_Z, 20);
+                    if (!"store".equals(mode)) {
+                        clearGround(DEATH_X, DEATH_Z, 20);
+                    }
                     grave = null;
                 });
         then(10, () -> {});
+    }
+
+    /** The bot picks up what the {@code store} death dropped; the stored stacks are read again. */
+    private void pickUpAgain() {
+        gather(DEATH_X, DEATH_Z, DEATH_X, Y + 1, PICKUP_Z);
+        console("tp " + BOT + " " + DEATH_X + " " + (Y + 1) + " " + PICKUP_Z);
+        after(
+                100,
+                () -> {
+                    say(
+                            "grave picked: store="
+                                    + texts(store)
+                                    + " ground="
+                                    + totals(DEATH_X, PICKUP_Z, 20)
+                                    + " has="
+                                    + inventory(bot()));
+                    clearGround(DEATH_X, PICKUP_Z, 20);
+                });
     }
 
     /** The items near a point summed by type: equal stacks may merge on the ground. */

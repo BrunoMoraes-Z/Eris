@@ -84,7 +84,19 @@ class ItemProtectionDifferentialTest {
     }
 
     private static final String[] GRAVES = {
-        "both", "probe", "full", "drops", "inventory", "rule", "toll", "twin"
+        "both",
+        "probe",
+        "full",
+        "drops",
+        "inventory",
+        "rule",
+        "toll",
+        "empty",
+        "emptyread",
+        "retype",
+        "retyperead",
+        "store",
+        "twin"
     };
 
     static FixtureScript graves() {
@@ -97,6 +109,7 @@ class ItemProtectionDifferentialTest {
             labels.add("grave " + grave + " seen");
             labels.add("grave " + grave);
         }
+        labels.add("grave picked");
         return script(walk(start), labels.toArray(String[]::new));
     }
 
@@ -106,6 +119,12 @@ class ItemProtectionDifferentialTest {
 
     private static final String SIX =
             "[DIAMONDx5 GOLD_INGOTx3 IRON_BOOTSx1 IRON_INGOTx16 OAK_LOGx7 STONEx64]";
+
+    private static final String NO_DIAMONDS =
+            "[GOLD_INGOTx3 IRON_BOOTSx1 IRON_INGOTx16 OAK_LOGx7 STONEx64]";
+
+    private static final String RETYPED =
+            "[EMERALDx5 GOLD_INGOTx3 IRON_BOOTSx1 IRON_INGOTx16 OAK_LOGx7 STONEx64]";
 
     /**
      * The exact stacks of each grave: what the listener saw, what it stored (read long after the
@@ -132,7 +151,18 @@ class ItemProtectionDifferentialTest {
                         "grave rule: " + stored,
                         "grave toll seen: " + seen,
                         "grave toll: store=[] ground=[DIAMONDx2 GOLD_INGOTx3 IRON_BOOTSx1"
-                                + " OAK_LOGx7 STONEx64] has=[]")) {
+                                + " OAK_LOGx7 STONEx64] has=[]",
+                        "grave empty seen: unread",
+                        "grave empty: store=[] ground=" + NO_DIAMONDS + " has=[]",
+                        "grave emptyread seen: after=" + NO_DIAMONDS,
+                        "grave emptyread: store=[] ground=" + NO_DIAMONDS + " has=[]",
+                        "grave retype seen: unread",
+                        "grave retype: store=[] ground=" + RETYPED + " has=[]",
+                        "grave retyperead seen: after=" + RETYPED,
+                        "grave retyperead: store=[] ground=" + RETYPED + " has=[]",
+                        "grave store seen: " + seen,
+                        "grave store: store=" + SIX + " ground=" + SIX + " has=[]",
+                        "grave picked: store=" + SIX + " ground=[] has=" + SIX)) {
             assertThat(rows).as("%s on %s", text, where).anyMatch(row -> row.contains(text));
         }
     }

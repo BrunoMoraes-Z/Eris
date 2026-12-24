@@ -71,29 +71,15 @@ public class ErisInventory extends UnsupportedInventory {
         return server.items();
     }
 
-    /** Puts another stack into a slot. */
-    private void replace(int slot, ItemSnapshot stack) {
-        DeathSlots dying = server.objects().dying(bridge);
-        if (dying != null) {
-            dying.beforeWrite(slot);
-        }
-        bridge.set(slot, stack);
-    }
-
     /** Changes the amount of the stack in a slot, which Paper does on the stack itself. */
     private void change(int slot, ItemSnapshot stack) {
-        DeathSlots dying = server.objects().dying(bridge);
-        if (dying != null) {
-            dying.change(slot, stack);
-        } else {
-            // As Paper: the amount changes on the stack object, so an older view shows it, and
-            // the slot then gets a copy.
-            LiveStack live = bridge.live(slot);
-            if (live != null) {
-                live.setCount(stack.count());
-            }
-            bridge.set(slot, stack);
+        // As Paper: the amount changes on the stack object, so an older view shows it, and the slot
+        // then gets a copy.
+        LiveStack live = bridge.live(slot);
+        if (live != null) {
+            server.objects().held(bridge, live).setCount(stack.count());
         }
+        bridge.set(slot, stack);
     }
 
     /** Slots addable by {@code addItem}: every slot except a player's armor and off hand. */
@@ -127,7 +113,7 @@ public class ErisInventory extends UnsupportedInventory {
     @Override
     public void setItem(int index, ItemStack item) {
         Preconditions.checkElementIndex(index, getSize(), "index");
-        replace(index, items().snapshotOf(item));
+        bridge.set(index, items().snapshotOf(item));
     }
 
     @Override
@@ -388,10 +374,10 @@ public class ErisInventory extends UnsupportedInventory {
                         break;
                     }
                     if (remaining.count() > slotMax) {
-                        replace(free, remaining.withCount(slotMax).withoutOrigin());
+                        bridge.set(free, remaining.withCount(slotMax).withoutOrigin());
                         remaining = remaining.withCount(remaining.count() - slotMax);
                     } else {
-                        replace(free, remaining);
+                        bridge.set(free, remaining);
                         break;
                     }
                 } else {
@@ -436,7 +422,7 @@ public class ErisInventory extends UnsupportedInventory {
                 }
                 if (present.count() <= toDelete) {
                     toDelete -= present.count();
-                    replace(slot, ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
+                    bridge.set(slot, ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
                 } else {
                     change(slot, present.withCount(present.count() - toDelete));
                     toDelete = 0;
@@ -481,10 +467,6 @@ public class ErisInventory extends UnsupportedInventory {
 
     @Override
     public void clear() {
-        DeathSlots dying = server.objects().dying(bridge);
-        if (dying != null) {
-            dying.beforeClear();
-        }
         bridge.clear();
     }
 

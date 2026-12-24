@@ -1,6 +1,6 @@
 # ADR-049: Inventory stacks hold the game's stack object
 
-- Status: **Accepted, V1 done and approved by `eris-architect`** (3d68c390); V2, V3 and V4 open
+- Status: **Accepted, tracks V1 to V4 implemented** (V1 approved by `eris-architect`, 3d68c390). Open: `InventoryViewDifferentialTest` and the test pack run of the Differential section
 - Date: 2026-12-24
 - Relates to: ADR-009 Amendment B (threads), ADR-011 (code reuse), ADR-020 (items; changes point 3 of its amendment), ADR-044 section 4a (replaces `DeathSlots`)
 - Evidence tags: **[verified]** read for this ADR with `javap` on Paper 1.21.1 build 133, in the NeoForge 21.1.268 patched sources, or by a static scan of the 76-mod test pack. **[probe]** measured by the reviewer's probe on Paper 133, `main` and `feature/item-spawn`. **[to verify]** is for the implementer. Behaviour is described, not copied (ADR-011).
@@ -135,6 +135,12 @@ This replaces `DeathSlots` (147 lines) with a short list. It is the last track: 
 - **Budget:** `getContents()` of 41 full slots allocates at most 4 KB and calls no component codec; `getType()`, `getAmount()` and `setAmount()` on a view call no codec and allocate at most the key string. The 4 KB is an estimate; measure it together with today's value. If it does not fit, report it, do not hide it.
 - A stored view keeps one stack object alive, as on Paper.
 
+**Measured** (JDK 21, thread-allocated bytes after warm-up):
+
+- `getContents()` of 41 full slots, called by a plugin in a booted server with the CraftBukkit facade on: **6416 B, over the 4 KB budget**, the same for plain and for named stacks (`NmsFacadeTest` prints it and does not assert it). Without the facade it was not measured on the platform; the binding test over the fakes stays within 4 KB.
+- The bridge's half, 41 `peekLive` on a `SimpleContainer`: 1640 B. The same read as snapshots, which the binding asked for before this ADR: 11480 B plain, 46576 B named (`InventoryViewGameTests`). The old full `getContents()` was not measured.
+- `getType()`, `getAmount()` and `setAmount()` together: 96 B.
+
 ## Known differences from Paper
 
 - A type change does not reach *other* views of the same stack, and a mod holding the object keeps the old item.
@@ -182,7 +188,7 @@ V1 comes first. V2 and V3 can then run in parallel. V4 needs both. Nothing merge
 
 ### V4: death event (`paper-plugin-engineer`)
 
-Section 5. All grave rows of `ItemProtectionDifferentialTest` and the reviewer's 24 grave probes give the same result as before the track. New rows, both with the list never read and with it read afterwards: a listed stack emptied through a view does not fall; one whose type is changed through a view falls as the new type **[to verify on Paper]**. Also new: a plugin stores `getContents()` in the event **without** clearing anything, then the items are picked up: the store is unchanged, as on Paper.
+Section 5. All grave rows of `ItemProtectionDifferentialTest` and the reviewer's 24 grave probes give the same result as before the track. New rows, both with the list never read and with it read afterwards: a listed stack emptied through a view does not fall; one whose type is changed through a view falls as the new type **[verified on Paper 133 by the `retype` grave rows]**. Also new: a plugin stores `getContents()` in the event **without** clearing anything, then the items are picked up: the store is unchanged, as on Paper.
 
 ### Differential (`InventoryViewDifferentialTest`, `stability-perf-engineer`)
 

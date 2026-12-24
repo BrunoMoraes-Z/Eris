@@ -5,7 +5,6 @@ package dev.brms.eris.mc1211.paper;
 import dev.brms.eris.bridge.EquipmentSlotKind;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LivingEntityBridge;
-import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedEntityEquipment;
 import org.bukkit.entity.Entity;
 import org.bukkit.inventory.EquipmentSlot;
@@ -74,32 +73,7 @@ public class ErisEntityEquipment extends UnsupportedEntityEquipment {
         }
         ItemSnapshot snapshot = server.items().snapshotOf(item);
         AsyncGuard.run(
-                server,
-                "EntityEquipment#setItem",
-                () -> {
-                    beforeWrite(slot);
-                    bridge.setEquipment(kind(slot), snapshot);
-                });
-    }
-
-    /** A dying player's equipment is part of the inventory the death event is about. */
-    private void beforeWrite(EquipmentSlot slot) {
-        if (!(bridge instanceof PlayerBridge owner)) {
-            return;
-        }
-        DeathSlots dying = server.objects().dying(owner.inventory());
-        if (dying != null) {
-            dying.beforeWrite(
-                    switch (slot) {
-                        case HAND -> owner.heldSlot();
-                        case OFF_HAND -> ErisPlayerInventory.OFF_HAND;
-                        case FEET -> ErisPlayerInventory.BOOTS;
-                        case LEGS -> ErisPlayerInventory.BOOTS + 1;
-                        case CHEST -> ErisPlayerInventory.BOOTS + 2;
-                        case HEAD -> ErisPlayerInventory.BOOTS + 3;
-                        default -> -1;
-                    });
-        }
+                server, "EntityEquipment#setItem", () -> bridge.setEquipment(kind(slot), snapshot));
     }
 
     @Override
