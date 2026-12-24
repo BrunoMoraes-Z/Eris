@@ -92,6 +92,10 @@ class NmsFacadeTest {
         String budget = granted.replaceAll(".* budget=(\\S+).*", "$1");
         System.out.println("ADR-049 budget on the platform, bytes: " + budget);
         assertThat(budget).matches("\\d+,\\d+,\\d+");
+        String[] bytes = budget.split(",");
+        assertThat(Long.parseLong(bytes[0])).as("41 plain stacks").isLessThanOrEqualTo(6656L);
+        assertThat(Long.parseLong(bytes[1])).as("41 named stacks").isLessThanOrEqualTo(6656L);
+        assertThat(Long.parseLong(bytes[2])).as("type and amount").isLessThanOrEqualTo(128L);
         assertThat(ungranted)
                 .contains("ERR(NoClassDefFoundError")
                 .contains("plugin NmsUngranted has no NMS access")

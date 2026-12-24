@@ -739,7 +739,7 @@ public final class InventoryViewGameTests {
                             withComponents ? "named" : "plain",
                             live,
                             snapshots);
-            require(helper, live <= 4096, "41 live stacks allocate " + live + " B");
+            require(helper, live <= 2048, "41 live stacks allocate " + live + " B");
         }
         helper.succeed();
     }

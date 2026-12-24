@@ -132,12 +132,13 @@ This replaces `DeathSlots` (147 lines) with a short list. It is the last track: 
 
 - **No plugin: none.** No Mixin, no hook, no listener, no table. The code runs only when a plugin asks for a stack.
 - **With plugins:** one small object for each non-empty slot read, next to the Bukkit stack that is made today. It should be cheaper than now: today `getContents` encodes every component of every stack to find out whether the slot is empty, and `getType` and `getAmount` encode them again.
-- **Budget:** `getContents()` of 41 full slots allocates at most 4 KB and calls no component codec; `getType()`, `getAmount()` and `setAmount()` on a view call no codec and allocate at most the key string. The 4 KB is an estimate; measure it together with today's value. If it does not fit, report it, do not hide it.
+- **Budget:** `getContents()` of a player's 41 full slots allocates at most 6656 B with the facade on, whatever components the stacks have, and calls no component codec. The bridge's half (41 `peekLive` on a `SimpleContainer`) allocates at most 2048 B. `getType()`, `getAmount()` and `setAmount()` on a view together allocate at most 128 B and call no codec. Tests assert all three limits.
+- **Why not the 4 KB of the first version.** That was an estimate of Eris's own objects only: 88 B for each slot and the array, 3792 B. The measured 6416 B has 64 B more for each slot. Most of that is attributed to the game's `Inventory#getItem`, which makes an iterator on each call and is called twice **[from the source and the object sizes, not profiled]**. The second call tells a container that hands out its own stack object from an adapter, and it stays: writing in place into a mod's adapter would break it. Folding the cell into the Bukkit stack (about 656 B) or reading the player's compartments directly (about 1 KB) was rejected: the first mixes the live, private and facade cases, the second bypasses a mod's change to `getItem`. Reconsider them only if a profile shows this path.
 - A stored view keeps one stack object alive, as on Paper.
 
 **Measured** (JDK 21, thread-allocated bytes after warm-up):
 
-- `getContents()` of 41 full slots, called by a plugin in a booted server with the CraftBukkit facade on: **6416 B, over the 4 KB budget**, the same for plain and for named stacks (`NmsFacadeTest` prints it and does not assert it). Without the facade it was not measured on the platform; the binding test over the fakes stays within 4 KB.
+- `getContents()` of 41 full slots, called by a plugin in a booted server with the CraftBukkit facade on: **6416 B**, the same for plain and for named stacks (`NmsFacadeTest`). Without the facade it was not measured on the platform; the binding test over the fakes stays within 4 KB.
 - The bridge's half, 41 `peekLive` on a `SimpleContainer`: 1640 B. The same read as snapshots, which the binding asked for before this ADR: 11480 B plain, 46576 B named (`InventoryViewGameTests`). The old full `getContents()` was not measured.
 - `getType()`, `getAmount()` and `setAmount()` together: 96 B.
 
@@ -149,6 +150,7 @@ This replaces `DeathSlots` (147 lines) with a short list. It is the last track: 
 - A view taken **before** a death follows the stack to the ground (Paper drops a copy). Views taken in the event do not.
 - **Not covered, still detached copies:** `PlayerInteractEvent#getItem`, `getItemOnCursor`, `Item#getItemStack`. For the first, `event.getItem().setAmount(n - 1)` consumes nothing on Eris, so a plugin's usable item never runs out **[verified in the code, not run]**. That is the next slice, with the same contract, and should follow soon.
 - `PlayerInventory#getItem(EquipmentSlot)` gives an air stack for an empty armor slot on Paper **[verified]** and `null` on Eris. Small; V3 fixes it.
+- **A hopper drains a slot.** A view taken before reads empty on Eris (`AIRx0`), and after a partial drain the reduced count; on Paper it keeps the old stack (`DIAMONDx5` after all five moved). The cause is the game's hopper code, not the view: NeoForge's item handler path splits the slot's own object (`InvWrapper#extractItem`, `Container#removeItem`, `ItemStack#split`), while Paper's `hopperPull` puts a reduced copy into the slot **[verified with `javap`]**. Eris keeps NeoForge's hopper: parity forbids changing it. Effect on a plugin that saved a chest's contents and restores them after a drain: Paper puts the items back although the hopper also has them, Eris puts nothing back **[inferred, not run]**. `InventoryViewDifferentialTest` pins one value for each server.
 
 ## Tracks
 

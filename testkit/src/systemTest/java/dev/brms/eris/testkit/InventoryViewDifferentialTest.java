@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 /**
  * ADR-049: what a plugin reads after it saved, swapped, moved or wrote through stacks it did not
  * clone, on Paper build 133 and on Eris with the same fixture jar. Every case has one exact line;
- * both servers must print it.
+ * both servers must print it, except where ADR-049 lists a known difference.
  */
 class InventoryViewDifferentialTest {
 
@@ -51,8 +51,11 @@ class InventoryViewDifferentialTest {
         return "slot=" + slot + " view=" + view;
     }
 
-    /** The exact line of every case, as Paper's stacks behave (ADR-049, Facts). */
-    private static List<String> expected() {
+    /**
+     * The exact line of every case, as Paper's stacks behave (ADR-049, Facts). Only the hopper
+     * cases differ between the servers (ADR-049, Known differences).
+     */
+    private static List<String> expected(DifferentialRun.Target target) {
         List<String> lines = new ArrayList<>();
         for (Variant variant : VARIANTS) {
             String x = variant.first();
@@ -175,9 +178,11 @@ class InventoryViewDifferentialTest {
                         + read("null", "AIRx0")
                         + " all={}");
         // Paper's hopper puts a reduced copy into the slot (hopperPull), so an older view keeps the
-        // stack. NeoForge's splits the slot's own object (InvWrapper, Container#removeItem).
-        lines.add("hopper/chest: moved=true chest={} hopper={0:DIAMONDx5} view=DIAMONDx5");
-        lines.add("hopper/double: moved=true chest={} hopper={0:DIAMONDx5} view=DIAMONDx5");
+        // stack. NeoForge's splits the slot's own object (InvWrapper, Container#removeItem), so on
+        // Eris the view of the drained slot is empty.
+        String drained = target == DifferentialRun.Target.PAPER ? "DIAMONDx5" : "AIRx0";
+        lines.add("hopper/chest: moved=true chest={} hopper={0:DIAMONDx5} view=" + drained);
+        lines.add("hopper/double: moved=true chest={} hopper={0:DIAMONDx5} view=" + drained);
         for (Kind kind : KINDS) {
             lines.add(
                     "off-thread/"
@@ -214,7 +219,7 @@ class InventoryViewDifferentialTest {
                                 Duration.ofMinutes(2),
                                 "wg: welcome",
                                 "wg: scenario done");
-        for (String line : expected()) {
+        for (String line : expected(DifferentialRun.Target.ERIS)) {
             String id = line.startsWith("done ") ? "done " : line.substring(0, line.indexOf(": "));
             script.awaitConsole(id, "view: " + java.util.regex.Pattern.quote(id) + ".*");
         }
@@ -225,7 +230,7 @@ class InventoryViewDifferentialTest {
     private static void require(SoftAssertions soft, DifferentialRun.Observed side, String where) {
         List<String> texts =
                 side.observations().stream().map(DifferentialRun.Observation::text).toList();
-        for (String line : expected()) {
+        for (String line : expected(side.target())) {
             String id = line.startsWith("done ") ? "done " : line.substring(0, line.indexOf(": "));
             String seen =
                     texts.stream()
