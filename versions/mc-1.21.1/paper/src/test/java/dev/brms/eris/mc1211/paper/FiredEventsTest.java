@@ -233,6 +233,34 @@ class FiredEventsTest {
             bridge.inventoryHooks.pickupItem.fire(
                     new dev.brms.eris.bridge.InventoryPickup(end, dropped));
 
+            // ADR-039: hangings and object damage.
+            var frame =
+                    new FakeWorlds.FakeEntity(
+                            bridge,
+                            "minecraft:item_frame",
+                            new LocationRecord("minecraft:overworld", 0, 62, 0, 0, 0));
+            bridge.hangingPlace.fire(
+                    new dev.brms.eris.bridge.HangingPlace(
+                            player,
+                            frame,
+                            "minecraft:overworld",
+                            fireAt,
+                            dev.brms.eris.bridge.BlockSide.UP,
+                            false));
+            bridge.hangingBreak.fire(
+                    new dev.brms.eris.bridge.HangingBreak(
+                            frame,
+                            dev.brms.eris.bridge.HangingBreak.Cause.PHYSICS,
+                            Optional.empty()));
+            bridge.hangingBreak.fire(
+                    new dev.brms.eris.bridge.HangingBreak(
+                            frame,
+                            dev.brms.eris.bridge.HangingBreak.Cause.ENTITY,
+                            Optional.of(player)));
+            bridge.objectDamage.fire(
+                    new dev.brms.eris.bridge.ObjectDamage(
+                            frame, "minecraft:explosion", Optional.empty(), Optional.empty(), 1));
+
             // M4: the gameplay hooks.
             var world = "minecraft:overworld";
             bridge.blocks.interactHook.fire(

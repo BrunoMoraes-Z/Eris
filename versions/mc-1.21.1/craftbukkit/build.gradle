@@ -131,6 +131,33 @@ def generateForwards = tasks.register('generateForwards', JavaExec) {
                     ';extends=org.bukkit.craftbukkit.entity.CraftEntity' +
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge' +
                     ';delegate=org.bukkit.entity.Projectile;accessor=projectileDelegate',
+            'CraftHangingBase=org.bukkit.entity.Hanging' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftEntity' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge' +
+                    ';delegate=org.bukkit.entity.Hanging;accessor=hangingDelegate',
+            'CraftItemFrameBase=org.bukkit.entity.ItemFrame' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftHanging' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisHanging' +
+                    ';minus=org.bukkit.entity.Hanging' +
+                    ';delegate=org.bukkit.entity.ItemFrame;accessor=frameDelegate',
+            'CraftPaintingBase=org.bukkit.entity.Painting' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftHanging' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisHanging' +
+                    ';minus=org.bukkit.entity.Hanging' +
+                    ';delegate=org.bukkit.entity.Painting;accessor=paintingDelegate',
+            'CraftEnderCrystalBase=org.bukkit.entity.EnderCrystal' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftEntity' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge' +
+                    ';delegate=org.bukkit.entity.EnderCrystal;accessor=crystalDelegate',
+            'CraftArmorStandBase=org.bukkit.entity.ArmorStand' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftLivingEntity' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.LivingEntity' +
+                    ';delegate=org.bukkit.entity.ArmorStand;accessor=standDelegate',
+            'CraftTNTPrimedBase=org.bukkit.entity.TNTPrimed' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftEntity' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge' +
+                    ';delegate=org.bukkit.entity.TNTPrimed;accessor=tntDelegate',
             'CraftMinecartHopperBase=org.bukkit.entity.minecart.HopperMinecart' +
                     ';extends=org.bukkit.craftbukkit.entity.CraftEntity' +
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge' +

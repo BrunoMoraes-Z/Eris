@@ -188,6 +188,34 @@ class FacadeShapeTest {
                         load("org.bukkit.craftbukkit.inventory.CraftInventoryDoubleChest"));
     }
 
+    /** ADR-039: the types protection plugins test for in hanging and damage events. */
+    @Test
+    void theDecorationClassesKeepPaperNamesAndChains() throws Exception {
+        String pkg = "org.bukkit.craftbukkit.entity.";
+        Class<?> entity = load(pkg + "CraftEntity");
+        Class<?> hanging = load(pkg + "CraftHanging");
+        Class<?> frame = load(pkg + "CraftItemFrame");
+        assertThat(entity).isAssignableFrom(hanging);
+        assertThat(org.bukkit.entity.Hanging.class).isAssignableFrom(hanging);
+        assertThat(hanging).isAssignableFrom(frame);
+        assertThat(org.bukkit.entity.ItemFrame.class).isAssignableFrom(frame);
+        assertThat(frame).isAssignableFrom(load(pkg + "CraftGlowItemFrame"));
+        assertThat(org.bukkit.entity.GlowItemFrame.class)
+                .isAssignableFrom(load(pkg + "CraftGlowItemFrame"));
+        assertThat(hanging).isAssignableFrom(load(pkg + "CraftPainting"));
+        assertThat(org.bukkit.entity.Painting.class).isAssignableFrom(load(pkg + "CraftPainting"));
+        assertThat(org.bukkit.entity.LeashHitch.class).isAssignableFrom(load(pkg + "CraftLeash"));
+        assertThat(entity).isAssignableFrom(load(pkg + "CraftTNTPrimed"));
+        assertThat(org.bukkit.entity.TNTPrimed.class)
+                .isAssignableFrom(load(pkg + "CraftTNTPrimed"));
+        assertThat(entity).isAssignableFrom(load(pkg + "CraftEnderCrystal"));
+        assertThat(org.bukkit.entity.EnderCrystal.class)
+                .isAssignableFrom(load(pkg + "CraftEnderCrystal"));
+        assertThat(load(pkg + "CraftLivingEntity")).isAssignableFrom(load(pkg + "CraftArmorStand"));
+        assertThat(org.bukkit.entity.ArmorStand.class)
+                .isAssignableFrom(load(pkg + "CraftArmorStand"));
+    }
+
     @Test
     void humanEntityDeclaresThePermFieldLuckPermsReflectsOn() throws Exception {
         Field perm =

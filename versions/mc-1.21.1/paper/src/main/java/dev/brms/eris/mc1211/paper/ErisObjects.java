@@ -240,6 +240,12 @@ final class ErisObjects {
         if (facade == null && "minecraft:chest_minecart".equals(entity.typeKey())) {
             return new ErisStorageMinecart(server, entity);
         }
+        if (facade == null) {
+            Entity decoration = decoration(entity);
+            if (decoration != null) {
+                return decoration;
+            }
+        }
         if (entity instanceof LivingEntityBridge living) {
             return facade == null
                     ? livingOf(living)
@@ -257,6 +263,55 @@ final class ErisObjects {
         return facade == null
                 ? new ErisEntity(server, entity)
                 : facade.newEntity(server, entity, shapeOf(entity));
+    }
+
+    /** The wrapper of a type protection plugins test for (ADR-039), or null for any other. */
+    private Entity decoration(EntityBridge entity) {
+        // An if chain, not a switch, as everywhere in this class.
+        String type = entity.typeKey();
+        if ("minecraft:item_frame".equals(type)) {
+            return new ErisItemFrame(server, entity);
+        }
+        if ("minecraft:glow_item_frame".equals(type)) {
+            return new ErisGlowItemFrame(server, entity);
+        }
+        if ("minecraft:painting".equals(type)) {
+            return new ErisPainting(server, entity);
+        }
+        if ("minecraft:leash_knot".equals(type)) {
+            return new ErisLeashHitch(server, entity);
+        }
+        if ("minecraft:tnt".equals(type)) {
+            return new ErisTntPrimed(server, entity);
+        }
+        if ("minecraft:end_crystal".equals(type)) {
+            return new ErisEnderCrystal(server, entity);
+        }
+        if ("minecraft:armor_stand".equals(type) && entity instanceof LivingEntityBridge living) {
+            return new ErisArmorStand(server, living);
+        }
+        return null;
+    }
+
+    /**
+     * The wrapper of an entity a hanging event is about. A mod's block-attached entity has no API
+     * type, so it gets a {@code Hanging} of its own for the event: an item frame when it holds a
+     * stack (a mod's subclass of the game's frame), otherwise a plain one.
+     */
+    org.bukkit.entity.Hanging hanging(EntityBridge entity) {
+        if (entity(entity) instanceof org.bukkit.entity.Hanging hanging) {
+            return hanging;
+        }
+        if (server.items().bridge().entityItem(entity).isPresent()) {
+            return (org.bukkit.entity.Hanging)
+                    (facade == null
+                            ? new ErisItemFrame(server, entity)
+                            : facade.newItemFrame(server, entity));
+        }
+        return (org.bukkit.entity.Hanging)
+                (facade == null
+                        ? new ErisHanging(server, entity)
+                        : facade.newHanging(server, entity));
     }
 
     private static EntityShape shapeOf(EntityBridge entity) {

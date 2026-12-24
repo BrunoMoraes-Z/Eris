@@ -58,6 +58,8 @@ public final class MinimalClient implements AutoCloseable {
     // Serverbound player_action (block dig): the 37th entry of the 1.21.1 serverbound play table
     // (GameProtocols), id 0x24; the same table puts keep_alive at 0x18 and move_player_pos at 0x1A.
     private static final int PLAY_PLAYER_ACTION = 0x24;
+    // Serverbound interact (an entity) in the same 1.21.1 GameProtocols table.
+    private static final int PLAY_INTERACT = 0x16;
     // Serverbound use_item_on (right click on a block): 0x38 in the same 1.21.1 GameProtocols
     // table.
     private static final int PLAY_USE_ITEM_ON = 0x38;
@@ -521,9 +523,32 @@ public final class MinimalClient implements AutoCloseable {
      * then send {@code doneCommand}, or, for {@link #dig}, start breaking one block, or, for {@link
      * #use} and {@link #useItem}, right click one.
      */
-    public record Walk(double x, double z, String doneCommand, int[] dig, int[] use, float[] look) {
+    public record Walk(
+            double x,
+            double z,
+            String doneCommand,
+            int[] dig,
+            int[] use,
+            float[] look,
+            int[] attack,
+            float[] shoot) {
         public Walk(double x, double z, String doneCommand) {
-            this(x, z, doneCommand, null, null, null);
+            this(x, z, doneCommand, null, null, null, null, null);
+        }
+
+        /**
+         * A client that left clicks the entity {@code entityId} {@code times} times, or with {@code
+         * times} zero right clicks it once with the main hand.
+         */
+        public static Walk attack(int entityId, int times) {
+            int[] target = {entityId, times};
+            return new Walk(Double.NaN, Double.NaN, null, null, null, null, target, null);
+        }
+
+        /** A client that draws the bow in its main hand fully and releases it. */
+        public static Walk shoot(float yaw, float pitch) {
+            float[] aim = {yaw, pitch};
+            return new Walk(Double.NaN, Double.NaN, null, null, null, null, null, aim);
         }
 
         /**
@@ -537,7 +562,7 @@ public final class MinimalClient implements AutoCloseable {
         /** {@link #use(int, int, int, int)} with the main or the off hand. */
         public static Walk use(int x, int y, int z, int face, boolean offHand) {
             int[] target = {x, y, z, face, offHand ? 1 : 0};
-            return new Walk(Double.NaN, Double.NaN, null, null, target, null);
+            return new Walk(Double.NaN, Double.NaN, null, null, target, null, null, null);
         }
 
         /**
@@ -548,7 +573,8 @@ public final class MinimalClient implements AutoCloseable {
         public static Walk useItem(
                 int x, int y, int z, int face, boolean offHand, float yaw, float pitch) {
             int[] target = {x, y, z, face, offHand ? 1 : 0};
-            return new Walk(Double.NaN, Double.NaN, null, null, target, new float[] {yaw, pitch});
+            float[] aim = {yaw, pitch};
+            return new Walk(Double.NaN, Double.NaN, null, null, target, aim, null, null);
         }
 
         /**
@@ -557,7 +583,8 @@ public final class MinimalClient implements AutoCloseable {
          * one hit (a torch).
          */
         public static Walk dig(int x, int y, int z) {
-            return new Walk(Double.NaN, Double.NaN, null, new int[] {x, y, z}, null, null);
+            int[] block = {x, y, z};
+            return new Walk(Double.NaN, Double.NaN, null, block, null, null, null, null);
         }
     }
 
@@ -656,6 +683,14 @@ public final class MinimalClient implements AutoCloseable {
 
     private void walk(Walk walk, List<String> chat)
             throws IOException, DataFormatException, InterruptedException {
+        if (walk.attack() != null) {
+            attack(walk.attack()[0], walk.attack()[1], chat);
+            return;
+        }
+        if (walk.shoot() != null) {
+            shoot(walk.shoot()[0], walk.shoot()[1], chat);
+            return;
+        }
         if (walk.dig() != null) {
             dig(walk.dig()[0], walk.dig()[1], walk.dig()[2], chat);
             return;
@@ -748,6 +783,47 @@ public final class MinimalClient implements AutoCloseable {
         data.writeFloat(yaw);
         data.writeFloat(pitch);
         send(PLAY_USE_ITEM, bytes.toByteArray());
+        drain(chat);
+    }
+
+    /** Left clicks one entity (play packet {@code interact}, type attack), one per tick. */
+    private void attack(int entityId, int times, List<String> chat)
+            throws IOException, DataFormatException, InterruptedException {
+        drain(chat);
+        if (times == 0) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream data = new DataOutputStream(bytes);
+            writeVarInt(data, entityId);
+            writeVarInt(data, 0); // interact
+            writeVarInt(data, 0); // main hand
+            data.writeBoolean(false); // not sneaking
+            send(PLAY_INTERACT, bytes.toByteArray());
+        }
+        for (int i = 0; i < times; i++) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream data = new DataOutputStream(bytes);
+            writeVarInt(data, entityId);
+            writeVarInt(data, 1); // attack
+            data.writeBoolean(false); // not sneaking
+            send(PLAY_INTERACT, bytes.toByteArray());
+            Thread.sleep(50);
+        }
+        drain(chat);
+    }
+
+    /** Draws the bow in the main hand for more than a full draw, then releases it. */
+    private void shoot(float yaw, float pitch, List<String> chat)
+            throws IOException, DataFormatException, InterruptedException {
+        drain(chat);
+        useItem(0, yaw, pitch, chat);
+        Thread.sleep(1500);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream data = new DataOutputStream(bytes);
+        writeVarInt(data, 5); // action: RELEASE_USE_ITEM
+        data.writeLong(0);
+        data.writeByte(0); // face: down
+        writeVarInt(data, 0);
+        send(PLAY_PLAYER_ACTION, bytes.toByteArray());
         drain(chat);
     }
 

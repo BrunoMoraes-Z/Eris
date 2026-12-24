@@ -6,11 +6,20 @@ import dev.brms.eris.bridge.Tri;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -230,6 +239,134 @@ public final class NmsGameTests {
             }
         }
         throw new IllegalStateException("no Bukkit world for " + helper.getLevel().dimension());
+    }
+
+    /**
+     * A refused placement under the facade: plugins see a {@code Craft} object, and it must say the
+     * entity never entered the world.
+     */
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal")
+    public static void aRefusedHangingIsInvalidOnTheFacade(GameTestHelper helper)
+            throws ReflectiveOperationException {
+        ClassLoader layer = PluginService.layerLoader();
+        Class<?> bukkit = Class.forName("org.bukkit.Bukkit", true, layer);
+        Object manager = bukkit.getMethod("getPluginManager").invoke(null);
+        Class<?> managerType = Class.forName("org.bukkit.plugin.PluginManager", true, layer);
+        Object plugin =
+                managerType.getMethod("getPlugin", String.class).invoke(manager, "DriverUser");
+        Class<?> listenerType = Class.forName("org.bukkit.event.Listener", true, layer);
+        Class<?> executorType = Class.forName("org.bukkit.plugin.EventExecutor", true, layer);
+        Class<?> priorityType = Class.forName("org.bukkit.event.EventPriority", true, layer);
+        Class<?> pluginType = Class.forName("org.bukkit.plugin.Plugin", true, layer);
+        Class<?> eventType =
+                Class.forName("org.bukkit.event.hanging.HangingPlaceEvent", true, layer);
+        List<Object> entities = new ArrayList<>();
+        Object listener = proxy(layer, listenerType, (name, args) -> null);
+        Object executor =
+                proxy(
+                        layer,
+                        executorType,
+                        (name, args) -> {
+                            Object event = args[1];
+                            entities.add(event.getClass().getMethod("getEntity").invoke(event));
+                            event.getClass()
+                                    .getMethod("setCancelled", boolean.class)
+                                    .invoke(event, true);
+                            return null;
+                        });
+        var register =
+                managerType.getMethod(
+                        "registerEvent",
+                        Class.class,
+                        listenerType,
+                        priorityType,
+                        executorType,
+                        pluginType);
+        Object normal = priorityType.getField("NORMAL").get(null);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        BlockPos support = helper.absolutePos(new BlockPos(2, 2, 1));
+        try {
+            register.invoke(manager, eventType, listener, normal, executor, plugin);
+            helper.getLevel().setBlock(support, Blocks.STONE.defaultBlockState(), 3);
+            helper.getLevel().setBlock(support.south(), Blocks.AIR.defaultBlockState(), 3);
+            ItemStack painting = new ItemStack(Items.PAINTING);
+            player.setItemInHand(InteractionHand.MAIN_HAND, painting);
+            painting.useOn(
+                    new UseOnContext(
+                            player,
+                            InteractionHand.MAIN_HAND,
+                            new BlockHitResult(
+                                    Vec3.atCenterOf(support), Direction.SOUTH, support, false)));
+            require(helper, entities.size() == 1, "events: " + entities);
+            Object entity = entities.get(0);
+            require(
+                    helper,
+                    entity.getClass()
+                            .getName()
+                            .equals("org.bukkit.craftbukkit.entity.CraftPainting"),
+                    "not the facade's wrapper: " + entity.getClass());
+            Class<?> entityType = Class.forName("org.bukkit.entity.Entity", true, layer);
+            require(
+                    helper,
+                    Boolean.FALSE.equals(entityType.getMethod("isValid").invoke(entity)),
+                    "a refused painting says it is valid");
+        } finally {
+            removeHandlers(bukkit.getMethod("getServer").invoke(null), plugin);
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Removes what this test registered, so that the hanging hook is off again for the tests that
+     * follow. The API has no way that works ({@code HandlerList.unregisterAll} does not see the
+     * registrations) short of disabling a plugin other tests use, so this goes to Eris's own event
+     * bus. The plugin registers nothing itself.
+     */
+    private static void removeHandlers(Object server, Object plugin)
+            throws ReflectiveOperationException {
+        Object manager = field(server, "pluginManager");
+        var boundaryOf = manager.getClass().getDeclaredMethod("boundaryOf", pluginClass(plugin));
+        boundaryOf.setAccessible(true);
+        Object bus = field(manager, "bus");
+        bus.getClass()
+                .getMethod("unregisterAll", Object.class)
+                .invoke(bus, boundaryOf.invoke(manager, plugin));
+        ((Runnable) field(manager, "disableListener")).run();
+    }
+
+    private static Class<?> pluginClass(Object plugin) throws ClassNotFoundException {
+        return Class.forName("org.bukkit.plugin.Plugin", true, plugin.getClass().getClassLoader());
+    }
+
+    private static Object field(Object target, String name) throws ReflectiveOperationException {
+        for (Class<?> type = target.getClass(); type != null; type = type.getSuperclass()) {
+            for (var field : type.getDeclaredFields()) {
+                if (field.getName().equals(name)) {
+                    field.setAccessible(true);
+                    return field.get(target);
+                }
+            }
+        }
+        throw new NoSuchFieldException(name);
+    }
+
+    private interface Calls {
+        Object call(String name, Object[] args) throws ReflectiveOperationException;
+    }
+
+    private static Object proxy(ClassLoader layer, Class<?> type, Calls calls) {
+        return java.lang.reflect.Proxy.newProxyInstance(
+                layer,
+                new Class<?>[] {type},
+                (self, method, args) ->
+                        switch (method.getName()) {
+                            case "hashCode" -> System.identityHashCode(self);
+                            case "equals" -> self == args[0];
+                            case "toString" -> type.getSimpleName() + " of a GameTest";
+                            default -> calls.call(method.getName(), args);
+                        });
     }
 
     /**

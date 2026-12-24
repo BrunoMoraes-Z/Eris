@@ -231,6 +231,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.fluidprobe");
     }
 
+    /** The {@code hangingdrive} fixture plugin: stages hangings, stands and crystals (ADR-039). */
+    public static Path hangingDrivePlugin() {
+        return required("eris.test.fixture.hangingdrive");
+    }
+
     /** The {@code hopperdrive} fixture plugin: stages automatic item transfers (ADR-039). */
     public static Path hopperDrivePlugin() {
         return required("eris.test.fixture.hopperdrive");

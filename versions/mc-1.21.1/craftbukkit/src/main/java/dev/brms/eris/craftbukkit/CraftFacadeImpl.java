@@ -79,6 +79,24 @@ public final class CraftFacadeImpl implements CraftFacade {
         if ("minecraft:chest_minecart".equals(entity.typeKey())) {
             return new org.bukkit.craftbukkit.entity.CraftMinecartChest(craft, entity);
         }
+        if ("minecraft:item_frame".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftItemFrame(craft, entity);
+        }
+        if ("minecraft:glow_item_frame".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftGlowItemFrame(craft, entity);
+        }
+        if ("minecraft:painting".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftPainting(craft, entity);
+        }
+        if ("minecraft:leash_knot".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftLeash(craft, entity);
+        }
+        if ("minecraft:end_crystal".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftEnderCrystal(craft, entity);
+        }
+        if ("minecraft:tnt".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftTNTPrimed(craft, entity);
+        }
         return shape == EntityShape.PROJECTILE
                 ? new CraftProjectile(craft, entity)
                 : new CraftEntity(craft, entity);
@@ -88,6 +106,9 @@ public final class CraftFacadeImpl implements CraftFacade {
     public LivingEntity newLivingEntity(
             ErisServer server, LivingEntityBridge entity, EntityShape shape) {
         CraftServer craft = (CraftServer) server;
+        if ("minecraft:armor_stand".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftArmorStand(craft, entity);
+        }
         return switch (shape) {
             case TAMEABLE -> new CraftTameable(craft, entity);
             case ANIMALS -> new CraftAnimals(craft, entity);
@@ -96,6 +117,16 @@ public final class CraftFacadeImpl implements CraftFacade {
             case MOB -> new CraftMob(craft, entity);
             default -> new CraftLivingEntity(craft, entity);
         };
+    }
+
+    @Override
+    public Entity newItemFrame(ErisServer server, EntityBridge entity) {
+        return new org.bukkit.craftbukkit.entity.CraftItemFrame((CraftServer) server, entity);
+    }
+
+    @Override
+    public Entity newHanging(ErisServer server, EntityBridge entity) {
+        return new org.bukkit.craftbukkit.entity.CraftHanging((CraftServer) server, entity);
     }
 
     @Override

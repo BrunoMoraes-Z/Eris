@@ -102,7 +102,12 @@ public final class FiredEvents {
                     // ADR-039 T5: commands
                     org.bukkit.event.player.PlayerCommandPreprocessEvent.class,
                     // ADR-041: completion of plugin commands
-                    org.bukkit.event.server.TabCompleteEvent.class);
+                    org.bukkit.event.server.TabCompleteEvent.class,
+                    // ADR-039: hangings and object damage
+                    org.bukkit.event.hanging.HangingPlaceEvent.class,
+                    org.bukkit.event.hanging.HangingBreakEvent.class,
+                    org.bukkit.event.hanging.HangingBreakByEntityEvent.class,
+                    org.bukkit.event.entity.EntityDamageByBlockEvent.class);
 
     private FiredEvents() {}
 

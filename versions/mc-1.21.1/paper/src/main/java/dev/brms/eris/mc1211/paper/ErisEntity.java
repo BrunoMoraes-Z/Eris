@@ -242,14 +242,22 @@ public class ErisEntity extends UnsupportedEntity {
         notAdded = true;
     }
 
+    /**
+     * The facade forwards a Craft entity to a delegate it owns, and the refusal is noted on the
+     * object plugins see: the delegate asks its owner.
+     */
+    private boolean refused() {
+        return notAdded || owner instanceof ErisEntity seen && seen.notAdded;
+    }
+
     @Override
     public boolean isValid() {
-        return !notAdded && bridge.isAlive();
+        return !refused() && bridge.isAlive();
     }
 
     @Override
     public boolean isInWorld() {
-        return !notAdded && bridge.isAlive();
+        return !refused() && bridge.isAlive();
     }
 
     @Override

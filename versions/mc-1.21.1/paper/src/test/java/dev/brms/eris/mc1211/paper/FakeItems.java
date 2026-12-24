@@ -370,8 +370,11 @@ final class FakeItems implements ItemBridge {
 
     @Override
     public Optional<ItemSnapshot> entityItem(EntityBridge itemEntity) {
-        return itemEntity instanceof FakeItemEntity item
-                ? Optional.of(item.stack)
+        if (itemEntity instanceof FakeItemEntity item) {
+            return Optional.of(item.stack);
+        }
+        return itemEntity instanceof FakeFrameEntity frame
+                ? Optional.of(frame.stack)
                 : Optional.empty();
     }
 
@@ -391,6 +394,15 @@ final class FakeItems implements ItemBridge {
     public void setPickupDelay(EntityBridge itemEntity, int ticks) {
         if (itemEntity instanceof FakeItemEntity item) {
             item.delay = ticks;
+        }
+    }
+
+    /** An item frame, empty until a test fills it. */
+    static final class FakeFrameEntity extends FakeWorlds.FakeEntity {
+        volatile ItemSnapshot stack = ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0);
+
+        FakeFrameEntity(FakeBridge game, String type, LocationRecord at) {
+            super(game, type, at);
         }
     }
 

@@ -1,0 +1,9 @@
+name: HangingDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.hangingdrive.HangingDrivePlugin
+api-version: '1.21'
+softdepend: [WorldEdit, WorldGuard, GriefPrevention]
+description: Eris fixture (ADR-039) that stages hangings, stands and crystals and reports what is left.
+commands:
+  hangingdone:
+    description: The walking test client reports that its step ended.

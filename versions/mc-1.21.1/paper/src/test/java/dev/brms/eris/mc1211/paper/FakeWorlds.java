@@ -634,6 +634,14 @@ final class FakeWorlds implements WorldDirectory {
         volatile boolean sneaking;
         volatile int ejected;
 
+        /** Answers even when not alive, as the platform does for exploding TNT. */
+        volatile EntityBridge primedBy;
+
+        @Override
+        public Optional<EntityBridge> primedBy() {
+            return Optional.ofNullable(primedBy);
+        }
+
         // ADR-025: owner, tamed state, shooter and the per-class category.
         volatile UUID owner;
         volatile boolean tamed;
