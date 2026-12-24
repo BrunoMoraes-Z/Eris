@@ -12,6 +12,7 @@ import dev.brms.eris.mc1211.platform.MixinAudit;
 import dev.brms.eris.mc1211.platform.PluginService;
 import dev.brms.eris.mc1211.platform.mixin.BaseContainerAccess;
 import io.netty.channel.embedded.EmbeddedChannel;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -39,6 +40,7 @@ import net.minecraft.world.entity.vehicle.MinecartChest;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -122,13 +124,19 @@ public final class InventoryViewGameTests {
     }
 
     private static void succeed(GameTestHelper helper) {
-        require(
-                helper,
-                ItemStack.EMPTY.isEmpty()
-                        && ItemStack.EMPTY.getCount() == 0
-                        && ItemStack.EMPTY.getComponentsPatch().isEmpty(),
-                "ItemStack.EMPTY was changed: " + ItemStack.EMPTY.getCount());
+        require(helper, emptyCount() == 0, "ItemStack.EMPTY was changed: " + emptyCount());
         helper.succeed();
+    }
+
+    /** The stored count of {@code ItemStack.EMPTY}: its getters answer 0 whatever it holds. */
+    private static int emptyCount() {
+        try {
+            Field count = ItemStack.class.getDeclaredField("count");
+            count.setAccessible(true);
+            return count.getInt(ItemStack.EMPTY);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static ServerPlayer mockPlayer(GameTestHelper helper) {
@@ -525,10 +533,19 @@ public final class InventoryViewGameTests {
         expect(helper, player.getInventory(), "before", "0: 5x minecraft:diamond kept");
         LiveStack view = inventory.live(0);
 
-        ServerPlayer again =
-                player.server
-                        .getPlayerList()
-                        .respawn(player, true, Entity.RemovalReason.CHANGED_DIMENSION);
+        GameRules.BooleanValue keep =
+                helper.getLevel().getGameRules().getRule(GameRules.RULE_KEEPINVENTORY);
+        boolean before = keep.get();
+        ServerPlayer again;
+        keep.set(true, player.server);
+        try {
+            again =
+                    player.server
+                            .getPlayerList()
+                            .respawn(player, false, Entity.RemovalReason.KILLED);
+        } finally {
+            keep.set(before, player.server);
+        }
         try {
             view.setCount(3);
             require(helper, again.getInventory().getItem(0) == stack, "the object moved over");
@@ -600,6 +617,11 @@ public final class InventoryViewGameTests {
 
     // --- death -------------------------------------------------------------------------------
 
+    private static List<ItemEntity> near(GameTestHelper helper, ServerPlayer player) {
+        return helper.getLevel()
+                .getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(6));
+    }
+
     @GameTest(template = "empty", batch = BATCH)
     public static void aDeathListsTheRecordedObjects(GameTestHelper helper) {
         ServerPlayer player = mockPlayer(helper);
@@ -609,6 +631,7 @@ public final class InventoryViewGameTests {
         InventoryBridge inventory = bridge(helper).wrap(player).inventory();
         List<String> seen = new ArrayList<>();
         AtomicReference<PlayerDeath> fired = new AtomicReference<>();
+        expect(helper, player.getInventory(), "before", "0: 5x minecraft:diamond " + tag);
 
         try (var subscription =
                 bridge(helper)
@@ -640,10 +663,20 @@ public final class InventoryViewGameTests {
                     helper,
                     seen.equals(List.of("minecraft:air 0", "minecraft:diamond 4")),
                     "live(0): " + seen);
+            // The list says what falls: the recorded stack once, not what refilled the slot.
+            List<String> after = new ArrayList<>(contents(player.getInventory()));
+            for (ItemEntity lying : near(helper, player)) {
+                ItemStack item = lying.getItem();
+                if (item.getHoverName().getString().equals(tag) || item.is(Items.IRON_INGOT)) {
+                    after.add("ground: " + describe(item));
+                }
+            }
+            require(
+                    helper,
+                    after.equals(List.of("ground: 4x minecraft:diamond " + tag)),
+                    "after: " + after);
         } finally {
-            helper.getLevel()
-                    .getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(6))
-                    .forEach(ItemEntity::discard);
+            near(helper, player).forEach(ItemEntity::discard);
             removePlayer(helper, player);
         }
         succeed(helper);

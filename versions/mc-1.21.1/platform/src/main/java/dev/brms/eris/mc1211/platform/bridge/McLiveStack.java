@@ -191,14 +191,20 @@ final class McLiveStack implements LiveStack {
      * ItemStack.EMPTY}.
      */
     private static ItemStack copyOf(ItemStack held, int count) {
-        int before = held.getCount();
-        held.setCount(1);
+        // Only an emptied object is touched, so that other threads never read a count it never had
+        // while it holds items.
+        boolean emptied = held.isEmpty();
+        if (emptied) {
+            held.setCount(1);
+        }
         try {
             ItemStack copy = held.copy();
             copy.setCount(count);
             return copy;
         } finally {
-            held.setCount(before);
+            if (emptied) {
+                held.setCount(0);
+            }
         }
     }
 
