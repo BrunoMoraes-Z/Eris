@@ -8,24 +8,28 @@ import org.bukkit.Location;
 import org.bukkit.entity.Entity;
 
 /**
- * Primed TNT ({@code minecraft:tnt}). WorldGuard tests for this type to tell that a block broken by
- * an explosion has no member behind it: without it, TNT that lands in a region acts as if a member
- * had caused it.
+ * Primed TNT ({@code minecraft:tnt}). WorldGuard tests for this type and judges its explosion by
+ * {@link #getSource()}: whoever lit it (ADR-039 section 5). Nothing is cached: the source is read
+ * from the game on each call.
  *
- * <p>Known differences from Paper: who lit it and where it started are not in the bridge, so {@link
- * #getSource()} and {@link #getOrigin()} answer null (both may be null on Paper too) and a member's
- * own TNT is judged like anybody's. Fuse, yield and block data throw.
+ * <p>Known differences from Paper: {@link #getOrigin()} answers null, {@code setSource}, fuse,
+ * yield and block data throw.
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "this-escape"})
 public class ErisTntPrimed extends UnsupportedTNTPrimed {
 
+    private final ErisServer server;
+    private final EntityBridge bridge;
+
     public ErisTntPrimed(ErisServer server, EntityBridge bridge) {
         super(server, bridge);
+        this.server = server;
+        this.bridge = bridge;
     }
 
     @Override
     public Entity getSource() {
-        return null;
+        return bridge.primedBy().map(owner -> server.objects().entity(owner)).orElse(null);
     }
 
     @Override

@@ -8,6 +8,8 @@ import dev.brms.eris.bridge.HangingPlace;
 import dev.brms.eris.bridge.ObjectDamage;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.EnderCrystal;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Hanging;
 import org.bukkit.entity.Player;
@@ -96,6 +98,12 @@ final class HangingEvents {
             return;
         }
         Entity victim = server.objects().entity(hook.victim());
+        if (!(victim instanceof Hanging
+                        || victim instanceof EnderCrystal
+                        || victim instanceof ArmorStand)
+                && server.items().bridge().entityItem(hook.victim()).isPresent()) {
+            victim = server.objects().hanging(hook.victim()); // a mod's item frame
+        }
         EntityDamageEvent event;
         if (hook.damager().isPresent()) {
             var damager = hook.damager().get();

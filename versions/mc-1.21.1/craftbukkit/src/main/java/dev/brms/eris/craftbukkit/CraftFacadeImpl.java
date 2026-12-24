@@ -120,6 +120,11 @@ public final class CraftFacadeImpl implements CraftFacade {
     }
 
     @Override
+    public Entity newItemFrame(ErisServer server, EntityBridge entity) {
+        return new org.bukkit.craftbukkit.entity.CraftItemFrame((CraftServer) server, entity);
+    }
+
+    @Override
     public Entity newHanging(ErisServer server, EntityBridge entity) {
         return new org.bukkit.craftbukkit.entity.CraftHanging((CraftServer) server, entity);
     }

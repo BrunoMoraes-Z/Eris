@@ -24,9 +24,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Leashable;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.animal.horse.AbstractHorse;
+import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
@@ -595,5 +597,21 @@ class McEntity implements EntityBridge {
             return Optional.ofNullable(DispenserSources.get(projectile));
         }
         return Optional.empty();
+    }
+
+    @Override
+    public final Optional<EntityBridge> primedBy() {
+        // handle(), not live(): the game discards primed TNT before it explodes (ADR-039).
+        if (!(handle() instanceof PrimedTnt tnt)) {
+            return Optional.empty();
+        }
+        LivingEntity owner = tnt.getOwner();
+        if (owner == null) {
+            return Optional.empty();
+        }
+        return Optional.of(
+                owner instanceof ServerPlayer player
+                        ? bridge.ownerPlayer(player)
+                        : bridge.entity(owner));
     }
 }

@@ -46,6 +46,15 @@ class HangingProtectionDifferentialTest {
         return labels;
     }
 
+    /** The TNT cases of the WorldGuard scenario; the last is summoned, so nobody lights it. */
+    private static final String[] TNT_CASES = {
+        "tnt member own region",
+        "tnt member beside border",
+        "tnt stranger interact allow",
+        "tnt stranger outside",
+        "tnt summoned in region"
+    };
+
     private static FixtureScript.Builder drive(String scenario) {
         return FixtureScript.named("hanging-" + scenario)
                 .plugin(TestEnvironment.hangingDrivePlugin())
@@ -62,8 +71,15 @@ class HangingProtectionDifferentialTest {
     }
 
     static FixtureScript worldGuard() {
+        FixtureScript.Builder tnt = drive("worldguard");
+        for (String label : TNT_CASES) {
+            if (!label.contains("summoned")) {
+                tnt.awaitConsole(label + " lit", "hanging: " + label + " lit:.*");
+            }
+            tnt.awaitConsole(label, "hanging: " + label + ":.*");
+        }
         return script(
-                drive("worldguard")
+                tnt
                         .plugin(TestEnvironment.worldEditPlugin())
                         .plugin(TestEnvironment.worldGuardPlugin())
                         .file("plugins/WorldEdit/config.yml", WorldEditDifferentialTest.OPT_IN));
@@ -146,6 +162,18 @@ class HangingProtectionDifferentialTest {
                 "outside explosion: frames=0",
                 "heard by ErisBot: turned_inside",
                 "heard by ErisBot: turned_outside");
+        // A lit TNT and no TNT left prove that the explosion happened.
+        requireOnBoth(
+                result,
+                "tnt member own region lit: true",
+                "tnt member beside border lit: true",
+                "tnt stranger interact allow lit: true",
+                "tnt stranger outside lit: true",
+                "tnt member own region: unexploded=0 block=broken",
+                "tnt member beside border: unexploded=0 block=broken",
+                "tnt stranger interact allow: unexploded=0 block=stays",
+                "tnt stranger outside: unexploded=0 block=broken",
+                "tnt summoned in region: unexploded=0 block=stays");
     }
 
     @Test

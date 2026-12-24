@@ -89,6 +89,11 @@ public interface CraftFacade {
         return new ErisItemEntity(server, entity);
     }
 
+    /** A mod's item frame, which the API has no type for (ADR-039); {@code CraftItemFrame}. */
+    default Entity newItemFrame(ErisServer server, EntityBridge entity) {
+        return new ErisItemFrame(server, entity);
+    }
+
     /** A block-attached entity without an API type (ADR-039); the facade's {@code CraftHanging}. */
     default Entity newHanging(ErisServer server, EntityBridge entity) {
         return new ErisHanging(server, entity);

@@ -161,6 +161,28 @@ public final class ErisGameBridge implements GameBridge {
                 player.getUUID(), id -> new McPlayer(this, player, permissions));
     }
 
+    /**
+     * The wrapper of a player an entity still refers to (the owner of primed TNT), who may have
+     * respawned or left since. Unlike {@link #wrap} it never stores: asking about a departed player
+     * must not list them as online again.
+     */
+    McPlayer ownerPlayer(ServerPlayer owner) {
+        if (server.isSameThread()) {
+            // The player list is a plain map: only the server thread may search it.
+            ServerPlayer current = server.getPlayerList().getPlayer(owner.getUUID());
+            if (current != null) {
+                return wrap(current);
+            }
+        }
+        McPlayer known = players.get(owner.getUUID());
+        return known != null ? known : new McPlayer(this, owner, permissions);
+    }
+
+    /** Whether the wrapper of this player is stored (tests). */
+    boolean hasPlayerWrapper(UUID uuid) {
+        return players.containsKey(uuid);
+    }
+
     /** Points the wrapper of a player at the new game object after a respawn. */
     void refreshPlayer(ServerPlayer player) {
         McPlayer existing = players.get(player.getUUID());

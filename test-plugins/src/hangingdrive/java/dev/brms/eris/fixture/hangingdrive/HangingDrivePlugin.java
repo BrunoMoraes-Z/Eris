@@ -102,6 +102,10 @@ public final class HangingDrivePlugin extends JavaPlugin implements Listener {
         } else {
             griefPrevention();
         }
+        // Before the other cases: the last of those kills the bot.
+        if (scenario.equals("worldguard")) {
+            tntCases();
+        }
         cases("inside", INSIDE);
         cases("outside", OUTSIDE);
         then(1, () -> bot.sendMessage("wg: scenario done"));
@@ -163,6 +167,34 @@ public final class HangingDrivePlugin extends JavaPlugin implements Listener {
         }
     }
 
+    /** A second floor for the TNT stages, far enough apart that no blast reaches another. */
+    private void tntFloor() {
+        for (int x = 280; x <= 325; x++) {
+            for (int z = 190; z <= 330; z++) {
+                world.getBlockAt(x, Y - 1, z).setType(Material.OBSIDIAN);
+                world.getBlockAt(x, Y, z).setType(Material.OBSIDIAN);
+            }
+        }
+    }
+
+    private void region(String name, int z) {
+        command("/pos1 300," + (Y - 1) + "," + (z - 4));
+        command("/pos2 310," + (Y + 10) + "," + (z + 4));
+        command("rg define " + name);
+    }
+
+    private void tntRegions() {
+        region("mine", 200);
+        region("border", 230);
+        region("theirs", 260);
+        region("summoned", 320);
+        // Lets a stranger light the TNT; not "tnt allow", which the break check reads too.
+        command("rg flag theirs interact allow");
+        for (String mine : new String[] {"mine", "border", "summoned"}) {
+            then(10, () -> bot.performCommand("rg addmember " + mine + " uuid:" + bot.getUniqueId()));
+        }
+    }
+
     private void worldGuard() {
         command("/pos1 210," + (Y - 1) + ",190");
         command("/pos2 228," + (Y + 10) + ",300");
@@ -170,6 +202,8 @@ public final class HangingDrivePlugin extends JavaPlugin implements Listener {
         command("rg flag inside other-explosion deny");
         // Only a filled frame reaches this flag; without its item a visitor would be refused.
         command("rg flag inside item-frame-rotation allow");
+        then(1, this::tntFloor);
+        tntRegions();
         // WorldGuard caches the bypass permission of an operator for a moment.
         then(80, () -> bot.setOp(false));
     }
@@ -186,6 +220,87 @@ public final class HangingDrivePlugin extends JavaPlugin implements Listener {
     private void corner(int x, int z) {
         then(20, () -> bot.teleport(new Location(world, x - 1.5, Y + 1, z + 0.5, -90f, 30f)));
         then(20, () -> bot.sendMessage("wg: use " + x + " " + Y + " " + z + " 1"));
+    }
+
+    // ---- TNT (ADR-039 section 5) ----------------------------------------------------------------
+
+    private void tntCases() {
+        light("tnt member own region", 303, 200);
+        // TNT one block outside the region, the weak block just inside it.
+        light("tnt member beside border", 299, 230);
+        light("tnt stranger interact allow", 303, 260);
+        light("tnt stranger outside", 303, 290);
+        summoned("tnt summoned in region", 303, 320);
+    }
+
+    /** TNT with one weak block right beside it, east. */
+    private void charge(int x, int z, boolean placeTnt) {
+        then(
+                10,
+                () -> {
+                    if (placeTnt) {
+                        world.getBlockAt(x, Y + 1, z).setType(Material.TNT);
+                    }
+                    world.getBlockAt(x + 1, Y + 1, z).setType(Material.DIRT);
+                });
+    }
+
+    /**
+     * Twelve blocks west of the stage, out of harm, with a movement packet so that the server
+     * ticks the chunks of the stage.
+     */
+    private void retreat(int x, int z) {
+        then(10, () -> bot.teleport(new Location(world, x - 12.5, Y + 1, z + 0.5)));
+        then(10, () -> bot.sendMessage("wg: walk " + (x - 11.5) + " " + (z + 0.5) + " hangingdone"));
+    }
+
+    /** The bot lights the TNT with flint and steel, a real right click. */
+    private void light(String label, int x, int z) {
+        retreat(x, z);
+        charge(x, z, true);
+        then(
+                30,
+                () -> {
+                    bot.getInventory().clear();
+                    bot.getInventory().setItemInMainHand(new ItemStack(Material.FLINT_AND_STEEL));
+                    bot.teleport(new Location(world, x - 2.5, Y + 1, z + 0.5, -90f, 30f));
+                });
+        then(10, () -> bot.sendMessage("wg: use " + x + " " + (Y + 1) + " " + z + " 1"));
+        then(10, () -> say(label + " lit: " + (world.getBlockAt(x, Y + 1, z).getType() != Material.TNT)));
+        retreat(x, z);
+        // Longer than the fuse of eighty ticks.
+        then(130, () -> {});
+        blast(label, x, z);
+    }
+
+    /** TNT nobody lit: the console summons it inside the member's region. */
+    private void summoned(String label, int x, int z) {
+        retreat(x, z);
+        charge(x, z, false);
+        console("summon minecraft:tnt " + x + " " + (Y + 1) + " " + z + " {fuse:20}");
+        then(130, () -> {});
+        blast(label, x, z);
+    }
+
+    private void blast(String label, int x, int z) {
+        then(
+                2,
+                () -> {
+                    int left = 0;
+                    for (Entity entity : near(x, z)) {
+                        if (entity.getType() == EntityType.TNT) {
+                            left++;
+                        }
+                    }
+                    say(
+                            label
+                                    + ": unexploded="
+                                    + left
+                                    + " block="
+                                    + (world.getBlockAt(x + 1, Y + 1, z).getType() == Material.DIRT
+                                            ? "stays"
+                                            : "broken"));
+                });
     }
 
     // ---- cases ----------------------------------------------------------------------------------

@@ -295,11 +295,18 @@ final class ErisObjects {
 
     /**
      * The wrapper of an entity a hanging event is about. A mod's block-attached entity has no API
-     * type, so it gets a plain {@code Hanging} of its own for the event.
+     * type, so it gets a {@code Hanging} of its own for the event: an item frame when it holds a
+     * stack (a mod's subclass of the game's frame), otherwise a plain one.
      */
     org.bukkit.entity.Hanging hanging(EntityBridge entity) {
         if (entity(entity) instanceof org.bukkit.entity.Hanging hanging) {
             return hanging;
+        }
+        if (server.items().bridge().entityItem(entity).isPresent()) {
+            return (org.bukkit.entity.Hanging)
+                    (facade == null
+                            ? new ErisItemFrame(server, entity)
+                            : facade.newItemFrame(server, entity));
         }
         return (org.bukkit.entity.Hanging)
                 (facade == null

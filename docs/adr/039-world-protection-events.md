@@ -1,6 +1,6 @@
 # ADR-039: World-protection events (fire, fluids, buckets, hoppers, hangings, commands)
 
-- Status: Accepted for the scope (approved by the owner); design by `eris-architect`. Contracts landed; the platform halves of fire (T1a) and of fluids and buckets (T2a) are implemented and approved; their bindings (T1b, T2b) are implemented and in review; both halves of hoppers (T3a, T3b) are implemented and the differential passes, reviewed and approved; both halves of hangings (T4a, T4b) are implemented and the differential passes, in review, with one change open: the source of primed TNT (section 5, contract landed, implementation and its differential cases pending); T5 is pending. Owner questions at the end carry defaults
+- Status: Accepted for the scope (approved by the owner); design by `eris-architect`. Contracts landed; the platform halves of fire (T1a) and of fluids and buckets (T2a) are implemented and approved; their bindings (T1b, T2b) are implemented and in review; both halves of hoppers (T3a, T3b) are implemented and the differential passes, reviewed and approved; both halves of hangings (T4a, T4b) are implemented and the differential passes, in review, including the source of primed TNT (section 5); T5 is pending. Owner questions at the end carry defaults
 - Date: 2026-12-22
 - Relates to: ADR-008 (hybrid events), ADR-009 (threading), ADR-016 (fake players), ADR-022 and ADR-027 (block and dispenser hooks), ADR-028 (mod veto), ADR-030 (deciding at the action site), ADR-031 (a plugin cancel is final), roadmap M4
 - ADR-038 is taken by a proposal on another branch.
@@ -175,7 +175,7 @@ Every hook changes one boolean or number **the game already tests**, so a refusa
   - *Still different from Paper:* `getOrigin()` answers null and `setSource` throws; a mod's own TNT type is a plain entity and is judged by its location; the source is null once the game object of exploded TNT was collected, for a plugin that kept the wrapper.
 - **The pending entity.** The entity of a `HangingPlace` is not in the world yet; its bridge answers type, location, world and `isAlive` (GameTest), which GriefPrevention needs to judge the location.
 - **Frame item.** `ItemFrame#getItem()` reads the stack through `ItemBridge#entityItem` (ADR-020), so WorldGuard's `item-frame-rotation` flag applies.
-- **Known gaps of the binding.** The other members of these entities (facing, rotation, art, poses) throw. Living damage from primed TNT is still reported as `ENTITY_EXPLOSION`, unlike Paper, and `EntityDamageByBlockEvent` is fired only for object explosions, not for living victims. Paper fires an already cancelled event for damage to an invisible stand; Eris fires none.
+- **Known gaps of the binding.** The other members of these entities (facing, rotation, art, poses) throw. Living damage from primed TNT is still reported as `ENTITY_EXPLOSION`, unlike Paper, and `EntityDamageByBlockEvent` is fired only for object explosions, not for living victims. Paper fires an already cancelled event for damage to an invisible stand; Eris fires none. A mod's subclass of the item frame is an `ItemFrame` in the hanging and damage events (it holds a stack), but elsewhere it is a plain entity, and a mod's subclass of the painting is a plain `Hanging`.
 
 ### 6. Commands (T5)
 
@@ -297,7 +297,7 @@ Same jars and script on Paper build 133 and on Eris. The steps must cause the **
 | T4 `HangingProtectionDifferentialTest` | place, hit and shoot frames and paintings; take the item out of a frame; hit an armor stand and a crystal; an explosion; remove the support | entities and items left |
 | T5 `CommandProtectionDifferentialTest` | a region with blocked commands; a rewriting fixture plugin; a signed command (`/msg`), cancelled, then a second signed one | which commands ran, that the client stays connected |
 
-**TNT cases of T4 (WorldGuard only, pending).** They light real TNT with flint and steel through the client. The four that use a player's TNT each compare one weak block right beside the TNT, never the crater, whose edge is random, and each also reports that the TNT block is gone (it was lit). Every row reports, after the wait, that no `minecraft:tnt` entity is left near the stage (it went off): entities far from the client do not tick, and "the block stays" would pass with TNT that never exploded.
+**TNT cases of T4 (WorldGuard only).** They light real TNT with flint and steel through the client. The four that use a player's TNT each compare one weak block right beside the TNT, never the crater, whose edge is random, and each also reports that the TNT block is gone (it was lit). Every row reports, after the wait, that no `minecraft:tnt` entity is left near the stage (it went off): entities far from the client do not tick, and "the block stays" would pass with TNT that never exploded.
 
 | Case | Expected on both servers | What it shows |
 |------|--------------------------|---------------|

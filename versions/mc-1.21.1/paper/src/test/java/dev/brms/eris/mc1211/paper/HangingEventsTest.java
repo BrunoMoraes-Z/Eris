@@ -151,14 +151,97 @@ class HangingEventsTest {
         assertThat(wrap(stand)).isSameAs(wrap(stand));
     }
 
-    /** WorldGuard judges TNT that has no member behind it; it must be told what TNT is. */
+    private org.bukkit.entity.TNTPrimed tnt(EntityBridge primedBy) {
+        var tnt = entity("minecraft:tnt");
+        tnt.primedBy = primedBy;
+        return (org.bukkit.entity.TNTPrimed) wrap(tnt);
+    }
+
+    /** WorldGuard judges an explosion by this; nobody behind it is a null source. */
     @Test
-    void primedTntIsTntPrimedWithNoKnownSourceOrOrigin() {
-        var tnt = (org.bukkit.entity.TNTPrimed) wrap(entity("minecraft:tnt"));
+    void tntNobodyLitHasNoSourceAndNoKnownOrigin() {
+        var tnt = tnt(null);
 
         assertThat(tnt.getType()).isEqualTo(EntityType.TNT);
         assertThat(tnt.getSource()).isNull();
         assertThat(tnt.getOrigin()).isNull();
+    }
+
+    @Test
+    void theSourceOfTntIsTheUsualWrapperOfAnOnlinePlayer() {
+        var player = bridge.connect("Lighter");
+        var server = (ErisServer) Bukkit.getServer();
+
+        Entity source = tnt(player).getSource();
+
+        assertThat(source).isSameAs(server.objects().player(player));
+    }
+
+    @Test
+    void theSourceOfTntCanBeAMob() {
+        var mob = new FakeWorlds.FakeLiving(bridge, "minecraft:creeper", AT);
+
+        assertThat(tnt(mob).getSource().getType()).isEqualTo(EntityType.CREEPER);
+    }
+
+    /** The game discards TNT before it explodes, which is when plugins ask. */
+    @Test
+    void removedTntStillHasItsSource() {
+        var player = bridge.connect("Gone");
+        var tnt = entity("minecraft:tnt");
+        tnt.primedBy = player;
+        tnt.alive = false;
+
+        var source = ((org.bukkit.entity.TNTPrimed) wrap(tnt)).getSource();
+
+        assertThat(source.getUniqueId()).isEqualTo(player.uuid());
+    }
+
+    @Test
+    void theSourceOfTntWhoseOwnerLeftStillAnswers() {
+        // Never connected: what the game holds after the player left.
+        var departed = new FakeBridge.FakePlayer("Departed");
+        departed.game = bridge;
+
+        Player source = (Player) tnt(departed).getSource();
+
+        assertThat(source.getUniqueId()).isEqualTo(departed.uuid());
+        assertThat(source.hasPermission("worldguard.region.bypass")).isFalse();
+        assertThat(source.hasMetadata("NPC")).isFalse();
+        assertThat(source.getWorld()).isNotNull();
+        assertThat(Bukkit.getOnlinePlayers()).noneMatch(p -> p.getName().equals("Departed"));
+    }
+
+    /** Under the facade plugins see a Craft object that forwards to a delegate it owns. */
+    @Test
+    void aRefusalNotedOnTheOwnerIsSeenThroughTheDelegate() {
+        var server = (ErisServer) Bukkit.getServer();
+        var painting = entity("minecraft:painting");
+        var seen = new ErisPainting(server, painting);
+        var delegate = new ErisPainting(server, painting);
+        delegate.adoptedBy(seen);
+        assertThat(delegate.isValid()).isTrue();
+
+        ((ErisEntity) seen).notAdded();
+
+        assertThat(delegate.isValid()).isFalse();
+        assertThat(delegate.isInWorld()).isFalse();
+    }
+
+    /** A mod's subclass of the game's frame has a type of its own, and holds a stack. */
+    @Test
+    void aModsItemFrameIsAnItemFrameInItsEvents() {
+        var frame = new FakeItems.FakeFrameEntity(bridge, "somemod:frame", AT);
+        frame.stack = ItemSnapshot.of("minecraft:diamond", 1);
+        List<EntityDamageEvent> damaged = record(EntityDamageEvent.class, event -> {});
+        List<HangingBreakEvent> broken = record(HangingBreakEvent.class, event -> {});
+
+        damage(frame, "minecraft:player_attack", null, 1);
+        bridge.hangingBreak.fire(
+                new HangingBreak(frame, HangingBreak.Cause.PHYSICS, Optional.empty()));
+
+        assertThat(damaged.get(0).getEntity()).isInstanceOf(ItemFrame.class);
+        assertThat(broken.get(0).getEntity()).isInstanceOf(ItemFrame.class);
     }
 
     /** WorldGuard reads this on every click on a frame. */
