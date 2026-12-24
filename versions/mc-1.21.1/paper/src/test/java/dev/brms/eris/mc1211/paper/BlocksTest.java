@@ -106,6 +106,7 @@ class BlocksTest {
                         (l, event) -> {
                             seen.add(event);
                             ((BlockPlaceEvent) event).setCancelled(cancelPlaces);
+                            placeEdit.accept((BlockPlaceEvent) event);
                         },
                         plugin);
     }
@@ -424,6 +425,53 @@ class BlocksTest {
                 .isTrue();
         assertThat(vetoed.isRemoved(0)).isFalse();
         dropEdit = e -> {};
+    }
+
+    private java.util.function.Consumer<BlockPlaceEvent> placeEdit = e -> {};
+
+    private BlockPlace placement(FakeBridge.FakePlayer player, ItemSnapshot item) {
+        return new BlockPlace(
+                player,
+                "minecraft:overworld",
+                4,
+                63,
+                4,
+                "minecraft:stone",
+                "minecraft:air",
+                4,
+                62,
+                4,
+                item,
+                false);
+    }
+
+    @Test
+    void theStackOfAPlacementIsTheStackInTheHandAndARetypeRefusesIt() {
+        FakeBridge.FakePlayer fake = fake("Builder");
+        player("Builder");
+        ItemSnapshot item = ItemSnapshot.of("minecraft:stone", 5);
+        fake.inventory().set(fake.heldSlot(), item);
+        cancelPlaces = false;
+
+        placeEdit = e -> e.getItemInHand().setAmount(2);
+        BlockPlace hook = placement(fake, item);
+        bridge.blocks.placeHook.fire(hook);
+        assertThat(fake.inventory().get(fake.heldSlot()).count()).isEqualTo(2);
+        assertThat(hook.cancelled()).isFalse();
+
+        fake.inventory().set(fake.heldSlot(), item);
+        placeEdit = e -> e.getItemInHand().setType(Material.DIRT);
+        hook = placement(fake, item);
+        bridge.blocks.placeHook.fire(hook);
+        assertThat(fake.inventory().get(fake.heldSlot()).typeKey()).isEqualTo("minecraft:dirt");
+        assertThat(hook.cancelled()).as("the game would consume the old object").isTrue();
+
+        // A mod that places from a stack of its own: the hand is left alone.
+        fake.inventory().set(fake.heldSlot(), ItemSnapshot.of("minecraft:stick", 1));
+        placeEdit = e -> e.getItemInHand().setAmount(1);
+        bridge.blocks.placeHook.fire(placement(fake, item));
+        assertThat(fake.inventory().get(fake.heldSlot()).typeKey()).isEqualTo("minecraft:stick");
+        placeEdit = e -> {};
     }
 
     @Test

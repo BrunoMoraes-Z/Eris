@@ -558,6 +558,17 @@ final class ErisObjects {
         return stack == null ? null : mirror(held(inventory, stack));
     }
 
+    /**
+     * The stack in a player's hand as an event hands it out: the live object, as Paper's mirror
+     * (ADR-049), or {@code null} for an empty hand.
+     */
+    ErisItemStack heldView(dev.brms.eris.bridge.PlayerBridge player, boolean offHand) {
+        return view(
+                player.inventory(),
+                offHand ? ErisPlayerInventory.OFF_HAND : player.heldSlot(),
+                false);
+    }
+
     /** The stack in a hand: never null, and for an empty slot a stack that is in no slot. */
     ErisItemStack hand(dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
         dev.brms.eris.bridge.LiveStack stack = inventory.live(slot);

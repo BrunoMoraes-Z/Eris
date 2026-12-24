@@ -102,8 +102,16 @@ final class GameplayEvents {
                 return;
             }
         }
-        org.bukkit.inventory.ItemStack item =
-                hook.item().isEmpty() ? null : server.items().stack(hook.item());
+        // ADR-049: the live stack of the hand. A mod-vetoed event gets a copy, so that nothing a
+        // plugin writes is applied to it (ADR-028).
+        org.bukkit.inventory.ItemStack item = null;
+        if (!hook.item().isEmpty()) {
+            item =
+                    hook.vetoed()
+                            ? server.items().stack(hook.item())
+                            : server.objects().heldView(hook.player(), hook.offHand());
+        }
+        org.bukkit.Material used = item == null ? null : item.getType();
         PlayerInteractEvent event =
                 new PlayerInteractEvent(
                         player,
@@ -124,8 +132,16 @@ final class GameplayEvents {
         if (hook.vetoed()) {
             return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
         }
+        // In the air the game goes on to use the object the hand held before the event. A plugin
+        // that changed its type through the event's stack put a new object in the slot, which the
+        // result of that use would overwrite: the old item is not used.
+        boolean retyped =
+                hook.kind() == PlayerInteract.Kind.RIGHT_CLICK_AIR
+                        && item != null
+                        && item.getType() != used
+                        && item.getType() != org.bukkit.Material.AIR;
         hook.useBlockResult(tri(event.useInteractedBlock()));
-        hook.useItemResult(tri(event.useItemInHand()));
+        hook.useItemResult(retyped ? Tri.FALSE : tri(event.useItemInHand()));
     }
 
     /** Bukkit's {@code Event.Result} for a bridge answer: TRUE is ALLOW, FALSE is DENY. */
