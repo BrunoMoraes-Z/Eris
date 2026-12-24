@@ -2,7 +2,6 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
-import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityDeath;
 import dev.brms.eris.bridge.EntityHooks;
 import dev.brms.eris.bridge.EntitySpawn;
@@ -10,13 +9,15 @@ import dev.brms.eris.bridge.EntityTeleport;
 import dev.brms.eris.bridge.HangingBreak;
 import dev.brms.eris.bridge.HangingPlace;
 import dev.brms.eris.bridge.HookPoint;
+import dev.brms.eris.bridge.ItemDespawn;
+import dev.brms.eris.bridge.ItemMerge;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.ObjectDamage;
+import dev.brms.eris.bridge.PlayerDeath;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.TeleportReason;
 import dev.brms.eris.mc1211.platform.MoveSupport;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -24,30 +25,29 @@ import java.util.function.Consumer;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
-import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 
 /**
  * Entity hooks. Spawn, death and teleport come from NeoForge events, no Mixin (roadmap M2); the
  * hanging and object damage hooks of ADR-039 are {@link ErisHangingHooks}. Each listener checks
  * {@code hasSubscribers()} first and builds no payload otherwise. They run on the server thread; an
  * event that arrives on another thread is dropped when it is cancellable or carries an outcome
- * (spawn, teleport) and re-posted to the server thread when it is a notification (death), as
- * ADR-009 decision 7 says; drops are counted and warned about once per event class.
+ * (spawn, teleport), as ADR-009 decision 7 says (a death is a notification and is delivered later,
+ * see {@link ErisDeathHooks}); drops are counted and warned about once per event class.
  *
  * <ul>
- *   <li>spawn: {@code EntityJoinLevelEvent} at {@code LOW} (after mods at NORMAL), not for players;
- *       cancelling in the hook cancels the event. Registered with {@code receiveCanceled=true}
- *       (ADR-028): a mod-cancelled event reaches plugins that asked for it, as a {@code vetoed}
- *       payload whose outcome is never applied;
- *   <li>death: {@code LivingDeathEvent} at {@code LOWEST} with {@code receiveCanceled=false}, so a
- *       death a mod cancelled is never reported;
+ *   <li>spawn: {@code EntityJoinLevelEvent} at {@code LOW} (after mods at NORMAL), not for players,
+ *       loaded entities, travellers between dimensions, empty item entities or item entities that
+ *       NeoForge replaced (ADR-044); merge and despawn are {@link ErisItemHooks}; cancelling in the
+ *       hook cancels the event. Registered with {@code receiveCanceled=true} (ADR-028): a
+ *       mod-cancelled event reaches plugins that asked for it, as a {@code vetoed} payload whose
+ *       outcome is never applied;
+ *   <li>death: {@link ErisDeathHooks}, and {@link ErisPlayerDeathHook} for a real player (ADR-044);
  *   <li>teleport: the {@code EntityTeleportEvent} subclasses (command, spread players, ender pearl,
  *       chorus fruit, ender entity) at {@code LOW}. The event carries no destination level and no
  *       rotation (verified in 21.1.268), so {@code to} is expressed in the entity's current world
@@ -63,12 +63,13 @@ final class ErisEntityHooks implements EntityHooks {
     private final MinecraftServer server;
     private final System.Logger logger;
     private final SimpleHookPoint<EntitySpawn> spawn;
-    private final SimpleHookPoint<EntityDeath> death;
     private final SimpleHookPoint<EntityTeleport> teleport;
     private final ActivatingHookPoint<EntityTeleport> teleportActive;
     private final ErisHangingHooks hanging;
+    private final ErisItemHooks items;
+    private final ErisDeathHooks deaths;
+    private final ErisPlayerDeathHook playerDeaths;
     private final Consumer<EntityJoinLevelEvent> joinListener = this::onJoin;
-    private final Consumer<LivingDeathEvent> deathListener = this::onDeath;
     private final Consumer<EntityTeleportEvent> teleportListener = this::onTeleport;
     private final AtomicInteger dropped = new AtomicInteger();
     private final Set<String> warned = ConcurrentHashMap.newKeySet();
@@ -94,7 +95,6 @@ final class ErisEntityHooks implements EntityHooks {
         this.server = bridge.server();
         this.logger = logger;
         this.spawn = new SimpleHookPoint<>("entity.spawn", logger);
-        this.death = new SimpleHookPoint<>("entity.death", logger);
         this.teleport = new SimpleHookPoint<>("entity.teleport", logger);
         this.teleportActive =
                 new ActivatingHookPoint<>(
@@ -107,18 +107,21 @@ final class ErisEntityHooks implements EntityHooks {
                             PlatformHooks.TELEPORT.setActive(wanted);
                         });
         this.hanging = new ErisHangingHooks(bridge, logger);
+        this.items = new ErisItemHooks(bridge, logger, spawn);
+        this.deaths = new ErisDeathHooks(bridge, logger);
+        this.playerDeaths = new ErisPlayerDeathHook(bridge, logger, () -> drop("player death"));
         NeoForge.EVENT_BUS.addListener(
                 EventPriority.LOW, true, EntityJoinLevelEvent.class, joinListener);
-        NeoForge.EVENT_BUS.addListener(
-                EventPriority.LOWEST, false, LivingDeathEvent.class, deathListener);
         NeoForge.EVENT_BUS.addListener(
                 EventPriority.LOW, true, EntityTeleportEvent.class, teleportListener);
     }
 
     void close() {
         hanging.close();
+        items.close();
+        deaths.close();
+        playerDeaths.close();
         NeoForge.EVENT_BUS.unregister(joinListener);
-        NeoForge.EVENT_BUS.unregister(deathListener);
         NeoForge.EVENT_BUS.unregister(teleportListener);
     }
 
@@ -206,12 +209,27 @@ final class ErisEntityHooks implements EntityHooks {
 
     @Override
     public HookPoint<EntitySpawn> spawn() {
-        return spawn;
+        return items.spawn();
+    }
+
+    @Override
+    public HookPoint<ItemMerge> itemMerge() {
+        return items.merge();
+    }
+
+    @Override
+    public HookPoint<ItemDespawn> itemDespawn() {
+        return items.despawn();
     }
 
     @Override
     public HookPoint<EntityDeath> death() {
-        return death;
+        return deaths.death();
+    }
+
+    @Override
+    public HookPoint<PlayerDeath> playerDeath() {
+        return playerDeaths.playerDeath();
     }
 
     @Override
@@ -235,12 +253,16 @@ final class ErisEntityHooks implements EntityHooks {
     }
 
     private void drop(Object event) {
+        drop(event.getClass().getSimpleName());
+    }
+
+    private void drop(String what) {
         dropped.incrementAndGet();
-        if (warned.add(event.getClass().getName())) {
+        if (warned.add(what)) {
             logger.log(
                     System.Logger.Level.WARNING,
                     "Dropped {0} fired off the server thread; plugins do not see it (ADR-009)",
-                    event.getClass().getSimpleName());
+                    what);
         }
     }
 
@@ -258,8 +280,18 @@ final class ErisEntityHooks implements EntityHooks {
             drop(event);
             return;
         }
-        EntitySpawn payload =
-                new EntitySpawn(bridge.entity(event.getEntity()), event.loadedFromDisk(), mod);
+        Entity entity = event.getEntity();
+        // Loaded entities and travellers between dimensions are no spawn (ADR-044).
+        if (event.loadedFromDisk() || items.consumeTraveller(entity)) {
+            return;
+        }
+        boolean item = entity instanceof ItemEntity;
+        // An item entity without a stack leaves at its first tick. One that is cancelled and
+        // removed was replaced by the item's own entity, which has a join of its own.
+        if (item && (((ItemEntity) entity).getItem().isEmpty() || mod && entity.isRemoved())) {
+            return;
+        }
+        EntitySpawn payload = new EntitySpawn(bridge.entity(entity), false, mod, item);
         spawn.fire(payload);
         if (!mod && payload.cancelled()) {
             event.setCanceled(true);
@@ -267,24 +299,6 @@ final class ErisEntityHooks implements EntityHooks {
                 FinalVerdicts.record(event, FinalVerdicts.CANCEL);
             }
         }
-    }
-
-    private void onDeath(LivingDeathEvent event) {
-        if (!death.hasSubscribers()) {
-            return;
-        }
-        if (!server.isSameThread()) {
-            server.execute(() -> onDeath(event));
-            return;
-        }
-        LivingEntity entity = event.getEntity();
-        DamageSource source = event.getSource();
-        String damageType =
-                source.typeHolder().unwrapKey().map(k -> k.location().toString()).orElse("unknown");
-        Entity killer = source.getEntity();
-        Optional<EntityBridge> killerBridge =
-                killer == null ? Optional.empty() : Optional.of(bridge.entity(killer));
-        death.fire(new EntityDeath(bridge.living(entity), damageType, killerBridge));
     }
 
     private void onTeleport(EntityTeleportEvent event) {

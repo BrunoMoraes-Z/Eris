@@ -141,6 +141,11 @@ public final class CraftFacadeImpl implements CraftFacade {
     }
 
     @Override
+    public ErisItemStack newItemStack(ErisServer server, ErisItemStack.Cell cell) {
+        return new org.bukkit.craftbukkit.inventory.CraftItemStack((CraftServer) server, cell);
+    }
+
+    @Override
     public ErisItemStack newItemStackMirror(
             ErisServer server, dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
         return new org.bukkit.craftbukkit.inventory.CraftItemStack(

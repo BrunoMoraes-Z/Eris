@@ -259,7 +259,7 @@ final class InventoryEvents {
             return;
         }
         Player player = server.objects().player(drop.player());
-        Item item = (Item) server.objects().entity(drop.itemEntity());
+        Item item = server.objects().itemEntity(drop.itemEntity());
         PlayerDropItemEvent event = new PlayerDropItemEvent(player, item);
         manager.dispatch(event, drop.vetoed());
         if (drop.vetoed()) {
@@ -405,7 +405,7 @@ final class InventoryEvents {
             return;
         }
         LivingEntity player = (LivingEntity) server.objects().player(pickup.player());
-        Item item = (Item) server.objects().entity(pickup.itemEntity());
+        Item item = server.objects().itemEntity(pickup.itemEntity());
         var event = new org.bukkit.event.entity.EntityPickupItemEvent(player, item, 0);
         manager.dispatch(event, pickup.vetoed());
         if (pickup.vetoed()) {

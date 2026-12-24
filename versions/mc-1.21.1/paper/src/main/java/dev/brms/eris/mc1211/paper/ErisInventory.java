@@ -68,6 +68,25 @@ public class ErisInventory extends UnsupportedInventory {
         return server.items();
     }
 
+    /** Puts another stack into a slot. */
+    private void replace(int slot, ItemSnapshot stack) {
+        DeathSlots dying = server.objects().dying(bridge);
+        if (dying != null) {
+            dying.beforeWrite(slot);
+        }
+        bridge.set(slot, stack);
+    }
+
+    /** Changes the amount of the stack in a slot, which Paper does on the stack itself. */
+    private void change(int slot, ItemSnapshot stack) {
+        DeathSlots dying = server.objects().dying(bridge);
+        if (dying != null) {
+            dying.change(slot, stack);
+        } else {
+            bridge.set(slot, stack);
+        }
+    }
+
     /** Slots addable by {@code addItem}: every slot except a player's armor and off hand. */
     int storageSize() {
         return bridge.size();
@@ -99,7 +118,7 @@ public class ErisInventory extends UnsupportedInventory {
     @Override
     public void setItem(int index, ItemStack item) {
         Preconditions.checkElementIndex(index, getSize(), "index");
-        bridge.set(index, items().snapshotOf(item));
+        replace(index, items().snapshotOf(item));
     }
 
     @Override
@@ -358,20 +377,20 @@ public class ErisInventory extends UnsupportedInventory {
                         break;
                     }
                     if (remaining.count() > slotMax) {
-                        bridge.set(free, remaining.withCount(slotMax).withoutOrigin());
+                        replace(free, remaining.withCount(slotMax).withoutOrigin());
                         remaining = remaining.withCount(remaining.count() - slotMax);
                     } else {
-                        bridge.set(free, remaining);
+                        replace(free, remaining);
                         break;
                     }
                 } else {
                     ItemSnapshot present = bridge.get(partial);
                     int total = present.count() + remaining.count();
                     if (total <= itemMax) {
-                        bridge.set(partial, present.withCount(total));
+                        change(partial, present.withCount(total));
                         break;
                     }
-                    bridge.set(partial, present.withCount(itemMax));
+                    change(partial, present.withCount(itemMax));
                     remaining = remaining.withCount(total - itemMax);
                 }
             }
@@ -406,9 +425,9 @@ public class ErisInventory extends UnsupportedInventory {
                 }
                 if (present.count() <= toDelete) {
                     toDelete -= present.count();
-                    bridge.set(slot, ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
+                    replace(slot, ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
                 } else {
-                    bridge.set(slot, present.withCount(present.count() - toDelete));
+                    change(slot, present.withCount(present.count() - toDelete));
                     toDelete = 0;
                 }
             }
@@ -451,6 +470,10 @@ public class ErisInventory extends UnsupportedInventory {
 
     @Override
     public void clear() {
+        DeathSlots dying = server.objects().dying(bridge);
+        if (dying != null) {
+            dying.beforeClear();
+        }
         bridge.clear();
     }
 
