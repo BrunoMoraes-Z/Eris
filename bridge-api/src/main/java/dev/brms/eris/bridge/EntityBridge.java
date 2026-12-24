@@ -301,4 +301,37 @@ public interface EntityBridge {
     default Optional<EntityBridge> primedBy() {
         return Optional.empty();
     }
+
+    /**
+     * The data plugins stored on this entity (Bukkit's {@code PersistentDataContainer}, ADR-019):
+     * one compound of {@code namespace:key} to value as uncompressed binary NBT with an empty root
+     * name. A zero-length array when there is none. The caller owns the array (racy snapshot).
+     *
+     * <p>Unlike the other reads it still answers for an entity that is dead, removed or not in the
+     * world yet, while the game object exists. After that it is empty.
+     *
+     * <p>The default throws only so that the contract compiles before its implementation. It is
+     * removed once the platform and the binding's test fakes both implement the method.
+     */
+    @AnyThread
+    default byte[] persistentData() {
+        throw new UnsupportedOperationException("EntityBridge#persistentData");
+    }
+
+    /**
+     * Replaces the data of {@link #persistentData()}, in the same form; a zero-length array or an
+     * empty compound clears it. It is saved with the entity, and a player keeps it through a
+     * respawn. The array is not kept. Like the read it works on an entity that is dead, removed or
+     * not in the world yet; a no-op once the game object is gone.
+     *
+     * <p>This replaces every plugin's entries, so a caller that changes one of them reads, changes
+     * and writes in a single step on the server thread. The default is temporary, as above.
+     *
+     * @throws IllegalArgumentException when the bytes are null or not one valid compound; nothing
+     *     changes then
+     */
+    @MainThread
+    default void setPersistentData(byte[] nbt) {
+        throw new UnsupportedOperationException("EntityBridge#setPersistentData");
+    }
 }
