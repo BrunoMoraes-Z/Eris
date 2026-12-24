@@ -531,10 +531,13 @@ final class ErisObjects {
      */
     dev.brms.eris.bridge.LiveStack held(
             dev.brms.eris.bridge.InventoryBridge inventory, dev.brms.eris.bridge.LiveStack stack) {
+        return dyingOwns(inventory) ? dying.give(stack) : stack;
+    }
+
+    /** Whether the death event of the owner of {@code inventory} is running on this thread. */
+    boolean dyingOwns(dev.brms.eris.bridge.InventoryBridge inventory) {
         DeathStacks stacks = dying;
-        return stacks != null && server.isPrimaryThread() && stacks.covers(inventory)
-                ? stacks.give(stack)
-                : stack;
+        return stacks != null && server.isPrimaryThread() && stacks.covers(inventory);
     }
 
     /** A view of a game stack object (ADR-049). */

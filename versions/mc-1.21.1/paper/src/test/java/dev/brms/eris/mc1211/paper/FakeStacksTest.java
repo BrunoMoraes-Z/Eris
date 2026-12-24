@@ -129,6 +129,41 @@ class FakeStacksTest {
     }
 
     @Test
+    void theContainerIsToldOfWritesToAStackItHolds() {
+        FakeSlots slots = inventory.slots();
+        LiveStack held = inventory.live(0);
+        slots.record();
+        held.setCount(3);
+        assertThat(slots.calls()).containsExactly("setItem 0 3 held 3", "setChanged");
+        held.setCount(0);
+        assertThat(slots.calls())
+                .containsExactly("setItem 0 empty held 3", "setItem 0 0 held 0", "setChanged");
+        held.set(DIAMONDS);
+        assertThat(slots.calls()).containsExactly("setItem 0 5 held 5", "setChanged");
+        slots.put(4, slots.object(0));
+        slots.put(0, null);
+        held.setCount(2);
+        assertThat(slots.calls()).isEmpty();
+    }
+
+    @Test
+    void theContainerClampsAndNoStackPassesTheSaveLimit() {
+        inventory.slots().maximum(64);
+        LiveStack one = inventory.live(0);
+        LiveStack two = inventory.live(0);
+        one.setCount(127);
+        assertThat(two.count()).isEqualTo(64);
+        one.set(DIAMONDS.withCount(127));
+        assertThat(two.count()).isEqualTo(64);
+        inventory.slots().maximum(Integer.MAX_VALUE);
+        one.setCount(127);
+        assertThat(two.count()).isEqualTo(99);
+        one.detach();
+        one.setCount(127);
+        assertThat(one.count()).isEqualTo(127);
+    }
+
+    @Test
     void readsWorkOffTheMainThreadAndWritesThrowUntilDetached() {
         InventoryBridge container = inventory;
         LiveStack held = container.live(0);
