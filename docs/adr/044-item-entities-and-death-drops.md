@@ -133,6 +133,7 @@ Tests: `ItemPayloadsTest`. No bootstrap port and no `ReleaseManifest` change. `E
 - Because the message is out first, its order against a plugin's own output in the event is reversed. `WorldsDifferentialTest` must stay green; if it compares that order, record the difference there.
 - A plugin that copies `getDrops()` into its own store *and* asks to keep the inventory ends with both: the store has its copy and the items fall. Eris drops each item once; it cannot see the plugin's copy.
 - No `EntityDeathEvent` for an armor stand. Paper fires one; NeoForge spawns the stand item and its equipment outside the collected drops, so the list would be wrong.
+- **Which stack disappears in a merge** is the game's choice. Paper's `ItemEntity#tryToMerge` lets the searching item absorb the other whatever the sizes (verified with `javap` on build 133); vanilla and NeoForge let the larger stack absorb. A free stack larger than a locked one beside it therefore merges into the locked one on Paper (the older entity searches) and stays separate on Eris, where the locked one would disappear and GriefPrevention refuses. No item is lost and no lock is lost on either. Eris keeps the game's rule.
 - A plugin that keeps `getDrops()` and reads it for the first time after the event sees an empty list (the contract payload is valid only during the event). On Paper the list holds the stacks.
 - A mod entity whose death code skips `dropAllDeathLoot` gets its event at the end of the tick, without drops.
 - Entities of a newly generated chunk still fire a spawn event, as today; Paper is expected not to **[to verify]**.
@@ -194,7 +195,7 @@ Paper build 133 and Eris, same jars and script. **Real actions only:** `/kill`, 
 |-------|----------|
 | the bot dies with 6 different stacks | the drops of the event, sorted; which items on the ground carry `GP_ITEMOWNER` and for whom |
 | a hopper under the locked drops, and a control with a free item | what is left and what was taken |
-| a free stack of the same type beside a locked one | two entities remain; the control pair of free stacks merges |
+| a free stack of the same type beside a locked one | smaller than the locked one: it joins the locked one on both; larger: see "Known differences"; the control pair of free stacks merges |
 | the owner after respawn; a second client if the harness can run two **[to verify]** | the owner gets the items; the stranger does not |
 | a listener that removes one drop, halves one and adds one, for the bot and for a cow | the items on the ground |
 | a listener that cancels `ItemSpawnEvent` for one type | absent, the others present |

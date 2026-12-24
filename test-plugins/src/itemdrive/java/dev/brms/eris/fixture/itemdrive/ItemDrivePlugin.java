@@ -42,8 +42,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  * {@code /kill}, {@code /summon}, {@code /tp} and hoppers: the fixture calls no event and never
  * writes {@code GP_ITEMOWNER}. A second client, {@code Stranger}, may be online.
  *
- * <p>The scenario is read from {@code plugins/ItemDrive/scenario.txt}: {@code lock}, {@code edit},
- * {@code spawn}, {@code keep-essentials} or {@code keep-fixture}.
+ * <p>The scenario is read from {@code plugins/ItemDrive/scenario.txt}: {@code lock}, {@code
+ * merge-larger}, {@code edit}, {@code spawn}, {@code keep-essentials} or {@code keep-fixture}.
  */
 public final class ItemDrivePlugin extends JavaPlugin implements Listener {
 
@@ -167,7 +167,7 @@ public final class ItemDrivePlugin extends JavaPlugin implements Listener {
                     "gamerule doWeatherCycle false",
                     "gamerule announceAdvancements false",
                     "spawnpoint " + BOT + " 200 " + (Y + 1) + " 236",
-                    "kill @e[type=!minecraft:player]"
+                    kill() + " @e[type=!minecraft:player]"
                 }) {
             console(command);
         }
@@ -187,6 +187,7 @@ public final class ItemDrivePlugin extends JavaPlugin implements Listener {
         }
         switch (scenario) {
             case "lock" -> lock();
+            case "merge-larger" -> mergeLarger();
             case "edit" -> edit();
             case "spawn" -> spawns();
             default -> keep();
@@ -203,6 +204,14 @@ public final class ItemDrivePlugin extends JavaPlugin implements Listener {
             String label,
             String[] args) {
         return true;
+    }
+
+    /**
+     * EssentialsX takes {@code /kill}, as on Paper, and the game's command is then {@code
+     * minecraft:kill}. Eris has that name only while a plugin has taken the plain one.
+     */
+    private String kill() {
+        return "keep-essentials".equals(scenario) ? "minecraft:kill" : "kill";
     }
 
     private Player bot() {
@@ -227,7 +236,7 @@ public final class ItemDrivePlugin extends JavaPlugin implements Listener {
         // Past the three seconds in which GriefPrevention claims a spawning item.
         after(60, () -> say("death ground: " + ground(DEATH_X, DEATH_Z, 20)));
         gather(DEATH_X, DEATH_Z, DEATH_X, Y + 1, PICKUP_Z);
-        summonItem(DEATH_X, Y + 1, PICKUP_Z, "minecraft:diamond", 20, "");
+        summonItem(DEATH_X, Y + 1, PICKUP_Z, "minecraft:diamond", 3, "");
         summonItem(232.5, Y + 1, PICKUP_Z, "minecraft:diamond", 5, "");
         summonItem(232.5, Y + 1, PICKUP_Z, "minecraft:diamond", 20, "");
         after(
@@ -281,6 +290,32 @@ public final class ItemDrivePlugin extends JavaPlugin implements Listener {
                                         + ground(DEATH_X, PICKUP_Z, 3)));
     }
 
+    /** A free stack larger than the locked one beside it: the two servers merge differently. */
+    private void mergeLarger() {
+        die(new ItemStack(Material.DIAMOND, 5));
+        after(60, () -> {});
+        gather(DEATH_X, DEATH_Z, DEATH_X, Y + 1, PICKUP_Z);
+        summonItem(DEATH_X, Y + 1, PICKUP_Z, "minecraft:diamond", 20, "");
+        after(
+                100,
+                () -> {
+                    say(
+                            "merge larger: diamonds="
+                                    + diamonds(false)
+                                    + " lockKept="
+                                    + (diamonds(true) >= 5));
+                    say("merge larger detail: " + ground(DEATH_X, PICKUP_Z, 3));
+                });
+    }
+
+    /** The diamonds at the pickup spot, all of them or those under a death lock. */
+    private int diamonds(boolean locked) {
+        return items(DEATH_X, PICKUP_Z, 3).stream()
+                .filter(item -> !locked || !item.getMetadata("GP_ITEMOWNER").isEmpty())
+                .mapToInt(item -> item.getItemStack().getAmount())
+                .sum();
+    }
+
     /** A listener removes one drop, halves one and adds one, for the bot and for a cow. */
     private void edit() {
         then(1, () -> editing = true);
@@ -303,7 +338,7 @@ public final class ItemDrivePlugin extends JavaPlugin implements Listener {
                         + "HandDropChances:[2.0f,2.0f],ArmorItems:[{},{},{},{id:"
                         + "\"minecraft:carved_pumpkin\",count:1}],"
                         + "ArmorDropChances:[2.0f,2.0f,2.0f,2.0f]}");
-        console("kill @e[type=minecraft:cow]");
+        console(kill() + " @e[type=minecraft:cow]");
         then(1, () -> say("edit cow drops: " + lastDrops));
         after(60, () -> say("edit cow ground: " + ground(230.5, DEATH_Z, 8)));
     }
@@ -370,7 +405,7 @@ public final class ItemDrivePlugin extends JavaPlugin implements Listener {
                         bot().getInventory().setItem(i, carried[i]);
                     }
                 });
-        console("kill " + BOT);
+        console(kill() + " " + BOT);
         then(20, () -> bot().sendMessage("wg: respawn"));
         then(40, () -> {});
     }

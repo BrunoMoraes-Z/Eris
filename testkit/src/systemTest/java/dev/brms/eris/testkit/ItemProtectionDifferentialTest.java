@@ -45,10 +45,13 @@ class ItemProtectionDifferentialTest {
     }
 
     static FixtureScript lock() {
+        return lock(drive("lock"));
+    }
+
+    private static FixtureScript lock(FixtureScript.Builder start) {
         return script(
                 walk(
-                        drive("lock")
-                                .plugin(TestEnvironment.griefPreventionPlugin())
+                        start.plugin(TestEnvironment.griefPreventionPlugin())
                                 .file("plugins/GriefPreventionData/config.yml", LOCK_DROPS)
                                 .hold("Stranger")),
                 "death drops",
@@ -59,6 +62,16 @@ class ItemProtectionDifferentialTest {
                 "hopper control",
                 "stranger",
                 "owner");
+    }
+
+    static FixtureScript mergeLarger() {
+        return script(
+                walk(
+                        drive("merge-larger")
+                                .plugin(TestEnvironment.griefPreventionPlugin())
+                                .file("plugins/GriefPreventionData/config.yml", LOCK_DROPS)),
+                "merge larger",
+                "merge larger detail");
     }
 
     static FixtureScript edit() {
@@ -106,19 +119,73 @@ class ItemProtectionDifferentialTest {
         Result result = DifferentialRun.both(lock());
 
         requireSame(result);
+        requireLocked(rows(result.reference()), "Paper");
+        requireLocked(rows(result.eris()), "Eris");
+    }
+
+    /**
+     * The same with GriefPrevention granted Minecraft access, which turns the CraftBukkit facade on
+     * (its own item entity class). Eris only: the grant does not exist on Paper.
+     */
+    @Test
+    void theLockHoldsThroughTheCraftBukkitFacadeToo() throws Exception {
+        FixtureScript granted =
+                lock(
+                        drive("lock")
+                                .prepare((target, directory) ->
+                                        ErisTomlFixture.grantNms(directory, "GriefPrevention")));
+
+        DifferentialRun.Observed eris = DifferentialRun.run(granted, DifferentialRun.Target.ERIS);
+
+        requireLocked(rows(eris), "Eris with the facade");
+    }
+
+    private static void requireLocked(List<String> rows, String where) {
         String drops = "DIAMOND_SWORDx1 DIAMONDx5 GOLD_INGOTx3 IRON_INGOTx16 OAK_LOGx7 STONEx64";
         String locked =
                 "DIAMOND_SWORDx1(bot) DIAMONDx5(bot) GOLD_INGOTx3(bot) IRON_INGOTx16(bot)"
                         + " OAK_LOGx7(bot) STONEx64(bot)";
-        requireOnBoth(
-                result,
-                "death drops: " + drops,
-                "death ground: [" + locked + "]",
-                "merge control: [DIAMONDx25(none)]",
-                "hopper locked: took=[DIAMONDx20] left=[" + locked + "]",
-                "hopper control: took=[EMERALDx9] left=[]",
-                "stranger: has=[] ground=[" + locked + "]",
-                "owner: has=[" + drops + "] ground=[]");
+        String merged = locked.replace("DIAMONDx5(bot)", "DIAMONDx8(bot)");
+        for (String text :
+                List.of(
+                        "death drops: " + drops,
+                        "death ground: [" + locked + "]",
+                        "merge locked: [" + merged + "]",
+                        "merge control: [DIAMONDx25(none)]",
+                        "hopper locked: took=[] left=[" + merged + "]",
+                        "hopper control: took=[EMERALDx9] left=[]",
+                        "stranger: has=[] ground=[" + merged + "]",
+                        "owner: has=[" + drops.replace("DIAMONDx5", "DIAMONDx8") + "] ground=[]")) {
+            assertThat(rows).as("%s on %s", text, where).anyMatch(row -> row.contains(text));
+        }
+    }
+
+    /**
+     * Known difference of the game, not of the plugin layer: Paper's {@code ItemEntity#tryToMerge}
+     * lets the item that searches absorb the other whatever the sizes, so the locked stack (the
+     * older one) ends up with the free one. NeoForge keeps the vanilla rule, the larger stack
+     * absorbs, so the locked one would disappear and GriefPrevention refuses: both stay. On both
+     * servers no diamond is lost and the locked ones stay locked.
+     */
+    @Test
+    void aLargerFreeStackNeverTakesALockedOne() throws Exception {
+        Result result = DifferentialRun.both(mergeLarger());
+
+        assertThat(result.reference().observations())
+                .extracting(DifferentialRun.Observation::text)
+                .anyMatch(row -> row.contains("merge larger detail: [DIAMONDx25(bot)]"));
+        assertThat(result.eris().observations())
+                .extracting(DifferentialRun.Observation::text)
+                .anyMatch(row ->
+                        row.contains(
+                                "merge larger detail: [DIAMONDx20(none)" + " DIAMONDx5(bot)]"));
+        requireOnBoth(result, "merge larger: diamonds=25 lockKept=true");
+        assertThat(comparable(result.eris()))
+                .containsExactlyElementsOf(comparable(result.reference()));
+    }
+
+    private static List<String> comparable(DifferentialRun.Observed side) {
+        return rows(side).stream().filter(row -> !row.contains("merge larger detail")).toList();
     }
 
     @Test
