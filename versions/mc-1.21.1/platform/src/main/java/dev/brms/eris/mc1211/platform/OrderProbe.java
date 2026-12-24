@@ -53,5 +53,15 @@ public final class OrderProbe {
      */
     public static volatile boolean FLUID_ARMED;
 
+    /**
+     * Turns the Cataclysm-shaped wrapper of the food heals on (ADR-043); it then scales the amount
+     * by {@link #HEAL_FACTOR} or, with {@link #HEAL_SWALLOW}, drops the heal.
+     */
+    public static volatile boolean HEAL_ARMED;
+
+    public static volatile boolean HEAL_SWALLOW;
+
+    public static volatile float HEAL_FACTOR = 1;
+
     private OrderProbe() {}
 }
