@@ -1,6 +1,6 @@
 # ADR-050: Weather and entity state events
 
-- Status: Proposed; design by `eris-architect`. Nothing is implemented, contracts included. Owner questions at the end carry defaults
+- Status: Proposed; design by `eris-architect`. The platform half of weather and lightning (track E1a) is implemented, the rest is not. Owner questions at the end carry defaults
 - Date: 2026-12-24
 - Relates to: ADR-016 (fake players), ADR-019 (persistent data format, not written), ADR-022 (`strikeLightning`, `ErisLightning`), ADR-027 (mob targets), ADR-028 and ADR-031 (mod veto, plugin cancel), ADR-039 (hook form), ADR-042 (handler lists), ADR-044 (entity spawn hook)
 - Not here: ADR-043 (player actions), ADR-045 (entities changing blocks), ADR-046 (growth), ADR-047 (vehicles, brewed and thrown potions, portals)
@@ -73,8 +73,9 @@ A `FakePlayer` never fires, as actor or as victim (ADR-016).
 
 **Hook: the existing `EntityJoinLevelEvent` listener of `ErisEntityHooks`**, before the spawn hook. Every bolt passes there, a mod's too, so one check covers all sources. It follows the ADR-028 and ADR-031 rules of the spawn hook: the payload is `Vetoable`, the cancel is final through `FinalVerdicts`, and the switch is `[plugins.veto] entities`.
 
-- **Causes by note** at the add call in `ServerLevel#tickChunk` (`WEATHER`; the second `addFreshEntity`, not the horse), `SkeletonTrapGoal` (`TRAP`; the call is inside a lambda **[to verify: the injector applies]**), `SummonEntityEffect` and `SummonCommand` (`COMMAND`). `McWorld#strikeLightning` notes `CUSTOM` itself. `McWorld#spawnEntity` notes `CUSTOM` too, as Paper's spawn reason does. Without a note the cause is `UNKNOWN`.
+- **Causes by note** at the add call in `ServerLevel#tickChunk` (`WEATHER`; the second `addFreshEntity`, not the horse), `SkeletonTrapGoal` (`TRAP`; the call is inside a lambda, `lambda$tick$0` in the development and in the installed server jar **[verified in E1a: the injector applies]**), `SummonEntityEffect` and `SummonCommand` (`COMMAND`). `McWorld#strikeLightning` notes `CUSTOM` itself. `McWorld#spawnEntity` notes `CUSTOM` too, as Paper's spawn reason does. Without a note the cause is `UNKNOWN`.
 - **The note of `SummonEntityEffect` also carries the owner.** NeoForge spawns the bolt first and calls `setCause` afterwards **[verified]**, so at the join the causing player is still missing. The handler sets it on the bolt before it fires. Towny reads `getCausingEntity()` for a `TRIDENT` strike and skips the event without it **[verified]**.
+- **As built (E1a):** `SummonEntityEffect` creates and adds the bolt inside one call (`EntityType#spawn`), so no bolt exists to match by identity when the note is made. Its note is a scope around that call, opened before it and closed on its result, matched by level.
 - **`isEffect()` is true only for `World#strikeLightningEffect`.** Paper keeps it in a field of its own; a skeleton trap's bolt is visual only and answers false **[verified]**. NeoForge has just the visual flag, so the platform marks its own bolts.
 - **Bolts no longer reach the spawn hook**, so Eris stops firing `EntitySpawnEvent` for them, as Paper.
 - **`World#strikeLightning` returns the bolt even when it was refused**, as Paper does. Eris returns `null` today, which would now be a `NullPointerException` in the calling plugin. The binding marks the wrapper `notAdded()`.

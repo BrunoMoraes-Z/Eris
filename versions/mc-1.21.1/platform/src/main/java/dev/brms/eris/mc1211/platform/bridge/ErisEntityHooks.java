@@ -11,11 +11,13 @@ import dev.brms.eris.bridge.HangingPlace;
 import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.ItemDespawn;
 import dev.brms.eris.bridge.ItemMerge;
+import dev.brms.eris.bridge.LightningStrike;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.ObjectDamage;
 import dev.brms.eris.bridge.PlayerDeath;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.TeleportReason;
+import dev.brms.eris.mc1211.platform.LightningMixinSupport;
 import dev.brms.eris.mc1211.platform.MoveSupport;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
 import java.util.Set;
@@ -26,9 +28,11 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
 
@@ -47,6 +51,8 @@ import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
  *       hook cancels the event. Registered with {@code receiveCanceled=true} (ADR-028): a
  *       mod-cancelled event reaches plugins that asked for it, as a {@code vetoed} payload whose
  *       outcome is never applied;
+ *   <li>lightning (ADR-050): the same listener, instead of spawn, for every lightning bolt; the
+ *       cause comes from the notes of {@link LightningMixinSupport};
  *   <li>death: {@link ErisDeathHooks}, and {@link ErisPlayerDeathHook} for a real player (ADR-044);
  *   <li>teleport: the {@code EntityTeleportEvent} subclasses (command, spread players, ender pearl,
  *       chorus fruit, ender entity) at {@code LOW}. The event carries no destination level and no
@@ -63,6 +69,7 @@ final class ErisEntityHooks implements EntityHooks {
     private final MinecraftServer server;
     private final System.Logger logger;
     private final SimpleHookPoint<EntitySpawn> spawn;
+    private final SimpleHookPoint<LightningStrike> lightningHook;
     private final SimpleHookPoint<EntityTeleport> teleport;
     private final ActivatingHookPoint<EntityTeleport> teleportActive;
     private final ErisHangingHooks hanging;
@@ -90,7 +97,11 @@ final class ErisEntityHooks implements EntityHooks {
     private double pendingY;
     private double pendingZ;
 
-    ErisEntityHooks(ErisGameBridge bridge, System.Logger logger) {
+    ErisEntityHooks(
+            ErisGameBridge bridge,
+            SimpleHookPoint<LightningStrike> lightningHook,
+            System.Logger logger) {
+        this.lightningHook = lightningHook;
         this.bridge = bridge;
         this.server = bridge.server();
         this.logger = logger;
@@ -267,6 +278,11 @@ final class ErisEntityHooks implements EntityHooks {
     }
 
     private void onJoin(EntityJoinLevelEvent event) {
+        // ADR-050: a bolt is a lightning strike, never a spawn.
+        if (event.getEntity() instanceof LightningBolt bolt) {
+            onLightning(event, bolt);
+            return;
+        }
         // ADR-028: a mod-cancelled spawn reaches plugins only while one asked for it.
         boolean mod = event.isCanceled();
         if (mod ? !spawn.wantsCancelled() : !spawn.hasSubscribers()) {
@@ -294,6 +310,46 @@ final class ErisEntityHooks implements EntityHooks {
         EntitySpawn payload = new EntitySpawn(bridge.entity(entity), false, mod, item);
         spawn.fire(payload);
         if (!mod && payload.cancelled()) {
+            event.setCanceled(true);
+            if (VetoSettings.entities) {
+                FinalVerdicts.record(event, FinalVerdicts.CANCEL);
+            }
+        }
+    }
+
+    private void onLightning(EntityJoinLevelEvent event, LightningBolt bolt) {
+        SimpleHookPoint<LightningStrike> lightning = lightningHook;
+        boolean mod = event.isCanceled();
+        boolean wanted = mod ? lightning.wantsCancelled() : lightning.hasSubscribers();
+        if (!wanted && !LightningMixinSupport.active()) {
+            return;
+        }
+        if (!(event.getLevel() instanceof ServerLevel)) {
+            return;
+        }
+        if (!server.isSameThread()) {
+            if (wanted) {
+                drop(event);
+            }
+            return;
+        }
+        // Taken before any other exit: a note never outlives the decision it was made for.
+        LightningMixinSupport.Source source = LightningMixinSupport.take(bolt);
+        if (!wanted || event.loadedFromDisk() || items.consumeTraveller(bolt)) {
+            return;
+        }
+        // The enchantment effect credits its player only after the bolt is added.
+        if (source.owner() != null) {
+            bolt.setCause(source.owner());
+        }
+        // ADR-016: a fake player never fires.
+        if (bolt.getCause() instanceof FakePlayer) {
+            return;
+        }
+        LightningStrike payload = new LightningStrike(bridge.entity(bolt), source.cause(), mod);
+        lightning.fire(payload);
+        // A listener may also have removed the bolt: it must not be added then.
+        if (!mod && (payload.cancelled() || bolt.isRemoved())) {
             event.setCanceled(true);
             if (VetoSettings.entities) {
                 FinalVerdicts.record(event, FinalVerdicts.CANCEL);
