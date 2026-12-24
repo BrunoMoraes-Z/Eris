@@ -3,8 +3,8 @@
 apply plugin: 'base'
 
 // Scoped test runs (docs/TESTING.md): -Peris.scope=<area>[+][,<area>[+]] narrows the GameTest
-// servers and the testkit system tests to the classes of testkit/test-areas.properties; "+" adds the
-// neighbours. ext.erisScope is null without the property, which means everything runs.
+// servers to the classes of testkit/test-areas.properties; "+" adds the neighbours. ext.erisScope is
+// null without the property. A scoped run has no system tests but those of -Peris.differentials.
 ext.erisScope = null
 def scopeProperty = providers.gradleProperty('eris.scope').orNull
 if (scopeProperty != null) {
@@ -31,7 +31,7 @@ if (scopeProperty != null) {
 
 tasks.register('scopedTest') {
     group = 'verification'
-    description = 'GameTests and system tests of -Peris.scope (everything without it).'
+    description = 'GameTests of -Peris.scope plus the system tests of -Peris.differentials (everything without both).'
     dependsOn ':versions:mc-1.21.1:platform:runGameTestServer',
             ':versions:mc-1.21.1:platform:runAllocationGameTestServer',
             ':testkit:systemTest'

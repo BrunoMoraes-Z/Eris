@@ -91,9 +91,18 @@ def distributionJar = project(':distribution').tasks.named('jar').flatMap { it.a
 def workRoot = rootProject.layout.projectDirectory.dir('local/systemtest')
 def reportsDir = layout.buildDirectory.dir('reports/system')
 
-// -Peris.scope (docs/TESTING.md): the system test classes of the scope, or null without it.
-def scopedSystemTests = rootProject.erisScope == null ? null : rootProject.erisScope.findAll {
-    file("src/systemTest/java/dev/brms/eris/testkit/${it}.java").exists()
+// docs/TESTING.md: the system test classes to run, or null for all of them. A scope selects
+// GameTests only; system tests boot real servers, so a scoped run names them one by one.
+def namedSystemTests = providers.gradleProperty('eris.differentials').orNull
+def scopedSystemTests = null
+if (namedSystemTests != null) {
+    scopedSystemTests = namedSystemTests.split(',')*.trim().findAll { it }
+    def unknown = scopedSystemTests.findAll { !file("src/systemTest/java/dev/brms/eris/testkit/${it}.java").exists() }
+    if (!unknown.isEmpty()) {
+        throw new GradleException("Unknown system test class in -Peris.differentials: ${unknown.join(', ')}")
+    }
+} else if (rootProject.erisScope != null) {
+    scopedSystemTests = []
 }
 
 // TestAreasTest reads the areas file and both test trees: a new class must rerun it.
@@ -205,7 +214,7 @@ tasks.named('test') {
                         (taskName == 'perfTest')
             }
             selected.each { filter.includeTestsMatching "dev.brms.eris.testkit.${it}" }
-            onlyIf('the scope has system tests') { !selected.isEmpty() }
+            onlyIf('system tests of this kind are named') { !selected.isEmpty() }
         }
         testLogging {
             events 'passed', 'failed', 'skipped'
