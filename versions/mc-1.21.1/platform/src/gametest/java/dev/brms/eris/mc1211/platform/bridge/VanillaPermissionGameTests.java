@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -416,6 +417,39 @@ public final class VanillaPermissionGameTests {
                     !own.getRoot().getChild("teleport").canUse(op),
                     "extended teleport keeps level 2");
             require(helper, !own.getRoot().getChild("tp").canUse(op), "and so does its alias");
+        } finally {
+            remove(helper, operator);
+            remove(helper, player);
+        }
+        helper.succeed();
+    }
+
+    /** A reload builds a new Commands, and with it a new tree; the rule follows it. */
+    @GameTest(template = "empty")
+    public static void theTreeAReloadBuildsFollowsTheRule(GameTestHelper helper) {
+        ServerPlayer operator = player(helper, 1);
+        ServerPlayer player = player(helper, 0);
+        try (Subscription tree = paperTree(helper)) {
+            CommandDispatcher<CommandSourceStack> reloaded =
+                    new Commands(
+                                    Commands.CommandSelection.DEDICATED,
+                                    CommandBuildContext.simple(
+                                            server(helper).registryAccess(),
+                                            server(helper).getWorldData().enabledFeatures()))
+                            .getDispatcher();
+            require(helper, reloaded.getRoot() != root(helper), "not a new tree");
+            require(
+                    helper,
+                    !usable(reloaded, player.createCommandSourceStack(), "list"),
+                    "non-operator list");
+            require(
+                    helper,
+                    usable(reloaded, operator.createCommandSourceStack(), "stop"),
+                    "level 1 stop");
+            require(
+                    helper,
+                    !usable(reloaded, operator.createCommandSourceStack(), "eristestmod"),
+                    "the mod command keeps level 2");
         } finally {
             remove(helper, operator);
             remove(helper, player);

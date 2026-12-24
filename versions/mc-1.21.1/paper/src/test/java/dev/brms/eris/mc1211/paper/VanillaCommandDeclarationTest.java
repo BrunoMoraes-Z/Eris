@@ -35,4 +35,26 @@ class VanillaCommandDeclarationTest {
         assertThat(bridge.permissions().node("minecraft.command.list").orElseThrow().defaultValue())
                 .isEqualTo(PermissionDefault.TRUE);
     }
+
+    /** eris.toml loaded before the plugins: its node is there first and wins. */
+    @Test
+    void anEarlyPermissionsFileWins() {
+        FakeBridge bridge = new FakeBridge();
+        ErisServer server = new ErisServer(bridge);
+        server.install(
+                new ErisPluginManager(server, new dev.brms.eris.plugin.event.EventBus(e -> false)),
+                null);
+        ServerPermissions.register(
+                server,
+                dev.brms.eris.meta.config.ErisConfigFile.parse(
+                        "[permissions.nodes.\"minecraft.command.list\"]\ndefault = \"true\"\n"),
+                server.getLogger());
+
+        VanillaCommandPermissions.register(server);
+
+        assertThat(bridge.permissions().node("minecraft.command.list").orElseThrow().defaultValue())
+                .isEqualTo(PermissionDefault.TRUE);
+        assertThat(server.getPluginManager().getPermission("minecraft.command").getChildren())
+                .containsEntry("minecraft.command.list", true);
+    }
 }

@@ -110,6 +110,18 @@ class VanillaPermissionDifferentialTest {
         assertThat(result.failures()).isEmpty();
         List<String> paper = texts(result.reference());
         List<String> eris = texts(result.eris());
+        // Operators below level 4 are seeded, so Eris says once what the rule gives them.
+        java.nio.file.Path log =
+                java.nio.file.Path.of(
+                        System.getProperty("eris.test.work"),
+                        "servers",
+                        "diff-vanilla-permissions-eris",
+                        "logs",
+                        "latest.log");
+        assertThat(java.nio.file.Files.readAllLines(log))
+                .filteredOn(line ->
+                        line.contains("Plugins are present: vanilla commands follow Paper's"))
+                .hasSize(1);
 
         // The known difference: on Paper the level is enough, on Eris the denial binds (F.7).
         String deniedOnPaper = only(paper, DENIED);
