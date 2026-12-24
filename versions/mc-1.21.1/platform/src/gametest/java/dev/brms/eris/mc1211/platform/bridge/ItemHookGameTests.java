@@ -273,6 +273,11 @@ public final class ItemHookGameTests {
      * Runs {@code body} once {@code there} is loaded and ticking entities in {@code level}, with
      * air around it. An entity added before that cannot be looked up, and the time it takes is not
      * fixed.
+     *
+     * <p>The GameTest server sprints through its ticks, so a tick limit alone runs out in about a
+     * second while a new world still generates the chunk. The chunk is generated here first, and
+     * each tick that still has to wait then lasts a real tick: the limit of the test means at least
+     * a minute of real time.
      */
     private static void whenLoaded(
             GameTestHelper helper, ServerLevel level, Vec3 there, Runnable body) {
@@ -282,12 +287,19 @@ public final class ItemHookGameTests {
         // forced chunk adds no ticket.
         level.setChunkForced(chunk.x, chunk.z, false);
         level.setChunkForced(chunk.x, chunk.z, true);
+        level.getChunk(chunk.x, chunk.z); // blocks until generated
         helper.startSequence()
-                .thenWaitUntil(() ->
-                        helper.assertTrue(
-                                level.areEntitiesLoaded(chunk.toLong())
-                                        && level.isPositionEntityTicking(centre),
-                                "the destination is not loaded"))
+                .thenWaitUntil(() -> {
+                    boolean loaded =
+                            level.areEntitiesLoaded(chunk.toLong())
+                                    && level.isPositionEntityTicking(centre);
+                    if (!loaded) {
+                        long next = System.nanoTime() + 50_000_000L;
+                        // Runs the queued server and chunk tasks while it waits.
+                        level.getServer().managedBlock(() -> System.nanoTime() >= next);
+                    }
+                    helper.assertTrue(loaded, "the destination is not loaded");
+                })
                 .thenExecute(() -> {
                     clearing(level, there);
                     body.run();
