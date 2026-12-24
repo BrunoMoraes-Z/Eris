@@ -509,6 +509,7 @@ public final class PaperBinding implements AutoCloseable {
                 EntitySpawnEvent.class,
                 CreatureSpawnEvent.class);
         itemEvents = new ItemEvents(server, manager);
+        deathEvents = new DeathEvents(server, manager, logger);
         lazy(() -> entityHooks.itemMerge().subscribe(itemEvents::onMerge), ItemMergeEvent.class);
         lazy(
                 () -> entityHooks.itemDespawn().subscribe(itemEvents::onDespawn),
@@ -747,6 +748,7 @@ public final class PaperBinding implements AutoCloseable {
     private GameplayEvents gameplayEvents;
     private HangingEvents hangingEvents;
     private ItemEvents itemEvents;
+    private DeathEvents deathEvents;
     private final java.util.Map<Class<?>, Subscription> inventorySubscriptions =
             new java.util.HashMap<>();
 
@@ -1158,24 +1160,8 @@ public final class PaperBinding implements AutoCloseable {
         }
     }
 
-    /**
-     * The death hook is not cancellable (a mod's death already happened), so a plugin that cancels
-     * the Bukkit event is not honoured (known difference). Drops and experience are empty until
-     * M3/M4.
-     */
     private void onEntityDeath(EntityDeath death) {
-        boolean player = death.entity() instanceof PlayerBridge;
-        if (!manager.hasListeners(player ? PlayerDeathEvent.class : EntityDeathEvent.class)) {
-            return;
-        }
-        LivingEntity entity = (LivingEntity) server.objects().entity(death.entity());
-        Entity killer = death.killer().map(server.objects()::entity).orElse(null);
-        var source = new ErisDamageSource(death.damageTypeKey(), killer);
-        List<org.bukkit.inventory.ItemStack> drops = new ArrayList<>();
-        manager.callEvent(
-                player
-                        ? new PlayerDeathEvent((Player) entity, source, drops, 0, (Component) null)
-                        : new EntityDeathEvent(entity, source, drops));
+        deathEvents.onDeath(death);
     }
 
     /**
