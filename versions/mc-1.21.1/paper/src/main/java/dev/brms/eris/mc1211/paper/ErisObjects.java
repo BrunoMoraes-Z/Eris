@@ -516,37 +516,56 @@ final class ErisObjects {
     }
 
     // The inventory of the player whose death event is running, main thread only.
-    private DeathSlots dying;
+    private DeathStacks dying;
 
-    /** The dying player's inventory when {@code inventory} is that one, or null. */
-    DeathSlots dying(dev.brms.eris.bridge.InventoryBridge inventory) {
-        DeathSlots slots = dying;
-        return slots != null && server.isPrimaryThread() && slots.covers(inventory) ? slots : null;
-    }
-
-    /** Sets the dying player's inventory and returns the one of an outer death event. */
-    DeathSlots dying(DeathSlots slots) {
-        DeathSlots outer = dying;
-        dying = slots;
+    /** Sets the stacks of the dying player and returns those of an outer death event. */
+    DeathStacks dying(DeathStacks stacks) {
+        DeathStacks outer = dying;
+        dying = stacks;
         return outer;
     }
 
-    /** A stack over a cell of its own kind. */
-    ErisItemStack itemStack(ErisItemStack.Cell cell) {
-        return facade == null
-                ? new ErisItemStack(server, cell) {}
-                : facade.newItemStack(server, cell);
+    /**
+     * The instance to build a view over for a stack just read from {@code inventory}: in the death
+     * event of its owner the one the event already has for the object.
+     */
+    dev.brms.eris.bridge.LiveStack held(
+            dev.brms.eris.bridge.InventoryBridge inventory, dev.brms.eris.bridge.LiveStack stack) {
+        return dyingOwns(inventory) ? dying.give(stack) : stack;
     }
 
-    /** A stack that is a live view of one slot. */
-    ErisItemStack mirror(dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
-        DeathSlots slots = dying(inventory);
-        if (slots != null) {
-            return slots.view(slot);
-        }
+    /** Whether the death event of the owner of {@code inventory} is running on this thread. */
+    boolean dyingOwns(dev.brms.eris.bridge.InventoryBridge inventory) {
+        DeathStacks stacks = dying;
+        return stacks != null && server.isPrimaryThread() && stacks.covers(inventory);
+    }
+
+    /** A view of a game stack object (ADR-049). */
+    ErisItemStack mirror(dev.brms.eris.bridge.LiveStack stack) {
         return facade == null
-                ? new ErisItemStack(server, inventory, slot) {}
-                : facade.newItemStackMirror(server, inventory, slot);
+                ? new ErisItemStack(server, stack) {}
+                : facade.newItemStackMirror(server, stack);
+    }
+
+    /**
+     * The view of the stack in a slot, or {@code null} for an empty slot.
+     *
+     * @param peek whether pending loot is left alone where the platform can do so
+     */
+    ErisItemStack view(dev.brms.eris.bridge.InventoryBridge inventory, int slot, boolean peek) {
+        dev.brms.eris.bridge.LiveStack stack =
+                peek ? inventory.peekLive(slot) : inventory.live(slot);
+        return stack == null ? null : mirror(held(inventory, stack));
+    }
+
+    /** The stack in a hand: never null, and for an empty slot a stack that is in no slot. */
+    ErisItemStack hand(dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
+        dev.brms.eris.bridge.LiveStack stack = inventory.live(slot);
+        return stack != null
+                ? mirror(held(inventory, stack))
+                : itemStack(
+                        dev.brms.eris.bridge.ItemSnapshot.of(
+                                dev.brms.eris.bridge.ItemSnapshot.EMPTY_KEY, 0));
     }
 
     /** The wrapper of a container, with the holder and title a plugin gave it when it made it. */

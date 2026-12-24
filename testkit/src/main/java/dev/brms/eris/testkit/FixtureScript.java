@@ -132,6 +132,11 @@ public record FixtureScript(
     /** {@code wg: respawn}: a dead client presses the respawn button. */
     public static final Pattern RESPAWN_CUE = Pattern.compile("^wg: respawn\\s*$");
 
+    /**
+     * {@code wg: shiftclick <slot>}: a shift click on a slot of the player's own inventory menu.
+     */
+    public static final Pattern SHIFT_CLICK_CUE = Pattern.compile("^wg: shiftclick (\\d+)\\s*$");
+
     /** {@code wg: attack <entity id> <times>}: left clicks on one entity, a tick apart. */
     public static final Pattern ATTACK_CUE = Pattern.compile("^wg: attack (\\d+) (\\d+)\\s*$");
 

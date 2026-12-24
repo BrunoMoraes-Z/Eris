@@ -5,9 +5,11 @@ package dev.brms.eris.mc1211.platform.bridge;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.LiveStack;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.mc1211.platform.mixin.BaseContainerAccess;
+import dev.brms.eris.mc1211.platform.mixin.CompoundContainerAccess;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -15,9 +17,13 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.CompoundContainer;
 import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.ContainerEntity;
+import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 
 /**
@@ -160,6 +166,76 @@ final class McInventory implements InventoryBridge {
             return entity.getItemStacks();
         }
         return null;
+    }
+
+    @Override
+    public LiveStack live(int slot) {
+        bridge.requireMainThread("inventory get");
+        Container container = source.get();
+        return container == null ? null : view(container, slot, container.getItem(slot));
+    }
+
+    @Override
+    public LiveStack peekLive(int slot) {
+        bridge.requireMainThread("inventory peek");
+        Container container = source.get();
+        List<net.minecraft.world.item.ItemStack> stored = pendingLoot(container);
+        if (stored == null || slot < 0 || slot >= stored.size()) {
+            return live(slot);
+        }
+        return view(container, slot, stored.get(slot));
+    }
+
+    /**
+     * The view of what a slot answered, or null when it is empty (ADR-049 section 3). The object
+     * itself is held only where the container keeps its own stacks and a second read answers the
+     * same object.
+     */
+    private LiveStack view(
+            Container container, int slot, net.minecraft.world.item.ItemStack stack) {
+        if (stack.isEmpty()) {
+            return null;
+        }
+        return keepsOwnStacks(container) && stored(container, slot) == stack
+                ? McLiveStack.inPlace(bridge, this, slot, stack, stack.getItem())
+                : McLiveStack.adapter(bridge, this, slot, stack);
+    }
+
+    private static boolean keepsOwnStacks(Container container) {
+        if (container instanceof CompoundContainer) {
+            CompoundContainerAccess halves = (CompoundContainerAccess) container;
+            return keepsOwnStacks(halves.eris$first()) && keepsOwnStacks(halves.eris$second());
+        }
+        return container instanceof Inventory
+                || container instanceof SimpleContainer
+                || container instanceof BaseContainerBlockEntity
+                || container instanceof ContainerEntity;
+    }
+
+    /**
+     * The stack a slot holds, without generating a pending loot table; {@code ItemStack.EMPTY} for
+     * a slot the container does not have.
+     */
+    static net.minecraft.world.item.ItemStack stored(Container container, int slot) {
+        if (slot < 0 || slot >= container.getContainerSize()) {
+            return net.minecraft.world.item.ItemStack.EMPTY;
+        }
+        List<net.minecraft.world.item.ItemStack> pending = pendingLoot(container);
+        return pending != null && slot < pending.size()
+                ? pending.get(slot)
+                : container.getItem(slot);
+    }
+
+    /** Puts a stack into a slot and marks the container changed, without generating loot. */
+    static void store(Container container, int slot, net.minecraft.world.item.ItemStack stack) {
+        List<net.minecraft.world.item.ItemStack> pending = pendingLoot(container);
+        if (pending != null && slot < pending.size()) {
+            pending.set(slot, stack);
+            stack.limitSize(container.getMaxStackSize(stack));
+        } else {
+            container.setItem(slot, stack);
+        }
+        container.setChanged();
     }
 
     @Override

@@ -20,6 +20,8 @@ public final class DeathDrops {
 
     private final int size;
     private final IntFunction<ItemSnapshot> reader;
+    private final IntFunction<LiveStack> liveStacks;
+    private LiveStack[] lives;
     private ItemSnapshot[] originals;
     private boolean[] removed;
     private ItemSnapshot[] replaced;
@@ -30,11 +32,25 @@ public final class DeathDrops {
      * @param reader copies the stack at an index; asked at most once for each index
      */
     public DeathDrops(int size, IntFunction<ItemSnapshot> reader) {
+        this(size, reader, null);
+    }
+
+    /**
+     * The drops of a real player's death, whose stacks a plugin can hold (ADR-049).
+     *
+     * @param size how many drops there are
+     * @param reader copies the stack at an index; asked at most once for each index
+     * @param liveStacks gives the stack object at an index, never {@code null}; asked at most once
+     *     for each index. {@code null} for any other death
+     */
+    public DeathDrops(
+            int size, IntFunction<ItemSnapshot> reader, IntFunction<LiveStack> liveStacks) {
         if (size < 0) {
             throw new IllegalArgumentException("size < 0: " + size);
         }
         this.size = size;
         this.reader = Objects.requireNonNull(reader, "reader");
+        this.liveStacks = liveStacks;
     }
 
     /** A list without drops, for a death that drops nothing. */
@@ -61,6 +77,27 @@ public final class DeathDrops {
         if (known == null) {
             known = Objects.requireNonNull(reader.apply(index), "reader result");
             originals[index] = known;
+        }
+        return known;
+    }
+
+    /**
+     * The stack object listed at {@code index}, the same instance on every call; {@code null} for a
+     * death that is not a real player's. It does not count as an edit: a write through it changes
+     * the object, not this list.
+     */
+    public LiveStack live(int index) {
+        Objects.checkIndex(index, size);
+        if (liveStacks == null) {
+            return null;
+        }
+        if (lives == null) {
+            lives = new LiveStack[size];
+        }
+        LiveStack known = lives[index];
+        if (known == null) {
+            known = Objects.requireNonNull(liveStacks.apply(index), "liveStacks result");
+            lives[index] = known;
         }
         return known;
     }

@@ -13,6 +13,7 @@ import java.util.Set;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.PatchedDataComponentMap;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
@@ -122,6 +123,19 @@ final class ItemCodec {
                             new dev.brms.eris.bridge.OpaqueOrigin(live.copy()));
         }
         return toStack(snapshot);
+    }
+
+    /**
+     * Makes {@code target} equal to {@code desired}, a stack of the same item, without replacing
+     * the object. A count of 0 changes the count only: the object keeps its components.
+     */
+    static void writeInPlace(ItemStack target, ItemStack desired) {
+        // The count first: an empty stack answers no component map.
+        target.setCount(desired.getCount());
+        if (!target.isEmpty()) {
+            ((PatchedDataComponentMap) target.getComponents())
+                    .restorePatch(desired.getComponentsPatch());
+        }
     }
 
     ItemStack toStack(ItemSnapshot snapshot) {

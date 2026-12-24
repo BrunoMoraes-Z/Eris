@@ -2,9 +2,9 @@
 
 package org.bukkit.craftbukkit.inventory;
 
-import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.ItemBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.LiveStack;
 import dev.brms.eris.mc1211.paper.ErisItemStack;
 import org.bukkit.Bukkit;
 import org.bukkit.craftbukkit.CraftServer;
@@ -26,8 +26,9 @@ public final class CraftItemStack extends ErisItemStack {
         super(server, snapshot);
     }
 
-    public CraftItemStack(CraftServer server, InventoryBridge inventory, int slot) {
-        super(server, inventory, slot);
+    /** Eris only: a view of a game stack object the bridge holds (ADR-049). */
+    public CraftItemStack(CraftServer server, LiveStack stack) {
+        super(server, stack);
     }
 
     /** Eris only: a stack whose data lives in a cell of the binding. */
