@@ -78,6 +78,11 @@ public interface CraftFacade {
         return new ErisItemStack(server, snapshot);
     }
 
+    /** A stack whose data lives in {@code cell}. */
+    default ErisItemStack newItemStack(ErisServer server, ErisItemStack.Cell cell) {
+        return new ErisItemStack(server, cell) {};
+    }
+
     /** A live view of one inventory slot (Paper's {@code asCraftMirror}). */
     default ErisItemStack newItemStackMirror(
             ErisServer server, dev.brms.eris.bridge.InventoryBridge inventory, int slot) {

@@ -32,7 +32,8 @@ public final class CraftItemStack extends ErisItemStack {
         super(server, inventory, slot);
     }
 
-    private CraftItemStack(CraftServer server, Cell cell) {
+    /** Eris only: a stack whose data lives in a cell of the binding. */
+    public CraftItemStack(CraftServer server, Cell cell) {
         super(server, cell);
     }
 

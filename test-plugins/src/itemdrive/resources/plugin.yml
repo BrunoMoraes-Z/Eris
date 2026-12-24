@@ -1,0 +1,5 @@
+name: ItemDrive
+version: '1.0'
+main: dev.brms.eris.fixture.itemdrive.ItemDrivePlugin
+api-version: '1.21'
+softdepend: [GriefPrevention, Essentials]

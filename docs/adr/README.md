@@ -45,6 +45,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [037](037-plugin-messaging-bridge.md) | Plugin messaging bridge (`Player#sendPluginMessage`, `PluginMessageEvent` source, BungeeCord/Velocity channels) over NeoForge payloads, never shadowing a mod channel; `PluginMessagingBridge` in `bridge-api` | Accepted |
 | [039](039-world-protection-events.md) | World-protection events for WorldGuard and GriefPrevention: fire, fluids, buckets, hoppers, hangings, object damage, commands; decided at the action site; contracts and tracks | Accepted for the scope; contracts, fire, fluids, buckets, hoppers and commands implemented, the rest pending |
 | [041](041-plugin-command-argument-completion.md) | Argument completion of plugin commands (`Command#tabComplete`, `TabCompleter`, `TabCompleteEvent`) through the Brigadier `args` node; `CommandHandler#complete` in `bridge-api` | Accepted; implemented, review pending |
+| [044](044-item-entities-and-death-drops.md) | Item entities and death drops: `ItemSpawnEvent`, `ItemMergeEvent`, `ItemDespawnEvent`, and the real drops in `EntityDeathEvent`/`PlayerDeathEvent`, the latter with the full inventory still in place; closes GriefPrevention's unlocked death drops | Implemented, Amendment A included; no-plugin parity and test pack green |
 
 ## Template
 
