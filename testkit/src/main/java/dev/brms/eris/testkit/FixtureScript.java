@@ -68,6 +68,13 @@ public record FixtureScript(
     public record Console(String command, Pattern answer) implements Step {}
 
     /**
+     * Sends a console command again and again until its answer is a match of {@code answer} instead
+     * of one of {@code notYet}: for a state the server reaches in its own time, such as a chunk
+     * that finishes loading. The observation is the final match.
+     */
+    public record ConsoleUntil(String command, Pattern answer, Pattern notYet) implements Step {}
+
+    /**
      * Joins as {@code player} with the minimal client and waits for every text in {@code
      * expectedChat} among the system chat messages. The observation is the join result plus the
      * expected texts that arrived.
@@ -277,6 +284,13 @@ public record FixtureScript(
 
         public Builder console(String command, String answerRegex) {
             steps.add(new Console(command, Pattern.compile(answerRegex)));
+            return this;
+        }
+
+        public Builder consoleUntil(String command, String answerRegex, String notYetRegex) {
+            steps.add(
+                    new ConsoleUntil(
+                            command, Pattern.compile(answerRegex), Pattern.compile(notYetRegex)));
             return this;
         }
 
