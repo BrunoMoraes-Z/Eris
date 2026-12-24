@@ -34,7 +34,7 @@ Row 8 was not on the request. Without it "hangings are protected" is false: a hi
 
 ### Left out, and why
 
-- **Next slice (T6 and later), registered by both or by one with a real hole:** `EntityChangeBlock` (about 35 separate Paper call sites and no common hook: needs its own enumerated list), `EntityInteract` (mobs trampling crops), `VehicleDamage`, `VehicleDestroy`, `VehicleEnter`, `PotionSplash`, `LingeringPotionSplash`, `AreaEffectCloudApply`, `StructureGrow`, `BlockFertilize`, `PortalCreate`, `BlockMultiPlace`, `EntityBlockForm`, `EntityCombust`, `ProjectileHit` (GP: chorus flowers only), `PlayerBedEnter`, `PlayerTakeLecternBook`, `PlayerFish`, `LightningStrike`. Several start with a right click that `PlayerInteract` already lets a plugin refuse.
+- **Next slice (T6 and later), registered by both or by one with a real hole:** `EntityChangeBlock` (about 35 separate Paper call sites and no common hook) and `EntityInteract` (mobs trampling crops), both now in ADR-045, `VehicleDamage`, `VehicleDestroy`, `VehicleEnter`, `PotionSplash`, `LingeringPotionSplash`, `AreaEffectCloudApply`, `StructureGrow`, `BlockFertilize`, `PortalCreate`, `BlockMultiPlace`, `EntityBlockForm`, `EntityCombust`, `ProjectileHit` (GP: chorus flowers only), `PlayerBedEnter`, `PlayerTakeLecternBook`, `PlayerFish`, `LightningStrike`. Several start with a right click that `PlayerInteract` already lets a plugin refuse.
 - **`EntityTarget`:** GP only, at `MONITOR`; mob AI is warm and Paper has about 30 sites.
 - **`BlockFade`:** WG only, for melting ice, snow and coral; cosmetic.
 - **`ProjectileLaunch`, `VehicleCreate`:** neither plugin registers them **[verified]**.

@@ -15,6 +15,12 @@ public interface EntityHooks {
     @AnyThread
     HookPoint<EntityTeleport> teleport();
 
+    /** Entities that change blocks (ADR-045). Default: hooks that never fire. */
+    @AnyThread
+    default EntityWorldHooks entityWorld() {
+        return EntityWorldHooks.none();
+    }
+
     /** A real player is about to place a painting or an item frame (ADR-039). */
     @AnyThread
     default HookPoint<HangingPlace> hangingPlace() {

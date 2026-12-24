@@ -77,7 +77,26 @@
     "FinalVetoEventHooksMixin",
     "ServerPlayerGameModeDestroyMixin",
     "ServerPlayerMoveMixin",
-    "ServerStopMixin"
+    "ServerStopMixin",
+    "BreakDoorGoalMixin",
+    "EatBlockGoalMixin",
+    "EndermanLeaveBlockMixin",
+    "EndermanTakeBlockMixin",
+    "EntityDestroyBlockMixin",
+    "FarmlandTrampleMixin",
+    "FoxEatBerriesMixin",
+    "HarvestFarmlandMixin",
+    "RabbitRaidGardenMixin",
+    "RavagerCropMixin",
+    "RavagerMixin",
+    "RemoveBlockGoalMixin",
+    "ReplaceBlockMixin",
+    "ReplaceDiskMixin",
+    "SilverfishMergeMixin",
+    "SilverfishWakeUpMixin",
+    "SnowGolemMixin",
+    "TurtleEggMixin",
+    "WitherRoseMixin"
   ],
   "injectors": {
     "defaultRequire": 1
