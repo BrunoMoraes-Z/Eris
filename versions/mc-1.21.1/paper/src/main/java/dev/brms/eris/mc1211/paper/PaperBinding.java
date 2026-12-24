@@ -57,6 +57,8 @@ import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntitySpawnEvent;
 import org.bukkit.event.entity.EntityTeleportEvent;
+import org.bukkit.event.entity.ItemDespawnEvent;
+import org.bukkit.event.entity.ItemMergeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
@@ -506,8 +508,23 @@ public final class PaperBinding implements AutoCloseable {
                                                                 CreatureSpawnEvent.class)),
                 EntitySpawnEvent.class,
                 CreatureSpawnEvent.class);
+        itemEvents = new ItemEvents(server, manager);
+        deathEvents = new DeathEvents(server, manager, logger);
+        lazy(() -> entityHooks.itemMerge().subscribe(itemEvents::onMerge), ItemMergeEvent.class);
         lazy(
-                () -> entityHooks.death().subscribe(this::onEntityDeath),
+                () -> entityHooks.itemDespawn().subscribe(itemEvents::onDespawn),
+                ItemDespawnEvent.class);
+        // One supplier for both hooks: both events share one handler list.
+        lazy(
+                () -> {
+                    Subscription others = entityHooks.death().subscribe(this::onEntityDeath);
+                    Subscription players =
+                            entityHooks.playerDeath().subscribe(deathEvents::onPlayerDeath);
+                    return () -> {
+                        others.close();
+                        players.close();
+                    };
+                },
                 EntityDeathEvent.class,
                 PlayerDeathEvent.class);
         lazy(
@@ -750,6 +767,8 @@ public final class PaperBinding implements AutoCloseable {
     private BlockEvents blockEvents;
     private GameplayEvents gameplayEvents;
     private HangingEvents hangingEvents;
+    private ItemEvents itemEvents;
+    private DeathEvents deathEvents;
     private final java.util.Map<Class<?>, Subscription> inventorySubscriptions =
             new java.util.HashMap<>();
 
@@ -1129,10 +1148,15 @@ public final class PaperBinding implements AutoCloseable {
     /**
      * Paper picks the event class by entity kind; the bridge does not carry the spawn reason, so a
      * living entity gets {@code CreatureSpawnEvent} with {@code DEFAULT} and every other entity
-     * {@code EntitySpawnEvent} (known difference: no {@code ItemSpawnEvent}). The reason is {@code
-     * DEFAULT} unless a plugin spawned it through {@code World#spawnEntity} ({@link PluginSpawn}).
+     * {@code EntitySpawnEvent}; a dropped item gets {@code ItemSpawnEvent} ({@link ItemEvents}).
+     * The reason is {@code DEFAULT} unless a plugin spawned it through {@code World#spawnEntity}
+     * ({@link PluginSpawn}).
      */
     private void onEntitySpawn(EntitySpawn spawn) {
+        if (spawn.item()) {
+            itemEvents.onSpawn(spawn);
+            return;
+        }
         if (spawn.loadedFromDisk() || spawn.entity() instanceof PlayerBridge) {
             return;
         }
@@ -1156,24 +1180,8 @@ public final class PaperBinding implements AutoCloseable {
         }
     }
 
-    /**
-     * The death hook is not cancellable (a mod's death already happened), so a plugin that cancels
-     * the Bukkit event is not honoured (known difference). Drops and experience are empty until
-     * M3/M4.
-     */
     private void onEntityDeath(EntityDeath death) {
-        boolean player = death.entity() instanceof PlayerBridge;
-        if (!manager.hasListeners(player ? PlayerDeathEvent.class : EntityDeathEvent.class)) {
-            return;
-        }
-        LivingEntity entity = (LivingEntity) server.objects().entity(death.entity());
-        Entity killer = death.killer().map(server.objects()::entity).orElse(null);
-        var source = new ErisDamageSource(death.damageTypeKey(), killer);
-        List<org.bukkit.inventory.ItemStack> drops = new ArrayList<>();
-        manager.callEvent(
-                player
-                        ? new PlayerDeathEvent((Player) entity, source, drops, 0, (Component) null)
-                        : new EntityDeathEvent(entity, source, drops));
+        deathEvents.onDeath(death);
     }
 
     /**

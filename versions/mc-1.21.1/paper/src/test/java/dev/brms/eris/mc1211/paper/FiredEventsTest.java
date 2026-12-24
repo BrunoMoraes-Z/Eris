@@ -105,8 +105,21 @@ class FiredEventsTest {
             var item = new FakeWorlds.FakeEntity(bridge, "minecraft:item", at);
             bridge.entitySpawn.fire(new EntitySpawn(zombie, false));
             bridge.entitySpawn.fire(new EntitySpawn(item, false));
+            var droppedItem =
+                    new FakeItems.FakeItemEntity(
+                            bridge, dev.brms.eris.bridge.ItemSnapshot.of("minecraft:diamond", 1));
+            bridge.entitySpawn.fire(new EntitySpawn(droppedItem, false, false, true));
+            bridge.itemMerge.fire(new dev.brms.eris.bridge.ItemMerge(droppedItem, droppedItem));
+            bridge.itemDespawn.fire(new dev.brms.eris.bridge.ItemDespawn(droppedItem));
             bridge.entityDeath.fire(new EntityDeath(zombie, "minecraft:fall", Optional.empty()));
-            bridge.entityDeath.fire(new EntityDeath(player, "minecraft:fall", Optional.empty()));
+            player.game = bridge;
+            bridge.playerDeath.fire(
+                    new dev.brms.eris.bridge.PlayerDeath(
+                            player,
+                            "minecraft:fall",
+                            Optional.empty(),
+                            dev.brms.eris.bridge.DeathDrops.none(),
+                            false));
             bridge.entityTeleport.fire(new EntityTeleport(item, at, at, TeleportReason.COMMAND));
             bridge.entityTeleport.fire(new EntityTeleport(player, at, at, TeleportReason.COMMAND));
             bridge.move.fire(

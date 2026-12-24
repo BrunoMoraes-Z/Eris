@@ -109,6 +109,9 @@ public final class NoPluginAllocationGameTests {
      */
     static final long DESTROY_BLOCK_CEILING_BYTES = 3072;
 
+    /** ADR-044: an item spawn, merge or despawn with an empty listener. */
+    static final long ITEM_HOOK_BUDGET_BYTES = 400;
+
     private static final int WARM_UP = 300_000;
     private static final int MEASURED = 50_000;
     private static final int ROUNDS = 5;
@@ -240,6 +243,14 @@ public final class NoPluginAllocationGameTests {
         var food = dev.brms.eris.mc1211.platform.PlayerStateMixinSupport.food();
         var heals = dev.brms.eris.mc1211.platform.PlayerStateMixinSupport.heals();
         dev.brms.eris.mc1211.platform.PlayerStateMixinSupport.set(null, null, null);
+        var merge = dev.brms.eris.mc1211.platform.ItemMixinSupport.merge();
+        var despawn = dev.brms.eris.mc1211.platform.ItemMixinSupport.despawn();
+        var travel = dev.brms.eris.mc1211.platform.ItemMixinSupport.travel();
+        dev.brms.eris.mc1211.platform.ItemMixinSupport.set(null, null, null);
+        var drops = dev.brms.eris.mc1211.platform.DeathMixinSupport.drops();
+        dev.brms.eris.mc1211.platform.DeathMixinSupport.set(null);
+        var playerDeaths = dev.brms.eris.mc1211.platform.DeathMixinSupport.playerDeaths();
+        dev.brms.eris.mc1211.platform.DeathMixinSupport.setPlayers(null);
         Object placements = PlacementFrames.listener();
         PlacementFrames.listen(placements, false);
         dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler(null);
@@ -259,6 +270,9 @@ public final class NoPluginAllocationGameTests {
             dev.brms.eris.mc1211.platform.HopperMixinSupport.set(moves, pickups);
             dev.brms.eris.mc1211.platform.HangingMixinSupport.set(hangPlace, hangBreak, hangDamage);
             dev.brms.eris.mc1211.platform.PlayerStateMixinSupport.set(modes, food, heals);
+            dev.brms.eris.mc1211.platform.ItemMixinSupport.set(merge, despawn, travel);
+            dev.brms.eris.mc1211.platform.DeathMixinSupport.set(drops);
+            dev.brms.eris.mc1211.platform.DeathMixinSupport.setPlayers(playerDeaths);
             if (placements != null) {
                 PlacementFrames.listen(placements, true);
             }
@@ -429,6 +443,248 @@ public final class NoPluginAllocationGameTests {
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(other);
             helper.getLevel().getServer().getPlayerList().remove(viewer);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-044: what one item entity costs while a plugin listens for spawns with an empty handler:
+     * the join event with the bridge's listener minus the same event without a bridge. The
+     * binding's own objects (the Bukkit wrapper and event) are not part of it.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    @SuppressWarnings("try") // the subscription is held open, not called
+    public static void itemHooksWithAnEmptyListenerStayInBudget(GameTestHelper helper)
+            throws Throwable {
+        Runnable restore = suspendPlugins();
+        var level = helper.getLevel();
+        var item =
+                new net.minecraft.world.entity.item.ItemEntity(
+                        level,
+                        0,
+                        100,
+                        0,
+                        new net.minecraft.world.item.ItemStack(
+                                net.minecraft.world.item.Items.STONE));
+        Runnable call =
+                () ->
+                        sink =
+                                net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(
+                                        new net.neoforged.neoforge.event.entity
+                                                .EntityJoinLevelEvent(item, level));
+        ErisGameBridge bridge = null;
+        try {
+            if (PluginService.bridge() != null) {
+                helper.fail("the allocation run must have no plugin bridge");
+                return;
+            }
+            long bare = bytesPerCall(call);
+            long bareNanos = nanosPerCall(call);
+            bridge = new ErisGameBridge(level.getServer(), System.getLogger("eris-alloc"));
+            try (var subscription = bridge.entityHooks().spawn().subscribe(spawn -> {})) {
+                long with = bytesPerCall(call);
+                long withNanos = nanosPerCall(call);
+                System.out.println(
+                        "ERIS-ALLOC item spawn (empty listener) bytes/item="
+                                + (with - bare)
+                                + " (join event "
+                                + bare
+                                + " B) ns/item="
+                                + (withNanos - bareNanos));
+                if (with - bare > ITEM_HOOK_BUDGET_BYTES) {
+                    helper.fail(
+                            "an item spawn allocates "
+                                    + (with - bare)
+                                    + " B, budget "
+                                    + ITEM_HOOK_BUDGET_BYTES);
+                }
+            }
+            measureMergeAndDespawn(helper, bridge, item);
+        } finally {
+            if (bridge != null) {
+                bridge.close();
+            }
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    /** ADR-044: merge and despawn with an empty listener, on the merged handlers alone. */
+    @SuppressWarnings("try") // the subscriptions are held open
+    private static void measureMergeAndDespawn(
+            GameTestHelper helper,
+            ErisGameBridge bridge,
+            net.minecraft.world.entity.item.ItemEntity target)
+            throws Throwable {
+        var type = net.minecraft.world.entity.item.ItemEntity.class;
+        var item =
+                new net.minecraft.world.entity.item.ItemEntity(
+                        helper.getLevel(), 0, 100, 0, target.getItem().copy());
+        var one = target.getItem();
+        var two = item.getItem();
+        var merging = merged(type, "eris$merge");
+        var expiring = merged(type, "eris$despawn");
+        try (var merges = bridge.entityHooks().itemMerge().subscribe(event -> {});
+                var despawns = bridge.entityHooks().itemDespawn().subscribe(event -> {})) {
+            long merge =
+                    smallestRound(() ->
+                            intSink =
+                                    (boolean) merging.invokeExact(item, target, one, item, two)
+                                            ? 1
+                                            : 0)
+                            / PER_CALL_SAMPLES;
+            // At the age limit, so that the question is asked.
+            item.lifespan = 0;
+            long despawn =
+                    smallestRound(() -> intSink = (int) expiring.invokeExact(item, 0))
+                            / PER_CALL_SAMPLES;
+            System.out.println("ERIS-ALLOC item merge (empty listener) bytes/call=" + merge);
+            System.out.println("ERIS-ALLOC item despawn (empty listener) bytes/call=" + despawn);
+            if (merge > ITEM_HOOK_BUDGET_BYTES || despawn > ITEM_HOOK_BUDGET_BYTES) {
+                helper.fail("merge " + merge + " B, despawn " + despawn + " B, budget 400");
+            }
+        }
+    }
+
+    private static long nanosPerCall(Runnable call) {
+        long best = Long.MAX_VALUE;
+        for (int round = 0; round < ROUNDS; round++) {
+            long before = System.nanoTime();
+            for (int i = 0; i < MEASURED; i++) {
+                call.run();
+            }
+            best = Math.min(best, (System.nanoTime() - before) / MEASURED);
+        }
+        return best;
+    }
+
+    /**
+     * ADR-044: the item entity and death drop hooks, measured on the merged method alone, with no
+     * plugin allocate 0 B. The control installs handlers that allocate one 16 B object, which must
+     * be seen through every hook. Run also with C1 only. The {@code CallbackInfo} of the travel
+     * injection is built at its call site, so it is not part of this number (that path is one
+     * dimension change).
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void itemHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        Runnable restore = suspendPlugins();
+        try {
+            var level = helper.getLevel();
+            var at = helper.absolutePos(new net.minecraft.core.BlockPos(2, 3, 2));
+            var one = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE);
+            var two = one.copy();
+            var target =
+                    new net.minecraft.world.entity.item.ItemEntity(
+                            level, at.getX(), at.getY(), at.getZ(), one);
+            var item =
+                    new net.minecraft.world.entity.item.ItemEntity(
+                            level, at.getX(), at.getY(), at.getZ(), two);
+            var type = net.minecraft.world.entity.item.ItemEntity.class;
+            var merging = merged(type, "eris$merge");
+            var expiring = merged(type, "eris$despawn");
+            var travelling = merged(net.minecraft.server.level.ServerLevel.class, "eris$travel");
+            var info =
+                    new org.spongepowered.asm.mixin.injection.callback.CallbackInfo("test", false);
+            var dropping =
+                    merged(net.neoforged.neoforge.common.CommonHooks.class, "eris$livingDrops");
+            var victim = net.minecraft.world.entity.EntityType.PIG.create(level);
+            var source = level.damageSources().generic();
+            java.util.Collection<net.minecraft.world.entity.item.ItemEntity> fallen =
+                    java.util.List.of();
+            java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
+            calls.put(
+                    "merge",
+                    () ->
+                            intSink =
+                                    (boolean) merging.invokeExact(item, target, one, item, two)
+                                            ? 1
+                                            : 0);
+            calls.put("despawn", () -> intSink = (int) expiring.invokeExact(item, 0));
+            calls.put(
+                    "travel",
+                    () -> {
+                        travelling.invokeExact(
+                                level, (net.minecraft.world.entity.Entity) item, info);
+                    });
+
+            calls.put(
+                    "drops",
+                    () ->
+                            intSink =
+                                    (boolean)
+                                                    dropping.invokeExact(
+                                                            false,
+                                                            (net.minecraft.world.entity
+                                                                            .LivingEntity)
+                                                                    victim,
+                                                            source,
+                                                            fallen)
+                                            ? 1
+                                            : 0);
+            var dying = merged(net.neoforged.neoforge.common.CommonHooks.class, "eris$livingDeath");
+            ServerPlayer player = player(helper);
+            calls.put(
+                    "player death",
+                    () ->
+                            intSink =
+                                    (boolean)
+                                                    dying.invokeExact(
+                                                            false,
+                                                            (net.minecraft.world.entity
+                                                                            .LivingEntity)
+                                                                    player,
+                                                            source)
+                                            ? 1
+                                            : 0);
+
+            java.util.List<String> failures = new java.util.ArrayList<>();
+            for (var entry : calls.entrySet()) {
+                long idle = smallestRound(entry.getValue());
+                System.out.println(
+                        "ERIS-ALLOC item "
+                                + entry.getKey()
+                                + " idle bytes="
+                                + idle
+                                + "/"
+                                + PER_CALL_SAMPLES);
+                if (idle != 0) {
+                    failures.add(entry.getKey() + " allocates " + idle + " B with no plugin");
+                }
+            }
+            dev.brms.eris.mc1211.platform.ItemMixinSupport.set(
+                    (a, b) -> {
+                        sink = new Object();
+                        return true;
+                    },
+                    a -> {
+                        sink = new Object();
+                        return false;
+                    },
+                    a -> sink = new Object());
+            dev.brms.eris.mc1211.platform.DeathMixinSupport.set(
+                    (entity, items, cancelled) -> sink = new Object());
+            dev.brms.eris.mc1211.platform.DeathMixinSupport.setPlayers(
+                    (dead, cause) -> sink = new Object());
+            // At the age limit, so that the despawn question is asked.
+            item.lifespan = 0;
+            for (var entry : calls.entrySet()) {
+                long read = smallestRound(entry.getValue()) / PER_CALL_SAMPLES;
+                System.out.println(
+                        "ERIS-ALLOC item " + entry.getKey() + " control bytes/call=" + read);
+                if (read < 16) {
+                    failures.add(entry.getKey() + " control reads " + read + " B/call");
+                }
+            }
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            if (!failures.isEmpty()) {
+                helper.fail(String.join("; ", failures));
+            }
+        } finally {
+            dev.brms.eris.mc1211.platform.ItemMixinSupport.set(null, null, null);
+            dev.brms.eris.mc1211.platform.DeathMixinSupport.set(null);
+            dev.brms.eris.mc1211.platform.DeathMixinSupport.setPlayers(null);
             restore.run();
         }
         helper.succeed();
