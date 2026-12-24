@@ -40,7 +40,8 @@ public interface LiveStack {
      * Changes the count only, in place, without reading or writing a component. 0 or less empties
      * the stack; the object keeps its item and components, so a later positive count brings it
      * back. While the slot it was taken from still holds the object, its container is told and may
-     * lower the count or refuse. Never more than the game can save (99), unless detached.
+     * lower the count or refuse. Unless detached, the platform also limits the count to what the
+     * game can save or the container declares, but never below the count the stack has now.
      */
     @MainThread
     void setCount(int count);
