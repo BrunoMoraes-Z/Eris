@@ -683,6 +683,10 @@ final class FakeBridge implements GameBridge {
     final FakeHook<dev.brms.eris.bridge.HangingPlace> hangingPlace = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.HangingBreak> hangingBreak = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.ObjectDamage> objectDamage = new FakeHook<>();
+    // ADR-043
+    final FakeHook<dev.brms.eris.bridge.GameModeChange> gameModeChange = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.FoodChange> foodChange = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.HealthRegain> regainHealth = new FakeHook<>();
     final FakeHook<EntityDeath> entityDeath = new FakeHook<>();
     final FakeHook<EntityTeleport> entityTeleport = new FakeHook<>();
 
@@ -946,6 +950,16 @@ final class FakeBridge implements GameBridge {
             }
 
             @Override
+            public HookPoint<dev.brms.eris.bridge.GameModeChange> gameModeChange() {
+                return gameModeChange;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.FoodChange> foodChange() {
+                return foodChange;
+            }
+
+            @Override
             public HookPoint<dev.brms.eris.bridge.PlayerCommand> command() {
                 return command;
             }
@@ -998,6 +1012,11 @@ final class FakeBridge implements GameBridge {
             @Override
             public HookPoint<dev.brms.eris.bridge.HangingBreak> hangingBreak() {
                 return hangingBreak;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.HealthRegain> regainHealth() {
+                return regainHealth;
             }
 
             @Override
