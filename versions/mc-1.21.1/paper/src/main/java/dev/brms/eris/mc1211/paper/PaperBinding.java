@@ -57,6 +57,8 @@ import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntitySpawnEvent;
 import org.bukkit.event.entity.EntityTeleportEvent;
+import org.bukkit.event.entity.ItemDespawnEvent;
+import org.bukkit.event.entity.ItemMergeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
@@ -506,6 +508,11 @@ public final class PaperBinding implements AutoCloseable {
                                                                 CreatureSpawnEvent.class)),
                 EntitySpawnEvent.class,
                 CreatureSpawnEvent.class);
+        itemEvents = new ItemEvents(server, manager);
+        lazy(() -> entityHooks.itemMerge().subscribe(itemEvents::onMerge), ItemMergeEvent.class);
+        lazy(
+                () -> entityHooks.itemDespawn().subscribe(itemEvents::onDespawn),
+                ItemDespawnEvent.class);
         lazy(
                 () -> entityHooks.death().subscribe(this::onEntityDeath),
                 EntityDeathEvent.class,
@@ -739,6 +746,7 @@ public final class PaperBinding implements AutoCloseable {
     private BlockEvents blockEvents;
     private GameplayEvents gameplayEvents;
     private HangingEvents hangingEvents;
+    private ItemEvents itemEvents;
     private final java.util.Map<Class<?>, Subscription> inventorySubscriptions =
             new java.util.HashMap<>();
 
@@ -1118,10 +1126,15 @@ public final class PaperBinding implements AutoCloseable {
     /**
      * Paper picks the event class by entity kind; the bridge does not carry the spawn reason, so a
      * living entity gets {@code CreatureSpawnEvent} with {@code DEFAULT} and every other entity
-     * {@code EntitySpawnEvent} (known difference: no {@code ItemSpawnEvent}). The reason is {@code
-     * DEFAULT} unless a plugin spawned it through {@code World#spawnEntity} ({@link PluginSpawn}).
+     * {@code EntitySpawnEvent}; a dropped item gets {@code ItemSpawnEvent} ({@link ItemEvents}).
+     * The reason is {@code DEFAULT} unless a plugin spawned it through {@code World#spawnEntity}
+     * ({@link PluginSpawn}).
      */
     private void onEntitySpawn(EntitySpawn spawn) {
+        if (spawn.item()) {
+            itemEvents.onSpawn(spawn);
+            return;
+        }
         if (spawn.loadedFromDisk() || spawn.entity() instanceof PlayerBridge) {
             return;
         }
