@@ -7,9 +7,9 @@ import dev.brms.eris.plugin.LoadedPlugin;
 import dev.brms.eris.plugin.PluginRuntime;
 import dev.brms.eris.plugin.PluginState;
 import dev.brms.eris.plugin.boundary.FailureBoundary;
-import dev.brms.eris.plugin.event.EventBus;
 import dev.brms.eris.plugin.event.EventInvoker;
 import dev.brms.eris.plugin.event.ListenerInvokers;
+import dev.brms.eris.plugin.event.ListenerRegistry;
 import io.papermc.paper.plugin.configuration.PluginMeta;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -23,6 +23,7 @@ import org.bukkit.event.Cancellable;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.permissions.Permissible;
 import org.bukkit.permissions.Permission;
@@ -30,22 +31,21 @@ import org.bukkit.permissions.PermissionDefault;
 import org.bukkit.plugin.EventExecutor;
 import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.RegisteredListener;
 
 /**
- * {@code PluginManager} over the runtime event bus. Listener scanning follows {@code
- * SimplePluginManager.createRegisteredListeners} (public and declared methods annotated {@code
- * \@EventHandler}); handlers are bound with {@code LambdaMetafactory} and dispatched through each
- * plugin's failure boundary.
- *
- * <p>Known difference: registrations live in the runtime bus, not in Bukkit's {@code HandlerList},
- * so {@code HandlerList.getRegisteredListeners()} and {@code HandlerList.unregisterAll()} do not
- * see them. {@link #disablePlugin} removes a plugin's handlers.
+ * {@code PluginManager} over Bukkit's {@code HandlerList}, which is the only listener registry
+ * (ADR-042), so {@code HandlerList.unregisterAll} and {@code getRegisteredListeners} behave as on
+ * Paper. Listener scanning follows {@code SimplePluginManager.createRegisteredListeners} (public
+ * and declared methods annotated {@code \@EventHandler}); handlers are bound with {@code
+ * LambdaMetafactory}. Dispatch follows Paper's {@code PaperEventManager#callEvent}: the baked array
+ * of the event's list, listeners of disabled plugins skipped, each call through the plugin's
+ * failure boundary.
  */
 @SuppressWarnings({"rawtypes", "unchecked"})
-final class ErisPluginManager extends UnsupportedPluginManager {
+final class ErisPluginManager extends UnsupportedPluginManager implements ListenerRegistry {
 
     private final ErisServer server;
-    private final EventBus bus;
     private final java.util.logging.Logger logger;
     private final java.util.concurrent.atomic.AtomicBoolean recancelWarned =
             new java.util.concurrent.atomic.AtomicBoolean();
@@ -69,6 +69,13 @@ final class ErisPluginManager extends UnsupportedPluginManager {
                     return findRegistrationClass(type.asSubclass(Event.class));
                 }
             };
+    private final ClassValue<HandlerList> registrationLists =
+            new ClassValue<>() {
+                @Override
+                protected HandlerList computeValue(Class<?> type) {
+                    return handlerList(registrationClasses.get(type));
+                }
+            };
 
     // Spigot's SimplePluginManager keeps its command map in a private field of this name and a
     // number of plugins read it by reflection on servers where PaperLib reports "not Paper"
@@ -81,9 +88,8 @@ final class ErisPluginManager extends UnsupportedPluginManager {
     private volatile java.util.function.Consumer<Class<?>> registrationListener = type -> {};
 
     @SuppressWarnings({"removal", "this-escape"})
-    ErisPluginManager(ErisServer server, EventBus bus) {
+    ErisPluginManager(ErisServer server) {
         this.server = server;
-        this.bus = bus;
         this.logger = server.getLogger();
         this.commandMap = server.simpleCommandMap();
         // Paper hands plugins a real SimplePluginManager that delegates to its own manager through
@@ -208,7 +214,7 @@ final class ErisPluginManager extends UnsupportedPluginManager {
 
     /**
      * Dispatches {@code event}; when {@code vetoed} (a mod cancelled the game event, ADR-028) the
-     * event is marked cancelled first and the bus re-asserts the cancel after every handler, so a
+     * event is marked cancelled first and the cancel is re-asserted after every handler, so a
      * plugin cannot lift the veto. The event must be {@link Cancellable} in that case.
      */
     void dispatch(Event event, boolean vetoed) {
@@ -225,9 +231,47 @@ final class ErisPluginManager extends UnsupportedPluginManager {
         }
         if (vetoed) {
             ((Cancellable) event).setCancelled(true);
-            bus.postVetoed(registrationClasses.get(event.getClass()), event, this::recancel);
-        } else {
-            bus.post(registrationClasses.get(event.getClass()), event);
+        }
+        // One volatile read of an array that is rebuilt only after a registration changed.
+        for (RegisteredListener registered : event.getHandlers().getRegisteredListeners()) {
+            if (!registered.getPlugin().isEnabled()
+                    || registered.isIgnoringCancelled()
+                            && event instanceof Cancellable cancellable
+                            && cancellable.isCancelled()) {
+                continue;
+            }
+            if (registered instanceof ErisRegisteredListener own) {
+                own.boundary().invoke(own, event);
+            } else {
+                callByHand(registered, event);
+            }
+            if (vetoed && !((Cancellable) event).isCancelled()) {
+                recancel(event);
+            }
+        }
+    }
+
+    /**
+     * A {@code RegisteredListener} a plugin put on a list itself. A plugin Eris does not know (one
+     * a plugin implemented) has no boundary, so its failures are only logged.
+     */
+    private void callByHand(RegisteredListener registered, Event event) {
+        EventInvoker call = e -> registered.callEvent((Event) e);
+        LoadedPlugin loaded = runtime.find(registered.getPlugin().getName());
+        if (loaded != null) {
+            loaded.boundary().invoke(call, event);
+            return;
+        }
+        try {
+            call.invoke(event);
+        } catch (Throwable t) {
+            logger.log(
+                    Level.SEVERE,
+                    "Could not pass event "
+                            + event.getEventName()
+                            + " to "
+                            + registered.getPlugin().getName(),
+                    t);
         }
     }
 
@@ -235,7 +279,7 @@ final class ErisPluginManager extends UnsupportedPluginManager {
      * Re-asserts a mod's veto after a plugin listener lifted it. A custom event whose {@code
      * setCancelled} throws must not break the dispatch, so the failure is logged once.
      */
-    private void recancel(Object event) {
+    private void recancel(Event event) {
         try {
             ((Cancellable) event).setCancelled(true);
         } catch (Throwable t) {
@@ -252,7 +296,12 @@ final class ErisPluginManager extends UnsupportedPluginManager {
 
     /** Whether a handler for {@code type} would run for an event a mod cancelled (ADR-028). */
     boolean hasCancelAwareListeners(Class<? extends Event> type) {
-        return bus.hasCancelAwareListeners(registrationClasses.get(type));
+        for (RegisteredListener registered : registrationLists.get(type).getRegisteredListeners()) {
+            if (!registered.isIgnoringCancelled()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Whether a hook must build its event: any listener, or a cancel-aware one when vetoed. */
@@ -262,7 +311,24 @@ final class ErisPluginManager extends UnsupportedPluginManager {
 
     /** Whether any handler listens to {@code type}; lets hooks skip building events. */
     boolean hasListeners(Class<? extends Event> type) {
-        return bus.hasListeners(registrationClasses.get(type));
+        return registrationLists.get(type).getRegisteredListeners().length != 0;
+    }
+
+    /**
+     * Drops the listeners of the plugin whose boundary is {@code owner}. It is what {@code
+     * HandlerList.unregisterAll(plugin)} does, and it releases the plugin's class loader.
+     */
+    @Override
+    public void unregisterAll(Object owner) {
+        for (LoadedPlugin loaded : runtime.plugins()) {
+            if (loaded.boundary() == owner) {
+                Plugin plugin = bukkitPlugin(loaded);
+                if (plugin != null) {
+                    HandlerList.unregisterAll(plugin);
+                }
+                return;
+            }
+        }
     }
 
     @Override
@@ -303,23 +369,17 @@ final class ErisPluginManager extends UnsupportedPluginManager {
             }
             Class<?> registration = registrationClasses.get(parameter);
             try {
-                EventInvoker invoker = ListenerInvokers.create(listener, method);
-                if (registration != parameter) {
-                    EventInvoker inner = invoker;
-                    invoker =
-                            event -> {
-                                if (parameter.isInstance(event)) {
-                                    inner.invoke(event);
-                                }
-                            };
-                }
-                bus.register(
-                        registration,
-                        boundary,
-                        handler.priority().ordinal(),
-                        handler.ignoreCancelled(),
-                        boundary,
-                        invoker);
+                registrationLists
+                        .get(parameter)
+                        .register(
+                                ErisRegisteredListener.handler(
+                                        listener,
+                                        parameter,
+                                        ListenerInvokers.create(listener, method),
+                                        handler.priority(),
+                                        plugin,
+                                        handler.ignoreCancelled(),
+                                        boundary));
                 registrationListener.accept(registration);
             } catch (IllegalAccessException e) {
                 logger.log(Level.SEVERE, "Cannot bind " + method + " of " + plugin.getName(), e);
@@ -348,17 +408,17 @@ final class ErisPluginManager extends UnsupportedPluginManager {
         requireEnabled(plugin, listener);
         FailureBoundary boundary = boundaryOf(plugin);
         Class<?> registration = registrationClasses.get(event);
-        bus.register(
-                registration,
-                boundary,
-                priority.ordinal(),
-                ignoreCancelled,
-                boundary,
-                e -> {
-                    if (event.isInstance(e)) {
-                        executor.execute(listener, (Event) e);
-                    }
-                });
+        registrationLists
+                .get(event)
+                .register(
+                        ErisRegisteredListener.executor(
+                                listener,
+                                event,
+                                executor,
+                                priority,
+                                plugin,
+                                ignoreCancelled,
+                                boundary));
         registrationListener.accept(registration);
     }
 
@@ -402,6 +462,17 @@ final class ErisPluginManager extends UnsupportedPluginManager {
                     "Unable to find handler list for event "
                             + type.getName()
                             + ". Static getHandlerList method required!");
+        }
+    }
+
+    /** The static {@code getHandlerList} of a registration class, as Paper reads it. */
+    private static HandlerList handlerList(Class<?> registration) {
+        try {
+            Method method = registration.getDeclaredMethod("getHandlerList");
+            method.setAccessible(true);
+            return (HandlerList) method.invoke(null);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalPluginAccessException(e.toString());
         }
     }
 

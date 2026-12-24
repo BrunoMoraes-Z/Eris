@@ -46,9 +46,7 @@ class ServerAliasesAndPermissionsTest {
         bridge = new FakeBridge();
         bridge.serverInfo.pluginsFolder = plugins;
         server = new ErisServer(bridge);
-        server.install(
-                new ErisPluginManager(server, new dev.brms.eris.plugin.event.EventBus(e -> false)),
-                null);
+        server.install(new ErisPluginManager(server), null);
         server.getLogger()
                 .addHandler(
                         new Handler() {

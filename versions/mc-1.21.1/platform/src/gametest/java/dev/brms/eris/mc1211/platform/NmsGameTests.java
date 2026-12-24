@@ -320,20 +320,16 @@ public final class NmsGameTests {
 
     /**
      * Removes what this test registered, so that the hanging hook is off again for the tests that
-     * follow. The API has no way that works ({@code HandlerList.unregisterAll} does not see the
-     * registrations) short of disabling a plugin other tests use, so this goes to Eris's own event
-     * bus. The plugin registers nothing itself.
+     * follow. The disable callback switches the hook off now instead of within a second. The plugin
+     * registers nothing itself.
      */
     private static void removeHandlers(Object server, Object plugin)
             throws ReflectiveOperationException {
-        Object manager = field(server, "pluginManager");
-        var boundaryOf = manager.getClass().getDeclaredMethod("boundaryOf", pluginClass(plugin));
-        boundaryOf.setAccessible(true);
-        Object bus = field(manager, "bus");
-        bus.getClass()
-                .getMethod("unregisterAll", Object.class)
-                .invoke(bus, boundaryOf.invoke(manager, plugin));
-        ((Runnable) field(manager, "disableListener")).run();
+        Class<?> type = pluginClass(plugin);
+        Class.forName("org.bukkit.event.HandlerList", true, type.getClassLoader())
+                .getMethod("unregisterAll", type)
+                .invoke(null, plugin);
+        ((Runnable) field(field(server, "pluginManager"), "disableListener")).run();
     }
 
     private static Class<?> pluginClass(Object plugin) throws ClassNotFoundException {

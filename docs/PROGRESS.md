@@ -329,10 +329,11 @@ Missing:
 - `op`: run it again after the player's first join (manual run on 2026-12-23; no automated test).
 - `whitelist add`: let the player join once with the whitelist off, then add them (inferred, not tested).
 
+**Listener registry (ADR-042).** Listeners live in Bukkit's `HandlerList` (ADR-042), so `unregisterAll`, `getRegisteredListeners` and hand-made registrations work (`HandlerListDifferentialTest` against Paper). Known differences: a `RegisteredListener` a plugin registers by hand for a game event starts that event's platform hook within one second, not at once, and a hook whose last listener was removed through `HandlerList` switches off within one second (nothing is delivered in between); `registerEvent` only hands an executor events of the class it was registered for, while Paper also hands it the other classes that share the handler list.
+
 **Open items:**
 - Argument completion of plugin commands (ADR-041) works; `AsyncTabCompleteEvent`, `AsyncPlayerSendSuggestionsEvent` and the console `TabCompleteEvent` are not fired, so a plugin that offers completions only there gets none.
 - ProtocolLib on a user's Java 25: no action needed, fixed (see the ProtocolLib row).
-- `HandlerList.unregisterAll` and `getRegisteredListeners` do not see listeners registered on Eris: the calls do nothing, so a listener a running plugin removes keeps receiving events. Disabling a plugin does remove its listeners. PlaceholderAPI and EssentialsX call `unregisterAll`; WorldGuard reads the registrations. Not implemented.
 
 ---
 

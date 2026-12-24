@@ -273,6 +273,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.dropsdrive");
     }
 
+    /** The {@code handlerdrive} fixture plugin: reads and edits {@code HandlerList} (ADR-042). */
+    public static Path handlerdrivePlugin() {
+        return required("eris.test.fixture.handlerdrive");
+    }
+
     /** The {@code permdrive} fixture plugin: reports and changes permissions (ADR-014 F). */
     public static Path permdrivePlugin() {
         return required("eris.test.fixture.permdrive");

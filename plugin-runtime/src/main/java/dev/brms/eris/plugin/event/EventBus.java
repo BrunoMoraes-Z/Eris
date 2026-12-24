@@ -20,7 +20,7 @@ import java.util.function.Consumer;
  * <p>Events are matched by exact class: the binding maps an event to the class that owns its
  * handler list (Bukkit's "registration class") before calling {@link #post(Class, Object)}.
  */
-public final class EventBus {
+public final class EventBus implements ListenerRegistry {
 
     /** Tells the bus whether an event is cancelled, for {@code ignoreCancelled} registrations. */
     @FunctionalInterface
@@ -121,7 +121,7 @@ public final class EventBus {
         return registration;
     }
 
-    /** Removes every registration owned by {@code owner}. */
+    @Override
     public void unregisterAll(Object owner) {
         for (Slot slot : slots) {
             synchronized (slot) {
