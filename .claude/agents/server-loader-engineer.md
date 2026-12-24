@@ -2,7 +2,7 @@
 name: server-loader-engineer
 description: Eris server loader specialist. Use for the server jar bootstrap (Java check, eris.toml, hashed downloads, official NeoForge installer, lock, cache), for the FML integration (how NeoForge 1.21.1 is launched in-process and how the Eris platform enters the boot), for packaging the distribution and for the banner/version (eris-meta).
 tools: Read, Grep, Glob, Bash, Edit, Write, WebFetch, WebSearch
-model: claude-sonnet-5-6
+model: claude-sonnet-5-5
 effort: medium
 ---
 
