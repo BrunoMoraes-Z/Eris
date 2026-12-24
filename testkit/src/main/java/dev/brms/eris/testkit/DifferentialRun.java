@@ -554,6 +554,9 @@ public final class DifferentialRun {
             }
             return null;
         }
+        if (FixtureScript.RESPAWN_CUE.matcher(text).find()) {
+            return MinimalClient.Walk.pressRespawn();
+        }
         Matcher dig = FixtureScript.DIG_CUE.matcher(text);
         if (dig.find()) {
             return MinimalClient.Walk.dig(

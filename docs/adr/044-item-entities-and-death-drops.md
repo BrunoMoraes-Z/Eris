@@ -1,6 +1,6 @@
 # ADR-044: Item entities and death drops
 
-- Status: **Accepted** (design by `eris-architect`). The `bridge-api` contract has landed with this ADR; platform and binding are not implemented
+- Status: **Implemented** (design by `eris-architect`): contract, platform and binding. Still to run before the merge into main: no-plugin parity, `MixinAuditTest` and the test-pack death with a Curios item and a Tombstone grave
 - Date: 2026-12-24
 - Relates to: ADR-008 and ADR-028 (event order, mod veto), ADR-009 (threads), ADR-031 (final cancel, drop lists), ADR-039 (hook form, hopper pickup, the gap closed here), ADR-042 (listener registry, in flight)
 - Evidence tags: **[verified]** read for this ADR in the NeoForge 21.1.268 patched sources, with `javap` on Paper 1.21.1 build 133 and the pinned GriefPrevention 16.18.5 and EssentialsX 2.21.0, or by a static scan of the test pack. **[inferred]** follows from those, not run. **[to verify]** is for the implementer. WorldGuard's jar was not available, so whether it listens to these events is **[to verify]**; the design does not depend on it. Behaviour is described, not copied (ADR-011).
@@ -133,6 +133,7 @@ Tests: `ItemPayloadsTest`. No bootstrap port and no `ReleaseManifest` change. `E
 - Because the message is out first, its order against a plugin's own output in the event is reversed. `WorldsDifferentialTest` must stay green; if it compares that order, record the difference there.
 - A plugin that copies `getDrops()` into its own store *and* asks to keep the inventory ends with both: the store has its copy and the items fall. Eris drops each item once; it cannot see the plugin's copy.
 - No `EntityDeathEvent` for an armor stand. Paper fires one; NeoForge spawns the stand item and its equipment outside the collected drops, so the list would be wrong.
+- A plugin that keeps `getDrops()` and reads it for the first time after the event sees an empty list (the contract payload is valid only during the event). On Paper the list holds the stacks.
 - A mod entity whose death code skips `dropAllDeathLoot` gets its event at the end of the tick, without drops.
 - Entities of a newly generated chunk still fire a spawn event, as today; Paper is expected not to **[to verify]**.
 
