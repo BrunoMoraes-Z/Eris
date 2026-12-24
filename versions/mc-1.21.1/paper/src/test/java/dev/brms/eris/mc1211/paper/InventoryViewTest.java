@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.PlayerQuit;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -38,6 +39,10 @@ class InventoryViewTest {
 
     private static final ItemSnapshot DIAMONDS = ItemSnapshot.of("minecraft:diamond", 5);
     private static final ItemSnapshot STICKS = ItemSnapshot.of("minecraft:stick", 16);
+    private static final ItemSnapshot NAMED =
+            DIAMONDS.withComponent("minecraft:custom_name", "'gem'");
+    private static final ItemSnapshot DAMAGED =
+            ItemSnapshot.of("minecraft:diamond_sword", 1).withComponent("minecraft:damage", "7");
 
     final FakeBridge game = new FakeBridge();
     PaperBinding binding;
@@ -102,21 +107,17 @@ class InventoryViewTest {
 
     @Test
     void savedContentsSurviveClearAndComeBack() {
-        ItemSnapshot named = DIAMONDS.withComponent("minecraft:custom_name", "'gem'");
-        ItemSnapshot damaged =
-                ItemSnapshot.of("minecraft:diamond_sword", 1)
-                        .withComponent("minecraft:damage", "7");
-        slots.set(0, named);
-        slots.set(2, damaged);
+        slots.set(0, NAMED);
+        slots.set(2, DAMAGED);
 
         ItemStack[] saved = chest.getContents();
         chest.clear();
         holds(saved[0], Material.DIAMOND, 5);
         chest.setContents(saved);
 
-        slot(0, named);
+        slot(0, NAMED);
         slot(1, STICKS);
-        slot(2, damaged);
+        slot(2, DAMAGED);
         slot(3, empty());
     }
 
@@ -142,6 +143,24 @@ class InventoryViewTest {
         slot(0, empty());
         slot(4, DIAMONDS);
         holds(held, Material.DIAMOND, 5);
+    }
+
+    @Test
+    void namedAndDamagedStacksSwapAndMove() {
+        slots.set(0, NAMED);
+        slots.set(1, DAMAGED);
+        ItemStack first = chest.getItem(0);
+        ItemStack second = chest.getItem(1);
+        chest.setItem(0, second);
+        chest.setItem(1, first);
+        slot(0, DAMAGED);
+        slot(1, NAMED);
+
+        ItemStack moved = chest.getItem(0);
+        chest.setItem(0, null);
+        chest.setItem(4, moved);
+        slot(0, empty());
+        slot(4, DAMAGED);
     }
 
     @Test
@@ -361,10 +380,11 @@ class InventoryViewTest {
     }
 
     @Test
-    void staffModeRestoresThePlayersInventory() {
+    void staffModeRestoresTheInventoryAfterTheyLeaveAndJoinAgain() {
         FakeBridge.FakePlayer fake = fake();
-        slotsOf(fake).set(0, DIAMONDS);
-        slotsOf(fake).set(39, ItemSnapshot.of("minecraft:stone", 1));
+        ItemSnapshot helmet = ItemSnapshot.of("minecraft:stone", 1);
+        slotsOf(fake).set(0, NAMED);
+        slotsOf(fake).set(39, helmet);
         slotsOf(fake).set(40, STICKS);
         PlayerInventory inventory = player(fake).getInventory();
 
@@ -372,13 +392,41 @@ class InventoryViewTest {
         ItemStack[] armor = inventory.getArmorContents();
         inventory.clear();
         inventory.addItem(new ItemStack(Material.DIAMOND, 64));
-        inventory.clear();
-        inventory.setContents(saved);
+        leave(fake);
 
-        assertThat(slotsOf(fake).get(0)).isEqualTo(DIAMONDS);
-        assertThat(slotsOf(fake).get(39)).isEqualTo(ItemSnapshot.of("minecraft:stone", 1));
-        assertThat(slotsOf(fake).get(40)).isEqualTo(STICKS);
+        holds(saved[0], Material.DIAMOND, 5);
         holds(armor[3], Material.STONE, 1);
+
+        FakeBridge.FakePlayer again = game.connect(fake.name());
+        PlayerInventory rejoined = player(again).getInventory();
+        rejoined.clear();
+        rejoined.setContents(saved);
+
+        assertThat(slotsOf(again).get(0)).isEqualTo(NAMED);
+        assertThat(slotsOf(again).get(39)).isEqualTo(helmet);
+        assertThat(slotsOf(again).get(40)).isEqualTo(STICKS);
+    }
+
+    @Test
+    void theViewsOfAPlayerWhoLeftKeepTheirContent() {
+        FakeBridge.FakePlayer fake = fake();
+        slotsOf(fake).set(0, DAMAGED);
+        PlayerInventory inventory = player(fake).getInventory();
+        ItemStack view = inventory.getItem(0);
+        ItemStack hand = inventory.getItemInMainHand();
+        ItemStack[] contents = inventory.getContents();
+
+        leave(fake);
+
+        holds(view, Material.DIAMOND_SWORD, 1);
+        holds(hand, Material.DIAMOND_SWORD, 1);
+        holds(contents[0], Material.DIAMOND_SWORD, 1);
+        assertThat(view.hasItemMeta()).isTrue();
+    }
+
+    private void leave(FakeBridge.FakePlayer fake) {
+        game.quit.fire(new PlayerQuit(fake));
+        game.online.remove(fake);
     }
 
     @Test
