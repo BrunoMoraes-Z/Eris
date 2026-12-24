@@ -136,20 +136,6 @@ class FireProtectionDifferentialTest {
         return script.stop().build();
     }
 
-    /**
-     * WorldGuard's {@code lightning deny} stops the bolt itself through {@code
-     * LightningStrikeEvent}, which Eris does not fire; its fire is still refused through {@code
-     * BlockIgniteEvent}, so the blocks are the same and only the refused events differ.
-     */
-    private static final Known LIGHTNING_STRIKE_NOT_FIRED =
-            new Known(
-                    "outside ignite LIGHTNING entity=LIGHTNING_BOLT kind=- cancelled=false .",
-                    "outside ignite LIGHTNING entity=LIGHTNING_BOLT kind=- cancelled=false ; storm ignite"
-                            + " LIGHTNING entity=LIGHTNING_BOLT kind=- cancelled=true .");
-
-    /** A text of a Paper row and what the same row reads on Eris. */
-    private record Known(String paper, String eris) {}
-
     /** The WorldEdit line about its missing Bukkit adapter, which only Eris shows (ADR-012). */
     private static final String ADAPTER_NOTICE = "enginehub.org";
 
@@ -163,28 +149,11 @@ class FireProtectionDifferentialTest {
                 .toList();
     }
 
-    /**
-     * Every step happened on both servers and every row is equal, except the {@code known} texts,
-     * each of which must be found exactly once.
-     */
-    private static void requireSame(Result result, Known... known) throws java.io.IOException {
+    /** Every step happened on both servers and every row is equal. */
+    private static void requireSame(Result result) throws java.io.IOException {
         System.out.println(result.markdown());
         assertThat(result.failures()).isEmpty();
-        List<String> paper = rows(result.reference());
-        List<String> eris = new java.util.ArrayList<>(rows(result.eris()));
-        for (Known difference : known) {
-            List<Integer> found = new java.util.ArrayList<>();
-            for (int i = 0; i < eris.size() && i < paper.size(); i++) {
-                if (paper.get(i).contains(difference.paper())
-                        && eris.get(i).contains(difference.eris())) {
-                    found.add(i);
-                }
-            }
-            assertThat(found).as("known difference %s", difference).hasSize(1);
-            int row = found.get(0);
-            eris.set(row, eris.get(row).replace(difference.eris(), difference.paper()));
-        }
-        assertThat(eris).containsExactlyElementsOf(paper);
+        assertThat(rows(result.eris())).containsExactlyElementsOf(rows(result.reference()));
     }
 
     private static void requireQuiet(Result result) throws java.io.IOException {
@@ -225,7 +194,7 @@ class FireProtectionDifferentialTest {
     void worldGuardStopsTheSameFireOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(worldGuard());
 
-        requireSame(result, LIGHTNING_STRIKE_NOT_FIRED);
+        requireSame(result);
         requireQuiet(result);
         requireOnBoth(result, BURNED_AND_PROTECTED);
         requireOnBoth(

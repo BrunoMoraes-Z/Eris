@@ -106,11 +106,11 @@ public interface WorldBridge {
     @AnyThread
     boolean isThundering();
 
-    /** Starts or stops rain. */
+    /** Starts or stops rain; {@link WorldHooks#weather()} may refuse the change. */
     @MainThread
     void setRaining(boolean raining);
 
-    /** Starts or stops a thunderstorm. */
+    /** Starts or stops a thunderstorm; {@link WorldHooks#weather()} may refuse the change. */
     @MainThread
     void setThundering(boolean thundering);
 
@@ -339,7 +339,8 @@ public interface WorldBridge {
     /**
      * Strikes lightning. With {@code effectOnly} the bolt is harmless (no fire, no damage).
      *
-     * @return the bolt, empty when it was refused
+     * @return the bolt, also when a plugin or a mod refused it (it is then not in the world, as
+     *     Paper's {@code World#strikeLightning}); empty only when there is no world or no bolt
      */
     @MainThread
     Optional<EntityBridge> strikeLightning(LocationRecord at, boolean effectOnly);

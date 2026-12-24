@@ -1216,6 +1216,164 @@ public final class NoPluginAllocationGameTests {
     }
 
     /**
+     * ADR-050: the weather wraps and the lightning cause notes, measured on the merged method
+     * alone, with no plugin allocate 0 B. The control installs a weather handler that allocates one
+     * 16 B object, which must be seen through all six wraps.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void weatherAndLightningHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        Runnable restore = suspendPlugins();
+        var weatherBefore = dev.brms.eris.mc1211.platform.WeatherMixinSupport.handler();
+        boolean lightningBefore = dev.brms.eris.mc1211.platform.LightningMixinSupport.active();
+        dev.brms.eris.mc1211.platform.WeatherMixinSupport.set(null);
+        dev.brms.eris.mc1211.platform.LightningMixinSupport.setActive(false);
+        try {
+            var level = helper.getLevel();
+            var data = (net.minecraft.world.level.storage.ServerLevelData) level.getLevelData();
+            var bolt = net.minecraft.world.entity.EntityType.LIGHTNING_BOLT.create(level);
+            var type = net.minecraft.world.entity.EntityType.LIGHTNING_BOLT;
+            var spawnType = net.minecraft.world.entity.MobSpawnType.TRIGGERED;
+            var pos = helper.absolutePos(new net.minecraft.core.BlockPos(2, 3, 2));
+            var trap =
+                    new net.minecraft.world.entity.animal.horse.SkeletonTrapGoal(
+                            net.minecraft.world.entity.EntityType.SKELETON_HORSE.create(level));
+            var effect =
+                    new net.minecraft.world.item.enchantment.effects.SummonEntityEffect(
+                            net.minecraft.core.HolderSet.direct(
+                                    net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE
+                                            .wrapAsHolder(type)),
+                            false);
+            var used =
+                    new net.minecraft.world.item.enchantment.EnchantedItemInUse(
+                            new net.minecraft.world.item.ItemStack(
+                                    net.minecraft.world.item.Items.TRIDENT),
+                            null,
+                            null,
+                            item -> {});
+
+            java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
+            for (String name :
+                    java.util.List.of(
+                            "eris$naturalRain",
+                            "eris$naturalThunder",
+                            "eris$commandRain",
+                            "eris$commandThunder",
+                            "eris$sleepRain",
+                            "eris$sleepThunder")) {
+                var wrap = merged(net.minecraft.server.level.ServerLevel.class, name);
+                calls.put(
+                        name,
+                        () -> {
+                            intSink = (boolean) wrap.invokeExact(level, data, true) ? 1 : 0;
+                        });
+            }
+            var tick = merged(net.minecraft.server.level.ServerLevel.class, "eris$cause");
+            var trapped =
+                    merged(
+                            net.minecraft.world.entity.animal.horse.SkeletonTrapGoal.class,
+                            "eris$cause");
+            var summon = merged(net.minecraft.server.commands.SummonCommand.class, "eris$cause");
+            var open =
+                    merged(
+                            net.minecraft.world.item.enchantment.effects.SummonEntityEffect.class,
+                            "eris$open");
+            var close =
+                    merged(
+                            net.minecraft.world.item.enchantment.effects.SummonEntityEffect.class,
+                            "eris$close");
+            calls.put(
+                    "thunderstorm note",
+                    () -> {
+                        sink =
+                                (net.minecraft.server.level.ServerLevel)
+                                        tick.invokeExact(
+                                                level,
+                                                level,
+                                                (net.minecraft.world.entity.Entity) bolt);
+                    });
+            calls.put(
+                    "trap note",
+                    () -> {
+                        sink =
+                                (net.minecraft.server.level.ServerLevel)
+                                        trapped.invokeExact(
+                                                trap,
+                                                level,
+                                                (net.minecraft.world.entity.Entity) bolt);
+                    });
+            calls.put(
+                    "summon note",
+                    () -> {
+                        sink =
+                                (net.minecraft.server.level.ServerLevel)
+                                        summon.invokeExact(
+                                                level, (net.minecraft.world.entity.Entity) bolt);
+                    });
+            calls.put(
+                    "enchantment open",
+                    () -> {
+                        sink =
+                                (net.minecraft.world.entity.EntityType<?>)
+                                        open.invokeExact(
+                                                effect,
+                                                (net.minecraft.world.entity.EntityType<?>) type,
+                                                level,
+                                                pos,
+                                                spawnType,
+                                                used);
+                    });
+            calls.put(
+                    "enchantment close",
+                    () -> {
+                        sink =
+                                (net.minecraft.world.entity.Entity)
+                                        close.invokeExact(
+                                                effect, (net.minecraft.world.entity.Entity) bolt);
+                    });
+
+            java.util.List<String> failures = new java.util.ArrayList<>();
+            for (var entry : calls.entrySet()) {
+                long idle = smallestRound(entry.getValue());
+                System.out.println(
+                        "ERIS-ALLOC weather "
+                                + entry.getKey()
+                                + " idle bytes="
+                                + idle
+                                + "/"
+                                + PER_CALL_SAMPLES);
+                if (idle != 0) {
+                    failures.add(entry.getKey() + " allocates " + idle + " B with no plugin");
+                }
+            }
+            dev.brms.eris.mc1211.platform.WeatherMixinSupport.set(
+                    (where, written, kind, state, cause) -> {
+                        sink = new Object();
+                        return true;
+                    });
+            for (var entry : calls.entrySet()) {
+                if (!entry.getKey().startsWith("eris$")) {
+                    continue;
+                }
+                long read = smallestRound(entry.getValue()) / PER_CALL_SAMPLES;
+                System.out.println(
+                        "ERIS-ALLOC weather " + entry.getKey() + " control bytes/call=" + read);
+                if (read != 16) {
+                    failures.add(entry.getKey() + " control reads " + read + " B/call");
+                }
+            }
+            if (!failures.isEmpty()) {
+                helper.fail(String.join("; ", failures));
+            }
+        } finally {
+            dev.brms.eris.mc1211.platform.WeatherMixinSupport.set(weatherBefore);
+            dev.brms.eris.mc1211.platform.LightningMixinSupport.setActive(lightningBefore);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    /**
      * ADR-039 section 9: both typed-command hooks, measured on the merged method alone, with no
      * plugin allocate 0 B. The control installs a handler that allocates one 16 B object, which
      * must be seen through both. Run also with C1 only.

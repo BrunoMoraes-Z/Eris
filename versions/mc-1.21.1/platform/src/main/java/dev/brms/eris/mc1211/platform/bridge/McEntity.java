@@ -5,6 +5,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 import dev.brms.eris.bridge.ChunkCoord;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityCategory;
+import dev.brms.eris.bridge.LightningInfo;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.TeleportRequest;
 import dev.brms.eris.bridge.Vec3d;
@@ -28,6 +29,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Leashable;
+import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.TamableAnimal;
@@ -639,5 +641,18 @@ class McEntity implements EntityBridge {
                 owner instanceof ServerPlayer player
                         ? bridge.ownerPlayer(player)
                         : bridge.entity(owner));
+    }
+
+    @Override
+    public final Optional<LightningInfo> lightning() {
+        // handle(), not live(): the answer is also wanted for a bolt that is gone or was refused.
+        if (!(handle() instanceof LightningBolt bolt)) {
+            return Optional.empty();
+        }
+        ServerPlayer cause = bolt.getCause();
+        return Optional.of(
+                new LightningInfo(
+                        McWorld.isEffectBolt(bolt),
+                        cause == null ? Optional.empty() : Optional.of(bridge.ownerPlayer(cause))));
     }
 }

@@ -100,6 +100,22 @@ class FiredEventsTest {
             var overworld = bridge.worlds.world("minecraft:overworld");
             bridge.worldLoad.fire(new WorldLoad(overworld));
             bridge.worldUnload.fire(new WorldUnload(overworld));
+            for (var kind : dev.brms.eris.bridge.WeatherChange.Kind.values()) {
+                bridge.weather.fire(
+                        new dev.brms.eris.bridge.WeatherChange(
+                                overworld.key(),
+                                kind,
+                                true,
+                                dev.brms.eris.bridge.WeatherChange.Cause.COMMAND));
+            }
+            bridge.lightning.fire(
+                    new dev.brms.eris.bridge.LightningStrike(
+                            new FakeWorlds.FakeBolt(
+                                    bridge,
+                                    new LocationRecord("minecraft:overworld", 1, 65, 1, 0, 0),
+                                    false),
+                            dev.brms.eris.bridge.LightningStrike.Cause.WEATHER,
+                            false));
             var at = new LocationRecord("minecraft:overworld", 1, 65, 1, 0, 0);
             var zombie = new FakeWorlds.FakeLiving(bridge, "minecraft:zombie", at);
             var item = new FakeWorlds.FakeEntity(bridge, "minecraft:item", at);

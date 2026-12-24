@@ -98,7 +98,7 @@ public final class ErisGameBridge implements GameBridge {
         this.playerStates = new ErisPlayerStateHooks(this, logger);
         this.hooks = new ErisHooks(this, logger);
         this.worldHooks = new ErisWorldHooks(logger);
-        this.entityHooks = new ErisEntityHooks(this, logger);
+        this.entityHooks = new ErisEntityHooks(this, worldHooks.lightningHook(), logger);
         this.moveGate = new MoveGate(this, hooks, entityHooks, logger);
         this.itemCodec = new ItemCodec(server);
         this.items = new McItems(this, itemCodec);
@@ -133,6 +133,7 @@ public final class ErisGameBridge implements GameBridge {
         offlinePlayers.close();
         entityHooks.close();
         playerStates.close();
+        worldHooks.close();
         inventoryHooks.unregister();
         blocks.hooksImpl().close();
         blocks.gameplayImpl().close();
@@ -496,6 +497,10 @@ public final class ErisGameBridge implements GameBridge {
 
     ClientStates clientStates() {
         return clientStates;
+    }
+
+    ErisWorldHooks worldHooksImpl() {
+        return worldHooks;
     }
 
     McBlocks mcBlocks() {

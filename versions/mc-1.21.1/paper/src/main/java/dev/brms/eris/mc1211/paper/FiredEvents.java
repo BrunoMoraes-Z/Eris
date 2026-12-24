@@ -115,7 +115,11 @@ public final class FiredEvents {
                     // ADR-043: game mode, food and health
                     org.bukkit.event.player.PlayerGameModeChangeEvent.class,
                     org.bukkit.event.entity.FoodLevelChangeEvent.class,
-                    org.bukkit.event.entity.EntityRegainHealthEvent.class);
+                    org.bukkit.event.entity.EntityRegainHealthEvent.class,
+                    // ADR-050: weather and lightning
+                    org.bukkit.event.weather.WeatherChangeEvent.class,
+                    org.bukkit.event.weather.ThunderChangeEvent.class,
+                    org.bukkit.event.weather.LightningStrikeEvent.class);
 
     private FiredEvents() {}
 

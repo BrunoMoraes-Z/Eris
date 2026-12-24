@@ -1,0 +1,9 @@
+name: WeatherDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.weatherdrive.WeatherDrivePlugin
+api-version: '1.21'
+softdepend: [WorldEdit, WorldGuard]
+description: Eris fixture (ADR-050) that drives weather and lightning and records their events.
+commands:
+  weatherdone:
+    description: The walking test client reports that its step ended.

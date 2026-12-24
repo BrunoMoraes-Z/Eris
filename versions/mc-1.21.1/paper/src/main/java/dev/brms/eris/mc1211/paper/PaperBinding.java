@@ -555,6 +555,23 @@ public final class PaperBinding implements AutoCloseable {
         blockEvents = new BlockEvents(server, manager);
         gameplayEvents = new GameplayEvents(server, manager);
         hangingEvents = new HangingEvents(server, manager);
+        // ADR-050: one hook for both weather events, the handler picks by kind.
+        WeatherEvents weatherEvents = new WeatherEvents(server, manager);
+        lazy(
+                () -> worldHooks.weather().subscribe(weatherEvents::onWeather),
+                org.bukkit.event.weather.WeatherChangeEvent.class,
+                org.bukkit.event.weather.ThunderChangeEvent.class);
+        lazy(
+                () ->
+                        worldHooks
+                                .lightning()
+                                .subscribe(
+                                        weatherEvents::onLightning,
+                                        () ->
+                                                manager.hasCancelAwareListeners(
+                                                        org.bukkit.event.weather
+                                                                .LightningStrikeEvent.class)),
+                org.bukkit.event.weather.LightningStrikeEvent.class);
         manager.onRegistration(this::listenerRegistered);
         hooksReady = true;
         refreshLoginHooks();

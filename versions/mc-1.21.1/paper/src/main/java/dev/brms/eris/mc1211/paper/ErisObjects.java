@@ -167,9 +167,20 @@ final class ErisObjects {
                                         : facade.newWorld(server, world));
     }
 
+    private Entity refusedBolt;
+
+    /**
+     * Holds on to the last refused lightning bolt: the plugin that struck it gets this wrapper, and
+     * nothing else keeps it alive between the event and the return (ADR-050).
+     */
+    void refusedBolt(Entity bolt) {
+        refusedBolt = bolt;
+    }
+
     /** Drops the wrapper of an unloaded world; a later load creates a fresh one. */
     void forgetWorld(String key) {
         worlds.remove(key);
+        refusedBolt = null;
     }
 
     /** The wrapper of the loaded world with this dimension key, or null when it is not loaded. */
@@ -233,7 +244,7 @@ final class ErisObjects {
 
     private Entity create(EntityBridge entity) {
         if ("minecraft:lightning_bolt".equals(entity.typeKey())) {
-            return new ErisLightning(server, entity, false);
+            return new ErisLightning(server, entity);
         }
         if ("minecraft:item".equals(entity.typeKey())) {
             return facade == null
