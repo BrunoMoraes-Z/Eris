@@ -26,6 +26,12 @@ import org.bukkit.util.BoundingBox;
 @SuppressWarnings({"unchecked", "deprecation"}) // erased stubs inherited from the binding
 public class CraftWorld extends ErisWorld {
 
+    /** The first section, -2^21, plus the 2 block margin. */
+    private static final double MIN_SEARCH_X = -(1 << 25) + 2;
+
+    /** Below the last section, 2^21 - 1 (the one whose key range overflows), less the margin. */
+    private static final double MAX_SEARCH_X = Math.nextDown((double) ((1 << 25) - 16 - 2));
+
     private volatile ServerLevel lastHandle;
 
     public CraftWorld(ErisServer server, WorldBridge bridge) {
@@ -46,14 +52,7 @@ public class CraftWorld extends ErisWorld {
     @SuppressWarnings("rawtypes")
     protected Collection<org.bukkit.entity.Entity> nearbyEntities(
             BoundingBox box, Predicate filter) {
-        AABB area =
-                new AABB(
-                        box.getMinX(),
-                        box.getMinY(),
-                        box.getMinZ(),
-                        box.getMaxX(),
-                        box.getMaxY(),
-                        box.getMaxZ());
+        AABB area = searchArea(box);
         List<org.bukkit.entity.Entity> nearby = new ArrayList<>();
         for (Entity found : getHandle().getEntities((Entity) null, area, any -> true)) {
             org.bukkit.entity.Entity wrapper = getEntity(found.getUUID());
@@ -62,6 +61,26 @@ public class CraftWorld extends ErisWorld {
             }
         }
         return nearby;
+    }
+
+    /**
+     * The box the game can search. A section key holds 22 bits of the section's X, and vanilla's
+     * {@code EntitySectionStorage} searches 2 blocks further on each side: past these bounds it
+     * throws {@code IllegalArgumentException} or wraps around. Paper searches with its own entity
+     * lookup and answers normally. No entity can be out there, so the answer is the same.
+     */
+    static AABB searchArea(BoundingBox box) {
+        return new AABB(
+                searchX(box.getMinX()),
+                box.getMinY(),
+                box.getMinZ(),
+                searchX(box.getMaxX()),
+                box.getMaxY(),
+                box.getMaxZ());
+    }
+
+    private static double searchX(double x) {
+        return Math.clamp(x, MIN_SEARCH_X, MAX_SEARCH_X);
     }
 
     /**
