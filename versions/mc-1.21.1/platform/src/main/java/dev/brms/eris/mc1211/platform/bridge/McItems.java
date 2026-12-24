@@ -223,7 +223,8 @@ final class McItems implements ItemBridge {
     public Optional<ItemSnapshot> fromSnbt(String snbt) {
         bridge.requireMainThread("item deserialize");
         try {
-            Tag tag = net.minecraft.nbt.TagParser.parseTag(snbt);
+            // The same reader as components, so NaN and infinite numbers stay numbers.
+            Tag tag = WireSnbt.parse(snbt);
             return ItemStack.OPTIONAL_CODEC
                     .parse(codec.ops(), tag)
                     .result()

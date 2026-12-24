@@ -139,6 +139,53 @@ public final class ErisUnsafeValues extends UnsupportedUnsafeValues {
                 .orElse(null);
     }
 
+    /**
+     * The facts of a potion type that {@code PotionData} checks: a type can be extended or upgraded
+     * when the {@code long_} or {@code strong_} variant exists. Its effects are not provided.
+     */
+    @Override
+    public org.bukkit.potion.PotionType.InternalPotionData getInternalPotionData(
+            org.bukkit.NamespacedKey key) {
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (org.bukkit.potion.PotionType type : org.bukkit.potion.PotionType.values()) {
+            names.add(type.name());
+        }
+        String name = key.getKey().toUpperCase(java.util.Locale.ROOT);
+        boolean extendable = names.contains("LONG_" + name);
+        boolean upgradeable = names.contains("STRONG_" + name);
+        return new org.bukkit.potion.PotionType.InternalPotionData() {
+            @Override
+            public org.bukkit.potion.PotionEffectType getEffectType() {
+                throw Unsupported.method("PotionType#getEffectType()");
+            }
+
+            @Override
+            public java.util.List<org.bukkit.potion.PotionEffect> getPotionEffects() {
+                throw Unsupported.method("PotionType#getPotionEffects()");
+            }
+
+            @Override
+            public boolean isInstant() {
+                return name.contains("HEALING") || name.contains("HARMING");
+            }
+
+            @Override
+            public boolean isUpgradeable() {
+                return upgradeable;
+            }
+
+            @Override
+            public boolean isExtendable() {
+                return extendable;
+            }
+
+            @Override
+            public int getMaxLevel() {
+                return upgradeable ? 2 : 1;
+            }
+        };
+    }
+
     @Override
     public byte[] serializeItem(org.bukkit.inventory.ItemStack stack) {
         ErisServer server = server();

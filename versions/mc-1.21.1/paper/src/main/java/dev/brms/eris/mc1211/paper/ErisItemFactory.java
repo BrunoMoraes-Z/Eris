@@ -28,7 +28,7 @@ final class ErisItemFactory extends UnsupportedItemFactory {
         if (material == Material.AIR) {
             return null;
         }
-        return new ErisItemMeta(server, ItemSnapshot.of(server.items().keyOf(material), 1));
+        return ErisItemMeta.of(server, ItemSnapshot.of(server.items().keyOf(material), 1));
     }
 
     @Override
@@ -48,7 +48,8 @@ final class ErisItemFactory extends UnsupportedItemFactory {
                             + " not created by "
                             + getClass().getName());
         }
-        return material != Material.AIR;
+        return material != Material.AIR
+                && ((ErisItemMeta) meta).appliesTo(server.items().keyOf(material));
     }
 
     @Override
@@ -81,7 +82,11 @@ final class ErisItemFactory extends UnsupportedItemFactory {
                             + " not created by "
                             + getClass().getName());
         }
-        return erisMeta.clone();
+        if (material == Material.AIR) {
+            return null;
+        }
+        String key = server.items().keyOf(material);
+        return ErisItemMeta.of(server, erisMeta.dataFor(key).withType(key));
     }
 
     @Override

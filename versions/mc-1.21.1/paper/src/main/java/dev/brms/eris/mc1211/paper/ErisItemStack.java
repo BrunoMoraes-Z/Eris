@@ -138,7 +138,10 @@ public class ErisItemStack extends ItemStack {
                 && items().materialOf(now.typeKey()) == type) {
             // already a placeholder-typed (modded or structure void) stack: keep its identity
         } else {
-            snapshot(now.withType(items().keyOf(type)).withCount(Math.max(1, now.count())));
+            String key = items().keyOf(type);
+            // As Paper, data only the old kind of meta understands does not follow the new type.
+            ItemSnapshot data = now.isEmpty() ? now : ErisItemMeta.of(server, now).retypedData(key);
+            snapshot(data.withType(key).withCount(Math.max(1, now.count())));
         }
     }
 
@@ -267,7 +270,7 @@ public class ErisItemStack extends ItemStack {
     @Override
     public ItemMeta getItemMeta() {
         ItemSnapshot now = snapshot();
-        return now.isEmpty() ? null : new ErisItemMeta(server, now);
+        return now.isEmpty() ? null : ErisItemMeta.of(server, now);
     }
 
     @Override
@@ -291,7 +294,10 @@ public class ErisItemStack extends ItemStack {
             throw new IllegalArgumentException(
                     "Meta of " + meta.getClass().getName() + " is not an Eris item meta");
         }
-        ItemSnapshot data = erisMeta.data();
+        if (!erisMeta.appliesTo(now.typeKey())) {
+            return false;
+        }
+        ItemSnapshot data = erisMeta.dataOnto(now.typeKey());
         String key = now.typeKey();
         if (items().materialOf(key) == ErisItems.PLACEHOLDER
                 && !data.typeKey().equals(key)
@@ -594,7 +600,18 @@ public class ErisItemStack extends ItemStack {
 
     @Override
     public io.papermc.paper.persistence.PersistentDataContainerView getPersistentDataContainer() {
-        throw Unsupported.method("ItemStack#getPersistentDataContainer()");
+        return new ErisDataContainerView(
+                new ErisDataContainerView.Store() {
+                    @Override
+                    public Map<String, Object> load() {
+                        return ErisItemMeta.bukkitValues(snapshot());
+                    }
+
+                    @Override
+                    public void save(Map<String, Object> values) {
+                        throw new UnsupportedOperationException("This view is read-only");
+                    }
+                });
     }
 
     /** The bridge info of the stack's item, if registered. */

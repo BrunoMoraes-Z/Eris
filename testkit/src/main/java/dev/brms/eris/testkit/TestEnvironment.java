@@ -251,6 +251,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.wgdrive");
     }
 
+    /** The {@code itemmeta} fixture plugin (ADR-048: meta subtypes and item PDC). */
+    public static Path itemMetaPlugin() {
+        return required("eris.test.fixture.itemmeta");
+    }
+
     /** The {@code items} fixture plugin (M3: materials, stacks, inventories). */
     public static Path itemsPlugin() {
         return required("eris.test.fixture.items");

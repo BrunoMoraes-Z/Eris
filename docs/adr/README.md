@@ -45,6 +45,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [037](037-plugin-messaging-bridge.md) | Plugin messaging bridge (`Player#sendPluginMessage`, `PluginMessageEvent` source, BungeeCord/Velocity channels) over NeoForge payloads, never shadowing a mod channel; `PluginMessagingBridge` in `bridge-api` | Accepted |
 | [039](039-world-protection-events.md) | World-protection events for WorldGuard and GriefPrevention: fire, fluids, buckets, hoppers, hangings, object damage, commands; decided at the action site; contracts and tracks | Accepted for the scope; contracts, fire, fluids, buckets, hoppers and commands implemented, the rest pending |
 | [041](041-plugin-command-argument-completion.md) | Argument completion of plugin commands (`Command#tabComplete`, `TabCompleter`, `TabCompleteEvent`) through the Brigadier `args` node; `CommandHandler#complete` in `bridge-api` | Accepted; implemented, review pending |
+| [048](048-item-meta-subtypes-and-item-pdc.md) | `ItemMeta` subtypes by item key and the item persistent data container in Paper's layout (`custom_data.PublicBukkitValues`) | Proposed, owner review |
 
 ## Template
 
