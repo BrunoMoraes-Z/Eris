@@ -678,23 +678,198 @@ public final class HopperGameTests {
         helper.succeed();
     }
 
+    /**
+     * Removes the block and puts what it dropped where a hopper at {@code at} reaches it: the game
+     * drops at a random height, and only some of those are within reach.
+     */
+    private static void removeAndGather(ServerLevel level, BlockPos at) {
+        put(level, at, Blocks.AIR.defaultBlockState());
+        Vec3 within = Vec3.atBottomCenterOf(at).add(0, 0.75, 0);
+        for (ItemEntity entity :
+                level.getEntitiesOfClass(ItemEntity.class, new AABB(at).inflate(2))) {
+            entity.setPos(within);
+            entity.setDeltaMovement(Vec3.ZERO);
+        }
+    }
+
+    /**
+     * A hopper removed while asked about its push: everything it held is on the floor or in the
+     * destination, whatever the answer. The removed hopper must not take its own drop back.
+     */
     @GameTest(template = "empty", batch = BATCH)
     public static void aSourceHopperRemovedDuringAPushLosesNothing(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos base = origin(helper);
         try {
+            for (Block end : List.of(Blocks.BARREL, TestModBlocks.CRATE)) {
+                for (boolean cancel : new boolean[] {false, true}) {
+                    wipe(level, base, 6, 5);
+                    HopperBlockEntity hopper = hopper(level, base, Direction.DOWN);
+                    Container below = container(level, base.below(), end);
+                    hopper.setItem(0, new ItemStack(Items.DIRT, 5));
+                    allowingAfter(
+                            helper,
+                            e -> {
+                                removeAndGather(level, base);
+                                e.cancelled(cancel);
+                            },
+                            () -> tick(level, hopper));
+                    int floor = lying(level, base, Items.DIRT);
+                    int moved = count(below, Items.DIRT);
+                    require(
+                            helper,
+                            floor + moved == 5 && (!cancel || moved == 0),
+                            end + " cancel " + cancel + ": floor " + floor + ", moved " + moved);
+                }
+            }
+        } finally {
+            wipe(level, base, 6, 5);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A dropper's and a crafter's items are still in them while asked, so a removed one has dropped
+     * them: moving its item or its result too would copy.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aDropperOrCrafterRemovedDuringItsPushCopiesNothing(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = origin(helper);
+        try {
+            for (Block end : List.of(Blocks.BARREL, TestModBlocks.CRATE)) {
+                for (boolean cancel : new boolean[] {false, true}) {
+                    wipe(level, base, 6, 5);
+                    put(
+                            level,
+                            base,
+                            Blocks.DROPPER
+                                    .defaultBlockState()
+                                    .setValue(BlockStateProperties.FACING, Direction.EAST));
+                    ((Container) level.getBlockEntity(base))
+                            .setItem(0, new ItemStack(Items.DIRT, 5));
+                    Container target = container(level, base.east(), end);
+                    BlockPos crafterAt = base.south(3);
+                    crafter(level, crafterAt).setItem(0, new ItemStack(Items.HONEY_BOTTLE, 2));
+                    Container out = container(level, crafterAt.east(), end);
+                    allowingAfter(
+                            helper,
+                            e -> {
+                                removeAndGather(level, asking(e));
+                                e.cancelled(cancel);
+                            },
+                            () -> {
+                                pulse(level, base);
+                                pulse(level, crafterAt);
+                            });
+                    int dirt = lying(level, base, Items.DIRT) + count(target, Items.DIRT);
+                    require(helper, dirt == 5, end + " cancel " + cancel + ": dirt " + dirt);
+                    int honey = lying(level, crafterAt, Items.HONEY_BOTTLE);
+                    int made =
+                            lying(level, crafterAt, Items.SUGAR)
+                                    + lying(level, crafterAt, Items.GLASS_BOTTLE)
+                                    + count(out, Items.SUGAR)
+                                    + count(out, Items.GLASS_BOTTLE);
+                    require(
+                            helper,
+                            honey == 2 && made == 0,
+                            end + " cancel " + cancel + ": honey " + honey + ", made " + made);
+                }
+            }
+        } finally {
+            wipe(level, base, 6, 5);
+        }
+        helper.succeed();
+    }
+
+    private static BlockPos asking(InventoryMove move) {
+        BlockCoord at = ((ItemEndpoint.Block) move.initiator()).at().pos();
+        return new BlockPos(at.x(), at.y(), at.z());
+    }
+
+    /** A hopper removed while asked about a pull takes nothing more, its own drop included. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aHopperRemovedDuringItsPullTakesNothing(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = origin(helper);
+        try {
+            for (Block end : List.of(Blocks.BARREL, TestModBlocks.CRATE)) {
+                wipe(level, base, 6, 5);
+                HopperBlockEntity hopper = hopper(level, base, Direction.DOWN);
+                hopper.setItem(0, new ItemStack(Items.DIRT, 3));
+                Container above = container(level, base.above(), end);
+                above.setItem(0, new ItemStack(Items.STONE, 5));
+                // No push: there is nothing below, so the first question is the pull.
+                allowingAfter(helper, e -> removeAndGather(level, base), () -> tick(level, hopper));
+                require(
+                        helper,
+                        lying(level, base, Items.DIRT) == 3 && count(above, Items.STONE) == 5,
+                        end + ": dirt " + lying(level, base, Items.DIRT));
+            }
+        } finally {
+            wipe(level, base, 6, 5);
+        }
+        helper.succeed();
+    }
+
+    /** A removed minecart takes neither from above nor from beside it. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aMinecartRemovedDuringItsPullTakesNothing(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = origin(helper);
+        try {
+            for (Block end : List.of(Blocks.BARREL, TestModBlocks.CRATE)) {
+                wipe(level, base, 6, 5);
+                put(level, base.below(), Blocks.STONE.defaultBlockState());
+                Vec3 at = Vec3.atBottomCenterOf(base);
+                MinecartHopper cart = new MinecartHopper(level, at.x, at.y, at.z);
+                level.addFreshEntity(cart);
+                cart.setItem(0, new ItemStack(Items.DIRT, 3));
+                Container above = container(level, base.above(), end);
+                above.setItem(0, new ItemStack(Items.STONE, 5));
+                ItemEntity diamond = drop(level, at.add(0, 0.2, 0), new ItemStack(Items.DIAMOND));
+                allowingAfter(helper, e -> cart.discard(), () -> cart.suckInItems());
+                require(
+                        helper,
+                        diamond.isAlive()
+                                && diamond.getItem().getCount() == 1
+                                && lying(level, base, Items.DIRT) == 3
+                                && count(above, Items.STONE) == 5,
+                        end
+                                + ": diamond "
+                                + diamond.isAlive()
+                                + ", dirt "
+                                + lying(level, base, Items.DIRT)
+                                + ", stone "
+                                + count(above, Items.STONE));
+            }
+        } finally {
+            wipe(level, base, 6, 5);
+        }
+        helper.succeed();
+    }
+
+    /** The other end of a plain pull: the item in transit cannot go back into a removed block. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aPlainSourceRemovedDuringARefusedPullDropsTheItem(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = origin(helper);
+        try {
             HopperBlockEntity hopper = hopper(level, base, Direction.DOWN);
-            Container below = container(level, base.below(), TestModBlocks.CRATE);
-            hopper.setItem(0, new ItemStack(Items.DIRT, 5));
+            Container above = container(level, base.above(), TestModBlocks.CRATE);
+            above.setItem(0, new ItemStack(Items.STONE, 5));
             allowingAfter(
                     helper,
-                    e -> put(level, base, Blocks.AIR.defaultBlockState()),
+                    e -> {
+                        put(level, base.above(), Blocks.AIR.defaultBlockState());
+                        e.cancelled(true);
+                    },
                     () -> tick(level, hopper));
-            int floor = lying(level, base, Items.DIRT);
+            // The crate drops nothing of its own; only the item in transit is counted.
             require(
                     helper,
-                    floor + count(below, Items.DIRT) == 5,
-                    "floor " + floor + ", crate " + count(below, Items.DIRT));
+                    count(hopper, Items.STONE) == 0 && lying(level, base, Items.STONE) == 1,
+                    "floor " + lying(level, base, Items.STONE));
         } finally {
             wipe(level, base, 6, 5);
         }
@@ -750,7 +925,6 @@ public final class HopperGameTests {
     private static final int COPIES = 6;
     private static final int RIGS = 9;
     private static final int WANTED_EVENTS = 10_000;
-    private static final int WARM_TICKS = 40;
     private static final int CART_RIG = 7;
 
     /** What one unit of each item counts, so that a craft conserves the total. */
@@ -1013,8 +1187,11 @@ public final class HopperGameTests {
                 return;
             }
             int tick = seen[4]++;
-            // The forced chunks show their entities only after a few ticks.
-            if (tick < WARM_TICKS) {
+            // An item dropped into a chunk that is not entity-ticking yet cannot be counted.
+            // Loading is asynchronous, so a number of ticks does not say when it is done.
+            if (!forced.stream()
+                    .allMatch(c ->
+                            level.isPositionEntityTicking(c.getMiddleBlockPosition(base.getY())))) {
                 return;
             }
             for (HopperBlockEntity hopper : farm.hoppers) {
