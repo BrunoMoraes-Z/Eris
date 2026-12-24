@@ -1,6 +1,6 @@
 # ADR-044: Item entities and death drops
 
-- Status: **Partly implemented** (design by `eris-architect`). Item entities and mob deaths are implemented. **Amendment A (2026-12-24)** redesigns the death of a player after review: its contract has landed, platform and binding are pending, and **the branch must not be merged before they are in**. Also still to run before the merge: no-plugin parity and the test-pack death with a Curios item and a Tombstone grave
+- Status: **Implemented** (design by `eris-architect`), Amendment A (the death of a player) included. Still to run before the merge into main: no-plugin parity and the test-pack death with a Curios item and a Tombstone grave
 - Date: 2026-12-24
 - Relates to: ADR-008 and ADR-028 (event order, mod veto), ADR-009 (threads), ADR-031 (final cancel, drop lists), ADR-039 (hook form, hopper pickup, the gap closed here), ADR-042 (listener registry, in flight)
 - Evidence tags: **[verified]** read for this ADR in the NeoForge 21.1.268 patched sources, with `javap` on Paper 1.21.1 build 133 and the pinned GriefPrevention 16.18.5 and EssentialsX 2.21.0, or by a static scan of the test pack. **[inferred]** follows from those, not run. **[to verify]** is for the implementer. WorldGuard's jar was not available, so whether it listens to these events is **[to verify]**; the design does not depend on it. Behaviour is described, not copied (ADR-011).
@@ -113,7 +113,7 @@ For a cancelled event every edit is discarded.
 
 **What is listed.** Every stack of `Inventory#getContainerSize()` slots except empty ones and those with `PREVENT_EQUIPMENT_DROP`; nothing when the game keeps the inventory. Remember for each entry its slot, the stack object and a copy made before the event. `DeathDrops` reads the **copy**, never the slot: a plugin may clear the inventory first and read the list afterwards.
 
-**What happens afterwards.** The inventory is brought into line with the plugins' answer and the game then drops it as always. So `LivingDropsEvent`, Curios, Tombstone and soulbound items work on the real items and keep the last word. All stacks are built before the first write; if one cannot be built nothing is written.
+**What happens afterwards.** The inventory is brought into line with the plugins' answer and the game then drops it as always. So `LivingDropsEvent`, Curios, Tombstone and soulbound items work on the real items and keep the last word. All stacks are built before the first write. One that cannot be built is skipped with a WARN (a replacement then leaves the game's stack; a mob's drops follow the same rule), and everything else is written: writing nothing lost the items a plugin had taken out of the inventory and left listed.
 
 | Answer of the plugins | Inventory | Fall in addition |
 |-----------------------|-----------|------------------|
@@ -135,6 +135,8 @@ The WARN is for "kept, against the game's rule" with a non-empty inventory, for 
 
 **Fallback.** If I3 cannot meet this criterion, the player's event goes out as on `main` (this moment, an empty list, every edit ignored, nothing written) and GriefPrevention's lock stays a gap. The item events and mob drops do not depend on it.
 
+**Views of the inventory (I3b).** A Paper stack taken from an inventory is the stack object: it keeps its content when the slot is emptied or refilled, and a change through it (`setAmount`, a partial `removeItem` or `addItem`) changes the listed drop, which is the same object. Eris's stacks are views of a slot, so a grave plugin that stored `getContents()` and cleared the inventory would have kept empty stacks. While the event runs, the views of the dying player's slots and the listed drops share one cell per stack; a write that puts another stack into the slot detaches the cell with its content, and so does the end of the event, before the platform writes. Views taken *before* the event are not covered.
+
 **GriefPrevention's lock** works **[inferred; the lock rows must show it]**: it reads the list in the event and finds each stack again when the game spawns it. A listed stack that a grave mod takes never spawns, and its entry expires after 3 seconds.
 
 ### 5. Threads, veto, actors
@@ -148,7 +150,7 @@ The WARN is for "kept, against the game's rule" with a non-empty inventory, for 
 | Type | Change |
 |------|--------|
 | `EntitySpawn` | `item()` and a four-argument constructor; the old constructors answer false |
-| `EntityDeath` | `drops()`; no longer for real players. `keepsInventory()` is unused after Amendment A and is removed by I3 |
+| `EntityDeath` | `drops()`; no longer for real players. `keepsInventory()` was removed with Amendment A |
 | `PlayerDeath` | new (Amendment A): `drops()`, `keepInventory`, `itemsToKeep`, `cancelled` |
 | `DeathDrops` | new |
 | `ItemMerge`, `ItemDespawn` | new |
@@ -171,6 +173,7 @@ Tests: `ItemPayloadsTest`. No bootstrap port and no `ReleaseManifest` change. `E
 - `keepInventory` against the game's rule, `getItemsToKeep()` and cancelling a death: the items fall (section 4a). A plugin that stores the items *and* leaves them in an inventory it asks to keep has them twice, on Paper too; one that empties the inventory only later finds it already dropped, as on `main`.
 - No `EntityDeathEvent` for an armor stand. Paper fires one; NeoForge spawns the stand item and its equipment outside the collected drops, so the list would be wrong.
 - **Which stack disappears in a merge** is the game's choice. Paper's `ItemEntity#tryToMerge` lets the searching item absorb the other whatever the sizes (verified with `javap` on build 133); vanilla and NeoForge let the larger stack absorb. A free stack larger than a locked one beside it therefore ends up inside the locked one on Paper (when the free stack searches, the locked one would disappear and GriefPrevention refuses; when the locked one searches, it absorbs the free one) and stays separate on Eris, where the locked one is always the one that would disappear. No item is lost and no lock is lost on either. Eris keeps the game's rule.
+- A stack a plugin took from the inventory **before** the death event is a view of its slot: it reads empty once the slot is, where Paper's keeps its content. Outside the death event the same holds for every inventory view, as before this ADR.
 - A plugin that keeps `getDrops()` and reads it for the first time after the event sees an empty list (the contract payload is valid only during the event). On Paper the list holds the stacks.
 - A mod entity whose death code skips `dropAllDeathLoot` gets its event at the end of the tick, without drops.
 - Entities of a newly generated chunk still fire a spawn event, as today; Paper is expected not to **[to verify]**.
@@ -179,7 +182,7 @@ Tests: `ItemPayloadsTest`. No bootstrap port and no `ReleaseManifest` change. `E
 
 ## Implementation steps
 
-**State:** I1 and I2 are implemented; I3 is next and replaces what I2 does for players.
+**State:** I1, I2 and I3 are implemented.
 
 I1 and I2 may be developed at the same time, and in each the binding can start at once against the fake bridge. Merge them one after the other: both platform halves edit `ErisEntityHooks` and the Mixin config, both binding halves edit `PaperBinding`. The lock works only with both.
 
@@ -245,7 +248,7 @@ I1 and I2 may be developed at the same time, and in each the binding can start a
 
 1. `DeathEvents#onPlayerDeath(PlayerDeath)` and one `lazy(...)` line in `PaperBinding` for the same event classes as `death()`. `onDeath` keeps the other entities.
 2. Build the event as now with `DeathDropList`. Set `keepInventory` from `gameKeepsInventory()`. After the dispatch write back the list **always** (unless cancelled), then `keepInventory`, `itemsToKeep` as snapshots, and `cancelled`. The rule that discarded all edits goes away: discarding additions loses items.
-3. Read every value before the first write to the payload, so a stack that cannot be read changes nothing.
+3. Read every value before the first write to the payload. A stack that cannot be read is skipped alone, with a WARN (a listed one falls as it was): changing nothing would lose what a plugin took out of the inventory.
 4. A stack in the list must equal the same stack in `getInventory()`, or AngelChest's search for missing drops takes everything twice. Test it for plain and modded stacks, plain and facade.
 5. Remove `EntityDeath#keepsInventory()` and its uses, in the same commit as the last of I3a and I3b.
 

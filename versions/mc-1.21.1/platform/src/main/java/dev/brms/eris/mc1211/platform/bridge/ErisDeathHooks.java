@@ -61,6 +61,7 @@ final class ErisDeathHooks implements DeathMixinSupport.Drops {
     private final Consumer<LivingDeathEvent> deathListener = this::onDeath;
     private final Consumer<ServerTickEvent.Post> tickListener = this::onTickEnd;
     private boolean warned;
+    private final StackBuilder unbuildable;
     // Guarded by this.
     private boolean closed;
 
@@ -68,6 +69,7 @@ final class ErisDeathHooks implements DeathMixinSupport.Drops {
         this.bridge = bridge;
         this.server = bridge.server();
         this.logger = logger;
+        this.unbuildable = new StackBuilder(bridge, logger);
         this.hook = new SimpleHookPoint<>("entity.death", logger);
         this.active = new ActivatingHookPoint<>(hook, this::sync);
         NeoForge.EVENT_BUS.addListener(
@@ -178,9 +180,7 @@ final class ErisDeathHooks implements DeathMixinSupport.Drops {
                     new DeathDrops(
                             items.length,
                             index -> bridge.itemCodec().snapshot(items[index].getItem()));
-            hook.fire(
-                    new EntityDeath(
-                            death.bridge(), death.damageType(), death.killer(), payload, false));
+            hook.fire(new EntityDeath(death.bridge(), death.damageType(), death.killer(), payload));
             if (payload.edited()) {
                 apply(death, items, drops, payload);
             }
@@ -199,8 +199,9 @@ final class ErisDeathHooks implements DeathMixinSupport.Drops {
     }
 
     /**
-     * Every stack is converted before anything is touched: a stack that cannot be built leaves all
-     * the drops as they were, never a half of the edits.
+     * Every stack is converted before anything is touched. One that cannot be built is skipped with
+     * a WARN (a replacement then leaves the game's stack), and the other edits still apply: giving
+     * up on all of them would lose what a plugin took for itself and left to this list.
      */
     private void apply(
             Death death, ItemEntity[] items, Collection<ItemEntity> drops, DeathDrops edits) {
@@ -210,14 +211,14 @@ final class ErisDeathHooks implements DeathMixinSupport.Drops {
             removed[i] = edits.isRemoved(i);
             ItemSnapshot replacement = removed[i] ? null : edits.replacement(i);
             if (replacement != null) {
-                replaced[i] = bridge.itemCodec().toStackOnto(replacement, items[i].getItem());
-                removed[i] = replaced[i].isEmpty();
+                replaced[i] = unbuildable.onto(replacement, items[i].getItem());
+                removed[i] = replaced[i] != null && replaced[i].isEmpty();
             }
         }
         List<ItemStack> added = new ArrayList<>();
         for (ItemSnapshot snapshot : edits.addedItems()) {
-            ItemStack stack = bridge.itemCodec().toStack(snapshot);
-            if (!stack.isEmpty()) {
+            ItemStack stack = unbuildable.build(snapshot);
+            if (stack != null && !stack.isEmpty()) {
                 added.add(stack);
             }
         }

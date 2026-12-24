@@ -46,6 +46,7 @@ final class ErisPlayerDeathHook implements DeathMixinSupport.PlayerDeaths {
     private final List<ServerPlayer> diedAgain = new ArrayList<>(0);
     private boolean warned;
     private boolean failureLogged;
+    private final StackBuilder unbuildable;
     // Guarded by this.
     private boolean closed;
 
@@ -53,6 +54,7 @@ final class ErisPlayerDeathHook implements DeathMixinSupport.PlayerDeaths {
         this.bridge = bridge;
         this.server = bridge.server();
         this.logger = logger;
+        this.unbuildable = new StackBuilder(bridge, logger);
         this.offThread = offThread;
         this.hook = new SimpleHookPoint<>("entity.playerDeath", logger);
         this.active = new ActivatingHookPoint<>(hook, this::sync);
@@ -136,27 +138,31 @@ final class ErisPlayerDeathHook implements DeathMixinSupport.PlayerDeaths {
                 new PlayerDeath(bridge.wrap(player), damageType, killerBridge, drops, gameKeeps);
         hook.fire(death);
 
-        ItemCodec codec = bridge.itemCodec();
         int[] slots = new int[count];
         ItemStack[] wants = new ItemStack[count];
         for (int i = 0; i < count; i++) {
             slots[i] = listedSlots[i];
             if (!drops.isRemoved(i)) {
                 ItemSnapshot replacement = drops.replacement(i);
+                ItemStack built =
+                        replacement == null ? null : unbuildable.onto(replacement, copies[i]);
                 // The game's own object, as Paper's list mirrors it: a change in place counts.
-                wants[i] =
-                        replacement == null
-                                ? originals[i]
-                                : codec.toStackOnto(replacement, copies[i]);
+                wants[i] = built == null ? originals[i] : built;
             }
         }
         List<ItemStack> added = new ArrayList<>();
         for (ItemSnapshot snapshot : drops.addedItems()) {
-            added.add(codec.toStack(snapshot));
+            ItemStack stack = unbuildable.build(snapshot);
+            if (stack != null) {
+                added.add(stack);
+            }
         }
         List<ItemStack> itemsToKeep = new ArrayList<>();
         for (ItemSnapshot snapshot : death.itemsToKeep()) {
-            itemsToKeep.add(codec.toStack(snapshot));
+            ItemStack stack = unbuildable.build(snapshot);
+            if (stack != null) {
+                itemsToKeep.add(stack);
+            }
         }
         ItemStack[] current = new ItemStack[size];
         for (int slot = 0; slot < size; slot++) {

@@ -11,6 +11,8 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
@@ -33,6 +35,7 @@ import org.bukkit.event.entity.ItemSpawnEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.metadata.MetadataValue;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -43,7 +46,12 @@ import org.bukkit.plugin.java.JavaPlugin;
  * writes {@code GP_ITEMOWNER}. A second client, {@code Stranger}, may be online.
  *
  * <p>The scenario is read from {@code plugins/ItemDrive/scenario.txt}: {@code lock}, {@code
- * merge-larger}, {@code edit}, {@code spawn}, {@code keep-essentials} or {@code keep-fixture}.
+ * merge-larger}, {@code edit}, {@code spawn}, {@code keep-essentials} or {@code keep-fixture} or
+ * {@code grave}.
+ *
+ * <p>In the {@code grave} scenario the bot dies once for each way a grave plugin can take the items
+ * in {@code PlayerDeathEvent}. The fixture keeps the stacks as the API hands them out, without
+ * copying them, and reports them long after the event.
  */
 public final class ItemDrivePlugin extends JavaPlugin implements Listener {
 
@@ -67,6 +75,9 @@ public final class ItemDrivePlugin extends JavaPlugin implements Listener {
     private final List<String> travelSpawns = new ArrayList<>();
     private final List<String> despawns = new ArrayList<>();
     private String lastDrops = "none";
+    private String grave;
+    private String graveSeen = "no event";
+    private final List<ItemStack> store = new ArrayList<>();
 
     @Override
     public void onEnable() {
@@ -97,6 +108,104 @@ public final class ItemDrivePlugin extends JavaPlugin implements Listener {
             died.setKeepInventory(true);
             died.getDrops().clear();
         }
+    }
+
+    /** What grave plugins do, one way for each death of the {@code grave} scenario. */
+    @EventHandler(priority = EventPriority.NORMAL)
+    public void onGrave(PlayerDeathEvent event) {
+        if (grave == null) {
+            return;
+        }
+        Player dead = event.getEntity();
+        PlayerInventory inventory = dead.getInventory();
+        List<ItemStack> drops = event.getDrops();
+        graveSeen =
+                "listedInInventory="
+                        + drops.stream().allMatch(drop -> holds(inventory, drop))
+                        + " drops="
+                        + texts(drops)
+                        + " inventory="
+                        + inventory(dead);
+        switch (grave) {
+            case "both" -> {
+                keep(inventory.getContents());
+                inventory.clear();
+                drops.clear();
+            }
+            case "probe" -> {
+                for (ItemStack drop : drops) {
+                    if (!holds(inventory, drop)) {
+                        store.add(drop);
+                    }
+                }
+                keep(inventory.getContents());
+                inventory.clear();
+                event.setKeepInventory(true);
+                drops.clear();
+            }
+            case "full" -> {
+                List<ItemStack> present = new ArrayList<>();
+                for (ItemStack stack : inventory.getContents()) {
+                    if (stack != null) {
+                        present.add(stack);
+                    }
+                }
+                store.addAll(present.subList(0, 4));
+                List<ItemStack> over = present.subList(4, present.size());
+                inventory.clear();
+                event.setKeepInventory(true);
+                drops.clear();
+                drops.addAll(over);
+            }
+            case "drops" -> {
+                store.addAll(drops);
+                drops.clear();
+            }
+            case "inventory" -> inventory.clear();
+            case "rule" -> {
+                keep(inventory.getContents());
+                inventory.clear();
+                event.setKeepInventory(false);
+                drops.clear();
+            }
+            case "toll" -> {
+                inventory.getItem(0).setAmount(2);
+                inventory.getItem(1).setAmount(0);
+            }
+            default -> {
+                drops.remove(0);
+                event.getItemsToKeep().add(inventory.getItem(0).clone());
+            }
+        }
+    }
+
+    private static boolean holds(PlayerInventory inventory, ItemStack wanted) {
+        for (ItemStack stack : inventory.getContents()) {
+            if (stack != null && wanted.equals(stack) && stack.equals(wanted)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Keeps the stacks themselves, as a grave plugin that does not copy them. */
+    private void keep(ItemStack[] stacks) {
+        for (ItemStack stack : stacks) {
+            if (stack != null) {
+                store.add(stack);
+            }
+        }
+    }
+
+    private static String texts(List<ItemStack> stacks) {
+        List<String> found = new ArrayList<>();
+        for (ItemStack stack : stacks) {
+            if (stack != null && !stack.getType().isAir()) {
+                found.add(text(stack));
+            }
+        }
+        found.sort(null);
+        return "[" + String.join(" ", found) + "]";
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -190,6 +299,7 @@ public final class ItemDrivePlugin extends JavaPlugin implements Listener {
             case "merge-larger" -> mergeLarger();
             case "edit" -> edit();
             case "spawn" -> spawns();
+            case "grave" -> graves();
             default -> keep();
         }
         then(1, () -> bot().sendMessage("wg: scenario done"));
@@ -375,6 +485,75 @@ public final class ItemDrivePlugin extends JavaPlugin implements Listener {
                     asked.sort(null);
                     say("despawn: events=" + asked + " ground=" + ground(233.5, PICKUP_Z, 5));
                 });
+    }
+
+    /** One death for each way a grave plugin takes the items. */
+    private void graves() {
+        graveDeath("both");
+        graveDeath("probe");
+        graveDeath("full");
+        graveDeath("drops");
+        graveDeath("inventory");
+        console("gamerule keepInventory true");
+        graveDeath("rule");
+        console("gamerule keepInventory false");
+        graveDeath("toll");
+        graveDeath("twin");
+    }
+
+    private void graveDeath(String mode) {
+        console("tp " + BOT + " " + DEATH_X + " " + (Y + 1) + " " + DEATH_Z);
+        after(
+                20,
+                () -> {
+                    PlayerInventory inventory = bot().getInventory();
+                    inventory.clear();
+                    if ("twin".equals(mode)) {
+                        inventory.setItem(0, new ItemStack(Material.STONE, 3));
+                        inventory.setItem(1, new ItemStack(Material.STONE, 3));
+                    } else {
+                        inventory.setItem(0, new ItemStack(Material.DIAMOND, 5));
+                        inventory.setItem(1, new ItemStack(Material.IRON_INGOT, 16));
+                        inventory.setItem(9, new ItemStack(Material.GOLD_INGOT, 3));
+                        inventory.setItem(35, new ItemStack(Material.STONE, 64));
+                        inventory.setItem(36, new ItemStack(Material.IRON_BOOTS, 1));
+                        inventory.setItem(40, new ItemStack(Material.OAK_LOG, 7));
+                    }
+                    store.clear();
+                    graveSeen = "no event";
+                    grave = mode;
+                });
+        console(kill() + " " + BOT);
+        then(20, () -> bot().sendMessage("wg: respawn"));
+        after(
+                60,
+                () -> {
+                    say("grave " + mode + " seen: " + graveSeen);
+                    say(
+                            "grave "
+                                    + mode
+                                    + ": store="
+                                    + texts(store)
+                                    + " ground="
+                                    + totals(DEATH_X, DEATH_Z, 20)
+                                    + " has="
+                                    + inventory(bot()));
+                    clearGround(DEATH_X, DEATH_Z, 20);
+                    grave = null;
+                });
+        then(10, () -> {});
+    }
+
+    /** The items near a point summed by type: equal stacks may merge on the ground. */
+    private String totals(double x, double z, double radius) {
+        Map<String, Integer> sums = new TreeMap<>();
+        for (Item item : items(x, z, radius)) {
+            ItemStack stack = item.getItemStack();
+            sums.merge(stack.getType().name(), stack.getAmount(), Integer::sum);
+        }
+        List<String> found = new ArrayList<>();
+        sums.forEach((type, amount) -> found.add(type + "x" + amount));
+        return "[" + String.join(" ", found) + "]";
     }
 
     /** A plugin asks to keep the inventory and clears the drops. */

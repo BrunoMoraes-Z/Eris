@@ -684,6 +684,7 @@ final class FakeBridge implements GameBridge {
     final FakeHook<dev.brms.eris.bridge.HangingBreak> hangingBreak = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.ObjectDamage> objectDamage = new FakeHook<>();
     final FakeHook<EntityDeath> entityDeath = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.PlayerDeath> playerDeath = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.ItemMerge> itemMerge = new FakeHook<>(); // ADR-044
     final FakeHook<dev.brms.eris.bridge.ItemDespawn> itemDespawn = new FakeHook<>();
     final FakeHook<EntityTeleport> entityTeleport = new FakeHook<>();
@@ -985,6 +986,11 @@ final class FakeBridge implements GameBridge {
             @Override
             public HookPoint<EntityDeath> death() {
                 return entityDeath;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.PlayerDeath> playerDeath() {
+                return playerDeath;
             }
 
             @Override

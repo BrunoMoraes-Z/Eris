@@ -83,17 +83,69 @@ class ItemProtectionDifferentialTest {
                 "edit cow ground");
     }
 
+    private static final String[] GRAVES = {
+        "both", "probe", "full", "drops", "inventory", "rule", "toll", "twin"
+    };
+
+    static FixtureScript graves() {
+        return graves(drive("grave"));
+    }
+
+    private static FixtureScript graves(FixtureScript.Builder start) {
+        List<String> labels = new java.util.ArrayList<>();
+        for (String grave : GRAVES) {
+            labels.add("grave " + grave + " seen");
+            labels.add("grave " + grave);
+        }
+        return script(walk(start), labels.toArray(String[]::new));
+    }
+
     static FixtureScript spawns() {
         return script(walk(drive("spawn")), "cancel", "travel", "despawn");
+    }
+
+    private static final String SIX =
+            "[DIAMONDx5 GOLD_INGOTx3 IRON_BOOTSx1 IRON_INGOTx16 OAK_LOGx7 STONEx64]";
+
+    /**
+     * The exact stacks of each grave: what the listener saw, what it stored (read long after the
+     * event), what lies on the ground and what the player has. Store plus ground is what the player
+     * carried, each stack once.
+     */
+    private static void requireGraves(List<String> rows, String where) {
+        String seen = "listedInInventory=true drops=" + SIX + " inventory=" + SIX;
+        String stored = "store=" + SIX + " ground=[] has=[]";
+        for (String text :
+                List.of(
+                        "grave both seen: " + seen,
+                        "grave both: " + stored,
+                        "grave probe seen: " + seen,
+                        "grave probe: " + stored,
+                        "grave full seen: " + seen,
+                        "grave full: store=[DIAMONDx5 GOLD_INGOTx3 IRON_INGOTx16 STONEx64]"
+                                + " ground=[IRON_BOOTSx1 OAK_LOGx7] has=[]",
+                        "grave drops seen: " + seen,
+                        "grave drops: " + stored,
+                        "grave inventory seen: " + seen,
+                        "grave inventory: store=[] ground=" + SIX + " has=[]",
+                        "grave rule seen: listedInInventory=true drops=[] inventory=" + SIX,
+                        "grave rule: " + stored,
+                        "grave toll seen: " + seen,
+                        "grave toll: store=[] ground=[DIAMONDx2 GOLD_INGOTx3 IRON_BOOTSx1"
+                                + " OAK_LOGx7 STONEx64] has=[]")) {
+            assertThat(rows).as("%s on %s", text, where).anyMatch(row -> row.contains(text));
+        }
     }
 
     private static List<String> rows(DifferentialRun.Observed side) {
         return side.observations().stream()
                 .map(DifferentialRun.Observation::text)
-                // What the operator bot hears (the game's echo of the harness's console commands,
-                // GriefPrevention's notices, the death message) arrives in no fixed order, and on
-                // Eris the death message precedes the plugin's event (ADR-044).
-                .filter(text -> !text.startsWith("heard by ErisBot: "))
+                // The game's own echo of the harness's console commands to an operator, and the
+                // client's answer to the walk command: whether they reach the bot, and when, is
+                // a matter of timing.
+                .filter(text -> !text.startsWith("heard by ErisBot: <chat.type.admin"))
+                .filter(text -> !text.contains("itemdone"))
+                .filter(text -> !text.startsWith("heard by ErisBot: <command.unknown"))
                 .toList();
     }
 
@@ -187,6 +239,48 @@ class ItemProtectionDifferentialTest {
 
     private static List<String> comparable(DifferentialRun.Observed side) {
         return rows(side).stream().filter(row -> !row.contains("merge larger detail")).toList();
+    }
+
+    /**
+     * The ways grave plugins take the items (ADR-044 section 4a). The last one differs by design:
+     * of two equal stacks with one removed from the drops and one asked to be kept, Paper keeps one
+     * in the inventory and drops the listed one; Eris cannot keep, so both fall.
+     */
+    @Test
+    void graveWaysEndTheSameOnPaperAndOnEris() throws Exception {
+        Result result = DifferentialRun.both(graves());
+
+        System.out.println(result.markdown());
+        assertThat(result.failures()).isEmpty();
+        requireGraves(rows(result.reference()), "Paper");
+        requireGraves(rows(result.eris()), "Eris");
+        assertThat(rows(result.reference()))
+                .anyMatch(
+                        row -> row.contains("grave twin: store=[] ground=[STONEx3] has=[STONEx3]"));
+        assertThat(rows(result.eris()))
+                .anyMatch(row -> row.contains("grave twin: store=[] ground=[STONEx6] has=[]"));
+        assertThat(withoutTwin(result.eris()))
+                .containsExactlyElementsOf(withoutTwin(result.reference()));
+    }
+
+    private static List<String> withoutTwin(DifferentialRun.Observed side) {
+        return rows(side).stream().filter(row -> !row.contains("grave twin:")).toList();
+    }
+
+    /** The same ways with the CraftBukkit facade on, its stacks and player inventory. Eris only. */
+    @Test
+    void graveWaysLoseAndCopyNothingThroughTheFacade() throws Exception {
+        FixtureScript granted =
+                graves(
+                        drive("grave")
+                                .prepare((target, directory) ->
+                                        ErisTomlFixture.grantNms(directory, "ItemDrive")));
+
+        List<String> rows = rows(DifferentialRun.run(granted, DifferentialRun.Target.ERIS));
+
+        requireGraves(rows, "Eris with the facade");
+        assertThat(rows)
+                .anyMatch(row -> row.contains("grave twin: store=[] ground=[STONEx6] has=[]"));
     }
 
     @Test

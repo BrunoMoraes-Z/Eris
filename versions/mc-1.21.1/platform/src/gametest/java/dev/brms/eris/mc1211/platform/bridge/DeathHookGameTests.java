@@ -325,10 +325,9 @@ public final class DeathHookGameTests {
         helper.succeed();
     }
 
-    /** An edit that cannot be built applies nothing: no half of the edits, nothing lost. */
+    /** An edit that cannot be built is skipped alone: the others apply and no drop is lost. */
     @GameTest(template = "empty", batch = BATCH)
-    public static void anUnbuildableStackLeavesTheDropsAlone(GameTestHelper helper)
-            throws Exception {
+    public static void anUnbuildableStackIsSkippedAlone(GameTestHelper helper) throws Exception {
         Pig pig = mob(helper);
         try (var mod = adds(pig, named("x-a", Items.STONE, 3), named("x-b", Items.DIRT, 4));
                 var subscription =
@@ -347,7 +346,7 @@ public final class DeathHookGameTests {
         }
         require(
                 helper,
-                ground(helper, "x-").equals(List.of("x-a x3", "x-b x4")),
+                ground(helper, "x-").equals(List.of("x-new x7")),
                 "ground " + ground(helper, "x-"));
         sweep(helper, "x-");
         helper.succeed();

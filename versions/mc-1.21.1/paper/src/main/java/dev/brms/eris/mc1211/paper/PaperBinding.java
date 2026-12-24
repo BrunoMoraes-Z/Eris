@@ -514,8 +514,17 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> entityHooks.itemDespawn().subscribe(itemEvents::onDespawn),
                 ItemDespawnEvent.class);
+        // One supplier for both hooks: both events share one handler list.
         lazy(
-                () -> entityHooks.death().subscribe(this::onEntityDeath),
+                () -> {
+                    Subscription others = entityHooks.death().subscribe(this::onEntityDeath);
+                    Subscription players =
+                            entityHooks.playerDeath().subscribe(deathEvents::onPlayerDeath);
+                    return () -> {
+                        others.close();
+                        players.close();
+                    };
+                },
                 EntityDeathEvent.class,
                 PlayerDeathEvent.class);
         lazy(

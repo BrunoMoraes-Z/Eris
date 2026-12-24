@@ -18,26 +18,41 @@ import org.bukkit.inventory.ItemStack;
  * #writeBack} then compares by identity what the plugins left with what they were given.
  *
  * <p>The bridge payload is valid only during the dispatch: a list that was never used by then reads
- * as empty afterwards.
+ * as empty afterwards. For a player each listed stack is a view of its slot ({@link DeathSlots}).
  */
 final class DeathDropList extends AbstractList<ItemStack> implements RandomAccess {
 
     private final ErisServer server;
     private final DeathDrops drops;
+    private final DeathSlots slots;
+    private final Runnable unreadable;
     private List<ItemStack> stacks;
     private ItemStack[] listed;
     private boolean closed;
 
-    DeathDropList(ErisServer server, DeathDrops drops) {
+    /**
+     * @param slots the inventory the drops come from, or null for an entity that is no real player
+     * @param unreadable told about a stack that cannot be read
+     */
+    DeathDropList(ErisServer server, DeathDrops drops, DeathSlots slots, Runnable unreadable) {
         this.server = server;
         this.drops = drops;
+        this.slots = slots;
+        this.unreadable = unreadable;
     }
 
     private List<ItemStack> stacks() {
         if (stacks == null) {
             listed = new ItemStack[closed ? 0 : drops.size()];
+            int from = 0;
             for (int i = 0; i < listed.length; i++) {
-                listed[i] = server.items().stack(drops.original(i));
+                int slot = slots == null ? -1 : slots.find(drops.original(i), from);
+                if (slot < 0) {
+                    listed[i] = server.items().stack(drops.original(i));
+                } else {
+                    listed[i] = slots.original(slot);
+                    from = slot + 1;
+                }
             }
             stacks = new ArrayList<>(List.of(listed));
         }
@@ -82,13 +97,15 @@ final class DeathDropList extends AbstractList<ItemStack> implements RandomAcces
      * one whose data changed is a replacement; any other stack, and a listed one that is there a
      * second time, is an addition. Null and empty entries are skipped, as on Paper.
      *
-     * <p>Every stack is read before the first edit is recorded, so a stack that cannot be read
-     * leaves the drops as the game has them instead of half edited.
+     * <p>Every stack is read before the first edit is recorded. A stack that cannot be read is left
+     * out alone (a listed one falls as the game has it): everything else still applies, because
+     * giving up on all of it loses the items a plugin took out of the inventory and left listed.
      */
     void writeBack() {
-        if (stacks == null) {
+        if (stacks == null && (slots == null || !slots.changed())) {
             return;
         }
+        stacks();
         Map<ItemStack, Integer> index = new IdentityHashMap<>(listed.length);
         for (int i = 0; i < listed.length; i++) {
             index.put(listed[i], i);
@@ -96,15 +113,28 @@ final class DeathDropList extends AbstractList<ItemStack> implements RandomAcces
         ItemSnapshot[] kept = new ItemSnapshot[listed.length];
         List<ItemSnapshot> added = new ArrayList<>();
         for (ItemStack stack : stacks) {
-            ItemSnapshot now = server.items().snapshotOf(stack);
-            if (now.isEmpty()) {
+            if (stack == null) {
                 continue;
             }
             Integer at = index.get(stack);
-            if (at == null || kept[at] != null) {
-                added.add(now);
-            } else {
+            boolean own = at != null && kept[at] == null;
+            ItemSnapshot now;
+            try {
+                now = server.items().snapshotOf(stack);
+            } catch (RuntimeException | LinkageError broken) {
+                unreadable.run();
+                if (own) {
+                    kept[at] = drops.original(at);
+                }
+                continue;
+            }
+            if (now.isEmpty()) {
+                continue;
+            }
+            if (own) {
                 kept[at] = now;
+            } else {
+                added.add(now);
             }
         }
         for (int i = 0; i < listed.length; i++) {

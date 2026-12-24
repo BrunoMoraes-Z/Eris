@@ -112,7 +112,14 @@ class FiredEventsTest {
             bridge.itemMerge.fire(new dev.brms.eris.bridge.ItemMerge(droppedItem, droppedItem));
             bridge.itemDespawn.fire(new dev.brms.eris.bridge.ItemDespawn(droppedItem));
             bridge.entityDeath.fire(new EntityDeath(zombie, "minecraft:fall", Optional.empty()));
-            bridge.entityDeath.fire(new EntityDeath(player, "minecraft:fall", Optional.empty()));
+            player.game = bridge;
+            bridge.playerDeath.fire(
+                    new dev.brms.eris.bridge.PlayerDeath(
+                            player,
+                            "minecraft:fall",
+                            Optional.empty(),
+                            dev.brms.eris.bridge.DeathDrops.none(),
+                            false));
             bridge.entityTeleport.fire(new EntityTeleport(item, at, at, TeleportReason.COMMAND));
             bridge.entityTeleport.fire(new EntityTeleport(player, at, at, TeleportReason.COMMAND));
             bridge.move.fire(

@@ -3,13 +3,13 @@
 package dev.brms.eris.mc1211.paper;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.brms.eris.bridge.DeathDrops;
 import dev.brms.eris.bridge.EntityDeath;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.PlayerDeath;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -26,6 +26,7 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.AfterAll;
@@ -143,17 +144,34 @@ class DeathDropsEventTest {
     private DeathDrops mobDies(ItemSnapshot... stacks) {
         DeathDrops drops = drops(stacks);
         bridge.entityDeath.fire(
-                new EntityDeath(zombie(), "minecraft:fall", Optional.empty(), drops, false));
+                new EntityDeath(zombie(), "minecraft:fall", Optional.empty(), drops));
         return drops;
     }
 
-    private DeathDrops playerDies(boolean keeps, ItemSnapshot... stacks) {
+    /** A fake player: a PlayerBridge whose drops already left it. */
+    private DeathDrops fakePlayerDies(ItemSnapshot... stacks) {
         DeathDrops drops = drops(stacks);
         var player = new FakeBridge.FakePlayer("Probe");
         player.game = bridge;
-        bridge.entityDeath.fire(
-                new EntityDeath(player, "minecraft:fall", Optional.empty(), drops, keeps));
+        bridge.entityDeath.fire(new EntityDeath(player, "minecraft:fall", Optional.empty(), drops));
         return drops;
+    }
+
+    /** A real player with {@code stacks} in the first slots, listed as the platform lists them. */
+    private PlayerDeath realDeath(boolean keeps, ItemSnapshot... stacks) {
+        var player = new FakeBridge.FakePlayer("Probe");
+        player.game = bridge;
+        for (int i = 0; i < stacks.length; i++) {
+            player.inventory().set(i, stacks[i]);
+        }
+        return new PlayerDeath(
+                player, "minecraft:fall", Optional.empty(), keeps ? drops() : drops(stacks), keeps);
+    }
+
+    private PlayerDeath playerDies(boolean keeps, ItemSnapshot... stacks) {
+        PlayerDeath death = realDeath(keeps, stacks);
+        bridge.playerDeath.fire(death);
+        return death;
     }
 
     private DeathDrops edit(Consumer<List<ItemStack>> change) {
@@ -278,33 +296,51 @@ class DeathDropsEventTest {
         assertThat(reads).hasValue(0);
     }
 
+    /** A stack whose type cannot be read. */
+    private static ItemStack broken() {
+        return new ItemStack(Material.STONE) {
+            @Override
+            public Material getType() {
+                throw new IllegalStateException("broken stack");
+            }
+        };
+    }
+
     @Test
-    void aStackThatCannotBeReadLeavesEveryDropAsItWas() {
+    void aStackThatCannotBeReadIsSkippedAlone() {
         on(
                 EntityDeathEvent.class,
                 event -> {
                     event.getDrops().remove(0);
-                    event.getDrops()
-                            .add(
-                                    new ItemStack(Material.STONE) {
-                                        @Override
-                                        public Material getType() {
-                                            throw new IllegalStateException("broken stack");
-                                        }
-                                    });
+                    event.getDrops().add(broken());
+                    event.getDrops().add(new ItemStack(Material.DIAMOND));
                 });
-        DeathDrops drops = drops(DIAMOND, STONE);
 
-        assertThatThrownBy(() ->
-                        bridge.entityDeath.fire(
-                                new EntityDeath(
-                                        zombie(),
-                                        "minecraft:fall",
-                                        Optional.empty(),
-                                        drops,
-                                        false)))
-                .hasMessage("broken stack");
-        assertThat(drops.edited()).isFalse();
+        DeathDrops drops = mobDies(DIAMOND, STONE);
+
+        assertThat(removed(drops)).containsExactly(0);
+        assertThat(drops.addedItems()).containsExactly(ItemSnapshot.of("minecraft:diamond", 1));
+        assertThat(warnings).contains(DeathEvents.UNREADABLE);
+    }
+
+    /** The case that lost items: the inventory cleared, the list left, one bad addition. */
+    @Test
+    void aBadAdditionDoesNotTakeTheListedStacksOfAClearedInventory() {
+        List<List<ItemStack>> listed = new ArrayList<>();
+        on(
+                PlayerDeathEvent.class,
+                event -> {
+                    event.getEntity().getInventory().clear();
+                    event.getDrops().add(broken());
+                    event.getItemsToKeep().add(broken());
+                    listed.add(event.getDrops());
+                });
+
+        PlayerDeath death = playerDies(false, DIAMOND, STONE);
+
+        assertThat(removed(death.drops())).isEmpty();
+        assertThat(death.drops().addedItems()).isEmpty();
+        assertThat(death.itemsToKeep()).isEmpty();
     }
 
     @Test
@@ -313,39 +349,36 @@ class DeathDropsEventTest {
         on(PlayerDeathEvent.class, event -> seen.add(event.getKeepInventory()));
 
         playerDies(true);
-        playerDies(false);
+        playerDies(false, DIAMOND);
 
         assertThat(seen).containsExactly(true, false);
     }
 
-    /** ADR-044, the item-loss rule: hard acceptance criterion. */
+    /** ADR-044 section 4a: the whole answer goes to the platform, which gives items a place. */
     @Test
-    void eachRequestToKeepItemsDiscardsEveryEdit() {
-        List<Consumer<PlayerDeathEvent>> triggers =
-                List.of(
-                        event -> event.setKeepInventory(true),
-                        event -> event.getItemsToKeep().add(new ItemStack(Material.DIAMOND)),
-                        event -> event.setCancelled(true));
-        for (Consumer<PlayerDeathEvent> trigger : triggers) {
-            on(PlayerDeathEvent.class, EventPriority.LOW, trigger);
-            // The edits come from another listener, after the request.
-            on(
-                    PlayerDeathEvent.class,
-                    event -> {
-                        event.getDrops().clear();
-                        event.getDrops().add(new ItemStack(Material.STONE));
-                    });
+    void theAnswerOfTheEventIsWrittenToTheDeath() {
+        on(
+                PlayerDeathEvent.class,
+                event -> {
+                    event.getDrops().remove(0);
+                    event.getDrops().add(new ItemStack(Material.STICK, 2));
+                    event.setKeepInventory(true);
+                    event.getItemsToKeep().add(new ItemStack(Material.STONE, 64));
+                    event.getItemsToKeep().add(null);
+                });
 
-            DeathDrops drops = playerDies(false, DIAMOND, STONE);
+        PlayerDeath death = playerDies(false, DIAMOND, STONE);
 
-            assertThat(drops.edited()).isFalse();
-            HandlerList.unregisterAll(marker);
-        }
-        assertThat(warnings).containsOnlyOnce(DeathEvents.KEEP_UNSUPPORTED);
+        assertThat(removed(death.drops())).containsExactly(0);
+        assertThat(death.drops().addedItems())
+                .containsExactly(ItemSnapshot.of("minecraft:stick", 2));
+        assertThat(death.keepInventory()).isTrue();
+        assertThat(death.itemsToKeep()).containsExactly(STONE);
+        assertThat(death.cancelled()).isFalse();
     }
 
     @Test
-    void refusingKeepInventoryUnderTheRuleDiscardsTheAdditions() {
+    void refusingKeepInventoryUnderTheRuleIsWrittenWithTheAdditions() {
         on(
                 PlayerDeathEvent.class,
                 event -> {
@@ -353,7 +386,45 @@ class DeathDropsEventTest {
                     event.getDrops().add(new ItemStack(Material.DIAMOND, 5));
                 });
 
-        assertThat(playerDies(true).edited()).isFalse();
+        PlayerDeath death = playerDies(true);
+
+        assertThat(death.keepInventory()).isFalse();
+        assertThat(death.drops().addedItems()).containsExactly(DIAMOND);
+    }
+
+    @Test
+    void aCancelledPlayerDeathWritesOnlyTheCancel() {
+        on(
+                PlayerDeathEvent.class,
+                event -> {
+                    event.getDrops().clear();
+                    event.setKeepInventory(true);
+                    event.setCancelled(true);
+                });
+
+        PlayerDeath death = playerDies(false, DIAMOND);
+
+        assertThat(death.cancelled()).isTrue();
+        assertThat(death.keepInventory()).isFalse();
+        assertThat(death.drops().edited()).isFalse();
+    }
+
+    /** A fake player's drops are out of it: a request to keep must not destroy them. */
+    @Test
+    void aFakePlayerThatAsksToKeepLosesNoDrop() {
+        List<Consumer<PlayerDeathEvent>> triggers =
+                List.of(
+                        event -> event.setKeepInventory(true),
+                        event -> event.getItemsToKeep().add(new ItemStack(Material.DIAMOND)),
+                        event -> event.setCancelled(true));
+        for (Consumer<PlayerDeathEvent> trigger : triggers) {
+            on(PlayerDeathEvent.class, EventPriority.LOW, trigger);
+            on(PlayerDeathEvent.class, event -> event.getDrops().clear());
+
+            assertThat(fakePlayerDies(DIAMOND, STONE).edited()).isFalse();
+            HandlerList.unregisterAll(marker);
+        }
+        assertThat(warnings).containsOnlyOnce(DeathEvents.KEEP_UNSUPPORTED);
     }
 
     @Test
@@ -369,12 +440,114 @@ class DeathDropsEventTest {
     }
 
     @Test
-    void aKeepThatIsTakenBackIsNoRequest() {
-        on(PlayerDeathEvent.class, EventPriority.LOW, event -> event.setKeepInventory(true));
-        on(PlayerDeathEvent.class, event -> event.setKeepInventory(false));
-        on(PlayerDeathEvent.class, EventPriority.HIGH, event -> event.getDrops().clear());
+    void theListedStacksEqualTheOnesOfTheInventory() {
+        ItemSnapshot named =
+                ItemSnapshot.of("minecraft:diamond_sword", 1)
+                        .withComponent("minecraft:custom_name", "'\"Sting\"'");
+        ItemSnapshot modded = ItemSnapshot.of("mod:shiny_gear", 3);
+        List<String> seen = new ArrayList<>();
+        on(
+                PlayerDeathEvent.class,
+                event -> {
+                    var inventory = event.getEntity().getInventory();
+                    for (int i = 0; i < event.getDrops().size(); i++) {
+                        ItemStack listed = event.getDrops().get(i);
+                        seen.add(
+                                listed.equals(inventory.getItem(i))
+                                        + " "
+                                        + inventory.getItem(i).equals(listed)
+                                        + " "
+                                        + inventory.containsAtLeast(listed, listed.getAmount()));
+                    }
+                });
 
-        assertThat(removed(playerDies(false, DIAMOND))).containsExactly(0);
+        PlayerDeath death = playerDies(false, DIAMOND, named, modded);
+
+        assertThat(seen).containsExactly("true true true", "true true true", "true true true");
+        assertThat(death.drops().edited()).isFalse();
+    }
+
+    /** A grave plugin that does not copy: on Paper its stacks keep their content. */
+    @Test
+    void stacksTakenFromTheInventoryKeepTheirContentWhenItIsCleared() {
+        for (boolean clearInventory : new boolean[] {true, false}) {
+            List<ItemStack[]> stored = new ArrayList<>();
+            PlayerDeath death = realDeath(false, DIAMOND, STONE);
+            on(
+                    PlayerDeathEvent.class,
+                    event -> {
+                        var inventory = event.getEntity().getInventory();
+                        stored.add(inventory.getContents());
+                        if (clearInventory) {
+                            inventory.clear();
+                        }
+                        event.getDrops().clear();
+                    });
+
+            bridge.playerDeath.fire(death);
+            // The platform writes the slots after the handlers.
+            death.player().inventory().set(0, ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
+
+            assertThat(stored.get(0)[0].getAmount()).isEqualTo(5);
+            assertThat(stored.get(0)[1].getAmount()).isEqualTo(64);
+            assertThat(removed(death.drops())).containsExactly(0, 1);
+            HandlerList.unregisterAll(marker);
+        }
+    }
+
+    @Test
+    void aStackKeepsItsContentWhenItsSlotIsGivenAnotherOne() {
+        List<ItemStack> stored = new ArrayList<>();
+        on(
+                PlayerDeathEvent.class,
+                event -> {
+                    var inventory = event.getEntity().getInventory();
+                    stored.add(inventory.getItem(0));
+                    stored.add(inventory.getItem(1));
+                    inventory.setItem(0, new ItemStack(Material.DIRT));
+                    event.getEntity().getEquipment().setItem(EquipmentSlot.HAND, null);
+                    inventory.removeItem(new ItemStack(Material.STONE, 64));
+                });
+
+        PlayerDeath death = playerDies(false, DIAMOND, STONE);
+
+        assertThat(stored).extracting(ItemStack::getAmount).containsExactly(5, 64);
+        assertThat(death.drops().edited()).isFalse();
+    }
+
+    /** Paper's mirror and its drop are one stack: a change through it changes what falls. */
+    @Test
+    void aStackChangedThroughTheInventoryChangesItsDrop() {
+        on(
+                PlayerDeathEvent.class,
+                event -> {
+                    var inventory = event.getEntity().getInventory();
+                    inventory.getItem(0).setAmount(2);
+                    inventory.getItem(1).setAmount(0);
+                    inventory.removeItem(new ItemStack(Material.STICK, 1));
+                });
+
+        PlayerDeath death =
+                playerDies(false, DIAMOND, STONE, ItemSnapshot.of("minecraft:stick", 4));
+
+        assertThat(death.drops().replacement(0)).isEqualTo(DIAMOND.withCount(2));
+        assertThat(removed(death.drops())).containsExactly(1);
+        assertThat(death.drops().replacement(2)).isEqualTo(ItemSnapshot.of("minecraft:stick", 3));
+    }
+
+    @Test
+    void bothDeathHooksFollowTheListeners() {
+        assertThat(bridge.entityDeath.hasSubscribers()).isFalse();
+        assertThat(bridge.playerDeath.hasSubscribers()).isFalse();
+
+        on(PlayerDeathEvent.class, event -> {});
+        assertThat(bridge.entityDeath.hasSubscribers()).isTrue();
+        assertThat(bridge.playerDeath.hasSubscribers()).isTrue();
+
+        HandlerList.unregisterAll(marker);
+        binding.reconcileHooks();
+        assertThat(bridge.entityDeath.hasSubscribers()).isFalse();
+        assertThat(bridge.playerDeath.hasSubscribers()).isFalse();
     }
 
     @Test

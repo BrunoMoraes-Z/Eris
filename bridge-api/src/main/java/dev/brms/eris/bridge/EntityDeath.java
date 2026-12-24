@@ -20,14 +20,12 @@ import java.util.Optional;
  * @param damageTypeKey the damage type key, for example {@code minecraft:fall}
  * @param killer the entity that dealt the final blow, if any
  * @param drops the items about to fall, editable while the hook runs
- * @param keepsInventory only of use for a player; removed once players use {@link PlayerDeath}
  */
 public record EntityDeath(
         LivingEntityBridge entity,
         String damageTypeKey,
         Optional<EntityBridge> killer,
-        DeathDrops drops,
-        boolean keepsInventory) {
+        DeathDrops drops) {
 
     public EntityDeath {
         Objects.requireNonNull(drops, "drops");
@@ -36,6 +34,6 @@ public record EntityDeath(
     /** A death without drops. */
     public EntityDeath(
             LivingEntityBridge entity, String damageTypeKey, Optional<EntityBridge> killer) {
-        this(entity, damageTypeKey, killer, DeathDrops.none(), false);
+        this(entity, damageTypeKey, killer, DeathDrops.none());
     }
 }

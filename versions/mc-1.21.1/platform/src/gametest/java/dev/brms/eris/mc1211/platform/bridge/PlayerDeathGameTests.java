@@ -969,15 +969,34 @@ public final class PlayerDeathGameTests {
         helper.succeed();
     }
 
+    /** One bad entry is skipped alone: nothing the rest of the answer covers may be lost. */
     @GameTest(template = "empty", batch = BATCH)
-    public static void aStackThatCannotBeBuiltWritesNothing(GameTestHelper helper) {
-        Victim victim = six(helper, "ub-");
-        victim.die(event -> {
-            removeAll(event.drops());
-            event.drops().add(ItemSnapshot.of("erisnot:anitem", 1));
+    public static void aStackThatCannotBeBuiltIsSkippedAlone(GameTestHelper helper) {
+        ItemSnapshot bad = ItemSnapshot.of("erisnot:anitem", 1);
+        Victim cleared = six(helper, "ub-");
+        cleared.die(event -> {
+            cleared.inventory().clearContent();
+            event.drops().add(bad);
         });
-        victim.expect("unbuildable", FALLEN);
-        victim.leave();
+        cleared.expect("inventory cleared, list left, one bad addition", FALLEN);
+        cleared.leave();
+        Victim edited = six(helper, "uc-");
+        edited.die(event -> {
+            event.drops().replace(0, bad);
+            event.drops().remove(1);
+            event.drops().add(bad);
+            event.drops().add(snapshot(helper, named("uc-g", Items.BRICK, 7)));
+            event.itemsToKeep(List.of(bad));
+        });
+        edited.expect(
+                "a bad replacement leaves the stack, the other edits apply",
+                "ground a x1",
+                "ground c x3",
+                "ground d x4",
+                "ground e x1",
+                "ground f x1",
+                "ground g x7");
+        edited.leave();
         helper.succeed();
     }
 

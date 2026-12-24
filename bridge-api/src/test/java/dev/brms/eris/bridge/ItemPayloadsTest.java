@@ -76,7 +76,6 @@ class ItemPayloadsTest {
     void aDeathWithoutDropsHasItsOwnEmptyList() {
         EntityDeath death = new EntityDeath(null, "minecraft:fall", Optional.empty());
         assertThat(death.drops().size()).isZero();
-        assertThat(death.keepsInventory()).isFalse();
         death.drops().add(DIRT);
         assertThat(new EntityDeath(null, "minecraft:fall", Optional.empty()).drops().edited())
                 .isFalse();
