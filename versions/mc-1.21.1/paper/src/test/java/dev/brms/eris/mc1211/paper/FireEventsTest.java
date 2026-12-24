@@ -253,7 +253,7 @@ class FireEventsTest {
                     assertThat(e.getNewState().getType()).isEqualTo(Material.FIRE);
                     assertThat(e.getNewState()).isSameAs(e.getNewState());
                     // Paper hands out a copy: changing it alone changes nothing.
-                    ((ErisBlockData) e.getNewState().getBlockData()).setProperty("age", "7");
+                    ((ErisBlockData) e.getNewState().getBlockData()).erisSet("age", "7");
                 });
         BlockSpread hook = spread(new AtomicInteger());
 
@@ -286,7 +286,7 @@ class FireEventsTest {
                 false,
                 e -> {
                     var data = (ErisBlockData) e.getNewState().getBlockData();
-                    data.setProperty("age", "7");
+                    data.erisSet("age", "7");
                     e.getNewState().setBlockData(data);
                 });
         BlockSpread hook = spread(new AtomicInteger());

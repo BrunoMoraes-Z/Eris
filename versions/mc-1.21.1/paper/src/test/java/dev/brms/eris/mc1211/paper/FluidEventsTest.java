@@ -111,6 +111,7 @@ class FluidEventsTest {
 
     private FakeBridge.FakePlayer player() {
         FakeBridge.FakePlayer player = new FakeBridge.FakePlayer("Probe");
+        player.game = bridge;
         bridge.online.add(player);
         return player;
     }

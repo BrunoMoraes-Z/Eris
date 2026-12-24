@@ -6,15 +6,21 @@ import dev.brms.eris.bridge.BlockLoot;
 import dev.brms.eris.bridge.ChunkBridge;
 import dev.brms.eris.bridge.ChunkCapture;
 import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.LightningStrike;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.bridge.WeatherChange;
 import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.bridge.WorldEnvironment;
+import dev.brms.eris.mc1211.platform.LightningMixinSupport;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
@@ -23,6 +29,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -66,6 +73,11 @@ final class McWorld implements WorldBridge {
     static final int MIRROR_TICKS = 40;
 
     private static volatile Map<String, GameRules.Key<?>> ruleKeys;
+
+    // The game keeps only the visual flag, which its own harmless bolts share (ADR-050). Weak: a
+    // bolt lives a few ticks.
+    private static final Set<LightningBolt> EFFECT_BOLTS =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
     private final ErisGameBridge bridge;
     private final MinecraftServer server;
@@ -292,19 +304,44 @@ final class McWorld implements WorldBridge {
     public void setRaining(boolean raining) {
         bridge.requireMainThread("world weather");
         ServerLevel current = level;
-        if (current != null) {
-            // Zero durations: the game picks fresh random ones, as Paper's setStorm does.
-            current.setWeatherParameters(0, 0, raining, current.getLevelData().isThundering());
+        var data = levelData();
+        if (current == null || data == null) {
+            return;
         }
+        // Paper's setStorm (build 133): ask as PLUGIN, write one value, and zero its timer and the
+        // clear timer whatever the answer, so the game draws fresh durations.
+        if (bridge.worldHooksImpl()
+                .allows(
+                        current,
+                        data,
+                        WeatherChange.Kind.RAIN,
+                        raining,
+                        WeatherChange.Cause.PLUGIN)) {
+            data.setRaining(raining);
+        }
+        data.setRainTime(0);
+        data.setClearWeatherTime(0);
     }
 
     @Override
     public void setThundering(boolean thundering) {
         bridge.requireMainThread("world weather");
         ServerLevel current = level;
-        if (current != null) {
-            current.setWeatherParameters(0, 0, current.getLevelData().isRaining(), thundering);
+        var data = levelData();
+        if (current == null || data == null) {
+            return;
         }
+        if (bridge.worldHooksImpl()
+                .allows(
+                        current,
+                        data,
+                        WeatherChange.Kind.THUNDER,
+                        thundering,
+                        WeatherChange.Cause.PLUGIN)) {
+            data.setThundering(thundering);
+        }
+        data.setThunderTime(0);
+        data.setClearWeatherTime(0);
     }
 
     @Override
@@ -1103,6 +1140,7 @@ final class McWorld implements WorldBridge {
                     net.minecraft.world.entity.MobSpawnType.COMMAND,
                     null);
         }
+        LightningMixinSupport.note(entity, LightningStrike.Cause.CUSTOM);
         current.addFreshEntityWithPassengers(entity);
         // addFreshEntityWithPassengers is void: a mod that cancelled the join leaves it removed.
         return entity.isRemoved() ? Optional.empty() : Optional.of(bridge.entity(entity));
@@ -1121,7 +1159,18 @@ final class McWorld implements WorldBridge {
         }
         bolt.moveTo(at.x(), at.y(), at.z());
         bolt.setVisualOnly(effectOnly);
-        return current.addFreshEntity(bolt) ? Optional.of(bridge.entity(bolt)) : Optional.empty();
+        if (effectOnly) {
+            EFFECT_BOLTS.add(bolt);
+        }
+        LightningMixinSupport.note(bolt, LightningStrike.Cause.CUSTOM);
+        current.addFreshEntity(bolt);
+        // Also when refused, as Paper: the plugin gets a bolt that is not in the world.
+        return Optional.of(bridge.entity(bolt));
+    }
+
+    /** Whether {@code bolt} was made by {@link #strikeLightning} as an effect only. */
+    static boolean isEffectBolt(LightningBolt bolt) {
+        return EFFECT_BOLTS.contains(bolt);
     }
 
     @Override

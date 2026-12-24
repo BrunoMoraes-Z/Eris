@@ -540,10 +540,38 @@ public final class PaperBinding implements AutoCloseable {
                                                                 PlayerTeleportEvent.class)),
                 EntityTeleportEvent.class,
                 PlayerTeleportEvent.class);
+        // ADR-043: game mode, food and health. The platform does nothing until subscribed.
+        var playerState = new PlayerStateEvents(server, manager);
+        lazy(
+                () -> hooks.gameModeChange().subscribe(playerState::onGameMode),
+                org.bukkit.event.player.PlayerGameModeChangeEvent.class);
+        lazy(
+                () -> hooks.foodChange().subscribe(playerState::onFood),
+                org.bukkit.event.entity.FoodLevelChangeEvent.class);
+        lazy(
+                () -> entityHooks.regainHealth().subscribe(playerState::onRegainHealth),
+                org.bukkit.event.entity.EntityRegainHealthEvent.class);
         inventoryEvents = new InventoryEvents(server, manager);
         blockEvents = new BlockEvents(server, manager);
         gameplayEvents = new GameplayEvents(server, manager);
         hangingEvents = new HangingEvents(server, manager);
+        // ADR-050: one hook for both weather events, the handler picks by kind.
+        WeatherEvents weatherEvents = new WeatherEvents(server, manager);
+        lazy(
+                () -> worldHooks.weather().subscribe(weatherEvents::onWeather),
+                org.bukkit.event.weather.WeatherChangeEvent.class,
+                org.bukkit.event.weather.ThunderChangeEvent.class);
+        lazy(
+                () ->
+                        worldHooks
+                                .lightning()
+                                .subscribe(
+                                        weatherEvents::onLightning,
+                                        () ->
+                                                manager.hasCancelAwareListeners(
+                                                        org.bukkit.event.weather
+                                                                .LightningStrikeEvent.class)),
+                org.bukkit.event.weather.LightningStrikeEvent.class);
         manager.onRegistration(this::listenerRegistered);
         hooksReady = true;
         refreshLoginHooks();

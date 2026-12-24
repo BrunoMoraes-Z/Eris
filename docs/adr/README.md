@@ -23,11 +23,11 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [015](015-modded-content-and-world-naming.md) | Modded items/blocks and world naming | Accepted |
 | [016](016-fake-player-and-machine-event-policy.md) | Plugin control over fake-player and machine events | Accepted (requirement); API proposed |
 | [017](017-spigot-mapped-plugin-remapper.md) | Spigot-mapped plugin remapper (L1): licences, per-jar stage, cache |  Accepted |
-| [019](019-entity-persistent-data.md) | Persistent data of entities: Paper's `BukkitValues` format, kept through save, load, dimension change and respawn; `EntityBridge#persistentData` | Contract accepted, not implemented; keeping the data on a server without plugins awaits the owner |
+| [019](019-entity-persistent-data.md) | Persistent data of entities: Paper's `BukkitValues` format, kept through save, load, dimension change and respawn; `EntityBridge#persistentData` | Platform half implemented (also without plugins, confirmed by the owner); binding pending |
 | [018](018-packet-access-and-netty-pipeline.md) | Packet access and the Netty pipeline (ProtocolLib): real channel for NMS-granted plugins, `MinecraftServer#getServer` accessor Mixin as an exception to the M5 member rule, `CraftChatMessage`, negotiation guard (no payload hiding, decided by owner 2026-12-21), configuration send queue and pong hold for granted plugins (Amendments C to E) | Accepted |
 | [020](020-items-and-inventories.md) | Items, inventories and the Material strategy (M3) | Accepted (amended after the architect review) |
 | [021](021-bundled-spark.md) | Bundled spark profiler (replaces `/timings`) | Implemented |
-| [022](022-blocks-and-player-state.md) | Blocks, block events and player state (M3 block half; Amendment E: chunk capture, biome, pending loot; Amendment G: piston move reaction, contract only) | Accepted |
+| [022](022-blocks-and-player-state.md) | Blocks, block events and player state (M3 block half; Amendment E: chunk capture, biome, pending loot; Amendment G: piston move reaction) | Accepted |
 | [023](023-same-name-command-policy.md) | Same-name command policy (plugin beats vanilla, mod beats plugin) | Accepted, reviewed |
 | [024](024-legacy-api-class-rewrite.md) | Legacy API class rewrite (`InventoryView` and the enum-to-interface types) | Accepted |
 | [025](025-entity-owner-tamed-shooter-contract.md) | Entity owner, tamed state and projectile shooter | Accepted (shooterBlock deferred) |
@@ -45,8 +45,10 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [037](037-plugin-messaging-bridge.md) | Plugin messaging bridge (`Player#sendPluginMessage`, `PluginMessageEvent` source, BungeeCord/Velocity channels) over NeoForge payloads, never shadowing a mod channel; `PluginMessagingBridge` in `bridge-api` | Accepted |
 | [039](039-world-protection-events.md) | World-protection events for WorldGuard and GriefPrevention: fire, fluids, buckets, hoppers, hangings, object damage, commands; decided at the action site; contracts and tracks | Accepted for the scope; contracts, fire, fluids, buckets, hoppers and commands implemented, the rest pending |
 | [041](041-plugin-command-argument-completion.md) | Argument completion of plugin commands (`Command#tabComplete`, `TabCompleter`, `TabCompleteEvent`) through the Brigadier `args` node; `CommandHandler#complete` in `bridge-api` | Accepted; implemented, review pending |
+| [043](043-player-action-events.md) | Player action events: game mode, food level, health regain, item consume, bed enter and leave, shearing (player and dispenser), fishing; hooked on the result of the NeoForge event or at the action site; contracts and tracks | Proposed; contracts landed, game mode, food and health implemented, the rest pending |
 | [044](044-item-entities-and-death-drops.md) | Item entities and death drops: `ItemSpawnEvent`, `ItemMergeEvent`, `ItemDespawnEvent`, and the real drops in `EntityDeathEvent`/`PlayerDeathEvent`, the latter with the full inventory still in place; closes GriefPrevention's unlocked death drops | Implemented, Amendment A included; no-plugin parity and test pack green |
 | [049](049-inventory-stacks-hold-the-stack-object.md) | Inventory stacks hold the game's stack object instead of a slot, as Paper: `LiveStack` in `bridge-api`; ends item loss in plugins that save, clear and restore without cloning; replaces `DeathSlots` | Implemented; gate passed, mod containers checked at bridge level only |
+| [050](050-weather-and-entity-state-events.md) | Weather and entity state events: rain, thunder, lightning, combust, tame, transform, zap, creeper power; contracts, tracks and differential rows. Mob targets wait for entity persistent data | Proposed; not implemented |
 
 ## Template
 

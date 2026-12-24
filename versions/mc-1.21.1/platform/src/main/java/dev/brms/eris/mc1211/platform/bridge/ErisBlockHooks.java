@@ -684,9 +684,15 @@ final class ErisBlockHooks
                             mod);
             boolean refused = false;
             boolean holding = placement != null && placement.holdFullBucket();
+            // Read before the listeners run, so that only their changes are seen as changes.
+            int count = held.getCount();
+            net.minecraft.core.component.DataComponentPatch patch = held.getComponentsPatch();
             try {
                 placeHook.fire(payload);
                 refused = !mod && payload.cancelled();
+                if (placement != null && !mod) {
+                    placement.listened(held, count, patch);
+                }
             } finally {
                 if (holding) {
                     placement.answered(refused);

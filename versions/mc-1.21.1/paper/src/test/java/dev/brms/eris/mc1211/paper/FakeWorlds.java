@@ -343,8 +343,14 @@ final class FakeWorlds implements WorldDirectory {
         @Override
         public Optional<EntityBridge> strikeLightning(LocationRecord at, boolean effectOnly) {
             game.requireMain("lightning strike");
-            FakeEntity bolt = new FakeEntity(game, "minecraft:lightning_bolt", at);
-            entities.add(bolt);
+            FakeBolt bolt = new FakeBolt(game, at, effectOnly);
+            dev.brms.eris.bridge.LightningStrike strike =
+                    new dev.brms.eris.bridge.LightningStrike(
+                            bolt, dev.brms.eris.bridge.LightningStrike.Cause.CUSTOM, false);
+            game.lightning.fire(strike);
+            if (!strike.cancelled()) {
+                entities.add(bolt);
+            }
             return Optional.of(bolt);
         }
 
@@ -611,6 +617,23 @@ final class FakeWorlds implements WorldDirectory {
     }
 
     /** A non-living entity of the fake game. */
+    static final class FakeBolt extends FakeEntity {
+        boolean effect;
+        dev.brms.eris.bridge.PlayerBridge causingPlayer;
+
+        FakeBolt(FakeBridge game, LocationRecord at, boolean effect) {
+            super(game, "minecraft:lightning_bolt", at);
+            this.effect = effect;
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.LightningInfo> lightning() {
+            return Optional.of(
+                    new dev.brms.eris.bridge.LightningInfo(
+                            effect, Optional.ofNullable(causingPlayer)));
+        }
+    }
+
     static class FakeEntity implements EntityBridge {
         FakeBridge game;
         final UUID uuid;

@@ -174,7 +174,16 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
         bridge.requireMainThread("entity equipment");
         LivingEntity living = living();
         if (living != null) {
-            living.setItemSlot(slot(slot), bridge.itemCodec().toStack(stack));
+            net.minecraft.world.item.ItemStack made = bridge.itemCodec().toStack(stack);
+            // A player's equipment is its inventory lists, written past any limit: the one of
+            // McInventory#set applies.
+            made.limitSize(
+                    McLiveStack.limit(
+                            living instanceof net.minecraft.world.entity.player.Player player
+                                    ? player.getInventory()
+                                    : null,
+                            living.getItemBySlot(slot(slot)).getCount()));
+            living.setItemSlot(slot(slot), made);
         }
     }
 

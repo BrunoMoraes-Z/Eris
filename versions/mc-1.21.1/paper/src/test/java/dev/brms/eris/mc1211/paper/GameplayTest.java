@@ -139,8 +139,64 @@ class GameplayTest {
     }
 
     @Test
+    void theStackOfAnInteractionIsTheStackInTheHand() {
+        FakeBridge.FakePlayer player = player();
+        cancel = false;
+        for (boolean offHand : new boolean[] {false, true}) {
+            int slot = offHand ? 40 : player.heldSlot();
+            player.inventory().set(slot, stone());
+            seen.clear();
+            bridge.blocks.interactHook.fire(air(player, offHand, false));
+
+            ((PlayerInteractEvent) seen.get(0)).getItem().setAmount(2);
+
+            assertThat(player.inventory().get(slot).count()).isEqualTo(2);
+            player.inventory().set(slot, ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
+        }
+    }
+
+    @Test
+    void aVetoedInteractionHandsOutACopy() {
+        FakeBridge.FakePlayer player = player();
+        player.inventory().set(player.heldSlot(), stone());
+        cancel = false;
+        seen.clear();
+        Bukkit.getPluginManager()
+                .registerEvent(
+                        PlayerInteractEvent.class,
+                        new org.bukkit.event.Listener() {},
+                        EventPriority.MONITOR,
+                        (l, event) -> {
+                            PlayerInteractEvent click = (PlayerInteractEvent) event;
+                            if (click.useItemInHand() == org.bukkit.event.Event.Result.DENY) {
+                                click.getItem().setAmount(1);
+                            }
+                        },
+                        plugin);
+        PlayerInteract vetoed = air(player, false, true);
+        vetoed.useItemResult(dev.brms.eris.bridge.Tri.FALSE);
+        bridge.blocks.interactHook.fire(vetoed);
+
+        assertThat(player.inventory().get(player.heldSlot()).count()).isEqualTo(3);
+        player.inventory().set(player.heldSlot(), ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
+    }
+
+    private PlayerInteract air(FakeBridge.FakePlayer player, boolean offHand, boolean vetoed) {
+        return new PlayerInteract(
+                player,
+                PlayerInteract.Kind.RIGHT_CLICK_AIR,
+                WORLD,
+                Optional.empty(),
+                Optional.empty(),
+                offHand,
+                stone(),
+                vetoed);
+    }
+
+    @Test
     void interactBuildsPaperSEventAndMapsTheTwoOutcomes() {
         FakeBridge.FakePlayer player = player();
+        player.inventory().set(player.heldSlot(), stone());
         seen.clear();
         cancel = true;
         PlayerInteract denied =

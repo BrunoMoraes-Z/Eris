@@ -5,7 +5,14 @@ package org.bukkit.craftbukkit;
 import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.mc1211.paper.ErisServer;
 import dev.brms.eris.mc1211.paper.ErisWorld;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.function.Predicate;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.AABB;
+import org.bukkit.util.BoundingBox;
 
 /**
  * The {@code World} of a server with the CraftBukkit facade (ADR-012). Plugins cast a {@code World}
@@ -28,6 +35,33 @@ public class CraftWorld extends ErisWorld {
     @Override
     protected org.bukkit.block.Block newBlock(int x, int y, int z) {
         return new org.bukkit.craftbukkit.block.CraftBlock(erisServer(), this, x, y, z);
+    }
+
+    /**
+     * Paper's {@code CraftWorld#getNearbyEntities(BoundingBox, Predicate)}: the level's own search,
+     * so mod entities answer with their real boxes. Known difference: the parts of a multipart
+     * entity (the ender dragon's) have no wrapper in Eris and are left out.
+     */
+    @Override
+    @SuppressWarnings("rawtypes")
+    protected Collection<org.bukkit.entity.Entity> nearbyEntities(
+            BoundingBox box, Predicate filter) {
+        AABB area =
+                new AABB(
+                        box.getMinX(),
+                        box.getMinY(),
+                        box.getMinZ(),
+                        box.getMaxX(),
+                        box.getMaxY(),
+                        box.getMaxZ());
+        List<org.bukkit.entity.Entity> nearby = new ArrayList<>();
+        for (Entity found : getHandle().getEntities((Entity) null, area, any -> true)) {
+            org.bukkit.entity.Entity wrapper = getEntity(found.getUUID());
+            if (wrapper != null && (filter == null || filter.test(wrapper))) {
+                nearby.add(wrapper);
+            }
+        }
+        return nearby;
     }
 
     /**

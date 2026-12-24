@@ -11,6 +11,7 @@ import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.ProfileData;
 import dev.brms.eris.bridge.WorldBridge;
+import java.lang.invoke.MethodHandles;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.util.Optional;
@@ -44,6 +45,7 @@ final class ErisObjects {
     private final GameBridge bridge;
     private final ErisConsoleSender console;
     private final CraftFacade facade;
+    private final BlockDataClasses blockDataClasses;
     private final ConcurrentHashMap<UUID, Player> players = new ConcurrentHashMap<>();
     // The bridge player of each wrapped player, for the wrappers that are not an ErisPlayer (the
     // CraftBukkit facade's CraftPlayer owns its ErisPlayer, so a plugin hands one to an API call).
@@ -64,6 +66,10 @@ final class ErisObjects {
     ErisObjects(ErisServer server, GameBridge bridge, CraftFacade facade) {
         this.server = server;
         this.facade = facade;
+        this.blockDataClasses =
+                facade == null
+                        ? new BlockDataClasses(MethodHandles.lookup(), ErisBlockData.class)
+                        : facade.blockDataClasses();
         this.bridge = bridge;
         this.console = new ErisConsoleSender(server, bridge.console());
     }
@@ -161,9 +167,20 @@ final class ErisObjects {
                                         : facade.newWorld(server, world));
     }
 
+    private Entity refusedBolt;
+
+    /**
+     * Holds on to the last refused lightning bolt: the plugin that struck it gets this wrapper, and
+     * nothing else keeps it alive between the event and the return (ADR-050).
+     */
+    void refusedBolt(Entity bolt) {
+        refusedBolt = bolt;
+    }
+
     /** Drops the wrapper of an unloaded world; a later load creates a fresh one. */
     void forgetWorld(String key) {
         worlds.remove(key);
+        refusedBolt = null;
     }
 
     /** The wrapper of the loaded world with this dimension key, or null when it is not loaded. */
@@ -227,7 +244,7 @@ final class ErisObjects {
 
     private Entity create(EntityBridge entity) {
         if ("minecraft:lightning_bolt".equals(entity.typeKey())) {
-            return new ErisLightning(server, entity, false);
+            return new ErisLightning(server, entity);
         }
         if ("minecraft:item".equals(entity.typeKey())) {
             return facade == null
@@ -431,21 +448,7 @@ final class ErisObjects {
 
     /** Block data over a canonical state string; {@code explicit} is null for data of the world. */
     ErisBlockData blockData(String state, java.util.Set<String> explicit) {
-        String key = Blocks.keyOf(state);
-        if (key.endsWith("_wall_sign") && !key.endsWith("_hanging_sign")) {
-            return new ErisWallSignData(server, state, explicit);
-        }
-        if (key.endsWith("_sign")
-                && !key.endsWith("_wall_sign")
-                && !key.endsWith("_hanging_sign")) {
-            return new ErisSignData(server, state, explicit);
-        }
-        if (facade != null) {
-            return facade.newBlockData(server, state, explicit);
-        }
-        return state.contains("waterlogged=")
-                ? new ErisWaterloggedData(server, state, explicit)
-                : new ErisBlockData(server, state, explicit);
+        return blockDataClasses.create(server, state, explicit);
     }
 
     /** A block state snapshot; a placed one reads the pending loot of its block once. */
@@ -556,6 +559,17 @@ final class ErisObjects {
         dev.brms.eris.bridge.LiveStack stack =
                 peek ? inventory.peekLive(slot) : inventory.live(slot);
         return stack == null ? null : mirror(held(inventory, stack));
+    }
+
+    /**
+     * The stack in a player's hand as an event hands it out: the live object, as Paper's mirror
+     * (ADR-049), or {@code null} for an empty hand.
+     */
+    ErisItemStack heldView(dev.brms.eris.bridge.PlayerBridge player, boolean offHand) {
+        return view(
+                player.inventory(),
+                offHand ? ErisPlayerInventory.OFF_HAND : player.heldSlot(),
+                false);
     }
 
     /** The stack in a hand: never null, and for an empty slot a stack that is in no slot. */

@@ -206,6 +206,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.lpdrive");
     }
 
+    /** The {@code weatherdrive} fixture plugin: drives weather and lightning (ADR-050). */
+    public static Path weatherDrivePlugin() {
+        return required("eris.test.fixture.weatherdrive");
+    }
+
     /** The {@code wedrive} fixture plugin: drives WorldEdit commands as the bot. */
     public static Path wedrivePlugin() {
         return required("eris.test.fixture.wedrive");
@@ -236,6 +241,16 @@ public final class TestEnvironment {
         return required("eris.test.fixture.hangingdrive");
     }
 
+    /** The {@code playerdrive} fixture plugin: stages the player state events (ADR-043). */
+    public static Path playerDrivePlugin() {
+        return required("eris.test.fixture.playerdrive");
+    }
+
+    /** The {@code healload} fixture plugin: the heal load of ADR-043 section 10. */
+    public static Path healLoadPlugin() {
+        return required("eris.test.fixture.healload");
+    }
+
     /** The {@code hopperdrive} fixture plugin: stages automatic item transfers (ADR-039). */
     public static Path hopperDrivePlugin() {
         return required("eris.test.fixture.hopperdrive");
@@ -249,6 +264,11 @@ public final class TestEnvironment {
     /** The {@code viewdrive} fixture plugin: stacks a plugin takes from inventories (ADR-049). */
     public static Path viewDrivePlugin() {
         return required("eris.test.fixture.viewdrive");
+    }
+
+    /** The {@code helddrive} fixture plugin: stacks an event hands out, and stacks above 99. */
+    public static Path heldDrivePlugin() {
+        return required("eris.test.fixture.helddrive");
     }
 
     /** The {@code hopperload} fixture plugin: 1000 running hoppers (ADR-039 section 9). */

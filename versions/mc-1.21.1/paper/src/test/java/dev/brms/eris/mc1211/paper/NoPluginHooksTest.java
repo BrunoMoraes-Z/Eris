@@ -39,7 +39,10 @@ class NoPluginHooksTest {
                                     bridge.move,
                                     bridge.blocks.dropItemsHook,
                                     bridge.hangingPlace,
-                                    bridge.objectDamage))
+                                    bridge.objectDamage,
+                                    bridge.gameModeChange,
+                                    bridge.foodChange,
+                                    bridge.regainHealth))
                     .noneMatch(FakeBridge.FakeHook::hasSubscribers);
         }
     }

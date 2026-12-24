@@ -11,8 +11,6 @@ import org.junit.jupiter.api.Test;
  * WorldGuard 7.0.12 asks {@code Block#getPistonMoveReaction()} for every block an extending piston
  * pushes. A binding without it throws there, and ten failures in the window disable the plugin,
  * which leaves every region unprotected. No player and no region is needed.
- *
- * <p>This fails on Eris until the method exists.
  */
 class PistonDisableDifferentialTest {
 
