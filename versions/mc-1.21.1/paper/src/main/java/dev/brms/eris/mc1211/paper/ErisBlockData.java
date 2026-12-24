@@ -19,10 +19,6 @@ import org.bukkit.block.data.BlockData;
  *
  * <p>The typed sub-interfaces ({@code Directional}, {@code Stairs} and so on) are added per block
  * by {@link BlockDataClasses}.
- *
- * <p>Known differences from Paper: the sub-interfaces outside {@link BlockDataTraits} (rails,
- * redstone wire, pistons and others) are missing, so an {@code instanceof} of them is false and
- * those properties are reachable through the string form only.
  */
 @SuppressWarnings({"unchecked", "this-escape", "removal", "deprecation"})
 public class ErisBlockData extends UnsupportedBlockData
