@@ -790,6 +790,38 @@ public class ErisPlayer extends UnsupportedPlayer {
         sendBlockChanges(blocks);
     }
 
+    /**
+     * Paper's {@code CraftPlayer#sendMultiBlockChange}, which the overload with the light flag
+     * calls too: fake blocks in the world the player is in. The whole map is read before anything
+     * is sent, with Paper's exceptions (a null map, position or data is a NullPointerException, a
+     * foreign data a ClassCastException) and the last entry of a block wins. Known difference:
+     * Paper batches one packet per chunk section, here each block is one packet.
+     */
+    @Override
+    @SuppressWarnings("rawtypes")
+    public void sendMultiBlockChange(java.util.Map blockChanges) {
+        record At(int x, int y, int z) {}
+        java.util.Map<At, String> changes = new java.util.LinkedHashMap<>();
+        for (Object each : blockChanges.entrySet()) {
+            java.util.Map.Entry entry = (java.util.Map.Entry) each;
+            org.bukkit.block.data.BlockData data =
+                    (org.bukkit.block.data.BlockData) entry.getValue();
+            io.papermc.paper.math.Position position =
+                    (io.papermc.paper.math.Position) entry.getKey();
+            changes.put(
+                    new At(position.blockX(), position.blockY(), position.blockZ()),
+                    ((ErisBlockData) data).state());
+        }
+        AsyncGuard.run(
+                server,
+                "Player#sendMultiBlockChange",
+                () -> {
+                    String world = bridge.worldKey();
+                    changes.forEach((at, state) ->
+                            bridge.sendBlockChange(world, at.x(), at.y(), at.z(), state));
+                });
+    }
+
     @Override
     @SuppressWarnings("deprecation")
     public void sendTitle(String title, String subtitle) {
