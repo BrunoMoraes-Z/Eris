@@ -104,19 +104,12 @@ public final class LogNormalizer {
     private static final String PATREON_LOADER_DONE = "Finished loading patreon effects.";
 
     /**
-     * JourneyMap's update check asks {@code https://neoforge.curseupdate.com/32274/journeymap}, a
-     * remote service that does not always give the same answer: {@code BETA ... Target:
-     * 1.21.1-6.0.0-beta.52} or {@code UP_TO_DATE ... Target: null}. The second one is in the test
-     * pack logs of the development machine {@code eris/logs/2026-12-22-1}, {@code -6}, {@code -7},
-     * {@code -8} and {@code official/logs/2026-12-23-2} ({@code .log.gz}), of 24 boots saved on
-     * 2026-12-23; the logs are not in the repository. Only these two answers for this one mod, on
-     * NeoForge's own thread and logger, are masked; the installed version stays compared, and so
-     * does the line being there at all.
+     * NeoForge's update check asks each mod's remote server, so what it logs, and whether it logs
+     * anything before the run ends, depends on the network and on what those servers answer. Its
+     * one WARN (read with javap on {@code VersionChecker$1} of FancyModLoader 4.0.45) is this text
+     * with the exception; its other lines are INFO.
      */
-    private static final Pattern JOURNEYMAP_REMOTE_ANSWER =
-            Pattern.compile(
-                    "^\\[journeymap\\] Found status: (?:BETA (Current: \\S+) Target: (?!null$)\\S+"
-                            + "|UP_TO_DATE (Current: \\S+) Target: null)$");
+    private static final String VERSION_CHECK_FAILED = "Failed to process update information";
 
     /**
      * Messages that carry a hash-set rendering: the elements are the same, their order is not.
@@ -267,6 +260,8 @@ public final class LogNormalizer {
                                         && !erisOwned(entry))
                                 || REPEATED_ANNOUNCEMENT.matcher(entry.message()).find()
                                 || isPatreonLoaderDone(entry)
+                                || isVersionCheck(entry)
+                                || TwilightRuleRace.isRaceError(entry)
                                 || isIronsLibTimeout(entry)))) {
             return "";
         }
@@ -279,12 +274,6 @@ public final class LogNormalizer {
         message = NESTED_PARENT.matcher(message).replaceFirst("$1 [parent: <any>, ");
         if (modpack) {
             message = sortUnorderedLists(message, entry.logger());
-            if (isVersionCheck(entry)) {
-                message =
-                        JOURNEYMAP_REMOTE_ANSWER
-                                .matcher(message)
-                                .replaceFirst("[journeymap] Found status: <remote answer> $1$2");
-            }
         }
         if (modpack
                 && entry.level().equals("INFO")
@@ -310,9 +299,15 @@ public final class LogNormalizer {
     }
 
     private static boolean isVersionCheck(LogEntry entry) {
-        return entry.level().equals("INFO")
-                && entry.thread().equals("NeoForge Version Check")
-                && entry.logger().equals("ne.ne.fm.VersionChecker/");
+        if (!entry.thread().equals("NeoForge Version Check")
+                || !entry.logger().equals("ne.ne.fm.VersionChecker/")
+                || erisOwned(entry)) {
+            return false;
+        }
+        // An INFO line with a continuation has unrelated output glued to it: keep it compared.
+        return (entry.level().equals("INFO") && entry.continuation().isEmpty())
+                || (entry.level().equals("WARN")
+                        && entry.message().strip().equals(VERSION_CHECK_FAILED));
     }
 
     private static boolean isIronsLibTimeout(LogEntry entry) {
