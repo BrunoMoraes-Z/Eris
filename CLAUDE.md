@@ -27,7 +27,7 @@ Mod stability > performance > plugin compatibility. Without plugins, Eris behave
 - `eris-compat-tester`: tries a build as a server owner and a player would, against Paper or official NeoForge; reports, does not fix.
 - `eris-reviewer`: independent validation of finished work before it is committed.
 
-Model policy: every agent runs on **Sonnet 5.5** at medium effort, including design, research, validation and complex debugging.
+Model policy: engineers (`*-engineer`) and `eris-compat-tester` run on **Sonnet**; `eris-architect`, `mc-internals-investigator` and `eris-reviewer` run on **Opus** for design, research, validation and complex debugging.
 
 ## Workflow
 1. The coordinator splits a phase into tracks (with `eris-architect` when contracts are involved).

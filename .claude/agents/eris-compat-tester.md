@@ -2,7 +2,7 @@
 name: eris-compat-tester
 description: Player-like compatibility tester for Eris. Use after a build is ready, or when a bug is reported from real use: boots the distributable jar with real third-party plugins and mods, pings and joins it with a client, performs the steps a player would, compares each step with Paper (plugins) or official NeoForge (mods) and reports differences with logs and a reproduction. Does not fix code.
 tools: Read, Grep, Glob, Bash, Write, WebFetch, WebSearch
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 ---
 

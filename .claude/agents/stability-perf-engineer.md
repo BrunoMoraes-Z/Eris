@@ -2,7 +2,7 @@
 name: stability-perf-engineer
 description: Eris stability, system-test and performance specialist. Use for testkit (boot, log parity, modpack stress, fixture plugins), JMH benchmarks, MSPT and boot-time measurement, crash report and log analysis, regression debugging, and defining/gating performance budgets.
 tools: Read, Grep, Glob, Bash, Edit, Write, WebFetch, WebSearch
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 ---
 
