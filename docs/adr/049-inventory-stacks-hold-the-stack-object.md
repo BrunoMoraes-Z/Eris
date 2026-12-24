@@ -173,9 +173,24 @@ This replaces `DeathSlots` (147 lines) with a short list. It is the last track: 
 - Writes off the main thread throw.
 - In adapter containers a view is a copy: it does not show later changes of the slot, also not those made through a second view, and `setItem` may clamp the amount, as today.
 - A view taken **before** a death follows the stack to the ground (Paper drops a copy). Views taken in the event do not.
-- **Not covered, still detached copies:** `PlayerInteractEvent#getItem`, `getItemOnCursor`, `Item#getItemStack`. For the first, `event.getItem().setAmount(n - 1)` consumes nothing on Eris, so a plugin's usable item never runs out **[verified in the code, not run]**. That is the next slice, with the same contract, and should follow soon.
+- **Not covered, still detached copies:** `getItemOnCursor`, `Item#getItemStack`.
 - `PlayerInventory#getItem(EquipmentSlot)` gives an air stack for an empty armor slot on Paper **[verified]** and `null` on Eris. Small; V3 fixes it.
 - **A hopper drains a slot.** A view taken before reads empty on Eris (`AIRx0`), and after a partial drain the reduced count; on Paper it keeps the old stack (`DIAMONDx5` after all five moved). The cause is the game's hopper code, not the view: NeoForge's item handler path splits the slot's own object (`InvWrapper#extractItem`, `Container#removeItem`, `ItemStack#split`), while Paper's `hopperPull` puts a reduced copy into the slot **[verified with `javap`]**. Eris keeps NeoForge's hopper: parity forbids changing it. Effect on a plugin that saved a chest's contents and restores them after a drain: Paper puts the items back although the hopper also has them, Eris puts nothing back **[inferred, not run]**. `InventoryViewDifferentialTest` pins one value for each server.
+
+## Stacks of events (added later, `HeldItemDifferentialTest`)
+
+`PlayerInteractEvent#getItem` and `BlockPlaceEvent#getItemInHand` hand out the live stack of the hand, with this contract. Before, they were copies, and a plugin that took an item through them took nothing **[probe]**. A mod-vetoed event still gets a copy (ADR-028), and so does a placement a mod made from a stack that is not in the hand. `HangingPlaceEvent` gets a copy, as on Paper.
+
+NeoForge writes the count of a finished placement over the held stack after the event; Paper does so only for a stack its listeners left as it was. `ErisBlockHooks` compares the stack before and after the listeners, and `PlacementFrames` puts their result back when the placement returns. Without a listener there is no frame.
+
+Known differences:
+
+- A `setType` of the event's stack in `BlockPlaceEvent` refuses the placement. Paper places the old block and consumes one of the new item. The game on Eris still holds the old object, so nothing would be consumed and a block would appear for free.
+- A `setType` of the event's stack in a right click in the air denies the use of the item. The game still holds the old object, and the result of using it would overwrite the new item. Paper goes on with the new type, so an item that acts by itself does not act on Eris in that click.
+
+## Stacks above 99
+
+A player's inventory takes any count in `setItem`, and the game cannot save a count above 99: the whole player is then not saved (`Value must be within range [1;99]`), on Paper 133 as on Eris **[probe]**. Eris differs from Paper here on purpose: `InventoryBridge#set` on a player's inventory and `setEquipment` on a living entity clamp to 99. What exceeds 99 is dropped, as it already is by a chest, by an ender chest and by a write through a view. Other containers are not changed, so bulk storage keeps its counts.
 
 ## Tracks
 

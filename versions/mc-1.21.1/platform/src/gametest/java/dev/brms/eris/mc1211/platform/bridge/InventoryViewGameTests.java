@@ -73,7 +73,7 @@ public final class InventoryViewGameTests {
         }
     }
 
-    private static ErisGameBridge bridge(GameTestHelper helper) {
+    static ErisGameBridge bridge(GameTestHelper helper) {
         ErisGameBridge bridge = PluginService.bridge();
         if (bridge == null) {
             helper.fail("The plugin service has no live bridge");

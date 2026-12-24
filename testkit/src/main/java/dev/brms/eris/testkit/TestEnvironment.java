@@ -251,6 +251,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.viewdrive");
     }
 
+    /** The {@code helddrive} fixture plugin: stacks an event hands out, and stacks above 99. */
+    public static Path heldDrivePlugin() {
+        return required("eris.test.fixture.helddrive");
+    }
+
     /** The {@code hopperload} fixture plugin: 1000 running hoppers (ADR-039 section 9). */
     public static Path hopperLoadPlugin() {
         return required("eris.test.fixture.hopperload");

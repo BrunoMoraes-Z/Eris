@@ -1,0 +1,4 @@
+name: HeldDrive
+version: '1.0'
+main: dev.brms.eris.fixture.helddrive.HeldDrivePlugin
+api-version: '1.21'
