@@ -295,6 +295,43 @@ public class ErisWorld extends UnsupportedWorld {
         return getHighestBlockAt(location.getBlockX(), location.getBlockZ(), map);
     }
 
+    // As CraftRegionAccessor: the block reads of getBlockAt, by coordinates.
+
+    @Override
+    public org.bukkit.Material getType(int x, int y, int z) {
+        return getBlockAt(x, y, z).getType();
+    }
+
+    @Override
+    public org.bukkit.Material getType(Location location) {
+        return getType(location.getBlockX(), location.getBlockY(), location.getBlockZ());
+    }
+
+    @Override
+    public org.bukkit.block.data.BlockData getBlockData(int x, int y, int z) {
+        return getBlockAt(x, y, z).getBlockData();
+    }
+
+    @Override
+    public org.bukkit.block.data.BlockData getBlockData(Location location) {
+        return getBlockData(location.getBlockX(), location.getBlockY(), location.getBlockZ());
+    }
+
+    @Override
+    public org.bukkit.block.BlockState getBlockState(int x, int y, int z) {
+        return getBlockAt(x, y, z).getState();
+    }
+
+    @Override
+    public org.bukkit.block.BlockState getBlockState(Location location) {
+        return getBlockState(location.getBlockX(), location.getBlockY(), location.getBlockZ());
+    }
+
+    @Override
+    public io.papermc.paper.world.MoonPhase getMoonPhase() {
+        return io.papermc.paper.world.MoonPhase.getPhase(getFullTime() / 24000L);
+    }
+
     @Override
     public boolean isChunkGenerated(int x, int z) {
         AsyncGuard.catchOp(server, "chunk generated check");
@@ -548,6 +585,12 @@ public class ErisWorld extends UnsupportedWorld {
     }
 
     @Override
+    public int getPlayerCount() {
+        AsyncGuard.racy(server, "World#getPlayerCount");
+        return bridge.players().size();
+    }
+
+    @Override
     public List<Entity> getEntities() {
         AsyncGuard.racy(server, "World#getEntities");
         List<Entity> entities = new ArrayList<>();
@@ -590,6 +633,12 @@ public class ErisWorld extends UnsupportedWorld {
     }
 
     @Override
+    @SuppressWarnings({"rawtypes", "deprecation"})
+    public Collection getEntitiesByClass(Class... types) {
+        return getEntitiesByClasses(types);
+    }
+
+    @Override
     @SuppressWarnings("rawtypes")
     public Collection getEntitiesByClasses(Class... types) {
         List<Entity> matching = new ArrayList<>();
@@ -625,6 +674,12 @@ public class ErisWorld extends UnsupportedWorld {
     @Override
     public Chunk getChunkAt(Location location) {
         return getChunkAt(location.getBlockX() >> 4, location.getBlockZ() >> 4);
+    }
+
+    @Override
+    public Chunk getChunkAt(org.bukkit.block.Block block) {
+        Preconditions.checkArgument(block != null, "null block");
+        return getChunkAt(block.getX() >> 4, block.getZ() >> 4);
     }
 
     @Override

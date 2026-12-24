@@ -111,11 +111,16 @@ final class FakeServerInfo implements ServerInfoBridge {
 
     @Override
     public List<BanEntry> bannedIps() {
-        return ipBans;
+        game.requireMain("ban list read");
+        return ipBans.stream()
+                .filter(e -> e.expires().map(java.time.Instant.now()::isBefore).orElse(true))
+                .toList();
     }
 
     @Override
     public boolean isIpBanned(String address) {
+        game.requireMain("ban list read");
+        // As the game's lookup: an expired ban that was not purged still counts.
         return ipBans.stream().anyMatch(e -> e.target().equals(address));
     }
 

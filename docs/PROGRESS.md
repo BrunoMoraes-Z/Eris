@@ -9,7 +9,7 @@ Last update: 2026-12-23, `main` at 1418ca33. Coverage and event figures come fro
 | Target | Goal | Current stage | Progress |
 |---|---|---|---|
 | [NeoForge mods](#neoforge-mods) | Any NeoForge 1.21.1 mod or modpack runs exactly as on official NeoForge | Stage 1 done; parity verified up to the 468-mod ATM10 pack | `[########--]` |
-| [Paper API](#paper-api) | The whole public Paper 1.21.1 API behaves as on Paper | M0 to M3 done; M4 in progress; M5 started (`dispatchCommand`) | `[##--------]` 18.4% |
+| [Paper API](#paper-api) | The whole public Paper 1.21.1 API behaves as on Paper | M0 to M3 done; M4 in progress; M5 started (`dispatchCommand`) | `[##--------]` 18.8% |
 | [Paper events](#paper-events) | Every Paper event fires when the game does the matching action | 68 of 402 fire (ADR-050: weather, thunder and lightning strike; game mode, food level and health regain, ADR-043; item spawn, merge and despawn and the death drops, ADR-044; command preprocess, ADR-039; `TabCompleteEvent`, ADR-041; ADR-039: hanging place and break, damage to frames, stands and crystals, hopper moves and pickups, fire ignite, burn and spread, fluid flow and formation, both bucket events; ADR-030: player move, cancel and `to` rewrite; inventory open/close/click/drag/creative, item drop/pickup, held slot; block break and block place, cancellable) | `[#---------]` 16.9% |
 | [Target plugins](#target-plugins) | 9 real plugins match Paper in a differential test | 2 of 9 match Paper (Vault, PlaceholderAPI); EssentialsX matches for the M3 command list (22 scripted commands, 0 differences; `/tpa`, `/nick`, `/balance`, `/pay` and the userdata comparison not yet) | `[##--------]` |
 | [Plugin libraries](#plugin-libraries-and-jdbc-drivers) | Plugins' own libraries and the JDBC drivers resolve as on Paper | `libraries:`, `paper-plugin.yml` `loader:` (`MavenLibraryResolver`, `JarLibrary`), MySQL 8.4.0 and SQLite drivers done (ADR-026, accepted; differential 0 differences) | `[########--]` |
@@ -70,11 +70,11 @@ Missing:
 
 **Current stage:** M0 to M3 done (items, inventories, registries, `Block`, `BlockState`, `BlockData`, world block functions, border, Player basics, block break/place events); M4 in progress, M5 started, M6 to do. Measured by `./gradlew :versions:mc-1.21.1:paper:paperCoverageReport` (reports in `versions/mc-1.21.1/paper/build/reports/paper-binding/`).
 
-| Measure | After M0 | after M1 | after M2 | M3 items | M3 blocks | 1418ca33 |
-|---|---|---|---|---|---|---|
-| Abstract methods implemented | 93 / 4696 (2.0%) | 200 / 4696 (4.3%) | 310 / 4696 (6.6%) | 475 / 4696 (10.1%) | 724 / 4696 (15.4%) | 864 / 4696 (18.4%) |
-| API types with any implementation | 6 / 721 | 8 / 721 | 12 / 721 | 22 / 721 | 27 / 721 | 40 / 721 |
-| API types a plugin can reach through implemented calls | 16 / 721 | 25 / 721 | 171 / 721 | 194 / 721 | 199 / 721 | 206 / 721 |
+| Measure | After M0 | after M1 | after M2 | M3 items | M3 blocks | 1418ca33 | 6a4fbf99 |
+|---|---|---|---|---|---|---|---|
+| Abstract methods implemented | 93 / 4696 (2.0%) | 200 / 4696 (4.3%) | 310 / 4696 (6.6%) | 475 / 4696 (10.1%) | 724 / 4696 (15.4%) | 864 / 4696 (18.4%) | 884 / 4696 (18.8%) |
+| API types with any implementation | 6 / 721 | 8 / 721 | 12 / 721 | 22 / 721 | 27 / 721 | 40 / 721 | 43 / 721 |
+| API types a plugin can reach through implemented calls | 16 / 721 | 25 / 721 | 171 / 721 | 194 / 721 | 199 / 721 | 206 / 721 | 227 / 721 |
 
 By area at 1418ca33, grouped by package from `api-coverage-types.tsv`: abstract methods declared there, and how many of them a class of the same type implements. This column sums to 737, not 864, because it does not credit a supertype's declaration that is implemented only through a subtype (so `HumanEntity` and `RegionAccessor` show nothing of their own).
 

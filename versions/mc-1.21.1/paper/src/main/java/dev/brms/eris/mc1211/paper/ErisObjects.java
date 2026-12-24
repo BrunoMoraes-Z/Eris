@@ -11,6 +11,7 @@ import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.ProfileData;
 import dev.brms.eris.bridge.WorldBridge;
+import java.lang.invoke.MethodHandles;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.util.Optional;
@@ -44,6 +45,7 @@ final class ErisObjects {
     private final GameBridge bridge;
     private final ErisConsoleSender console;
     private final CraftFacade facade;
+    private final BlockDataClasses blockDataClasses;
     private final ConcurrentHashMap<UUID, Player> players = new ConcurrentHashMap<>();
     // The bridge player of each wrapped player, for the wrappers that are not an ErisPlayer (the
     // CraftBukkit facade's CraftPlayer owns its ErisPlayer, so a plugin hands one to an API call).
@@ -64,6 +66,10 @@ final class ErisObjects {
     ErisObjects(ErisServer server, GameBridge bridge, CraftFacade facade) {
         this.server = server;
         this.facade = facade;
+        this.blockDataClasses =
+                facade == null
+                        ? new BlockDataClasses(MethodHandles.lookup(), ErisBlockData.class)
+                        : facade.blockDataClasses();
         this.bridge = bridge;
         this.console = new ErisConsoleSender(server, bridge.console());
     }
@@ -442,21 +448,7 @@ final class ErisObjects {
 
     /** Block data over a canonical state string; {@code explicit} is null for data of the world. */
     ErisBlockData blockData(String state, java.util.Set<String> explicit) {
-        String key = Blocks.keyOf(state);
-        if (key.endsWith("_wall_sign") && !key.endsWith("_hanging_sign")) {
-            return new ErisWallSignData(server, state, explicit);
-        }
-        if (key.endsWith("_sign")
-                && !key.endsWith("_wall_sign")
-                && !key.endsWith("_hanging_sign")) {
-            return new ErisSignData(server, state, explicit);
-        }
-        if (facade != null) {
-            return facade.newBlockData(server, state, explicit);
-        }
-        return state.contains("waterlogged=")
-                ? new ErisWaterloggedData(server, state, explicit)
-                : new ErisBlockData(server, state, explicit);
+        return blockDataClasses.create(server, state, explicit);
     }
 
     /** A block state snapshot; a placed one reads the pending loot of its block once. */

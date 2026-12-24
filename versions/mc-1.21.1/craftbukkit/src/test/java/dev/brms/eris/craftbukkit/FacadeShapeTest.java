@@ -274,4 +274,26 @@ class FacadeShapeTest {
         assertThat(method.getReturnType()).isEqualTo(void.class);
         assertThat(method.getParameterCount()).isZero();
     }
+
+    @Test
+    void typedBlockDataIsACraftBlockData() throws Throwable {
+        var classes = new CraftFacadeImpl().blockDataClasses();
+        // The class definition needs no server; picking the traits of a key does.
+        var define = classes.getClass().getDeclaredMethod("define", java.util.Set.class);
+        define.setAccessible(true);
+        Class<?> trait = load("dev.brms.eris.mc1211.paper.BlockDataClasses$Trait");
+        Object stairs =
+                java.util.Arrays.stream(trait.getEnumConstants())
+                        .filter(c -> c.toString().equals("STAIRS"))
+                        .findFirst()
+                        .orElseThrow();
+        var constructor =
+                (java.lang.invoke.MethodHandle) define.invoke(classes, java.util.Set.of(stairs));
+        Object data =
+                constructor.invokeWithArguments(
+                        null, "minecraft:oak_stairs[shape=inner_left]", null);
+        assertThat(data).isInstanceOf(org.bukkit.craftbukkit.block.data.CraftBlockData.class);
+        assertThat(((org.bukkit.block.data.type.Stairs) data).getShape())
+                .isEqualTo(org.bukkit.block.data.type.Stairs.Shape.INNER_LEFT);
+    }
 }

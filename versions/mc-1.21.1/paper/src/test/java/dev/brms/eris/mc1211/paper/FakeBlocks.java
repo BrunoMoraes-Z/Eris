@@ -137,7 +137,7 @@ final class FakeBlocks implements BlockBridge {
         return values;
     }
 
-    private void add(
+    void add(
             String path,
             Map<String, List<String>> properties,
             boolean air,
@@ -146,7 +146,8 @@ final class FakeBlocks implements BlockBridge {
             boolean blockEntity,
             String itemKey) {
         Map<String, List<String>> sorted = new TreeMap<>(properties);
-        StringBuilder state = new StringBuilder("minecraft:" + path);
+        String key = path.indexOf(':') < 0 ? "minecraft:" + path : path;
+        StringBuilder state = new StringBuilder(key);
         if (!sorted.isEmpty()) {
             state.append('[');
             boolean first = true;
@@ -160,9 +161,9 @@ final class FakeBlocks implements BlockBridge {
             state.append(']');
         }
         types.put(
-                "minecraft:" + path,
+                key,
                 new BlockTypeInfo(
-                        "minecraft:" + path,
+                        key,
                         state.toString(),
                         sorted,
                         air,
