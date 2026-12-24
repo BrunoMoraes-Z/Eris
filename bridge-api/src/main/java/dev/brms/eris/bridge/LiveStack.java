@@ -10,7 +10,9 @@ package dev.brms.eris.bridge;
  * <p>Equality: two instances are equal when both stand for the same object, never because the two
  * objects have equal content. Which object an instance stands for changes when {@link #set} changes
  * the item type and on {@link #detach}, and {@link #equals} and {@link #hashCode} change with it,
- * so an instance must not be used as a hash key across those calls.
+ * so an instance must not be used as a hash key across those calls: search with {@link #equals}.
+ * Where a container only adapts another storage, each instance has a copy of its own and equals
+ * only itself.
  *
  * <p>Threads: the three reads work on any thread and may race with the tick. The writes belong to
  * the server thread and throw {@link IllegalStateException} ({@code Asynchronous item write!})
@@ -44,11 +46,13 @@ public interface LiveStack {
 
     /**
      * Makes the stack equal to {@code stack}, with the lossless rule of {@link ItemSnapshot}. With
-     * the same item type the object changes in place, whether it is in a slot or not. The item of a
+     * the same item type the object changes in place, whether it is in a slot or not; an emptied
+     * object still has its item, although {@link #typeKey} answers the empty key. The item of a
      * game object cannot change, so with another type this instance stands for a new object from
      * then on; the new object takes the old one's place only if the slot it was taken from still
      * holds the old one, and other instances keep the old object. An empty {@code stack} is the
-     * same as {@code setCount(0)}.
+     * same as {@code setCount(0)}: it does empty the slot. Bukkit's {@code setType(AIR)} must not,
+     * so the binding lets go of this instance instead of calling it.
      */
     @MainThread
     void set(ItemSnapshot stack);

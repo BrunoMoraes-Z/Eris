@@ -1,6 +1,6 @@
 # ADR-049: Inventory stacks hold the game's stack object
 
-- Status: **Accepted, not implemented** (design by `eris-architect`)
+- Status: **Accepted, V1 done and approved by `eris-architect`** (3d68c390); V2, V3 and V4 open
 - Date: 2026-12-24
 - Relates to: ADR-009 Amendment B (threads), ADR-011 (code reuse), ADR-020 (items; changes point 3 of its amendment), ADR-044 section 4a (replaces `DeathSlots`)
 - Evidence tags: **[verified]** read for this ADR with `javap` on Paper 1.21.1 build 133, in the NeoForge 21.1.268 patched sources, or by a static scan of the 76-mod test pack. **[probe]** measured by the reviewer's probe on Paper 133, `main` and `feature/item-spawn`. **[to verify]** is for the implementer. Behaviour is described, not copied (ADR-011).
@@ -120,6 +120,14 @@ Reads work on any thread and may race, as on Paper and as ADR-009 Amendment B al
 
 This replaces `DeathSlots` (147 lines) with a short list. It is the last track: if a grave row fails, `DeathSlots` stays for the event and the rest still ships.
 
+### 6. Answers from the review of V1
+
+1. **`set` with an empty snapshot is `setCount(0)`** and empties the slot. So `setType(AIR)` never calls `set`: the Bukkit stack drops its live cell for a private empty one, and the slot keeps its item.
+2. **`DeathDrops#live(i)` gives one instance per index, and its supplier never answers `null`.** The platform makes it from the stack object and slot it recorded before the event, not from what the slot holds when asked. `null` means only "not a real player's death".
+3. **`LiveStack` is no hash key.** `equals` and `hashCode` follow the object, which changes with a type change and with `detach()`. The binding looks for the stacks of the death event with `equals` in a list, at most 41 entries.
+4. **An adapter view equals only itself**, because it holds a copy of its own.
+5. **`setType` on a stack emptied with `setAmount(0)` does nothing.** On Paper it changes the item but the count stays 0, so the stack stays empty too. A later `setAmount(5)` brings back the old item on Eris and the new one on Paper; making one item appear, as Eris does today, would create items.
+
 ## Cost
 
 - **No plugin: none.** No Mixin, no hook, no listener, no table. The code runs only when a plugin asks for a stack.
@@ -138,7 +146,7 @@ This replaces `DeathSlots` (147 lines) with a short list. It is the last track: 
 
 ## Tracks
 
-V1 comes first. V2 and V3 can then run in parallel. V4 needs both. Nothing merges before V2 and V3 are both in.
+V1 comes first. V2 and V3 can then run in parallel. V4 needs both. Nothing merges before V2 and V3 are both in: until V2 lands `McInventory#live` throws, so a build with V3 alone fails on every inventory read and must not be run as a server.
 
 ### V1: contract (`paper-plugin-engineer`, reviewed by `eris-architect`)
 
@@ -148,7 +156,7 @@ V1 comes first. V2 and V3 can then run in parallel. V4 needs both. Nothing merge
 ### V2: platform (`neoforge-platform-engineer`)
 
 1. `McLiveStack` in `versions/mc-1.21.1/platform`, made by `McInventory#live` and `#peekLive`; `DeathDrops#live` from `ErisPlayerDeathHook`.
-2. `applyToHandle` refuses empty stacks and other item types, so share its in-place write but do not call it. The facade's `asCraftMirror` stays as it is.
+2. `applyToHandle` refuses empty stacks and other item types, so share its in-place write but do not call it. `ItemStack#getItem` answers air while the count is 0, so remember the item when the view is made; do not ask an emptied object for it. The facade's `asCraftMirror` stays as it is.
 3. GameTests, each counting all items before and after:
    - the slot is replaced by a mod, then written through the old view: the slot is untouched;
    - a mod holds the object while a plugin sets amount and meta: it sees both, and the slot still holds the same object;
@@ -158,12 +166,15 @@ V1 comes first. V2 and V3 can then run in parallel. V4 needs both. Nothing merge
    - a chest with pending loot: `peekLive` does not generate it, a write does not lose the stored stack;
    - the object moved by the game to another slot; respawn with `keepInventory`; a player who left;
    - `ItemStack.EMPTY` is still empty after every case;
-   - reads from another thread work, writes throw.
+   - reads from another thread work, writes throw;
+   - an emptied stack: `setCount(5)` and `set` with the same item bring back the same object in the slot, with its components;
+   - a death: `live(i)` is the recorded object also after a listener refilled the slot, and is never `null`.
 4. No-plugin parity (`MixinAuditTest`, every `*ParityTest`) stays green, although nothing is injected.
 
 ### V3: binding and facade (`paper-plugin-engineer`)
 
-1. `ErisItemStack`: the `Slot` cell becomes a `LiveStack` cell, with type, amount and emptiness read without a snapshot. A view **without an object** (an empty hand, or after `setType(AIR)`) uses a private cell. A view whose object has **count 0** stays live, so `setAmount(5)` brings it back: `setAmount` must lose its shortcut for empty stacks. A negative amount counts as 0.
+1. `ErisItemStack`: the `Slot` cell becomes a `LiveStack` cell, with type, amount and emptiness read without a snapshot. A view **without an object** (an empty hand, or after `setType(AIR)`) uses a private cell. A view whose object has **count 0** stays live, so `setAmount(5)` brings it back: `setAmount` must lose its shortcut for empty stacks. A negative amount counts as 0. The same holds for a stack a plugin made itself: the private cell keeps its content at count 0 and reads as empty.
+   **`DeathSlots` stays until V4.** Its cells and the facade's `asCraftMirror` cell keep today's rule (empty stays empty), and every `dying` branch in `ErisInventory`, `ErisObjects#mirror` and `ErisEntityEquipment` is asked before the live path. All existing death tests stay green in V3.
 2. `ErisInventory`: `getItem`, `getContents`, `all` and the iterator use `live`/`peekLive`; partial `addItem`/`removeItem` as in section 2. `ErisPlayerInventory`: both hands.
 3. `CraftFacade#newItemStackMirror` and the `CraftItemStack` constructor take a `LiveStack`.
 4. Unit tests, plain and facade: every row of section 2 and every differential row below.
