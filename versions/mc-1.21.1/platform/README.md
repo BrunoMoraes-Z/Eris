@@ -113,6 +113,24 @@ switch of `HangingMixinSupport` is on only while a plugin listens.
 `push` is left as the game has it: nothing in the game calls it on a hanging entity, so only a
 mod's own call breaks one without an event.
 
+## Game mode, food and health (ADR-043)
+
+`PlayerHooks#gameModeChange`, `#foodChange` and `EntityHooks#regainHealth`, decided after every mod
+had its say; a change a mod cancelled fires nothing. Each switch of `PlayerStateMixinSupport` is on
+only while a plugin listens. Causes come from a one-record note written before the call, which the NeoForge event claims at its
+construction.
+
+| Mixin | Target | What it asks about |
+|---|---|---|
+| `CommonHooksGameModeMixin` | `CommonHooks#onChangeGameType` | a real player's game mode change |
+| `GameModeCommandMixin`, `DefaultGameModeCommandMixin`, `ServerGamePacketListenerImplHardcoreMixin` | `setGameMode` calls | the cause only |
+| `PlayerFoodMixin`, `CakeBlockMixin`, `SaturationMobEffectMixin` | `FoodData#eat` calls | a meal |
+| `FoodDataMixin` | `FoodData#tick` | the point exhaustion takes; the cause `SATIATED` |
+| `EventHooksHealMixin` | `EventHooks#onLivingHeal` | every heal of a living entity in the world |
+| `PlayerFoodMixin`, `RegenerationMobEffectMixin`, `HealOrHarmMobEffectMixin`, `WitherBossMixin`, `WitherSkullMixin` | `heal` calls | the cause only |
+
+Mods that write `FoodData` or health directly are not covered.
+
 ## Item entities (ADR-044)
 
 `EntityHooks#spawn` also carries items (`EntitySpawn#item`); `#itemMerge` and `#itemDespawn` are

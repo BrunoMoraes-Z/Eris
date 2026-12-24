@@ -147,11 +147,10 @@ public final class CraftFacadeImpl implements CraftFacade {
     }
 
     @Override
-    public dev.brms.eris.mc1211.paper.ErisBlockData newBlockData(
-            ErisServer server, String state, java.util.Set<String> explicit) {
-        return state.contains("waterlogged=")
-                ? new WaterloggedBlockData(server, state, explicit)
-                : new org.bukkit.craftbukkit.block.data.CraftBlockData(server, state, explicit);
+    public dev.brms.eris.mc1211.paper.BlockDataClasses blockDataClasses() {
+        return new dev.brms.eris.mc1211.paper.BlockDataClasses(
+                java.lang.invoke.MethodHandles.lookup(),
+                org.bukkit.craftbukkit.block.data.CraftBlockData.class);
     }
 
     @Override

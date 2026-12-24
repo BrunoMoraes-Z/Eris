@@ -62,7 +62,8 @@ public final class ThirdPartyNotices {
                     + "|services/(dev\\.brms\\.eris|io\\.papermc|org\\.bukkit)\\..*)"
                     + "|eris\\.mixins\\.json|eris-version\\.properties"
                     + "|eris/(craftbukkit/facade|plugin-layer/layer)\\.sha256"
-                    + "|eris-plugin-compat/[^/]+\\.toml|served-defaults/[^/]+\\.yml");
+                    + "|eris-plugin-compat/[^/]+\\.toml|served-defaults/[^/]+\\.yml"
+                    + "|dev/brms/eris/mc1211/paper/block-data\\.tsv");
 
     private ThirdPartyNotices() {}
 

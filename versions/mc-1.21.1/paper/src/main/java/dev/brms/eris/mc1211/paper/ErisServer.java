@@ -550,6 +550,12 @@ public class ErisServer extends UnsupportedServer {
     }
 
     @Override
+    public World getWorld(net.kyori.adventure.key.Key key) {
+        com.google.common.base.Preconditions.checkArgument(key != null, "Key cannot be null");
+        return bridge.worlds().byKey(key.asString()).map(objects::world).orElse(null);
+    }
+
+    @Override
     public World getWorld(NamespacedKey key) {
         return key == null
                 ? null
@@ -1003,6 +1009,154 @@ public class ErisServer extends UnsupportedServer {
         return bridge.serverInfo().tickStats().mspt();
     }
 
+    /** Paper: the first world that holds the entity; no thread guard. */
+    @Override
+    public org.bukkit.entity.Entity getEntity(UUID uuid) {
+        com.google.common.base.Preconditions.checkArgument(uuid != null, "UUID id cannot be null");
+        for (var world : bridge.worlds().list()) {
+            var found = world.entity(uuid);
+            if (found.isPresent()) {
+                return objects.entity(found.get());
+            }
+        }
+        return null;
+    }
+
+    @Override
+    @SuppressWarnings({"rawtypes", "unchecked", "removal"})
+    public org.bukkit.Registry getRegistry(Class type) {
+        if (ErisRegistryAccess.hasContent(type)) {
+            return io.papermc.paper.registry.RegistryAccess.registryAccess().getRegistry(type);
+        }
+        // The API's own registries over its enums. RegistryAccess stays lenient (an empty
+        // registry); here a silently empty answer would look like a real one.
+        if (type == org.bukkit.Art.class) {
+            return org.bukkit.Registry.ART;
+        } else if (type == org.bukkit.attribute.Attribute.class) {
+            return org.bukkit.Registry.ATTRIBUTE;
+        } else if (type == org.bukkit.block.Biome.class) {
+            return org.bukkit.Registry.BIOME;
+        } else if (type == org.bukkit.entity.EntityType.class) {
+            return org.bukkit.Registry.ENTITY_TYPE;
+        } else if (type == org.bukkit.loot.LootTables.class) {
+            return org.bukkit.Registry.LOOT_TABLES;
+        } else if (type == org.bukkit.Material.class) {
+            return org.bukkit.Registry.MATERIAL;
+        } else if (type == org.bukkit.Particle.class) {
+            return org.bukkit.Registry.PARTICLE_TYPE;
+        } else if (type == org.bukkit.potion.PotionType.class) {
+            return org.bukkit.Registry.POTION;
+        } else if (type == org.bukkit.Statistic.class) {
+            return org.bukkit.Registry.STATISTIC;
+        } else if (type == org.bukkit.Sound.class) {
+            return org.bukkit.Registry.SOUNDS;
+        } else if (type == org.bukkit.Fluid.class) {
+            return org.bukkit.Registry.FLUID;
+        } else if (type == org.bukkit.entity.memory.MemoryKey.class) {
+            return org.bukkit.Registry.MEMORY_MODULE_TYPE;
+        }
+        throw Unsupported.method("Server#getRegistry(" + type.getSimpleName() + ".class)");
+    }
+
+    // Paper is not Folia: its TickThread#isTickThreadFor answers isTickThread for every region.
+
+    @Override
+    public boolean isOwnedByCurrentRegion(World world, io.papermc.paper.math.Position position) {
+        return isPrimaryThread();
+    }
+
+    @Override
+    public boolean isOwnedByCurrentRegion(
+            World world, io.papermc.paper.math.Position position, int squareRadiusChunks) {
+        return isPrimaryThread();
+    }
+
+    @Override
+    public boolean isOwnedByCurrentRegion(org.bukkit.Location location) {
+        return isPrimaryThread();
+    }
+
+    @Override
+    public boolean isOwnedByCurrentRegion(org.bukkit.Location location, int squareRadiusChunks) {
+        return isPrimaryThread();
+    }
+
+    @Override
+    public boolean isOwnedByCurrentRegion(World world, int chunkX, int chunkZ) {
+        return isPrimaryThread();
+    }
+
+    @Override
+    public boolean isOwnedByCurrentRegion(
+            World world, int chunkX, int chunkZ, int squareRadiusChunks) {
+        return isPrimaryThread();
+    }
+
+    @Override
+    public boolean isOwnedByCurrentRegion(org.bukkit.entity.Entity entity) {
+        return isPrimaryThread();
+    }
+
+    /** IP bans, read only; profile bans need the banned UUID, which the bridge does not give. */
+    @Override
+    @SuppressWarnings("rawtypes")
+    public org.bukkit.BanList getBanList(io.papermc.paper.ban.BanListType type) {
+        com.google.common.base.Preconditions.checkArgument(
+                type != null, "BanList.BanType cannot be null");
+        if (type != io.papermc.paper.ban.BanListType.IP) {
+            throw Unsupported.method("Server#getBanList(BanListType.PROFILE)");
+        }
+        return new ErisIpBanList(this);
+    }
+
+    @Override
+    @SuppressWarnings({"rawtypes", "deprecation"})
+    public org.bukkit.BanList getBanList(org.bukkit.BanList.Type type) {
+        com.google.common.base.Preconditions.checkArgument(
+                type != null, "BanList.Type cannot be null");
+        if (type != org.bukkit.BanList.Type.IP) {
+            throw Unsupported.method("Server#getBanList(BanList.Type." + type.name() + ")");
+        }
+        return new ErisIpBanList(this);
+    }
+
+    /** Longest wait of an off-thread read for a tick. */
+    private static final long MAIN_READ_TIMEOUT_SECONDS = 10;
+
+    /**
+     * A read that Paper leaves unguarded but that is only safe on the server thread: it runs at
+     * once there, and elsewhere the caller waits for the next tick. It never waits once the server
+     * is stopping, when no tick follows.
+     *
+     * @throws IllegalStateException when no tick can answer
+     */
+    <T> T readOnMainThread(String reason, java.util.function.Supplier<T> read) {
+        if (isPrimaryThread()) {
+            return read.get();
+        }
+        if (isStopping()) {
+            AsyncGuard.catchOp(this, reason);
+        }
+        var result = new java.util.concurrent.CompletableFuture<T>();
+        mainQueue.execute(() -> {
+            try {
+                result.complete(read.get());
+            } catch (RuntimeException | Error failure) {
+                result.completeExceptionally(failure);
+            }
+        });
+        try {
+            return result.get(MAIN_READ_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted: " + reason, interrupted);
+        } catch (java.util.concurrent.ExecutionException
+                | java.util.concurrent.TimeoutException failure) {
+            throw new IllegalStateException(
+                    "The server thread did not answer the " + reason, failure);
+        }
+    }
+
     @Override
     public boolean hasWhitelist() {
         return bridge.serverInfo().whitelistEnforced();
@@ -1011,7 +1165,8 @@ public class ErisServer extends UnsupportedServer {
     @Override
     public Set<String> getIPBans() {
         Set<String> addresses = new LinkedHashSet<>();
-        for (BanEntry entry : bridge.serverInfo().bannedIps()) {
+        for (BanEntry entry :
+                readOnMainThread("ban list read", () -> bridge.serverInfo().bannedIps())) {
             addresses.add(entry.target());
         }
         return addresses;

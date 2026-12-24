@@ -236,6 +236,16 @@ public final class TestEnvironment {
         return required("eris.test.fixture.hangingdrive");
     }
 
+    /** The {@code playerdrive} fixture plugin: stages the player state events (ADR-043). */
+    public static Path playerDrivePlugin() {
+        return required("eris.test.fixture.playerdrive");
+    }
+
+    /** The {@code healload} fixture plugin: the heal load of ADR-043 section 10. */
+    public static Path healLoadPlugin() {
+        return required("eris.test.fixture.healload");
+    }
+
     /** The {@code hopperdrive} fixture plugin: stages automatic item transfers (ADR-039). */
     public static Path hopperDrivePlugin() {
         return required("eris.test.fixture.hopperdrive");

@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.brms.eris.bridge.BlockBreak;
 import dev.brms.eris.bridge.BlockPlace;
 import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.PistonReaction;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,6 +21,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.PistonMoveReaction;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -151,6 +153,36 @@ class BlocksTest {
                 .isEqualTo(block);
         block.setType(Material.AIR);
         assertThat(block.getType()).isEqualTo(Material.AIR);
+    }
+
+    @Test
+    void pistonReactionsFollowTheStateOfTheBlockAndOfTheData() {
+        Block block = overworld().getBlockAt(8, 70, 8);
+        var answers = bridge.blocks.pistonReactions;
+        var expected =
+                java.util.Map.of(
+                        PistonReaction.NORMAL, PistonMoveReaction.MOVE,
+                        PistonReaction.DESTROY, PistonMoveReaction.BREAK,
+                        PistonReaction.BLOCK, PistonMoveReaction.BLOCK,
+                        PistonReaction.IGNORE, PistonMoveReaction.IGNORE,
+                        PistonReaction.PUSH_ONLY, PistonMoveReaction.PUSH_ONLY);
+        assertThat(expected).hasSize(PistonReaction.values().length);
+        block.setType(Material.STONE);
+        BlockData data = block.getBlockData();
+        expected.forEach((given, wanted) -> {
+            answers.put("minecraft:stone", given);
+            assertThat(block.getPistonMoveReaction()).isEqualTo(wanted);
+            assertThat(data.getPistonMoveReaction()).isEqualTo(wanted);
+        });
+
+        // The block reads the state now at the position, the data keeps its own.
+        answers.put("minecraft:stone", PistonReaction.PUSH_ONLY);
+        answers.put("minecraft:dirt", PistonReaction.DESTROY);
+        block.setType(Material.DIRT);
+        assertThat(block.getPistonMoveReaction()).isEqualTo(PistonMoveReaction.BREAK);
+        assertThat(data.getPistonMoveReaction()).isEqualTo(PistonMoveReaction.PUSH_ONLY);
+        answers.clear();
+        block.setType(Material.AIR);
     }
 
     @Test

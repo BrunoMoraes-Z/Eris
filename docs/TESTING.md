@@ -24,23 +24,28 @@ names are unique across classes.
 
 ## Commands
 
-`-Peris.scope=<area>` runs that area only (while developing). `<area>+` adds its neighbours, one
-level (before main). Commas combine areas: `-Peris.scope=items+,parity`. Without the property
-everything runs.
+Two properties select what runs, because the two kinds of test cost very different amounts:
+
+- `-Peris.scope=<area>` picks **GameTests** (seconds). `<area>` is that area only (while developing);
+  `<area>+` adds its neighbours, one level (before main). Commas combine areas.
+- `-Peris.differentials=<Class>,<Class>` picks **system tests** (1 to 10 minutes each, real
+  servers). Name the ones that exercise the change. A scope never adds any.
+
+Without both properties everything runs (the daily regression).
 
 ```
-# GameTests and system tests of a scope
-./gradlew scopedTest -Peris.scope=items+
+# While developing: GameTests of the area, plus the differential of the change
+./gradlew scopedTest -Peris.scope=blocks -Peris.differentials=PistonDisableDifferentialTest
+
+# Before main: the neighbours too, same differentials
+./gradlew build scopedTest -Peris.scope=blocks+ -Peris.differentials=PistonDisableDifferentialTest
 
 # GameTests only (the second task holds the allocation measurements)
 ./gradlew :versions:mc-1.21.1:platform:runGameTestServer :versions:mc-1.21.1:platform:runAllocationGameTestServer -Peris.scope=items
-
-# System tests only
-./gradlew :testkit:systemTest -Peris.scope=blocks
 ```
 
-A task with nothing in the scope is skipped. A scoped GameTest run logs
-`Test scope: N GameTests selected`. `perfTest` honours the property too. `--tests` narrows further.
+A task with nothing selected is skipped. A scoped GameTest run logs
+`Test scope: N GameTests selected`. `perfTest` follows the same rule. `--tests` narrows further.
 
 Unit tests, contract tests and architecture rules are not scoped: `build` runs them all.
 
@@ -60,5 +65,5 @@ Gradle build and `--no-daemon` (2026-12-24). Single samples, for orientation, no
 | `items+` | 367 | 32 s | 56 s |
 | none, at commit `bb9c8663` | 630 + 20 allocation | 94 s + 12 s | 164 s |
 
-System test times are not measured. `--test-dry-run` selects 13 classes for `items+` and 66 without
-the property.
+System test classes took up to 627 s each on 2026-12-24, so `players+` with its system tests was
+close to the full run. That is why a scope no longer selects them.
