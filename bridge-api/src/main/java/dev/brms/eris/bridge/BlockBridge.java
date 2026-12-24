@@ -44,12 +44,7 @@ public interface BlockBridge {
      * state is invalid (ADR-022 Amendment G). NeoForge lets a block decide this per state, so the
      * platform asks the game on every call and never keeps the answer, and it is not a fact of
      * {@link BlockTypeInfo}, which describes the default state only.
-     *
-     * <p>The default throws only so that the contract compiles before its implementation. It is
-     * removed once the platform and the binding's test fakes both implement the method.
      */
     @AnyThread
-    default Optional<PistonReaction> pistonReaction(String state) {
-        throw new UnsupportedOperationException("BlockBridge#pistonReaction");
-    }
+    Optional<PistonReaction> pistonReaction(String state);
 }

@@ -8,7 +8,9 @@ import dev.brms.eris.bridge.BlockHooks;
 import dev.brms.eris.bridge.BlockPlace;
 import dev.brms.eris.bridge.BlockTypeInfo;
 import dev.brms.eris.bridge.HookPoint;
+import dev.brms.eris.bridge.PistonReaction;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +52,14 @@ final class FakeBlocks implements BlockBridge {
             new FakeBridge.FakeHook<>();
     final FakeBridge.FakeHook<dev.brms.eris.bridge.SignEdit> signHook = new FakeBridge.FakeHook<>();
     private final Map<String, BlockTypeInfo> types = new LinkedHashMap<>();
+
+    /** Piston answers by canonical state; a state without one is pushed normally. */
+    final Map<String, PistonReaction> pistonReactions = new HashMap<>();
+
+    @Override
+    public Optional<PistonReaction> pistonReaction(String state) {
+        return parseState(state).map(s -> pistonReactions.getOrDefault(s, PistonReaction.NORMAL));
+    }
 
     FakeBlocks() {
         add("air", Map.of(), true, false, false, false, null);

@@ -229,7 +229,7 @@ WorldGuard 7.0.12 calls `Block#getPistonMoveReaction()` for every block an exten
 | `IGNORE` | `IGNORE` | `IGNORE` |
 | `PUSH_ONLY` | `PUSH_ONLY` | `PUSH_ONLY` |
 
-Both mappings go by name, not by ordinal. The method is a throwing `default` only so that this contract compiles before its implementation; **the slice is not done until that default is removed**. The test fakes of the paper module implement the interface too, so it goes in a last commit, once both halves are merged.
+Both mappings go by name, not by ordinal. The method was a throwing `default` while the contract stood alone; it is abstract now that the platform and the test fakes of the paper module implement it.
 
 | Module | Work | Tests |
 |---|---|---|
