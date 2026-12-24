@@ -61,6 +61,7 @@ public final class ErisGameBridge implements GameBridge {
     private final McConsole console;
     private final BrigadierCommands commands;
     private final ServerTicks ticks;
+    private final ErisPlayerStateHooks playerStates;
     private final ErisHooks hooks;
     private final ErisWorldHooks worldHooks;
     private final ErisEntityHooks entityHooks;
@@ -94,6 +95,7 @@ public final class ErisGameBridge implements GameBridge {
         this.console = new McConsole(server);
         this.ticks = new ServerTicks(server);
         this.commands = new BrigadierCommands(server, this::sender);
+        this.playerStates = new ErisPlayerStateHooks(this, logger);
         this.hooks = new ErisHooks(this, logger);
         this.worldHooks = new ErisWorldHooks(logger);
         this.entityHooks = new ErisEntityHooks(this, worldHooks.lightningHook(), logger);
@@ -130,6 +132,7 @@ public final class ErisGameBridge implements GameBridge {
         serverInfo.close();
         offlinePlayers.close();
         entityHooks.close();
+        playerStates.close();
         worldHooks.close();
         inventoryHooks.unregister();
         blocks.hooksImpl().close();
@@ -407,6 +410,11 @@ public final class ErisGameBridge implements GameBridge {
     @Override
     public TickSource ticks() {
         return ticks;
+    }
+
+    /** The game mode, food and health hooks (ADR-043), shared by the player and entity hooks. */
+    ErisPlayerStateHooks playerStates() {
+        return playerStates;
     }
 
     /** The bucket hook lives with the other fluid hooks, behind the block hooks. */

@@ -1,0 +1,6 @@
+name: HealLoad
+version: 1.0.0
+main: dev.brms.eris.fixture.healload.HealLoadPlugin
+api-version: '1.21'
+softdepend: [WorldEdit, WorldGuard]
+description: Eris fixture (ADR-043 section 10) that measures the cost of 200 heals a tick.

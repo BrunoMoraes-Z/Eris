@@ -2,12 +2,14 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.bridge.GameModeChange;
 import dev.brms.eris.bridge.GameModeKind;
 import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.OpenView;
 import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.mc1211.platform.PlayerStateMixinSupport;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
@@ -208,6 +210,10 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
         bridge.requireMainThread("player game mode");
         ServerPlayer player = current();
         if (player != null) {
+            PlayerStateMixinSupport.GameModes hook = PlayerStateMixinSupport.gameModes();
+            if (hook != null) {
+                PlayerStateMixinSupport.gameModeCause(hook, player, GameModeChange.Cause.PLUGIN);
+            }
             player.setGameMode(
                     switch (mode) {
                         case CREATIVE -> GameType.CREATIVE;

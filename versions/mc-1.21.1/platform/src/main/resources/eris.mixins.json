@@ -87,7 +87,21 @@
     "FinalVetoEventHooksMixin",
     "ServerPlayerGameModeDestroyMixin",
     "ServerPlayerMoveMixin",
-    "ServerStopMixin"
+    "ServerStopMixin",
+    "CakeBlockMixin",
+    "CommonHooksGameModeMixin",
+    "DefaultGameModeCommandMixin",
+    "EventHooksHealMixin",
+    "FoodDataMixin",
+    "GameModeCommandMixin",
+    "HealOrHarmMobEffectMixin",
+    "OrderProbeHealMixin",
+    "PlayerFoodMixin",
+    "RegenerationMobEffectMixin",
+    "SaturationMobEffectMixin",
+    "ServerGamePacketListenerImplHardcoreMixin",
+    "WitherBossMixin",
+    "WitherSkullMixin"
   ],
   "injectors": {
     "defaultRequire": 1

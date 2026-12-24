@@ -263,6 +263,11 @@ final class ErisEntityHooks implements EntityHooks {
         return hanging.damage();
     }
 
+    @Override
+    public HookPoint<dev.brms.eris.bridge.HealthRegain> regainHealth() {
+        return bridge.playerStates().regainHealth();
+    }
+
     private void drop(Object event) {
         drop(event.getClass().getSimpleName());
     }
