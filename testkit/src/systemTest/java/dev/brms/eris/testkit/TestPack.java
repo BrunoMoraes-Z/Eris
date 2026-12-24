@@ -324,6 +324,16 @@ final class TestPack {
                                     .filter(l -> l.contains("[FTB Ranks/]"))
                                     .toList()
                             : List.of();
+            if (FtbRanksNodes.raceEvidence(debugLines)) {
+                System.out.println(
+                        "["
+                                + name
+                                + "] tolerated Twilight Forest game-rule race: FTB Ranks listed neither "
+                                + FtbRanksNodes.RACE_NAMES
+                                + ", "
+                                + FtbRanksNodes.RACE_NODES
+                                + " added to its command-node count");
+            }
             List<String> newCrashes = new ArrayList<>(crashReports(crashes));
             newCrashes.removeAll(crashesBefore);
             return new Run(

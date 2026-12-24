@@ -10,8 +10,9 @@ import java.util.regex.Pattern;
  * The log signature of Twilight Forest's game-rule race. {@code TFGameRules.register} submits its
  * {@code GameRules.register} calls to the background executor, so several threads can write the
  * vanilla {@code TreeMap} of game rules at once. One of the outcomes is a {@code
- * NullPointerException} while the tree rebalances, which {@code Util} logs as an ERROR. It is the
- * mod's own bug and happens without Eris; see {@link FtbRanksNodes} for another outcome.
+ * NullPointerException} while the tree rebalances, which {@code Util} logs as an ERROR. The
+ * mechanism is the mod's own, but the race has not been observed on official NeoForge; see {@link
+ * FtbRanksNodes} for another outcome.
  *
  * <p>Only the whole signature is recognised: the thread and logger, the exception type, a rotation
  * of the tree on top, then {@code GameRules.register} called by {@code TFGameRules}. Anything else

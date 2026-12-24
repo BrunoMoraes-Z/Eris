@@ -332,6 +332,17 @@ class LogNormalizerTest {
         assertThat(versionKey(thread, "ERROR", CHECKER, "Failed to process update information"))
                 .isNotEmpty();
         assertThat(versionKey(thread, "INFO", CHECKER, line, "glued output")).isNotEmpty();
+        String disabled = "Global NeoForge version check system disabled, no further processing.";
+        assertThat(versionKey(thread, "INFO", CHECKER, disabled)).isNotEmpty();
+        assertThat(versionKey(thread, "INFO", CHECKER, "[create] Something else")).isNotEmpty();
+        assertThat(
+                        versionKey(
+                                thread,
+                                "WARN",
+                                CHECKER,
+                                "Failed to process update information",
+                                "java.lang.OutOfMemoryError: Java heap space"))
+                .isNotEmpty();
         assertThat(
                         versionKey(
                                 thread,

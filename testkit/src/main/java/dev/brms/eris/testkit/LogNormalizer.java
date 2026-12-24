@@ -105,10 +105,14 @@ public final class LogNormalizer {
 
     /**
      * NeoForge's update check asks each mod's remote server, so what it logs, and whether it logs
-     * anything before the run ends, depends on the network and on what those servers answer. Its
-     * one WARN (read with javap on {@code VersionChecker$1} of FancyModLoader 4.0.45) is this text
-     * with the exception; its other lines are INFO.
+     * anything before the run ends, depends on the network and on what those servers answer. Only
+     * the two per-mod INFO lines and the one WARN are masked (read with javap on {@code
+     * VersionChecker$1} of FancyModLoader 4.0.45). The line saying that the check is disabled
+     * follows the configuration and stays compared.
      */
+    private static final Pattern VERSION_CHECK_PROGRESS =
+            Pattern.compile("^\\[[^\\]]+\\] (?:Starting version check at |Found status: ).*");
+
     private static final String VERSION_CHECK_FAILED = "Failed to process update information";
 
     /**
@@ -301,13 +305,16 @@ public final class LogNormalizer {
     private static boolean isVersionCheck(LogEntry entry) {
         if (!entry.thread().equals("NeoForge Version Check")
                 || !entry.logger().equals("ne.ne.fm.VersionChecker/")
+                || entry.text().contains("java.lang.OutOfMemoryError")
                 || erisOwned(entry)) {
             return false;
         }
+        String message = entry.message().strip();
         // An INFO line with a continuation has unrelated output glued to it: keep it compared.
-        return (entry.level().equals("INFO") && entry.continuation().isEmpty())
-                || (entry.level().equals("WARN")
-                        && entry.message().strip().equals(VERSION_CHECK_FAILED));
+        return (entry.level().equals("INFO")
+                        && entry.continuation().isEmpty()
+                        && VERSION_CHECK_PROGRESS.matcher(message).matches())
+                || (entry.level().equals("WARN") && message.equals(VERSION_CHECK_FAILED));
     }
 
     private static boolean isIronsLibTimeout(LogEntry entry) {
