@@ -160,10 +160,10 @@ final class BrigadierCommands implements CommandBridge {
 
     /**
      * Paper's order: null checks, the thread check, the label lookup (an unknown label is false
-     * even for a sender that could not be mapped), then the sender mapping and the run. The line
-     * goes through {@code performPrefixedCommand}, so ADR-023 shadowing and ADR-014 permissions
-     * apply exactly as for a typed line; the {@code performCommand} fallback of Paper is never
-     * called (it would only print "Unknown command").
+     * even for a sender that could not be mapped), then the sender mapping and the run. The line is
+     * parsed as given and run by {@code Commands#performCommand}, so ADR-023 shadowing and ADR-014
+     * permissions apply exactly as for a typed line. Not {@code performPrefixedCommand}: it drops a
+     * leading slash, and a mod's {@code /wand} would run {@code wand}.
      */
     @Override
     public boolean dispatch(CommandSenderBridge sender, String commandLine) {
@@ -191,7 +191,8 @@ final class BrigadierCommands implements CommandBridge {
             line = label.substring(MINECRAFT_PREFIX.length()) + line.substring(label.length());
         }
         try {
-            server.getCommands().performPrefixedCommand(source, line);
+            var commands = server.getCommands();
+            commands.performCommand(commands.getDispatcher().parse(line, source), line);
         } catch (VirtualMachineError e) {
             throw e;
         } catch (Throwable t) {

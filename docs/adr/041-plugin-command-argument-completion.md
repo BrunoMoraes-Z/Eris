@@ -110,7 +110,7 @@ Completion follows the node, so it always comes from the command that would run:
 - `CommandMap#tabComplete` for a vanilla or mod command gives nothing instead of the game's suggestions. A `CommandBridge` query is added when a plugin needs it (ARCHITECTURE 9.2).
 - An empty answer is sent to the client, as NeoForge does; Paper sends nothing.
 - Commands of the Brigadier lifecycle API are not supported on Eris at all, so neither are their suggestions.
-- Not a difference of completion, seen by the differential: Paper gates vanilla commands behind `minecraft.command.<name>`, an operator default for `/random`, so a non-operator gets no completions for `/minecraft:random` there; Eris keeps the game's own rule, under which everyone may use it (ADR-014 keeps Paper's defaults unregistered). After the permission is granted both answer alike. The owner decided on 2026-12-23 to follow Paper: ADR-014 Amendment F removed this difference.
+- Seen by the differential and since removed: Paper gates `/random` behind `minecraft.command.random`, an operator default, so a non-operator gets no completions for `/minecraft:random`. Eris does the same since ADR-014 Amendment F, and `TabCompleteDifferentialTest` expects no difference.
 - The differential sends its requests through the existing `Client` step of `FixtureScript`; no `Complete` step was added (track 4 above).
 
 ## Consequences
@@ -169,4 +169,4 @@ A mod-owned label cannot be compared with Paper; the GameTest covers it.
 ## Needs verification
 
 - That a command block's and an RCON sender's position map to a `LocationRecord` without loss (neither asks for completions today).
-- That the refresh of the served Paper view is cheap enough to run per keystroke; if not, the binding caches the one value.
+- Closed: the player-name fallback reads the served Paper view, which costs one `Files.readAttributes` of `eris.toml` per completion request that falls back (measured at about 22 microseconds on the development machine, Windows, under load). Accepted; no value is cached beyond the parsed file.

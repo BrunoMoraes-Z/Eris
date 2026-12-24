@@ -30,6 +30,10 @@ public final class TestModCommands {
     public static final java.util.concurrent.atomic.AtomicInteger RUNS =
             new java.util.concurrent.atomic.AtomicInteger();
 
+    /** How many times {@code //eristestmod}, a label with its own slash, ran. */
+    public static final java.util.concurrent.atomic.AtomicInteger SLASH_RUNS =
+            new java.util.concurrent.atomic.AtomicInteger();
+
     private TestModCommands() {}
 
     @SubscribeEvent
@@ -44,6 +48,13 @@ public final class TestModCommands {
                                     return 7;
                                 }));
         RETURNED.put(dispatcher, node);
+        // The label "/eristestmod", which a client types as //eristestmod.
+        dispatcher.register(
+                Commands.literal("/eristestmod")
+                        .executes(context -> {
+                            SLASH_RUNS.incrementAndGet();
+                            return 1;
+                        }));
     }
 
     /** The node a test mod got back from {@code register} on {@code dispatcher}. */

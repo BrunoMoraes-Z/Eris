@@ -44,7 +44,7 @@ A plugin command whose label collides with an existing root command follows the 
 
 - **Visibility (resolved).** `CommandHandler#testPermissionSilent(CommandSenderBridge)` (default method, `true`; a `bridge-api` addition reviewed by `eris-architect`) is ANDed into the requirement of every plugin command node, shadowing or not, and the Paper binding answers it from `Command#testPermissionSilent`, as Paper's `BukkitCommandNode` does (javap-verified). A non-op no longer sees `/gamemode` in the sent tree and cannot parse it; a plugin that throws leaves the command visible. A provider grant on the node still wins, as for every Eris node.
 - **Plugin against plugin.** `CommandBridge#register` now keeps the first registration of a label (it replaced the previous one), as Paper does; the later plugin's `plugin:label` still works.
-- **Argument completion.** The greedy `args` child has no `suggests`, so only the label completes. Designed in [ADR-041](041-plugin-command-argument-completion.md); the origin rules above decide whose completions a label gives.
+- **Argument completion (resolved).** The greedy `args` child asks `CommandHandler#complete` ([ADR-041](041-plugin-command-argument-completion.md)); the origin rules above decide whose completions a label gives.
 - **Bukkit side.** `ErisServer#dispatchCommand` goes straight to the `SimpleCommandMap`, so `Bukkit.dispatchCommand(sender, "gamemode x")` reaches the plugin even when a mod owns the name on the Brigadier side. A client-typed line follows the rule above. Aligning the two is a `versions/*/paper` change.
 - **`commands.yml` aliases** are not implemented.
 

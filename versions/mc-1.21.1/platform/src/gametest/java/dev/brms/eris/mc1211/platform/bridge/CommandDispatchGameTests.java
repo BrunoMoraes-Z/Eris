@@ -149,6 +149,38 @@ public final class CommandDispatchGameTests {
 
     // ---- vanilla ---------------------------------------------------------------------------
 
+    /**
+     * The line is parsed as given, as on Paper: the label {@code /eristestmod} keeps its slash and
+     * does not run {@code eristestmod}.
+     */
+    @GameTest(template = "empty")
+    public static void aLabelWithItsOwnSlashIsNotStripped(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        try {
+            int plain = TestModCommands.RUNS.get();
+            int slashed = TestModCommands.SLASH_RUNS.get();
+            require(
+                    helper,
+                    bridge.commands().dispatch(bridge.console(), "/eristestmod"),
+                    "the command is known");
+            require(
+                    helper,
+                    TestModCommands.SLASH_RUNS.get() == slashed + 1
+                            && TestModCommands.RUNS.get() == plain,
+                    "ran slashed="
+                            + (TestModCommands.SLASH_RUNS.get() - slashed)
+                            + " plain="
+                            + (TestModCommands.RUNS.get() - plain));
+            require(
+                    helper,
+                    !bridge.commands().dispatch(bridge.console(), "/gamemode creative"),
+                    "a slash in front of an unknown label is unknown");
+        } finally {
+            bridge.close();
+        }
+        helper.succeed();
+    }
+
     /** {@code tp} as the console moves the entity; {@code minecraft:tp} is the same command. */
     @GameTest(template = "empty")
     public static void tpRunsAsTheConsoleAndMinecraftTpToo(GameTestHelper helper) {
