@@ -324,9 +324,46 @@ final class ErisPluginManager extends UnsupportedPluginManager implements Listen
             if (loaded.boundary() == owner) {
                 Plugin plugin = bukkitPlugin(loaded);
                 if (plugin != null) {
-                    HandlerList.unregisterAll(plugin);
+                    removeListeners(plugin);
                 }
                 return;
+            }
+        }
+    }
+
+    /**
+     * {@code HandlerList.unregisterAll(plugin)}, which asks every registration of every list for
+     * its plugin's {@code equals}: a registration another plugin made by hand with a null or broken
+     * {@code Plugin} makes it throw, and must not stop this plugin's cleanup.
+     */
+    private void removeListeners(Plugin plugin) {
+        try {
+            HandlerList.unregisterAll(plugin);
+        } catch (Throwable t) {
+            logger.log(
+                    Level.SEVERE,
+                    "A broken listener registration stopped HandlerList.unregisterAll for "
+                            + plugin.getName()
+                            + "; removing its listeners one by one",
+                    t);
+            for (HandlerList list : HandlerList.getHandlerLists()) {
+                removeFrom(list, plugin);
+            }
+        }
+    }
+
+    private void removeFrom(HandlerList list, Plugin plugin) {
+        for (RegisteredListener registered : list.getRegisteredListeners()) {
+            try {
+                if (plugin.equals(registered.getPlugin())) {
+                    // The bulk removal may have dropped it already and left the baked array stale;
+                    // registering forces a new bake, and the unregister removes it either way.
+                    list.unregister(registered);
+                    list.register(registered);
+                    list.unregister(registered);
+                }
+            } catch (Throwable t) {
+                logger.log(Level.SEVERE, "Could not remove a listener of " + plugin.getName(), t);
             }
         }
     }
@@ -412,13 +449,7 @@ final class ErisPluginManager extends UnsupportedPluginManager implements Listen
                 .get(event)
                 .register(
                         ErisRegisteredListener.executor(
-                                listener,
-                                event,
-                                executor,
-                                priority,
-                                plugin,
-                                ignoreCancelled,
-                                boundary));
+                                listener, executor, priority, plugin, ignoreCancelled, boundary));
         registrationListener.accept(registration);
     }
 
@@ -471,7 +502,8 @@ final class ErisPluginManager extends UnsupportedPluginManager implements Listen
             Method method = registration.getDeclaredMethod("getHandlerList");
             method.setAccessible(true);
             return (HandlerList) method.invoke(null);
-        } catch (ReflectiveOperationException e) {
+        } catch (Exception e) {
+            // As Paper's getEventListeners: a non-static getHandlerList fails here with an NPE.
             throw new IllegalPluginAccessException(e.toString());
         }
     }

@@ -34,7 +34,9 @@ class HandlerListDifferentialTest {
                     "duplicate",
                     "fire-after-unregister",
                     "fire-after-all",
-                    "any-after-all");
+                    "any-after-all",
+                    "shared-list",
+                    "shared-fire");
 
     @Test
     void theHandlerListBehavesAsOnPaper() throws Exception {
@@ -55,5 +57,6 @@ class HandlerListDifferentialTest {
                 .contains("handlers: registered-list size=2 order=LOW,HIGH/ignore");
         assertThat(result.markdown()).contains("handlers: fire-after-plugin ran=[]");
         assertThat(result.markdown()).contains("handlers: any-after-all false");
+        assertThat(result.markdown()).contains("handlers: shared-fire got=[Probe, LoudProbe]");
     }
 }

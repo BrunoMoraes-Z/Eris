@@ -25,7 +25,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class HandlerDrivePlugin extends JavaPlugin {
 
     /** A cancellable event of this plugin, so that no game event is involved. */
-    public static final class Probe extends Event implements Cancellable {
+    public static class Probe extends Event implements Cancellable {
         private static final HandlerList HANDLERS = new HandlerList();
         private boolean cancelled;
 
@@ -48,6 +48,9 @@ public final class HandlerDrivePlugin extends JavaPlugin {
             return HANDLERS;
         }
     }
+
+    /** Shares the handler list of {@link Probe}. */
+    public static final class LoudProbe extends Probe {}
 
     private final List<String> ran = new ArrayList<>();
 
@@ -117,8 +120,27 @@ public final class HandlerDrivePlugin extends JavaPlugin {
         HandlerList.unregisterAll();
         report("fire-after-all", fire(false));
         report("any-after-all", String.valueOf(anyRegistration()));
+        sharedList();
         report("done", "yes");
         return true;
+    }
+
+    /** {@code registerEvent} for one class of a shared list: what the executor is handed. */
+    private void sharedList() {
+        List<String> got = new ArrayList<>();
+        getServer()
+                .getPluginManager()
+                .registerEvent(
+                        LoudProbe.class,
+                        new Listener() {},
+                        EventPriority.NORMAL,
+                        (listener, event) -> got.add(event.getClass().getSimpleName()),
+                        this);
+        report("shared-list", "base=" + describe(Probe.getHandlerList().getRegisteredListeners()));
+        getServer().getPluginManager().callEvent(new Probe());
+        getServer().getPluginManager().callEvent(new LoudProbe());
+        report("shared-fire", "got=" + got);
+        HandlerList.unregisterAll(this);
     }
 
     private String fire(boolean cancelled) {

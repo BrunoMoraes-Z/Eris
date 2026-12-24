@@ -55,23 +55,20 @@ final class ErisRegisteredListener extends RegisteredListener implements EventIn
                 listener, executor, priority, plugin, ignoreCancelled, boundary);
     }
 
-    /** The plugin's own executor, from {@code registerEvent}, for events of {@code type}. */
+    /**
+     * The plugin's own executor, from {@code registerEvent}. As on Paper ({@code
+     * PaperEventManager#registerEvent}), it is not filtered by class: it gets every event of the
+     * handler list, sibling classes included.
+     */
     static ErisRegisteredListener executor(
             Listener listener,
-            Class<?> type,
             EventExecutor executor,
             EventPriority priority,
             Plugin plugin,
             boolean ignoreCancelled,
             FailureBoundary boundary) {
-        EventExecutor filtered =
-                (target, event) -> {
-                    if (type.isInstance(event)) {
-                        executor.execute(target, event);
-                    }
-                };
         return new ErisRegisteredListener(
-                listener, filtered, priority, plugin, ignoreCancelled, boundary);
+                listener, executor, priority, plugin, ignoreCancelled, boundary);
     }
 
     FailureBoundary boundary() {

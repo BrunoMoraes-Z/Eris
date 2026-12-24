@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.paper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.brms.eris.plugin.boundary.FailureBoundary;
 import java.io.IOException;
@@ -14,7 +15,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.function.Consumer;
 import javax.tools.ToolProvider;
 import org.bukkit.Bukkit;
 import org.bukkit.event.Cancellable;
@@ -23,6 +26,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.RegisteredListener;
@@ -177,18 +181,17 @@ class HandlerListRegistryTest {
 
     @Test
     void unregisterAllByListenerPluginAndEverythingStopsDelivery() {
-        for (Runnable removal :
-                List.<Runnable>of(
-                        () -> HandlerList.unregisterAll(hello),
-                        HandlerList::unregisterAll,
-                        () -> {})) {
+        for (Consumer<Recorder> removal :
+                List.<Consumer<Recorder>>of(
+                        recorder -> HandlerList.unregisterAll(hello),
+                        recorder -> HandlerList.unregisterAll(),
+                        recorder -> HandlerList.unregisterAll((Listener) recorder))) {
             Recorder recorder = new Recorder();
             manager.registerEvents(recorder, hello);
-            removal.run();
-            HandlerList.unregisterAll(recorder);
+            removal.accept(recorder);
+            assertThat(listeners()).isZero();
             new LoudPing().callEvent();
             assertThat(recorder.seen).isEmpty();
-            assertThat(listeners()).isZero();
         }
         Recorder kept = new Recorder();
         Recorder removed = new Recorder();
@@ -263,6 +266,54 @@ class HandlerListRegistryTest {
     }
 
     @Test
+    void anotherPluginsBrokenRegistrationDoesNotStopACleanup() {
+        Plugin broken =
+                (Plugin)
+                        Proxy.newProxyInstance(
+                                Plugin.class.getClassLoader(),
+                                new Class<?>[] {Plugin.class},
+                                (proxy, method, args) -> {
+                                    throw new IllegalStateException("broken plugin");
+                                });
+        for (Plugin other : Arrays.asList(null, broken)) {
+            Recorder recorder = new Recorder();
+            manager.registerEvents(recorder, hello);
+            RegisteredListener bad =
+                    new RegisteredListener(
+                            new Listener() {}, (l, e) -> {}, EventPriority.LOWEST, other, false);
+            Ping.getHandlerList().register(bad);
+
+            eris().unregisterAll(boundary()); // what the runtime's cleanup calls
+
+            assertThat(Ping.getHandlerList().getRegisteredListeners()).containsExactly(bad);
+            Ping.getHandlerList().unregister(bad);
+        }
+    }
+
+    public static final class Broken extends Event {
+        public HandlerList getHandlerList() {
+            return null;
+        }
+
+        @Override
+        public HandlerList getHandlers() {
+            return null;
+        }
+    }
+
+    @Test
+    void aNonStaticGetHandlerListIsRefusedAsOnPaper() {
+        assertThatThrownBy(() ->
+                        manager.registerEvent(
+                                Broken.class,
+                                new Listener() {},
+                                EventPriority.NORMAL,
+                                (l, e) -> {},
+                                hello))
+                .isInstanceOf(IllegalPluginAccessException.class);
+    }
+
+    @Test
     void aCancelledEventSkipsOnlyTheIgnoreCancelledListeners() {
         Recorder recorder = new Recorder();
         manager.registerEvents(recorder, hello);
@@ -289,7 +340,7 @@ class HandlerListRegistryTest {
     }
 
     @Test
-    void registerEventFiltersToTheRegisteredClass() {
+    void registerEventHandsTheExecutorEveryEventOfTheListAsOnPaper() {
         List<Event> seen = new ArrayList<>();
         manager.registerEvent(
                 LoudPing.class,
@@ -302,7 +353,7 @@ class HandlerListRegistryTest {
         LoudPing loud = new LoudPing();
         loud.callEvent();
 
-        assertThat(seen).containsExactly(loud);
+        assertThat(seen).hasSize(2).last().isSameAs(loud);
     }
 
     @Test
