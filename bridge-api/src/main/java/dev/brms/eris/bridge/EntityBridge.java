@@ -275,4 +275,30 @@ public interface EntityBridge {
      */
     @AnyThread
     Optional<BlockRef> shooterBlock();
+
+    /**
+     * The living entity behind primed TNT ({@code PrimedTnt#getOwner}, subclasses included), which
+     * Paper's {@code TNTPrimed#getSource} answers: whoever lit it, or whoever was behind the
+     * explosion that set it off. Empty when nobody was (redstone, a dispenser, {@code /summon}),
+     * after a chunk reload (the game does not save it) and for any other entity (racy snapshot,
+     * ADR-039 section 5).
+     *
+     * <p>Two exceptions to the rules of this type, both needed because the answer is read during
+     * the explosion:
+     *
+     * <ul>
+     *   <li>It still answers for TNT that is <em>removed</em>, while the game object exists: the
+     *       game discards primed TNT before it explodes.
+     *   <li>The result may be gone too. A player who left is still answered, as a {@link
+     *       PlayerBridge} with the right {@link #uuid()}; asking must not register that player as
+     *       online again.
+     * </ul>
+     *
+     * <p>The default is empty, so that a bridge without TNT compiles; the platform must override
+     * it, or protection plugins treat a member's own TNT as a stranger's.
+     */
+    @AnyThread
+    default Optional<EntityBridge> primedBy() {
+        return Optional.empty();
+    }
 }

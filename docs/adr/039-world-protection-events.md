@@ -1,6 +1,6 @@
 # ADR-039: World-protection events (fire, fluids, buckets, hoppers, hangings, commands)
 
-- Status: Accepted for the scope (approved by the owner); design by `eris-architect`. Contracts landed; the platform halves of fire (T1a) and of fluids and buckets (T2a) are implemented and approved; their bindings (T1b, T2b) are implemented and in review; both halves of hoppers (T3a, T3b) are implemented and the differential passes, reviewed and approved; both halves of hangings (T4a, T4b) are implemented and the differential passes, in review; T5 is pending. Owner questions at the end carry defaults
+- Status: Accepted for the scope (approved by the owner); design by `eris-architect`. Contracts landed; the platform halves of fire (T1a) and of fluids and buckets (T2a) are implemented and approved; their bindings (T1b, T2b) are implemented and in review; both halves of hoppers (T3a, T3b) are implemented and the differential passes, reviewed and approved; both halves of hangings (T4a, T4b) are implemented and the differential passes, in review, with one change open: the source of primed TNT (section 5, contract landed, implementation and its differential cases pending); T5 is pending. Owner questions at the end carry defaults
 - Date: 2026-12-22
 - Relates to: ADR-008 (hybrid events), ADR-009 (threading), ADR-016 (fake players), ADR-022 and ADR-027 (block and dispenser hooks), ADR-028 (mod veto), ADR-030 (deciding at the action site), ADR-031 (a plugin cancel is final), roadmap M4
 - ADR-038 is taken by a proposal on another branch.
@@ -146,7 +146,7 @@ Every hook changes one boolean or number **the game already tests**, so a refusa
 
 ### 5. Hangings and object damage (T4)
 
-- **Place:** Paper fires `HangingPlace(entity, player, support, face, hand, item)` after `survives()` and before the sound, the spawn and the item use. Hook: `@ModifyExpressionValue` on `survives` in `HangingEntityItem#useOn`; the platform resends the slot. The result is "consume" where Paper answers "fail": no arm swing difference is expected **[to verify]**. Leash knots (`LeadItem`) wait for `LeashHitch` (ADR-027 owner decision 4).
+- **Place:** Paper fires `HangingPlace(entity, player, support, face, hand, item)` after `survives()` and before the sound, the spawn and the item use. Hook: `@ModifyExpressionValue` on `survives` in `HangingEntityItem#useOn`; the platform resends the slot. The result is "consume" where Paper answers "fail": no arm swing difference is expected **[to verify]**. Leash knots: the `LeashHitch` wrapper that ADR-027 owner decision 4 postponed landed with T4b, so breaking a knot is reported with its type; tying one (`LeadItem`) has no hook yet and fires no `HangingPlace` (open gap).
 - **Break**, in `BlockAttachedEntity` **[verified]**:
 
 | Method | Cause on Paper | Hook |
@@ -164,7 +164,15 @@ Every hook changes one boolean or number **the game already tests**, so a refusa
 - `isInvulnerableTo` runs NeoForge's own invulnerability event and comes first in all of these methods, so a mod's decision is already made.
 
 - **Binding (T4b).** Frames, glow frames, paintings, leash knots, end crystals and armor stands are wrapped under their Paper interfaces (plain and facade); a mod's block-attached entity is a plain `Hanging` in the hanging events. Object damage follows Paper **[verified with `javap`, build 133]**: an explosion without a damager is an `EntityDamageByBlockEvent` with a null block, one of primed TNT is `BLOCK_EXPLOSION`, and only an armor stand takes damage set to zero as a cancel.
-- **Primed TNT (found by the differential).** WorldGuard only treats an explosion as having no member behind it when the remover is a `TNTPrimed`; without that type, TNT inside a region broke its frames. `minecraft:tnt` is now wrapped as `TNTPrimed` (plain and facade). `getSource()` and `getOrigin()` answer null, so a member's own TNT is judged like anybody's (stricter than Paper).
+- **Primed TNT (found by the differential).** WorldGuard only treats an explosion as having no member behind it when the remover is a `TNTPrimed`; without that type, TNT inside a region broke its frames. `minecraft:tnt` is now wrapped as `TNTPrimed` (plain and facade).
+- **The source of primed TNT (correction, found in review).** The first form of that wrapper answered null from `getSource()`. That was a regression, not a stricter rule: a member's own TNT no longer broke blocks in the member's region.
+  - *Why* **[verified in the bytecode of WorldGuard 7.0.12]**. `Cause` replaces a `TNTPrimed` by its `getSource()`. With null the root cause stays the TNT, `isKnown()` is false and the association is `NON_MEMBER`, for everybody. Before the wrapper existed the TNT was an entity of no special type and was judged by *where it was*: a member's TNT worked, but so did a stranger's inside the region. Only the source gives both answers. GriefPrevention 16.18.5 never refers to `TNTPrimed`.
+  - *Paper* **[verified with `javap`, build 133]**: `CraftTNTPrimed#getSource` is the Bukkit entity of `PrimedTnt#getOwner()`, or null, with no test of whether either still exists. The game sets the owner from the igniter in `TntBlock` and, for TNT set off by an explosion, from that explosion's indirect source; it does not save it **[verified: NeoForge 21.1.268 sources]**.
+  - *Contract:* `EntityBridge#primedBy()`, a read next to `leashHolder()`. Rejected: widening `shooterUuid()`, because a UUID is resolved among loaded entities and a player who left would become "nobody", unlike Paper; a field on `ExplosionBlocks`, because plugins also meet the TNT as a damager and as a remover.
+  - *Rule 1, removed TNT.* `PrimedTnt#tick` calls `discard()` before `explode()` **[verified]**, so in every event that matters the TNT is already removed. The platform reads the last game object, not the live one; a read built like `leashHolder()` would pass a test on burning TNT and answer nothing to WorldGuard.
+  - *Rule 2, an owner who left or respawned.* The owner field keeps the old `ServerPlayer`. A player who is online is answered with the usual wrapper, never with one bound to the old object. One who left is answered with a wrapper that is not stored: `ErisGameBridge#wrap` would put the player back into the map of online players after the quit had removed it.
+  - *Cost.* No hook, Mixin or listener: nothing runs unless a plugin calls `getSource()`.
+  - *Still different from Paper:* `getOrigin()` answers null and `setSource` throws; a mod's own TNT type is a plain entity and is judged by its location; the source is null once the game object of exploded TNT was collected, for a plugin that kept the wrapper.
 - **The pending entity.** The entity of a `HangingPlace` is not in the world yet; its bridge answers type, location, world and `isAlive` (GameTest), which GriefPrevention needs to judge the location.
 - **Frame item.** `ItemFrame#getItem()` reads the stack through `ItemBridge#entityItem` (ADR-020), so WorldGuard's `item-frame-rotation` flag applies.
 - **Known gaps of the binding.** The other members of these entities (facing, rotation, art, poses) throw. Living damage from primed TNT is still reported as `ENTITY_EXPLOSION`, unlike Paper, and `EntityDamageByBlockEvent` is fired only for object explosions, not for living victims. Paper fires an already cancelled event for damage to an invisible stand; Eris fires none.
@@ -245,6 +253,8 @@ The numbers of the other tracks are **provisional**: they were not measured. The
 | `InventoryHooks#moveItem`, `pickupItem` | `InventoryMove`, `InventoryPickup`, both with `ItemEndpoint` |
 | `EntityHooks#hangingPlace`, `hangingBreak`, `objectDamage` | `HangingPlace`, `HangingBreak`, `ObjectDamage` |
 
+One read was added later, in the review of T4: `EntityBridge#primedBy()` (section 5). It is not a hook.
+
 Editable values: the new state of a spread and a form, the command text. Everything else is cancel only. Contract tests: `ProtectionPayloadsTest`, and `ThreadContractTest` for the closed set of player hooks. No contract is added for the events left out; each later track brings its own.
 
 **Corrections made by T4a**, found in the code and in the bytecode of Paper build 133:
@@ -287,9 +297,21 @@ Same jars and script on Paper build 133 and on Eris. The steps must cause the **
 | T4 `HangingProtectionDifferentialTest` | place, hit and shoot frames and paintings; take the item out of a frame; hit an armor stand and a crystal; an explosion; remove the support | entities and items left |
 | T5 `CommandProtectionDifferentialTest` | a region with blocked commands; a rewriting fixture plugin; a signed command (`/msg`), cancelled, then a second signed one | which commands ran, that the client stays connected |
 
+**TNT cases of T4 (WorldGuard only, pending).** They light real TNT with flint and steel through the client. The four that use a player's TNT each compare one weak block right beside the TNT, never the crater, whose edge is random, and each also reports that the TNT block is gone, so a row cannot pass without an explosion.
+
+| Case | Expected on both servers | What it shows |
+|------|--------------------------|---------------|
+| a member lights TNT in their own region | the block breaks | the regression above |
+| a member lights TNT outside, beside the border | the block inside breaks | the source decides, not the location |
+| a stranger lights TNT inside a region with `interact allow` | the block stays | the same, the other way round; without that flag WorldGuard refuses the click and nothing explodes. Not `tnt allow`: the break check reads that flag as well |
+| a stranger lights TNT outside any region | the block breaks | control |
+| TNT without an owner (`/summon`) inside the member's region | the block stays | no source is still nobody |
+
+The expected column is read from the bytecode **[inferred]**; the run on Paper decides it.
+
 Fire is random: compare end states after a bound, never event counts or order across positions. The order of events *within* one position is checked by a fixture that logs it.
 
-GameTests on the Eris side, which Paper cannot show: a mod fluid at the border, a mod machine with an item handler and no container, a `FakePlayer` with a bucket, a refused hopper next to a second target, TNT not primed by a refused burn, a mod listener at `LOWEST` that changes the fluid placement state, and item conservation over 10 000 moves of hoppers, droppers and crafters with random refusals, counting items dropped in the world.
+GameTests on the Eris side, which Paper cannot show: the source of TNT read inside the explosion hook when its fuse really ran out, and that of TNT whose owner left; a mod fluid at the border, a mod machine with an item handler and no container, a `FakePlayer` with a bucket, a refused hopper next to a second target, TNT not primed by a refused burn, a mod listener at `LOWEST` that changes the fluid placement state, and item conservation over 10 000 moves of hoppers, droppers and crafters with random refusals, counting items dropped in the world.
 
 ## Consequences
 
