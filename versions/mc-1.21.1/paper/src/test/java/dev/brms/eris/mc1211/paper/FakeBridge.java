@@ -864,8 +864,15 @@ final class FakeBridge implements GameBridge {
         };
     }
 
+    // One instance, as the platform's: dispatch asks it for the thread on every event.
+    private final TickSource tickSource = newTickSource();
+
     @Override
     public TickSource ticks() {
+        return tickSource;
+    }
+
+    private TickSource newTickSource() {
         return new TickSource() {
             @Override
             public Subscription subscribe(Runnable onTick) {

@@ -1,0 +1,8 @@
+name: HandlerDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.handlerdrive.HandlerDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-042) that reads and edits Bukkit's HandlerList and reports who is called.
+commands:
+  handlerdrive:
+    description: Run the HandlerList scenario
