@@ -344,6 +344,17 @@ class FiredEventsTest {
                             true,
                             java.util.List.of("a", "b", "c", "d")));
 
+            // ADR-043
+            bridge.gameModeChange.fire(
+                    new dev.brms.eris.bridge.GameModeChange(
+                            player,
+                            dev.brms.eris.bridge.GameModeKind.CREATIVE,
+                            dev.brms.eris.bridge.GameModeChange.Cause.COMMAND));
+            bridge.foodChange.fire(new dev.brms.eris.bridge.FoodChange(player, 10, null));
+            bridge.regainHealth.fire(
+                    new dev.brms.eris.bridge.HealthRegain(
+                            zombie, 1, dev.brms.eris.bridge.HealthRegain.Cause.MAGIC, false));
+
             // ADR-039 T5
             bridge.command.fire(new dev.brms.eris.bridge.PlayerCommand(player, "/hello"));
 
