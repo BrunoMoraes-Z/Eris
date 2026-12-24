@@ -8,40 +8,120 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.bukkit.Axis;
+import org.bukkit.Instrument;
+import org.bukkit.Note;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.Ageable;
 import org.bukkit.block.data.AnaloguePowerable;
 import org.bukkit.block.data.Attachable;
 import org.bukkit.block.data.Bisected;
+import org.bukkit.block.data.Brushable;
 import org.bukkit.block.data.Directional;
 import org.bukkit.block.data.FaceAttachable;
+import org.bukkit.block.data.Hangable;
+import org.bukkit.block.data.Hatchable;
 import org.bukkit.block.data.Levelled;
 import org.bukkit.block.data.Lightable;
 import org.bukkit.block.data.MultipleFacing;
 import org.bukkit.block.data.Openable;
 import org.bukkit.block.data.Orientable;
 import org.bukkit.block.data.Powerable;
+import org.bukkit.block.data.Rail;
 import org.bukkit.block.data.Rotatable;
 import org.bukkit.block.data.Snowable;
 import org.bukkit.block.data.Waterlogged;
+import org.bukkit.block.data.type.AmethystCluster;
+import org.bukkit.block.data.type.Bamboo;
+import org.bukkit.block.data.type.Barrel;
 import org.bukkit.block.data.type.Bed;
+import org.bukkit.block.data.type.Beehive;
+import org.bukkit.block.data.type.Bell;
+import org.bukkit.block.data.type.BigDripleaf;
+import org.bukkit.block.data.type.BrewingStand;
+import org.bukkit.block.data.type.BubbleColumn;
+import org.bukkit.block.data.type.Cake;
+import org.bukkit.block.data.type.CalibratedSculkSensor;
+import org.bukkit.block.data.type.Campfire;
+import org.bukkit.block.data.type.Candle;
+import org.bukkit.block.data.type.CaveVines;
+import org.bukkit.block.data.type.CaveVinesPlant;
+import org.bukkit.block.data.type.Chain;
 import org.bukkit.block.data.type.Chest;
+import org.bukkit.block.data.type.ChiseledBookshelf;
+import org.bukkit.block.data.type.Cocoa;
+import org.bukkit.block.data.type.CommandBlock;
+import org.bukkit.block.data.type.Comparator;
+import org.bukkit.block.data.type.CopperBulb;
+import org.bukkit.block.data.type.CoralWallFan;
+import org.bukkit.block.data.type.Crafter;
+import org.bukkit.block.data.type.DaylightDetector;
+import org.bukkit.block.data.type.DecoratedPot;
+import org.bukkit.block.data.type.Dispenser;
 import org.bukkit.block.data.type.Door;
+import org.bukkit.block.data.type.Dripleaf;
+import org.bukkit.block.data.type.EndPortalFrame;
+import org.bukkit.block.data.type.EnderChest;
+import org.bukkit.block.data.type.Farmland;
 import org.bukkit.block.data.type.Fence;
+import org.bukkit.block.data.type.Fire;
+import org.bukkit.block.data.type.Furnace;
 import org.bukkit.block.data.type.Gate;
 import org.bukkit.block.data.type.GlassPane;
+import org.bukkit.block.data.type.GlowLichen;
+import org.bukkit.block.data.type.Grindstone;
 import org.bukkit.block.data.type.HangingSign;
+import org.bukkit.block.data.type.Hopper;
+import org.bukkit.block.data.type.Jigsaw;
+import org.bukkit.block.data.type.Jukebox;
+import org.bukkit.block.data.type.Ladder;
+import org.bukkit.block.data.type.Lantern;
 import org.bukkit.block.data.type.Leaves;
+import org.bukkit.block.data.type.Lectern;
+import org.bukkit.block.data.type.Light;
+import org.bukkit.block.data.type.LightningRod;
+import org.bukkit.block.data.type.MangrovePropagule;
+import org.bukkit.block.data.type.NoteBlock;
+import org.bukkit.block.data.type.Observer;
+import org.bukkit.block.data.type.PinkPetals;
+import org.bukkit.block.data.type.Piston;
+import org.bukkit.block.data.type.PistonHead;
+import org.bukkit.block.data.type.PitcherCrop;
+import org.bukkit.block.data.type.PointedDripstone;
+import org.bukkit.block.data.type.RedstoneRail;
+import org.bukkit.block.data.type.RedstoneWallTorch;
+import org.bukkit.block.data.type.RedstoneWire;
+import org.bukkit.block.data.type.Repeater;
+import org.bukkit.block.data.type.RespawnAnchor;
+import org.bukkit.block.data.type.Sapling;
+import org.bukkit.block.data.type.Scaffolding;
+import org.bukkit.block.data.type.SculkCatalyst;
+import org.bukkit.block.data.type.SculkSensor;
+import org.bukkit.block.data.type.SculkShrieker;
+import org.bukkit.block.data.type.SculkVein;
+import org.bukkit.block.data.type.SeaPickle;
 import org.bukkit.block.data.type.Sign;
+import org.bukkit.block.data.type.Skull;
 import org.bukkit.block.data.type.Slab;
+import org.bukkit.block.data.type.SmallDripleaf;
 import org.bukkit.block.data.type.Snow;
 import org.bukkit.block.data.type.Stairs;
+import org.bukkit.block.data.type.StructureBlock;
 import org.bukkit.block.data.type.Switch;
+import org.bukkit.block.data.type.TNT;
+import org.bukkit.block.data.type.TechnicalPiston;
 import org.bukkit.block.data.type.TrapDoor;
+import org.bukkit.block.data.type.TrialSpawner;
+import org.bukkit.block.data.type.Tripwire;
+import org.bukkit.block.data.type.TripwireHook;
+import org.bukkit.block.data.type.TurtleEgg;
+import org.bukkit.block.data.type.Vault;
 import org.bukkit.block.data.type.Wall;
 import org.bukkit.block.data.type.WallHangingSign;
 import org.bukkit.block.data.type.WallSign;
+import org.bukkit.block.data.type.WallSkull;
 
 /**
  * The typed {@code BlockData} sub-interfaces, each as default methods over the state string
@@ -125,6 +205,43 @@ public final class BlockDataTraits {
         return data.erisValues(name).stream().mapToInt(Integer::parseInt).max().orElseThrow();
     }
 
+    /** The value of a direction property: null for a face with no game direction, as Paper. */
+    private static String direction(BlockFace face) {
+        if (!CUBE_FACES.contains(Objects.requireNonNull(face))) {
+            throw new NullPointerException(face + " is not a direction");
+        }
+        return lower(face);
+    }
+
+    private static String slot(String property, int index, int slots) {
+        // Paper indexes an array of the slot properties.
+        if (index < 0 || index >= slots) {
+            throw new ArrayIndexOutOfBoundsException(
+                    "Index " + index + " out of bounds for length " + slots);
+        }
+        return property;
+    }
+
+    private static String bookSlot(int index, int slots) {
+        return slot("slot_" + index + "_occupied", index, slots);
+    }
+
+    /** The side of a redstone wire: horizontal faces only. */
+    private static String wireSide(BlockFace face) {
+        return switch (face) {
+            case NORTH, EAST, SOUTH, WEST -> lower(face);
+            default -> throw new IllegalArgumentException("Non-allowed face " + face);
+        };
+    }
+
+    /** The game's instrument names, in the order of {@link Instrument}. */
+    private static final List<String> INSTRUMENTS =
+            List.of(
+                    ("harp basedrum snare hat bass flute bell guitar chime xylophone"
+                                    + " iron_xylophone cow_bell didgeridoo bit banjo pling zombie"
+                                    + " skeleton creeper dragon wither_skeleton piglin custom_head")
+                            .split(" "));
+
     /** A face property name, or Paper's array-index failure for a face that is not of a cube. */
     private static String cubeFace(BlockFace face, int faces) {
         Objects.requireNonNull(face);
@@ -135,6 +252,15 @@ public final class BlockDataTraits {
         return lower(face);
     }
 
+    /** The values a block allows for an enum property. */
+    private static <E extends Enum<E>> Set<E> allowed(State data, String name, Class<E> type) {
+        EnumSet<E> values = EnumSet.noneOf(type);
+        for (String value : data.erisValues(name)) {
+            values.add(Enum.valueOf(type, value.toUpperCase(Locale.ROOT)));
+        }
+        return Collections.unmodifiableSet(values);
+    }
+
     public interface DirectionalData extends State, Directional {
         @Override
         default BlockFace getFacing() {
@@ -143,11 +269,7 @@ public final class BlockDataTraits {
 
         @Override
         default void setFacing(BlockFace face) {
-            // Paper converts to a game direction first: null for a face that has none.
-            if (!CUBE_FACES.contains(Objects.requireNonNull(face))) {
-                throw new NullPointerException(face + " is not a direction");
-            }
-            erisSet("facing", lower(face));
+            erisSet("facing", direction(face));
         }
 
         @Override
@@ -246,11 +368,7 @@ public final class BlockDataTraits {
 
         @Override
         default Set<Axis> getAxes() {
-            EnumSet<Axis> axes = EnumSet.noneOf(Axis.class);
-            for (String value : erisValues("axis")) {
-                axes.add(Axis.valueOf(value.toUpperCase(Locale.ROOT)));
-            }
-            return Collections.unmodifiableSet(axes);
+            return allowed(this, "axis", Axis.class);
         }
     }
 
@@ -594,6 +712,863 @@ public final class BlockDataTraits {
         @Override
         default void setFace(Switch.Face face) {
             erisSet("face", lower(face));
+        }
+    }
+
+    public interface HangableData extends State, Hangable {
+        @Override
+        default boolean isHanging() {
+            return flag(this, "hanging");
+        }
+
+        @Override
+        default void setHanging(boolean hanging) {
+            erisSet("hanging", Boolean.toString(hanging));
+        }
+    }
+
+    public interface HatchableData extends State, Hatchable {
+        @Override
+        default int getHatch() {
+            return number(this, "hatch");
+        }
+
+        @Override
+        default void setHatch(int hatch) {
+            erisSet("hatch", Integer.toString(hatch));
+        }
+
+        @Override
+        default int getMaximumHatch() {
+            return highest(this, "hatch");
+        }
+    }
+
+    public interface BrushableData extends State, Brushable {
+        @Override
+        default int getDusted() {
+            return number(this, "dusted");
+        }
+
+        @Override
+        default void setDusted(int dusted) {
+            erisSet("dusted", Integer.toString(dusted));
+        }
+
+        @Override
+        default int getMaximumDusted() {
+            return highest(this, "dusted");
+        }
+    }
+
+    public interface RailData extends WaterloggedData, Rail {
+        @Override
+        default Rail.Shape getShape() {
+            return read(this, "shape", Rail.Shape.class);
+        }
+
+        @Override
+        default void setShape(Rail.Shape shape) {
+            erisSet("shape", lower(shape));
+        }
+
+        @Override
+        default Set<Rail.Shape> getShapes() {
+            return allowed(this, "shape", Rail.Shape.class);
+        }
+    }
+
+    public interface RedstoneRailData extends PowerableData, RailData, RedstoneRail {}
+
+    public interface LanternData extends HangableData, WaterloggedData, Lantern {}
+
+    public interface SaplingData extends State, Sapling {
+        @Override
+        default int getStage() {
+            return number(this, "stage");
+        }
+
+        @Override
+        default void setStage(int stage) {
+            erisSet("stage", Integer.toString(stage));
+        }
+
+        @Override
+        default int getMaximumStage() {
+            return highest(this, "stage");
+        }
+    }
+
+    public interface BambooData extends AgeableData, SaplingData, Bamboo {
+        @Override
+        default Bamboo.Leaves getLeaves() {
+            return read(this, "leaves", Bamboo.Leaves.class);
+        }
+
+        @Override
+        default void setLeaves(Bamboo.Leaves leaves) {
+            erisSet("leaves", lower(leaves));
+        }
+    }
+
+    public interface MangrovePropaguleData
+            extends AgeableData, HangableData, SaplingData, WaterloggedData, MangrovePropagule {}
+
+    public interface TurtleEggData extends HatchableData, TurtleEgg {
+        @Override
+        default int getEggs() {
+            return number(this, "eggs");
+        }
+
+        @Override
+        default void setEggs(int eggs) {
+            erisSet("eggs", Integer.toString(eggs));
+        }
+
+        @Override
+        default int getMinimumEggs() {
+            return lowest(this, "eggs");
+        }
+
+        @Override
+        default int getMaximumEggs() {
+            return highest(this, "eggs");
+        }
+    }
+
+    public interface AmethystClusterData
+            extends DirectionalData, WaterloggedData, AmethystCluster {}
+
+    public interface BarrelData extends DirectionalData, OpenableData, Barrel {}
+
+    public interface BeehiveData extends DirectionalData, Beehive {
+        @Override
+        default int getHoneyLevel() {
+            return number(this, "honey_level");
+        }
+
+        @Override
+        default void setHoneyLevel(int value) {
+            erisSet("honey_level", Integer.toString(value));
+        }
+
+        @Override
+        default int getMaximumHoneyLevel() {
+            return highest(this, "honey_level");
+        }
+    }
+
+    public interface BellData extends DirectionalData, PowerableData, Bell {
+        @Override
+        default Bell.Attachment getAttachment() {
+            return read(this, "attachment", Bell.Attachment.class);
+        }
+
+        @Override
+        default void setAttachment(Bell.Attachment value) {
+            erisSet("attachment", lower(value));
+        }
+    }
+
+    public interface DripleafData extends DirectionalData, WaterloggedData, Dripleaf {}
+
+    public interface BigDripleafData extends DripleafData, BigDripleaf {
+        @Override
+        default BigDripleaf.Tilt getTilt() {
+            return read(this, "tilt", BigDripleaf.Tilt.class);
+        }
+
+        @Override
+        default void setTilt(BigDripleaf.Tilt value) {
+            erisSet("tilt", lower(value));
+        }
+    }
+
+    public interface SmallDripleafData extends DripleafData, BisectedData, SmallDripleaf {}
+
+    public interface BubbleColumnData extends State, BubbleColumn {
+        @Override
+        default boolean isDrag() {
+            return flag(this, "drag");
+        }
+
+        @Override
+        default void setDrag(boolean value) {
+            erisSet("drag", Boolean.toString(value));
+        }
+    }
+
+    public interface CakeData extends State, Cake {
+        @Override
+        default int getBites() {
+            return number(this, "bites");
+        }
+
+        @Override
+        default void setBites(int value) {
+            erisSet("bites", Integer.toString(value));
+        }
+
+        @Override
+        default int getMaximumBites() {
+            return highest(this, "bites");
+        }
+    }
+
+    public interface SculkSensorData extends AnaloguePowerableData, WaterloggedData, SculkSensor {
+        @Override
+        default SculkSensor.Phase getPhase() {
+            return read(this, "sculk_sensor_phase", SculkSensor.Phase.class);
+        }
+
+        @Override
+        default void setPhase(SculkSensor.Phase value) {
+            erisSet("sculk_sensor_phase", lower(value));
+        }
+    }
+
+    public interface CalibratedSculkSensorData
+            extends DirectionalData, SculkSensorData, CalibratedSculkSensor {}
+
+    public interface CampfireData
+            extends DirectionalData, LightableData, WaterloggedData, Campfire {
+        @Override
+        default boolean isSignalFire() {
+            return flag(this, "signal_fire");
+        }
+
+        @Override
+        default void setSignalFire(boolean value) {
+            erisSet("signal_fire", Boolean.toString(value));
+        }
+    }
+
+    public interface CandleData extends LightableData, WaterloggedData, Candle {
+        @Override
+        default int getCandles() {
+            return number(this, "candles");
+        }
+
+        @Override
+        default void setCandles(int value) {
+            erisSet("candles", Integer.toString(value));
+        }
+
+        @Override
+        default int getMaximumCandles() {
+            return highest(this, "candles");
+        }
+
+        @Override
+        default int getMinimumCandles() {
+            return lowest(this, "candles");
+        }
+    }
+
+    public interface CaveVinesPlantData extends State, CaveVinesPlant {
+        @Override
+        default boolean isBerries() {
+            return flag(this, "berries");
+        }
+
+        @Override
+        default void setBerries(boolean value) {
+            erisSet("berries", Boolean.toString(value));
+        }
+    }
+
+    public interface CaveVinesData extends AgeableData, CaveVinesPlantData, CaveVines {}
+
+    public interface ChainData extends OrientableData, WaterloggedData, Chain {}
+
+    public interface CocoaData extends AgeableData, DirectionalData, Cocoa {}
+
+    public interface CommandBlockData extends DirectionalData, CommandBlock {
+        @Override
+        default boolean isConditional() {
+            return flag(this, "conditional");
+        }
+
+        @Override
+        default void setConditional(boolean value) {
+            erisSet("conditional", Boolean.toString(value));
+        }
+    }
+
+    public interface ComparatorData extends DirectionalData, PowerableData, Comparator {
+        @Override
+        default Comparator.Mode getMode() {
+            return read(this, "mode", Comparator.Mode.class);
+        }
+
+        @Override
+        default void setMode(Comparator.Mode value) {
+            erisSet("mode", lower(value));
+        }
+    }
+
+    public interface CopperBulbData extends LightableData, PowerableData, CopperBulb {}
+
+    public interface CoralWallFanData extends DirectionalData, WaterloggedData, CoralWallFan {}
+
+    public interface DaylightDetectorData extends AnaloguePowerableData, DaylightDetector {
+        @Override
+        default boolean isInverted() {
+            return flag(this, "inverted");
+        }
+
+        @Override
+        default void setInverted(boolean value) {
+            erisSet("inverted", Boolean.toString(value));
+        }
+    }
+
+    public interface DecoratedPotData extends DirectionalData, WaterloggedData, DecoratedPot {
+        @Override
+        default boolean isCracked() {
+            return flag(this, "cracked");
+        }
+
+        @Override
+        default void setCracked(boolean value) {
+            erisSet("cracked", Boolean.toString(value));
+        }
+    }
+
+    public interface DispenserData extends DirectionalData, Dispenser {
+        @Override
+        default boolean isTriggered() {
+            return flag(this, "triggered");
+        }
+
+        @Override
+        default void setTriggered(boolean value) {
+            erisSet("triggered", Boolean.toString(value));
+        }
+    }
+
+    public interface EndPortalFrameData extends DirectionalData, EndPortalFrame {
+        @Override
+        default boolean hasEye() {
+            return flag(this, "eye");
+        }
+
+        @Override
+        default void setEye(boolean value) {
+            erisSet("eye", Boolean.toString(value));
+        }
+    }
+
+    public interface EnderChestData extends DirectionalData, WaterloggedData, EnderChest {}
+
+    public interface FarmlandData extends State, Farmland {
+        @Override
+        default int getMoisture() {
+            return number(this, "moisture");
+        }
+
+        @Override
+        default void setMoisture(int value) {
+            erisSet("moisture", Integer.toString(value));
+        }
+
+        @Override
+        default int getMaximumMoisture() {
+            return highest(this, "moisture");
+        }
+    }
+
+    public interface FireData extends AgeableData, MultipleFacingData, Fire {}
+
+    public interface FurnaceData extends DirectionalData, LightableData, Furnace {}
+
+    public interface GlowLichenData extends MultipleFacingData, WaterloggedData, GlowLichen {}
+
+    public interface GrindstoneData extends DirectionalData, FaceAttachableData, Grindstone {}
+
+    public interface HopperData extends DirectionalData, Hopper {
+        @Override
+        default boolean isEnabled() {
+            return flag(this, "enabled");
+        }
+
+        @Override
+        default void setEnabled(boolean value) {
+            erisSet("enabled", Boolean.toString(value));
+        }
+    }
+
+    public interface JigsawData extends State, Jigsaw {
+        @Override
+        default Jigsaw.Orientation getOrientation() {
+            return read(this, "orientation", Jigsaw.Orientation.class);
+        }
+
+        @Override
+        default void setOrientation(Jigsaw.Orientation value) {
+            erisSet("orientation", lower(value));
+        }
+    }
+
+    public interface JukeboxData extends State, Jukebox {
+        @Override
+        default boolean hasRecord() {
+            return flag(this, "has_record");
+        }
+    }
+
+    public interface LadderData extends DirectionalData, WaterloggedData, Ladder {}
+
+    public interface LecternData extends DirectionalData, PowerableData, Lectern {
+        @Override
+        default boolean hasBook() {
+            return flag(this, "has_book");
+        }
+    }
+
+    public interface LightData extends LevelledData, WaterloggedData, Light {}
+
+    public interface LightningRodData
+            extends DirectionalData, PowerableData, WaterloggedData, LightningRod {}
+
+    public interface ObserverData extends DirectionalData, PowerableData, Observer {}
+
+    public interface PinkPetalsData extends DirectionalData, PinkPetals {
+        @Override
+        default int getFlowerAmount() {
+            return number(this, "flower_amount");
+        }
+
+        @Override
+        default void setFlowerAmount(int value) {
+            erisSet("flower_amount", Integer.toString(value));
+        }
+
+        @Override
+        default int getMaximumFlowerAmount() {
+            return highest(this, "flower_amount");
+        }
+
+        @Override
+        default int getMinimumFlowerAmount() {
+            return lowest(this, "flower_amount");
+        }
+    }
+
+    public interface PistonData extends DirectionalData, Piston {
+        @Override
+        default boolean isExtended() {
+            return flag(this, "extended");
+        }
+
+        @Override
+        default void setExtended(boolean value) {
+            erisSet("extended", Boolean.toString(value));
+        }
+    }
+
+    public interface TechnicalPistonData extends DirectionalData, TechnicalPiston {
+        @Override
+        default TechnicalPiston.Type getType() {
+            return read(this, "type", TechnicalPiston.Type.class);
+        }
+
+        @Override
+        default void setType(TechnicalPiston.Type value) {
+            erisSet("type", lower(value));
+        }
+    }
+
+    public interface PistonHeadData extends TechnicalPistonData, PistonHead {
+        @Override
+        default boolean isShort() {
+            return flag(this, "short");
+        }
+
+        @Override
+        default void setShort(boolean value) {
+            erisSet("short", Boolean.toString(value));
+        }
+    }
+
+    public interface PitcherCropData extends AgeableData, BisectedData, PitcherCrop {}
+
+    public interface RedstoneWallTorchData
+            extends DirectionalData, LightableData, RedstoneWallTorch {}
+
+    public interface RepeaterData extends DirectionalData, PowerableData, Repeater {
+        @Override
+        default int getDelay() {
+            return number(this, "delay");
+        }
+
+        @Override
+        default void setDelay(int value) {
+            erisSet("delay", Integer.toString(value));
+        }
+
+        @Override
+        default int getMaximumDelay() {
+            return highest(this, "delay");
+        }
+
+        @Override
+        default int getMinimumDelay() {
+            return lowest(this, "delay");
+        }
+
+        @Override
+        default boolean isLocked() {
+            return flag(this, "locked");
+        }
+
+        @Override
+        default void setLocked(boolean value) {
+            erisSet("locked", Boolean.toString(value));
+        }
+    }
+
+    public interface RespawnAnchorData extends State, RespawnAnchor {
+        @Override
+        default int getCharges() {
+            return number(this, "charges");
+        }
+
+        @Override
+        default void setCharges(int value) {
+            erisSet("charges", Integer.toString(value));
+        }
+
+        @Override
+        default int getMaximumCharges() {
+            return highest(this, "charges");
+        }
+    }
+
+    public interface ScaffoldingData extends WaterloggedData, Scaffolding {
+        @Override
+        default boolean isBottom() {
+            return flag(this, "bottom");
+        }
+
+        @Override
+        default void setBottom(boolean value) {
+            erisSet("bottom", Boolean.toString(value));
+        }
+
+        @Override
+        default int getDistance() {
+            return number(this, "distance");
+        }
+
+        @Override
+        default void setDistance(int value) {
+            erisSet("distance", Integer.toString(value));
+        }
+
+        @Override
+        default int getMaximumDistance() {
+            return highest(this, "distance");
+        }
+    }
+
+    public interface SculkCatalystData extends State, SculkCatalyst {
+        @Override
+        default boolean isBloom() {
+            return flag(this, "bloom");
+        }
+
+        @Override
+        default void setBloom(boolean value) {
+            erisSet("bloom", Boolean.toString(value));
+        }
+    }
+
+    public interface SculkShriekerData extends WaterloggedData, SculkShrieker {
+        @Override
+        default boolean isCanSummon() {
+            return flag(this, "can_summon");
+        }
+
+        @Override
+        default void setCanSummon(boolean value) {
+            erisSet("can_summon", Boolean.toString(value));
+        }
+
+        @Override
+        default boolean isShrieking() {
+            return flag(this, "shrieking");
+        }
+
+        @Override
+        default void setShrieking(boolean value) {
+            erisSet("shrieking", Boolean.toString(value));
+        }
+    }
+
+    public interface SculkVeinData extends MultipleFacingData, WaterloggedData, SculkVein {}
+
+    public interface SeaPickleData extends WaterloggedData, SeaPickle {
+        @Override
+        default int getPickles() {
+            return number(this, "pickles");
+        }
+
+        @Override
+        default void setPickles(int value) {
+            erisSet("pickles", Integer.toString(value));
+        }
+
+        @Override
+        default int getMaximumPickles() {
+            return highest(this, "pickles");
+        }
+
+        @Override
+        default int getMinimumPickles() {
+            return lowest(this, "pickles");
+        }
+    }
+
+    public interface SkullData extends PowerableData, RotatableData, Skull {}
+
+    public interface StructureBlockData extends State, StructureBlock {
+        @Override
+        default StructureBlock.Mode getMode() {
+            return read(this, "mode", StructureBlock.Mode.class);
+        }
+
+        @Override
+        default void setMode(StructureBlock.Mode value) {
+            erisSet("mode", lower(value));
+        }
+    }
+
+    public interface TNTData extends State, TNT {
+        @Override
+        default boolean isUnstable() {
+            return flag(this, "unstable");
+        }
+
+        @Override
+        default void setUnstable(boolean value) {
+            erisSet("unstable", Boolean.toString(value));
+        }
+    }
+
+    public interface TrialSpawnerData extends State, TrialSpawner {
+        @Override
+        default TrialSpawner.State getTrialSpawnerState() {
+            return read(this, "trial_spawner_state", TrialSpawner.State.class);
+        }
+
+        @Override
+        default void setTrialSpawnerState(TrialSpawner.State value) {
+            erisSet("trial_spawner_state", lower(value));
+        }
+
+        @Override
+        default boolean isOminous() {
+            return flag(this, "ominous");
+        }
+
+        @Override
+        default void setOminous(boolean value) {
+            erisSet("ominous", Boolean.toString(value));
+        }
+    }
+
+    public interface TripwireData
+            extends AttachableData, MultipleFacingData, PowerableData, Tripwire {
+        @Override
+        default boolean isDisarmed() {
+            return flag(this, "disarmed");
+        }
+
+        @Override
+        default void setDisarmed(boolean value) {
+            erisSet("disarmed", Boolean.toString(value));
+        }
+    }
+
+    public interface TripwireHookData
+            extends AttachableData, DirectionalData, PowerableData, TripwireHook {}
+
+    public interface VaultData extends DirectionalData, Vault {
+        @Override
+        default Vault.State getTrialSpawnerState() {
+            return read(this, "vault_state", Vault.State.class);
+        }
+
+        @Override
+        default void setTrialSpawnerState(Vault.State value) {
+            erisSet("vault_state", lower(value));
+        }
+
+        @Override
+        default boolean isOminous() {
+            return flag(this, "ominous");
+        }
+
+        @Override
+        default void setOminous(boolean value) {
+            erisSet("ominous", Boolean.toString(value));
+        }
+    }
+
+    public interface WallSkullData extends DirectionalData, PowerableData, WallSkull {}
+
+    /** A crafter has no {@code facing}: its direction is in the orientation. */
+    public interface CrafterData extends State, Crafter {
+        @Override
+        default boolean isCrafting() {
+            return flag(this, "crafting");
+        }
+
+        @Override
+        default void setCrafting(boolean value) {
+            erisSet("crafting", Boolean.toString(value));
+        }
+
+        @Override
+        default boolean isTriggered() {
+            return flag(this, "triggered");
+        }
+
+        @Override
+        default void setTriggered(boolean value) {
+            erisSet("triggered", Boolean.toString(value));
+        }
+
+        @Override
+        default Crafter.Orientation getOrientation() {
+            return read(this, "orientation", Crafter.Orientation.class);
+        }
+
+        @Override
+        default void setOrientation(Crafter.Orientation value) {
+            erisSet("orientation", lower(value));
+        }
+    }
+
+    public interface PointedDripstoneData extends WaterloggedData, PointedDripstone {
+        @Override
+        default BlockFace getVerticalDirection() {
+            return read(this, "vertical_direction", BlockFace.class);
+        }
+
+        @Override
+        default void setVerticalDirection(BlockFace face) {
+            erisSet("vertical_direction", direction(face));
+        }
+
+        @Override
+        default Set<BlockFace> getVerticalDirections() {
+            return allowed(this, "vertical_direction", BlockFace.class);
+        }
+
+        @Override
+        default PointedDripstone.Thickness getThickness() {
+            return read(this, "thickness", PointedDripstone.Thickness.class);
+        }
+
+        @Override
+        default void setThickness(PointedDripstone.Thickness value) {
+            erisSet("thickness", lower(value));
+        }
+    }
+
+    /** The bottle slots are three boolean properties; another index fails as Paper's array does. */
+    public interface BrewingStandData extends State, BrewingStand {
+        @Override
+        default boolean hasBottle(int bottle) {
+            return flag(this, slot("has_bottle_" + bottle, bottle, getMaximumBottles()));
+        }
+
+        @Override
+        default void setBottle(int bottle, boolean has) {
+            erisSet(
+                    slot("has_bottle_" + bottle, bottle, getMaximumBottles()),
+                    Boolean.toString(has));
+        }
+
+        @Override
+        default Set<Integer> getBottles() {
+            return IntStream.range(0, getMaximumBottles())
+                    .filter(this::hasBottle)
+                    .boxed()
+                    .collect(Collectors.toUnmodifiableSet());
+        }
+
+        @Override
+        default int getMaximumBottles() {
+            return 3;
+        }
+    }
+
+    public interface ChiseledBookshelfData extends DirectionalData, ChiseledBookshelf {
+        @Override
+        default boolean isSlotOccupied(int index) {
+            return flag(this, bookSlot(index, getMaximumOccupiedSlots()));
+        }
+
+        @Override
+        default void setSlotOccupied(int index, boolean has) {
+            erisSet(bookSlot(index, getMaximumOccupiedSlots()), Boolean.toString(has));
+        }
+
+        @Override
+        default Set<Integer> getOccupiedSlots() {
+            return IntStream.range(0, getMaximumOccupiedSlots())
+                    .filter(this::isSlotOccupied)
+                    .boxed()
+                    .collect(Collectors.toUnmodifiableSet());
+        }
+
+        @Override
+        default int getMaximumOccupiedSlots() {
+            return 6;
+        }
+    }
+
+    public interface NoteBlockData extends PowerableData, NoteBlock {
+        @Override
+        default Instrument getInstrument() {
+            // Paper converts by position: the game and Bukkit list the instruments in one order.
+            return Instrument.values()[INSTRUMENTS.indexOf(erisValue("instrument"))];
+        }
+
+        @Override
+        default void setInstrument(Instrument instrument) {
+            erisSet("instrument", INSTRUMENTS.get(instrument.ordinal()));
+        }
+
+        @Override
+        default Note getNote() {
+            return new Note(number(this, "note"));
+        }
+
+        @Override
+        default void setNote(Note note) {
+            erisSet("note", Integer.toString(note.getId()));
+        }
+    }
+
+    public interface RedstoneWireData extends AnaloguePowerableData, RedstoneWire {
+        @Override
+        default RedstoneWire.Connection getFace(BlockFace face) {
+            return read(this, wireSide(face), RedstoneWire.Connection.class);
+        }
+
+        @Override
+        default void setFace(BlockFace face, RedstoneWire.Connection connection) {
+            erisSet(wireSide(face), lower(connection));
+        }
+
+        @Override
+        default Set<BlockFace> getAllowedFaces() {
+            return Collections.unmodifiableSet(
+                    EnumSet.of(BlockFace.NORTH, BlockFace.EAST, BlockFace.SOUTH, BlockFace.WEST));
         }
     }
 }

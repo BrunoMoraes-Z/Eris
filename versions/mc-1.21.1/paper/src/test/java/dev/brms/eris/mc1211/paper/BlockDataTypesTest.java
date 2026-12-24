@@ -15,9 +15,13 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.StringJoiner;
 import org.bukkit.Axis;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -49,17 +53,6 @@ import org.junit.jupiter.api.io.TempDir;
 /** The typed block data of every vanilla block, against what Paper implements for it. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class BlockDataTypesTest {
-
-    private static final List<String> TYPED =
-            List.of(
-                    ("Directional Waterlogged Ageable Openable Powerable Bisected Orientable"
-                                    + " Levelled Lightable Rotatable Attachable MultipleFacing"
-                                    + " FaceAttachable AnaloguePowerable Snowable type.Slab"
-                                    + " type.Stairs type.Door type.TrapDoor type.Gate type.Bed"
-                                    + " type.Chest type.Snow type.Leaves type.Sign type.WallSign"
-                                    + " type.HangingSign type.WallHangingSign type.Fence"
-                                    + " type.GlassPane type.Wall type.Switch")
-                            .split(" "));
 
     private final FakeBridge bridge = new FakeBridge();
     private final Map<String, List<String>> paper = new LinkedHashMap<>();
@@ -151,19 +144,158 @@ class BlockDataTypesTest {
         return Class.forName("org.bukkit.block.data." + name);
     }
 
+    /** Every {@code BlockData} sub-interface any block has in Paper. */
+    private List<String> typed() {
+        return paper.values().stream()
+                .flatMap(List::stream)
+                .filter(name -> !name.isEmpty())
+                .distinct()
+                .toList();
+    }
+
     @Test
     void everyVanillaBlockHasExactlyPapersTypedInterfaces() throws Exception {
+        List<String> typed = typed();
         List<String> wrong = new ArrayList<>();
         for (var block : paper.entrySet()) {
             BlockData data = defaultData(block.getKey());
-            for (String type : TYPED) {
+            for (String type : typed) {
                 if (api(type).isInstance(data) != block.getValue().contains(type)) {
                     wrong.add(block.getKey() + " " + type);
                 }
             }
         }
         assertThat(paper).hasSize(1060);
+        assertThat(typed).hasSize(108);
         assertThat(wrong).isEmpty();
+    }
+
+    /** Values, resulting states and failures of every accessor, as recorded from Paper. */
+    @Test
+    void everyAccessorAnswersAsPaper() throws Exception {
+        List<String> rows;
+        try (var reader =
+                new BufferedReader(
+                        new InputStreamReader(
+                                getClass().getResourceAsStream("paper-block-answers.tsv"),
+                                StandardCharsets.UTF_8))) {
+            rows = reader.lines().filter(l -> !l.startsWith("#")).toList();
+        }
+        List<String> wrong = new ArrayList<>();
+        Set<String> asked = new HashSet<>();
+        for (String row : rows) {
+            String[] columns = row.split("\t", -1);
+            BlockData data = data(columns[0]);
+            Method method =
+                    accessors(api(columns[1])).stream()
+                            .filter(m ->
+                                    (m.getName() + "/" + m.getParameterCount()).equals(columns[2]))
+                            .findFirst()
+                            .orElseThrow();
+            asked.add(columns[1] + " " + columns[2]);
+            String answers = describe(method, data);
+            if (!answers.equals(columns[3])) {
+                wrong.add(
+                        columns[0]
+                                + " "
+                                + method.getName()
+                                + ": "
+                                + answers
+                                + " (Paper: "
+                                + columns[3]
+                                + ")");
+            }
+        }
+        // No accessor of a typed interface is left unrecorded.
+        for (String type : typed()) {
+            for (Method method : accessors(api(type))) {
+                assertThat(asked)
+                        .contains(type + " " + method.getName() + "/" + method.getParameterCount());
+            }
+        }
+        assertThat(wrong).isEmpty();
+    }
+
+    /**
+     * Every answer of one accessor: each argument with the value, the changed state or the failure.
+     */
+    static String describe(Method method, Object data) throws Exception {
+        Class<?>[] types = method.getParameterTypes();
+        List<Object[]> calls = new ArrayList<>();
+        if (types.length == 0) {
+            calls.add(new Object[0]);
+        } else if (types.length == 1) {
+            for (Object a : values(types[0])) calls.add(new Object[] {a});
+        } else {
+            for (Object a : values(types[0])) {
+                for (Object b : values(types[1])) calls.add(new Object[] {a, b});
+            }
+        }
+        StringJoiner out = new StringJoiner(";");
+        for (Object[] args : calls) {
+            Object copy = data.getClass().getMethod("clone").invoke(data);
+            String result;
+            try {
+                Object value = method.invoke(copy, args);
+                result = method.getReturnType() == void.class ? changes(data, copy) : text(value);
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                result = "!" + e.getCause().getClass().getSimpleName();
+            }
+            StringJoiner in = new StringJoiner(",");
+            for (Object a : args) in.add(String.valueOf(a));
+            out.add(in + "=" + result);
+        }
+        return out.toString();
+    }
+
+    static List<Object> values(Class<?> type) {
+        List<Object> values = new ArrayList<>();
+        if (type == int.class) {
+            for (int i : new int[] {-1, 0, 1, 2, 3, 5, 6, 8, 16, 99}) values.add(i);
+        } else if (type == boolean.class) {
+            values.add(true);
+            values.add(false);
+        } else if (type == org.bukkit.Note.class) {
+            values.add(new org.bukkit.Note(0));
+            values.add(new org.bukkit.Note(13));
+            values.add(new org.bukkit.Note(24));
+            values.add(null);
+        } else {
+            values.addAll(Arrays.asList((Object[]) type.getEnumConstants()));
+            values.add(null);
+        }
+        return values;
+    }
+
+    static String text(Object value) {
+        if (value instanceof Set<?> set) {
+            return set.stream().map(String::valueOf).sorted().toList().toString();
+        }
+        return String.valueOf(value);
+    }
+
+    /** The properties that differ, {@code -} for none. */
+    static String changes(Object before, Object after) throws Exception {
+        String[] was = properties(before);
+        String[] is = properties(after);
+        StringJoiner changed = new StringJoiner("+").setEmptyValue("-");
+        for (int i = 0; i < is.length; i++) {
+            if (!is[i].equals(was[i])) changed.add(is[i]);
+        }
+        return changed.toString();
+    }
+
+    static String[] properties(Object data) throws Exception {
+        String state = (String) data.getClass().getMethod("getAsString").invoke(data);
+        int open = state.indexOf('[');
+        return open < 0 ? new String[0] : state.substring(open + 1, state.length() - 1).split(",");
+    }
+
+    static List<Method> accessors(Class<?> api) {
+        return Arrays.stream(api.getDeclaredMethods())
+                .filter(m -> java.lang.reflect.Modifier.isAbstract(m.getModifiers()))
+                .sorted(Comparator.comparing(Method::toString))
+                .toList();
     }
 
     @Test
@@ -172,7 +304,7 @@ class BlockDataTypesTest {
         for (var block : paper.entrySet()) {
             BlockData data = defaultData(block.getKey());
             String before = data.getAsString();
-            for (String type : TYPED) {
+            for (String type : typed()) {
                 Class<?> api = api(type);
                 if (!api.isInstance(data)) {
                     continue;

@@ -42,6 +42,11 @@ public final class BlockDataClasses {
     private static final Set<String> HORIZONTAL = Set.of("north", "east", "south", "west");
     private static final Set<String> CUBE = Set.of("north", "east", "south", "west", "up", "down");
 
+    private static final Set<String> RAIL_SHAPES =
+            java.util.Arrays.stream(org.bukkit.block.data.Rail.Shape.values())
+                    .map(shape -> shape.name().toLowerCase(java.util.Locale.ROOT))
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+
     private enum Trait {
         DIRECTIONAL("Directional", BlockDataTraits.DirectionalData.class, "facing"),
         WATERLOGGED("Waterlogged", BlockDataTraits.WaterloggedData.class, "waterlogged"),
@@ -84,7 +89,121 @@ public final class BlockDataClasses {
         FENCE("Fence", BlockDataTraits.FenceData.class, "waterlogged"),
         GLASS_PANE("GlassPane", BlockDataTraits.GlassPaneData.class, "waterlogged"),
         WALL("Wall", BlockDataTraits.WallData.class, "up", "north", "waterlogged"),
-        SWITCH("Switch", BlockDataTraits.SwitchData.class, "face", "facing", "powered");
+        SWITCH("Switch", BlockDataTraits.SwitchData.class, "face", "facing", "powered"),
+        HANGABLE("Hangable", BlockDataTraits.HangableData.class, "hanging"),
+        HATCHABLE("Hatchable", BlockDataTraits.HatchableData.class, "hatch"),
+        BRUSHABLE("Brushable", BlockDataTraits.BrushableData.class, "dusted"),
+        RAIL("Rail", BlockDataTraits.RailData.class, "shape"),
+        REDSTONE_RAIL("RedstoneRail", BlockDataTraits.RedstoneRailData.class),
+        LANTERN("Lantern", BlockDataTraits.LanternData.class),
+        SAPLING("Sapling", BlockDataTraits.SaplingData.class, "stage"),
+        BAMBOO("Bamboo", BlockDataTraits.BambooData.class, "leaves"),
+        MANGROVE_PROPAGULE("MangrovePropagule", BlockDataTraits.MangrovePropaguleData.class),
+        TURTLE_EGG("TurtleEgg", BlockDataTraits.TurtleEggData.class, "eggs"),
+        AMETHYST_CLUSTER("AmethystCluster", BlockDataTraits.AmethystClusterData.class),
+        BARREL("Barrel", BlockDataTraits.BarrelData.class),
+        BEEHIVE("Beehive", BlockDataTraits.BeehiveData.class, "honey_level"),
+        BELL("Bell", BlockDataTraits.BellData.class, "attachment"),
+        DRIPLEAF("Dripleaf", BlockDataTraits.DripleafData.class),
+        BIG_DRIPLEAF("BigDripleaf", BlockDataTraits.BigDripleafData.class, "tilt"),
+        SMALL_DRIPLEAF("SmallDripleaf", BlockDataTraits.SmallDripleafData.class),
+        BUBBLE_COLUMN("BubbleColumn", BlockDataTraits.BubbleColumnData.class, "drag"),
+        CAKE("Cake", BlockDataTraits.CakeData.class, "bites"),
+        SCULK_SENSOR("SculkSensor", BlockDataTraits.SculkSensorData.class, "sculk_sensor_phase"),
+        CALIBRATED_SCULK_SENSOR(
+                "CalibratedSculkSensor", BlockDataTraits.CalibratedSculkSensorData.class),
+        CAMPFIRE("Campfire", BlockDataTraits.CampfireData.class, "signal_fire"),
+        CANDLE("Candle", BlockDataTraits.CandleData.class, "candles"),
+        CAVE_VINES_PLANT("CaveVinesPlant", BlockDataTraits.CaveVinesPlantData.class, "berries"),
+        CAVE_VINES("CaveVines", BlockDataTraits.CaveVinesData.class),
+        CHAIN("Chain", BlockDataTraits.ChainData.class),
+        COCOA("Cocoa", BlockDataTraits.CocoaData.class),
+        COMMAND_BLOCK("CommandBlock", BlockDataTraits.CommandBlockData.class, "conditional"),
+        COMPARATOR("Comparator", BlockDataTraits.ComparatorData.class, "mode"),
+        COPPER_BULB("CopperBulb", BlockDataTraits.CopperBulbData.class),
+        CORAL_WALL_FAN("CoralWallFan", BlockDataTraits.CoralWallFanData.class),
+        DAYLIGHT_DETECTOR(
+                "DaylightDetector", BlockDataTraits.DaylightDetectorData.class, "inverted"),
+        DECORATED_POT("DecoratedPot", BlockDataTraits.DecoratedPotData.class, "cracked"),
+        DISPENSER("Dispenser", BlockDataTraits.DispenserData.class, "triggered"),
+        END_PORTAL_FRAME("EndPortalFrame", BlockDataTraits.EndPortalFrameData.class, "eye"),
+        ENDER_CHEST("EnderChest", BlockDataTraits.EnderChestData.class),
+        FARMLAND("Farmland", BlockDataTraits.FarmlandData.class, "moisture"),
+        FIRE("Fire", BlockDataTraits.FireData.class),
+        FURNACE("Furnace", BlockDataTraits.FurnaceData.class),
+        GLOW_LICHEN("GlowLichen", BlockDataTraits.GlowLichenData.class),
+        GRINDSTONE("Grindstone", BlockDataTraits.GrindstoneData.class),
+        HOPPER("Hopper", BlockDataTraits.HopperData.class, "enabled"),
+        JIGSAW("Jigsaw", BlockDataTraits.JigsawData.class, "orientation"),
+        JUKEBOX("Jukebox", BlockDataTraits.JukeboxData.class, "has_record"),
+        LADDER("Ladder", BlockDataTraits.LadderData.class),
+        LECTERN("Lectern", BlockDataTraits.LecternData.class, "has_book"),
+        LIGHT("Light", BlockDataTraits.LightData.class),
+        LIGHTNING_ROD("LightningRod", BlockDataTraits.LightningRodData.class),
+        OBSERVER("Observer", BlockDataTraits.ObserverData.class),
+        PINK_PETALS("PinkPetals", BlockDataTraits.PinkPetalsData.class, "flower_amount"),
+        PISTON("Piston", BlockDataTraits.PistonData.class, "extended"),
+        TECHNICAL_PISTON("TechnicalPiston", BlockDataTraits.TechnicalPistonData.class, "type"),
+        PISTON_HEAD("PistonHead", BlockDataTraits.PistonHeadData.class, "short"),
+        PITCHER_CROP("PitcherCrop", BlockDataTraits.PitcherCropData.class),
+        REDSTONE_WALL_TORCH("RedstoneWallTorch", BlockDataTraits.RedstoneWallTorchData.class),
+        REPEATER("Repeater", BlockDataTraits.RepeaterData.class, "delay", "locked"),
+        RESPAWN_ANCHOR("RespawnAnchor", BlockDataTraits.RespawnAnchorData.class, "charges"),
+        SCAFFOLDING("Scaffolding", BlockDataTraits.ScaffoldingData.class, "bottom", "distance"),
+        SCULK_CATALYST("SculkCatalyst", BlockDataTraits.SculkCatalystData.class, "bloom"),
+        SCULK_SHRIEKER(
+                "SculkShrieker",
+                BlockDataTraits.SculkShriekerData.class,
+                "can_summon",
+                "shrieking"),
+        SCULK_VEIN("SculkVein", BlockDataTraits.SculkVeinData.class),
+        SEA_PICKLE("SeaPickle", BlockDataTraits.SeaPickleData.class, "pickles"),
+        SKULL("Skull", BlockDataTraits.SkullData.class),
+        STRUCTURE_BLOCK("StructureBlock", BlockDataTraits.StructureBlockData.class, "mode"),
+        TNT("TNT", BlockDataTraits.TNTData.class, "unstable"),
+        TRIAL_SPAWNER(
+                "TrialSpawner",
+                BlockDataTraits.TrialSpawnerData.class,
+                "trial_spawner_state",
+                "ominous"),
+        TRIPWIRE("Tripwire", BlockDataTraits.TripwireData.class, "disarmed"),
+        TRIPWIRE_HOOK("TripwireHook", BlockDataTraits.TripwireHookData.class),
+        VAULT("Vault", BlockDataTraits.VaultData.class, "vault_state", "ominous"),
+        WALL_SKULL("WallSkull", BlockDataTraits.WallSkullData.class),
+        CRAFTER(
+                "Crafter",
+                BlockDataTraits.CrafterData.class,
+                "crafting",
+                "triggered",
+                "orientation"),
+        POINTED_DRIPSTONE(
+                "PointedDripstone",
+                BlockDataTraits.PointedDripstoneData.class,
+                "vertical_direction",
+                "thickness"),
+        BREWING_STAND(
+                "BrewingStand",
+                BlockDataTraits.BrewingStandData.class,
+                "has_bottle_0",
+                "has_bottle_1",
+                "has_bottle_2"),
+        CHISELED_BOOKSHELF(
+                "ChiseledBookshelf",
+                BlockDataTraits.ChiseledBookshelfData.class,
+                "slot_0_occupied",
+                "slot_1_occupied",
+                "slot_2_occupied",
+                "slot_3_occupied",
+                "slot_4_occupied",
+                "slot_5_occupied"),
+        NOTE_BLOCK("NoteBlock", BlockDataTraits.NoteBlockData.class, "instrument", "note"),
+        REDSTONE_WIRE(
+                "RedstoneWire",
+                BlockDataTraits.RedstoneWireData.class,
+                "north",
+                "east",
+                "south",
+                "west");
 
         final String apiName;
         final Class<?> type;
@@ -147,8 +266,18 @@ public final class BlockDataClasses {
         if (only(properties, "waterlogged", BOOLEANS)) {
             traits.add(Trait.WATERLOGGED);
         }
-        traits.removeIf(trait -> !properties.keySet().containsAll(trait.properties));
+        traits.removeIf(trait -> !hasProperties(trait, properties.keySet()));
         return traits;
+    }
+
+    /** Whether the block has the properties of the trait and of every trait it extends. */
+    private static boolean hasProperties(Trait trait, Set<String> names) {
+        for (Trait part : Trait.values()) {
+            if (part.type.isAssignableFrom(trait.type) && !names.containsAll(part.properties)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Whether the block has the property and every value of it is one of {@code allowed}. */
@@ -186,6 +315,18 @@ public final class BlockDataClasses {
         }
         if (only(properties, "lit", BOOLEANS)) {
             traits.add(Trait.LIGHTABLE);
+        }
+        if (only(properties, "hanging", BOOLEANS)) {
+            traits.add(Trait.HANGABLE);
+        }
+        if (integers(properties, "hatch")) {
+            traits.add(Trait.HATCHABLE);
+        }
+        if (integers(properties, "dusted")) {
+            traits.add(Trait.BRUSHABLE);
+        }
+        if (only(properties, "shape", RAIL_SHAPES)) {
+            traits.add(Trait.RAIL);
         }
         // Protection and shop plugins branch on the sign types; a mod's signs follow the names.
         if (key.endsWith("_hanging_sign") || !only(properties, "waterlogged", BOOLEANS)) {
