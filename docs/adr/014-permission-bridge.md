@@ -444,7 +444,7 @@ So there are two differences: `/list` and `/random` close for non-operators, and
 
 ### F.4 When the rule applies
 
-The rule is on exactly while the bridge holds a PLUGIN-owned node named `minecraft.command`. The Paper binding registers it (F.5), and the binding exists only when `plugins/` holds at least one jar at `ServerAboutToStart` (ARCHITECTURE 8.1). Hence:
+The rule is on exactly while the bridge holds a PLUGIN-owned node named `minecraft.command`. It also needs the Eris dispatcher: with `eris.command-nodes=false` it stays off (F.7). The Paper binding registers it (F.5), and the binding exists only when `plugins/` holds at least one jar at `ServerAboutToStart` (ARCHITECTURE 8.1). Hence:
 
 - No plugin jar: no binding, no node, the game's rule. This holds with a permission *mod* too: `CommandPermissions.active()` is true with FTB Ranks alone, so it must **not** be used as the condition.
 - Plugin jars present: on from the end of the `POSTWORLD` enable, before any player can join, until the binding closes. A plugin that fails to load or is disabled does not switch it off: the rule must not change under players while the server runs.
@@ -493,7 +493,7 @@ The rule is on exactly while the bridge holds a PLUGIN-owned node named `minecra
 - An explicit denial still reaches a sign's command, because the explicit step asks `getPlayer()`. Older behaviour, not changed here; on Paper the sign works. Follow-up.
 - If a plugin sets the default of `/list` or `/random` to `FALSE`, operators keep it.
 - An operator source that a mod lowered with `withPermission(0)` is raised back: the rule reads the player, so the operator may use the command through that source.
-- With `eris.command-nodes=false` the dispatcher is the stock one: the rule is off, no INFO line is logged, and `hasPermission` of a vanilla name reads the stock requirement for an online player on the main thread (elsewhere the registered default).
+- With `eris.command-nodes=false` the dispatcher is the stock one: the rule is off, no INFO line is logged, and `hasPermission` of a vanilla name reads the stock requirement for an online player on the main thread (elsewhere the registered default). An explicit provider answer still comes first in that query although the stock gate asks no provider, so `hasPermission` can say yes where the stock command refuses.
 - With LuckPerms' `apply-bukkit-default-permissions: false` the gate still uses the registered default (D.6).
 
 One INFO line at server start, only when the rule is on and either `op-permission-level` or an `ops.json` entry is below 4: `Plugins are present: vanilla commands follow Paper's permissions, so every operator may use all of them whatever the operator level.`
