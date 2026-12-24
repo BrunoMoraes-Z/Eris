@@ -129,6 +129,10 @@ Today the platform skips fake players (`FakePlayer`) for player-initiated Paper 
 
 For player movement, teleport and dimension change the owner reversed sections 3 and 4: **plugin veto wins, see ADR-030**. The decision is taken at the move site after every NeoForge event has run, so no mod (not even at `LOWEST`) can undo it. The mod veto stays sticky in both directions (a mod-cancelled event never reaches the plugin decision and a plugin cannot force it), so this is not the Arclight both-ways copy. Non-player entities keep the rules above.
 
+## Exception: hooks decided at the action site (ADR-039, ADR-043)
+
+Hooks that ask plugins about the result of a game or NeoForge method, after every mod had its say, have no vetoed payload: what a mod cancelled fires nothing, so a listener with `ignoreCancelled = false` does not hear of it. ADR-043 section 1 states this for game mode, healing and bed entry, which do have a NeoForge event.
+
 ## Bridged events and the change each needs
 
 "Receive cancelled" = register with `receiveCanceled=true`, gate on `wantsCancelled()`, build payload with `vetoed`. All at `LOW` unless noted.

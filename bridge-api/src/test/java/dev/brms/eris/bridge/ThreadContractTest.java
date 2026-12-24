@@ -343,7 +343,13 @@ class ThreadContractTest {
                         "kick",
                         "move",
                         "bucket",
-                        "command");
+                        "command",
+                        "gameModeChange",
+                        "foodChange",
+                        "consume",
+                        "bedEnter",
+                        "bedLeave",
+                        "fish");
         assertThat(names).containsAll(OFF_MAIN_THREAD_HOOKS);
         assertThat(OFF_MAIN_THREAD_HOOKS).containsExactly("preLogin");
     }
