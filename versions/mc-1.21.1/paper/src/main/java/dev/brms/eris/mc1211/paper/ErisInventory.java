@@ -78,6 +78,11 @@ public class ErisInventory extends UnsupportedInventory {
         LiveStack live = bridge.live(slot);
         if (live != null) {
             server.objects().held(bridge, live).setCount(stack.count());
+            if (server.objects().dyingOwns(bridge)) {
+                // ADR-049 section 5: the changed object is the listed drop and stays in the slot,
+                // so the next change reaches it too.
+                return;
+            }
         }
         bridge.set(slot, stack);
     }

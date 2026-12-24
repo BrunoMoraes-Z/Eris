@@ -5,28 +5,41 @@ package dev.brms.eris.mc1211.paper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.brms.eris.bridge.DeathDrops;
 import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.LiveStack;
+import dev.brms.eris.bridge.PlayerDeath;
 import dev.brms.eris.bridge.PlayerQuit;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * What a stack taken from an inventory does (ADR-049 section 2 and the rows of its differential
@@ -46,6 +59,7 @@ class InventoryViewTest {
 
     final FakeBridge game = new FakeBridge();
     PaperBinding binding;
+    private final Listener marker = new Listener() {};
     private int players;
     private Inventory chest;
     private FakeSlots slots;
@@ -59,9 +73,19 @@ class InventoryViewTest {
     }
 
     @BeforeAll
-    void start(@TempDir Path tmp) throws IOException {
+    void start(@TempDir Path tmp) throws Exception {
+        Files.copy(
+                PaperBindingEndToEndTest.fixtureJar("hello"),
+                Files.createDirectories(tmp.resolve("plugins")).resolve("hello.jar"),
+                StandardCopyOption.REPLACE_EXISTING);
         binding = binding(tmp);
         binding.start();
+    }
+
+    @AfterEach
+    void forgetListeners() {
+        HandlerList.unregisterAll(marker);
+        binding.reconcileHooks();
     }
 
     @AfterAll
@@ -290,6 +314,143 @@ class InventoryViewTest {
 
         slot(0, empty());
         holds(view, Material.DIAMOND, 5);
+    }
+
+    // --- partial changes in the death event (ADR-049 section 5) -------------------------------
+
+    /** When the listener reads the drop list: not at all, before the changes or after them. */
+    enum ListRead {
+        NEVER,
+        BEFORE,
+        AFTER
+    }
+
+    /**
+     * A real player with 5 diamonds dies and {@code change} runs on their inventory in the event.
+     * Returns the count of the diamonds that fall.
+     */
+    private int drops(ListRead read, Consumer<PlayerInventory> change) {
+        FakeBridge.FakePlayer fake = fake();
+        slotsOf(fake).set(0, DIAMONDS);
+        LiveStack recorded = fake.inventory().live(0);
+        DeathDrops drops = new DeathDrops(1, index -> DIAMONDS, index -> recorded);
+        Bukkit.getPluginManager()
+                .registerEvent(
+                        PlayerDeathEvent.class,
+                        marker,
+                        EventPriority.NORMAL,
+                        (listener, event) -> {
+                            PlayerDeathEvent death = (PlayerDeathEvent) event;
+                            if (read == ListRead.BEFORE) {
+                                death.getDrops().get(0);
+                            }
+                            change.accept(death.getEntity().getInventory());
+                            if (read == ListRead.AFTER) {
+                                death.getDrops().get(0);
+                            }
+                        },
+                        Bukkit.getPluginManager().getPlugin("Hello"));
+        game.playerDeath.fire(
+                new PlayerDeath(fake, "minecraft:fall", Optional.empty(), drops, false));
+        if (drops.isRemoved(0)) {
+            return 0;
+        }
+        assertThat(drops.addedItems()).isEmpty();
+        ItemSnapshot replaced = drops.replacement(0);
+        return replaced == null ? DIAMONDS.count() : replaced.count();
+    }
+
+    private static ItemStack diamonds(int amount) {
+        return new ItemStack(Material.DIAMOND, amount);
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void twoPartialRemovalsBothReachTheDrop(ListRead read) {
+        int fallen =
+                drops(
+                        read,
+                        inventory -> {
+                            inventory.removeItem(diamonds(2));
+                            inventory.removeItem(diamonds(2));
+                        });
+        assertThat(fallen).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void aPartialRemovalAndAdditionLoseNothing(ListRead read) {
+        int fallen =
+                drops(
+                        read,
+                        inventory -> {
+                            inventory.removeItem(diamonds(2));
+                            inventory.addItem(diamonds(2));
+                        });
+        assertThat(fallen).isEqualTo(5);
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void twoPartialAdditionsBothReachTheDrop(ListRead read) {
+        int fallen =
+                drops(
+                        read,
+                        inventory -> {
+                            inventory.addItem(diamonds(2));
+                            inventory.addItem(diamonds(2));
+                        });
+        assertThat(fallen).isEqualTo(9);
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void takingTheWholeRestLeavesTheDrop(ListRead read) {
+        int fallen =
+                drops(
+                        read,
+                        inventory -> {
+                            inventory.removeItem(diamonds(3));
+                            inventory.removeItem(diamonds(2));
+                            assertThat(inventory.getItem(0)).isNull();
+                        });
+        assertThat(fallen).isEqualTo(2);
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void aViewStoredBetweenTwoChangesKeepsItsContentAfterTheEvent(ListRead read) {
+        ItemStack[] stored = new ItemStack[1];
+        FakeSlots[] died = new FakeSlots[1];
+        drops(
+                read,
+                inventory -> {
+                    inventory.removeItem(diamonds(2));
+                    stored[0] = inventory.getItem(0);
+                    inventory.removeItem(diamonds(2));
+                    died[0] =
+                            ((FakeItems.FakeInventory) ((ErisInventory) inventory).bridge())
+                                    .slots();
+                });
+        // The platform drops the slot's own object and a pickup or merge changes it.
+        died[0].object(0).count(40);
+
+        holds(stored[0], Material.DIAMOND, 1);
+    }
+
+    @Test
+    void outsideTheEventAPartialChangeLeavesTheOlderViewBehind() {
+        drops(ListRead.NEVER, inventory -> {});
+        FakeBridge.FakePlayer fake = fake();
+        slotsOf(fake).set(0, DIAMONDS);
+        PlayerInventory inventory = player(fake).getInventory();
+        ItemStack view = inventory.getItem(0);
+
+        inventory.removeItem(diamonds(2));
+        inventory.removeItem(diamonds(2));
+
+        holds(view, Material.DIAMOND, 3);
+        assertThat(slotsOf(fake).get(0)).isEqualTo(DIAMONDS.withCount(1));
     }
 
     // --- zero and back, types ----------------------------------------------------------------

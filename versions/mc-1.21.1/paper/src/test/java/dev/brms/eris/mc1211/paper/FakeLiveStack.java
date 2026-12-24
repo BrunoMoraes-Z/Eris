@@ -11,6 +11,9 @@ import dev.brms.eris.bridge.LiveStack;
  */
 final class FakeLiveStack implements LiveStack {
 
+    /** The game's {@code Item.ABSOLUTE_MAX_STACK_SIZE}: more cannot be saved. */
+    private static final int ABSOLUTE_MAX = 99;
+
     private final FakeBridge game;
     private final FakeSlots home;
     private final int slot;
@@ -47,22 +50,44 @@ final class FakeLiveStack implements LiveStack {
     @Override
     public void setCount(int count) {
         requireWritable();
-        stack.count(count);
+        if (detached) {
+            stack.count(count);
+            return;
+        }
+        int limited = Math.min(count, ABSOLUTE_MAX);
+        if (home.object(slot) != stack) {
+            stack.count(limited);
+            return;
+        }
+        if (limited > 0) {
+            stack.count(limited);
+        } else {
+            home.setItem(slot, null); // while the object still has its count
+            stack.count(0);
+        }
+        home.setItem(slot, stack);
+        home.setChanged();
     }
 
     @Override
     public void set(ItemSnapshot value) {
         requireWritable();
         if (value.isEmpty()) {
-            stack.count(0);
-        } else if (value.typeKey().equals(stack.itemKey)) {
+            setCount(0);
+            return;
+        }
+        if (!detached && value.count() > ABSOLUTE_MAX) {
+            value = value.withCount(ABSOLUTE_MAX);
+        }
+        boolean inHome = !detached && home.object(slot) == stack;
+        if (value.typeKey().equals(stack.itemKey)) {
             stack.data(value);
         } else {
-            FakeStack next = new FakeStack(value);
-            if (!detached && home.object(slot) == stack) {
-                home.put(slot, next);
-            }
-            stack = next;
+            stack = new FakeStack(value);
+        }
+        if (inHome) {
+            home.setItem(slot, stack);
+            home.setChanged();
         }
     }
 
