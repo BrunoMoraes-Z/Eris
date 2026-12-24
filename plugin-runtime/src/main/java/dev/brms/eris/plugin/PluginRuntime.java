@@ -7,7 +7,7 @@ import dev.brms.eris.plugin.descriptor.LoadOrder;
 import dev.brms.eris.plugin.descriptor.LoadStage;
 import dev.brms.eris.plugin.descriptor.PluginDependency;
 import dev.brms.eris.plugin.descriptor.PluginDescriptor;
-import dev.brms.eris.plugin.event.EventBus;
+import dev.brms.eris.plugin.event.ListenerRegistry;
 import dev.brms.eris.plugin.graph.LoadPlan;
 import dev.brms.eris.plugin.loader.LibraryClassLoader;
 import dev.brms.eris.plugin.loader.LibraryRepository;
@@ -40,7 +40,7 @@ public final class PluginRuntime {
 
     private final PluginHost host;
     private final ClassLoader pluginLayer;
-    private final EventBus events;
+    private final ListenerRegistry events;
     private final Scheduler scheduler;
     private final BooleanSupplier onMainThread;
     private final System.Logger logger;
@@ -62,7 +62,7 @@ public final class PluginRuntime {
     /**
      * @param host the binding
      * @param pluginLayer parent of every plugin class loader
-     * @param events the shared event bus
+     * @param events where the plugins' listeners are registered
      * @param scheduler the shared scheduler
      * @param onMainThread whether the calling thread is the server thread
      * @param logger log sink
@@ -70,7 +70,7 @@ public final class PluginRuntime {
     public PluginRuntime(
             PluginHost host,
             ClassLoader pluginLayer,
-            EventBus events,
+            ListenerRegistry events,
             Scheduler scheduler,
             BooleanSupplier onMainThread,
             System.Logger logger) {

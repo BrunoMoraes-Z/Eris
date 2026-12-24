@@ -38,5 +38,6 @@ Here it is a test dependency only.
   requirement at load/enable time; only `BEFORE` does. Presence of required dependencies is checked
   by the graph.
 - A repeating task whose owner tripped is not rescheduled.
-- Event registrations are owned by the plugin's `FailureBoundary`, which is how
-  `EventBus.unregisterAll` finds them when the plugin is disabled.
+- The runtime drops a disabled plugin's listeners through `ListenerRegistry`, naming the owner by
+  its `FailureBoundary`. The Paper binding keeps listeners in Bukkit's `HandlerList` (ADR-042);
+  `EventBus` is the registry used by the runtime's own tests and benchmarks.
