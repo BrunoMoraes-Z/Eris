@@ -331,6 +331,7 @@ Missing:
 **Open items:**
 - Argument tab completion of plugin commands: designed (ADR-041, on a branch that is not merged yet), not implemented.
 - ProtocolLib on a user's Java 25: no action needed, fixed (see the ProtocolLib row).
+- `HandlerList.unregisterAll` and `getRegisteredListeners` do not see listeners registered on Eris: the calls do nothing, so a listener a running plugin removes keeps receiving events. Disabling a plugin does remove its listeners. PlaceholderAPI and EssentialsX call `unregisterAll`; WorldGuard reads the registrations. Not implemented.
 
 ---
 

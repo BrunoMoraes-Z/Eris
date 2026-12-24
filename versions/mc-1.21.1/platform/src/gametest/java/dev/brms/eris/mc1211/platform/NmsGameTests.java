@@ -242,11 +242,6 @@ public final class NmsGameTests {
     }
 
     /**
-     * The facade is defined by its own loader: not by the plugin layer, not by the game layer. The
-     * server singleton is its {@code CraftServer}, and the libraries that cross the Paper
-     * API/Minecraft border are one copy.
-     */
-    /**
      * A refused placement under the facade: plugins see a {@code Craft} object, and it must say the
      * entity never entered the world.
      */
@@ -374,6 +369,11 @@ public final class NmsGameTests {
                         });
     }
 
+    /**
+     * The facade is defined by its own loader: not by the plugin layer, not by the game layer. The
+     * server singleton is its {@code CraftServer}, and the libraries that cross the Paper
+     * API/Minecraft border are one copy.
+     */
     @GameTest(template = "empty")
     public static void facadeIsIsolated(GameTestHelper helper) throws ReflectiveOperationException {
         ClassLoader layer = PluginService.layerLoader();
