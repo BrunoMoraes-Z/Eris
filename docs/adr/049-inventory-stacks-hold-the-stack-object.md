@@ -1,0 +1,210 @@
+# ADR-049: Inventory stacks hold the game's stack object
+
+- Status: **Accepted, not implemented** (design by `eris-architect`)
+- Date: 2026-12-24
+- Relates to: ADR-009 Amendment B (threads), ADR-011 (code reuse), ADR-020 (items; changes point 3 of its amendment), ADR-044 section 4a (replaces `DeathSlots`)
+- Evidence tags: **[verified]** read for this ADR with `javap` on Paper 1.21.1 build 133, in the NeoForge 21.1.268 patched sources, or by a static scan of the 76-mod test pack. **[probe]** measured by the reviewer's probe on Paper 133, `main` and `feature/item-spawn`. **[to verify]** is for the implementer. Behaviour is described, not copied (ADR-011).
+
+## Context
+
+A stack a plugin takes from an inventory is a view of a **slot** on Eris and a view of the **stack object** on Paper. Plugin code that does not clone therefore loses or copies items on Eris **[probe]**:
+
+| Plugin code (5 diamonds in slot 0, 16 iron in slot 1) | Paper | Eris (`main` and `feature/item-spawn`) |
+|---|---|---|
+| `saved = getContents(); clear(); setContents(saved)` | everything is back | **everything is lost** |
+| `a = getItem(0); b = getItem(1); setItem(0, b); setItem(1, a)` | swapped | **16 iron twice, no diamonds** |
+| `c = getItem(0); setItem(0, null); setItem(4, c)` | moved | **lost** |
+
+Arena, kit and staff-mode plugins do this. They often restore minutes later, after the game, other players and mods have used the same slots.
+
+ADR-044 solved it for the length of one event with `DeathSlots`: cells in the binding that are detached when a write goes through Eris.
+
+## Facts
+
+**Paper [verified]**
+
+- `CraftItemStack` holds one field, the game's stack object. `getItem`, `getContents`, `getItemInMainHand`, `getItemInOffHand`, `InventoryView#getItem`, `getItemOnCursor`, `Item#getItemStack` and `PlayerInteractEvent#getItem` wrap the live object. An empty stack is wrapped as "no object". `EntityEquipment` returns copies.
+- `setItem` puts a **copy** into the slot. `setContents` and `clear` go through `setItem`. So the replaced object is never touched, and an old view keeps its content.
+- `setAmount` sets the count on the object and does nothing without an object. After `setAmount(0)`, `setAmount(5)` brings the item back.
+- `setType` changes the item of the object in place. `setType(AIR)` only drops the view's reference: **the slot keeps its item**. On a view without an object it makes a new stack that is in no slot.
+- `addItem` and `removeItem`, when they change part of a stack, set the amount on the old object and then call `setItem`, so the slot ends up with a copy. An older view shows the new amount and is detached from then on.
+- No thread check on any of these getters and setters.
+- *Death.* The listed drops are views of the inventory's objects, but a **copy** of each listed stack falls.
+
+**NeoForge [verified]**
+
+- `ItemStack#item` is final, so the item of an object cannot change in place.
+- The game itself changes stacks in place and then calls only `Container#setChanged` (`AbstractContainerMenu#moveItemStackTo`).
+- `Inventory#dropAll` hands the slot's **own object** to the item entity.
+- `Inventory#clearContent` and `setItem` replace list entries; they do not touch the old objects.
+- `IItemHandler#getStackInSlot` says the stack must not be modified.
+
+**Test pack [verified, static scan]:** about 30 classes answer `Container#getItem` from something other than their own stack list: adapters over an item handler (Create, Sophisticated Core, Cucumber), over another container (Balm, CC: Tweaked, FTB Essentials), or with a computed stack (Refined Storage). `setChanged` of AE2's `ContainerAdapter` does nothing; only its `setItem` reaches the storage.
+
+## Options
+
+1. **Generalise `DeathSlots`**: cells in the binding, detached on each write. No contract change. Rejected: the binding sees only its own writes. When the game or a mod puts another stack into the slot, nothing detaches the cell, and the plugin's saved stack silently becomes that other item. Inside one event only plugin code runs, which is why it works there. It also needs a table of cells for every inventory a plugin ever read.
+2. **Return copies.** Nothing is lost, but `getItem(0).setAmount(1)` no longer changes the slot. Many plugins take payment that way: items would be copied. Rejected.
+3. **Hold the stack object, as Paper.** The view has nothing to track: who replaces the slot, and when, does not matter. Only the platform can hold the object, so the contract changes. **Chosen.**
+
+## Decision
+
+### 1. Contract (`bridge-api`)
+
+New type, opaque like the rest of the bridge. It is not tied to a slot, so a cursor or an item entity can use it later.
+
+```java
+/** One game stack object, wherever the game keeps it. Equal when both stand for the same object. */
+public interface LiveStack {
+    @AnyThread String typeKey();          // EMPTY_KEY when empty; reads no component
+    @AnyThread int count();               // 0 when empty; reads no component
+    @AnyThread ItemSnapshot get();
+    @MainThread void setCount(int count); // the count only; 0 empties it, more brings it back
+    @MainThread void set(ItemSnapshot stack);
+    @MainThread void detach();            // from now on a private copy
+}
+```
+
+| Type | Change |
+|---|---|
+| `LiveStack` | new |
+| `InventoryBridge` | `LiveStack live(int slot)` and `LiveStack peekLive(int slot)`: `null` for an empty slot. They pair with `get` and `peek` (only `peekLive` leaves pending loot alone). No default method: a forgotten implementation must not compile |
+| `DeathDrops` | `LiveStack live(int index)`, `null` for a death that is not a real player's |
+
+`get`, `peek`, `set` and `clear` stay. No bootstrap port and no `ReleaseManifest` change. No architecture rule changes: `LiveStack` exposes no game object.
+
+### 2. What a view does
+
+| Case | Result |
+|---|---|
+| read | the object, wherever it is now |
+| the slot gets another stack (plugin, game or mod) | the view keeps the old object and its content |
+| the game changes the object in place | the view shows it |
+| the game moves the object to another slot | the view follows it |
+| `setAmount`, `setItemMeta` and the like | the object changes in place, in a slot or not, except as in section 3 |
+| `setType(AIR)` | the view becomes empty, **the slot keeps its item** (today Eris clears it) |
+| `setType` to another item | a new object; it takes the old one's place if the home slot still holds the old one. Only this view follows |
+| an empty slot | array and `getItem` give `null` as today; an empty hand is a stack of its own, and nothing done to it reaches the slot. `ItemStack.EMPTY` is never wrapped or changed |
+| the player is gone | the view keeps its content (today it reads empty) |
+
+`addItem` and `removeItem` follow Paper for a partial change: `setCount` on the live stack, then `InventoryBridge#set`.
+
+### 3. Mods hold or replace the stack
+
+**A mod replaces the stack in a slot.** The view keeps the old object. A later write through it changes that object and not the slot, as on Paper. It can neither overwrite nor delete what the mod put there. On `main` it does both.
+
+**A mod holds the stack object** (an open backpack, a cached capability). Today every write through a view replaces the object, and the mod goes on with an orphan. Now the object stays and changes in place, as the game does it. `setCount` touches no component, so an amount change never re-encodes mod data. Only `Inventory#setItem` and a change of the item type still replace the object, as on Paper.
+
+**How the container learns of a write.** Main thread, and only if the home slot still holds the stack:
+
+| Container | Write |
+|---|---|
+| **keeps its own stacks**: a player's inventory, `SimpleContainer`, `BaseContainerBlockEntity`, `ContainerEntity`, a `CompoundContainer` of two such halves, **and** two `getItem` calls gave the same object | in place, then `setChanged()`, the game's own way |
+| **any other** (adapters) | today's way: build a new stack, `setItem`, `setChanged()`. Afterwards the old object gets the same content, so other views of it agree. The slot "still holds the stack" if it is the same object or has equal content |
+
+The second row exists because of item handlers: changing their stack in place breaks their contract, and AE2 would never hear of it. With equal content in place of identity, such a slot can be mistaken for the same stack. That is no worse than today, where the view always writes to the slot.
+
+A write must never go to a slot that holds something else, and a write that throws must leave the slot as it was: build first, then write.
+
+### 4. Threads
+
+Reads work on any thread and may race, as on Paper and as ADR-009 Amendment B already accepts for handles. That makes "`getContents()` on the main thread, serialise in a task" work; today it throws. **Writes off the main thread still throw** `Asynchronous item write!`, also for a stack that is in no slot any more: the platform cannot know who else holds the object. A plugin that clones first is not affected.
+
+### 5. The death event: `DeathSlots` goes away
+
+- The listed drops are `DeathDrops#live(i)`, the same objects the inventory views hold. Clearing the inventory leaves them intact, so no write needs to be watched. The hooks in `ErisInventory` and `ErisEntityEquipment` go.
+- The copies `ErisPlayerDeathHook` makes before the event stay: they tell what changed.
+- One thing is still needed. On Paper a copy falls; on Eris the slot's own object falls, and a pickup or merge would change what a plugin stored. So while the event runs the binding remembers the live stacks it gives out for that inventory, and calls `detach()` on them after the write-back and before the platform writes. The slot's object stays the game's own, as the ADR-044 GameTest asks.
+- During the event the binding gives out the same `LiveStack` for the same object (`equals`), so a type change through a view is also seen in the list, as it is today.
+
+This replaces `DeathSlots` (147 lines) with a short list. It is the last track: if a grave row fails, `DeathSlots` stays for the event and the rest still ships.
+
+## Cost
+
+- **No plugin: none.** No Mixin, no hook, no listener, no table. The code runs only when a plugin asks for a stack.
+- **With plugins:** one small object for each non-empty slot read, next to the Bukkit stack that is made today. It should be cheaper than now: today `getContents` encodes every component of every stack to find out whether the slot is empty, and `getType` and `getAmount` encode them again.
+- **Budget:** `getContents()` of 41 full slots allocates at most 4 KB and calls no component codec; `getType()`, `getAmount()` and `setAmount()` on a view call no codec and allocate at most the key string. The 4 KB is an estimate; measure it together with today's value. If it does not fit, report it, do not hide it.
+- A stored view keeps one stack object alive, as on Paper.
+
+## Known differences from Paper
+
+- A type change does not reach *other* views of the same stack, and a mod holding the object keeps the old item.
+- Writes off the main thread throw.
+- In adapter containers a view does not follow the object to another slot, and `setItem` may clamp the amount, as today.
+- A view taken **before** a death follows the stack to the ground (Paper drops a copy). Views taken in the event do not.
+- **Not covered, still detached copies:** `PlayerInteractEvent#getItem`, `getItemOnCursor`, `Item#getItemStack`. For the first, `event.getItem().setAmount(n - 1)` consumes nothing on Eris, so a plugin's usable item never runs out **[verified in the code, not run]**. That is the next slice, with the same contract, and should follow soon.
+- `PlayerInventory#getItem(EquipmentSlot)` gives an air stack for an empty armor slot on Paper **[verified]** and `null` on Eris. Small; V3 fixes it.
+
+## Tracks
+
+V1 comes first. V2 and V3 can then run in parallel. V4 needs both. Nothing merges before V2 and V3 are both in.
+
+### V1: contract (`paper-plugin-engineer`, reviewed by `eris-architect`)
+
+1. The types of section 1 with Javadoc; `ThreadContractTest` covers `LiveStack`.
+2. `NoSlotInventory` and the test bridges implement the new methods. **`FakeItems` must hold mutable stack objects with identity.** With the present slot array the binding tests would prove nothing.
+
+### V2: platform (`neoforge-platform-engineer`)
+
+1. `McLiveStack` in `versions/mc-1.21.1/platform`, made by `McInventory#live` and `#peekLive`; `DeathDrops#live` from `ErisPlayerDeathHook`.
+2. `applyToHandle` refuses empty stacks and other item types, so share its in-place write but do not call it. The facade's `asCraftMirror` stays as it is.
+3. GameTests, each counting all items before and after:
+   - the slot is replaced by a mod, then written through the old view: the slot is untouched;
+   - a mod holds the object while a plugin sets amount and meta: it sees both, and the slot still holds the same object;
+   - a component without a codec survives `setCount` and `set`;
+   - a container over an `ItemStackHandler`, one that returns copies, and one whose `setChanged` does nothing: a write arrives, `setCount(0)` empties the slot, and two views agree;
+   - a chest, both halves of a double chest, a furnace, a chest minecart: the chunk is marked unsaved;
+   - a chest with pending loot: `peekLive` does not generate it, a write does not lose the stored stack;
+   - the object moved by the game to another slot; respawn with `keepInventory`; a player who left;
+   - `ItemStack.EMPTY` is still empty after every case;
+   - reads from another thread work, writes throw.
+4. No-plugin parity (`MixinAuditTest`, every `*ParityTest`) stays green, although nothing is injected.
+
+### V3: binding and facade (`paper-plugin-engineer`)
+
+1. `ErisItemStack`: the `Slot` cell becomes a `LiveStack` cell, with type, amount and emptiness read without a snapshot. `setType(AIR)` and any change of an empty view switch to a private cell.
+2. `ErisInventory`: `getItem`, `getContents`, `all` and the iterator use `live`/`peekLive`; partial `addItem`/`removeItem` as in section 2. `ErisPlayerInventory`: both hands.
+3. `CraftFacade#newItemStackMirror` and the `CraftItemStack` constructor take a `LiveStack`.
+4. Unit tests, plain and facade: every row of section 2 and every differential row below.
+5. Allocation and codec-call test for the budget.
+
+### V4: death event (`paper-plugin-engineer`)
+
+Section 5. All grave rows of `ItemProtectionDifferentialTest` and the reviewer's 24 grave probes give the same result as before the track. Check that a listed stack emptied through a view, with the list never read, does not fall **[to verify]**. New: a plugin stores `getContents()` in the event **without** clearing anything, then the items are picked up: the store is unchanged, as on Paper.
+
+### Differential (`InventoryViewDifferentialTest`, `stability-perf-engineer`)
+
+Paper build 133 and Eris, the same fixture jar. Compare the whole inventory **and** what each view reads. Each row also asserts the exact expected stacks, not only that the servers agree. Run it for a player's inventory, a plugin-made one, a chest and a double chest where the row allows it.
+
+| Row | Steps |
+|---|---|
+| restore, swap, move | the three of the Context, with plain, named and damaged items |
+| arena | save, clear, give a kit, wait while the game picks up, moves and uses items, clear, restore |
+| staff mode | save, clear, leave and join again, restore |
+| sort | `getContents()`, sort the array, `setContents()` |
+| write through | `getItem(0).setAmount(3)`, `setItemMeta`, `editMeta`: the slot changes |
+| two views | two views of slot 0, write one, read the other |
+| after a replacement | a view of slot 0, `setItem(0, other)`, write the view: the slot keeps `other` |
+| partial `addItem` and `removeItem` | a view first, then the call, then a write through the view |
+| zero and back | `setAmount(0)`, read the slot, `setAmount(5)` |
+| types | `setType(STONE)`, `setType(AIR)`; the same on an empty main hand |
+| into itself | `setItem(0, getItem(0))`, `setContents(getContents())`, `setItem(1, getItem(0))`, then a write through the first view |
+| a hopper empties the chest | a view of the chest slot, read again afterwards |
+| off thread | read a stored array in an async task |
+
+The first row fails on `main` and must pass afterwards. `ItemsDifferentialTest` stays green. One run on the test pack: save, clear and restore an inventory with a filled Sophisticated Backpack and a Curios item; the backpack's content is intact and present once.
+
+### Documents, by the last track
+
+The status here, the notes in ADR-020 and ADR-044, the class comments that call a stack a live view of a slot, `docs/PROGRESS.md` and the README table.
+
+## Consequences
+
+- The three losses are gone, for any time between saving and restoring.
+- Writes through a view stop replacing the game's stack object, which is safer for mods than today.
+- Plugins that relied on a view showing whatever is in the slot later behave as on Paper: it does not.
+- One more bridge type, and less code in the binding once V4 lands.
+
+## Compared with the reference projects
+
+Arclight, Youer and Mohist ship CraftBukkit's `CraftItemStack`, which holds the object (**[inferred]** from their design, not read for this ADR). Adopted: the object, not the slot. Avoided: an in-place change of the item type, which needs a patch to `ItemStack`, and writing in place into containers that only adapt a mod's storage.
