@@ -6,10 +6,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.destroystokyo.paper.profile.PlayerProfile;
 import com.destroystokyo.paper.profile.ProfileProperty;
+import dev.brms.eris.bridge.DeathDrops;
+import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.PlayerDeath;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -19,6 +27,10 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -43,6 +55,10 @@ class SerializationTest {
     void start(@TempDir Path tmp) throws IOException {
         Path plugins = tmp.resolve("plugins");
         Files.createDirectories(plugins);
+        Files.copy(
+                PaperBindingEndToEndTest.fixtureJar("hello"),
+                plugins.resolve("hello.jar"),
+                StandardCopyOption.REPLACE_EXISTING);
         binding =
                 new PaperBinding(
                         bridge,
@@ -120,6 +136,10 @@ class SerializationTest {
                 List.of(
                         "dev.brms.eris.mc1211.paper.ErisObjects$1",
                         "dev.brms.eris.mc1211.paper.ErisObjects$2",
+                        "dev.brms.eris.mc1211.paper.ErisObjects$3",
+                        "dev.brms.eris.mc1211.paper.CraftFacade$1",
+                        "dev.brms.eris.mc1211.paper.CraftFacade$2",
+                        "dev.brms.eris.mc1211.paper.CraftFacade$3",
                         "org.bukkit.craftbukkit.inventory.CraftItemStack")) {
             ItemStack loaded = (ItemStack) load(oldStack(old));
 
@@ -127,6 +147,31 @@ class SerializationTest {
             assertThat(loaded.getItemMeta().getDisplayName()).as(old).isEqualTo("Blade");
             assertThat(types(save(loaded)).get(0)).isEqualTo("org.bukkit.inventory.ItemStack");
         }
+    }
+
+    /** The resource was written by main at b543ff08, before this fix. */
+    @Test
+    void aFileWrittenByAnEarlierBuildLoads() throws Exception {
+        YamlConfiguration config = new YamlConfiguration();
+        String file;
+        try (InputStream in = getClass().getResourceAsStream("/saved/stacks-b543ff08.yml")) {
+            file = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        assertThat(types(file))
+                .contains(
+                        "dev.brms.eris.mc1211.paper.ErisObjects$1",
+                        "dev.brms.eris.mc1211.paper.ErisObjects$2",
+                        "dev.brms.eris.mc1211.paper.ErisObjects$3");
+
+        config.loadFromString(file);
+
+        assertThat(config.getItemStack("detached").getAmount()).isEqualTo(3);
+        assertThat(config.getItemStack("slot").getItemMeta().getDisplayName()).isEqualTo("Slot");
+        assertThat(config.getItemStack("clone")).isEqualTo(config.getItemStack("slot"));
+        assertThat(config.getItemStack("drop").getType()).isEqualTo(Material.DIAMOND);
+        assertThat(config.getItemStack("drop").getAmount()).isEqualTo(5);
+        assertThat(types(config.saveToString()))
+                .containsOnly("org.bukkit.inventory.ItemStack", "ItemMeta");
     }
 
     @Test
@@ -165,6 +210,44 @@ class SerializationTest {
                                         + id
                                         + "\n  name: Notch\n"))
                 .isEqualTo(Bukkit.createProfile(id, "Notch"));
+    }
+
+    @Test
+    void stacksOfADeathAreSavedUnderPapersNameAndLoad() throws Exception {
+        FakeBridge.FakePlayer fake = new FakeBridge.FakePlayer("Probe");
+        fake.game = bridge;
+        ItemSnapshot diamonds = ItemSnapshot.of("minecraft:diamond", 5);
+        fake.inventory().set(0, diamonds);
+        List<String> saved = new ArrayList<>();
+        Listener listener = new Listener() {};
+        Bukkit.getPluginManager()
+                .registerEvent(
+                        PlayerDeathEvent.class,
+                        listener,
+                        EventPriority.NORMAL,
+                        (l, event) -> {
+                            PlayerDeathEvent death = (PlayerDeathEvent) event;
+                            saved.add(save(death.getDrops().get(0)));
+                            saved.add(save(death.getEntity().getInventory().getItem(0)));
+                        },
+                        Bukkit.getPluginManager().getPlugin("Hello"));
+        try {
+            bridge.playerDeath.fire(
+                    new PlayerDeath(
+                            fake,
+                            "minecraft:fall",
+                            Optional.empty(),
+                            new DeathDrops(1, index -> diamonds),
+                            false));
+        } finally {
+            HandlerList.unregisterAll(listener);
+        }
+
+        assertThat(saved).hasSize(2);
+        for (String yaml : saved) {
+            assertThat(types(yaml)).containsExactly("org.bukkit.inventory.ItemStack");
+            assertThat(((ItemStack) load(yaml)).getType()).isEqualTo(Material.DIAMOND);
+        }
     }
 
     @Test

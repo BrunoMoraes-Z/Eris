@@ -533,9 +533,7 @@ final class ErisObjects {
 
     /** A stack over a cell of its own kind. */
     ErisItemStack itemStack(ErisItemStack.Cell cell) {
-        return facade == null
-                ? new ErisItemStack(server, cell) {}
-                : facade.newItemStack(server, cell);
+        return facade == null ? new ErisItemStack(server, cell) : facade.newItemStack(server, cell);
     }
 
     /** A stack that is a live view of one slot. */

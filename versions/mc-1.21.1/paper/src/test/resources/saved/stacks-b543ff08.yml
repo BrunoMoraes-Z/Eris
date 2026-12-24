@@ -1,0 +1,39 @@
+detached:
+  ==: org.bukkit.inventory.ItemStack
+  v: 3955
+  type: STICK
+  amount: 3
+  meta:
+    ==: ItemMeta
+    meta-type: UNSPECIFIC
+    eris-type: minecraft:stick
+    eris-components:
+      minecraft:custom_name: '''"Detached"'''
+    eris-removed: []
+slot:
+  ==: dev.brms.eris.mc1211.paper.ErisObjects$3
+  v: 3955
+  type: DIAMOND_SWORD
+  meta:
+    ==: ItemMeta
+    meta-type: UNSPECIFIC
+    eris-type: minecraft:diamond_sword
+    eris-components:
+      minecraft:custom_name: '''"Slot"'''
+    eris-removed: []
+clone:
+  ==: dev.brms.eris.mc1211.paper.ErisObjects$1
+  v: 3955
+  type: DIAMOND_SWORD
+  meta:
+    ==: ItemMeta
+    meta-type: UNSPECIFIC
+    eris-type: minecraft:diamond_sword
+    eris-components:
+      minecraft:custom_name: '''"Slot"'''
+    eris-removed: []
+drop:
+  ==: dev.brms.eris.mc1211.paper.ErisObjects$2
+  v: 3955
+  type: DIAMOND
+  amount: 5

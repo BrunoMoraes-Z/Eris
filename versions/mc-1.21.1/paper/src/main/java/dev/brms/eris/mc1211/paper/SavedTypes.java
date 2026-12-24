@@ -24,11 +24,24 @@ final class SavedTypes {
         ConfigurationSerialization.registerClass(ErisOfflinePlayer.class);
         ConfigurationSerialization.registerClass(ErisPlayerProfile.class);
 
-        // Old files: stacks (detached, slot mirror, the facade's) and online players.
-        ConfigurationSerialization.registerClass(ItemStack.class, OWN + "ErisObjects$1");
-        ConfigurationSerialization.registerClass(ItemStack.class, OWN + "ErisObjects$2");
-        ConfigurationSerialization.registerClass(
-                ItemStack.class, "org.bukkit.craftbukkit.inventory.CraftItemStack");
+        // Old files: stacks of the binding, by the anonymous classes that held them, and of the
+        // facade. The names are those of files already written and stay as literal strings,
+        // whatever class bears one today. ErisObjects$1 is a detached stack; $2 a slot mirror, or
+        // since ADR-044 the stack over a cell; $3 the slot mirror since ADR-044. The CraftFacade
+        // ones are its default methods.
+        for (String old :
+                new String[] {
+                    "dev.brms.eris.mc1211.paper.ErisObjects$1",
+                    "dev.brms.eris.mc1211.paper.ErisObjects$2",
+                    "dev.brms.eris.mc1211.paper.ErisObjects$3",
+                    "dev.brms.eris.mc1211.paper.CraftFacade$1",
+                    "dev.brms.eris.mc1211.paper.CraftFacade$2",
+                    "dev.brms.eris.mc1211.paper.CraftFacade$3",
+                    "org.bukkit.craftbukkit.inventory.CraftItemStack"
+                }) {
+            ConfigurationSerialization.registerClass(ItemStack.class, old);
+        }
+        // Online players.
         ConfigurationSerialization.registerClass(ErisOfflinePlayer.class, OWN + "ErisPlayer");
         ConfigurationSerialization.registerClass(
                 ErisOfflinePlayer.class, "org.bukkit.craftbukkit.entity.CraftPlayer");

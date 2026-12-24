@@ -80,7 +80,7 @@ public interface CraftFacade {
 
     /** A stack whose data lives in {@code cell}. */
     default ErisItemStack newItemStack(ErisServer server, ErisItemStack.Cell cell) {
-        return new ErisItemStack(server, cell) {};
+        return new ErisItemStack(server, cell);
     }
 
     /** A live view of one inventory slot (Paper's {@code asCraftMirror}). */
