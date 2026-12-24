@@ -170,7 +170,7 @@ Every hook changes one boolean or number **the game already tests**, so a refusa
   - *Paper* **[verified with `javap`, build 133]**: `CraftTNTPrimed#getSource` is the Bukkit entity of `PrimedTnt#getOwner()`, or null, with no test of whether either still exists. The game sets the owner from the igniter in `TntBlock` and, for TNT set off by an explosion, from that explosion's indirect source; it does not save it **[verified: NeoForge 21.1.268 sources]**.
   - *Contract:* `EntityBridge#primedBy()`, a read next to `leashHolder()`. Rejected: widening `shooterUuid()`, because a UUID is resolved among loaded entities and a player who left would become "nobody", unlike Paper; a field on `ExplosionBlocks`, because plugins also meet the TNT as a damager and as a remover.
   - *Rule 1, removed TNT.* `PrimedTnt#tick` calls `discard()` before `explode()` **[verified]**, so in every event that matters the TNT is already removed. The platform reads the last game object, not the live one; a read built like `leashHolder()` would pass a test on burning TNT and answer nothing to WorldGuard.
-  - *Rule 2, an owner who left or respawned.* The owner field keeps the old `ServerPlayer`. A player who is online is answered with the usual wrapper, never with one bound to the old object. One who left is answered with a wrapper that is not stored: `ErisGameBridge#wrap` would put the player back into the map of online players after the quit had removed it.
+  - *Rule 2, an owner who left or respawned.* The owner field keeps the old `ServerPlayer`. A player who is online is answered with the usual wrapper, never with one bound to the old object. One who left is answered with a wrapper that is not stored: `ErisGameBridge#wrap` would put the player back into the map of online players after the quit had removed it. The same holds for a `FakePlayer`, which is never online.
   - *Cost.* No hook, Mixin or listener: nothing runs unless a plugin calls `getSource()`.
   - *Still different from Paper:* `getOrigin()` answers null and `setSource` throws; a mod's own TNT type is a plain entity and is judged by its location; the source is null once the game object of exploded TNT was collected, for a plugin that kept the wrapper.
 - **The pending entity.** The entity of a `HangingPlace` is not in the world yet; its bridge answers type, location, world and `isAlive` (GameTest), which GriefPrevention needs to judge the location.
@@ -297,13 +297,13 @@ Same jars and script on Paper build 133 and on Eris. The steps must cause the **
 | T4 `HangingProtectionDifferentialTest` | place, hit and shoot frames and paintings; take the item out of a frame; hit an armor stand and a crystal; an explosion; remove the support | entities and items left |
 | T5 `CommandProtectionDifferentialTest` | a region with blocked commands; a rewriting fixture plugin; a signed command (`/msg`), cancelled, then a second signed one | which commands ran, that the client stays connected |
 
-**TNT cases of T4 (WorldGuard only, pending).** They light real TNT with flint and steel through the client. The four that use a player's TNT each compare one weak block right beside the TNT, never the crater, whose edge is random, and each also reports that the TNT block is gone, so a row cannot pass without an explosion.
+**TNT cases of T4 (WorldGuard only, pending).** They light real TNT with flint and steel through the client. The four that use a player's TNT each compare one weak block right beside the TNT, never the crater, whose edge is random, and each also reports that the TNT block is gone (it was lit). Every row reports, after the wait, that no `minecraft:tnt` entity is left near the stage (it went off): entities far from the client do not tick, and "the block stays" would pass with TNT that never exploded.
 
 | Case | Expected on both servers | What it shows |
 |------|--------------------------|---------------|
 | a member lights TNT in their own region | the block breaks | the regression above |
 | a member lights TNT outside, beside the border | the block inside breaks | the source decides, not the location |
-| a stranger lights TNT inside a region with `interact allow` | the block stays | the same, the other way round; without that flag WorldGuard refuses the click and nothing explodes. Not `tnt allow`: the break check reads that flag as well |
+| a stranger lights TNT inside a region with `interact allow` | the block stays | the same, the other way round; without that flag WorldGuard refuses the click and nothing explodes. Not `tnt allow`: the break check reads that flag as well. That the flag is enough to light it is **[to verify]** on Paper first; otherwise light it as a member and leave the region before the fuse ends |
 | a stranger lights TNT outside any region | the block breaks | control |
 | TNT without an owner (`/summon`) inside the member's region | the block stays | no source is still nobody |
 
