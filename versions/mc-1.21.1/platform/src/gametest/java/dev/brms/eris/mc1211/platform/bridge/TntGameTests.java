@@ -42,6 +42,10 @@ public final class TntGameTests {
 
     private static final String BATCH = "eris_tnt";
 
+    // Every listener hears every explosion, so the two tests that explode run alone.
+    private static final String FUSE_BATCH = "eris_tnt_fuse";
+    private static final String CHAIN_BATCH = "eris_tnt_chain";
+
     private TntGameTests() {}
 
     private static void require(GameTestHelper helper, boolean condition, String message) {
@@ -91,7 +95,7 @@ public final class TntGameTests {
     }
 
     /** The TNT is discarded before it explodes: the source must still be there for plugins. */
-    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 60)
+    @GameTest(template = "empty", batch = FUSE_BATCH, timeoutTicks = 60)
     public static void theSourceIsReadInsideTheExplosionAfterARealFuse(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         ServerPlayer player = mock(helper);
@@ -146,7 +150,7 @@ public final class TntGameTests {
     }
 
     /** TNT set off by an explosion belongs to whoever was behind that explosion. */
-    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 60)
+    @GameTest(template = "empty", batch = CHAIN_BATCH, timeoutTicks = 60)
     public static void chainedTntKeepsThePlayer(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         ServerPlayer player = mock(helper);

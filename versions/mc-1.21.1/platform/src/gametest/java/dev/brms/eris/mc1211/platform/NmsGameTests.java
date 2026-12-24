@@ -259,7 +259,7 @@ public final class NmsGameTests {
         Object manager = bukkit.getMethod("getPluginManager").invoke(null);
         Class<?> managerType = Class.forName("org.bukkit.plugin.PluginManager", true, layer);
         Object plugin =
-                managerType.getMethod("getPlugin", String.class).invoke(manager, "NmsGranted");
+                managerType.getMethod("getPlugin", String.class).invoke(manager, "DriverUser");
         Class<?> listenerType = Class.forName("org.bukkit.event.Listener", true, layer);
         Class<?> executorType = Class.forName("org.bukkit.plugin.EventExecutor", true, layer);
         Class<?> priorityType = Class.forName("org.bukkit.event.EventPriority", true, layer);
@@ -317,21 +317,44 @@ public final class NmsGameTests {
                     Boolean.FALSE.equals(entityType.getMethod("isValid").invoke(entity)),
                     "a refused painting says it is valid");
         } finally {
-            // Unregistering alone leaves the hook subscribed: the next registration of an event
-            // with a hook makes the binding drop it. A close listener leaves only its own.
-            Class<?> handlers = Class.forName("org.bukkit.event.HandlerList", true, layer);
-            handlers.getMethod("unregisterAll", listenerType).invoke(null, listener);
-            register.invoke(
-                    manager,
-                    Class.forName("org.bukkit.event.inventory.InventoryCloseEvent", true, layer),
-                    listener,
-                    normal,
-                    proxy(layer, executorType, (name, args) -> null),
-                    plugin);
-            handlers.getMethod("unregisterAll", listenerType).invoke(null, listener);
+            removeHandlers(bukkit.getMethod("getServer").invoke(null), plugin);
             helper.getLevel().getServer().getPlayerList().remove(player);
         }
         helper.succeed();
+    }
+
+    /**
+     * Removes what this test registered, so that the hanging hook is off again for the tests that
+     * follow. The API has no way that works ({@code HandlerList.unregisterAll} does not see the
+     * registrations) short of disabling a plugin other tests use, so this goes to Eris's own event
+     * bus. The plugin registers nothing itself.
+     */
+    private static void removeHandlers(Object server, Object plugin)
+            throws ReflectiveOperationException {
+        Object manager = field(server, "pluginManager");
+        var boundaryOf = manager.getClass().getDeclaredMethod("boundaryOf", pluginClass(plugin));
+        boundaryOf.setAccessible(true);
+        Object bus = field(manager, "bus");
+        bus.getClass()
+                .getMethod("unregisterAll", Object.class)
+                .invoke(bus, boundaryOf.invoke(manager, plugin));
+        ((Runnable) field(manager, "disableListener")).run();
+    }
+
+    private static Class<?> pluginClass(Object plugin) throws ClassNotFoundException {
+        return Class.forName("org.bukkit.plugin.Plugin", true, plugin.getClass().getClassLoader());
+    }
+
+    private static Object field(Object target, String name) throws ReflectiveOperationException {
+        for (Class<?> type = target.getClass(); type != null; type = type.getSuperclass()) {
+            for (var field : type.getDeclaredFields()) {
+                if (field.getName().equals(name)) {
+                    field.setAccessible(true);
+                    return field.get(target);
+                }
+            }
+        }
+        throw new NoSuchFieldException(name);
     }
 
     private interface Calls {

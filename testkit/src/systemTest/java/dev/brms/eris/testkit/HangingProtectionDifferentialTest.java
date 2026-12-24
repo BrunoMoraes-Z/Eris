@@ -79,8 +79,7 @@ class HangingProtectionDifferentialTest {
             tnt.awaitConsole(label, "hanging: " + label + ":.*");
         }
         return script(
-                tnt
-                        .plugin(TestEnvironment.worldEditPlugin())
+                tnt.plugin(TestEnvironment.worldEditPlugin())
                         .plugin(TestEnvironment.worldGuardPlugin())
                         .file("plugins/WorldEdit/config.yml", WorldEditDifferentialTest.OPT_IN));
     }

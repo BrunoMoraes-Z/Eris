@@ -191,7 +191,11 @@ public final class HangingDrivePlugin extends JavaPlugin implements Listener {
         // Lets a stranger light the TNT; not "tnt allow", which the break check reads too.
         command("rg flag theirs interact allow");
         for (String mine : new String[] {"mine", "border", "summoned"}) {
-            then(10, () -> bot.performCommand("rg addmember " + mine + " uuid:" + bot.getUniqueId()));
+            then(
+                    10,
+                    () ->
+                            bot.performCommand(
+                                    "rg addmember " + mine + " uuid:" + bot.getUniqueId()));
         }
     }
 
@@ -246,12 +250,14 @@ public final class HangingDrivePlugin extends JavaPlugin implements Listener {
     }
 
     /**
-     * Twelve blocks west of the stage, out of harm, with a movement packet so that the server
-     * ticks the chunks of the stage.
+     * Twelve blocks west of the stage, out of harm, with a movement packet so that the server ticks
+     * the chunks of the stage.
      */
     private void retreat(int x, int z) {
         then(10, () -> bot.teleport(new Location(world, x - 12.5, Y + 1, z + 0.5)));
-        then(10, () -> bot.sendMessage("wg: walk " + (x - 11.5) + " " + (z + 0.5) + " hangingdone"));
+        then(
+                10,
+                () -> bot.sendMessage("wg: walk " + (x - 11.5) + " " + (z + 0.5) + " hangingdone"));
     }
 
     /** The bot lights the TNT with flint and steel, a real right click. */
@@ -266,7 +272,14 @@ public final class HangingDrivePlugin extends JavaPlugin implements Listener {
                     bot.teleport(new Location(world, x - 2.5, Y + 1, z + 0.5, -90f, 30f));
                 });
         then(10, () -> bot.sendMessage("wg: use " + x + " " + (Y + 1) + " " + z + " 1"));
-        then(10, () -> say(label + " lit: " + (world.getBlockAt(x, Y + 1, z).getType() != Material.TNT)));
+        then(
+                10,
+                () ->
+                        say(
+                                label
+                                        + " lit: "
+                                        + (world.getBlockAt(x, Y + 1, z).getType()
+                                                != Material.TNT)));
         retreat(x, z);
         // Longer than the fuse of eighty ticks.
         then(130, () -> {});
