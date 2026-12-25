@@ -22,6 +22,7 @@ class ModdedEnumsFailureTest {
                     }
                     return List.of("somemod:forest");
                 },
+                id -> java.util.Optional.empty(),
                 log);
 
         assertThat(EntityType.values()).hasSize(131);

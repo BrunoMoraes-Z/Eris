@@ -8,10 +8,16 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.animal.horse.AbstractHorse;
+import net.minecraft.world.entity.animal.horse.Horse;
+import net.minecraft.world.entity.animal.horse.Llama;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.vehicle.AbstractMinecart;
+import net.minecraft.world.entity.vehicle.MinecartChest;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -39,6 +45,32 @@ public final class TestModEntities {
 
     public static volatile EntityType<Hound> HOUND;
 
+    /** A horse under a mod's key. */
+    public static final ResourceLocation STEED_ID =
+            ResourceLocation.fromNamespaceAndPath("erismod", "steed");
+
+    /** An {@code AbstractHorse} of its own. */
+    public static final ResourceLocation COURSER_ID =
+            ResourceLocation.fromNamespaceAndPath("erismod", "courser");
+
+    /** A llama under a mod's key. */
+    public static final ResourceLocation PACK_LLAMA_ID =
+            ResourceLocation.fromNamespaceAndPath("erismod", "pack_llama");
+
+    /** A minecart of its own. */
+    public static final ResourceLocation WAGON_ID =
+            ResourceLocation.fromNamespaceAndPath("erismod", "wagon");
+
+    /** A chest minecart under a mod's key, which /summon refuses. */
+    public static final ResourceLocation FREIGHT_WAGON_ID =
+            ResourceLocation.fromNamespaceAndPath("erismod", "freight_wagon");
+
+    public static volatile EntityType<Steed> STEED;
+    public static volatile EntityType<Courser> COURSER;
+    public static volatile EntityType<PackLlama> PACK_LLAMA;
+    public static volatile EntityType<Wagon> WAGON;
+    public static volatile EntityType<FreightWagon> FREIGHT_WAGON;
+
     /** An item that NeoForge turns into its own entity when it is dropped. */
     public static final ResourceLocation OWN_ENTITY_ITEM_ID =
             ResourceLocation.fromNamespaceAndPath("erismod", "own_entity_item");
@@ -62,6 +94,32 @@ public final class TestModEntities {
                                     .build("hound");
                     helper.register(GRUMBLER_ID, GRUMBLER);
                     helper.register(HOUND_ID, HOUND);
+                    STEED =
+                            EntityType.Builder.of(Steed::new, MobCategory.CREATURE)
+                                    .sized(1.4F, 1.6F)
+                                    .build("steed");
+                    COURSER =
+                            EntityType.Builder.of(Courser::new, MobCategory.CREATURE)
+                                    .sized(1.4F, 1.6F)
+                                    .build("courser");
+                    PACK_LLAMA =
+                            EntityType.Builder.of(PackLlama::new, MobCategory.CREATURE)
+                                    .sized(0.9F, 1.87F)
+                                    .build("pack_llama");
+                    WAGON =
+                            EntityType.Builder.<Wagon>of(Wagon::new, MobCategory.MISC)
+                                    .sized(0.98F, 0.7F)
+                                    .build("wagon");
+                    FREIGHT_WAGON =
+                            EntityType.Builder.<FreightWagon>of(FreightWagon::new, MobCategory.MISC)
+                                    .sized(0.98F, 0.7F)
+                                    .noSummon()
+                                    .build("freight_wagon");
+                    helper.register(STEED_ID, STEED);
+                    helper.register(COURSER_ID, COURSER);
+                    helper.register(PACK_LLAMA_ID, PACK_LLAMA);
+                    helper.register(WAGON_ID, WAGON);
+                    helper.register(FREIGHT_WAGON_ID, FREIGHT_WAGON);
                 });
     }
 
@@ -79,6 +137,9 @@ public final class TestModEntities {
     public static void onAttributes(EntityAttributeCreationEvent event) {
         event.put(GRUMBLER, Zombie.createAttributes().build());
         event.put(HOUND, Wolf.createAttributes().build());
+        event.put(STEED, AbstractHorse.createBaseHorseAttributes().build());
+        event.put(COURSER, AbstractHorse.createBaseHorseAttributes().build());
+        event.put(PACK_LLAMA, Llama.createAttributes().build());
     }
 
     private static final class OwnEntityItem extends Item {
@@ -108,6 +169,51 @@ public final class TestModEntities {
     /** A zombie by another name. */
     public static final class Grumbler extends Zombie {
         public Grumbler(EntityType<? extends Zombie> type, Level level) {
+            super(type, level);
+        }
+    }
+
+    /** A horse by another name. */
+    public static final class Steed extends Horse {
+        public Steed(EntityType<? extends Horse> type, Level level) {
+            super(type, level);
+        }
+    }
+
+    /** A horse that is none of the game's. */
+    public static final class Courser extends AbstractHorse {
+        public Courser(EntityType<? extends AbstractHorse> type, Level level) {
+            super(type, level);
+        }
+    }
+
+    /** A llama by another name. */
+    public static final class PackLlama extends Llama {
+        public PackLlama(EntityType<? extends Llama> type, Level level) {
+            super(type, level);
+        }
+    }
+
+    /** A minecart that is none of the game's. */
+    public static final class Wagon extends AbstractMinecart {
+        public Wagon(EntityType<?> type, Level level) {
+            super(type, level);
+        }
+
+        @Override
+        public AbstractMinecart.Type getMinecartType() {
+            return AbstractMinecart.Type.RIDEABLE;
+        }
+
+        @Override
+        protected Item getDropItem() {
+            return Items.MINECART;
+        }
+    }
+
+    /** A chest minecart by another name. */
+    public static final class FreightWagon extends MinecartChest {
+        public FreightWagon(EntityType<? extends MinecartChest> type, Level level) {
             super(type, level);
         }
     }

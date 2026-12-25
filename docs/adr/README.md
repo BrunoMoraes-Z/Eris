@@ -55,7 +55,10 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [053](053-boss-bars.md) | Boss bars: Bukkit, keyed and Adventure bars over the game's own boss events; viewers matched by UUID | Implemented; accepted differences in section 6 |
 | [054](054-ban-writes.md) | Bans written by plugins: profile and IP bans in the game's own lists, names resolved without blocking, a ban of an unknown name waits for the lookup; `ServerInfoBridge` and `ProfileBridge` | Accepted; P1 and B1 implemented, no differential |
 | [055](055-world-writes-power-and-facade-text.md) | World writes (biome, chunk refresh, game rules), redstone power, `giveExp` with mending, the live world folder, and `CraftPlayer` forwarding every Adventure default the binding implements | Accepted; implemented |
+| [056](056-player-audience.md) | Adventure on players: action bar, titles, sounds and the tab list header and footer as components; the server as an audience; the missing Bukkit forms and `World#playSound` | Accepted; implemented |
 | [057](057-modded-entity-types-and-biomes.md) | Entity types and biomes of mods as real `EntityType` and `Biome` constants, from Paper API classes changed at build time | Accepted; track 1 implemented |
+| [058](058-scoreboards.md) | Scoreboards: the main one shared with mods and commands, private ones per player; what Multiverse-Core needs to load (difficulty, per-dimension PvP, spawn); contracts and tracks | Proposed; track T1 implemented |
+| [059](059-worldedit-fast-adapter.md) | WorldEdit 7.3.9 with its v1_21 adapter: call-site shims, `WorldInitEvent`, `Server#getTags`, watchdog class, then the database grant; `//regen` last, modded blocks through ADR-029 | Proposed |
 
 ## Template
 

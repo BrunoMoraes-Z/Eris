@@ -40,6 +40,8 @@
     "ServerLevelTravelMixin",
     "ServerLevelWeatherMixin",
     "ServerLevelLightningMixin",
+    "ServerLevelPvpMixin",
+    "ServerPlayerPvpMixin",
     "SkeletonTrapGoalLightningMixin",
     "SummonCommandLightningMixin",
     "SummonEntityEffectLightningMixin",

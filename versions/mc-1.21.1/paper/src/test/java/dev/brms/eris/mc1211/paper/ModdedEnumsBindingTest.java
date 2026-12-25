@@ -37,7 +37,8 @@ class ModdedEnumsBindingTest {
         bridge.items.registries.put("minecraft:entity_type", () -> List.of("somemod:boar"));
         bridge.items.registries.put("minecraft:worldgen/biome", () -> List.of("somemod:forest"));
         Path plugins = Files.createDirectories(tmp.resolve("plugins"));
-        ModdedEnums.publish(bridge.items()::keys, System.getLogger("eris-test"));
+        ModdedEnums.publish(
+                bridge.items()::keys, bridge.items()::entityType, System.getLogger("eris-test"));
         binding =
                 new PaperBinding(
                         bridge,

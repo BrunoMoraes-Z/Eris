@@ -16,6 +16,8 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.InsnList;
+import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.LdcInsnNode;
 
 /** ADR-057 decisions 2 and 5: the build-time rewrite itself. */
@@ -66,6 +68,49 @@ class EnumRewriterTest {
         assertThatThrownBy(() -> EnumRewriter.rewrite(EnumRewriter.ENTITY_TAGS, rewritten))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("by the names []");
+    }
+
+    @Test
+    void entityTagsThatLockOtherSetsFailTheBuild() throws Exception {
+        ClassNode node = node(original(EnumRewriter.ENTITY_TAGS));
+        for (var method : node.methods) {
+            for (var insn : method.instructions) {
+                if (insn instanceof LdcInsnNode ldc && "HORSES".equals(ldc.cst)) {
+                    ldc.cst = "OTHER_SET";
+                }
+            }
+        }
+        assertThatThrownBy(() -> EnumRewriter.rewrite(EnumRewriter.ENTITY_TAGS, write(node)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("locks [MINECARTS]");
+    }
+
+    @Test
+    void anotherEntityClassGetterFailsTheBuild() throws Exception {
+        ClassNode node = node(original(EnumRewriter.ENTITY_TYPE));
+        for (var method : node.methods) {
+            if (method.name.equals("getEntityClass")) {
+                InsnList extra = new InsnList();
+                extra.add(new InsnNode(Opcodes.ACONST_NULL));
+                extra.add(new InsnNode(Opcodes.POP));
+                method.instructions.insert(extra);
+            }
+        }
+        assertThatThrownBy(() -> EnumRewriter.rewrite(EnumRewriter.ENTITY_TYPE, write(node)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("another getEntityClass()");
+    }
+
+    private static ClassNode node(byte[] bytes) {
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        return node;
+    }
+
+    private static byte[] write(ClassNode node) {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        node.accept(writer);
+        return writer.toByteArray();
     }
 
     @Test

@@ -1,129 +1,129 @@
-minecraft:allay	CREATURE	false	true
-minecraft:area_effect_cloud	OTHER	false	false
-minecraft:armadillo	ANIMAL	false	true
-minecraft:armor_stand	OTHER	false	true
-minecraft:arrow	PROJECTILE	false	false
-minecraft:axolotl	ANIMAL	false	true
-minecraft:bat	MOB	false	true
-minecraft:bee	ANIMAL	false	true
-minecraft:blaze	MONSTER	false	true
-minecraft:block_display	OTHER	false	false
-minecraft:boat	OTHER	false	false
-minecraft:bogged	MONSTER	false	true
-minecraft:breeze	MONSTER	false	true
-minecraft:breeze_wind_charge	PROJECTILE	false	false
-minecraft:camel	ANIMAL	true	true
-minecraft:cat	ANIMAL	true	true
-minecraft:cave_spider	MONSTER	false	true
-minecraft:chest_boat	OTHER	false	false
-minecraft:chest_minecart	OTHER	false	false
-minecraft:chicken	ANIMAL	false	true
-minecraft:cod	CREATURE	false	true
-minecraft:command_block_minecart	OTHER	false	false
-minecraft:cow	ANIMAL	false	true
-minecraft:creeper	MONSTER	false	true
-minecraft:dolphin	CREATURE	false	true
-minecraft:donkey	ANIMAL	true	true
-minecraft:dragon_fireball	PROJECTILE	false	false
-minecraft:drowned	MONSTER	false	true
-minecraft:egg	PROJECTILE	false	false
-minecraft:elder_guardian	MONSTER	false	true
-minecraft:end_crystal	OTHER	false	false
-minecraft:ender_dragon	MOB	false	true
-minecraft:ender_pearl	PROJECTILE	false	false
-minecraft:enderman	MONSTER	false	true
-minecraft:endermite	MONSTER	false	true
-minecraft:evoker	MONSTER	false	true
-minecraft:evoker_fangs	OTHER	false	false
-minecraft:experience_bottle	PROJECTILE	false	false
-minecraft:experience_orb	OTHER	false	false
-minecraft:eye_of_ender	OTHER	false	false
-minecraft:falling_block	OTHER	false	false
-minecraft:fireball	PROJECTILE	false	false
-minecraft:firework_rocket	PROJECTILE	false	false
-minecraft:fishing_bobber	PROJECTILE	false	false
-minecraft:fox	ANIMAL	false	true
-minecraft:frog	ANIMAL	false	true
-minecraft:furnace_minecart	OTHER	false	false
-minecraft:ghast	MOB	false	true
-minecraft:giant	MONSTER	false	true
-minecraft:glow_item_frame	OTHER	false	false
-minecraft:glow_squid	CREATURE	false	true
-minecraft:goat	ANIMAL	false	true
-minecraft:guardian	MONSTER	false	true
-minecraft:hoglin	ANIMAL	false	true
-minecraft:hopper_minecart	OTHER	false	false
-minecraft:horse	ANIMAL	true	true
-minecraft:husk	MONSTER	false	true
-minecraft:illusioner	MONSTER	false	true
-minecraft:interaction	OTHER	false	false
-minecraft:iron_golem	CREATURE	false	true
-minecraft:item	OTHER	false	false
-minecraft:item_display	OTHER	false	false
-minecraft:item_frame	OTHER	false	false
-minecraft:leash_knot	OTHER	false	false
-minecraft:lightning_bolt	OTHER	false	false
-minecraft:llama	ANIMAL	true	true
-minecraft:llama_spit	PROJECTILE	false	false
-minecraft:magma_cube	MOB	false	true
-minecraft:marker	OTHER	false	false
-minecraft:minecart	OTHER	false	false
-minecraft:mooshroom	ANIMAL	false	true
-minecraft:mule	ANIMAL	true	true
-minecraft:ocelot	ANIMAL	false	true
-minecraft:ominous_item_spawner	OTHER	false	false
-minecraft:painting	OTHER	false	false
-minecraft:panda	ANIMAL	false	true
-minecraft:parrot	ANIMAL	true	true
-minecraft:phantom	MOB	false	true
-minecraft:pig	ANIMAL	false	true
-minecraft:piglin	MONSTER	false	true
-minecraft:piglin_brute	MONSTER	false	true
-minecraft:pillager	MONSTER	false	true
-minecraft:polar_bear	ANIMAL	false	true
-minecraft:potion	PROJECTILE	false	false
-minecraft:pufferfish	CREATURE	false	true
-minecraft:rabbit	ANIMAL	false	true
-minecraft:ravager	MONSTER	false	true
-minecraft:salmon	CREATURE	false	true
-minecraft:sheep	ANIMAL	false	true
-minecraft:shulker	CREATURE	false	true
-minecraft:shulker_bullet	PROJECTILE	false	false
-minecraft:silverfish	MONSTER	false	true
-minecraft:skeleton	MONSTER	false	true
-minecraft:skeleton_horse	ANIMAL	true	true
-minecraft:slime	MOB	false	true
-minecraft:small_fireball	PROJECTILE	false	false
-minecraft:sniffer	ANIMAL	false	true
-minecraft:snow_golem	CREATURE	false	true
-minecraft:snowball	PROJECTILE	false	false
-minecraft:spawner_minecart	OTHER	false	false
-minecraft:spectral_arrow	PROJECTILE	false	false
-minecraft:spider	MONSTER	false	true
-minecraft:squid	CREATURE	false	true
-minecraft:stray	MONSTER	false	true
-minecraft:strider	ANIMAL	false	true
-minecraft:tadpole	CREATURE	false	true
-minecraft:text_display	OTHER	false	false
-minecraft:tnt	OTHER	false	false
-minecraft:tnt_minecart	OTHER	false	false
-minecraft:trader_llama	ANIMAL	true	true
-minecraft:trident	PROJECTILE	false	false
-minecraft:tropical_fish	CREATURE	false	true
-minecraft:turtle	ANIMAL	false	true
-minecraft:vex	MONSTER	false	true
-minecraft:villager	CREATURE	false	true
-minecraft:vindicator	MONSTER	false	true
-minecraft:wandering_trader	CREATURE	false	true
-minecraft:warden	MONSTER	false	true
-minecraft:wind_charge	PROJECTILE	false	false
-minecraft:witch	MONSTER	false	true
-minecraft:wither	MONSTER	false	true
-minecraft:wither_skeleton	MONSTER	false	true
-minecraft:wither_skull	PROJECTILE	false	false
-minecraft:wolf	ANIMAL	true	true
-minecraft:zoglin	MONSTER	false	true
-minecraft:zombie	MONSTER	false	true
-minecraft:zombie_horse	ANIMAL	true	true
-minecraft:zombie_villager	MONSTER	false	true
-minecraft:zombified_piglin	MONSTER	false	true
+minecraft:allay	CREATURE	false	true	OTHER
+minecraft:area_effect_cloud	OTHER	false	false	OTHER
+minecraft:armadillo	ANIMAL	false	true	OTHER
+minecraft:armor_stand	OTHER	false	true	OTHER
+minecraft:arrow	PROJECTILE	false	false	OTHER
+minecraft:axolotl	ANIMAL	false	true	OTHER
+minecraft:bat	MOB	false	true	OTHER
+minecraft:bee	ANIMAL	false	true	OTHER
+minecraft:blaze	MONSTER	false	true	OTHER
+minecraft:block_display	OTHER	false	false	OTHER
+minecraft:boat	OTHER	false	false	OTHER
+minecraft:bogged	MONSTER	false	true	OTHER
+minecraft:breeze	MONSTER	false	true	OTHER
+minecraft:breeze_wind_charge	PROJECTILE	false	false	OTHER
+minecraft:camel	ANIMAL	true	true	HORSE_RELATIVE
+minecraft:cat	ANIMAL	true	true	OTHER
+minecraft:cave_spider	MONSTER	false	true	OTHER
+minecraft:chest_boat	OTHER	false	false	OTHER
+minecraft:chest_minecart	OTHER	false	false	MINECART
+minecraft:chicken	ANIMAL	false	true	OTHER
+minecraft:cod	CREATURE	false	true	OTHER
+minecraft:command_block_minecart	OTHER	false	false	MINECART
+minecraft:cow	ANIMAL	false	true	OTHER
+minecraft:creeper	MONSTER	false	true	OTHER
+minecraft:dolphin	CREATURE	false	true	OTHER
+minecraft:donkey	ANIMAL	true	true	HORSE_RELATIVE
+minecraft:dragon_fireball	PROJECTILE	false	false	OTHER
+minecraft:drowned	MONSTER	false	true	OTHER
+minecraft:egg	PROJECTILE	false	false	OTHER
+minecraft:elder_guardian	MONSTER	false	true	OTHER
+minecraft:end_crystal	OTHER	false	false	OTHER
+minecraft:ender_dragon	MOB	false	true	OTHER
+minecraft:ender_pearl	PROJECTILE	false	false	OTHER
+minecraft:enderman	MONSTER	false	true	OTHER
+minecraft:endermite	MONSTER	false	true	OTHER
+minecraft:evoker	MONSTER	false	true	OTHER
+minecraft:evoker_fangs	OTHER	false	false	OTHER
+minecraft:experience_bottle	PROJECTILE	false	false	OTHER
+minecraft:experience_orb	OTHER	false	false	OTHER
+minecraft:eye_of_ender	OTHER	false	false	OTHER
+minecraft:falling_block	OTHER	false	false	OTHER
+minecraft:fireball	PROJECTILE	false	false	OTHER
+minecraft:firework_rocket	PROJECTILE	false	false	OTHER
+minecraft:fishing_bobber	PROJECTILE	false	false	OTHER
+minecraft:fox	ANIMAL	false	true	OTHER
+minecraft:frog	ANIMAL	false	true	OTHER
+minecraft:furnace_minecart	OTHER	false	false	MINECART
+minecraft:ghast	MOB	false	true	OTHER
+minecraft:giant	MONSTER	false	true	OTHER
+minecraft:glow_item_frame	OTHER	false	false	OTHER
+minecraft:glow_squid	CREATURE	false	true	OTHER
+minecraft:goat	ANIMAL	false	true	OTHER
+minecraft:guardian	MONSTER	false	true	OTHER
+minecraft:hoglin	ANIMAL	false	true	OTHER
+minecraft:hopper_minecart	OTHER	false	false	MINECART
+minecraft:horse	ANIMAL	true	true	HORSE
+minecraft:husk	MONSTER	false	true	OTHER
+minecraft:illusioner	MONSTER	false	true	OTHER
+minecraft:interaction	OTHER	false	false	OTHER
+minecraft:iron_golem	CREATURE	false	true	OTHER
+minecraft:item	OTHER	false	false	OTHER
+minecraft:item_display	OTHER	false	false	OTHER
+minecraft:item_frame	OTHER	false	false	OTHER
+minecraft:leash_knot	OTHER	false	false	OTHER
+minecraft:lightning_bolt	OTHER	false	false	OTHER
+minecraft:llama	ANIMAL	true	true	HORSE_RELATIVE
+minecraft:llama_spit	PROJECTILE	false	false	OTHER
+minecraft:magma_cube	MOB	false	true	OTHER
+minecraft:marker	OTHER	false	false	OTHER
+minecraft:minecart	OTHER	false	false	MINECART
+minecraft:mooshroom	ANIMAL	false	true	OTHER
+minecraft:mule	ANIMAL	true	true	HORSE_RELATIVE
+minecraft:ocelot	ANIMAL	false	true	OTHER
+minecraft:ominous_item_spawner	OTHER	false	false	OTHER
+minecraft:painting	OTHER	false	false	OTHER
+minecraft:panda	ANIMAL	false	true	OTHER
+minecraft:parrot	ANIMAL	true	true	OTHER
+minecraft:phantom	MOB	false	true	OTHER
+minecraft:pig	ANIMAL	false	true	OTHER
+minecraft:piglin	MONSTER	false	true	OTHER
+minecraft:piglin_brute	MONSTER	false	true	OTHER
+minecraft:pillager	MONSTER	false	true	OTHER
+minecraft:polar_bear	ANIMAL	false	true	OTHER
+minecraft:potion	PROJECTILE	false	false	OTHER
+minecraft:pufferfish	CREATURE	false	true	OTHER
+minecraft:rabbit	ANIMAL	false	true	OTHER
+minecraft:ravager	MONSTER	false	true	OTHER
+minecraft:salmon	CREATURE	false	true	OTHER
+minecraft:sheep	ANIMAL	false	true	OTHER
+minecraft:shulker	CREATURE	false	true	OTHER
+minecraft:shulker_bullet	PROJECTILE	false	false	OTHER
+minecraft:silverfish	MONSTER	false	true	OTHER
+minecraft:skeleton	MONSTER	false	true	OTHER
+minecraft:skeleton_horse	ANIMAL	true	true	HORSE
+minecraft:slime	MOB	false	true	OTHER
+minecraft:small_fireball	PROJECTILE	false	false	OTHER
+minecraft:sniffer	ANIMAL	false	true	OTHER
+minecraft:snow_golem	CREATURE	false	true	OTHER
+minecraft:snowball	PROJECTILE	false	false	OTHER
+minecraft:spawner_minecart	OTHER	false	false	MINECART
+minecraft:spectral_arrow	PROJECTILE	false	false	OTHER
+minecraft:spider	MONSTER	false	true	OTHER
+minecraft:squid	CREATURE	false	true	OTHER
+minecraft:stray	MONSTER	false	true	OTHER
+minecraft:strider	ANIMAL	false	true	OTHER
+minecraft:tadpole	CREATURE	false	true	OTHER
+minecraft:text_display	OTHER	false	false	OTHER
+minecraft:tnt	OTHER	false	false	OTHER
+minecraft:tnt_minecart	OTHER	false	false	MINECART
+minecraft:trader_llama	ANIMAL	true	true	HORSE_RELATIVE
+minecraft:trident	PROJECTILE	false	false	OTHER
+minecraft:tropical_fish	CREATURE	false	true	OTHER
+minecraft:turtle	ANIMAL	false	true	OTHER
+minecraft:vex	MONSTER	false	true	OTHER
+minecraft:villager	CREATURE	false	true	OTHER
+minecraft:vindicator	MONSTER	false	true	OTHER
+minecraft:wandering_trader	CREATURE	false	true	OTHER
+minecraft:warden	MONSTER	false	true	OTHER
+minecraft:wind_charge	PROJECTILE	false	false	OTHER
+minecraft:witch	MONSTER	false	true	OTHER
+minecraft:wither	MONSTER	false	true	OTHER
+minecraft:wither_skeleton	MONSTER	false	true	OTHER
+minecraft:wither_skull	PROJECTILE	false	false	OTHER
+minecraft:wolf	ANIMAL	true	true	OTHER
+minecraft:zoglin	MONSTER	false	true	OTHER
+minecraft:zombie	MONSTER	false	true	OTHER
+minecraft:zombie_horse	ANIMAL	true	true	HORSE
+minecraft:zombie_villager	MONSTER	false	true	OTHER
+minecraft:zombified_piglin	MONSTER	false	true	OTHER

@@ -132,6 +132,13 @@ class ModdedEnumsLayerTest {
                 assertThat(registered(layer, "BIOME", "somemod:deep/forest"))
                         .isEqualTo("SOMEMOD_DEEP_FOREST");
                 entityTagsStayPapers(layer);
+                // Section 7: the two learning tags are the binding's, in the layer.
+                Class<?> tags = layer.loadClass("io.papermc.paper.tag.EntityTags");
+                for (String set : List.of("HORSES", "MINECARTS")) {
+                    Class<?> tag = tags.getField(set).get(null).getClass();
+                    assertThat(tag.getSimpleName()).as(set).isEqualTo("LearnedEntityTag");
+                    assertThat(tag.getClassLoader()).isSameAs(layer);
+                }
                 assertThat(log.at(System.Logger.Level.ERROR)).isEmpty();
             } finally {
                 binding.close();

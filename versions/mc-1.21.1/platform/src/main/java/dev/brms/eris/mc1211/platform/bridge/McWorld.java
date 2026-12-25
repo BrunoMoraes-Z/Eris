@@ -14,6 +14,7 @@ import dev.brms.eris.bridge.WeatherChange;
 import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.bridge.WorldEnvironment;
 import dev.brms.eris.mc1211.platform.BlockEntityPluginData;
+import dev.brms.eris.mc1211.platform.LevelPvpOverride;
 import dev.brms.eris.mc1211.platform.LightningMixinSupport;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -34,6 +35,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.AABB;
@@ -72,6 +74,58 @@ final class McWorld implements WorldBridge {
                 player.connection.send(packet);
             }
         }
+    }
+
+    @Override
+    public void playSound(
+            LocationRecord at,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed) {
+        bridge.requireMainThread("world sound");
+        ServerLevel current = level;
+        var sound = Sounds.holder(soundKey);
+        if (current == null || sound == null) {
+            return;
+        }
+        // The game's own path, so NeoForge's PlayLevelSoundEvent reaches mods (ADR-056).
+        current.playSeededSound(
+                null,
+                at.x(),
+                at.y(),
+                at.z(),
+                sound,
+                net.minecraft.sounds.SoundSource.valueOf(category),
+                volume,
+                pitch,
+                seed);
+    }
+
+    @Override
+    public void playSound(
+            dev.brms.eris.bridge.EntityBridge emitter,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed) {
+        bridge.requireMainThread("world sound");
+        ServerLevel current = level;
+        var sound = Sounds.holder(soundKey);
+        Entity entity = emitter instanceof McEntity wrapper ? wrapper.live() : null;
+        if (current == null || sound == null || entity == null || entity.level() != current) {
+            return;
+        }
+        current.playSeededSound(
+                null,
+                entity,
+                sound,
+                net.minecraft.sounds.SoundSource.valueOf(category),
+                volume,
+                pitch,
+                seed);
     }
 
     /** How long an off-thread request keeps the entity mirror alive, in ticks. */
@@ -249,12 +303,99 @@ final class McWorld implements WorldBridge {
     public boolean setSpawn(LocationRecord spawn) {
         bridge.requireMainThread("world spawn");
         ServerLevel current = level;
-        if (current == null || !spawn.worldKey().equals(key)) {
+        // Only the overworld stores a spawn (ADR-058): elsewhere setDefaultSpawnPos would still add
+        // a spawn ticket and send a compass position to every player.
+        if (current == null
+                || current.dimension() != Level.OVERWORLD
+                || !spawn.worldKey().equals(key)) {
             return false;
         }
         current.setDefaultSpawnPos(
                 BlockPos.containing(spawn.x(), spawn.y(), spawn.z()), spawn.yaw());
         return true;
+    }
+
+    // --- ADR-058: what Multiverse-Core needs -----------------------------------------------
+
+    @Override
+    public Difficulty difficulty() {
+        ServerLevel current = level;
+        return current == null
+                ? Difficulty.PEACEFUL
+                : Difficulty.values()[server.getWorldData().getDifficulty().ordinal()];
+    }
+
+    @Override
+    public boolean setDifficulty(Difficulty difficulty) {
+        bridge.requireMainThread("difficulty change");
+        ServerLevel current = level;
+        if (current == null) {
+            return false;
+        }
+        net.minecraft.world.Difficulty effective =
+                server.isHardcore()
+                        ? net.minecraft.world.Difficulty.HARD
+                        : net.minecraft.world.Difficulty.valueOf(difficulty.name());
+        // Setting the current one would still resend it to every player.
+        if (server.getWorldData().getDifficulty() == effective) {
+            return true;
+        }
+        if (current.dimension() != Level.OVERWORLD) {
+            return false;
+        }
+        server.setDifficulty(effective, true);
+        return true;
+    }
+
+    @Override
+    public boolean pvpAllowed() {
+        ServerLevel current = level;
+        if (current == null) {
+            return false;
+        }
+        Boolean override = ((LevelPvpOverride) current).eris$pvpOverride();
+        return override == null ? server.isPvpAllowed() : override;
+    }
+
+    @Override
+    public void setPvpAllowed(boolean allowed) {
+        bridge.requireMainThread("world PvP change");
+        ServerLevel current = level;
+        if (current != null) {
+            ((LevelPvpOverride) current).eris$pvpOverride(allowed);
+        }
+    }
+
+    @Override
+    public Optional<String> gameRuleDefault(String ruleName) {
+        GameRules.Key<?> ruleKey = ruleKey(ruleName);
+        // A fresh GameRules holds the value every rule has in a new world.
+        return ruleKey == null
+                ? Optional.empty()
+                : Optional.of(new GameRules().getRule(ruleKey).serialize());
+    }
+
+    @Override
+    public double coordinateScale() {
+        ServerLevel current = level;
+        return current == null ? 1.0 : current.dimensionType().coordinateScale();
+    }
+
+    @Override
+    public boolean hasSkyLight() {
+        ServerLevel current = level;
+        return current != null && current.dimensionType().hasSkyLight();
+    }
+
+    @Override
+    public boolean isFlat() {
+        ServerLevel current = level;
+        return current != null && current.isFlat();
+    }
+
+    @Override
+    public boolean generatesStructures() {
+        return level != null && server.getWorldData().worldGenOptions().generateStructures();
     }
 
     @Override

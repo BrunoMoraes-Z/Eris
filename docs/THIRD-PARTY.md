@@ -136,7 +136,7 @@ The paper-api class hard-codes `new LocalRepository("libraries")`, the directory
 
 ### `EntityType`, `Biome` and `EntityTags` rewrite
 
-Both are enums in the 1.21.1 API, so a mod's entity type or biome had no constant. The build takes the two classes of the pinned paper-api jar and changes them with ASM (ADR-057): a private constructor that takes the real key, `$values()` appending the constants `ModdedEnums` supplies, and `Biome#translationKey()` using the key's namespace. In `EntityTags` the two sets filled by constant name take the vanilla constants only (section 6). They contain no Minecraft code. The build fails if a new Paper pin changes the shape of any of them (`docs/PORTING.md`).
+Both are enums in the 1.21.1 API, so a mod's entity type or biome had no constant. The build takes the two classes of the pinned paper-api jar and changes them with ASM (ADR-057): a private constructor that takes the real key, `$values()` appending the constants `ModdedEnums` supplies, `Biome#translationKey()` using the key's namespace, and `EntityType#getEntityClass()` asking `ModdedEnums` (section 7). In `EntityTags` the two sets filled by constant name take the vanilla constants only (section 6) and are locked by `ModdedEnums`, which adds the mods' horses and minecarts by game class (section 7). They contain no Minecraft code. The build fails if a new Paper pin changes the shape of any of them (`docs/PORTING.md`).
 
 ### Paper `reobf.tiny` (downloaded at run time, never shipped; ADR-017)
 

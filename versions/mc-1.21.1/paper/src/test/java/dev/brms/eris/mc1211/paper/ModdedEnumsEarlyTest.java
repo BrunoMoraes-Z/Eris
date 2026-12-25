@@ -17,8 +17,14 @@ class ModdedEnumsEarlyTest {
         assertThat(EntityType.values()).hasSize(131);
         EnumFixtures.RecordingLogger log = new EnumFixtures.RecordingLogger();
 
-        ModdedEnums.publish(id -> List.of("minecraft:zombie", "somemod:thing"), log);
-        ModdedEnums.publish(id -> List.of("minecraft:zombie", "somemod:thing"), log);
+        ModdedEnums.publish(
+                id -> List.of("minecraft:zombie", "somemod:thing"),
+                id -> java.util.Optional.empty(),
+                log);
+        ModdedEnums.publish(
+                id -> List.of("minecraft:zombie", "somemod:thing"),
+                id -> java.util.Optional.empty(),
+                log);
 
         assertThat(EntityType.values()).hasSize(131);
         // Biome was not touched yet: it gets its constant.
