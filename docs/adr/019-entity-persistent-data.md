@@ -105,6 +105,7 @@ The binding was built on top of the merged ADR-048 work, so it reuses the three 
 - One reference per entity, one `null` check per entity save and one map lookup per entity load. Nothing per tick.
 - A read costs the size of the entity's data. An entity without data costs nothing.
 - `/data get entity` shows `BukkitValues`, and a mod that stores an entity as NBT (mob nets, spawners) carries it, both as on Paper.
+- Plugins may nest at most 128 compounds and lists in a container, the container included, for entities and items. `set` and `copyTo` throw `IllegalArgumentException` and `readFromBytes` throws `IOException`. The game reads at most 512 levels from the root of a chunk or player file, and Paper has no limit of its own. Data already stored deeper is still read.
 - A string longer than 65535 bytes in modified UTF-8 is refused by `set` with `IllegalArgumentException`. Paper accepts it and saves an empty string.
 - A mod entity that overrides `saveWithoutId` or `load` without calling `super` does not keep the data.
 - Test pack scan (76 jars with their nested jars): every mod override of the two methods calls `super`. Balm injects at the head of `load` without cancelling. Cupboard cancels `load` only after it has already failed, so such an entity does not get its data back.

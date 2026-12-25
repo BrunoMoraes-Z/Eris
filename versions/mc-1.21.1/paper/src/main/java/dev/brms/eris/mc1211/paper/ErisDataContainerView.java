@@ -163,7 +163,14 @@ class ErisDataContainerView implements PersistentDataContainerView {
             throw new IllegalArgumentException("Not an Eris persistent data container");
         }
         Map<String, Object> source = tags();
-        source.forEach(target.store::check);
+        source.forEach((name, tag) -> {
+            // Data stored before the limit existed may be deeper; it is not copied further.
+            if (ErisPersistentDataContainer.nestsTooDeep(
+                    tag, ErisPersistentDataContainer.MAX_DEPTH - 1)) {
+                throw new IllegalArgumentException(ErisPersistentDataContainer.tooDeep(name));
+            }
+            target.store.check(name, tag);
+        });
         target.store.update(result -> {
             source.forEach((name, tag) -> {
                 if (replace || !result.containsKey(name)) {
