@@ -169,4 +169,19 @@ public interface CraftFacade {
             org.bukkit.inventory.InventoryHolder holder) {
         return new ErisPlayerInventory(server, inventory, holder) {};
     }
+
+    // --- What only the game objects can do: the bridge has no member for it ---------------------
+
+    /**
+     * {@code Entity#startRiding(vehicle, force)} on the live game entities, on the server thread.
+     * False when either is gone, they are in different levels, or the game (or a mod) refuses.
+     */
+    default boolean startRiding(EntityBridge vehicle, EntityBridge passenger, boolean force) {
+        throw Unsupported.method("Entity#addPassenger(Entity)");
+    }
+
+    /** {@code Entity#stopRiding()} on the live game entity, on the server thread. */
+    default void stopRiding(EntityBridge passenger) {
+        throw Unsupported.method("Entity#removePassenger(Entity)");
+    }
 }

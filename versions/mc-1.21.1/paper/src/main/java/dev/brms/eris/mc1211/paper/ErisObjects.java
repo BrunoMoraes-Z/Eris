@@ -108,6 +108,11 @@ final class ErisObjects {
                 });
     }
 
+    /** The CraftBukkit facade, null on a server without it. */
+    CraftFacade facade() {
+        return facade;
+    }
+
     private Player newPlayer(PlayerBridge player) {
         return facade == null ? new ErisPlayer(server, player) : facade.newPlayer(server, player);
     }

@@ -517,6 +517,69 @@ public class ErisEntity extends UnsupportedEntity {
         return bridge.passengers().isEmpty();
     }
 
+    // Writes, as CraftEntity of Paper 1.21.1 build 133 (javap -c): the checks first, then the
+    // game's own startRiding and stopRiding, so a mod's refusal stands. They need the game
+    // entities, which only the CraftBukkit facade reaches; without it only the removal that
+    // ejecting can express works.
+
+    @Override
+    public boolean setPassenger(Entity passenger) {
+        if (equals(passenger)) {
+            throw new IllegalArgumentException("Entity cannot ride itself.");
+        }
+        if (!(passenger instanceof ErisEntity other)) {
+            return false;
+        }
+        AsyncGuard.catchOp(server, "entity set passenger");
+        CraftFacade facade = server.objects().facade();
+        if (facade == null) {
+            // Before the eject: a refused call changes nothing.
+            throw Unsupported.method("Entity#setPassenger(Entity)");
+        }
+        eject();
+        return facade.startRiding(bridge, other.bridge, false);
+    }
+
+    @Override
+    public boolean addPassenger(Entity passenger) {
+        if (passenger == null) {
+            throw new IllegalArgumentException("Entity passenger cannot be null");
+        }
+        if (equals(passenger)) {
+            throw new IllegalArgumentException("Entity cannot ride itself.");
+        }
+        ErisEntity other = (ErisEntity) passenger;
+        AsyncGuard.catchOp(server, "entity add passenger");
+        CraftFacade facade = server.objects().facade();
+        if (facade == null) {
+            throw Unsupported.method("Entity#addPassenger(Entity)");
+        }
+        return facade.startRiding(bridge, other.bridge, true);
+    }
+
+    /** As Paper: the passenger leaves whatever it rides, this entity or not; always true. */
+    @Override
+    public boolean removePassenger(Entity passenger) {
+        if (passenger == null) {
+            throw new IllegalArgumentException("Entity passenger cannot be null");
+        }
+        ErisEntity other = (ErisEntity) passenger;
+        AsyncGuard.catchOp(server, "entity remove passenger");
+        CraftFacade facade = server.objects().facade();
+        if (facade != null) {
+            facade.stopRiding(other.bridge);
+            return true;
+        }
+        EntityBridge vehicle = other.bridge.vehicle().orElse(null);
+        if (vehicle != null) {
+            if (vehicle.passengers().size() != 1) {
+                throw Unsupported.method("Entity#removePassenger(Entity) with other passengers");
+            }
+            vehicle.ejectPassengers();
+        }
+        return true;
+    }
+
     @Override
     public boolean isInsideVehicle() {
         return bridge.vehicle().isPresent();

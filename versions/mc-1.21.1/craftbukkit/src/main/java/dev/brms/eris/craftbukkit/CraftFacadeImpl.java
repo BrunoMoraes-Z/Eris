@@ -241,4 +241,31 @@ public final class CraftFacadeImpl implements CraftFacade {
             org.bukkit.inventory.InventoryHolder holder) {
         return new org.bukkit.craftbukkit.inventory.CraftInventoryPlayer(server, inventory, holder);
     }
+
+    /**
+     * Paper's {@code Entity#startRiding} refuses a vehicle of another level, which the game's does
+     * not; a handle is null for a removed entity, so one is never attached to a vehicle (it would
+     * be saved with it and come back twice).
+     */
+    @Override
+    public boolean startRiding(EntityBridge vehicle, EntityBridge passenger, boolean force) {
+        net.minecraft.world.entity.Entity mount = handle(vehicle);
+        net.minecraft.world.entity.Entity rider = handle(passenger);
+        return mount != null
+                && rider != null
+                && mount.level() == rider.level()
+                && rider.startRiding(mount, force);
+    }
+
+    @Override
+    public void stopRiding(EntityBridge passenger) {
+        net.minecraft.world.entity.Entity rider = handle(passenger);
+        if (rider != null) {
+            rider.stopRiding();
+        }
+    }
+
+    private static net.minecraft.world.entity.Entity handle(EntityBridge entity) {
+        return (net.minecraft.world.entity.Entity) entity.nativeHandle();
+    }
 }
