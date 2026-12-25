@@ -249,7 +249,8 @@ class SkinsRestorerDifferentialTest {
      * through authlib's {@code minecraft.api.*.host} properties, so they go through the same
      * authentication code as Mojang's. The Mojang lookups of SkinsRestorer are answered by its own
      * cache files, stamped in the year 2100: the plugin expires a cached UUID after 60 seconds, and
-     * the two servers of a run do not reach the command equally fast.
+     * the two servers of a run do not reach the command equally fast. The player then logs in again
+     * and must get the stored skin.
      */
     static FixtureScript premiumScript(String sessionService) {
         long never = 4_102_444_800L;
@@ -275,6 +276,10 @@ class SkinsRestorerDifferentialTest {
             builder.plugin(plugin);
         }
         return builder.file(
+                        // GriefPrevention would refuse the second login for a minute.
+                        "plugins/GriefPreventionData/config.yml",
+                        "GriefPrevention:\n  Spam:\n    LoginCooldownSeconds: 0\n")
+                .file(
                         "plugins/SkinsRestorer/config.yml",
                         CONFIG + "commands:\n  skinChangeCooldown: 0\n  skinErrorCooldown: 0\n")
                 .file("plugins/SkinsRestorer/cache/SkinA.mojangcache", cache(SKIN_A, never))
@@ -300,9 +305,7 @@ class SkinsRestorerDifferentialTest {
         java.nio.file.Path file = directory.resolve("server.properties");
         String properties = java.nio.file.Files.readString(file);
         java.nio.file.Files.writeString(
-                file,
-                properties.replace("online-mode=false", "online-mode=true")
-                        + "enforce-secure-profile=false\n");
+                file, properties.replace("online-mode=false", "online-mode=true"));
     }
 
     /**
@@ -409,6 +412,8 @@ class SkinsRestorerDifferentialTest {
                         .as(side.target().toString())
                         .contains(SUCCESS);
             }
+            // the stored skin, not the session's, on the next login
+            assertThat(rows.get("SkinA after rejoin")).as(side.target().toString()).contains(other);
             // (b) another name: both clients end up with the other textures, signed
             assertThat(rows.get("SkinA after /skin Friend"))
                     .as(side.target().toString())
@@ -430,6 +435,7 @@ class SkinsRestorerDifferentialTest {
         return row.replace(SUCCESS + " | ", "").replace(" | " + SUCCESS, "");
     }
 
+    @SuppressWarnings("try") // the first connection is closed early to log in again
     private static List<String> premiumScenario(int port) throws Exception {
         List<String> out = new ArrayList<>();
         try (MinimalClient a = connect(port, "SkinA")) {
@@ -463,6 +469,22 @@ class SkinsRestorerDifferentialTest {
                                             b.collectPackets(Duration.ofSeconds(2)),
                                             false,
                                             entities));
+                }
+                // The next login of a player with a stored skin: SkinsRestorer puts it on the
+                // authenticated profile at pre-login.
+                a.close();
+                Thread.sleep(5000);
+                try (MinimalClient again = connect(port, "SkinA")) {
+                    entities.put(again.entityId(), "SkinA");
+                    // Only the tab entries. The rest of a second join is not about skins, and
+                    // EssentialsX greets the returning player as a new one on Eris.
+                    String row =
+                            describe(again.collectPackets(Duration.ofSeconds(3)), true, entities);
+                    out.add(
+                            "SkinA after rejoin: "
+                                    + java.util.Arrays.stream(row.split(" \\| "))
+                                            .filter(token -> token.startsWith("add "))
+                                            .collect(java.util.stream.Collectors.joining(" | ")));
                 }
             }
         }
