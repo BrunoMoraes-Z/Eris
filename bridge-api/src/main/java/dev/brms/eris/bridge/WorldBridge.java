@@ -60,7 +60,12 @@ public interface WorldBridge {
     @AnyThread
     LocationRecord spawn();
 
-    /** Sets the world spawn; returns {@code false} when the position was refused. */
+    /**
+     * Sets the world spawn; returns {@code false} when the position was refused. The game keeps one
+     * spawn for all dimensions, the overworld's, so any other dimension refuses (ADR-058): the game
+     * would store nothing, but keep the chunks around the position loaded and point the compass of
+     * every player at it.
+     */
     @MainThread
     boolean setSpawn(LocationRecord spawn);
 
@@ -541,4 +546,72 @@ public interface WorldBridge {
     /** Whether any of the six neighbours powers the position ({@code Level#hasNeighborSignal}). */
     @MainThread
     boolean hasNeighborSignal(int x, int y, int z);
+
+    // --- ADR-058: the defaults throw until the platform implements them, then they go ---------
+
+    /** The names are those of the game and of Bukkit. */
+    enum Difficulty {
+        PEACEFUL,
+        EASY,
+        NORMAL,
+        HARD
+    }
+
+    /** The difficulty (racy snapshot). The game keeps one for all dimensions. */
+    @AnyThread
+    default Difficulty difficulty() {
+        throw new UnsupportedOperationException("WorldBridge#difficulty");
+    }
+
+    /**
+     * Sets the difficulty of the server, past a lock, as Paper does; hardcore keeps {@code HARD}.
+     * Only the overworld may: plugins write every world in turn, and the last one would win for
+     * all. A difficulty that is already set changes nothing.
+     *
+     * @return {@code false} when the world is unloaded, or is not the overworld and the difficulty
+     *     differs from the one asked for
+     */
+    @MainThread
+    default boolean setDifficulty(Difficulty difficulty) {
+        throw new UnsupportedOperationException("WorldBridge#setDifficulty");
+    }
+
+    /** Whether players may hurt each other here: {@link #setPvpAllowed}, or the server's rule. */
+    @AnyThread
+    default boolean pvpAllowed() {
+        throw new UnsupportedOperationException("WorldBridge#pvpAllowed");
+    }
+
+    /**
+     * Allows or forbids PvP in this dimension alone, over the server's rule, until the server
+     * stops. The rule itself ({@link ServerInfoBridge#pvpAllowed}) stays.
+     */
+    @MainThread
+    default void setPvpAllowed(boolean allowed) {
+        throw new UnsupportedOperationException("WorldBridge#setPvpAllowed");
+    }
+
+    /** The coordinate scale of the dimension type: 8 for the nether. */
+    @AnyThread
+    default double coordinateScale() {
+        throw new UnsupportedOperationException("WorldBridge#coordinateScale");
+    }
+
+    /** Whether the dimension type has sky light. */
+    @AnyThread
+    default boolean hasSkyLight() {
+        throw new UnsupportedOperationException("WorldBridge#hasSkyLight");
+    }
+
+    /** Whether the world generates as a superflat one ({@code ServerLevel#isFlat}). */
+    @AnyThread
+    default boolean isFlat() {
+        throw new UnsupportedOperationException("WorldBridge#isFlat");
+    }
+
+    /** Whether the server generates structures. The game keeps one answer for all dimensions. */
+    @AnyThread
+    default boolean generatesStructures() {
+        throw new UnsupportedOperationException("WorldBridge#generatesStructures");
+    }
 }
