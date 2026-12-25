@@ -34,7 +34,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [026](026-plugin-libraries.md) | Plugin libraries (`libraries:`, paper `loader:`) and JDBC drivers (MySQL, SQLite as on Paper) | Accepted |
 | [027](027-mob-target-leash-and-dispenser-source.md) | Mob target, leash and the dispenser block source and `BlockDispenseEvent` (settles ADR-025 decisions 5 and 6) | Accepted |
 | [028](028-mod-veto-and-plugin-event-precedence.md) | Mod veto and plugin event precedence: cancelled events reach plugins, sticky mod veto, one LOW bridge listener, re-entrancy guard | Accepted |
-| [029](029-material-enum-extension-and-tag-isolation.md) | Material enum extension (stage 2, mandatory) and tag isolation; amends ADR-015 decision 2 and ADR-020 decision 3 | Proposed |
+| [029](029-material-enum-extension-and-tag-isolation.md) | Material enum extension (stage 2, mandatory) and tag isolation; amends ADR-015 decision 2 and ADR-020 decision 3; Amendment A: classes changed at build time, saved data, WorldEdit, tracks | Accepted; track 1 (saved data) implemented |
 | [030](030-player-movement-events.md) | Player movement events (`PlayerMoveEvent`) and plugin authority over player movement, teleport and dimension change; reverses ADR-028 sections 3-4 for this domain | Accepted |
 | [031](031-plugin-cancel-is-final.md) | A plugin cancel is final against mods for every bridged event; per-domain switches in `[plugins.veto]`; amends ADR-028 decision 3 | Accepted |
 | [032](032-single-eris-config-file.md) | One commented `eris.toml` in the server root for every Eris setting, a `[bukkit]` table, no `bukkit.yml`; migration of `config/eris/*`; Amendment A: served Bukkit/Spigot/Paper config views, aliases, permission nodes | Accepted |
@@ -58,7 +58,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [056](056-player-audience.md) | Adventure on players: action bar, titles, sounds and the tab list header and footer as components; the server as an audience; the missing Bukkit forms and `World#playSound` | Accepted; implemented |
 | [057](057-modded-entity-types-and-biomes.md) | Entity types and biomes of mods as real `EntityType` and `Biome` constants, from Paper API classes changed at build time | Accepted; track 1 implemented |
 | [058](058-scoreboards.md) | Scoreboards: the main one shared with mods and commands, private ones per player; what Multiverse-Core needs to load (difficulty, per-dimension PvP, spawn); contracts and tracks | Proposed; track T1 implemented |
-| [059](059-worldedit-fast-adapter.md) | WorldEdit 7.3.9 with its v1_21 adapter: call-site shims, `WorldInitEvent`, `Server#getTags`, watchdog class, then the database grant; `//regen` last, modded blocks through ADR-029 | Proposed; tracks A, B and C implemented |
+| [059](059-worldedit-fast-adapter.md) | WorldEdit 7.3.9 with its v1_21 adapter: call-site shims, `WorldInitEvent`, `Server#getTags`, watchdog class, then the database grant; `//regen` last, modded blocks through ADR-029 | Proposed; tracks A, B, C and G implemented |
 
 ## Template
 

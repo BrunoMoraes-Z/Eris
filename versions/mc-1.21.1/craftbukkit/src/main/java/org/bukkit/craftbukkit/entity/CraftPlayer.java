@@ -18,6 +18,7 @@ import org.bukkit.entity.Player;
  * per live player.
  */
 @SuppressWarnings({"unchecked", "deprecation"}) // erased stubs inherited from the binding
+@org.bukkit.configuration.serialization.SerializableAs("Player")
 public class CraftPlayer extends CraftHumanEntity implements Player {
 
     public CraftPlayer(CraftServer server, PlayerBridge player) {

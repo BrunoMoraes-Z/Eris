@@ -47,6 +47,7 @@ import org.bukkit.plugin.messaging.StandardMessenger;
     "removal",
     "rawtypes"
 }) // erased stubs; subclasses are the facade
+@org.bukkit.configuration.serialization.SerializableAs("Player")
 public class ErisPlayer extends UnsupportedPlayer {
 
     private final ErisServer server;

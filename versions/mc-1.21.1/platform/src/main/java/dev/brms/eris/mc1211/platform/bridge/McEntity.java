@@ -156,6 +156,18 @@ class McEntity implements EntityBridge {
     }
 
     @Override
+    public final void retainWrapper(Object wrapper) {
+        Entity entity = live();
+        if (entity != null) {
+            EntityPluginDataCarrier carrier = (EntityPluginDataCarrier) entity;
+            // Looked up far more often than it changes: no write for a slot that is right.
+            if (carrier.eris$wrapper() != wrapper) {
+                carrier.eris$wrapper(wrapper);
+            }
+        }
+    }
+
+    @Override
     public final int entityId() {
         Entity entity = live();
         return entity != null ? entity.getId() : lastEntityId;

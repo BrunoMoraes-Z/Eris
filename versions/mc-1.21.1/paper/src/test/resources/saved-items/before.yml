@@ -1,0 +1,79 @@
+named:
+  ==: dev.brms.eris.mc1211.paper.ErisObjects$1
+  v: 3955
+  type: STRUCTURE_VOID
+  amount: 3
+  meta:
+    ==: ItemMeta
+    meta-type: UNSPECIFIC
+    eris-type: mod:widget
+    eris-components:
+      minecraft:custom_name: '''"Hi"'''
+    eris-removed: []
+plain:
+  ==: dev.brms.eris.mc1211.paper.ErisObjects$1
+  v: 3955
+  type: STRUCTURE_VOID
+  meta:
+    ==: ItemMeta
+    meta-type: UNSPECIFIC
+    eris-type: mod:widget
+    eris-components: {}
+    eris-removed: []
+gone:
+  ==: dev.brms.eris.mc1211.paper.ErisObjects$1
+  v: 3955
+  type: STRUCTURE_VOID
+  amount: 2
+  meta:
+    ==: ItemMeta
+    meta-type: UNSPECIFIC
+    eris-type: mod:gone
+    eris-components:
+      mod:energy: '{stored:1500L}'
+      minecraft:damage: '3'
+    eris-removed: []
+minecraftmod:
+  ==: dev.brms.eris.mc1211.paper.ErisObjects$1
+  v: 3955
+  type: STRUCTURE_VOID
+  meta:
+    ==: ItemMeta
+    meta-type: UNSPECIFIC
+    eris-type: minecraft:old_thing
+    eris-components: {}
+    eris-removed: []
+voidblock:
+  ==: dev.brms.eris.mc1211.paper.ErisObjects$1
+  v: 3955
+  type: STRUCTURE_VOID
+  amount: 4
+  meta:
+    ==: ItemMeta
+    meta-type: UNSPECIFIC
+    eris-type: minecraft:structure_void
+    eris-components: {}
+    eris-removed: []
+sword:
+  ==: dev.brms.eris.mc1211.paper.ErisObjects$1
+  v: 3955
+  type: DIAMOND_SWORD
+  meta:
+    ==: ItemMeta
+    meta-type: UNSPECIFIC
+    eris-type: minecraft:diamond_sword
+    eris-components:
+      minecraft:custom_name: '''"Blade"'''
+    eris-removed: []
+plainclass:
+  ==: org.bukkit.inventory.ItemStack
+  v: 3955
+  type: STRUCTURE_VOID
+  amount: 3
+  meta:
+    ==: ItemMeta
+    meta-type: UNSPECIFIC
+    eris-type: mod:widget
+    eris-components:
+      minecraft:custom_name: '''"Hi"'''
+    eris-removed: []

@@ -1,0 +1,48 @@
+slot:
+  ==: dev.brms.eris.mc1211.paper.ErisObjects$2
+  v: 3955
+  type: DIAMOND_SWORD
+  meta:
+    ==: ItemMeta
+    meta-type: UNSPECIFIC
+    eris-type: minecraft:diamond_sword
+    eris-components:
+      minecraft:custom_name: '''"Slot"'''
+    eris-removed: []
+clone:
+  ==: dev.brms.eris.mc1211.paper.ErisObjects$1
+  v: 3955
+  type: DIAMOND_SWORD
+  meta:
+    ==: ItemMeta
+    meta-type: UNSPECIFIC
+    eris-type: minecraft:diamond_sword
+    eris-components:
+      minecraft:custom_name: '''"Slot"'''
+    eris-removed: []
+made:
+  ==: dev.brms.eris.mc1211.paper.ErisObjects$1
+  v: 3955
+  type: STICK
+  amount: 3
+mod:
+  ==: dev.brms.eris.mc1211.paper.ErisObjects$1
+  v: 3955
+  type: STRUCTURE_VOID
+  amount: 2
+  meta:
+    ==: ItemMeta
+    meta-type: UNSPECIFIC
+    eris-type: mod:widget
+    eris-components: {}
+    eris-removed: []
+online:
+  ==: dev.brms.eris.mc1211.paper.ErisPlayer
+  name: keeper
+offline:
+  ==: dev.brms.eris.mc1211.paper.ErisOfflinePlayer
+  UUID: 00000000-0000-0000-0000-00000000abcd
+profile:
+  ==: dev.brms.eris.mc1211.paper.ErisPlayerProfile
+  uniqueId: 00000000-0000-0000-0000-00000000abcd
+  name: Notch

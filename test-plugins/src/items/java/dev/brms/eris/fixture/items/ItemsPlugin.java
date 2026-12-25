@@ -6,11 +6,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.UUID;
+import java.util.regex.Pattern;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
@@ -40,6 +44,8 @@ public final class ItemsPlugin extends JavaPlugin implements Listener {
 
     private static final String BOT = "ErisBot";
 
+    private static final Pattern TYPE = Pattern.compile("==: (.+)");
+
     private final InventoryHolder holder = () -> null;
 
     @Override
@@ -66,6 +72,7 @@ public final class ItemsPlugin extends JavaPlugin implements Listener {
         step("inventory", 50L, () -> inventory(player));
         step("custom", 70L, () -> custom(player));
         step("drop", 90L, () -> drop(player));
+        step("yaml", 100L, () -> yaml(player));
         Bukkit.getScheduler()
                 .runTaskLater(this, () -> player.sendMessage("items: scenario done"), 110L);
     }
@@ -354,5 +361,42 @@ public final class ItemsPlugin extends JavaPlugin implements Listener {
         item.setItemStack(new ItemStack(Material.STICK, 2));
         say("drop changed=" + describe(item.getItemStack()));
         item.remove();
+    }
+
+    /** A stack read from a slot, and the other objects plugins keep in their data files. */
+    private void yaml(Player player) {
+        ItemStack sword = new ItemStack(Material.DIAMOND_SWORD);
+        ItemMeta meta = sword.getItemMeta();
+        meta.setDisplayName("Blade");
+        sword.setItemMeta(meta);
+        PlayerInventory inventory = player.getInventory();
+        inventory.setItem(10, sword);
+        saved("slot", inventory.getItem(10));
+        saved("clone", inventory.getItem(10).clone());
+        saved("list", List.of(inventory.getItem(10), new ItemStack(Material.STICK, 3)));
+        saved("meta", inventory.getItem(10).getItemMeta());
+        inventory.clear();
+        UUID id = UUID.fromString("00000000-0000-0000-0000-00000000abcd");
+        saved("player", player);
+        saved("offline", Bukkit.getOfflinePlayer(id));
+        saved("profile", Bukkit.createProfile(id, "Notch"));
+    }
+
+    /** Saves a value to YAML text and loads it again, as a kit or shop plugin does. */
+    private void saved(String label, Object value) {
+        YamlConfiguration config = new YamlConfiguration();
+        config.set("value", value);
+        String text = config.saveToString();
+        List<String> types = TYPE.matcher(text).results().map(r -> r.group(1)).toList();
+        String loaded;
+        try {
+            YamlConfiguration back = new YamlConfiguration();
+            back.loadFromString(text);
+            Object read = value instanceof List<?> ? back.getList("value") : back.get("value");
+            loaded = "equals=" + value.equals(read);
+        } catch (InvalidConfigurationException e) {
+            loaded = "failed";
+        }
+        say("yaml " + label + " types=" + types + " " + loaded);
     }
 }

@@ -136,7 +136,7 @@ final class FakeItems implements ItemBridge {
         add(MODDED, 16, 0, null);
     }
 
-    private void add(String key, int stack, int damage, String block) {
+    void add(String key, int stack, int damage, String block) {
         items.put(
                 key, new ItemTypeInfo(key, stack, damage, block, "item." + key.replace(':', '.')));
     }
