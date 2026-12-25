@@ -761,7 +761,7 @@ final class FakeBridge implements GameBridge {
 
     final FakePermissions permissions = new FakePermissions();
     final FakeDirectory directory = new FakeDirectory(this, permissions);
-    final FakeProfiles profiles = new FakeProfiles();
+    final FakeProfiles profiles = new FakeProfiles(this);
     final FakeServerInfo serverInfo = new FakeServerInfo(this);
     final FakeSender console = new FakeSender("CONSOLE");
     final FakeWorlds worlds = new FakeWorlds(this);

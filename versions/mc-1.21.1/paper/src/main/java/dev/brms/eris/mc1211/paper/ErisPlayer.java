@@ -431,6 +431,12 @@ public class ErisPlayer extends UnsupportedPlayer {
                                         + " applied");
             }
         }
+        // A read that could not see the skin, written back unchanged (ADR-009 Amendment D).
+        if (profile instanceof ErisPlayerProfile read
+                && read.lacksUnreadProperties()
+                && getUniqueId().equals(read.getId())) {
+            return;
+        }
         java.util.List<dev.brms.eris.bridge.ProfileProperty> properties =
                 new java.util.ArrayList<>();
         for (com.destroystokyo.paper.profile.ProfileProperty property : profile.getProperties()) {

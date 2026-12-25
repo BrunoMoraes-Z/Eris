@@ -220,8 +220,8 @@ Off the server thread the Paper binding answered `OfflinePlayer` reads from a ca
 
 A cache default is never an answer to a read that a plugin acts on.
 
-1. **Filled on entry.** When a player is wrapped (login or join), the server thread records `hasPlayedBefore` and `getFirstPlayed` before any plugin event. The profile is recorded at join, with or without listeners, and again after each `setPlayerProfile` write. A quit records that the player has played, without reading the data file, which the game may not have saved yet.
-2. **`hasPlayedBefore`** off the server thread answers at once for a wrapped player (Paper decides it once at join). For any other player it takes the brief server-thread read that `isBanned` uses (250 ms), and the cached value only when no tick answers.
+1. **Filled on entry.** When a player is wrapped (login or join) and again at join, the server thread records `hasPlayedBefore`, `getFirstPlayed` and `getLastPlayed` before any plugin event. The profile is recorded at join, with or without listeners, and again after each `setPlayerProfile` write. A quit records that the player has played and when, without reading the data file, which the game may not have saved yet.
+2. **Recorded values are answered at once** off the server thread: `hasPlayedBefore` of a wrapped player (Paper decides it once at join), `true` for anyone else, and a first or last played time other than `0` (also behind `getLastLogin` and `getLastSeen`). A `false` or `0` that may only mean "never read" takes the brief server-thread read that `isBanned` uses (250 ms), and stands only when no tick answers.
 3. **`getPlayerProfile` and `isWhitelisted`** off the server thread take the same brief read; the fallback is the recorded value.
 4. **Name and list lookups** stay answered from the cache at once.
 
@@ -229,6 +229,12 @@ No change to `bridge-api`.
 
 ### Consequences
 
-- Off the server thread these reads can wait up to one tick, and up to 250 ms while the server thread is busy. Paper answers them without waiting. An async loop over many offline players pays one tick per call.
+- Off the server thread these reads can wait up to one tick, and up to 250 ms while the server thread is busy. Paper answers them without waiting. An async loop over many offline players pays one tick per player whose value is not recorded.
+- **When the server thread is itself waiting for the caller** (`get` or `join` on the server thread for an async task, or an `onDisable` that waits for its own tasks), no tick can answer. Each such read, `isBanned`, `isWhitelisted` and `getPlayerProfile` included, blocks for 250 ms, holds the server thread as long, and returns the recorded value or, with none, the default. While the server is stopping they return it without waiting.
 - When no tick answers for a player who has not been seen in this run, the answer is still the cache default.
-- `getFirstPlayed` and `getLastPlayed` off the server thread still answer from the cache, which for a player not wrapped in this run is `0` until a server-thread read.
+
+### Known gap: the profile during login
+
+On the platform a player has no readable profile until the player list holds them, which is after `PlayerLoginEvent` and before the join hook. In that window `Player#getPlayerProfile` has the name and UUID only, on any thread, where Paper includes the skin. The binding cannot read what `bridge-api` does not give it.
+
+It does prevent the damage: such a profile, or any other made without the connected player's properties, is ignored by `setPlayerProfile` on its own player while it is still empty. A profile to which a plugin added properties, or from which it removed or cleared them, and a profile the plugin created itself, are written as given. A plugin that only reads the skin in this window still finds none. Closing the gap needs the platform to answer `ProfileBridge#ofPlayer` for a player who is logging in.

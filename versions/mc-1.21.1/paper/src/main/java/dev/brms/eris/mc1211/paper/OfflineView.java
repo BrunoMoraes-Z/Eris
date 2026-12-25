@@ -54,29 +54,42 @@ final class OfflineView {
         return cached().name;
     }
 
+    /**
+     * Off the main thread a recorded time is answered at once. {@code 0} may only mean that nothing
+     * was read yet, so the game is asked for it, as for {@link #isBanned}.
+     */
     long firstPlayed() {
         PlayerCache.Known known = cached();
-        if (server.isPrimaryThread()) {
-            known.first = live().firstPlayed();
+        if (!server.isPrimaryThread() && known.first != 0) {
+            return known.first;
         }
-        return known.first;
+        return server.readBrieflyOnMainThread(
+                "first played read",
+                () -> known.first = live().firstPlayed(),
+                () -> known.first);
     }
 
+    /** As {@link #firstPlayed}. */
     long lastPlayed() {
         PlayerCache.Known known = cached();
-        if (server.isPrimaryThread()) {
-            known.last = live().lastPlayed();
+        if (!server.isPrimaryThread() && known.last != 0) {
+            return known.last;
         }
-        return known.last;
+        return server.readBrieflyOnMainThread(
+                "last played read",
+                () -> known.last = live().lastPlayed(),
+                () -> known.last);
     }
 
     /**
      * For a wrapped player the answer was recorded on entry and holds for the whole session, so
-     * other threads get it at once.
+     * other threads get it at once. So does a recorded {@code true} of anyone else: only {@code
+     * false} may be out of date.
      */
     boolean hasPlayedBefore() {
         PlayerCache.Known known = cached();
-        if (!server.isPrimaryThread() && server.objects().onlinePlayer(uuid) != null) {
+        if (!server.isPrimaryThread()
+                && (known.played || server.objects().onlinePlayer(uuid) != null)) {
             return known.played;
         }
         return server.readBrieflyOnMainThread(
@@ -139,9 +152,16 @@ final class OfflineView {
                                         .rememberProfile(uuid)
                                         .or(() -> server.bridge().profiles().cached(uuid)),
                         () -> Optional.ofNullable(known.profile));
-        return data.isPresent()
-                ? server.objects().profile(data.get())
-                : server.objects().profile(uuid, name);
+        ErisPlayerProfile profile =
+                data.isPresent()
+                        ? server.objects().profile(data.get())
+                        : server.objects().profile(uuid, name);
+        // Anything but the profile of the connected player may lack properties it really has: the
+        // player is logging in, or no tick answered.
+        if (data.isEmpty() || data.get() != known.profile) {
+            profile.propertiesUnread();
+        }
+        return profile;
     }
 
     Map<String, Object> serialize() {

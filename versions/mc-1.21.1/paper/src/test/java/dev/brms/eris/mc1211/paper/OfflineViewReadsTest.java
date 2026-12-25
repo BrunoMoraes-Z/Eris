@@ -155,6 +155,47 @@ class OfflineViewReadsTest {
     }
 
     @Test
+    void aRecordedPlayedBeforeNeedsNoRead() throws Exception {
+        FakeBridge.FakePlayer fake = newPlayer("Recorded", true);
+        join(fake);
+        quit(fake);
+        OfflinePlayer gone = Bukkit.getOfflinePlayer(fake.uuid());
+        // A read would now say otherwise, so only the recorded value can answer true.
+        bridge.directory.known(fake.uuid(), "Recorded").played = false;
+
+        assertThat(offThread(gone::hasPlayedBefore)).isTrue();
+        assertThat(offThreadWithoutTick(gone::hasPlayedBefore)).isTrue();
+    }
+
+    @Test
+    void timesNeverReadAreAskedOnTheNextTick() throws Exception {
+        FakeBridge.FakePlayer fake = newPlayer("Elsewhere", true);
+        FakeDirectory.Entry entry = bridge.directory.known(fake.uuid(), "Elsewhere");
+        entry.first = 1_000L;
+        entry.last = 2_000L;
+        OfflinePlayer elsewhere = Bukkit.getOfflinePlayer(fake.uuid());
+
+        assertThat(offThread(elsewhere::getFirstPlayed)).isEqualTo(1_000L);
+        assertThat(offThread(elsewhere::getLastPlayed)).isEqualTo(2_000L);
+        assertThat(offThreadWithoutTick(elsewhere::getLastLogin)).isEqualTo(2_000L);
+        assertThat(offThreadWithoutTick(elsewhere::getLastSeen)).isEqualTo(2_000L);
+    }
+
+    @Test
+    void timesAreRecordedOnEntryAndAtQuit() throws Exception {
+        FakeBridge.FakePlayer fake = newPlayer("Timed", true);
+        bridge.directory.known(fake.uuid(), "Timed").last = 2_000L;
+        join(fake);
+        Player player = Bukkit.getPlayer(fake.uuid());
+        assertThat(offThreadWithoutTick(player::getLastPlayed)).isEqualTo(2_000L);
+
+        long before = System.currentTimeMillis();
+        quit(fake);
+        OfflinePlayer gone = Bukkit.getOfflinePlayer(fake.uuid());
+        assertThat(offThreadWithoutTick(gone::getLastPlayed)).isGreaterThanOrEqualTo(before);
+    }
+
+    @Test
     void theWhitelistIsReadOnTheNextTick() throws Exception {
         FakeBridge.FakePlayer fake = newPlayer("Listed", true);
         bridge.directory.known(fake.uuid(), "Listed").whitelisted = true;

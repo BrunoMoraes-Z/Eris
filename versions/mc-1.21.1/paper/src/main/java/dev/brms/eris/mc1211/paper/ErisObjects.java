@@ -116,14 +116,16 @@ final class ErisObjects {
     }
 
     /**
-     * Records when the player first played and whether before this session, so that an async task
-     * gets the right answer without any earlier main-thread read (ADR-009 Amendment D).
+     * Records when the player first and last played and whether before this session, so that an
+     * async task gets the right answer without any earlier main-thread read (ADR-009 Amendment D).
+     * Server thread.
      */
-    private void seedPlayed(UUID uuid) {
+    void seedPlayed(UUID uuid) {
         PlayerCache.Known known = server.playerCache().of(uuid);
         dev.brms.eris.bridge.OfflinePlayerBridge data = bridge.offlinePlayers().byUuid(uuid);
         known.played = data.hasPlayedBefore();
         known.first = data.firstPlayed();
+        known.last = data.lastPlayed();
     }
 
     /**
