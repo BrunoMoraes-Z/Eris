@@ -177,14 +177,4 @@ public interface CraftFacade {
     default Class<?> wrapperClass(String typeKey, EntityShape shape, boolean living) {
         return null;
     }
-
-    // --- What only the game objects can do: the bridge has no member for it ---------------------
-
-    /**
-     * The loot table and seed of a mob ({@code Mob#getLootTable}, {@code Mob#getLootTableSeed});
-     * the table is null when the entity is gone or is not a mob.
-     */
-    default dev.brms.eris.bridge.BlockLoot mobLoot(LivingEntityBridge mob) {
-        throw Unsupported.method("Lootable#getLootTable()");
-    }
 }

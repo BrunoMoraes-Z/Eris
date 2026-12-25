@@ -5,6 +5,7 @@ package dev.brms.eris.mc1211.paper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.brms.eris.bridge.BlockLoot;
 import dev.brms.eris.bridge.EntityOrigin;
 import dev.brms.eris.bridge.EntitySpawn;
 import dev.brms.eris.bridge.LocationRecord;
@@ -27,6 +28,7 @@ import org.bukkit.entity.Item;
 import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Zombie;
+import org.bukkit.entity.minecart.StorageMinecart;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
@@ -183,6 +185,54 @@ class EntityCallsTest {
         for (String type : List.of("creeper", "slime", "armor_stand")) {
             assertThat(wrap(fake("minecraft:" + type))).as(type).isNotInstanceOf(Ageable.class);
         }
+    }
+
+    private static org.bukkit.loot.LootTable table(String key) {
+        return new ErisLootTable(org.bukkit.NamespacedKey.fromString(key));
+    }
+
+    @Test
+    void aMobsTableAndSeedAreWrittenApart() {
+        FakeWorlds.FakeLiving slime = fake("minecraft:slime");
+        slime.entityLoot = new BlockLoot("minecraft:entities/slime", 7);
+        Mob mob = (Mob) wrap(slime);
+
+        assertThat(mob.getLootTable().getKey().toString()).isEqualTo("minecraft:entities/slime");
+        assertThat(mob.getSeed()).isEqualTo(7);
+        mob.setSeed(9);
+        mob.setLootTable(table("minecraft:chests/igloo_chest"));
+        mob.setLootTable(null, 3);
+        assertThat(slime.lootWrites)
+                .containsExactly(
+                        "seed 9", "table minecraft:chests/igloo_chest", "table null", "seed 3");
+    }
+
+    @Test
+    void aMinecartWithItemsRefusesATableAndKeepsItsSeed() {
+        FakeWorlds.FakeEntity cart = entity("minecraft:chest_minecart");
+        cart.entityLoot = new BlockLoot(null, 1);
+        cart.holdsItems = true;
+        StorageMinecart minecart = (StorageMinecart) wrap(cart);
+
+        assertThatThrownBy(() -> minecart.setLootTable(table("minecraft:chests/igloo_chest"), 5))
+                .isInstanceOf(UnsupportedOperationException.class);
+        assertThat(cart.lootWrites).isEmpty();
+        minecart.clearLootTable();
+        minecart.setSeed(4);
+        assertThat(minecart.getSeed()).isEqualTo(4);
+        assertThat(minecart.hasLootTable()).isFalse();
+        assertThat(minecart.getEntity()).isSameAs(minecart);
+
+        cart.holdsItems = false;
+        minecart.setLootTable(table("minecraft:chests/igloo_chest"));
+        assertThat(minecart.getSeed()).isEqualTo(4);
+        assertThat(minecart.getLootTable().getKey().toString())
+                .isEqualTo("minecraft:chests/igloo_chest");
+    }
+
+    private FakeWorlds.FakeEntity entity(String type) {
+        return new FakeWorlds.FakeEntity(
+                bridge, type, new LocationRecord("minecraft:overworld", 1, 65, 1, 0, 0));
     }
 
     @Test

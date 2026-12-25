@@ -273,18 +273,4 @@ public final class CraftFacadeImpl implements CraftFacade {
             org.bukkit.inventory.InventoryHolder holder) {
         return new org.bukkit.craftbukkit.inventory.CraftInventoryPlayer(server, inventory, holder);
     }
-
-    @Override
-    public dev.brms.eris.bridge.BlockLoot mobLoot(LivingEntityBridge entity) {
-        if (!(handle(entity) instanceof net.minecraft.world.entity.Mob mob)) {
-            return new dev.brms.eris.bridge.BlockLoot(null, 0);
-        }
-        var table = mob.getLootTable();
-        return new dev.brms.eris.bridge.BlockLoot(
-                table == null ? null : table.location().toString(), mob.getLootTableSeed());
-    }
-
-    private static net.minecraft.world.entity.Entity handle(EntityBridge entity) {
-        return (net.minecraft.world.entity.Entity) entity.nativeHandle();
-    }
 }

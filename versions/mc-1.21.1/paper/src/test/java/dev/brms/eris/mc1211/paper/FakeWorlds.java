@@ -669,6 +669,41 @@ final class FakeWorlds implements WorldDirectory {
             return Optional.ofNullable(origin);
         }
 
+        /** Null: the entity has neither a loot table nor a seed. */
+        volatile BlockLoot entityLoot;
+
+        /** A container entity that holds items: a table is refused. */
+        volatile boolean holdsItems;
+
+        /** Every loot write that reached the game, in order. */
+        final List<String> lootWrites = new CopyOnWriteArrayList<>();
+
+        @Override
+        public Optional<BlockLoot> loot() {
+            game.requireMain("entity loot");
+            return Optional.ofNullable(entityLoot);
+        }
+
+        @Override
+        public boolean setLootTable(String key) {
+            game.requireMain("entity loot table");
+            if (entityLoot == null || key != null && holdsItems) {
+                return false;
+            }
+            lootWrites.add("table " + key);
+            entityLoot = new BlockLoot(key, entityLoot.seed());
+            return true;
+        }
+
+        @Override
+        public void setLootSeed(long seed) {
+            game.requireMain("entity loot seed");
+            if (entityLoot != null) {
+                lootWrites.add("seed " + seed);
+                entityLoot = new BlockLoot(entityLoot.table(), seed);
+            }
+        }
+
         @Override
         public boolean isInWorld() {
             return game.worlds.world(location.worldKey()).entities.contains(this);
