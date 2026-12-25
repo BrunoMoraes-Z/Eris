@@ -82,12 +82,12 @@ Rejected: Paper identity for WorldEdit (not needed, more Paper-only paths); sett
 
 ## Track G as built
 
-Decision 8 is implemented as written. The Paper statements below are from `javap` on build 133.
+Decision 8 is implemented, with two additions it does not name: the `RetainedWrapper` interface and the reuse of a wrapper for its own entity type only. The Paper statements below are from `javap` on build 133.
 
 The plain binding is covered by paper unit tests against the fake bridge, not by GameTests: the GameTest server has the facade. The cost with a plugin that listens to spawns is not measured.
 
 - With the facade the reference is not one way: `CraftEntity` caches its handle strongly. An entity and its wrapper are then a cycle, which is still collected once nothing else reaches it.
-- The new object of a dimension change, or of a reload, re-points the wrapper's cached handle, as Paper's `restoreFrom` does with `setHandle`: `CraftEntity` implements `RetainedWrapper`, which the slot calls whenever it takes a wrapper. The old object and its level are not kept. The wrapper's bridge object still holds the old one weakly, so once that is collected an off-thread read says the entity is gone until a server-thread call resolves it.
+- The new object of a dimension change, or of a reload, re-points the wrapper's cached handle, as Paper's `restoreFrom` does with `setHandle`: `CraftEntity` implements `RetainedWrapper`, which the slot calls whenever it takes a wrapper. The old object and its level are not kept. The wrapper's bridge object is not re-pointed: from the removal of the old object until a server-thread call resolves the new one, an off-thread read says the entity is gone.
 - A wrapper is reused only for the entity type it was made for: another type under the same UUID gets its own.
 - A wrapper marked as never added (a refused spawn) keeps the mark for as long as the entity object lives, so `isValid()` stays false if that same object is added later. Paper's `isValid()` reads the entity's own `valid` field instead of a mark. Before, this needed a plugin holding the wrapper.
 - A projectile's wrapper keeps the shooter's wrapper once `getShooter()` resolved it, and with it, under the facade, the shooter's object, for as long as the projectile lives. Paper does the same: `Entity.projectileSource` is filled once and then answered as it is.
