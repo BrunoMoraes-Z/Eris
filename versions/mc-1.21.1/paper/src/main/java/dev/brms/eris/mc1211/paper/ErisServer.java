@@ -611,6 +611,15 @@ public class ErisServer extends UnsupportedServer {
         return online;
     }
 
+    /** The console and the players online now; built at each call (ADR-056). */
+    @Override
+    public Iterable<? extends net.kyori.adventure.audience.Audience> audiences() {
+        java.util.List<net.kyori.adventure.audience.Audience> all = new java.util.ArrayList<>();
+        all.add(getConsoleSender());
+        all.addAll(online());
+        return all;
+    }
+
     @Override
     @SuppressWarnings("rawtypes")
     public Collection getOnlinePlayers() {

@@ -38,6 +38,11 @@ public class CraftWorld extends ErisWorld {
         return bridge().nativeHandle();
     }
 
+    /** As the bridge: block coordinates, only a loaded chunk, server thread. */
+    void setBiomeCell(int x, int y, int z, String biomeKey) {
+        bridge().setBiome(x, y, z, biomeKey);
+    }
+
     /**
      * The live {@code ServerLevel}.
      *

@@ -66,15 +66,20 @@ public final class LevelMembers {
 
     /**
      * The world whose live handle is {@code level}, or null. Never throws, has no main-thread check
-     * and loads nothing, so a Netty thread may call it.
+     * and loads nothing, so a Netty thread may call it. Also behind the {@code getWorld} shim.
      */
-    static CraftWorld worldOf(Level level) {
+    public static CraftWorld worldOf(Level level) {
         if (!(level instanceof ServerLevel server)) {
             return null;
         }
         World found =
                 Bukkit.getWorld(NamespacedKey.fromString(server.dimension().location().toString()));
         return found instanceof CraftWorld world && world.liveHandle() == level ? world : null;
+    }
+
+    /** The cell write of {@code World#setBiome} (ADR-055) for the {@code setBiome} shim. */
+    public static void setBiomeCell(CraftWorld world, int x, int y, int z, String biomeKey) {
+        world.setBiomeCell(x, y, z, biomeKey);
     }
 
     private static void rejectWrite(Level level, CraftWorld world) {

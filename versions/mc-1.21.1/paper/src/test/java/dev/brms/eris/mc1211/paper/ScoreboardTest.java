@@ -354,8 +354,7 @@ class ScoreboardTest {
                 .hasMessage("Entry cannot be null");
         assertThatThrownBy(() -> team.addEntries(java.util.Arrays.asList("a", null)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> team.addEntry(null))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> team.addEntry(null)).isInstanceOf(IllegalArgumentException.class);
         offThread(() ->
                 assertThatThrownBy(() -> team.addEntries("a", null))
                         .isInstanceOf(IllegalArgumentException.class));

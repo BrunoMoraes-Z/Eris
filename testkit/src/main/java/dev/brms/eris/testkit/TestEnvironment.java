@@ -311,6 +311,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.entitydata");
     }
 
+    /** The {@code blockdata} fixture plugin (ADR-019 Amendment A: block entity data). */
+    public static Path blockDataPlugin() {
+        return required("eris.test.fixture.blockdata");
+    }
+
     /** The {@code items} fixture plugin (M3: materials, stacks, inventories). */
     public static Path itemsPlugin() {
         return required("eris.test.fixture.items");

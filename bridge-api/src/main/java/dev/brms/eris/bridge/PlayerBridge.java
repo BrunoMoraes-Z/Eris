@@ -145,24 +145,9 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
     @MainThread
     void clearTitle(boolean reset);
 
-    /**
-     * Plays a sound to this player only. {@code soundKey} is a registry key or a free-form resource
-     * location, as the game's {@code /playsound} accepts; {@code category} is the sound source name
-     * in upper case, for example {@code MASTER}. Neither may be {@code null}.
-     */
-    @MainThread
-    void playSound(LocationRecord at, String soundKey, String category, float volume, float pitch);
-
     /** Stops sounds; a {@code null} key or category matches every sound or category. */
     @MainThread
     void stopSound(String soundKey, String category);
-
-    /**
-     * Sets the tab list header and footer (legacy text). Either may be {@code null}, which clears
-     * that part.
-     */
-    @MainThread
-    void setTabListHeaderFooter(String legacyHeader, String legacyFooter);
 
     /** The tab list name set by {@link #setTabListName}, or empty for the default. */
     @AnyThread
@@ -409,4 +394,64 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
      */
     @MainThread
     int applyMending(int points);
+
+    // --- ADR-056: action bar, titles, tab list and sounds --------------------------------------
+    // Packets to this player only; nothing happens when the player has left. Every text is a JSON
+    // component as in {@link #sendComponent}; text that does not parse is shown as plain text.
+
+    /** Shows a text above the hotbar. */
+    @MainThread
+    void sendActionBar(String componentJson);
+
+    /**
+     * Sets how long titles last on this client, in ticks. It applies to the title on the screen and
+     * to later ones, until {@code clearTitle(true)}. A negative value leaves that time as it is.
+     */
+    @MainThread
+    void setTitleTimes(int fadeIn, int stay, int fadeOut);
+
+    /** Shows a title, with the subtitle and the times the client has. */
+    @MainThread
+    void sendTitleComponent(String componentJson);
+
+    /** Sets the subtitle. The client shows it with a title, so send it before the title. */
+    @MainThread
+    void sendSubtitleComponent(String componentJson);
+
+    /**
+     * Sets the text above and below the tab list. Both parts are always replaced; {@code null}
+     * clears one. Goes through the state NeoForge keeps on the player, so mods read the same texts.
+     */
+    @MainThread
+    void setTabListComponents(String headerJson, String footerJson);
+
+    /**
+     * Plays a sound at a place to this player only. {@code soundKey} is a registry key or a
+     * free-form resource location, as the game's {@code /playsound} accepts; a key that is no
+     * resource location plays nothing. {@code category} is the sound source name in upper case, for
+     * example {@code MASTER}. Neither may be {@code null}.
+     *
+     * @param seed picks the variant of the sound; equal seeds give the same one on every client
+     */
+    @MainThread
+    void playSound(
+            LocationRecord at,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed);
+
+    /**
+     * Plays a sound that follows an entity, to this player only. The client ignores it when it does
+     * not know the entity; nothing is sent when the entity is gone.
+     */
+    @MainThread
+    void playSound(
+            EntityBridge emitter,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed);
 }

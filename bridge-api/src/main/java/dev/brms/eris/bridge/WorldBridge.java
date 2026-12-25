@@ -605,4 +605,35 @@ public interface WorldBridge {
     /** Whether the server generates structures. The game keeps one answer for all dimensions. */
     @AnyThread
     boolean generatesStructures();
+
+    // --- ADR-056: sounds ----------------------------------------------------------------------
+
+    /**
+     * Plays a sound at a place to the players in its range, the game's own way ({@code
+     * ServerLevel#playSeededSound}): NeoForge's {@code PlayLevelSoundEvent} fires, so a mod may
+     * change or stop it. Arguments as in {@link PlayerBridge#playSound(LocationRecord, String,
+     * String, float, float, long)}; the coordinates are read in this world, whatever {@code at}
+     * names. Nothing happens in an unloaded world.
+     */
+    @MainThread
+    void playSound(
+            LocationRecord at,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed);
+
+    /**
+     * Plays a sound that follows an entity to the players in its range, as the form above. Nothing
+     * happens when the entity is gone or in another world.
+     */
+    @MainThread
+    void playSound(
+            EntityBridge emitter,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed);
 }
