@@ -10,11 +10,13 @@ import dev.brms.eris.bridge.EntityCombust;
 import dev.brms.eris.bridge.EntityConversion;
 import dev.brms.eris.bridge.EntityStateHooks;
 import dev.brms.eris.bridge.EntityTame;
+import dev.brms.eris.bridge.EntityTarget;
 import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.mc1211.platform.EntityStateMixinSupport;
 import dev.brms.eris.mc1211.platform.EntityStateMixinSupport.Fire;
 import dev.brms.eris.mc1211.platform.EntityStateMixinSupport.Ignition;
+import dev.brms.eris.mc1211.platform.TargetMixinSupport;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -42,7 +44,8 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 
 /**
  * The entity state hooks of ADR-050, decided by Mixins that all mods pass through. Server thread; a
- * fake player never fires; every failure is logged once and lets the game go on.
+ * fake player never fires; every failure is logged once and lets the game go on. The mob target
+ * hook of ADR-052 is decided by {@link ErisTargetHook}.
  */
 final class ErisEntityStateHooks
         implements EntityStateHooks,
@@ -71,6 +74,9 @@ final class ErisEntityStateHooks
     private final ActivatingHookPoint<EntityTame> tameActive;
     private final ActivatingHookPoint<EntityConversion> convertActive;
     private final ActivatingHookPoint<CreeperPower> creeperPowerActive;
+    private final SimpleHookPoint<EntityTarget> target;
+    private final ActivatingHookPoint<EntityTarget> targetActive;
+    private final ErisTargetHook targetHook;
     // Guarded by this.
     private boolean closed;
     private boolean failed;
@@ -86,6 +92,9 @@ final class ErisEntityStateHooks
         this.tameActive = new ActivatingHookPoint<>(tame, this::sync);
         this.convertActive = new ActivatingHookPoint<>(convert, this::sync);
         this.creeperPowerActive = new ActivatingHookPoint<>(creeperPower, this::sync);
+        this.target = new SimpleHookPoint<>("entity.target", logger);
+        this.targetActive = new ActivatingHookPoint<>(target, this::sync);
+        this.targetHook = new ErisTargetHook(bridge, logger, target);
     }
 
     @Override
@@ -108,6 +117,11 @@ final class ErisEntityStateHooks
         return creeperPowerActive;
     }
 
+    @Override
+    public HookPoint<EntityTarget> target() {
+        return targetActive;
+    }
+
     private synchronized void sync() {
         if (closed) {
             return;
@@ -117,12 +131,15 @@ final class ErisEntityStateHooks
                 tame.hasSubscribers() ? this : null,
                 convert.hasSubscribers() ? this : null,
                 creeperPower.hasSubscribers() ? this : null);
+        TargetMixinSupport.set(target.hasSubscribers() ? targetHook : null);
     }
 
     synchronized void close() {
         closed = true;
         EntityStateMixinSupport.set(null, null, null, null);
         EntityStateMixinSupport.clearNotes();
+        TargetMixinSupport.set(null);
+        TargetMixinSupport.clearNotes();
     }
 
     private static boolean onServerThread(Entity entity) {

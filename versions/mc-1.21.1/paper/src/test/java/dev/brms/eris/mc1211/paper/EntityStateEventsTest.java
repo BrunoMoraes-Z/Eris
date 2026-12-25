@@ -11,6 +11,7 @@ import dev.brms.eris.bridge.CreeperPower;
 import dev.brms.eris.bridge.EntityCombust;
 import dev.brms.eris.bridge.EntityConversion;
 import dev.brms.eris.bridge.EntityTame;
+import dev.brms.eris.bridge.EntityTarget;
 import dev.brms.eris.bridge.LocationRecord;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,6 +30,8 @@ import org.bukkit.event.entity.EntityCombustByBlockEvent;
 import org.bukkit.event.entity.EntityCombustByEntityEvent;
 import org.bukkit.event.entity.EntityCombustEvent;
 import org.bukkit.event.entity.EntityTameEvent;
+import org.bukkit.event.entity.EntityTargetEvent;
+import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.event.entity.EntityTransformEvent;
 import org.bukkit.event.entity.PigZapEvent;
 import org.junit.jupiter.api.Test;
@@ -70,6 +73,8 @@ class EntityStateEventsTest {
             eachTransformListenerWorksAlone();
             HandlerList.unregisterAll();
             aCreeperCanStayUncharged();
+            HandlerList.unregisterAll();
+            aTargetCarriesReasonCancelAndReplacement();
             HandlerList.unregisterAll();
             binding.reconcileHooks();
             hooksAreSubscribedOnlyWhileSomebodyListens();
@@ -256,11 +261,80 @@ class EntityStateEventsTest {
         assertThat(modded.cancelled()).isTrue();
     }
 
+    private void aTargetCarriesReasonCancelAndReplacement() {
+        List<String> seen = new ArrayList<>();
+        var change =
+                new java.util.concurrent.atomic.AtomicReference<
+                        Consumer<EntityTargetLivingEntityEvent>>(event -> {});
+        listen(
+                EntityTargetLivingEntityEvent.class,
+                event -> {
+                    seen.add(
+                            event.getReason()
+                                    + " "
+                                    + (event.getTarget() == null
+                                            ? "none"
+                                            : event.getTarget().getType().name()));
+                    change.get().accept(event);
+                });
+        // A listener of the plain class hears the subclass.
+        listen(EntityTargetEvent.class, event -> seen.add("plain"));
+        var victim = living("minecraft:pig");
+
+        var untouched = target(victim, EntityTarget.Reason.CLOSEST_ENTITY);
+        assertThat(untouched.targetChanged()).isFalse();
+        assertThat(untouched.cancelled()).isFalse();
+
+        // Naming the same entity again is no change.
+        change.set(event -> event.setTarget(event.getTarget()));
+        assertThat(target(victim, EntityTarget.Reason.TEMPT).targetChanged()).isFalse();
+
+        change.set(event -> event.setCancelled(true));
+        assertThat(target(victim, EntityTarget.Reason.UNKNOWN).cancelled()).isTrue();
+
+        change.set(event -> event.setTarget(null));
+        var cleared = target(victim, EntityTarget.Reason.TEMPT);
+        assertThat(cleared.targetChanged()).isTrue();
+        assertThat(cleared.target()).isEmpty();
+
+        var other = living("minecraft:cow");
+        var wrapper = new org.bukkit.entity.LivingEntity[1];
+        change.set(event -> wrapper[0] = (org.bukkit.entity.LivingEntity) event.getEntity());
+        bridge.target.fire(
+                new EntityTarget(other, Optional.empty(), EntityTarget.Reason.FORGOT_TARGET));
+        change.set(event -> event.setTarget(wrapper[0]));
+        var replaced = target(victim, EntityTarget.Reason.TARGET_ATTACKED_ENTITY);
+        assertThat(replaced.targetChanged()).isTrue();
+        assertThat(replaced.target())
+                .hasValueSatisfying(t -> assertThat(t.uuid()).isEqualTo(other.uuid()));
+
+        assertThat(seen)
+                .containsSubsequence(
+                        "CLOSEST_ENTITY PIG",
+                        "plain",
+                        "TEMPT PIG",
+                        "plain",
+                        "UNKNOWN PIG",
+                        "plain",
+                        "TEMPT PIG",
+                        "plain",
+                        "FORGOT_TARGET none",
+                        "plain",
+                        "TARGET_ATTACKED_ENTITY PIG");
+    }
+
+    private EntityTarget target(FakeWorlds.FakeLiving victim, EntityTarget.Reason reason) {
+        var target = new EntityTarget(living("minecraft:zombie"), Optional.of(victim), reason);
+        bridge.target.fire(target);
+        return target;
+    }
+
     private void hooksAreSubscribedOnlyWhileSomebodyListens() {
         assertThat(bridge.combust.hasSubscribers()).isFalse();
         assertThat(bridge.tame.hasSubscribers()).isFalse();
         assertThat(bridge.convert.hasSubscribers()).isFalse();
         assertThat(bridge.creeperPower.hasSubscribers()).isFalse();
+        assertThat(bridge.target.hasSubscribers()).isFalse();
 
         listen(EntityCombustByEntityEvent.class, event -> {});
         assertThat(bridge.combust.hasSubscribers()).isTrue();
@@ -268,6 +342,9 @@ class EntityStateEventsTest {
 
         listen(PigZapEvent.class, event -> {});
         assertThat(bridge.convert.hasSubscribers()).isTrue();
+
+        listen(EntityTargetLivingEntityEvent.class, event -> {});
+        assertThat(bridge.target.hasSubscribers()).isTrue();
 
         listen(EntityTameEvent.class, event -> {});
         listen(CreeperPowerEvent.class, event -> {});
@@ -279,5 +356,6 @@ class EntityStateEventsTest {
         assertThat(bridge.tame.hasSubscribers()).isFalse();
         assertThat(bridge.convert.hasSubscribers()).isFalse();
         assertThat(bridge.creeperPower.hasSubscribers()).isFalse();
+        assertThat(bridge.target.hasSubscribers()).isFalse();
     }
 }
