@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.UUID;
 import net.md_5.bungee.api.chat.BaseComponent;
@@ -682,5 +683,63 @@ class ItemMetaTest {
         meta.addEnchant(Enchantment.SHARPNESS, 2, true);
         item.setItemMeta(meta);
         assertThat(item.getItemMeta().hasItemFlag(ItemFlag.HIDE_ENCHANTS)).isTrue();
+    }
+
+    // --- the effects of a potion type (Amendment A) ---------------------------------------------
+
+    private static PotionType.InternalPotionData potionData(String key) {
+        return Bukkit.getUnsafe().getInternalPotionData(NamespacedKey.minecraft(key));
+    }
+
+    @Test
+    void potionEffectsFollowTheRegistryInOrderAndAreUnmodifiable() {
+        var data = potionData("strong_turtle_master");
+
+        assertThat(data.getPotionEffects())
+                .containsExactly(
+                        new PotionEffect(PotionEffectType.SLOWNESS, 400, 5, false, true, true),
+                        new PotionEffect(PotionEffectType.RESISTANCE, 400, 3, false, true, true));
+        assertThatThrownBy(() -> data.getPotionEffects().clear())
+                .isInstanceOf(UnsupportedOperationException.class);
+        assertThat(data.getEffectType()).isEqualTo(PotionEffectType.SLOWNESS);
+        assertThat(data.isInstant()).isFalse();
+        assertThat(potionData("luck").getPotionEffects().get(0).isInfinite()).isTrue();
+        assertThat(PotionType.LONG_SWIFTNESS.getPotionEffects())
+                .containsExactly(
+                        new PotionEffect(PotionEffectType.SPEED, 9600, 0, false, true, true));
+    }
+
+    @Test
+    void aPotionWithoutEffectsHasNoEffectType() {
+        var data = potionData("water");
+
+        assertThat(data.getPotionEffects()).isEmpty();
+        assertThat(data.getEffectType()).isNull();
+        assertThat(data.isInstant()).isFalse();
+    }
+
+    @Test
+    void aPotionIsInstantWhenAnyOfItsEffectsIs() {
+        assertThat(potionData("strong_healing").isInstant()).isTrue();
+        assertThat(potionData("mundane").isInstant()).isTrue();
+    }
+
+    @Test
+    void theRegistryIsReadWhenFirstNeededAndOnlyASuccessIsKept() {
+        bridge.items.potionReads.clear();
+        var data = potionData("long_swiftness");
+        assertThat(data.isExtendable()).isFalse();
+        assertThat(bridge.items.potionReads).isEmpty();
+        data.getPotionEffects();
+        data.getEffectType();
+        data.isInstant();
+        assertThat(bridge.items.potionReads).containsExactly("minecraft:long_swiftness");
+
+        bridge.items.potionReads.clear();
+        var missing = potionData("thick");
+        assertThatThrownBy(missing::getPotionEffects).isInstanceOf(NoSuchElementException.class);
+        assertThatThrownBy(missing::getEffectType).isInstanceOf(NoSuchElementException.class);
+        assertThatThrownBy(missing::isInstant).isInstanceOf(NoSuchElementException.class);
+        assertThat(bridge.items.potionReads).hasSize(3);
     }
 }

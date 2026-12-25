@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import dev.brms.eris.bridge.EffectInfo;
 import dev.brms.eris.bridge.EnchantmentInfo;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.HeldSlotChange;
@@ -40,6 +41,30 @@ final class FakeItems implements ItemBridge {
     }
 
     static final String MODDED = "mod:widget";
+
+    /** Potion keys asked for, in order. */
+    final List<String> potionReads = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    @Override
+    public Optional<List<EffectInfo>> potionEffects(String potionKey) {
+        potionReads.add(potionKey);
+        return Optional.ofNullable(
+                switch (potionKey) {
+                    case "minecraft:water" -> List.of();
+                    case "minecraft:long_swiftness" -> List.of(effect("speed", 9600, 0));
+                    case "minecraft:strong_healing" -> List.of(effect("instant_health", 1, 1));
+                    case "minecraft:strong_turtle_master" ->
+                            List.of(effect("slowness", 400, 5), effect("resistance", 400, 3));
+                    case "minecraft:luck" -> List.of(effect("luck", -1, 0));
+                    case "minecraft:mundane" ->
+                            List.of(effect("speed", 20, 0), effect("instant_damage", 1, 0));
+                    default -> null;
+                });
+    }
+
+    private static EffectInfo effect(String key, int duration, int amplifier) {
+        return new EffectInfo("minecraft:" + key, duration, amplifier, false, true, true);
+    }
 
     private final FakeBridge game;
     private final Map<String, ItemTypeInfo> items = new LinkedHashMap<>();
