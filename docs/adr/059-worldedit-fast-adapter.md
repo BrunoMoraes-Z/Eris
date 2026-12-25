@@ -1,6 +1,6 @@
 # ADR-059: WorldEdit 7.3.9 with its v1_21 Paperweight adapter
 
-- Status: **Proposed** (design by `eris-architect`); tracks A, B, C and G (decision 8) implemented; track D measured, **verdict not yet on** (see "Track D as measured")
+- Status: **Proposed** (design by `eris-architect`); tracks A, B, C and G (decision 8) implemented; track D measured; **verdict on in this change, which is not to be merged before ADR-029 Amendment A track 5 and the rerun of the mod block commands** (see "Track D as measured")
 - Date: 2026-12-25
 - Relates to: ADR-012 (facade, M5 row table), ADR-013 (class visibility), ADR-017 (remapper, joint acceptance with N2), ADR-020 (items), ADR-029 (Material extension, proposed), ADR-035 Amendment E (`SpigotConfig` marker), ADR-036 (compatibility database), ADR-055 (biome writes)
 - Amends when accepted: ADR-012 M5 item 5 (new rows) and its wrapper lifetime, ADR-013 (one more overlay name), ADR-036 item 9 (the WorldEdit verdict)

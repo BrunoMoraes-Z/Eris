@@ -28,12 +28,12 @@ name = "WorldEdit"
 main = "com.sk89q.worldedit.bukkit.WorldEditPlugin"
 version = "7.3.9"
 tested = "7.3.9"
-nms = "off"
+nms = "on"
 identity = "off"
 facade-sensitive = false
-evidence = "WorldEditDifferentialTest: enable 0 differences; scripted edit run 0 differences in 16 common steps, 4 documented adapter-only steps; no grant."
-needs = "The generic Bukkit-API path is the verified one. A grant would only start the 50 MB remap download and an adapter that still fails without N2. Identity off: PaperLib would take teleportAsync and getChunkAtAsync paths Eris lacks. Not zero-config: allow-editing-on-unsupported-versions must be set in WorldEdit's config.yml."
-verified = "2026-12-21"
+evidence = "WorldEditDifferentialTest: the Paperweight v1_21 adapter loads and edits, block entities, entities, biomes, a feature, a pasted chest minecart and //move into unloaded chunks match Paper build 133, apart from duplications only Paper has; WorldEditWatchdogTest."
+needs = "The full grant: the adapter is Spigot-mapped and calls Minecraft. Identity off (PaperLib would take paths Eris lacks) and no spigot-config (the adapter would write a field the stand-in lacks). Modded blocks are not supported (ADR-029): an edit can stop at one and leave the region half edited. //regen is not supported."
+verified = "2026-12-25"
 
 [[plugin]]
 sha256 = "ee8c30a18bfc0909cb708f45a6d33c64c3e47b48b5b10d98673987b2cbdc3bce"
@@ -57,7 +57,7 @@ tested = "7.0.12"
 nms = "off"
 identity = "off"
 facade-sensitive = false
-evidence = "WorldGuardDifferentialTest: enable, the scripted region run and the movement scenario match Paper build 133 apart from a documented counter; no grant."
+evidence = "WorldGuardDifferentialTest: enable, the scripted region run and the movement scenario match Paper build 133; no grant."
 needs = "No adapter needed. Its Paper-only listeners register only when PaperLib says Paper; the verified path is the non-Paper branch. Requires WorldEdit."
 verified = "2026-12-21"
 
