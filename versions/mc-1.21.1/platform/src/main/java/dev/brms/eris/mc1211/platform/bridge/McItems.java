@@ -7,6 +7,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.brms.eris.bridge.EffectInfo;
 import dev.brms.eris.bridge.EnchantmentInfo;
 import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.EntityTypeInfo;
 import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.ItemBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
@@ -26,6 +27,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.BlockItem;
@@ -41,6 +43,22 @@ import net.minecraft.world.item.enchantment.Enchantment;
  * other stack operation is main-thread only.
  */
 final class McItems implements ItemBridge {
+    @Override
+    public Optional<EntityTypeInfo> entityType(String key) {
+        ResourceLocation location = id(key);
+        if (location == null) {
+            return Optional.empty();
+        }
+        // getOptional, not get: the registry answers the pig for an unknown key.
+        return BuiltInRegistries.ENTITY_TYPE
+                .getOptional(location)
+                .map(type ->
+                        new EntityTypeInfo(
+                                location.toString(),
+                                DefaultAttributes.hasSupplier(type),
+                                type.canSummon()));
+    }
+
     @Override
     public int itemRawId(String itemKey) {
         ResourceLocation location = id(itemKey);

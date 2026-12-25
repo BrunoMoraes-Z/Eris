@@ -911,6 +911,12 @@ final class FakeWorlds implements WorldDirectory {
         volatile UUID shooter;
         volatile dev.brms.eris.bridge.EntityCategory categoryOverride;
         volatile Boolean tameableOverride;
+        volatile dev.brms.eris.bridge.EntityKind kind = dev.brms.eris.bridge.EntityKind.OTHER;
+
+        @Override
+        public dev.brms.eris.bridge.EntityKind entityKind() {
+            return kind;
+        }
 
         @Override
         public Optional<UUID> ownerUuid() {

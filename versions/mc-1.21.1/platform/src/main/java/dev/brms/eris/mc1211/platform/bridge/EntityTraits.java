@@ -3,31 +3,36 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.EntityCategory;
+import dev.brms.eris.bridge.EntityKind;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.animal.camel.Camel;
+import net.minecraft.world.entity.animal.horse.AbstractChestedHorse;
 import net.minecraft.world.entity.animal.horse.AbstractHorse;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.vehicle.AbstractMinecart;
 
 /**
- * The per-class answers of {@code EntityBridge#category} and {@code #tameable} (ADR-025 decision
- * 3), computed once per game class. {@link ClassValue} is the JDK's own per-class cache: no
- * reflection on game internals, no map to leak classes of an unloaded mod.
+ * The per-class answers of {@code EntityBridge#category}, {@code #tameable} (ADR-025 decision 3)
+ * and {@code #entityKind} (ADR-057 section 7), computed once per game class. {@link ClassValue} is
+ * the JDK's own per-class cache: no reflection on game internals, no map to leak classes of an
+ * unloaded mod.
  */
 final class EntityTraits {
 
-    /** Both answers for one game class. */
-    record Traits(EntityCategory category, boolean tameable) {}
+    /** The answers for one game class. */
+    record Traits(EntityCategory category, boolean tameable, EntityKind kind) {}
 
     private static final ClassValue<Traits> TRAITS =
             new ClassValue<>() {
                 @Override
                 protected Traits computeValue(Class<?> type) {
-                    return new Traits(categoryOf(type), tameableOf(type));
+                    return new Traits(categoryOf(type), tameableOf(type), kindOf(type));
                 }
             };
 
@@ -59,6 +64,23 @@ final class EntityTraits {
             return EntityCategory.PROJECTILE;
         }
         return EntityCategory.OTHER;
+    }
+
+    /**
+     * The chested horses (donkey, mule, llama) and the camel are horses to the game but not members
+     * of Paper's {@code HORSES}, hence the two horse kinds.
+     */
+    static EntityKind kindOf(Class<?> type) {
+        if (AbstractHorse.class.isAssignableFrom(type)) {
+            return AbstractChestedHorse.class.isAssignableFrom(type)
+                            || Camel.class.isAssignableFrom(type)
+                    ? EntityKind.HORSE_RELATIVE
+                    : EntityKind.HORSE;
+        }
+        if (AbstractMinecart.class.isAssignableFrom(type)) {
+            return EntityKind.MINECART;
+        }
+        return EntityKind.OTHER;
     }
 
     static boolean tameableOf(Class<?> type) {
