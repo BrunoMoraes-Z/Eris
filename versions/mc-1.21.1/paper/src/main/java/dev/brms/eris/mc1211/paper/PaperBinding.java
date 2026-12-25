@@ -1343,6 +1343,7 @@ public final class PaperBinding implements AutoCloseable {
     private void onJoin(PlayerJoin join) {
         // Always wrapped: attachments and metadata live on the wrapper from the first moment.
         Player player = server.objects().admit(join.player());
+        server.objects().rememberProfile(join.player().uuid());
         if (!manager.hasListeners(PlayerJoinEvent.class)) {
             return;
         }
@@ -1396,6 +1397,9 @@ public final class PaperBinding implements AutoCloseable {
                 }
             }
         } finally {
+            // Whoever leaves has played. The data file is not asked: the game may not have saved
+            // it yet when the quit fires.
+            server.playerCache().of(quit.player().uuid()).played = true;
             server.objects().forget(quit.player().uuid());
         }
     }

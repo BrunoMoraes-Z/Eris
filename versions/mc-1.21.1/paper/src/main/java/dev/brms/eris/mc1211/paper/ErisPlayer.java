@@ -445,7 +445,12 @@ public class ErisPlayer extends UnsupportedPlayer {
         // The caller is read now: a call queued to the next tick still names its plugin.
         String origin = CallerPlugin.name();
         AsyncGuard.run(
-                server, "Player#setPlayerProfile", () -> bridge.setProfileProperties(copy, origin));
+                server,
+                "Player#setPlayerProfile",
+                () -> {
+                    bridge.setProfileProperties(copy, origin);
+                    server.objects().rememberProfile(bridge.uuid());
+                });
     }
 
     /**

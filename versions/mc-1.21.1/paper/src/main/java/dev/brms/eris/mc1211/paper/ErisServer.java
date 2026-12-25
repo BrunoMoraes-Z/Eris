@@ -1439,7 +1439,11 @@ public class ErisServer extends UnsupportedServer {
         if (isPrimaryThread()) {
             for (OfflinePlayerBridge player : bridge.offlinePlayers().known()) {
                 playerCache.name(player.uuid(), player.name().orElse(null));
-                playerCache.of(player.uuid()).played = true;
+                // A connected player's flag was recorded on entry; a data file written during the
+                // first session must not overrule it.
+                if (objects.onlinePlayer(player.uuid()) == null) {
+                    playerCache.of(player.uuid()).played = true;
+                }
             }
         }
         for (UUID uuid : playerCache.all()) {

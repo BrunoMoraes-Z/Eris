@@ -99,6 +99,12 @@ final class FakeBridge implements GameBridge {
         @Override
         public void setProfileProperties(List<dev.brms.eris.bridge.ProfileProperty> properties) {
             profileWrites.add(List.copyOf(properties));
+            // As on the platform, the write changes the profile a connected player has.
+            if (game != null && game.online.contains(this)) {
+                game.profiles.profiles.put(
+                        uuid(),
+                        new dev.brms.eris.bridge.ProfileData(uuid(), name(), properties));
+            }
         }
 
         /** The origin of each two-argument profile write (ADR-035 Amendment A). */

@@ -15,8 +15,10 @@ import org.bukkit.entity.Player;
  * What {@code OfflinePlayer} answers, shared by {@link ErisOfflinePlayer} and {@link ErisPlayer}
  * (an online {@code Player} is an {@code OfflinePlayer} too). The directory is a main-thread
  * contract, but plugins (Vault economies, PlaceholderAPI) ask for names and flags from worker
- * threads; off the main thread the view therefore answers from the shared {@link PlayerCache} (the
- * last value the main thread saw) and never touches the game.
+ * threads; off the main thread the view therefore never touches the game. Names and the list
+ * lookups come from the shared {@link PlayerCache} (the last value the main thread saw); the
+ * answers a plugin acts on (played before, ban, whitelist, profile) are read on the next tick with
+ * a brief wait, and the cache answers when no tick does (ADR-009 Amendment D).
  */
 final class OfflineView {
 
@@ -68,12 +70,19 @@ final class OfflineView {
         return known.last;
     }
 
+    /**
+     * For a wrapped player the answer was recorded on entry and holds for the whole session, so
+     * other threads get it at once.
+     */
     boolean hasPlayedBefore() {
         PlayerCache.Known known = cached();
-        if (server.isPrimaryThread()) {
-            known.played = live().hasPlayedBefore();
+        if (!server.isPrimaryThread() && server.objects().onlinePlayer(uuid) != null) {
+            return known.played;
         }
-        return known.played;
+        return server.readBrieflyOnMainThread(
+                "played-before read",
+                () -> known.played = live().hasPlayedBefore(),
+                () -> known.played);
     }
 
     /**
@@ -88,10 +97,10 @@ final class OfflineView {
 
     boolean isWhitelisted() {
         PlayerCache.Known known = cached();
-        if (server.isPrimaryThread()) {
-            known.whitelisted = live().isWhitelisted();
-        }
-        return known.whitelisted;
+        return server.readBrieflyOnMainThread(
+                "whitelist read",
+                () -> known.whitelisted = live().isWhitelisted(),
+                () -> known.whitelisted);
     }
 
     void setWhitelisted(boolean whitelisted) {
@@ -114,20 +123,25 @@ final class OfflineView {
                 : server.objects().onlinePlayer(uuid);
     }
 
-    /** The profile: the connected player's own, else the cache, else name and UUID only. */
+    /**
+     * The profile: the connected player's own, else the server's cached one, else name and UUID
+     * only. A plugin may write the result back, so an empty answer for a connected player would
+     * erase the skin: when no tick answers, the profile recorded while connected is used.
+     */
     PlayerProfile profile() {
         String name = name();
-        if (server.isPrimaryThread()) {
-            Optional<ProfileData> data =
-                    server.bridge()
-                            .profiles()
-                            .ofPlayer(uuid)
-                            .or(() -> server.bridge().profiles().cached(uuid));
-            if (data.isPresent()) {
-                return server.objects().profile(data.get());
-            }
-        }
-        return server.objects().profile(uuid, name);
+        PlayerCache.Known known = cached();
+        Optional<ProfileData> data =
+                server.readBrieflyOnMainThread(
+                        "player profile read",
+                        () ->
+                                server.objects()
+                                        .rememberProfile(uuid)
+                                        .or(() -> server.bridge().profiles().cached(uuid)),
+                        () -> Optional.ofNullable(known.profile));
+        return data.isPresent()
+                ? server.objects().profile(data.get())
+                : server.objects().profile(uuid, name);
     }
 
     Map<String, Object> serialize() {
