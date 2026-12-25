@@ -657,6 +657,56 @@ class BlocksTest {
         assertThat(player.getGameMode()).isEqualTo(GameMode.CREATIVE);
     }
 
+    /** The names Paper's {@code CraftStatistic} gives the game where Bukkit's differ. */
+    private static final java.util.Map<String, String> PAPER_STATISTIC_NAMES =
+            java.util.Map.ofEntries(
+                    java.util.Map.entry("DROP_COUNT", "drop"),
+                    java.util.Map.entry("PLAY_ONE_MINUTE", "play_time"),
+                    java.util.Map.entry("CAKE_SLICES_EATEN", "eat_cake_slice"),
+                    java.util.Map.entry("CAULDRON_FILLED", "fill_cauldron"),
+                    java.util.Map.entry("CAULDRON_USED", "use_cauldron"),
+                    java.util.Map.entry("ARMOR_CLEANED", "clean_armor"),
+                    java.util.Map.entry("BANNER_CLEANED", "clean_banner"),
+                    java.util.Map.entry("BREWINGSTAND_INTERACTION", "interact_with_brewingstand"),
+                    java.util.Map.entry("BEACON_INTERACTION", "interact_with_beacon"),
+                    java.util.Map.entry("DROPPER_INSPECTED", "inspect_dropper"),
+                    java.util.Map.entry("HOPPER_INSPECTED", "inspect_hopper"),
+                    java.util.Map.entry("DISPENSER_INSPECTED", "inspect_dispenser"),
+                    java.util.Map.entry("NOTEBLOCK_PLAYED", "play_noteblock"),
+                    java.util.Map.entry("NOTEBLOCK_TUNED", "tune_noteblock"),
+                    java.util.Map.entry("FLOWER_POTTED", "pot_flower"),
+                    java.util.Map.entry("TRAPPED_CHEST_TRIGGERED", "trigger_trapped_chest"),
+                    java.util.Map.entry("ENDERCHEST_OPENED", "open_enderchest"),
+                    java.util.Map.entry("ITEM_ENCHANTED", "enchant_item"),
+                    java.util.Map.entry("RECORD_PLAYED", "play_record"),
+                    java.util.Map.entry("FURNACE_INTERACTION", "interact_with_furnace"),
+                    java.util.Map.entry(
+                            "CRAFTING_TABLE_INTERACTION", "interact_with_crafting_table"),
+                    java.util.Map.entry("CHEST_OPENED", "open_chest"),
+                    java.util.Map.entry("SHULKER_BOX_OPENED", "open_shulker_box"));
+
+    @Test
+    void everyUntypedStatisticReadsAndWritesTheGamesName() {
+        FakeBridge.FakePlayer fake = fake("Statistician");
+        Player player = player("Statistician");
+        for (org.bukkit.Statistic statistic : org.bukkit.Statistic.values()) {
+            if (statistic.getType() != org.bukkit.Statistic.Type.UNTYPED) {
+                continue;
+            }
+            String name =
+                    PAPER_STATISTIC_NAMES.getOrDefault(
+                            statistic.name(), statistic.name().toLowerCase(java.util.Locale.ROOT));
+            fake.stats.clear();
+            player.setStatistic(statistic, 7);
+            assertThat(fake.stats)
+                    .as(statistic.name())
+                    .containsOnlyKeys("minecraft:custom/minecraft:" + name);
+            assertThat(player.getStatistic(statistic)).as(statistic.name()).isEqualTo(7);
+            assertThat(Bukkit.getUnsafe().getStatisticCriteriaKey(statistic))
+                    .isEqualTo("minecraft.custom:minecraft." + name);
+        }
+    }
+
     @Test
     void clientTimeWeatherAndWorkstations() {
         FakeBridge.FakePlayer fake = fake("Client");

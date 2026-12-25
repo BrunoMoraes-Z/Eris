@@ -994,7 +994,8 @@ public class ErisPlayer extends UnsupportedPlayer {
 
     @Override
     public void sendActionBar(Component message) {
-        actionBar(Presentation.json(message));
+        // CraftPlayer's asVanillaNullToEmpty: null sends an empty action bar.
+        actionBar(Presentation.json(message == null ? Component.empty() : message));
     }
 
     @Override
@@ -2020,10 +2021,7 @@ public class ErisPlayer extends UnsupportedPlayer {
     // --- Statistics -----------------------------------------------------------------------------
 
     private static String statisticKey(org.bukkit.Statistic statistic) {
-        return switch (statistic) {
-            case PLAY_ONE_MINUTE -> "minecraft:play_time";
-            default -> "minecraft:" + statistic.name().toLowerCase(java.util.Locale.ROOT);
-        };
+        return "minecraft:" + StatisticKeys.custom(statistic);
     }
 
     @Override
@@ -2033,19 +2031,6 @@ public class ErisPlayer extends UnsupportedPlayer {
                     "Must supply additional paramater for this statistic");
         }
         return bridge.statistic("minecraft:custom", statisticKey(statistic));
-    }
-
-    /** The statistic type key of CraftStatistic for a block or item statistic. */
-    private static String typedStatisticType(org.bukkit.Statistic statistic) {
-        return switch (statistic) {
-            case MINE_BLOCK -> "minecraft:mined";
-            case BREAK_ITEM -> "minecraft:broken";
-            case CRAFT_ITEM -> "minecraft:crafted";
-            case USE_ITEM -> "minecraft:used";
-            case PICKUP -> "minecraft:picked_up";
-            case DROP -> "minecraft:dropped";
-            default -> null;
-        };
     }
 
     @Override
@@ -2063,7 +2048,7 @@ public class ErisPlayer extends UnsupportedPlayer {
         if (type == org.bukkit.Statistic.Type.ITEM && !material.isItem()) {
             throw new IllegalArgumentException("Material " + material + " is not an item");
         }
-        String statType = typedStatisticType(statistic);
+        String statType = StatisticKeys.type(statistic);
         return statType == null ? 0 : bridge.statistic(statType, material.getKey().toString());
     }
 

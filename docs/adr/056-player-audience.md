@@ -78,6 +78,9 @@ The Javadoc is the contract. All are `@MainThread`.
 - Known differences: off-thread calls run in the next tick with one warning, where Paper sends at once; `World#playSound(Sound, x, y, z)` of Adventure reaches every player of the world, and the client drops what is out of range; `stopSound` without a category stops every category, where Paper's Bukkit forms stop only `MASTER`; translatable texts are translated by the client only (ADR-053).
 - A `null` BungeeCord part (title, subtitle, action bar) is not sent. `stopSound(Sound, null)` stops the sound in every category, as the `String` form does. The legacy `sendTitle(String, ...)` forms are unchanged and drop `§x` hex colours.
 - Still open: `playerListName(Component)` throws. `deleteMessage`, `sendResourcePacks`, `removeResourcePacks` and `clearResourcePacks` do nothing, silently; they are the list of the new test.
+- **Tab list texts in `PlayerLoginEvent`.** The player has no connection yet. As on Paper, the call does not throw, the binding keeps the texts, nothing is sent at join, and they go out with the next tab list call. The platform must not call NeoForge's method without a connection: it would store the texts and then send nothing for the same texts later.
+- **A side no plugin set replaces a mod's text.** `setTabListComponents` always replaces both parts, so a plugin that sets only the header clears a footer a mod set through `ServerPlayer#setTabListHeaderFooter`, and the reverse. Keeping it needs a bridge contract that tells "never set" from "cleared"; not done.
+- A null `Component` action bar sends an empty one, as Paper does.
 
 ## Rejected
 

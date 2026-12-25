@@ -412,6 +412,9 @@ final class FakeBridge implements GameBridge {
         @Override
         public void setTabListComponents(String header, String footer) {
             game.requireMain("player tab list");
+            if (!game.online.contains(this)) {
+                return; // no connection yet, as McPlayer
+            }
             tabHeader = header;
             tabFooter = footer;
         }
