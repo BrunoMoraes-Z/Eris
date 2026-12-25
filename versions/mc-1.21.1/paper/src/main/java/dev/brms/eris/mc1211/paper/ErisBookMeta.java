@@ -51,7 +51,10 @@ final class ErisBookMeta extends ErisItemMeta implements BookMeta {
                 !(content.get("pages") instanceof List<?> pages && !pages.isEmpty())
                         && !content.containsKey("title")
                         && !content.containsKey("author")
-                        && !content.containsKey("generation");
+                        && !content.containsKey("generation")
+                        // As CraftMetaBookSigned#isBookEmpty, a resolved book is not empty.
+                        && !(content.get("resolved") instanceof Number resolved
+                                && resolved.intValue() != 0);
         if (empty) {
             clear(contentKey());
         } else {
