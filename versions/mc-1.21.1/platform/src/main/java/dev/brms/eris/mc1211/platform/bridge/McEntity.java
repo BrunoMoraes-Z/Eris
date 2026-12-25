@@ -6,6 +6,7 @@ import dev.brms.eris.bridge.BlockLoot;
 import dev.brms.eris.bridge.ChunkCoord;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityCategory;
+import dev.brms.eris.bridge.EntityKind;
 import dev.brms.eris.bridge.EntityOrigin;
 import dev.brms.eris.bridge.LightningInfo;
 import dev.brms.eris.bridge.LocationRecord;
@@ -578,6 +579,11 @@ class McEntity implements EntityBridge {
     @Override
     public final boolean tameable() {
         return traits.tameable();
+    }
+
+    @Override
+    public final EntityKind entityKind() {
+        return traits.kind();
     }
 
     // --- ADR-051 -------------------------------------------------------------------------------

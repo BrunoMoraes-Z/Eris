@@ -167,6 +167,7 @@ final class FakeWorlds implements WorldDirectory {
         public boolean setBiome(int x, int y, int z, String biomeKey) {
             game.requireMain("biome change");
             biomeWrites.add(at(x, y, z) + "=" + biomeKey);
+            biomes.put(at(x, y, z), biomeKey);
             return true;
         }
 
@@ -452,8 +453,7 @@ final class FakeWorlds implements WorldDirectory {
         @Override
         public Optional<EntityBridge> spawnEntity(LocationRecord at, String entityTypeKey) {
             game.requireMain("entity spawn");
-            if (!entityTypeKey.startsWith("minecraft:")
-                    || entityTypeKey.equals("minecraft:player")) {
+            if (!game.creates(entityTypeKey)) {
                 return Optional.empty();
             }
             FakeLiving spawned = new FakeLiving(entityTypeKey, UUID.randomUUID(), at);
@@ -479,8 +479,7 @@ final class FakeWorlds implements WorldDirectory {
         public Optional<EntityBridge> createEntity(
                 LocationRecord at, String entityTypeKey, boolean finalizeSpawn) {
             game.requireMain("entity create");
-            if (!entityTypeKey.startsWith("minecraft:")
-                    || entityTypeKey.equals("minecraft:player")) {
+            if (!game.creates(entityTypeKey)) {
                 return Optional.empty();
             }
             FakeLiving entity = new FakeLiving(entityTypeKey, UUID.randomUUID(), at);
@@ -595,8 +594,74 @@ final class FakeWorlds implements WorldDirectory {
         @Override
         public boolean setSpawn(LocationRecord spawn) {
             game.requireMain("world spawn");
+            if (!key.equals("minecraft:overworld")) {
+                return false;
+            }
             this.spawn = spawn;
             return true;
+        }
+
+        volatile Difficulty difficulty = Difficulty.EASY;
+        volatile Boolean pvp;
+        final Map<String, String> ruleDefaults =
+                new HashMap<>(Map.of("spawnChunkRadius", "2", "doDaylightCycle", "true"));
+        volatile double coordinateScale = 1.0;
+        volatile boolean skyLight = true;
+        volatile boolean flat;
+        volatile boolean structures = true;
+
+        @Override
+        public Difficulty difficulty() {
+            return difficulty;
+        }
+
+        @Override
+        public boolean setDifficulty(Difficulty wanted) {
+            game.requireMain("difficulty change");
+            if (wanted == difficulty) {
+                return true;
+            }
+            if (!key.equals("minecraft:overworld")) {
+                return false;
+            }
+            difficulty = wanted;
+            return true;
+        }
+
+        @Override
+        public boolean pvpAllowed() {
+            return pvp == null ? game.serverInfo().pvpAllowed() : pvp;
+        }
+
+        @Override
+        public void setPvpAllowed(boolean allowed) {
+            game.requireMain("world PvP change");
+            pvp = allowed;
+        }
+
+        @Override
+        public java.util.Optional<String> gameRuleDefault(String name) {
+            return java.util.Optional.ofNullable(ruleDefaults.get(name));
+        }
+
+        @Override
+        public double coordinateScale() {
+            return coordinateScale;
+        }
+
+        @Override
+        public boolean hasSkyLight() {
+            return skyLight;
+        }
+
+        @Override
+        public boolean isFlat() {
+            return flat;
+        }
+
+        @Override
+        public boolean generatesStructures() {
+            return structures;
         }
 
         @Override
@@ -912,6 +977,12 @@ final class FakeWorlds implements WorldDirectory {
         volatile UUID shooter;
         volatile dev.brms.eris.bridge.EntityCategory categoryOverride;
         volatile Boolean tameableOverride;
+        volatile dev.brms.eris.bridge.EntityKind kind = dev.brms.eris.bridge.EntityKind.OTHER;
+
+        @Override
+        public dev.brms.eris.bridge.EntityKind entityKind() {
+            return kind;
+        }
 
         @Override
         public Optional<UUID> ownerUuid() {

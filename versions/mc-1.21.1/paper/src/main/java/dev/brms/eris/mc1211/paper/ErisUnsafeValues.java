@@ -131,6 +131,19 @@ public final class ErisUnsafeValues extends UnsupportedUnsafeValues {
         return stack.getTranslationKey();
     }
 
+    /**
+     * The game's description id of the type ({@code EntityType#getDescriptionId}), which follows
+     * from its key. A mod that overrides the method is not seen here.
+     */
+    @Override
+    public String getTranslationKey(org.bukkit.entity.EntityType type) {
+        if (type == org.bukkit.entity.EntityType.UNKNOWN) {
+            throw new IllegalArgumentException("UNKNOWN entities do not have translation keys");
+        }
+        org.bukkit.NamespacedKey key = type.getKey();
+        return "entity." + key.getNamespace() + "." + key.getKey().replace('/', '.');
+    }
+
     @Override
     public String getItemTranslationKey(org.bukkit.Material material) {
         return server().items()

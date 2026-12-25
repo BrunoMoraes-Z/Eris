@@ -275,10 +275,70 @@ public class ErisWorld extends UnsupportedWorld {
         return getBlockAt(location.getBlockX(), location.getBlockY(), location.getBlockZ());
     }
 
-    /** The server's {@code pvp} setting; per-world PvP changes ({@code setPVP}) are not kept. */
+    /** This dimension's setting, or the server's {@code pvp} while none was made (ADR-058). */
     @Override
     public boolean getPVP() {
-        return server.bridge().serverInfo().pvpAllowed();
+        AsyncGuard.racy(server, "World#getPVP");
+        return bridge.pvpAllowed();
+    }
+
+    /** Per dimension, until the server stops, as on Paper. */
+    @Override
+    public void setPVP(boolean pvp) {
+        AsyncGuard.run(server, "World#setPVP", () -> bridge.setPvpAllowed(pvp));
+    }
+
+    // --- World settings (ADR-058) -----------------------------------------------------------
+
+    @Override
+    public org.bukkit.Difficulty getDifficulty() {
+        AsyncGuard.racy(server, "World#getDifficulty");
+        return org.bukkit.Difficulty.valueOf(bridge.difficulty().name());
+    }
+
+    /**
+     * The game keeps one difficulty, so only the overworld writes it (ADR-058); elsewhere a
+     * different value is ignored with one WARN per world.
+     */
+    @Override
+    public void setDifficulty(org.bukkit.Difficulty difficulty) {
+        Preconditions.checkArgument(difficulty != null, "difficulty cannot be null");
+        WorldBridge.Difficulty wanted = WorldBridge.Difficulty.valueOf(difficulty.name());
+        AsyncGuard.run(
+                server,
+                "World#setDifficulty",
+                () -> {
+                    if (!bridge.setDifficulty(wanted) && bridge.isLoaded()) {
+                        server.warnSharedDifficulty(bridge);
+                    }
+                });
+    }
+
+    /** Paper: neither raining nor thundering. */
+    @Override
+    public boolean isClearWeather() {
+        return !hasStorm() && !isThundering();
+    }
+
+    @Override
+    public double getCoordinateScale() {
+        return bridge.coordinateScale();
+    }
+
+    @Override
+    public boolean hasSkyLight() {
+        return bridge.hasSkyLight();
+    }
+
+    @Override
+    @SuppressWarnings("removal")
+    public org.bukkit.WorldType getWorldType() {
+        return bridge.isFlat() ? org.bukkit.WorldType.FLAT : org.bukkit.WorldType.NORMAL;
+    }
+
+    @Override
+    public boolean canGenerateStructures() {
+        return bridge.generatesStructures();
     }
 
     @Override
@@ -558,7 +618,8 @@ public class ErisWorld extends UnsupportedWorld {
                         ? org.bukkit.entity.LargeFireball.class
                         : clazz;
         for (org.bukkit.entity.EntityType candidate : org.bukkit.entity.EntityType.values()) {
-            if (candidate.getEntityClass() == wanted) {
+            // A mod's constant has a placeholder class and never stands for a class (ADR-057).
+            if (!ModdedEnums.isAdded(candidate) && candidate.getEntityClass() == wanted) {
                 type = candidate;
             }
         }
@@ -843,13 +904,47 @@ public class ErisWorld extends UnsupportedWorld {
         return bridge.folder().toFile();
     }
 
+    /**
+     * The game keeps spawn chunks by the shared rule {@code spawnChunkRadius} (ADR-058), so only
+     * the overworld writes it: {@code false} sets 0, and {@code true} restores the default only
+     * when the rule is 0, to keep a larger radius.
+     */
+    @Override
+    public void setKeepSpawnInMemory(boolean keepLoaded) {
+        if (!bridge.key().equals("minecraft:overworld")) {
+            return;
+        }
+        AsyncGuard.run(
+                server,
+                "World#setKeepSpawnInMemory",
+                () -> {
+                    if (!keepLoaded) {
+                        writeGameRule("spawnChunkRadius", "0");
+                    } else if (!getKeepSpawnInMemory()) {
+                        bridge.gameRuleDefault("spawnChunkRadius")
+                                .ifPresent(value -> writeGameRule("spawnChunkRadius", value));
+                    }
+                });
+    }
+
+    @Override
+    @SuppressWarnings("rawtypes") // the erased signature of the generated stubs
+    public Object getGameRuleDefault(GameRule rule) {
+        Preconditions.checkArgument(rule != null, "GameRule cannot be null");
+        return ruleValue(rule, bridge.gameRuleDefault(rule.getName()).orElse(null));
+    }
+
     @Override
     @SuppressWarnings("rawtypes")
     public Object getGameRuleValue(GameRule rule) {
         if (rule == null) {
             throw new IllegalArgumentException("GameRule cannot be null");
         }
-        String raw = bridge.gameRule(rule.getName()).orElse(null);
+        return ruleValue(rule, bridge.gameRule(rule.getName()).orElse(null));
+    }
+
+    @SuppressWarnings("rawtypes")
+    private static Object ruleValue(GameRule rule, String raw) {
         if (raw == null) {
             return null;
         }

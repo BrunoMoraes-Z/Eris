@@ -241,7 +241,9 @@ public final class EntityOwnershipGameTests {
                             + "\t"
                             + traits.tameable()
                             + "\t"
-                            + (entity instanceof LivingEntity));
+                            + (entity instanceof LivingEntity)
+                            + "\t"
+                            + traits.kind());
             entity.discard();
         }
         java.util.Collections.sort(actual);
@@ -260,8 +262,8 @@ public final class EntityOwnershipGameTests {
         // Sanity of the table's shape: a wolf and a zombie.
         require(
                 helper,
-                actual.contains("minecraft:wolf\tANIMAL\ttrue\ttrue")
-                        && actual.contains("minecraft:zombie\tMONSTER\tfalse\ttrue"),
+                actual.contains("minecraft:wolf\tANIMAL\ttrue\ttrue\tOTHER")
+                        && actual.contains("minecraft:zombie\tMONSTER\tfalse\ttrue\tOTHER"),
                 "known rows");
         helper.succeed();
     }

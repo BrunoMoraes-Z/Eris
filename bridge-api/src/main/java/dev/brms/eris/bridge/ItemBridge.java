@@ -170,6 +170,10 @@ public interface ItemBridge {
     @AnyThread
     boolean applyToHandle(Object nativeStack, ItemSnapshot stack);
 
+    /** The facts of an entity type (ADR-057 track 2), or empty when the key is not registered. */
+    @AnyThread
+    Optional<EntityTypeInfo> entityType(String key);
+
     /**
      * The game's raw id of an item ({@code Item#getId}), the data of record effects; -1 when
      * unknown.
