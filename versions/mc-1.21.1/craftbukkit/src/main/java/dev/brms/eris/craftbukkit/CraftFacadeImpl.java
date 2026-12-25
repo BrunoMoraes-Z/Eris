@@ -123,6 +123,38 @@ public final class CraftFacadeImpl implements CraftFacade {
         };
     }
 
+    /** Mirrors {@link #newEntity} and {@link #newLivingEntity}; a test holds them together. */
+    @Override
+    public Class<?> wrapperClass(String typeKey, EntityShape shape, boolean living) {
+        if (living) {
+            if ("minecraft:armor_stand".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftArmorStand.class;
+            }
+            return switch (shape) {
+                case TAMEABLE -> CraftTameable.class;
+                case ANIMALS -> CraftAnimals.class;
+                case MONSTER -> CraftMonster.class;
+                case CREATURE -> CraftCreature.class;
+                case AGEABLE_MONSTER -> CraftAgeableMonster.class;
+                case AGEABLE_CREATURE -> CraftAgeable.class;
+                case MOB -> CraftMob.class;
+                default -> CraftLivingEntity.class;
+            };
+        }
+        return switch (typeKey) {
+            case "minecraft:small_fireball" ->
+                    org.bukkit.craftbukkit.entity.CraftSmallFireball.class;
+            case "minecraft:fireball" -> org.bukkit.craftbukkit.entity.CraftLargeFireball.class;
+            case "minecraft:hopper_minecart" ->
+                    org.bukkit.craftbukkit.entity.CraftMinecartHopper.class;
+            case "minecraft:chest_minecart" ->
+                    org.bukkit.craftbukkit.entity.CraftMinecartChest.class;
+            case "minecraft:end_crystal" -> org.bukkit.craftbukkit.entity.CraftEnderCrystal.class;
+            case "minecraft:tnt" -> org.bukkit.craftbukkit.entity.CraftTNTPrimed.class;
+            default -> shape == EntityShape.PROJECTILE ? CraftProjectile.class : CraftEntity.class;
+        };
+    }
+
     @Override
     public Entity newItemFrame(ErisServer server, EntityBridge entity) {
         return new org.bukkit.craftbukkit.entity.CraftItemFrame((CraftServer) server, entity);

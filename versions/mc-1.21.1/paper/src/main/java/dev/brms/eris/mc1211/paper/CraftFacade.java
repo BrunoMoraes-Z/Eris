@@ -170,6 +170,14 @@ public interface CraftFacade {
         return new ErisPlayerInventory(server, inventory, holder) {};
     }
 
+    /**
+     * The class {@link #newEntity} or {@link #newLivingEntity} gives an entity of a vanilla type,
+     * or null when unknown (a spawn by class is then refused).
+     */
+    default Class<?> wrapperClass(String typeKey, EntityShape shape, boolean living) {
+        return null;
+    }
+
     // --- What only the game objects can do: the bridge has no member for it ---------------------
 
     /**
