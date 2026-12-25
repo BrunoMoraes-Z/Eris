@@ -239,3 +239,37 @@ Both mappings go by name, not by ordinal. The method was a throwing `default` wh
 | `testkit` | None | `PistonDisableDifferentialTest` green, `-Peris.scope=blocks` |
 
 Nothing calls this without plugins, so the idle cost is zero. `Entity#getPistonMoveReaction` is a different read and stays unsupported.
+
+## Amendment H: opening a book (2026-12-25, ruling of `eris-architect`)
+
+Plugins call `Player#openBook(ItemStack)`, which throws in Eris, and Adventure's `openBook(Book)`, whose default in `Audience` does nothing. No existing bridge member can send the open-book packet: `open` and `openWorkstation` open menus, and `sendPluginMessage` carries only custom payloads.
+
+Facts, read with `javap` on the Paper 1.21.1 build 133 server jar:
+
+1. `CraftPlayer#openBook(ItemStack)` throws `IllegalArgumentException` for null (`ItemStack cannot be null`) and for a type other than `WRITTEN_BOOK` (`ItemStack Material (%s) must be Material.WRITTEN_BOOK`). It then **writes the book into the main hand**, calls `ServerPlayer#openItemGui`, and writes the old item back. There is no `finally`: an exception in between leaves the book in the hand and loses the item. No event is called and there is no thread guard.
+2. `CraftPlayer#openBook(Book)` writes no inventory. It sends three packets: `ClientboundContainerSetSlotPacket` with the book (container 0, the selected hotbar slot), `ClientboundOpenBookPacket(MAIN_HAND)`, and the slot packet again with the real item. The title is plain text in the player's locale, at most 32 characters (otherwise `IllegalArgumentException`); the author is plain text; the generation is 0 and the content is not marked as resolved.
+3. `openItemGui` resolves the text components of a book only when Paper's `item-validation.resolve-selectors-in-books` is on. Its default is off.
+
+**Ruling:** one new member, `PlayerBridge#openBook(ItemSnapshot book)`, `@MainThread`, void. Both Bukkit forms use it, and it sends the three packets of fact 2.
+
+| Option | Verdict |
+|---|---|
+| Swap the hand item and put it back, as `CraftPlayer#openBook(ItemStack)` | Rejected: a failure in between loses an item, and mods could see the swap |
+| Slot packet, open packet, slot packet | Adopted: the server's inventory is never written |
+| A general "send a fake slot" member plus an "open book" member | Rejected: two contracts, and a caller could forget to restore the slot |
+
+- The platform builds the stack before it sends anything, so a bad book throws and the client sees nothing.
+- Components are not resolved, as on Paper by default. Resolving would run selectors with the player's command source.
+- The method was given a throwing `default` so that the contract compiles alone. It becomes abstract once the platform and the test fake implement it.
+
+| Module | Work | Tests |
+|---|---|---|
+| `versions/*/platform` | `McPlayer#openBook` | GameTests: the three packets in order, to this player only; the hand keeps the same stack object, with a full and with an empty hand, and with a container open; a wrong item or a bad component throws and sends nothing; an off-thread call throws |
+| `versions/*/paper` | `ErisPlayer#openBook` in both forms, `ErisBookMeta#spigot()`; `FakeBridge` | Unit tests of the argument checks and messages, the book built from an Adventure `Book`, the queued off-thread call, and every `BookMeta.Spigot` method on both kinds of book |
+| `testkit` | A step in the held item fixture (`helddrive`) | Differential with Paper: inventory and events the same before and after both forms; the client receives the book, the open packet and the real item, in that order |
+
+Known differences from Paper: the slot packets do not advance the menu's state id; an off-thread call is queued with one warning (Paper runs it there); a page whose JSON is over the component's length limit throws, where Paper sends it.
+
+No Mixin or listener is added and nothing calls this without plugins, so the idle cost is zero.
+
+`BookMeta#spigot()` needs no contract: it converts pages between BungeeCord components and the JSON that `ErisBookMeta` already stores (ADR-048).

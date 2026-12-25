@@ -354,6 +354,25 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
     }
 
     /**
+     * Shows {@code book} in this player's book screen, for Bukkit's {@code Player#openBook} and
+     * Adventure's {@code Audience#openBook} (ADR-022 Amendment H). Packets only: the client is told
+     * that its selected slot holds the book, then to open it, then what the slot really holds. The
+     * server's inventory is never written, so the player cannot lose or gain an item, and no event
+     * fires. Text components of the book are sent as they are, not resolved. Does nothing when the
+     * player has left.
+     *
+     * <p>Throws {@code IllegalArgumentException}, with nothing sent, when {@code book} is not a
+     * {@code minecraft:written_book} or its components do not parse. Off the main thread the
+     * platform throws {@code IllegalStateException}; the binding queues the call with one warning
+     * (ADR-009, class 3). The default throws {@code UnsupportedOperationException} so existing
+     * implementers keep compiling until the platform track overrides it.
+     */
+    @MainThread
+    default void openBook(ItemSnapshot book) {
+        throw new UnsupportedOperationException("openBook");
+    }
+
+    /**
      * Sends one plugin message to this player on {@code channel} (wire id, ADR-037). Returns false
      * when nothing was sent: no payload bridge, the channel is registered by a mod or built in, the
      * client did not register the channel, or the data exceeds 1 MiB. Callable from any thread; the
