@@ -80,4 +80,4 @@ Rejected: a generator that forwards every default. `forEachAudience` and others 
 
 - No hook, no Mixin, no access transformer: a server without plugins is untouched.
 - Compared with Arclight, Mohist and Youer: they carry CraftBukkit's classes and patch the game to support them. Eris calls public game methods and accepts the shared game rules.
-- Still open (now [ADR-056](056-player-audience.md)): `sendActionBar(Component)`, `showTitle`, `sendTitlePart`, Adventure `playSound` and `stopSound`, and the component tab list are not implemented by `ErisPlayer`. The defaults do nothing, so these calls are lost **silently**, with or without the facade.
+- Closed by [ADR-056](056-player-audience.md): `sendActionBar(Component)`, `showTitle`, `sendTitlePart`, Adventure `playSound` and `stopSound`, and the component tab list, which were lost silently.

@@ -515,7 +515,7 @@ public interface WorldBridge {
     @MainThread
     boolean hasNeighborSignal(int x, int y, int z);
 
-    // --- ADR-056: the defaults throw until the platform implements them, then they go ---------
+    // --- ADR-056: sounds ----------------------------------------------------------------------
 
     /**
      * Plays a sound at a place to the players in its range, the game's own way ({@code
@@ -525,28 +525,24 @@ public interface WorldBridge {
      * names. Nothing happens in an unloaded world.
      */
     @MainThread
-    default void playSound(
+    void playSound(
             LocationRecord at,
             String soundKey,
             String category,
             float volume,
             float pitch,
-            long seed) {
-        throw new UnsupportedOperationException("WorldBridge#playSound");
-    }
+            long seed);
 
     /**
      * Plays a sound that follows an entity to the players in its range, as the form above. Nothing
      * happens when the entity is gone or in another world.
      */
     @MainThread
-    default void playSound(
+    void playSound(
             EntityBridge emitter,
             String soundKey,
             String category,
             float volume,
             float pitch,
-            long seed) {
-        throw new UnsupportedOperationException("WorldBridge#playSound");
-    }
+            long seed);
 }

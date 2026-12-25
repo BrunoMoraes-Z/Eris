@@ -72,6 +72,58 @@ final class McWorld implements WorldBridge {
         }
     }
 
+    @Override
+    public void playSound(
+            LocationRecord at,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed) {
+        bridge.requireMainThread("world sound");
+        ServerLevel current = level;
+        var sound = Sounds.holder(soundKey);
+        if (current == null || sound == null) {
+            return;
+        }
+        // The game's own path, so NeoForge's PlayLevelSoundEvent reaches mods (ADR-056).
+        current.playSeededSound(
+                null,
+                at.x(),
+                at.y(),
+                at.z(),
+                sound,
+                net.minecraft.sounds.SoundSource.valueOf(category),
+                volume,
+                pitch,
+                seed);
+    }
+
+    @Override
+    public void playSound(
+            dev.brms.eris.bridge.EntityBridge emitter,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed) {
+        bridge.requireMainThread("world sound");
+        ServerLevel current = level;
+        var sound = Sounds.holder(soundKey);
+        Entity entity = emitter instanceof McEntity wrapper ? wrapper.live() : null;
+        if (current == null || sound == null || entity == null || entity.level() != current) {
+            return;
+        }
+        current.playSeededSound(
+                null,
+                entity,
+                sound,
+                net.minecraft.sounds.SoundSource.valueOf(category),
+                volume,
+                pitch,
+                seed);
+    }
+
     /** How long an off-thread request keeps the entity mirror alive, in ticks. */
     static final int MIRROR_TICKS = 40;
 

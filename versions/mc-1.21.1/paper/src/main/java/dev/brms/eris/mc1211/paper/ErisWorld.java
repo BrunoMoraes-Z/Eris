@@ -1145,4 +1145,151 @@ public class ErisWorld extends UnsupportedWorld {
                                 random.nextDouble() * 0.5 + 0.25);
         return drop(at, item);
     }
+
+    // --- Sounds (ADR-056) ---------------------------------------------------------------------
+
+    /** As Paper: off the server thread it throws; a {@code null} argument plays nothing. */
+    private void sound(
+            Location location,
+            String key,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch,
+            long seed) {
+        AsyncGuard.catchOp(server, "play sound");
+        if (location == null || key == null || category == null) {
+            return;
+        }
+        // The coordinates are read in this world, whatever the location names.
+        bridge.playSound(
+                new LocationRecord(
+                        bridge.key(), location.getX(), location.getY(), location.getZ(), 0, 0),
+                key,
+                category.name(),
+                volume,
+                pitch,
+                seed);
+    }
+
+    private void sound(
+            org.bukkit.entity.Entity emitter,
+            String key,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch,
+            long seed) {
+        AsyncGuard.catchOp(server, "play sound");
+        if (emitter instanceof ErisEntity entity && key != null && category != null) {
+            bridge.playSound(entity.entityBridge(), key, category.name(), volume, pitch, seed);
+        }
+    }
+
+    @SuppressWarnings("deprecation") // Sound#getKey
+    private static String soundKey(org.bukkit.Sound sound) {
+        return sound == null ? null : sound.getKey().asString();
+    }
+
+    @Override
+    public void playSound(Location location, org.bukkit.Sound sound, float volume, float pitch) {
+        playSound(location, sound, org.bukkit.SoundCategory.MASTER, volume, pitch);
+    }
+
+    @Override
+    public void playSound(
+            Location location,
+            org.bukkit.Sound sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch) {
+        playSound(location, sound, category, volume, pitch, Presentation.randomSeed());
+    }
+
+    @Override
+    public void playSound(
+            Location location,
+            org.bukkit.Sound sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch,
+            long seed) {
+        sound(location, soundKey(sound), category, volume, pitch, seed);
+    }
+
+    @Override
+    public void playSound(Location location, String sound, float volume, float pitch) {
+        playSound(location, sound, org.bukkit.SoundCategory.MASTER, volume, pitch);
+    }
+
+    @Override
+    public void playSound(
+            Location location,
+            String sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch) {
+        playSound(location, sound, category, volume, pitch, Presentation.randomSeed());
+    }
+
+    @Override
+    public void playSound(
+            Location location,
+            String sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch,
+            long seed) {
+        sound(location, sound, category, volume, pitch, seed);
+    }
+
+    @Override
+    public void playSound(org.bukkit.entity.Entity entity, org.bukkit.Sound sound, float volume, float pitch) {
+        playSound(entity, sound, org.bukkit.SoundCategory.MASTER, volume, pitch);
+    }
+
+    @Override
+    public void playSound(
+            org.bukkit.entity.Entity entity,
+            org.bukkit.Sound sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch) {
+        playSound(entity, sound, category, volume, pitch, Presentation.randomSeed());
+    }
+
+    @Override
+    public void playSound(
+            org.bukkit.entity.Entity entity,
+            org.bukkit.Sound sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch,
+            long seed) {
+        sound(entity, soundKey(sound), category, volume, pitch, seed);
+    }
+
+    @Override
+    public void playSound(org.bukkit.entity.Entity entity, String sound, float volume, float pitch) {
+        playSound(entity, sound, org.bukkit.SoundCategory.MASTER, volume, pitch);
+    }
+
+    @Override
+    public void playSound(
+            org.bukkit.entity.Entity entity,
+            String sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch) {
+        playSound(entity, sound, category, volume, pitch, Presentation.randomSeed());
+    }
+
+    @Override
+    public void playSound(
+            org.bukkit.entity.Entity entity,
+            String sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch,
+            long seed) {
+        sound(entity, sound, category, volume, pitch, seed);
+    }
 }

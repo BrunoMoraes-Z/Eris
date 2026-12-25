@@ -68,6 +68,67 @@ public class CraftPlayer extends CraftHumanEntity implements Player {
         playerDelegate().openBook(book);
     }
 
+    // Action bar, titles, tab list texts and sounds (ADR-056).
+
+    @Override
+    public void sendActionBar(net.kyori.adventure.text.Component message) {
+        playerDelegate().sendActionBar(message);
+    }
+
+    @Override
+    public void showTitle(net.kyori.adventure.title.Title title) {
+        playerDelegate().showTitle(title);
+    }
+
+    @Override
+    public <T> void sendTitlePart(net.kyori.adventure.title.TitlePart<T> part, T value) {
+        playerDelegate().sendTitlePart(part, value);
+    }
+
+    @Override
+    public void clearTitle() {
+        playerDelegate().clearTitle();
+    }
+
+    @Override
+    public void sendPlayerListHeader(net.kyori.adventure.text.Component header) {
+        playerDelegate().sendPlayerListHeader(header);
+    }
+
+    @Override
+    public void sendPlayerListFooter(net.kyori.adventure.text.Component footer) {
+        playerDelegate().sendPlayerListFooter(footer);
+    }
+
+    @Override
+    public void sendPlayerListHeaderAndFooter(
+            net.kyori.adventure.text.Component header,
+            net.kyori.adventure.text.Component footer) {
+        playerDelegate().sendPlayerListHeaderAndFooter(header, footer);
+    }
+
+    @Override
+    public void playSound(net.kyori.adventure.sound.Sound sound) {
+        playerDelegate().playSound(sound);
+    }
+
+    @Override
+    public void playSound(net.kyori.adventure.sound.Sound sound, double x, double y, double z) {
+        playerDelegate().playSound(sound, x, y, z);
+    }
+
+    @Override
+    public void playSound(
+            net.kyori.adventure.sound.Sound sound,
+            net.kyori.adventure.sound.Sound.Emitter emitter) {
+        playerDelegate().playSound(sound, emitter);
+    }
+
+    @Override
+    public void stopSound(net.kyori.adventure.sound.SoundStop stop) {
+        playerDelegate().stopSound(stop);
+    }
+
     // These have a default in the API that would lose the component or ban another player
     // (ADR-055); FacadeDefaultsTest fails when a new override of ErisPlayer has no forward here.
 

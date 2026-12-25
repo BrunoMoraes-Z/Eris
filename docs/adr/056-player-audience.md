@@ -1,6 +1,6 @@
 # ADR-056: Action bar, titles, sounds and tab list texts
 
-- Status: Accepted; contracts only
+- Status: Accepted; implemented, unit tests green, GameTests not yet run to the end
 - Date: 2026-12-25
 - Relates to: ADR-009 (threads), ADR-012 (facade), ADR-022 (presentation packets), ADR-053 (server audience), ADR-055 (facade defaults)
 - Evidence: Paper facts were read with `javap` in 1.21.1 build 133 and adventure-api 4.17.0, game facts in the NeoForge 21.1.268 patched sources. No server was run.
@@ -21,7 +21,7 @@
 
 ### 1. Contract
 
-The Javadoc is the contract. Defaults throw and become abstract when the work lands, as in ADR-055. All are `@MainThread`.
+The Javadoc is the contract. All are `@MainThread`.
 
 | Type | New methods |
 |---|---|
@@ -76,6 +76,7 @@ The Javadoc is the contract. Defaults throw and become abstract when the work la
 - No hook, no Mixin, no access transformer: a server without plugins is untouched.
 - Platform, binding and facade land together. A binding alone would turn silent calls into exceptions.
 - Known differences: off-thread calls run in the next tick with one warning, where Paper sends at once; `World#playSound(Sound, x, y, z)` of Adventure reaches every player of the world, and the client drops what is out of range; `stopSound` without a category stops every category, where Paper's Bukkit forms stop only `MASTER`; translatable texts are translated by the client only (ADR-053).
+- A `null` BungeeCord part (title, subtitle, action bar) is not sent. `stopSound(Sound, null)` stops the sound in every category, as the `String` form does. The legacy `sendTitle(String, ...)` forms are unchanged and drop `§x` hex colours.
 - Still open: `playerListName(Component)` throws. `deleteMessage`, `sendResourcePacks`, `removeResourcePacks` and `clearResourcePacks` do nothing, silently; they are the list of the new test.
 
 ## Rejected

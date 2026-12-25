@@ -55,7 +55,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [053](053-boss-bars.md) | Boss bars: Bukkit, keyed and Adventure bars over the game's own boss events; viewers matched by UUID | Implemented; accepted differences in section 6 |
 | [054](054-ban-writes.md) | Bans written by plugins: profile and IP bans in the game's own lists, names resolved without blocking, a ban of an unknown name waits for the lookup; `ServerInfoBridge` and `ProfileBridge` | Accepted; P1 and B1 implemented, no differential |
 | [055](055-world-writes-power-and-facade-text.md) | World writes (biome, chunk refresh, game rules), redstone power, `giveExp` with mending, the live world folder, and `CraftPlayer` forwarding every Adventure default the binding implements | Accepted; implemented |
-| [056](056-player-audience.md) | Adventure on players: action bar, titles, sounds and the tab list header and footer as components; the server as an audience; the missing Bukkit forms and `World#playSound` | Accepted; contracts only |
+| [056](056-player-audience.md) | Adventure on players: action bar, titles, sounds and the tab list header and footer as components; the server as an audience; the missing Bukkit forms and `World#playSound` | Accepted; implemented, GameTests pending |
 
 ## Template
 
