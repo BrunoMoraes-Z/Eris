@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -38,12 +39,28 @@ import org.objectweb.asm.tree.VarInsnNode;
  * {@code $values()} that appends the added constants; {@code Biome#translationKey()} also uses the
  * key's namespace. Nothing else changes.
  *
+ * <p>{@code io.papermc.paper.tag.EntityTags} is changed too (section 6): the sets it fills by
+ * constant name take the vanilla constants only, so a mod's entity cannot fail their size checks.
+ *
  * <p>A class that does not have the expected shape (another Paper pin) fails the build.
  */
 public final class EnumRewriter {
 
     public static final String ENTITY_TYPE = "org/bukkit/entity/EntityType";
     public static final String BIOME = "org/bukkit/block/Biome";
+    public static final String ENTITY_TAGS = "io/papermc/paper/tag/EntityTags";
+
+    private static final String ENTITY_SET_TAG = "io/papermc/paper/tag/EntitySetTag";
+    private static final String BASE_TAG = "io/papermc/paper/tag/BaseTag";
+    private static final String CONTAINS = "(Ljava/lang/String;)L" + BASE_TAG + ";";
+    private static final Set<String> NAME_PATTERNS =
+            Set.of(
+                    "contains",
+                    "startsWith",
+                    "endsWith",
+                    "notContains",
+                    "notStartsWith",
+                    "notEndsWith");
 
     private static final String HOOK = "dev/brms/eris/mc1211/paper/ModdedEnums";
     private static final String ENTRY = HOOK + "$Entry";
@@ -65,7 +82,7 @@ public final class EnumRewriter {
                 }
             }
         }
-        for (String name : List.of(ENTITY_TYPE, BIOME)) {
+        for (String name : List.of(ENTITY_TYPE, BIOME, ENTITY_TAGS)) {
             byte[] original;
             try (InputStream in =
                     EnumRewriter.class.getClassLoader().getResourceAsStream(name + ".class")) {
@@ -81,7 +98,7 @@ public final class EnumRewriter {
     }
 
     /**
-     * The changed class of {@link #ENTITY_TYPE} or {@link #BIOME}.
+     * The changed class of {@link #ENTITY_TYPE}, {@link #BIOME} or {@link #ENTITY_TAGS}.
      *
      * @throws IllegalStateException when the class does not have the expected shape
      */
@@ -90,20 +107,70 @@ public final class EnumRewriter {
         ClassNode node = new ClassNode();
         reader.accept(node, 0);
         require(name.equals(node.name), name, "is " + node.name);
-        require("java/lang/Enum".equals(node.superName), name, "is not an enum");
-        if (name.equals(ENTITY_TYPE)) {
-            entityType(node);
-        } else if (name.equals(BIOME)) {
-            biome(node);
+        if (name.equals(ENTITY_TAGS)) {
+            entityTags(node);
+        } else if (name.equals(ENTITY_TYPE) || name.equals(BIOME)) {
+            require("java/lang/Enum".equals(node.superName), name, "is not an enum");
+            if (name.equals(ENTITY_TYPE)) {
+                entityType(node);
+            } else {
+                biome(node);
+            }
+            values(node);
         } else {
             throw new IllegalStateException("No rewrite for " + name);
         }
-        values(node);
         // Only maximums are computed: the existing frames stay, and the new loop writes its own, so
         // ASM never loads a Bukkit type to merge two.
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         node.accept(writer);
         return writer.toByteArray();
+    }
+
+    /**
+     * Sends the two {@code contains(name)} calls of the static initialiser to {@code
+     * ModdedEnums.entityTagContains}, which takes the same operands. Any other set built by name or
+     * predicate is unexpected.
+     */
+    private static void entityTags(ClassNode node) {
+        List<String> patterns = new ArrayList<>();
+        List<MethodInsnNode> calls = new ArrayList<>();
+        for (AbstractInsnNode insn : method(node, "<clinit>", "()V").instructions) {
+            require(!(insn instanceof InvokeDynamicInsnNode), node.name, "builds a set by lambda");
+            if (!(insn instanceof MethodInsnNode call)) {
+                continue;
+            }
+            require(
+                    !call.desc.contains("java/util/function/Predicate"),
+                    node.name,
+                    "builds a set by predicate");
+            if (NAME_PATTERNS.contains(call.name)) {
+                // The line numbers and labels between two instructions are not instructions.
+                AbstractInsnNode operand = call.getPrevious();
+                while (operand != null && operand.getOpcode() < 0) {
+                    operand = operand.getPrevious();
+                }
+                require(
+                        call.name.equals("contains")
+                                && call.desc.equals(CONTAINS)
+                                && call.owner.equals(ENTITY_SET_TAG)
+                                && operand instanceof LdcInsnNode,
+                        node.name,
+                        "builds a set by " + call.name + call.desc);
+                patterns.add(String.valueOf(((LdcInsnNode) operand).cst));
+                calls.add(call);
+            }
+        }
+        require(
+                patterns.equals(List.of("HORSE", "MINECART")),
+                node.name,
+                "builds sets by the names " + patterns);
+        for (MethodInsnNode call : calls) {
+            call.setOpcode(Opcodes.INVOKESTATIC);
+            call.owner = HOOK;
+            call.name = "entityTagContains";
+            call.desc = "(L" + ENTITY_SET_TAG + ";Ljava/lang/String;)L" + BASE_TAG + ";";
+        }
     }
 
     private static void entityType(ClassNode node) {

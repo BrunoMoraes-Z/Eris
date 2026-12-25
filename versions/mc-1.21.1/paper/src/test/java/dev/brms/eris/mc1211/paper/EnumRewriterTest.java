@@ -15,6 +15,8 @@ import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.LdcInsnNode;
 
 /** ADR-057 decisions 2 and 5: the build-time rewrite itself. */
 class EnumRewriterTest {
@@ -27,7 +29,7 @@ class EnumRewriterTest {
     }
 
     @Test
-    void theGeneratedDirectoryHoldsTheTwoReplacedClassesAndNothingElse() throws Exception {
+    void theGeneratedDirectoryHoldsTheReplacedClassesAndNothingElse() throws Exception {
         Path dir = Path.of(System.getProperty("eris.enumsDir"));
         try (var files = Files.walk(dir)) {
             assertThat(
@@ -35,8 +37,35 @@ class EnumRewriterTest {
                                     .map(f -> dir.relativize(f).toString().replace('\\', '/'))
                                     .toList())
                     .containsExactlyInAnyOrder(
-                            "org/bukkit/block/Biome.class", "org/bukkit/entity/EntityType.class");
+                            "org/bukkit/block/Biome.class",
+                            "org/bukkit/entity/EntityType.class",
+                            "io/papermc/paper/tag/EntityTags.class");
         }
+    }
+
+    @Test
+    void entityTagsWithOtherNamePatternsFailTheBuild() throws Exception {
+        byte[] original = original(EnumRewriter.ENTITY_TAGS);
+        ClassNode node = new ClassNode();
+        new ClassReader(original).accept(node, 0);
+        for (var method : node.methods) {
+            for (var insn : method.instructions) {
+                if (insn instanceof LdcInsnNode ldc && "HORSE".equals(ldc.cst)) {
+                    ldc.cst = "PIG";
+                }
+            }
+        }
+        ClassWriter writer = new ClassWriter(0);
+        node.accept(writer);
+        assertThatThrownBy(
+                        () -> EnumRewriter.rewrite(EnumRewriter.ENTITY_TAGS, writer.toByteArray()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("PIG");
+        // Rewritten already: the two name calls are gone.
+        byte[] rewritten = EnumRewriter.rewrite(EnumRewriter.ENTITY_TAGS, original);
+        assertThatThrownBy(() -> EnumRewriter.rewrite(EnumRewriter.ENTITY_TAGS, rewritten))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("by the names []");
     }
 
     @Test

@@ -1423,10 +1423,11 @@ dev/brms/eris/mc1211/paper/block-data.tsv lists the block data interfaces the
 Paper 1.21.1 server gives each vanilla block.
 
 
-Paper code in the Eris plugin layer (EntityType and Biome)
-----------------------------------------------------------
+Paper code in the Eris plugin layer (EntityType, Biome and EntityTags)
+----------------------------------------------------------------------
 Class: org/bukkit/entity/EntityType.class
 Class: org/bukkit/block/Biome.class
+Class: io/papermc/paper/tag/EntityTags.class
 
 Licence: GNU General Public License, version 3 (full text in LICENSE)
 Source:  modified from the published classes of PaperMC/Paper paper-api

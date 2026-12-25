@@ -11,9 +11,12 @@ import java.io.InputStream;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.ServiceLoader;
+import java.util.Set;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -47,12 +50,51 @@ class ModdedEnumsLayerTest {
         return ((Enum<?>) found).name();
     }
 
+    private static void entityTagsStayPapers(PluginLayerLoader layer) throws Exception {
+        Class<?> tags = layer.loadClass("io.papermc.paper.tag.EntityTags");
+        assertThat(tags.getProtectionDomain().getCodeSource().getLocation().toString())
+                .contains("eris-paper-binding");
+        try (URLClassLoader originals = EnumFixtures.originals()) {
+            Class<?> papers = originals.loadClass(tags.getName());
+            for (String set :
+                    List.of("UNDEADS", "HORSES", "MINECARTS", "SPLITTING_MOBS", "WATER_BASED")) {
+                List<String> expected = names(papers.getField(set).get(null));
+                assertThat(expected).as(set).isNotEmpty();
+                assertThat(names(tags.getField(set).get(null)))
+                        .as(set)
+                        .containsExactlyInAnyOrderElementsOf(expected);
+            }
+        }
+        // A set a plugin builds by predicate still sees the mods' entities.
+        Class<?> keyType = layer.loadClass("org.bukkit.NamespacedKey");
+        Predicate<Object> every = type -> true;
+        Object all =
+                layer.loadClass("io.papermc.paper.tag.EntitySetTag")
+                        .getConstructor(keyType, Predicate.class)
+                        .newInstance(
+                                keyType.getMethod("fromString", String.class)
+                                        .invoke(null, "somemod:every"),
+                                every);
+        assertThat(names(all))
+                .contains("SOMEMOD_WAR_HORSE", "SOMEMOD_BIG_MINECART", "HORSEMOD_FROG", "HORSE");
+    }
+
+    /** Not through {@code org.bukkit.Tag}, whose initialiser needs a server. */
+    private static List<String> names(Object tag) throws ReflectiveOperationException {
+        Set<?> values = (Set<?>) tag.getClass().getMethod("getValues").invoke(tag);
+        return values.stream().map(value -> ((Enum<?>) value).name()).toList();
+    }
+
     @Test
     void startingTheLayerGivesTheModsConstants(@TempDir Path tmp) throws Exception {
         FakeBridge bridge = new FakeBridge();
         // The hard cases of ModdedEnumsTest: minecraft:custom, colliding names, cave:spider.
         ModdedEnumsTest.KEYS.forEach(
                 (registry, keys) -> bridge.items.registries.put(registry, () -> keys));
+        // Section 6: names that EntityTags would take for horses and minecarts.
+        List<String> entities = new ArrayList<>(ModdedEnumsTest.KEYS.get("minecraft:entity_type"));
+        entities.addAll(List.of("somemod:war_horse", "somemod:big_minecart", "horsemod:frog"));
+        bridge.items.registries.put("minecraft:entity_type", () -> entities);
         EnumFixtures.RecordingLogger log = new EnumFixtures.RecordingLogger();
         Path plugins = Files.createDirectories(tmp.resolve("plugins"));
         Thread thread = Thread.currentThread();
@@ -89,6 +131,7 @@ class ModdedEnumsLayerTest {
                 assertThat(registered(layer, "ENTITY_TYPE", "a_b:c")).startsWith("A_B_C_");
                 assertThat(registered(layer, "BIOME", "somemod:deep/forest"))
                         .isEqualTo("SOMEMOD_DEEP_FOREST");
+                entityTagsStayPapers(layer);
                 assertThat(log.at(System.Logger.Level.ERROR)).isEmpty();
             } finally {
                 binding.close();

@@ -216,12 +216,12 @@ def generateStubs = tasks.register('generateStubs', JavaExec) {
 
 sourceSets.main.java.srcDir(generateStubs.map { generatedDir })
 
-// ADR-057: EntityType and Biome of paper-api, rewritten to take the constants of ModdedEnums. Like
+// ADR-057: EntityType, Biome and EntityTags of paper-api, rewritten for the constants of ModdedEnums. Like
 // the shadow classes they go to the root of the binding jar, ahead of paper-api on the layer class
 // path. They are not a source set output: nothing compiles against them.
 def enumsDir = layout.buildDirectory.dir('generated/enum-classes')
 def rewriteEnums = tasks.register('rewriteEnums', JavaExec) {
-    description = 'Writes the EntityType and Biome classes that take modded constants.'
+    description = 'Writes the EntityType, Biome and EntityTags classes for modded constants.'
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
     classpath = sourceSets.generator.runtimeClasspath
     mainClass = 'dev.brms.eris.mc1211.paper.generator.EnumRewriter'

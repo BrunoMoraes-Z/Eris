@@ -86,7 +86,7 @@ The jars below are layer jars (data files of the plugin layer, hashes in `layer.
 | jcl-over-slf4j | `jcl-over-slf4j-1.7.36.jar` | 1.7.36 | Maven Central | `ab57ca8fd223772c17365d121f59e94ecbf0ae59d08c03a3cb5b81071c019195` | Apache-2.0 (the pom, the module's `LICENSE.txt` at tag `v_1.7.36` and the sources headers; the rest of SLF4J is MIT) |
 | slf4j-nop | `slf4j-nop-2.0.9.jar` | 2.0.9 | Maven Central (same version as the layer's slf4j-api; Paper has a log4j binding instead) | `5612367b12bac3eacf4e6ff4e06ce5ba1c83c4d8d6d5e2ea5f924635717a6d83` | MIT |
 | `MavenLibraryResolver` replacement | `io/papermc/paper/plugin/loader/library/impl/MavenLibraryResolver.class` in `eris-paper-binding-*.jar` | paper-api build 128 (Paper 1.21.1 build 133) | PaperMC/Paper `paper-api` `io/papermc/paper/plugin/loader/library/impl/MavenLibraryResolver.java` @ `3cb8529` (ver/1.21.1), rebuilt from the published class | built from `versions/mc-1.21.1/paper/src/shadow/java` | GPL-3.0 (ADR-011 tier B; modified for Eris; provenance header in the file) |
-| `EntityType` and `Biome` rewrite | `org/bukkit/entity/EntityType.class` and `org/bukkit/block/Biome.class` in `eris-paper-binding-*.jar` | paper-api build 128 (Paper 1.21.1 build 133) | PaperMC/Paper `paper-api`, the published classes | written at build time by `EnumRewriter` (`versions/mc-1.21.1/paper/src/generator/java`) | GPL-3.0 (ADR-011 tier B; modified for Eris, ADR-057) |
+| `EntityType`, `Biome` and `EntityTags` rewrite | `org/bukkit/entity/EntityType.class`, `org/bukkit/block/Biome.class` and `io/papermc/paper/tag/EntityTags.class` in `eris-paper-binding-*.jar` | paper-api build 128 (Paper 1.21.1 build 133) | PaperMC/Paper `paper-api`, the published classes | written at build time by `EnumRewriter` (`versions/mc-1.21.1/paper/src/generator/java`) | GPL-3.0 (ADR-011 tier B; modified for Eris, ADR-057) |
 
 The other jars of the resolver chain (maven-resolver-api, -spi, -util, -impl, -named-locks, maven-resolver-provider and the Maven model jars) were already in the layer as dependencies of paper-api.
 
@@ -134,9 +134,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 The paper-api class hard-codes `new LocalRepository("libraries")`, the directory NeoForge's installer owns on an Eris server and that the lock walks, and cannot honour the operator's mirror, timeouts or offline switch (ADR-026 decision 3, option Y). The Eris class has the same public surface (`addDependency`, `addRepository`, `register`) and was rebuilt from the published class of paper-api 1.21.1-R0.1-SNAPSHOT build 128 (bytecode, not source), the jar Paper build 133 (commit `3cb8529`) ships; the file's header records this. It is packed in the binding jar's `shadow` source set, outside `dev.brms.eris`, which the architecture check excludes like the `gate` source set. It must be re-derived when the target Paper version changes (`docs/PORTING.md`).
 
-### `EntityType` and `Biome` rewrite
+### `EntityType`, `Biome` and `EntityTags` rewrite
 
-Both are enums in the 1.21.1 API, so a mod's entity type or biome had no constant. The build takes the two classes of the pinned paper-api jar and changes them with ASM (ADR-057): a private constructor that takes the real key, `$values()` appending the constants `ModdedEnums` supplies, and `Biome#translationKey()` using the key's namespace. They contain no Minecraft code. The build fails if a new Paper pin changes the shape of either class (`docs/PORTING.md`).
+Both are enums in the 1.21.1 API, so a mod's entity type or biome had no constant. The build takes the two classes of the pinned paper-api jar and changes them with ASM (ADR-057): a private constructor that takes the real key, `$values()` appending the constants `ModdedEnums` supplies, and `Biome#translationKey()` using the key's namespace. In `EntityTags` the two sets filled by constant name take the vanilla constants only (section 6). They contain no Minecraft code. The build fails if a new Paper pin changes the shape of any of them (`docs/PORTING.md`).
 
 ### Paper `reobf.tiny` (downloaded at run time, never shipped; ADR-017)
 
@@ -163,7 +163,7 @@ The inventory was taken from the built artifact on 2026-12-22.
 
 | Licence | Shipped components |
 |---|---|
-| GPL-3.0 | paper-api 1.21.1-R0.1-SNAPSHOT (build 128); spark 1.10.124 (or later versions; spark-api MIT); the `MavenLibraryResolver` replacement; the `EntityType` and `Biome` rewrite |
+| GPL-3.0 | paper-api 1.21.1-R0.1-SNAPSHOT (build 128); spark 1.10.124 (or later versions; spark-api MIT); the `MavenLibraryResolver` replacement; the `EntityType`, `Biome` and `EntityTags` rewrite |
 | GPL-2.0 with exceptions | mysql-connector-j 8.4.0 |
 | Apache-2.0 | commons-codec 1.16.0, commons-lang 2.6, commons-lang3 3.12.0, error_prone_annotations 2.18.0, guava 32.1.2-jre, failureaccess 1.0.1, listenablefuture, fastutil 8.5.6, gson 2.10.1, httpclient 4.5.14, httpcore 4.4.16, javax.inject 1, jcl-over-slf4j 1.7.36, json-simple 1.1.1, jspecify 1.0.0, jsr305 3.0.2, maven 3.9.6 (6 jars), maven-resolver 1.9.18 (7 jars), plexus-interpolation 1.26, plexus-utils 3.5.1, snakeyaml 2.2, sqlite-jdbc 3.46.0.0; in spark: async-profiler, byte-buddy-agent |
 | MIT | adventure 4.17.0 (8 jars), examination 1.3.0, option 1.0.0, brigadier 1.2.9, checker-qual 3.33.0, joml 1.10.5, slf4j 2.0.9; in spark: bytesocks, Java-WebSocket, adventure |

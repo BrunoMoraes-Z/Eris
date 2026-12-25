@@ -2,6 +2,8 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import io.papermc.paper.tag.BaseTag;
+import io.papermc.paper.tag.EntitySetTag;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -12,6 +14,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import org.bukkit.Keyed;
 import org.bukkit.NamespacedKey;
 
@@ -21,7 +24,7 @@ import org.bukkit.NamespacedKey;
  * for them while they initialise; {@link #publish} must therefore run before anything touches
  * either enum. The hooks never throw: an enum that cannot get its list stays vanilla.
  *
- * <p>This class must not initialise either enum itself.
+ * <p>Publishing and the two constant hooks must not initialise either enum.
  */
 public final class ModdedEnums {
 
@@ -57,6 +60,19 @@ public final class ModdedEnums {
     /** Called by the rewritten {@code Biome.$values()} with its vanilla constants. */
     public static Entry[] biomes(Enum<?>[] vanilla) {
         return BIOMES.entries(vanilla);
+    }
+
+    /**
+     * What the rewritten {@code EntityTags} calls instead of {@code EntitySetTag#contains(name)}
+     * (ADR-057 section 6): the vanilla constants whose name contains the text. A mod's name is
+     * never matched against a pattern, so Paper's size checks still hold.
+     */
+    public static BaseTag<org.bukkit.entity.EntityType, EntitySetTag> entityTagContains(
+            EntitySetTag tag, String text) {
+        // The predicate is handed constants, so EntityType is initialised when isAdded is asked.
+        return tag.add(
+                (Predicate<org.bukkit.entity.EntityType>)
+                        type -> !isAdded(type) && type.name().contains(text));
     }
 
     /**
