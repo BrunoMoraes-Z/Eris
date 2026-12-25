@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.paper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.brms.eris.bridge.ItemSnapshot;
 import java.io.IOException;
@@ -134,6 +135,10 @@ public final class SavedItemsScenario {
         assertItem(named, WIDGET, 3, widgetType);
         assertThat(named.getItemMeta().getDisplayName()).isEqualTo("Hi");
         assertItem(fromBytes(saved.get("plain")), WIDGET, 1, widgetType);
+        // Bytes hold the key and no placeholder: the game cannot parse an item that is not
+        // registered (McItems#fromSnbt answers empty, as the fake), with or without this change.
+        assertThatThrownBy(() -> fromBytes(saved.get("gone")))
+                .isInstanceOf(IllegalArgumentException.class);
         assertItem(
                 fromBytes(saved.get("voidblock")),
                 "minecraft:structure_void",
