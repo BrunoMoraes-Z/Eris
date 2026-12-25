@@ -12,6 +12,8 @@ import java.util.Set;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.kyori.adventure.translation.GlobalTranslator;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
@@ -1244,6 +1246,63 @@ public class ErisPlayer extends UnsupportedPlayer {
         java.util.Locale parsed =
                 net.kyori.adventure.translation.Translator.parseLocale(bridge.locale());
         return parsed != null ? parsed : java.util.Locale.US;
+    }
+
+    /**
+     * Paper's {@code CraftPlayer#openBook(ItemStack)}: the same checks and messages (build 133,
+     * {@code javap}). Paper swaps the book into the main hand; Eris only sends packets, so the
+     * inventory is never written (ADR-022 Amendment H).
+     */
+    @Override
+    public void openBook(org.bukkit.inventory.ItemStack book) {
+        if (book == null) {
+            throw new IllegalArgumentException("ItemStack cannot be null");
+        }
+        if (book.getType() != org.bukkit.Material.WRITTEN_BOOK) {
+            throw new IllegalArgumentException(
+                    "ItemStack Material (" + book.getType() + ") must be Material.WRITTEN_BOOK");
+        }
+        // Taken now, so that a later change of the stack does not reach a queued call.
+        sendBook(server.items().snapshotOf(book));
+    }
+
+    /**
+     * Paper's {@code PaperAdventure#asItemStack(Book, Locale)} (build 133, {@code javap}): title
+     * and author as plain text in the player's locale, the title at most 32 characters. Paper
+     * renders the pages with the {@code GlobalTranslator} when it encodes the packet; Eris renders
+     * them here.
+     */
+    @Override
+    public void openBook(net.kyori.adventure.inventory.Book book) {
+        java.util.Locale locale = locale();
+        String title = plain(book.title(), locale);
+        if (title.length() > ErisBookMeta.MAX_TITLE) {
+            throw new IllegalArgumentException(
+                    "Field 'title' has a maximum length of "
+                            + ErisBookMeta.MAX_TITLE
+                            + " but was passed '"
+                            + title
+                            + "', which was "
+                            + title.length()
+                            + " characters long.");
+        }
+        sendBook(
+                ErisBookMeta.written(
+                        server,
+                        title,
+                        plain(book.author(), locale),
+                        book.pages().stream()
+                                .map(page -> GlobalTranslator.render(page, locale))
+                                .toList()));
+    }
+
+    private void sendBook(dev.brms.eris.bridge.ItemSnapshot book) {
+        AsyncGuard.run(server, "Player#openBook", () -> bridge.openBook(book));
+    }
+
+    private static String plain(Component component, java.util.Locale locale) {
+        return PlainTextComponentSerializer.plainText()
+                .serialize(GlobalTranslator.render(component, locale));
     }
 
     @Override

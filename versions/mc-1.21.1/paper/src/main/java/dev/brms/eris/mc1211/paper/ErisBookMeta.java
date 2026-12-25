@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.ItemSnapshot;
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -10,7 +11,10 @@ import java.util.List;
 import java.util.Map;
 import net.kyori.adventure.inventory.Book;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.md_5.bungee.api.chat.BaseComponent;
+import net.md_5.bungee.chat.ComponentSerializer;
 import org.bukkit.configuration.serialization.DelegateDeserialization;
 import org.bukkit.inventory.meta.BookMeta;
 
@@ -32,6 +36,28 @@ final class ErisBookMeta extends ErisItemMeta implements BookMeta {
 
     ErisBookMeta(ErisServer server, ItemSnapshot data) {
         super(server, data);
+    }
+
+    /**
+     * The written book shown for an Adventure {@code Book}, as Paper's {@code
+     * PaperAdventure#asItemStack}: generation 0, not resolved, the pages as components. The caller
+     * has checked the title's length and rendered the pages for the viewer.
+     */
+    static ItemSnapshot written(
+            ErisServer server, String title, String author, List<Component> pages) {
+        ErisBookMeta meta = new ErisBookMeta(server, ItemSnapshot.of("minecraft:written_book", 1));
+        Map<String, Object> content = new LinkedHashMap<>();
+        content.put("title", raw(title));
+        content.put("author", author);
+        content.put("generation", 0);
+        content.put("resolved", false);
+        if (!pages.isEmpty()) {
+            List<Object> values = new ArrayList<>(pages.size());
+            pages.forEach(page -> values.add(meta.pageOf(page)));
+            content.put("pages", values);
+        }
+        meta.putContent(content);
+        return meta.data();
     }
 
     private boolean signed() {
@@ -120,9 +146,7 @@ final class ErisBookMeta extends ErisItemMeta implements BookMeta {
 
     private Object pageOf(Component page) {
         if (signed()) {
-            return raw(
-                    net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson()
-                            .serialize(page));
+            return raw(GsonComponentSerializer.gson().serialize(page));
         }
         return raw(truncate(PlainTextComponentSerializer.plainText().serialize(page)));
     }
@@ -372,11 +396,91 @@ final class ErisBookMeta extends ErisItemMeta implements BookMeta {
 
     @Override
     public BookMeta.Spigot spigot() {
-        throw Unsupported.method("BookMeta#spigot()");
+        return new SpigotPages();
     }
 
     @Override
     public ErisBookMeta clone() {
         return (ErisBookMeta) super.clone();
+    }
+
+    /**
+     * The pages as BungeeCord components, as Paper's {@code CraftMetaBook$SpigotMeta} and {@code
+     * CraftMetaBookSigned$SpigotMeta} (read with {@code javap} on build 133). A written book keeps
+     * the components, with their click and hover events; a writable book stores their legacy text.
+     */
+    private final class SpigotPages extends BookMeta.Spigot {
+
+        private BaseComponent[] bungee(Object page) {
+            Component component = signed() ? component(page) : ErisText.fromLegacy(string(page));
+            return ComponentSerializer.parse(GsonComponentSerializer.gson().serialize(component));
+        }
+
+        private Object fromBungee(BaseComponent[] page) {
+            BaseComponent[] components = page == null ? new BaseComponent[0] : page;
+            Component component =
+                    GsonComponentSerializer.gson()
+                            .deserialize(ComponentSerializer.toString(components));
+            // Not truncated, unlike the String setters.
+            return signed() ? pageOf(component) : raw(ErisText.legacy(component));
+        }
+
+        @Override
+        public BaseComponent[] getPage(int page) {
+            List<Object> pages = rawPages();
+            if (page < 1 || page > pages.size()) {
+                throw new IllegalArgumentException("Invalid page number");
+            }
+            return bungee(pages.get(page - 1));
+        }
+
+        @Override
+        public void setPage(int page, BaseComponent... data) {
+            List<Object> pages = rawPages();
+            if (page < 1 || page > pages.size()) {
+                throw new IllegalArgumentException(
+                        "Invalid page number " + page + "/" + pages.size());
+            }
+            pages.set(page - 1, fromBungee(data));
+            putRawPages(pages);
+        }
+
+        @Override
+        public void setPages(BaseComponent[]... pages) {
+            setPages(Arrays.asList(pages));
+        }
+
+        @Override
+        public void setPages(List<BaseComponent[]> pages) {
+            List<Object> result = new ArrayList<>();
+            pages.forEach(page -> append(result, fromBungee(page)));
+            putRawPages(result);
+        }
+
+        @Override
+        public void addPage(BaseComponent[]... pages) {
+            List<Object> result = rawPages();
+            for (BaseComponent[] page : pages) {
+                append(result, fromBungee(page));
+            }
+            putRawPages(result);
+        }
+
+        /** A snapshot of the pages; each read parses a new array, as on Paper. */
+        @Override
+        public List<BaseComponent[]> getPages() {
+            List<Object> copy = rawPages();
+            return new AbstractList<>() {
+                @Override
+                public BaseComponent[] get(int index) {
+                    return bungee(copy.get(index));
+                }
+
+                @Override
+                public int size() {
+                    return copy.size();
+                }
+            };
+        }
     }
 }

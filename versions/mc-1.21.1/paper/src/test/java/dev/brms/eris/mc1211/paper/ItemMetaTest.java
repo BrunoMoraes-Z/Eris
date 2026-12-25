@@ -18,6 +18,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import net.md_5.bungee.api.chat.BaseComponent;
+import net.md_5.bungee.api.chat.ClickEvent;
+import net.md_5.bungee.api.chat.HoverEvent;
+import net.md_5.bungee.api.chat.TextComponent;
+import net.md_5.bungee.api.chat.hover.content.Text;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.DyeColor;
@@ -205,6 +210,127 @@ class ItemMetaTest {
         assertThat(((BookMeta) signed.getItemMeta()).getGeneration())
                 .isEqualTo(BookMeta.Generation.TATTERED);
         assertThatThrownBy(() -> book.getPage(3)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void spigotPagesOfAWrittenBookKeepTheirEvents() {
+        ItemStack signed = stack("written_book");
+        BookMeta meta = (BookMeta) signed.getItemMeta();
+        BookMeta.Spigot spigot = meta.spigot();
+        TextComponent link = new TextComponent("link");
+        link.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/spawn"));
+        link.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new Text("tip")));
+
+        spigot.addPage(new BaseComponent[] {link}, null);
+        assertThat(meta.getPageCount()).isEqualTo(2);
+        assertEvents(spigot.getPage(1));
+        assertThat(BaseComponent.toPlainText(spigot.getPage(2))).isEmpty();
+
+        signed.setItemMeta(meta);
+        BookMeta.Spigot read = ((BookMeta) signed.getItemMeta()).spigot();
+        assertEvents(read.getPage(1));
+        assertThat(meta.page(1).clickEvent())
+                .isEqualTo(net.kyori.adventure.text.event.ClickEvent.runCommand("/spawn"));
+        assertThat(meta.page(1).hoverEvent()).isNotNull();
+
+        spigot.setPage(2, link);
+        assertEvents(spigot.getPage(2));
+        spigot.setPage(2, (BaseComponent[]) null);
+        assertThat(BaseComponent.toPlainText(spigot.getPage(2))).isEmpty();
+
+        spigot.setPages(page("a"), page("b"), page("x".repeat(2000)));
+        assertThat(meta.getPageCount()).isEqualTo(3);
+        assertThat(BaseComponent.toPlainText(spigot.getPage(3))).hasSize(2000);
+        spigot.setPages(java.util.Collections.singletonList(new BaseComponent[] {link}));
+        assertThat(meta.getPageCount()).isOne();
+
+        java.util.List<BaseComponent[]> pages = spigot.getPages();
+        spigot.addPage(page("later"));
+        assertThat(pages).hasSize(1);
+        assertEvents(pages.get(0));
+        pages.get(0)[0].setClickEvent(null);
+        assertEvents(pages.get(0));
+        assertThatThrownBy(() -> pages.add(page("no")))
+                .isInstanceOf(UnsupportedOperationException.class);
+
+        assertThatThrownBy(() -> spigot.getPage(0)).hasMessage("Invalid page number");
+        assertThatThrownBy(() -> spigot.getPage(3)).hasMessage("Invalid page number");
+        assertThatThrownBy(() -> spigot.setPage(3, link))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid page number 3/2");
+
+        spigot.setPages(new java.util.ArrayList<BaseComponent[]>());
+        assertThat(meta.hasPages()).isFalse();
+    }
+
+    @Test
+    void spigotPagesOfAWritableBookAreLegacyText() {
+        ItemStack draft = stack("writable_book");
+        BookMeta meta = (BookMeta) draft.getItemMeta();
+        BookMeta.Spigot spigot = meta.spigot();
+        TextComponent red = new TextComponent("red");
+        red.setColor(net.md_5.bungee.api.ChatColor.RED);
+
+        spigot.addPage(new BaseComponent[] {red}, null);
+        assertThat(meta.getPage(1)).isEqualTo("\u00a7cred");
+        assertThat(meta.getPage(2)).isEmpty();
+        assertThat(spigot.getPage(1)[0].toLegacyText()).contains("\u00a7cred");
+
+        // Unlike the String setters, not cut at 1024, as on Paper.
+        spigot.setPage(2, page("x".repeat(2000)));
+        assertThat(meta.getPage(2)).hasSize(2000);
+        spigot.setPage(2, (BaseComponent[]) null);
+        assertThat(meta.getPage(2)).isEmpty();
+
+        spigot.setPages(page("a"), page("b"));
+        assertThat(meta.getPages()).containsExactly("a", "b");
+        spigot.setPages(java.util.Collections.singletonList(page("c")));
+        assertThat(meta.getPages()).containsExactly("c");
+
+        java.util.List<BaseComponent[]> pages = spigot.getPages();
+        spigot.addPage(page("d"));
+        assertThat(pages).hasSize(1);
+        assertThat(BaseComponent.toPlainText(pages.get(0))).isEqualTo("c");
+        assertThatThrownBy(() -> pages.remove(0)).isInstanceOf(UnsupportedOperationException.class);
+
+        for (int i = 0; i < 110; i++) {
+            spigot.addPage(page("p"));
+        }
+        assertThat(meta.getPageCount()).isEqualTo(100);
+
+        assertThatThrownBy(() -> spigot.getPage(101)).hasMessage("Invalid page number");
+        assertThatThrownBy(() -> spigot.setPage(0, red)).hasMessage("Invalid page number 0/100");
+
+        spigot.setPages(new java.util.ArrayList<BaseComponent[]>());
+        assertThat(meta.hasPages()).isFalse();
+        draft.setItemMeta(meta);
+        assertThat(snapshot(draft).set()).isEmpty();
+    }
+
+    private static BaseComponent[] page(String text) {
+        return new BaseComponent[] {new TextComponent(text)};
+    }
+
+    private static void assertEvents(BaseComponent[] page) {
+        BaseComponent found = find(page);
+        assertThat(found).isNotNull();
+        assertThat(found.getClickEvent().getValue()).isEqualTo("/spawn");
+        assertThat(found.getHoverEvent().getContents()).hasSize(1);
+    }
+
+    private static BaseComponent find(BaseComponent[] components) {
+        for (BaseComponent component : components) {
+            if (component.getClickEvent() != null) {
+                return component;
+            }
+            if (component.getExtra() != null) {
+                BaseComponent found = find(component.getExtra().toArray(BaseComponent[]::new));
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     @Test
