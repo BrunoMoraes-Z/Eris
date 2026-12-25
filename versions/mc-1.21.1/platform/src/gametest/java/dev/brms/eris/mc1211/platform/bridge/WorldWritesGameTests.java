@@ -21,6 +21,8 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ClientboundBundlePacket;
+import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
@@ -120,6 +122,9 @@ public final class WorldWritesGameTests {
         int[][] near = {
             {x - 4, y, z}, {x + 4, y, z}, {x, y - 4, z}, {x, y + 4, z}, {x, y, z - 4}, {x, y, z + 4}
         };
+        // The test world is kept between runs: start from a biome of our own.
+        world.setBiome(x, y, z, "minecraft:plains");
+        world.setBiome(x, world.maxHeight() - 1, z, "minecraft:plains");
         String[] before = new String[near.length];
         for (int i = 0; i < near.length; i++) {
             before[i] = world.biome(near[i][0], near[i][1], near[i][2]);
@@ -159,6 +164,25 @@ public final class WorldWritesGameTests {
         helper.succeed();
     }
 
+    /** The chunk packets for {@code pos} on the wire, bundled ones included. */
+    private static long chunkPackets(EmbeddedChannel channel, ChunkPos pos) {
+        long found = 0;
+        for (Object message : channel.outboundMessages()) {
+            Iterable<?> packets =
+                    message instanceof ClientboundBundlePacket bundle
+                            ? bundle.subPackets()
+                            : List.of(message);
+            for (Object packet : packets) {
+                if (packet instanceof ClientboundLevelChunkWithLightPacket chunk
+                        && chunk.getX() == pos.x
+                        && chunk.getZ() == pos.z) {
+                    found++;
+                }
+            }
+        }
+        return found;
+    }
+
     @GameTest(template = "empty")
     public static void aRefreshSendsTheChunkToWhoHasItAgain(GameTestHelper helper) {
         WorldBridge world = world(helper, helper.getLevel().dimension().location().toString());
@@ -178,9 +202,15 @@ public final class WorldWritesGameTests {
                     }
                 };
         NeoForge.EVENT_BUS.addListener(listener);
+        var channel = (EmbeddedChannel) player.connection.getConnection().channel();
+        channel.runPendingTasks();
+        channel.outboundMessages().clear();
         try {
             require(helper, world.refreshChunk(pos.x, pos.z), "a loaded chunk");
             require(helper, sent.get() == 1, "sent once, not " + sent.get());
+            channel.runPendingTasks();
+            long packets = chunkPackets(channel, pos);
+            require(helper, packets == 1, "one chunk packet, not " + packets);
         } finally {
             NeoForge.EVENT_BUS.unregister(listener);
             removePlayer(helper, player);

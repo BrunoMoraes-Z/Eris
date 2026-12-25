@@ -176,7 +176,7 @@ Known difference: a brushable block (suspicious sand or gravel) is not `Lootable
 
 - **`World#getBiome` and `Block#getBiome`** fit now: they are a listed gap of EssentialsX and share the biome key. `WorldBridge#biome(x, y, z)` is added with the semantics of fact 6. Off the server thread it must not use `Level#getChunk`, which waits for the server thread: published chunk, else the generator.
 - **`ChunkSnapshot`** is covered completely by `ChunkCapture`: every method of the 1.21.1 interface has a source, except the legacy `getData`, which stays unsupported.
-- **`getComputedBiome`, `setBiome` (now [ADR-055](055-world-writes-power-and-facade-text.md)), `World#getEmptyChunkSnapshot` and the biome registry** stay in M6. Each is an addition, not a change of these methods.
+- **`getComputedBiome`, `World#getEmptyChunkSnapshot` and the biome registry** stay in M6 (`setBiome` is implemented by [ADR-055](055-world-writes-power-and-facade-text.md)). Each is an addition, not a change of these methods.
 
 ### Work and acceptance
 
