@@ -59,8 +59,8 @@ public final class Blocks {
     }
 
     /**
-     * The Bukkit biome of a registry key. A biome without a constant (a mod's or a datapack's) is
-     * {@link Biome#CUSTOM}, as Paper answers.
+     * The Bukkit biome of a registry key. A mod's or a datapack's biome has its own constant
+     * (ADR-057, where Paper says {@code CUSTOM}); a key without one is {@link Biome#CUSTOM}.
      */
     static Biome biomeOf(String biomeKey) {
         Biome biome = BIOMES.get(biomeKey);

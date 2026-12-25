@@ -131,8 +131,15 @@ final class FakeItems implements ItemBridge {
                 key, new ItemTypeInfo(key, stack, damage, block, "item." + key.replace(':', '.')));
     }
 
+    /** Registries a test fills itself, or makes throw (ADR-057). */
+    final java.util.Map<String, java.util.function.Supplier<List<String>>> registries =
+            new java.util.HashMap<>();
+
     @Override
     public List<String> keys(String registryId) {
+        if (registries.containsKey(registryId)) {
+            return registries.get(registryId).get();
+        }
         if (ITEMS.equals(registryId)) {
             return new ArrayList<>(items.keySet());
         }
