@@ -463,8 +463,9 @@ final class ErisObjects {
 
     /**
      * The shape of an entity type. A vanilla key keeps exactly the interface Paper's {@code
-     * EntityType} gives it (the API class); category and tameable flag decide only for keys the API
-     * does not know (a mod's). A test asserts the two derivations agree for every vanilla type.
+     * EntityType} gives it (the API class); category and tameable flag decide for a mod's key,
+     * whose added constant has only a placeholder class (ADR-057), and for a key with no constant.
+     * A test asserts the two derivations agree for every vanilla type.
      */
     static EntityShape shapeOf(
             String typeKey,
@@ -472,7 +473,10 @@ final class ErisObjects {
             boolean tameable,
             boolean living) {
         EntityType type = ErisEntity.typeOf(typeKey);
-        if (type != EntityType.UNKNOWN && type.getEntityClass() != null) {
+        // An added constant's class is only a placeholder (ADR-057): the category decides.
+        if (type != EntityType.UNKNOWN
+                && !ModdedEnums.isAdded(type)
+                && type.getEntityClass() != null) {
             return fromApi(type.getEntityClass(), living);
         }
         return fromCategory(category, tameable, living);
