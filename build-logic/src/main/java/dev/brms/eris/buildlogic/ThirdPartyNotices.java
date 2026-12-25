@@ -59,7 +59,9 @@ public final class ThirdPartyNotices {
     /** Entries of the first-party jars nested in it, classes and jars aside. */
     private static final Pattern NESTED_RESOURCE = Pattern.compile(
             "META-INF/(MANIFEST\\.MF|accesstransformer\\.cfg|neoforge\\.mods\\.toml"
-                    + "|services/(dev\\.brms\\.eris|io\\.papermc|org\\.bukkit)\\..*)"
+                    + "|services/(dev\\.brms\\.eris|io\\.papermc|org\\.bukkit)\\..*"
+                    // Eris's provider of Adventure's boss bar extension point (ADR-053).
+                    + "|services/net\\.kyori\\.adventure\\.bossbar\\.BossBarImplementation\\$Provider)"
                     + "|eris\\.mixins\\.json|eris-version\\.properties"
                     + "|eris/(craftbukkit/facade|plugin-layer/layer)\\.sha256"
                     + "|eris-plugin-compat/[^/]+\\.toml|served-defaults/[^/]+\\.yml"
