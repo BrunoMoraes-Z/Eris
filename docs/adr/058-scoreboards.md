@@ -1,6 +1,6 @@
 # ADR-058: Scoreboards, and what Multiverse-Core needs to load
 
-- Status: Proposed; design by `eris-architect`. T1 is implemented (the `WorldBridge` members are abstract). T2 to T4 are not: `GameBridge#scoreboards` and every scoreboard still throw. The mod-dimension run on the test pack of the T1 acceptance is still open
+- Status: Proposed; design by `eris-architect`. T1 is implemented (the `WorldBridge` members are abstract). T2 (platform) is implemented. T3 and T4 are not: plugins still cannot use scoreboards, and `GameBridge#scoreboards` keeps its throwing default until T3 merges. The mod-dimension run on the test pack of the T1 acceptance is still open
 - Date: 2026-12-25
 - Relates to: ADR-009 (threads), ADR-012 (facade), ADR-022 (presentation packets), ADR-053 (same form of contract), ADR-055 (one set of game rules)
 - Evidence: Paper facts were read in the decompiled 1.21.1 build 133 server, game facts in the NeoForge 21.1.268 patched sources, plugin facts in the decompiled Multiverse-Core 5.9.0 jar, mod facts in the jars of the test pack. No server was run. **[to verify]** marks what the implementer must check
@@ -50,7 +50,7 @@ The Javadoc is the contract. Contract test: `ScoreboardContractTest`.
 Rules:
 
 1. It overrides every `on...` method of `Scoreboard` and does not call `super`: those bodies are empty, and Lootr's hooks sit in them.
-2. `addPlayerToTeam` needs `super`, and Lootr injects there: it clears its team cache and, with team loot on, synchronises the team's players. **[to verify]** that this only costs a refresh; Lootr must keep answering from the main scoreboard.
+2. `addPlayerToTeam` and `removePlayerFromTeam` need `super`, and Lootr injects in both: it drops its team cache and, with team loot on, resynchronises players. Read in Lootr 1.11.38.128, this only costs a refresh. `MinecraftDefaultTeamResolver` refills the cache from `Level#getScoreboard()` (the main scoreboard), answers from `Player#getTeam` (the same) and derives a team's id from its name. The resynchronisation of a team selects the online players whose `getTeam()` is that very object, so none for a private team. The one of a removed member resends which nearby containers that player has seen opened; it reads and sends only.
 3. Tracking follows `ServerScoreboard`: an objective is sent when it gets its first slot and its scores only while it has one.
 4. The state per player is keyed by UUID with the `connection` it was set for; another connection means the main scoreboard. It is dropped at the end of the logout listener, after the quit hook. The `ServerPlayer` object changes at respawn, so it is never the key.
 5. `show` changes the state first, then sends: for the old scoreboard, removal of each displayed objective (once) and of each team; for the new one, every team, then each displayed objective with its scores. Same order as `PlayerList#updateEntireScoreboard`, which is protected and takes a `ServerScoreboard`, so the platform has its own method for both kinds.
@@ -113,6 +113,8 @@ Found by comparing every Bukkit call in the jar with the classes of the binding.
 - A number format of a mod's own type reads as none. Paper throws.
 - PvP set by a plugin lasts until the server stops, as on Paper. Multiverse sets it to its own value, `true` by default, for every world: with `pvp=false` in `server.properties` it turns PvP on, on Paper and here.
 - Difficulty, spawn and `spawnChunkRadius` are shared by all dimensions.
+- Multiverse-Core applies its `worlds.yml` on every boot. It writes the difficulty of the overworld's entry again, so a change an owner made in the game is undone. `spawnChunkRadius` follows its keep-spawn-in-memory setting (section 6): off writes 0 on every boot, on writes the default only over 0, so an owner's non-zero radius survives.
+- The mod case of PvP is overridden too: a mod that refuses PvP through `MinecraftServer#setPvpAllowed` is replaced by the per-level value a plugin set. A mod that changes the answer of `ServerPlayer#isPvpAllowed` still wins.
 
 ### 8. Racy reads
 

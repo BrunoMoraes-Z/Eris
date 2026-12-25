@@ -1395,6 +1395,108 @@ public final class NoPluginAllocationGameTests {
         helper.succeed();
     }
 
+    /**
+     * ADR-058: the scoreboard hooks, measured on the merged methods alone, with no private viewer
+     * and no private criterion allocate 0 B. The control only shows that the measurement sees one
+     * 16 B object per call; {@code ScoreboardGameTests} shows that the hooks reach their code.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void scoreboardHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        Runnable restore = suspendPlugins();
+        try {
+            var server = helper.getLevel().getServer();
+            var board = server.getScoreboard();
+            var player = player(helper);
+            var players = server.getPlayerList();
+            var packet =
+                    new net.minecraft.network.protocol.game.ClientboundResetScorePacket("x", null);
+            var holder = net.minecraft.world.scores.ScoreHolder.forNameOnly("x");
+            var criteria = net.minecraft.world.scores.criteria.ObjectiveCriteria.DEATH_COUNT;
+            java.util.List<net.minecraft.world.scores.Objective> objectives = java.util.List.of();
+            java.util.function.Consumer<net.minecraft.world.scores.Objective> each = o -> {};
+            java.util.function.Consumer<net.minecraft.world.scores.ScoreAccess> action = a -> {};
+            var broadcast = merged(net.minecraft.server.ServerScoreboard.class, "eris$broadcast");
+            var send = merged(net.minecraft.server.ServerScoreboard.class, "eris$send");
+            var update =
+                    merged(net.minecraft.world.scores.Scoreboard.class, "eris$privateCriteria");
+
+            java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
+            calls.put(
+                    "broadcast",
+                    () ->
+                            intSink =
+                                    (boolean)
+                                                    broadcast.invokeExact(
+                                                            board,
+                                                            players,
+                                                            (net.minecraft.network.protocol.Packet<
+                                                                            ?>)
+                                                                    packet)
+                                            ? 1
+                                            : 0);
+            calls.put(
+                    "send",
+                    () ->
+                            intSink =
+                                    (boolean)
+                                                    send.invokeExact(
+                                                            board,
+                                                            player.connection,
+                                                            (net.minecraft.network.protocol.Packet<
+                                                                            ?>)
+                                                                    packet)
+                                            ? 1
+                                            : 0);
+            calls.put(
+                    "criteria",
+                    () ->
+                            intSink =
+                                    (boolean)
+                                                    update.invokeExact(
+                                                            (net.minecraft.world.scores.Scoreboard)
+                                                                    board,
+                                                            objectives,
+                                                            each,
+                                                            criteria,
+                                                            holder,
+                                                            action)
+                                            ? 1
+                                            : 0);
+
+            java.util.List<String> failures = new java.util.ArrayList<>();
+            if (dev.brms.eris.mc1211.platform.ScoreboardMixinSupport.viewing()) {
+                failures.add("a private viewer is left over: the idle path is not measured");
+            }
+            if (dev.brms.eris.mc1211.platform.ScoreboardMixinSupport.counting()) {
+                failures.add("a private criterion is left over: the idle path is not measured");
+            }
+            for (var entry : calls.entrySet()) {
+                long idle = smallestRound(entry.getValue());
+                System.out.println(
+                        "ERIS-ALLOC scoreboard "
+                                + entry.getKey()
+                                + " idle bytes="
+                                + idle
+                                + "/"
+                                + PER_CALL_SAMPLES);
+                if (idle != 0) {
+                    failures.add(entry.getKey() + " allocates " + idle + " B with no plugin");
+                }
+            }
+            long control = smallestRound(() -> sink = new Object()) / PER_CALL_SAMPLES;
+            if (control != 16) {
+                failures.add("the control reads " + control + " B/call");
+            }
+            if (!failures.isEmpty()) {
+                helper.fail(String.join("; ", failures));
+            }
+        } finally {
+            restore.run();
+        }
+        helper.succeed();
+    }
+
     /** The merged tame hook, named by a real call of its site (see {@link #placeHook}). */
     private static java.lang.invoke.MethodHandle tameHook(
             net.minecraft.world.entity.animal.Animal animal) throws ReflectiveOperationException {
