@@ -9,6 +9,10 @@ description = 'CraftBukkit facade for 1.21.1 (ADR-012): CraftServer, CraftPlayer
 // runs: ModDevGradle is applied for the compile dependencies alone.
 neoForge {
     version = '21.1.268'
+    // The platform's transformers are live at runtime for the whole game; the facade compiles
+    // against the same widened members.
+    accessTransformers.from(
+            project(':versions:mc-1.21.1:platform').file('src/main/resources/META-INF/accesstransformer.cfg'))
 }
 
 // ModDevGradle adds project repositories, which makes the settings repositories (Paper API, the

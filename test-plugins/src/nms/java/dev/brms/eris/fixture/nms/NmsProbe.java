@@ -5,7 +5,9 @@ package dev.brms.eris.fixture.nms;
 import com.google.common.collect.Multimap;
 import com.mojang.authlib.properties.Property;
 import java.lang.reflect.Field;
+import net.minecraft.Util;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import org.bukkit.Bukkit;
@@ -17,12 +19,15 @@ import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.permissions.PermissibleBase;
 import org.bukkit.permissions.PermissionAttachmentInfo;
+import org.spigotmc.WatchdogThread;
 
 /**
  * Every Minecraft and CraftBukkit reference of the N1 fixture. Each step reports its own outcome so
  * the report shows which step failed instead of stopping at the first. Steps:
  *
  * <ul>
+ *   <li>{@code watchdog}: WorldEdit's reflective steps on {@code WatchdogThread} and the time
+ *       {@code tick()} moves (ADR-059);
  *   <li>{@code cast}: {@code (CraftPlayer) player} and {@code getHandle()} (same object twice);
  *   <li>{@code field}: reads {@code ServerPlayer#experienceLevel} and {@code connection} (Mojang
  *       names, public fields) and the game profile name;
@@ -61,6 +66,7 @@ final class NmsProbe {
         out.append(" blocks=").append(step(() -> NmsBlocksProbe.blocks(player)));
         out.append(" states=").append(step(() -> NmsBlocksProbe.states(player)));
         out.append(" perm=").append(step(() -> perm(player)));
+        out.append(" watchdog=").append(step(() -> watchdog(player)));
         // These two fill and clear the inventory, so only for the player the system test joins.
         if (player.getName().equals("NmsBot")) {
             out.append(" views=").append(step(() -> NmsViewsProbe.views(player)));
@@ -82,6 +88,30 @@ final class NmsProbe {
                 out.append(c == t ? ": " : " <- ").append(c.getMessage());
             }
             return out.append(')').toString();
+        }
+    }
+
+    /**
+     * ADR-059: WorldEdit's own steps ({@code SpigotWatchdog}), then the effect on the time the
+     * vanilla watchdog reads, set 30 s back as a long edit leaves it and restored afterwards.
+     */
+    private static String watchdog(Player player) throws ReflectiveOperationException {
+        Field instanceField = WatchdogThread.class.getDeclaredField("instance");
+        instanceField.setAccessible(true);
+        Field lastTickField = WatchdogThread.class.getDeclaredField("lastTick");
+        lastTickField.setAccessible(true);
+        Object instance = instanceField.get(null);
+        boolean armed = (Long) lastTickField.get(instance) != 0L;
+        MinecraftServer server = ((CraftPlayer) player).getHandle().getServer();
+        long saved = server.getNextTickTime();
+        long stale = Util.getNanos() - 30_000_000_000L;
+        try {
+            server.nextTickTimeNanos = stale;
+            long before = Util.getNanos();
+            WatchdogThread.tick();
+            return armed + "/" + (server.getNextTickTime() >= before);
+        } finally {
+            server.nextTickTimeNanos = saved;
         }
     }
 

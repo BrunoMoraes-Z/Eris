@@ -209,6 +209,37 @@ public final class ItemBridgeGameTests {
         helper.succeed();
     }
 
+    /** ADR-059: the tag ids are the registry's own, mod and loader tags included. */
+    @GameTest(template = "empty")
+    public static void tagKeysAreTheRegistrysTags(GameTestHelper helper) {
+        var items = PluginService.bridge().items();
+        for (var entry :
+                java.util.Map.of(
+                                ItemBridge.ITEMS,
+                                net.minecraft.core.registries.BuiltInRegistries.ITEM,
+                                ItemBridge.BLOCKS,
+                                net.minecraft.core.registries.BuiltInRegistries.BLOCK)
+                        .entrySet()) {
+            java.util.List<String> keys = items.tagKeys(entry.getKey());
+            java.util.Set<String> expected =
+                    entry.getValue()
+                            .getTagNames()
+                            .map(tag -> tag.location().toString())
+                            .collect(java.util.stream.Collectors.toSet());
+            require(helper, !keys.isEmpty(), "no tags in " + entry.getKey());
+            require(helper, java.util.Set.copyOf(keys).equals(expected), "tag ids of " + keys);
+            require(helper, keys.contains("minecraft:logs"), "no logs in " + entry.getKey());
+            for (String key : keys) {
+                require(
+                        helper,
+                        items.tagValues(entry.getKey(), key).isPresent(),
+                        "tag without members: " + key);
+            }
+        }
+        require(helper, items.tagKeys(ItemBridge.ENCHANTMENTS).isEmpty(), "enchantments");
+        helper.succeed();
+    }
+
     /** ADR-057: the Paper binding builds EntityType and Biome from these two key lists. */
     @GameTest(template = "empty")
     public static void entityTypeAndBiomeKeysListModdedEntries(GameTestHelper helper) {

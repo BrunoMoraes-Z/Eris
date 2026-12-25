@@ -31,6 +31,22 @@ public final class ErisPlayerProfile extends UnsupportedPlayerProfile {
     private volatile String name;
     private final Map<String, ProfileProperty> properties = new LinkedHashMap<>();
 
+    // The properties of the player are not known to this profile: it was made without them and no
+    // plugin has removed any since.
+    private volatile boolean unread;
+
+    void propertiesUnread() {
+        unread = properties.isEmpty();
+    }
+
+    /**
+     * Whether this profile is empty only because nothing could be read, so that writing it back to
+     * its own player must not erase what the player has.
+     */
+    synchronized boolean lacksUnreadProperties() {
+        return unread && properties.isEmpty();
+    }
+
     // Set by an OfflinePlayer found by an unproven name; see unprovenName().
     private volatile String askedName;
     private volatile UUID askedUuid;
@@ -137,9 +153,7 @@ public final class ErisPlayerProfile extends UnsupportedPlayerProfile {
 
         @Override
         public void clear() {
-            synchronized (ErisPlayerProfile.this) {
-                properties.clear();
-            }
+            ErisPlayerProfile.this.clearProperties();
         }
 
         @Override
@@ -194,11 +208,13 @@ public final class ErisPlayerProfile extends UnsupportedPlayerProfile {
 
     @Override
     public synchronized boolean removeProperty(String property) {
+        unread = false;
         return properties.remove(property) != null;
     }
 
     @Override
     public synchronized void clearProperties() {
+        unread = false;
         properties.clear();
     }
 
@@ -321,6 +337,7 @@ public final class ErisPlayerProfile extends UnsupportedPlayerProfile {
     public synchronized ErisPlayerProfile clone() {
         ErisPlayerProfile copy = new ErisPlayerProfile(server, uuid, name);
         copy.properties.putAll(properties);
+        copy.unread = unread;
         copy.askedName = askedName;
         copy.askedUuid = askedUuid;
         return copy;
