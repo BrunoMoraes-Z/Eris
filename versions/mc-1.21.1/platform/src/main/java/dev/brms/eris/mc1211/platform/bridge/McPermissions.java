@@ -42,11 +42,11 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  * The permission authority of the server (ADR-014): one registry of nodes, ordered providers per
  * {@link ProviderKind} and the vanilla op list, resolved by {@link PermissionOrder}.
  *
- * <p>Publication: the provider table is an immutable snapshot replaced under a lock and read through
- * a volatile field, and the node registry is a concurrent map written under that lock, so {@link
- * #check} (any thread) never sees a half-built state. The registry is not copied per node: plugins
- * register tens of thousands one by one. Providers are wrapped so an exception becomes {@link
- * Tri#UNDEFINED}.
+ * <p>Publication: the provider table is an immutable snapshot replaced under a lock and read
+ * through a volatile field, and the node registry is a concurrent map written under that lock, so
+ * {@link #check} (any thread) never sees a half-built state. The registry is not copied per node:
+ * plugins register tens of thousands one by one. Providers are wrapped so an exception becomes
+ * {@link Tri#UNDEFINED}.
  *
  * <p>Threads: the op list and the player list are plain collections owned by the server thread. On
  * the server thread {@link #isOp} reads them directly; on other threads it reads an immutable

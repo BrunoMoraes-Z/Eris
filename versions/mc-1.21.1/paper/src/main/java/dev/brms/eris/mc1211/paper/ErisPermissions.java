@@ -497,9 +497,9 @@ final class ErisPermissions {
 
     /**
      * Called after one permission was defined. It changes the expanded defaults only as a default
-     * itself ({@code mustRebuild}, also set when the registry was replaced) or as a parent that some
-     * default already reaches, whose children now count. While a rebuild runs, which may not have
-     * seen this permission, the answer is not known and they are rebuilt.
+     * itself ({@code mustRebuild}, also set when the registry was replaced) or as a parent that
+     * some default already reaches, whose children now count. While a rebuild runs, which may not
+     * have seen this permission, the answer is not known and they are rebuilt.
      */
     void registryAdded(String name, boolean mustRebuild, boolean hasChildren) {
         ExpandedDefaults current = defaults.get();
