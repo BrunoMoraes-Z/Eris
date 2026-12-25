@@ -645,6 +645,11 @@ final class FakeBridge implements GameBridge {
     }
 
     @Override
+    public dev.brms.eris.bridge.Scoreboards scoreboards() {
+        return scoreboards;
+    }
+
+    @Override
     public dev.brms.eris.bridge.BossBars bossBars() {
         return bossBars;
     }
@@ -727,6 +732,7 @@ final class FakeBridge implements GameBridge {
     final FakeHook<dev.brms.eris.bridge.CreeperPower> creeperPower = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.EntityTarget> target = new FakeHook<>(); // ADR-052
     final FakeBossBars bossBars = new FakeBossBars(this); // ADR-053
+    final FakeScoreboards scoreboards = new FakeScoreboards(this); // ADR-058
     final FakeHook<EntitySpawn> entitySpawn = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.HangingPlace> hangingPlace = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.HangingBreak> hangingBreak = new FakeHook<>();

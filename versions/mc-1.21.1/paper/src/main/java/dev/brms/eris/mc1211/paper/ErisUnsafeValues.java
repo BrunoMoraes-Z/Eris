@@ -71,6 +71,15 @@ public final class ErisUnsafeValues extends UnsupportedUnsafeValues {
         return (ErisServer) org.bukkit.Bukkit.getServer();
     }
 
+    /** Paper's {@code CraftMagicNumbers#getStatisticCriteriaKey}: untyped statistics only. */
+    @Override
+    public String getStatisticCriteriaKey(org.bukkit.Statistic statistic) {
+        com.google.common.base.Preconditions.checkArgument(
+                statistic.getType() == org.bukkit.Statistic.Type.UNTYPED,
+                "This method only accepts untyped statistics");
+        return "minecraft.custom:minecraft." + statistic.getKey().getKey();
+    }
+
     /** The data version of Minecraft 1.21.1. */
     @Override
     public int getDataVersion() {

@@ -1,6 +1,6 @@
 # ADR-058: Scoreboards, and what Multiverse-Core needs to load
 
-- Status: Proposed; design by `eris-architect`. T1 is implemented (the `WorldBridge` members are abstract). T2 (platform) is implemented. T3 and T4 are not: plugins still cannot use scoreboards, and `GameBridge#scoreboards` keeps its throwing default until T3 merges. The mod-dimension run on the test pack of the T1 acceptance is still open
+- Status: Proposed; design by `eris-architect`. T1 (loading), T2 (platform) and T3 (binding) are implemented; `WorldBridge` members and `GameBridge#scoreboards` are abstract. Of T4, `MultiverseLoadTest`, `ScoreboardDifferentialTest` (API answers and exception texts) and `ScoreboardRestartDifferentialTest` exist; the comparison of scoreboard packets (`MinimalClient`) does not. The mod-dimension run on the test pack of the T1 acceptance is still open
 - Date: 2026-12-25
 - Relates to: ADR-009 (threads), ADR-012 (facade), ADR-022 (presentation packets), ADR-053 (same form of contract), ADR-055 (one set of game rules)
 - Evidence: Paper facts were read in the decompiled 1.21.1 build 133 server, game facts in the NeoForge 21.1.268 patched sources, plugin facts in the decompiled Multiverse-Core 5.9.0 jar, mod facts in the jars of the test pack. No server was run. **[to verify]** marks what the implementer must check
@@ -24,7 +24,7 @@ On a real server Multiverse-Core 5.9.0 disables itself: "Failed to load Multiver
 
 | Type | Content |
 |---|---|
-| `GameBridge#scoreboards()` | throws until the platform implements it; T2 or T3, whichever merges last, makes it abstract |
+| `GameBridge#scoreboards()` | abstract since T3 |
 | `Scoreboards` | `main()`, `create()`, `shownTo(player)`, `show(player, board)`, `fixedCriteria()`, `criterion(name)` |
 | `ScoreboardBridge`, `ObjectiveBridge`, `TeamBridge` | live handles; equal when they stand for the same game object |
 | `ScoreState`, `ScoreCriterion`, `ScoreNumberFormat`, `ScoreOwner` | values |
@@ -111,6 +111,7 @@ Found by comparing every Bukkit call in the jar with the classes of the binding.
 - Off-thread writes run in the next tick; ones that answer wait for it.
 - `addEntries` sends one packet per entry on the main scoreboard, the game's own form. Paper batches them.
 - A number format of a mod's own type reads as none. Paper throws.
+- `Criteria.statistic` with a material or an entity type is paper-api code that drops the namespace, so for a mod's material or entity it names a criterion that does not exist and counts as `dummy`. `Criteria.create` with the full name works.
 - PvP set by a plugin lasts until the server stops, as on Paper. Multiverse sets it to its own value, `true` by default, for every world: with `pvp=false` in `server.properties` it turns PvP on, on Paper and here.
 - Difficulty, spawn and `spawnChunkRadius` are shared by all dimensions.
 - Multiverse-Core applies its `worlds.yml` on every boot. It writes the difficulty of the overworld's entry again, so a change an owner made in the game is undone. `spawnChunkRadius` follows its keep-spawn-in-memory setting (section 6): off writes 0 on every boot, on writes the default only over 0, so an owner's non-zero radius survives.

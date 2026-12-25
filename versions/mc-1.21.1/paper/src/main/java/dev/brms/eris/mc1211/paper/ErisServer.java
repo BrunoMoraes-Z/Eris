@@ -644,26 +644,61 @@ public class ErisServer extends UnsupportedServer {
     }
 
     private volatile ErisScoreboardManager scoreboardManager;
-    private final Object scoreboardManagerLock = new Object();
     private final java.util.Set<String> difficultyWarned =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-    /** Null until the first world exists, as on Paper (ADR-058). */
+    /**
+     * Null until the game has read the saved scoreboard, so a {@code load: STARTUP} plugin gets
+     * null, as on Paper (ADR-058).
+     */
     @Override
     public org.bukkit.scoreboard.ScoreboardManager getScoreboardManager() {
+        return bridge.scoreboards().main().isEmpty() ? null : scoreboards();
+    }
+
+    /** The manager, also for the player's scoreboard. */
+    ErisScoreboardManager scoreboards() {
         ErisScoreboardManager manager = scoreboardManager;
-        if (manager != null) {
-            return manager;
-        }
-        if (bridge.worlds().list().isEmpty()) {
-            return null;
-        }
-        synchronized (scoreboardManagerLock) {
-            if (scoreboardManager == null) {
-                scoreboardManager = new ErisScoreboardManager(this);
+        if (manager == null) {
+            synchronized (criteria) {
+                if (scoreboardManager == null) {
+                    scoreboardManager = new ErisScoreboardManager(this);
+                }
+                manager = scoreboardManager;
             }
-            return scoreboardManager;
         }
+        return manager;
+    }
+
+    /** The criteria that are not statistics, by name. */
+    private final java.util.Map<String, ErisCriteria> criteria =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Reads the game's fixed criteria, once, on the server thread and before any plugin runs: the
+     * constants of {@code Criteria} look them up in a static initialiser, which must never wait for
+     * another thread (ADR-058).
+     */
+    void loadScoreboardCriteria() {
+        for (var criterion : bridge.scoreboards().fixedCriteria()) {
+            criteria.put(criterion.name(), new ErisCriteria(criterion));
+        }
+    }
+
+    /**
+     * Paper's {@code CraftCriteria#getFromBukkit}. A name that is not fixed (a statistic) is looked
+     * up on the server thread; one the game does not know counts as {@code dummy}.
+     */
+    @Override
+    public org.bukkit.scoreboard.Criteria getScoreboardCriteria(String name) {
+        ErisCriteria fixed = criteria.get(name);
+        if (fixed != null) {
+            return fixed;
+        }
+        return readOnMainThread(
+                        "scoreboard criterion lookup", () -> bridge.scoreboards().criterion(name))
+                .map(ErisCriteria::new)
+                .orElseGet(() -> new ErisCriteria(name));
     }
 
     /** One line per world whose plugin asked for a difficulty of its own (ADR-058). */
