@@ -5,13 +5,16 @@ package dev.brms.eris.mc1211.paper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.brms.eris.bridge.EntityOrigin;
 import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.Vec3d;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -112,6 +115,20 @@ class EntityCallsTest {
     void anUnrecordedOriginIsNull() {
         assertThat(wrap(fake("minecraft:zombie")).getOrigin()).isNull();
         assertThat(wrap(fake("minecraft:tnt")).getOrigin()).isNull();
+    }
+
+    @Test
+    void theOriginIsTheBridgesInItsSavedWorld() {
+        FakeWorlds.FakeLiving zombie = fake("minecraft:zombie");
+        var nether = bridge.worlds.world("minecraft:the_nether");
+        zombie.origin = new EntityOrigin(new Vec3d(3, 4, 5), nether.uuid);
+
+        assertThat(wrap(zombie).getOrigin())
+                .isEqualTo(new Location(Bukkit.getWorld(nether.uuid), 3, 4, 5));
+
+        zombie.origin = new EntityOrigin(new Vec3d(3, 4, 5), UUID.randomUUID());
+        assertThat(wrap(zombie).getOrigin().getWorld()).isNull();
+        assertThat(wrap(zombie).getOrigin().getX()).isEqualTo(3);
     }
 
     @Test

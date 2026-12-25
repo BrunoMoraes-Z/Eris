@@ -276,7 +276,7 @@ public class ErisEntity extends UnsupportedEntity {
 
     @Override
     public boolean isInWorld() {
-        return !refused() && bridge.isAlive();
+        return !refused() && bridge.isInWorld();
     }
 
     @Override
@@ -287,14 +287,15 @@ public class ErisEntity extends UnsupportedEntity {
 
     // --- Position ---------------------------------------------------------------------------
 
-    /**
-     * Always null, a value Paper also answers (for an entity it has not added yet). Paper records
-     * where each entity was first added and saves it with the entity; the game has no such field
-     * and the bridge does not carry one, so the origin is unknown here.
-     */
+    /** As Paper's {@code CraftEntity#getOrigin}: a saved world that is gone gives a null world. */
     @Override
     public Location getOrigin() {
-        return null;
+        return bridge.origin()
+                .map(origin -> {
+                    Vec3d at = origin.position();
+                    return new Location(server.getWorld(origin.worldId()), at.x(), at.y(), at.z());
+                })
+                .orElse(null);
     }
 
     @Override

@@ -344,7 +344,8 @@ final class FakeWorlds implements WorldDirectory {
                     || entityTypeKey.equals("minecraft:player")) {
                 return Optional.empty();
             }
-            FakeLiving spawned = new FakeLiving(game, entityTypeKey, at);
+            FakeLiving spawned = new FakeLiving(entityTypeKey, UUID.randomUUID(), at);
+            spawned.game = game;
             // The game fires the spawn hook inside the call; a cancel leaves the entity out of the
             // world but still handed back, as McWorld does.
             dev.brms.eris.bridge.EntitySpawn spawn =
@@ -658,6 +659,18 @@ final class FakeWorlds implements WorldDirectory {
         volatile LocationRecord location;
         volatile Vec3d velocity = Vec3d.ZERO;
         volatile boolean alive = true;
+        volatile dev.brms.eris.bridge.EntityOrigin origin;
+
+        @Override
+        public Optional<dev.brms.eris.bridge.EntityOrigin> origin() {
+            return Optional.ofNullable(origin);
+        }
+
+        @Override
+        public boolean isInWorld() {
+            return game.worlds.world(location.worldKey()).entities.contains(this);
+        }
+
         volatile String customName;
         volatile FakeEntity vehicle;
         final List<FakeEntity> passengers = new CopyOnWriteArrayList<>();
