@@ -72,6 +72,7 @@ Not needed. **[bytecode]** `PaperLib.isPaper()` only selects the asynchronous ta
 8. **The game entity holds its wrapper**, as on Paper, for the facade and the plain binding alike.
    - *Slot.* One volatile `Object` field added to `Entity` by the existing `EntityPluginDataMixin`, reached through its duck interface. The type is `Object`, so mods that reflect on `Entity` meet no Bukkit or Eris type; it is never saved or synced.
    - *Contract.* New `bridge-api` method `EntityBridge#retainWrapper(Object wrapper)`, `@AnyThread`, a no-op when the entity is gone. Approved here. `ErisObjects#entity` calls it on every lookup of a non-player, for a new wrapper and a known one; the platform writes only if the slot differs. Players stay in their own map.
+   - *Cached handle.* Approved addition (`eris-architect`, 2026-12-25): the `bridge-api` interface `RetainedWrapper`, with `@AnyThread heldBy(Object gameEntity)`. The slot calls it when it takes a wrapper, and the facade's `CraftEntity` implements it to replace its cached handle, as Paper's `setHandle`. Without it the new object of a dimension change would keep the old object, and its level, reachable through the wrapper. The call runs inside `Entity#restoreFrom`, so an implementation only stores the reference: it never throws, blocks or calls the game, a plugin or the bridge. It is internal to Eris, optional, and never called without plugins.
    - *No leak.* `ErisObjects` keeps its weak map, and `McEntity` keeps its weak reference to the entity (the strong one of an entity not yet added is released as today). Only the entity points strongly at the wrapper, so both are collected together.
    - *Dimension change.* The game makes a new object with the same UUID, so a hook at the end of `Entity#restoreFrom` copies the slot, and exits at once when it is null.
    - *No plugins.* The slot stays null: one reference field per entity and one null check per dimension change, no change in behaviour.
@@ -82,7 +83,7 @@ Rejected: Paper identity for WorldEdit (not needed, more Paper-only paths); sett
 
 ## Track G as built
 
-Decision 8 is implemented, with two additions it does not name: the `RetainedWrapper` interface and the reuse of a wrapper for its own entity type only. The Paper statements below are from `javap` on build 133.
+Decision 8 is implemented, with two additions: the `RetainedWrapper` interface (now approved in decision 8) and the reuse of a wrapper for its own entity type only. The Paper statements below are from `javap` on build 133.
 
 The plain binding is covered by paper unit tests against the fake bridge, not by GameTests: the GameTest server has the facade. The cost with a plugin that listens to spawns is not measured.
 
