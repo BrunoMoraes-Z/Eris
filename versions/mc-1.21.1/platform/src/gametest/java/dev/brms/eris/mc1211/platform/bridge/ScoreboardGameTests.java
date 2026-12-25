@@ -15,6 +15,7 @@ import dev.brms.eris.bridge.TeamBridge;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.MixinAudit;
 import dev.brms.eris.mc1211.platform.PluginService;
+import dev.brms.eris.mc1211.platform.ScoreboardMixinSupport;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,7 +42,10 @@ import net.minecraft.server.players.PlayerList;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.scores.DisplaySlot;
+import net.minecraft.world.scores.ScoreHolder;
+import net.minecraft.world.scores.Scoreboard;
 import net.minecraft.world.scores.ScoreboardSaveData;
+import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -500,6 +504,50 @@ public final class ScoreboardGameTests {
         } finally {
             leave(helper, profile);
             cleanMain(helper, "t2f_");
+        }
+        helper.succeed();
+    }
+
+    /** A private scoreboard that counts how often an update looks at it. */
+    private static final class CountingBoard extends Scoreboard
+            implements ScoreboardMixinSupport.Followed {
+
+        private final Scoreboard server;
+        private int visits;
+
+        CountingBoard(Scoreboard server) {
+            this.server = server;
+        }
+
+        @Override
+        public Scoreboard serverScoreboard() {
+            visits++;
+            return server;
+        }
+
+        @Override
+        public Scoreboard board() {
+            return this;
+        }
+    }
+
+    /** The update of a private board goes through the hook again and must end there. */
+    @GameTest(template = "empty")
+    public static void oneUpdateLooksAtEachPrivateScoreboardOnce(GameTestHelper helper) {
+        ServerScoreboard game = server(helper).getScoreboard();
+        List<CountingBoard> boards = new ArrayList<>();
+        try {
+            for (int i = 0; i < 5; i++) {
+                CountingBoard board = new CountingBoard(game);
+                boards.add(board);
+                ScoreboardMixinSupport.follow(board);
+            }
+            game.forAllObjectives(
+                    ObjectiveCriteria.TRIGGER, ScoreHolder.forNameOnly("t2h"), access -> {});
+            List<Integer> visits = boards.stream().map(board -> board.visits).toList();
+            require(helper, visits.equals(List.of(1, 1, 1, 1, 1)), "visits " + visits);
+        } finally {
+            boards.forEach(ScoreboardMixinSupport::unfollow);
         }
         helper.succeed();
     }

@@ -139,13 +139,17 @@ public final class ScoreboardMixinSupport {
             ObjectiveCriteria criteria,
             ScoreHolder holder,
             Consumer<ScoreAccess> action) {
+        // The update of a private board below comes through the same hook: without this, one game
+        // update would walk every board once per board.
+        if (source instanceof Followed) {
+            return;
+        }
         Followed[] boards;
         synchronized (COUNTING) {
             boards = COUNTING.toArray(new Followed[0]);
             counting = boards.length > 0;
         }
         for (Followed followed : boards) {
-            // A private scoreboard is never a server's, so its own update stops here.
             if (followed.serverScoreboard() != source) {
                 continue;
             }

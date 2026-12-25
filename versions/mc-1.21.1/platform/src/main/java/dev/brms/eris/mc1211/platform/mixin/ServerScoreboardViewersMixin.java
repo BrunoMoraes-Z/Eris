@@ -47,7 +47,8 @@ abstract class ServerScoreboardViewersMixin {
                             target =
                                     "Lnet/minecraft/server/players/PlayerList;"
                                             + "broadcastAll(Lnet/minecraft/network/protocol/Packet;)V"),
-            require = 1)
+            // Every call: one left out would leak the main scoreboard to private viewers.
+            require = 11)
     private boolean eris$broadcast(PlayerList players, Packet<?> packet) {
         return !ScoreboardMixinSupport.viewing()
                 || ScoreboardMixinSupport.broadcast((Scoreboard) (Object) this, players, packet);
@@ -68,7 +69,7 @@ abstract class ServerScoreboardViewersMixin {
                             target =
                                     "Lnet/minecraft/server/network/ServerGamePacketListenerImpl;"
                                             + "send(Lnet/minecraft/network/protocol/Packet;)V"),
-            require = 1)
+            require = 2)
     private boolean eris$send(ServerGamePacketListenerImpl connection, Packet<?> packet) {
         return !ScoreboardMixinSupport.viewing()
                 || ScoreboardMixinSupport.sends((Scoreboard) (Object) this, connection);
