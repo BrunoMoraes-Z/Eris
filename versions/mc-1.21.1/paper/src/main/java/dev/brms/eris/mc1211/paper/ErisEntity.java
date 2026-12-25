@@ -196,9 +196,9 @@ public class ErisEntity extends UnsupportedEntity {
     }
 
     /**
-     * The Bukkit constant of an entity type key; an entity type without one (a mod's) is UNKNOWN,
-     * as in Paper. Built without {@code Registry}, whose class initialisation needs the plugin
-     * layer's services and fails outside a plugin call.
+     * The Bukkit constant of an entity type key, mods' included (ADR-057); a key without one is
+     * UNKNOWN. Built without {@code Registry}, whose class initialisation needs the plugin layer's
+     * services and fails outside a plugin call.
      */
     static EntityType typeOf(String key) {
         Map<String, EntityType> map = types;

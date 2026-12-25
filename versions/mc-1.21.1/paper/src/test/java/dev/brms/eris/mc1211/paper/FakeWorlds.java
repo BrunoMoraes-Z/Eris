@@ -167,6 +167,7 @@ final class FakeWorlds implements WorldDirectory {
         public boolean setBiome(int x, int y, int z, String biomeKey) {
             game.requireMain("biome change");
             biomeWrites.add(at(x, y, z) + "=" + biomeKey);
+            biomes.put(at(x, y, z), biomeKey);
             return true;
         }
 
@@ -452,8 +453,7 @@ final class FakeWorlds implements WorldDirectory {
         @Override
         public Optional<EntityBridge> spawnEntity(LocationRecord at, String entityTypeKey) {
             game.requireMain("entity spawn");
-            if (!entityTypeKey.startsWith("minecraft:")
-                    || entityTypeKey.equals("minecraft:player")) {
+            if (!game.creates(entityTypeKey)) {
                 return Optional.empty();
             }
             FakeLiving spawned = new FakeLiving(entityTypeKey, UUID.randomUUID(), at);
@@ -479,8 +479,7 @@ final class FakeWorlds implements WorldDirectory {
         public Optional<EntityBridge> createEntity(
                 LocationRecord at, String entityTypeKey, boolean finalizeSpawn) {
             game.requireMain("entity create");
-            if (!entityTypeKey.startsWith("minecraft:")
-                    || entityTypeKey.equals("minecraft:player")) {
+            if (!game.creates(entityTypeKey)) {
                 return Optional.empty();
             }
             FakeLiving entity = new FakeLiving(entityTypeKey, UUID.randomUUID(), at);

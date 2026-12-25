@@ -1,0 +1,380 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.paper.generator;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.FrameNode;
+import org.objectweb.asm.tree.IincInsnNode;
+import org.objectweb.asm.tree.InsnList;
+import org.objectweb.asm.tree.InsnNode;
+import org.objectweb.asm.tree.IntInsnNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
+import org.objectweb.asm.tree.JumpInsnNode;
+import org.objectweb.asm.tree.LabelNode;
+import org.objectweb.asm.tree.LdcInsnNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TypeInsnNode;
+import org.objectweb.asm.tree.VarInsnNode;
+
+/**
+ * ADR-057: writes changed copies of {@code org.bukkit.entity.EntityType} and {@code
+ * org.bukkit.block.Biome} of the pinned paper-api jar, at build time. The changed enums ask {@code
+ * ModdedEnums} for extra constants while they initialise, so a mod's entity types and biomes are
+ * ordinary constants from the start. Both get a private constructor that takes the real key and a
+ * {@code $values()} that appends the added constants; {@code Biome#translationKey()} also uses the
+ * key's namespace. Nothing else changes.
+ *
+ * <p>A class that does not have the expected shape (another Paper pin) fails the build.
+ */
+public final class EnumRewriter {
+
+    public static final String ENTITY_TYPE = "org/bukkit/entity/EntityType";
+    public static final String BIOME = "org/bukkit/block/Biome";
+
+    private static final String HOOK = "dev/brms/eris/mc1211/paper/ModdedEnums";
+    private static final String ENTRY = HOOK + "$Entry";
+    private static final String KEY = "org/bukkit/NamespacedKey";
+    private static final String KEY_DESCRIPTOR = "L" + KEY + ";";
+    private static final String ADDED_CONSTRUCTOR = "(Ljava/lang/String;I" + KEY_DESCRIPTOR + ")V";
+    private static final String VANILLA_VALUES = "$vanillaValues";
+
+    private EnumRewriter() {}
+
+    /** {@code args}: the output directory. The input is read from the class path. */
+    public static void main(String[] args) throws IOException {
+        Path out = Path.of(args[0]);
+        // The directory goes into the binding jar whole: nothing from an earlier run may stay.
+        if (Files.exists(out)) {
+            try (var files = Files.walk(out)) {
+                for (Path file : files.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    Files.delete(file);
+                }
+            }
+        }
+        for (String name : List.of(ENTITY_TYPE, BIOME)) {
+            byte[] original;
+            try (InputStream in =
+                    EnumRewriter.class.getClassLoader().getResourceAsStream(name + ".class")) {
+                if (in == null) {
+                    throw new IllegalStateException(name + " is not on the class path");
+                }
+                original = in.readAllBytes();
+            }
+            Path target = out.resolve(name + ".class");
+            Files.createDirectories(target.getParent());
+            Files.write(target, rewrite(name, original));
+        }
+    }
+
+    /**
+     * The changed class of {@link #ENTITY_TYPE} or {@link #BIOME}.
+     *
+     * @throws IllegalStateException when the class does not have the expected shape
+     */
+    public static byte[] rewrite(String name, byte[] original) {
+        ClassReader reader = new ClassReader(original);
+        ClassNode node = new ClassNode();
+        reader.accept(node, 0);
+        require(name.equals(node.name), name, "is " + node.name);
+        require("java/lang/Enum".equals(node.superName), name, "is not an enum");
+        if (name.equals(ENTITY_TYPE)) {
+            entityType(node);
+        } else if (name.equals(BIOME)) {
+            biome(node);
+        } else {
+            throw new IllegalStateException("No rewrite for " + name);
+        }
+        values(node);
+        // Only maximums are computed: the existing frames stay, and the new loop writes its own, so
+        // ASM never loads a Bukkit type to merge two.
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        node.accept(writer);
+        return writer.toByteArray();
+    }
+
+    private static void entityType(ClassNode node) {
+        requireFields(
+                node,
+                Set.of(
+                        "name:Ljava/lang/String;",
+                        "clazz:Ljava/lang/Class;",
+                        "typeId:S",
+                        "independent:Z",
+                        "living:Z",
+                        "key:" + KEY_DESCRIPTOR));
+        requireConstructors(
+                node,
+                Set.of(
+                        "(Ljava/lang/String;ILjava/lang/String;Ljava/lang/Class;I)V",
+                        "(Ljava/lang/String;ILjava/lang/String;Ljava/lang/Class;IZ)V"));
+        MethodNode constructor = constructor();
+        InsnList code = constructor.instructions;
+        superCall(code);
+        put(
+                code,
+                node,
+                "name",
+                "Ljava/lang/String;",
+                new VarInsnNode(Opcodes.ALOAD, 3),
+                new MethodInsnNode(Opcodes.INVOKEVIRTUAL, KEY, "toString", "()Ljava/lang/String;"));
+        put(
+                code,
+                node,
+                "clazz",
+                "Ljava/lang/Class;",
+                new LdcInsnNode(Type.getObjectType("org/bukkit/entity/Entity")));
+        put(code, node, "typeId", "S", new InsnNode(Opcodes.ICONST_M1));
+        // isSpawnable() and isAlive() until the game's facts are read (ADR-057 track 2).
+        put(code, node, "independent", "Z", new InsnNode(Opcodes.ICONST_1));
+        put(code, node, "living", "Z", new InsnNode(Opcodes.ICONST_0));
+        put(code, node, "key", KEY_DESCRIPTOR, new VarInsnNode(Opcodes.ALOAD, 3));
+        code.add(new InsnNode(Opcodes.RETURN));
+        node.methods.add(constructor);
+    }
+
+    private static void biome(ClassNode node) {
+        requireFields(node, Set.of("key:" + KEY_DESCRIPTOR));
+        requireConstructors(node, Set.of("(Ljava/lang/String;I)V"));
+        MethodNode constructor = constructor();
+        InsnList code = constructor.instructions;
+        superCall(code);
+        put(code, node, "key", KEY_DESCRIPTOR, new VarInsnNode(Opcodes.ALOAD, 3));
+        code.add(new InsnNode(Opcodes.RETURN));
+        node.methods.add(constructor);
+        translationKey(node);
+    }
+
+    /** {@code "biome." + namespace + "." + path.replace('/', '.')}. */
+    private static void translationKey(ClassNode node) {
+        MethodNode method = method(node, "translationKey", "()Ljava/lang/String;");
+        boolean expected = false;
+        for (AbstractInsnNode insn : method.instructions) {
+            if (insn instanceof InvokeDynamicInsnNode dynamic
+                    && dynamic.bsmArgs.length > 0
+                    && "biome.minecraft.\u0001".equals(dynamic.bsmArgs[0])) {
+                expected = true;
+            }
+        }
+        require(expected, node.name, "has another translationKey()");
+        method.instructions.clear();
+        method.tryCatchBlocks.clear();
+        method.localVariables = null;
+        InsnList code = method.instructions;
+        String builder = "java/lang/StringBuilder";
+        code.add(new TypeInsnNode(Opcodes.NEW, builder));
+        code.add(new InsnNode(Opcodes.DUP));
+        code.add(new LdcInsnNode("biome."));
+        code.add(
+                new MethodInsnNode(
+                        Opcodes.INVOKESPECIAL, builder, "<init>", "(Ljava/lang/String;)V"));
+        ownKey(code, node, "getNamespace");
+        append(code, "(Ljava/lang/String;)Ljava/lang/StringBuilder;");
+        code.add(character('.'));
+        append(code, "(C)Ljava/lang/StringBuilder;");
+        ownKey(code, node, "getKey");
+        code.add(character('/'));
+        code.add(character('.'));
+        code.add(
+                new MethodInsnNode(
+                        Opcodes.INVOKEVIRTUAL,
+                        "java/lang/String",
+                        "replace",
+                        "(CC)Ljava/lang/String;"));
+        append(code, "(Ljava/lang/String;)Ljava/lang/StringBuilder;");
+        code.add(
+                new MethodInsnNode(
+                        Opcodes.INVOKEVIRTUAL, builder, "toString", "()Ljava/lang/String;"));
+        code.add(new InsnNode(Opcodes.ARETURN));
+    }
+
+    private static AbstractInsnNode character(char value) {
+        return new IntInsnNode(Opcodes.BIPUSH, value);
+    }
+
+    private static void ownKey(InsnList code, ClassNode node, String accessor) {
+        code.add(new VarInsnNode(Opcodes.ALOAD, 0));
+        code.add(new FieldInsnNode(Opcodes.GETFIELD, node.name, "key", KEY_DESCRIPTOR));
+        code.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, KEY, accessor, "()Ljava/lang/String;"));
+    }
+
+    private static void append(InsnList code, String descriptor) {
+        code.add(
+                new MethodInsnNode(
+                        Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", descriptor));
+    }
+
+    /**
+     * Renames the compiler's {@code $values()} and puts one in its place that appends a constant
+     * per entry of {@code ModdedEnums}, after the vanilla ones: no vanilla ordinal changes.
+     */
+    private static void values(ClassNode node) {
+        String array = "[L" + node.name + ";";
+        String descriptor = "()" + array;
+        MethodNode vanilla = method(node, "$values", descriptor);
+        require(
+                (vanilla.access & Opcodes.ACC_STATIC) != 0
+                        && (vanilla.access & Opcodes.ACC_SYNTHETIC) != 0,
+                node.name,
+                "has another $values()");
+        int calls = 0;
+        for (AbstractInsnNode insn : method(node, "<clinit>", "()V").instructions) {
+            if (insn instanceof MethodInsnNode call && call.name.equals("$values")) {
+                calls++;
+            }
+        }
+        require(calls == 1, node.name, "does not call $values() once");
+        vanilla.name = VANILLA_VALUES;
+
+        MethodNode replacement = new MethodNode(vanilla.access, "$values", descriptor, null, null);
+        InsnList code = replacement.instructions;
+        String hook = node.name.equals(ENTITY_TYPE) ? "entityTypes" : "biomes";
+        // locals: 0 vanilla, 1 entries, 2 all, 3 index
+        code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, node.name, VANILLA_VALUES, descriptor));
+        code.add(new VarInsnNode(Opcodes.ASTORE, 0));
+        code.add(new VarInsnNode(Opcodes.ALOAD, 0));
+        code.add(
+                new MethodInsnNode(
+                        Opcodes.INVOKESTATIC, HOOK, hook, "([Ljava/lang/Enum;)[L" + ENTRY + ";"));
+        code.add(new VarInsnNode(Opcodes.ASTORE, 1));
+        code.add(new VarInsnNode(Opcodes.ALOAD, 0));
+        length(code, 0);
+        length(code, 1);
+        code.add(new InsnNode(Opcodes.IADD));
+        code.add(
+                new MethodInsnNode(
+                        Opcodes.INVOKESTATIC,
+                        "java/util/Arrays",
+                        "copyOf",
+                        "([Ljava/lang/Object;I)[Ljava/lang/Object;"));
+        code.add(new TypeInsnNode(Opcodes.CHECKCAST, array));
+        code.add(new VarInsnNode(Opcodes.ASTORE, 2));
+        code.add(new InsnNode(Opcodes.ICONST_0));
+        code.add(new VarInsnNode(Opcodes.ISTORE, 3));
+        Object[] locals = {array, "[L" + ENTRY + ";", array, Opcodes.INTEGER};
+        LabelNode loop = new LabelNode();
+        LabelNode end = new LabelNode();
+        code.add(loop);
+        code.add(new FrameNode(Opcodes.F_FULL, locals.length, locals, 0, new Object[0]));
+        code.add(new VarInsnNode(Opcodes.ILOAD, 3));
+        length(code, 1);
+        code.add(new JumpInsnNode(Opcodes.IF_ICMPGE, end));
+        code.add(new VarInsnNode(Opcodes.ALOAD, 2));
+        ordinal(code);
+        code.add(new TypeInsnNode(Opcodes.NEW, node.name));
+        code.add(new InsnNode(Opcodes.DUP));
+        entry(code, "name", "()Ljava/lang/String;");
+        ordinal(code);
+        entry(code, "key", "()" + KEY_DESCRIPTOR);
+        code.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, node.name, "<init>", ADDED_CONSTRUCTOR));
+        code.add(new InsnNode(Opcodes.AASTORE));
+        code.add(new IincInsnNode(3, 1));
+        code.add(new JumpInsnNode(Opcodes.GOTO, loop));
+        code.add(end);
+        code.add(new FrameNode(Opcodes.F_FULL, locals.length, locals, 0, new Object[0]));
+        code.add(new VarInsnNode(Opcodes.ALOAD, 2));
+        code.add(new InsnNode(Opcodes.ARETURN));
+        node.methods.add(replacement);
+    }
+
+    private static void length(InsnList code, int local) {
+        code.add(new VarInsnNode(Opcodes.ALOAD, local));
+        code.add(new InsnNode(Opcodes.ARRAYLENGTH));
+    }
+
+    /** {@code vanilla.length + index}. */
+    private static void ordinal(InsnList code) {
+        length(code, 0);
+        code.add(new VarInsnNode(Opcodes.ILOAD, 3));
+        code.add(new InsnNode(Opcodes.IADD));
+    }
+
+    private static void entry(InsnList code, String accessor, String descriptor) {
+        code.add(new VarInsnNode(Opcodes.ALOAD, 1));
+        code.add(new VarInsnNode(Opcodes.ILOAD, 3));
+        code.add(new InsnNode(Opcodes.AALOAD));
+        code.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, ENTRY, accessor, descriptor));
+    }
+
+    private static MethodNode constructor() {
+        return new MethodNode(Opcodes.ACC_PRIVATE, "<init>", ADDED_CONSTRUCTOR, null, null);
+    }
+
+    private static void superCall(InsnList code) {
+        code.add(new VarInsnNode(Opcodes.ALOAD, 0));
+        code.add(new VarInsnNode(Opcodes.ALOAD, 1));
+        code.add(new VarInsnNode(Opcodes.ILOAD, 2));
+        code.add(
+                new MethodInsnNode(
+                        Opcodes.INVOKESPECIAL,
+                        "java/lang/Enum",
+                        "<init>",
+                        "(Ljava/lang/String;I)V"));
+    }
+
+    private static void put(
+            InsnList code,
+            ClassNode node,
+            String field,
+            String descriptor,
+            AbstractInsnNode... value) {
+        code.add(new VarInsnNode(Opcodes.ALOAD, 0));
+        for (AbstractInsnNode insn : value) {
+            code.add(insn);
+        }
+        code.add(new FieldInsnNode(Opcodes.PUTFIELD, node.name, field, descriptor));
+    }
+
+    private static MethodNode method(ClassNode node, String name, String descriptor) {
+        return node.methods.stream()
+                .filter(m -> m.name.equals(name) && m.desc.equals(descriptor))
+                .findFirst()
+                .orElseThrow(() -> shape(node.name, "has no method " + name + descriptor));
+    }
+
+    private static void requireFields(ClassNode node, Set<String> expected) {
+        Set<String> found =
+                node.fields.stream()
+                        .filter(f -> (f.access & Opcodes.ACC_STATIC) == 0)
+                        .map(f -> f.name + ":" + f.desc)
+                        .collect(Collectors.toSet());
+        require(found.equals(expected), node.name, "has the instance fields " + found);
+    }
+
+    private static void requireConstructors(ClassNode node, Set<String> expected) {
+        Set<String> found =
+                node.methods.stream()
+                        .filter(m -> m.name.equals("<init>"))
+                        .map(m -> m.desc)
+                        .collect(Collectors.toSet());
+        require(found.equals(expected), node.name, "has the constructors " + found);
+    }
+
+    private static void require(boolean condition, String name, String problem) {
+        if (!condition) {
+            throw shape(name, problem);
+        }
+    }
+
+    private static IllegalStateException shape(String name, String problem) {
+        return new IllegalStateException(
+                "ADR-057: the pinned paper-api changed the shape of "
+                        + name
+                        + ", which "
+                        + problem
+                        + ". Re-derive EnumRewriter.");
+    }
+}

@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.paper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import dev.brms.eris.mc1211.paper.generator.EnumRewriter;
+import java.io.InputStream;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
+
+/** ADR-057 decisions 2 and 5: the build-time rewrite itself. */
+class EnumRewriterTest {
+
+    private static byte[] original(String name) throws Exception {
+        try (URLClassLoader originals = EnumFixtures.originals();
+                InputStream in = originals.getResourceAsStream(name + ".class")) {
+            return in.readAllBytes();
+        }
+    }
+
+    @Test
+    void theGeneratedDirectoryHoldsTheTwoReplacedClassesAndNothingElse() throws Exception {
+        Path dir = Path.of(System.getProperty("eris.enumsDir"));
+        try (var files = Files.walk(dir)) {
+            assertThat(
+                            files.filter(Files::isRegularFile)
+                                    .map(f -> dir.relativize(f).toString().replace('\\', '/'))
+                                    .toList())
+                    .containsExactlyInAnyOrder(
+                            "org/bukkit/block/Biome.class", "org/bukkit/entity/EntityType.class");
+        }
+    }
+
+    @Test
+    void aClassOfAnotherShapeFailsTheBuild() throws Exception {
+        for (String name : List.of(EnumRewriter.ENTITY_TYPE, EnumRewriter.BIOME)) {
+            byte[] original = original(name);
+            ClassWriter writer = new ClassWriter(0);
+            new ClassReader(original).accept(writer, 0);
+            writer.visitField(Opcodes.ACC_PRIVATE, "another", "I", null, null).visitEnd();
+            assertThatThrownBy(() -> EnumRewriter.rewrite(name, writer.toByteArray()))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("ADR-057")
+                    .hasMessageContaining("instance fields");
+            // A class that was already rewritten has one constructor too many.
+            byte[] rewritten = EnumRewriter.rewrite(name, original);
+            assertThatThrownBy(() -> EnumRewriter.rewrite(name, rewritten))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("constructors");
+        }
+    }
+}
