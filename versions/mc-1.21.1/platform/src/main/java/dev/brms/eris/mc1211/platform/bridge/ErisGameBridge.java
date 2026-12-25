@@ -80,6 +80,7 @@ public final class ErisGameBridge implements GameBridge {
     private final McWorlds worlds;
     private final ChunkLoads chunkLoads;
     private final McPluginMessaging pluginMessaging;
+    private final McBossBars bossBars;
     private final MappingsProvider mappings;
     private final Consumer<ServerStoppingEvent> stoppingListener = this::onStopping;
     private final Consumer<ServerTickEvent.Post> mirrorListener = this::onTickEnd;
@@ -113,6 +114,7 @@ public final class ErisGameBridge implements GameBridge {
         this.chunkLoads = new ChunkLoads(this);
         this.worlds = new McWorlds(this, worldHooks);
         this.pluginMessaging = new McPluginMessaging(this, logger);
+        this.bossBars = new McBossBars(this);
         NeoForge.EVENT_BUS.addListener(stoppingListener);
         // Last: a constructor that throws must leave no Mixin handler behind.
         blocks.hooksImpl().install();
@@ -480,6 +482,11 @@ public final class ErisGameBridge implements GameBridge {
     @Override
     public dev.brms.eris.bridge.PluginMessagingBridge pluginMessaging() {
         return pluginMessaging;
+    }
+
+    @Override
+    public dev.brms.eris.bridge.BossBars bossBars() {
+        return bossBars;
     }
 
     @Override
