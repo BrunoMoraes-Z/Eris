@@ -186,6 +186,20 @@ class BlocksTest {
     }
 
     @Test
+    void aStateWithoutAPistonAnswerIsNotMoved() {
+        Block block = overworld().getBlockAt(9, 70, 9);
+        block.setType(Material.STONE);
+        BlockData data = block.getBlockData();
+        bridge.blocks.statesWithoutPistonAnswer.add("minecraft:stone");
+
+        assertThat(block.getPistonMoveReaction()).isEqualTo(PistonMoveReaction.BLOCK);
+        assertThat(data.getPistonMoveReaction()).isEqualTo(PistonMoveReaction.BLOCK);
+
+        bridge.blocks.statesWithoutPistonAnswer.clear();
+        block.setType(Material.AIR);
+    }
+
+    @Test
     void aStateSnapshotWritesBackOnlyWhenTheBlockStillMatches() {
         Block block = overworld().getBlockAt(6, 70, 6);
         block.setType(Material.DIRT);

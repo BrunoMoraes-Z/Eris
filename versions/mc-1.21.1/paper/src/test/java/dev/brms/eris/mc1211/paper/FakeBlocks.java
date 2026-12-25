@@ -11,10 +11,12 @@ import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.PistonReaction;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 
 /** A handful of block types and the state text rules of the game, without a game. */
@@ -56,8 +58,14 @@ final class FakeBlocks implements BlockBridge {
     /** Piston answers by canonical state; a state without one is pushed normally. */
     final Map<String, PistonReaction> pistonReactions = new HashMap<>();
 
+    /** Canonical states the game cannot parse back, so it has no piston answer for them. */
+    final Set<String> statesWithoutPistonAnswer = new HashSet<>();
+
     @Override
     public Optional<PistonReaction> pistonReaction(String state) {
+        if (statesWithoutPistonAnswer.contains(state)) {
+            return Optional.empty();
+        }
         return parseState(state).map(s -> pistonReactions.getOrDefault(s, PistonReaction.NORMAL));
     }
 
