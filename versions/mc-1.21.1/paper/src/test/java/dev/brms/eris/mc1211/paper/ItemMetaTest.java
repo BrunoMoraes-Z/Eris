@@ -22,10 +22,13 @@ import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.DyeColor;
 import org.bukkit.FireworkEffect;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.banner.Pattern;
 import org.bukkit.block.banner.PatternType;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BannerMeta;
 import org.bukkit.inventory.meta.BlockStateMeta;
@@ -423,5 +426,101 @@ class ItemMetaTest {
         YamlConfiguration in = new YamlConfiguration();
         in.loadFromString(out.saveToString());
         assertThat(in.get("meta")).isInstanceOf(PotionMeta.class).isEqualTo(item.getItemMeta());
+    }
+
+    @Test
+    void everyFlagHidesItsComponentAndKeepsTheRestOfIt() {
+        ItemStack item =
+                stack(
+                        new ItemSnapshot(
+                                "minecraft:leather_boots",
+                                1,
+                                Map.of(
+                                        "minecraft:enchantments",
+                                        "{levels:{\"minecraft:sharpness\":2}}",
+                                        "minecraft:attribute_modifiers",
+                                        "[{type:\"a\",id:\"b:c\",amount:1.0d,"
+                                                + "operation:\"add_value\"}]",
+                                        "minecraft:unbreakable",
+                                        "{}",
+                                        "minecraft:can_break",
+                                        "{blocks:\"minecraft:stone\"}",
+                                        "minecraft:can_place_on",
+                                        "{predicates:[{blocks:\"minecraft:dirt\"}]}",
+                                        "minecraft:dyed_color",
+                                        "255",
+                                        "minecraft:trim",
+                                        "{material:\"minecraft:iron\",pattern:\"minecraft:coast\"}",
+                                        "minecraft:stored_enchantments",
+                                        "{levels:{\"minecraft:mending\":1}}"),
+                                Set.of(),
+                                null));
+        ItemMeta meta = item.getItemMeta();
+        assertThat(meta.getItemFlags()).isEmpty();
+        meta.addItemFlags(ItemFlag.values());
+        assertThat(meta.getItemFlags()).containsExactlyInAnyOrder(ItemFlag.values());
+        item.setItemMeta(meta);
+
+        Map<String, String> set = snapshot(item).set();
+        assertThat(set)
+                .containsKey("minecraft:hide_additional_tooltip")
+                .hasSize(9)
+                .allSatisfy((component, snbt) -> {
+                    if (!component.equals("minecraft:hide_additional_tooltip")) {
+                        assertThat(snbt).contains("show_in_tooltip:0b");
+                    }
+                });
+        assertThat(set.get("minecraft:attribute_modifiers")).contains("modifiers:[", "amount");
+        assertThat(set.get("minecraft:dyed_color")).contains("rgb:255");
+        assertThat(set.get("minecraft:can_break")).contains("predicates:[{", "minecraft:stone");
+        assertThat(set.get("minecraft:enchantments")).contains("minecraft:sharpness");
+        ItemMeta read = item.getItemMeta();
+        assertThat(read.getItemFlags()).containsExactlyInAnyOrder(ItemFlag.values());
+
+        read.removeItemFlags(ItemFlag.values());
+        item.setItemMeta(read);
+        assertThat(item.getItemMeta().getItemFlags()).isEmpty();
+        assertThat(snapshot(item).set().get("minecraft:trim"))
+                .contains("minecraft:coast")
+                .doesNotContain("show_in_tooltip");
+        assertThat(((LeatherArmorMeta) item.getItemMeta()).getColor())
+                .isEqualTo(Color.fromRGB(255));
+    }
+
+    @Test
+    void aFlagWithoutItsComponentStaysOnTheMetaUntilTheComponentExists() throws Exception {
+        ItemStack item = stack("diamond_sword");
+        ItemMeta meta = item.getItemMeta();
+        meta.addItemFlags(
+                ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_UNBREAKABLE, ItemFlag.HIDE_ENCHANTS);
+        assertThat(meta.hasItemFlag(ItemFlag.HIDE_UNBREAKABLE)).isTrue();
+        assertThat(meta.isUnbreakable()).isFalse();
+        assertThat(meta.clone()).isEqualTo(meta).isNotEqualTo(item.getItemMeta());
+        assertThat(Bukkit.getItemFactory().asMetaFor(meta, Material.STICK).getItemFlags())
+                .hasSize(3);
+
+        YamlConfiguration out = new YamlConfiguration();
+        out.set("meta", meta);
+        YamlConfiguration in = new YamlConfiguration();
+        in.loadFromString(out.saveToString());
+        assertThat(in.get("meta")).isEqualTo(meta);
+
+        item.setItemMeta(meta);
+        assertThat(snapshot(item).set()).isEmpty();
+
+        meta.addEnchant(Enchantment.SHARPNESS, 1, true);
+        meta.setUnbreakable(true);
+        item.setItemMeta(meta);
+        assertThat(snapshot(item).set().get("minecraft:enchantments"))
+                .contains("show_in_tooltip:0b");
+        assertThat(item.getItemMeta().getItemFlags())
+                .containsExactlyInAnyOrder(ItemFlag.HIDE_UNBREAKABLE, ItemFlag.HIDE_ENCHANTS);
+
+        meta.removeEnchant(Enchantment.SHARPNESS);
+        meta.setUnbreakable(false);
+        assertThat(meta.getItemFlags()).hasSize(3);
+        meta.addEnchant(Enchantment.SHARPNESS, 2, true);
+        item.setItemMeta(meta);
+        assertThat(item.getItemMeta().hasItemFlag(ItemFlag.HIDE_ENCHANTS)).isTrue();
     }
 }

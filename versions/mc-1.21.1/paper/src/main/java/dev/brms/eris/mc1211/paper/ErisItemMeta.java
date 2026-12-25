@@ -29,8 +29,12 @@ import org.bukkit.inventory.meta.Repairable;
  * snapshot with the stack's origin, which {@link ErisItemStack#setItemMeta} puts back.
  *
  * <p>Items with a subtype ({@link MetaKind}) get a subclass (ADR-048). Unsupported members throw
- * {@link UnsupportedOperationException} naming the method (attribute modifiers, item flags other
- * than enchants, unbreakable and additional tooltip).
+ * {@link UnsupportedOperationException} naming the method (attribute modifiers).
+ *
+ * <p>Item flags follow Paper 1.21.1: a flag is the {@code show_in_tooltip=false} of the component
+ * it hides ({@code hide_additional_tooltip} is a component of its own). A flag whose component the
+ * item does not set is kept by the meta, is applied when the component is set through the meta, and
+ * does not reach the item otherwise, as Paper writes no component for it.
  */
 @SerializableAs("ItemMeta")
 @SuppressWarnings({"cast", "deprecation", "rawtypes", "removal", "unchecked"})
@@ -50,6 +54,9 @@ public class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Rep
     private final ErisServer server;
     private final MetaKind kind;
     private ItemSnapshot data;
+
+    /** Flags added while their component was absent. */
+    private final Set<ItemFlag> pendingFlags = EnumSet.noneOf(ItemFlag.class);
 
     ErisItemMeta(ErisServer server, ItemSnapshot data) {
         this.server = server;
@@ -236,11 +243,89 @@ public class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Rep
     }
 
     final void put(String key, Object tree) {
+        ItemFlag flag = flagOf(key);
+        if (flag != null && (pendingFlags.remove(flag) || isHidden(key))) {
+            tree = hidden(key, tree);
+        }
         data = data.withComponent(key, Snbt.write(tree));
     }
 
     final void clear(String key) {
+        ItemFlag flag = flagOf(key);
+        if (flag != null && isHidden(key)) {
+            pendingFlags.add(flag);
+        }
         data = data.withoutComponent(key, false);
+    }
+
+    /** Takes over the flags another meta holds without a component. */
+    final void copyPendingFlags(ErisItemMeta from) {
+        pendingFlags.addAll(from.pendingFlags);
+    }
+
+    private static final String SHOW_IN_TOOLTIP = "show_in_tooltip";
+
+    /** The component a flag hides through {@code show_in_tooltip}; null for the separate one. */
+    private static String componentOf(ItemFlag flag) {
+        return switch (flag) {
+            case HIDE_ENCHANTS -> ENCHANTMENTS;
+            case HIDE_ATTRIBUTES -> "minecraft:attribute_modifiers";
+            case HIDE_UNBREAKABLE -> UNBREAKABLE;
+            case HIDE_DESTROYS -> "minecraft:can_break";
+            case HIDE_PLACED_ON -> "minecraft:can_place_on";
+            case HIDE_DYE -> ErisLeatherArmorMeta.DYED;
+            case HIDE_ARMOR_TRIM -> "minecraft:trim";
+            case HIDE_STORED_ENCHANTS -> ErisEnchantmentStorageMeta.STORED;
+            case HIDE_ADDITIONAL_TOOLTIP -> null;
+        };
+    }
+
+    private static ItemFlag flagOf(String component) {
+        for (ItemFlag flag : ItemFlag.values()) {
+            if (component.equals(componentOf(flag))) {
+                return flag;
+            }
+        }
+        return null;
+    }
+
+    private boolean isHidden(String component) {
+        return tree(component) instanceof Map<?, ?> m
+                && Byte.valueOf((byte) 0).equals(m.get(SHOW_IN_TOOLTIP));
+    }
+
+    private String hiddenSnbt(String component) {
+        return Snbt.write(hidden(component, tree(component)));
+    }
+
+    /**
+     * A component tree with its tooltip line hidden. A component the codec also reads in a short
+     * form (a list of modifiers, a colour number, one predicate, bare levels) is widened first.
+     */
+    @SuppressWarnings("unchecked")
+    private static Object hidden(String component, Object tree) {
+        String wrapper =
+                switch (component) {
+                    case "minecraft:attribute_modifiers" -> "modifiers";
+                    case "minecraft:dyed_color" -> "rgb";
+                    case "minecraft:can_break", "minecraft:can_place_on" -> "predicates";
+                    case ENCHANTMENTS, "minecraft:stored_enchantments" -> "levels";
+                    default -> null;
+                };
+        Map<String, Object> root;
+        if (tree instanceof Map<?, ?> m
+                && (wrapper == null
+                        || m.isEmpty()
+                        || m.containsKey(wrapper)
+                        || m.containsKey(SHOW_IN_TOOLTIP))) {
+            root = new LinkedHashMap<>((Map<String, Object>) m);
+        } else {
+            root = new LinkedHashMap<>();
+            boolean single = "predicates".equals(wrapper) && !(tree instanceof List);
+            root.put(wrapper, single ? List.of(tree) : tree);
+        }
+        root.put(SHOW_IN_TOOLTIP, (byte) 0);
+        return root;
     }
 
     private Integer intOf(String key) {
@@ -460,11 +545,6 @@ public class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Rep
 
     // --- flags and the rest -----------------------------------------------------------------
 
-    private boolean showEnchants() {
-        return !(tree(ENCHANTMENTS) instanceof Map<?, ?> m)
-                || !Byte.valueOf((byte) 0).equals(((Map<String, Object>) m).get("show_in_tooltip"));
-    }
-
     @Override
     public Set<ItemFlag> getItemFlags() {
         Set<ItemFlag> flags = EnumSet.noneOf(ItemFlag.class);
@@ -478,41 +558,23 @@ public class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Rep
 
     @Override
     public boolean hasItemFlag(ItemFlag flag) {
-        return switch (flag) {
-            case HIDE_ENCHANTS -> hasEnchants() && !showEnchants();
-            case HIDE_UNBREAKABLE ->
-                    tree(UNBREAKABLE) instanceof Map<?, ?> m
-                            && Byte.valueOf((byte) 0)
-                                    .equals(((Map<String, Object>) m).get("show_in_tooltip"));
-            case HIDE_ADDITIONAL_TOOLTIP -> data.set().containsKey(HIDE_ADDITIONAL);
-            default -> false;
-        };
+        String component = componentOf(flag);
+        if (component == null) {
+            return data.set().containsKey(HIDE_ADDITIONAL);
+        }
+        return pendingFlags.contains(flag) || isHidden(component);
     }
 
     @Override
     public void addItemFlags(ItemFlag... flags) {
         for (ItemFlag flag : flags) {
-            switch (flag) {
-                case HIDE_ENCHANTS -> {
-                    Map<String, Object> root =
-                            tree(ENCHANTMENTS) instanceof Map<?, ?> m
-                                    ? new LinkedHashMap<>((Map<String, Object>) m)
-                                    : new LinkedHashMap<>(Map.of("levels", new LinkedHashMap<>()));
-                    root.put("show_in_tooltip", (byte) 0);
-                    put(ENCHANTMENTS, root);
-                }
-                case HIDE_UNBREAKABLE -> {
-                    Map<String, Object> root =
-                            tree(UNBREAKABLE) instanceof Map<?, ?> m
-                                    ? new LinkedHashMap<>((Map<String, Object>) m)
-                                    : new LinkedHashMap<>();
-                    root.put("show_in_tooltip", (byte) 0);
-                    put(UNBREAKABLE, root);
-                }
-                case HIDE_ADDITIONAL_TOOLTIP -> put(HIDE_ADDITIONAL, new LinkedHashMap<>());
-                default ->
-                        throw Unsupported.method(
-                                "ItemMeta#addItemFlags(" + flag + ") (not mapped yet)");
+            String component = componentOf(flag);
+            if (component == null) {
+                put(HIDE_ADDITIONAL, new LinkedHashMap<>());
+            } else if (data.set().containsKey(component)) {
+                data = data.withComponent(component, hiddenSnbt(component));
+            } else {
+                pendingFlags.add(flag);
             }
         }
     }
@@ -520,23 +582,16 @@ public class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Rep
     @Override
     public void removeItemFlags(ItemFlag... flags) {
         for (ItemFlag flag : flags) {
-            switch (flag) {
-                case HIDE_ENCHANTS -> {
-                    if (tree(ENCHANTMENTS) instanceof Map<?, ?> m) {
-                        Map<String, Object> root = new LinkedHashMap<>((Map<String, Object>) m);
-                        root.remove("show_in_tooltip");
-                        put(ENCHANTMENTS, root);
-                    }
-                }
-                case HIDE_UNBREAKABLE -> {
-                    if (tree(UNBREAKABLE) instanceof Map<?, ?> m) {
-                        Map<String, Object> root = new LinkedHashMap<>((Map<String, Object>) m);
-                        root.remove("show_in_tooltip");
-                        put(UNBREAKABLE, root);
-                    }
-                }
-                case HIDE_ADDITIONAL_TOOLTIP -> clear(HIDE_ADDITIONAL);
-                default -> {}
+            String component = componentOf(flag);
+            if (component == null) {
+                clear(HIDE_ADDITIONAL);
+                continue;
+            }
+            pendingFlags.remove(flag);
+            if (isHidden(component)) {
+                Map<String, Object> root = compound(component);
+                root.remove(SHOW_IN_TOOLTIP);
+                data = data.withComponent(component, Snbt.write(root));
             }
         }
     }
@@ -670,7 +725,9 @@ public class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Rep
 
     @Override
     public ErisItemMeta clone() {
-        return of(server, data);
+        ErisItemMeta copy = of(server, data);
+        copy.copyPendingFlags(this);
+        return copy;
     }
 
     @Override
@@ -678,12 +735,13 @@ public class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Rep
         return o instanceof ErisItemMeta other
                 && kind == other.kind
                 && data().set().equals(other.data().set())
-                && data().removed().equals(other.data().removed());
+                && data().removed().equals(other.data().removed())
+                && pendingFlags.equals(other.pendingFlags);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(data().set(), data().removed());
+        return Objects.hash(data().set(), data().removed(), pendingFlags);
     }
 
     @Override
@@ -693,7 +751,7 @@ public class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Rep
 
     /** Whether the meta carries no component at all (Paper's {@code isEmpty}). */
     boolean isEmptyMeta() {
-        return data.set().isEmpty() && data.removed().isEmpty();
+        return data.set().isEmpty() && data.removed().isEmpty() && pendingFlags.isEmpty();
     }
 
     @Override
@@ -703,6 +761,9 @@ public class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Rep
         map.put("eris-type", data.typeKey());
         map.put("eris-components", new LinkedHashMap<>(data().set()));
         map.put("eris-removed", new ArrayList<>(data.removed()));
+        if (!pendingFlags.isEmpty()) {
+            map.put("eris-flags", pendingFlags.stream().map(Enum::name).toList());
+        }
         return map;
     }
 
@@ -719,7 +780,11 @@ public class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Rep
         if (map.get("eris-removed") instanceof List<?> l) {
             l.forEach(v -> removed.add(String.valueOf(v)));
         }
-        return of(server, new ItemSnapshot(type, 1, components, removed, null));
+        ErisItemMeta meta = of(server, new ItemSnapshot(type, 1, components, removed, null));
+        if (map.get("eris-flags") instanceof List<?> flags) {
+            flags.forEach(v -> meta.pendingFlags.add(ItemFlag.valueOf(String.valueOf(v))));
+        }
+        return meta;
     }
 
     /** Names the enchantments of an info list; used by tests. */

@@ -27,7 +27,7 @@ On Paper 1.21.1 build 133 an item's persistent data container is the compound `P
 ## Consequences
 
 - A mod that itself uses a `PublicBukkitValues` key in `custom_data` would share it with plugins, as on Paper.
-- Not implemented: `BlockStateMeta#getBlockState`/`setBlockState` (they need a detached block state; `hasBlockState` and `clearBlockState` work and the data passes through), `ShieldMeta`, `ArmorMeta`, `ColorableArmorMeta` and the other subtypes outside the survey, `BookMeta#toBuilder` and `#spigot`, entity/chunk/block containers, the item flags `HIDE_DYE` and `HIDE_STORED_ENCHANTS`.
+- Not implemented: `BlockStateMeta#getBlockState`/`setBlockState` (they need a detached block state; `hasBlockState` and `clearBlockState` work and the data passes through), `ShieldMeta`, `ArmorMeta`, `ColorableArmorMeta` and the other subtypes outside the survey, `BookMeta#toBuilder` and `#spigot`, entity/chunk/block containers. Every `ItemFlag` works as Paper 1.21.1: it is the `show_in_tooltip=false` of its component, and a flag whose component the item does not set stays on the meta only.
 - Known differences from Paper:
   - a page or lore line given as a legacy string is stored with the compact JSON Adventure writes, not the fully spelled style flags of CraftBukkit (same rendering; two such books from the two servers do not stack);
   - `data get` prints compound entries in another order (order only);

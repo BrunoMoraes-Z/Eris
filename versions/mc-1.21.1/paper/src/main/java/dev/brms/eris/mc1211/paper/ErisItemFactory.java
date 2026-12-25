@@ -107,7 +107,9 @@ final class ErisItemFactory extends UnsupportedItemFactory {
     }
 
     private ItemMeta metaFor(ErisItemMeta meta, String key) {
-        return ErisItemMeta.of(server, meta.dataFor(key).withType(key));
+        ErisItemMeta result = ErisItemMeta.of(server, meta.dataFor(key).withType(key));
+        result.copyPendingFlags(meta);
+        return result;
     }
 
     @Override
