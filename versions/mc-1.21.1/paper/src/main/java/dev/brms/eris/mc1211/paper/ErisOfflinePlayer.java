@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.bukkit.BanEntry;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.configuration.serialization.SerializableAs;
 import org.bukkit.entity.Player;
 
 /**
@@ -18,7 +19,8 @@ import org.bukkit.entity.Player;
  * equality is by UUID, as in Paper. Created only through {@link ErisObjects}.
  */
 @SuppressWarnings({"unchecked", "rawtypes", "deprecation"}) // inherited stubs use erased signatures
-final class ErisOfflinePlayer extends UnsupportedOfflinePlayer {
+@SerializableAs("Player")
+public final class ErisOfflinePlayer extends UnsupportedOfflinePlayer {
 
     private final OfflineView view;
 
@@ -155,6 +157,18 @@ final class ErisOfflinePlayer extends UnsupportedOfflinePlayer {
     @Override
     public Map<String, Object> serialize() {
         return view.serialize();
+    }
+
+    /**
+     * Called by Bukkit's configuration serialization. As Paper's {@code
+     * CraftOfflinePlayer#deserialize}: an online player is saved by name, an offline one by UUID.
+     */
+    public static OfflinePlayer deserialize(Map<String, Object> map) {
+        Object name = map.get("name");
+        return name != null
+                ? org.bukkit.Bukkit.getServer().getOfflinePlayer((String) name)
+                : org.bukkit.Bukkit.getServer()
+                        .getOfflinePlayer(UUID.fromString((String) map.get("UUID")));
     }
 
     @Override
