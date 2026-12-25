@@ -1,0 +1,9 @@
+name: BlockData
+version: 1.0.0
+main: dev.brms.eris.fixture.blockdata.BlockDataPlugin
+api-version: '1.21'
+softdepend: [Essentials]
+description: Eris fixture that writes block entity persistent data and reads it after unload and restart.
+commands:
+  bd:
+    description: write, read, cycle and loaded subcommands over the blocks of chunk 50 50.
