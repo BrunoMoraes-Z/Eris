@@ -1,6 +1,6 @@
 # ADR-055: World writes, redstone power, experience and facade text
 
-- Status: Accepted; the contracts are in `bridge-api`, nothing is implemented
+- Status: Accepted; implemented
 - Date: 2026-12-25
 - Relates to: ADR-009 (threads), ADR-012 (facade), ADR-015 (world folders), ADR-022 (blocks, player state), ADR-053 (first default methods lost by the facade)
 - Evidence: Paper facts were read with `javap` in 1.21.1 build 133, game facts in the NeoForge 21.1.268 patched sources, and the facade gap by reflection over the compiled classes of `942ac0ea`. No server was run.
@@ -72,7 +72,7 @@ Rejected: a generator that forwards every default. `forEachAudience` and others 
 | Power | GameTests: lever, wire, repeater, a powered solid block, a mod block with `getSignal`; binding tests of the composed calls over the fake |
 | Game rules | GameTests: the callback runs, a nether write shows in the overworld, range and text refused, a mod's rule. Binding tests: event cancelled and edited |
 | Experience | GameTests: level-up, a negative amount, a mod's cancel of `PlayerXpEvent.XpChange`, mending with leftover points and with nothing damaged |
-| Folder | Platform test with a nested `level-name` and a stale copy next to it; `WorldEntityTest` changes |
+| Folder | GameTest with a nested level folder (a plain platform unit test cannot bootstrap the game); `WorldEntityTest` with a nested folder and a stale copy next to it |
 | Facade | Reflection test; a hex colour, a hover and a click event reach the bridge as JSON through every `sendMessage` overload |
 | Threads | Every new `@MainThread` method throws off the server thread |
 

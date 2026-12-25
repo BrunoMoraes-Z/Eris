@@ -77,8 +77,25 @@ class FacadeAudienceTest {
     @Test
     void theFacadePlayerShowsAndHidesBarsOfBothApis(@TempDir Path plugins) throws Exception {
         UUID id = UUID.randomUUID();
+        List<String> text = new ArrayList<>();
         PlayerBridge bridgePlayer =
-                answering(PlayerBridge.class, Map.of("uuid", args -> id, "name", args -> "Craft"));
+                answering(
+                        PlayerBridge.class,
+                        Map.of(
+                                "uuid",
+                                args -> id,
+                                "name",
+                                args -> "Craft",
+                                "sendComponent",
+                                args -> {
+                                    text.add("json:" + args[0]);
+                                    return null;
+                                },
+                                "sendMessage",
+                                args -> {
+                                    text.add("legacy:" + args[0]);
+                                    return null;
+                                }));
         List<String> calls = new ArrayList<>();
         List<PlayerBridge> viewers = new ArrayList<>();
         BossBarBridge handle =
@@ -133,6 +150,8 @@ class FacadeAudienceTest {
             Player player = (Player) admit.invoke(cache, bridgePlayer);
             assertThat(player).isInstanceOf(org.bukkit.craftbukkit.entity.CraftPlayer.class);
 
+            componentsArriveAsJson(player, text);
+
             BossBar adventure =
                     BossBar.bossBar(
                             Component.text("a"), 1f, BossBar.Color.RED, BossBar.Overlay.PROGRESS);
@@ -152,6 +171,42 @@ class FacadeAudienceTest {
             assertThat(calls).containsExactly("add", "remove", "add", "remove");
         } finally {
             serverField.set(null, null);
+        }
+    }
+
+    /** A hex colour, a hover and a click survive every overload (ADR-055 section 6). */
+    @SuppressWarnings("deprecation") // the overloads plugins still call
+    private static void componentsArriveAsJson(Player player, List<String> sent) {
+        Component message =
+                Component.text("hex")
+                        .color(net.kyori.adventure.text.format.TextColor.color(0x12, 0x34, 0x56))
+                        .hoverEvent(Component.text("tip"))
+                        .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/help"));
+        String json =
+                "json:"
+                        + net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson()
+                                .serialize(message);
+        assertThat(json).contains("#123456", "hoverEvent", "clickEvent");
+        var nobody = net.kyori.adventure.identity.Identity.nil();
+        var type = net.kyori.adventure.audience.MessageType.SYSTEM;
+        List<Runnable> overloads =
+                List.of(
+                        () -> player.sendMessage(message),
+                        () -> player.sendMessage(nobody, message),
+                        () -> player.sendMessage(() -> nobody, message),
+                        () -> player.sendMessage(message, type),
+                        () -> player.sendMessage(nobody, message, type),
+                        () -> player.sendMessage(() -> nobody, message, type),
+                        () -> player.sendMessage((net.kyori.adventure.text.ComponentLike) message),
+                        () ->
+                                player.sendMessage(
+                                        message,
+                                        net.kyori.adventure.chat.ChatType.CHAT.bind(
+                                                Component.text("name"))));
+        for (Runnable overload : overloads) {
+            sent.clear();
+            overload.run();
+            assertThat(sent).containsExactly(json);
         }
     }
 

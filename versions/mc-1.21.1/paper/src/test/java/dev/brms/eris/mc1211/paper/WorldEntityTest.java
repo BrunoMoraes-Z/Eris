@@ -19,7 +19,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -196,32 +195,20 @@ class WorldEntityTest {
         assertThat(world.getGenerator()).isNull();
         assertThat(world.getBiomeProvider()).isNull();
 
+        // The bridge's folder is the answer: a stale copy in the world container never wins, and
+        // a nested level-name is found (ADR-055).
         Path before = bridge.serverInfo.worldContainer;
         bridge.serverInfo.worldContainer = container;
         try {
-            assertThatThrownBy(world::getWorldFolder)
-                    .isInstanceOf(UnsupportedOperationException.class);
-            Path level = container.resolve("world");
-            Map<World, Path> folders =
-                    Map.of(
-                            world,
-                            level,
-                            nether,
-                            level.resolve("DIM-1"),
-                            modded,
-                            level.resolve("dimensions")
-                                    .resolve(modded.getKey().getNamespace())
-                                    .resolve(modded.getKey().getKey()));
-            for (var entry : folders.entrySet()) {
-                Files.createDirectories(entry.getValue());
-                try (var out =
-                        new java.io.DataOutputStream(
-                                Files.newOutputStream(entry.getValue().resolve("uid.dat")))) {
-                    out.writeLong(entry.getKey().getUID().getMostSignificantBits());
-                    out.writeLong(entry.getKey().getUID().getLeastSignificantBits());
-                }
-                assertThat(entry.getKey().getWorldFolder()).isEqualTo(entry.getValue().toFile());
-            }
+            Path stale = Files.createDirectories(container.resolve("main"));
+            Files.writeString(stale.resolve("uid.dat"), "stale");
+            Path live = container.resolve("worlds").resolve("main");
+            bridge.worlds.world("minecraft:overworld").folder = live;
+            bridge.worlds.world("minecraft:the_nether").folder = live.resolve("DIM-1");
+            assertThat(world.getWorldFolder()).isEqualTo(live.toFile());
+            assertThat(nether.getWorldFolder()).isEqualTo(live.resolve("DIM-1").toFile());
+            assertThat(modded.getWorldFolder())
+                    .isEqualTo(bridge.worlds.world(modded.getKey().toString()).folder.toFile());
         } finally {
             bridge.serverInfo.worldContainer = before;
         }

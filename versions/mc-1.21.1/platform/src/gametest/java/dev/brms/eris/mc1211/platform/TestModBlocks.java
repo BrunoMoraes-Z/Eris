@@ -71,6 +71,23 @@ public final class TestModBlocks {
     /** A mod's own flammable block, which reacts to fire in code of its own. */
     public static volatile KindlingBlock KINDLING;
 
+    /** A mod's signal source. */
+    public static volatile EmitterBlock EMITTER;
+
+    /** Times the change callback of {@link #MOD_RULE} ran. */
+    public static final java.util.concurrent.atomic.AtomicInteger RULE_CHANGES =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    /** A game rule a mod registers, before any world has its rules. */
+    public static final net.minecraft.world.level.GameRules.Key<
+                    net.minecraft.world.level.GameRules.IntegerValue>
+            MOD_RULE =
+                    net.minecraft.world.level.GameRules.register(
+                            "erismodLevel",
+                            net.minecraft.world.level.GameRules.Category.MISC,
+                            net.minecraft.world.level.GameRules.IntegerValue.create(
+                                    1, (server, value) -> RULE_CHANGES.incrementAndGet()));
+
     /** Times {@code onCaughtFire} of the kindling ran. */
     public static final java.util.concurrent.atomic.AtomicInteger CAUGHT =
             new java.util.concurrent.atomic.AtomicInteger();
@@ -102,6 +119,9 @@ public final class TestModBlocks {
                             ResourceLocation.fromNamespaceAndPath("erismod", "kindling"), KINDLING);
                     CRATE = new CrateBlock(BlockBehaviour.Properties.of().strength(1.0f));
                     helper.register(CRATE_ID, CRATE);
+                    EMITTER = new EmitterBlock(BlockBehaviour.Properties.of().strength(1.0f));
+                    helper.register(
+                            ResourceLocation.fromNamespaceAndPath("erismod", "emitter"), EMITTER);
                     SHIFTER = new ShifterBlock(BlockBehaviour.Properties.of().strength(1.0f));
                     helper.register(
                             ResourceLocation.fromNamespaceAndPath("erismod", "shifter"), SHIFTER);
@@ -150,6 +170,28 @@ public final class TestModBlocks {
                 net.minecraft.core.Direction direction,
                 net.minecraft.world.entity.LivingEntity igniter) {
             CAUGHT.incrementAndGet();
+        }
+    }
+
+    /** A mod's own signal source: 9 when asked towards the east, nothing otherwise. */
+    public static final class EmitterBlock extends Block {
+
+        EmitterBlock(BlockBehaviour.Properties properties) {
+            super(properties);
+        }
+
+        @Override
+        protected boolean isSignalSource(BlockState state) {
+            return true;
+        }
+
+        @Override
+        protected int getSignal(
+                BlockState state,
+                net.minecraft.world.level.BlockGetter level,
+                BlockPos pos,
+                net.minecraft.core.Direction direction) {
+            return direction == net.minecraft.core.Direction.EAST ? 9 : 0;
         }
     }
 

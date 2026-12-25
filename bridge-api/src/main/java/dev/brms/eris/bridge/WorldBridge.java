@@ -443,7 +443,7 @@ public interface WorldBridge {
         throw new UnsupportedOperationException("WorldBridge#addEntity");
     }
 
-    // --- ADR-055: the defaults throw until the platform implements them, then they go ---------
+    // --- ADR-055 ----------------------------------------------------------------------------
 
     /**
      * The folder of this dimension in the game's own layout ({@code DimensionType#getStorageFolder}
@@ -452,9 +452,7 @@ public interface WorldBridge {
      * others. Immutable, and answered while the world is unloaded too.
      */
     @AnyThread
-    default Path folder() {
-        throw new UnsupportedOperationException("WorldBridge#folder");
-    }
+    Path folder();
 
     /**
      * Writes the biome of the 4x4x4 cell that holds the position, the cell {@link #biome} reads. Y
@@ -467,9 +465,7 @@ public interface WorldBridge {
      * @throws IllegalArgumentException when no biome has this key
      */
     @MainThread
-    default boolean setBiome(int x, int y, int z, String biomeKey) {
-        throw new UnsupportedOperationException("WorldBridge#setBiome");
-    }
+    boolean setBiome(int x, int y, int z, String biomeKey);
 
     /**
      * Sends a chunk again, blocks, biomes and light, to every player who has it, the way the game
@@ -479,9 +475,7 @@ public interface WorldBridge {
      *     otherwise, also when no player has it
      */
     @MainThread
-    default boolean refreshChunk(int chunkX, int chunkZ) {
-        throw new UnsupportedOperationException("WorldBridge#refreshChunk");
-    }
+    boolean refreshChunk(int chunkX, int chunkZ);
 
     /**
      * Sets a game rule by its vanilla name and runs the game's change callback, so clients learn
@@ -496,9 +490,7 @@ public interface WorldBridge {
      *     the integer is refused, or the rule holds another type of value
      */
     @MainThread
-    default boolean setGameRule(String name, String value) {
-        throw new UnsupportedOperationException("WorldBridge#setGameRule");
-    }
+    boolean setGameRule(String name, String value);
 
     /**
      * The redstone signal the block at the position gives in a direction, 0 to 15 ({@code
@@ -510,22 +502,16 @@ public interface WorldBridge {
      *     side {@code s} gives a block, pass the neighbour's position and {@code s}
      */
     @MainThread
-    default int signal(int x, int y, int z, BlockSide side) {
-        throw new UnsupportedOperationException("WorldBridge#signal");
-    }
+    int signal(int x, int y, int z, BlockSide side);
 
     /**
      * The strongest strong power the six neighbours give the position, 0 to 15 ({@code
      * Level#getDirectSignalTo}).
      */
     @MainThread
-    default int directSignalTo(int x, int y, int z) {
-        throw new UnsupportedOperationException("WorldBridge#directSignalTo");
-    }
+    int directSignalTo(int x, int y, int z);
 
     /** Whether any of the six neighbours powers the position ({@code Level#hasNeighborSignal}). */
     @MainThread
-    default boolean hasNeighborSignal(int x, int y, int z) {
-        throw new UnsupportedOperationException("WorldBridge#hasNeighborSignal");
-    }
+    boolean hasNeighborSignal(int x, int y, int z);
 }

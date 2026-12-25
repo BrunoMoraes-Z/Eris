@@ -2,14 +2,14 @@
 
 Where Eris stands against each compatibility target, and what is left to reach it. Every number below comes from a test or a generated report named next to it, never from an estimate. When a value is not measured yet, the table says so.
 
-Last update: 2026-12-23, `main` at 1418ca33. Coverage and event figures come from `paperCoverageReport` run on that commit. Results of differential tests, GameTests and ATM10 runs were carried over from the runs that recorded them and were not re-run for this update; "after M0" and "after M1" columns keep earlier milestones for comparison. Detailed plans: [PLUGIN-ROADMAP](PLUGIN-ROADMAP.md) (Paper, CraftBukkit, NMS) and [ARCHITECTURE §16](ARCHITECTURE.md) (phases).
+Last update: 2026-12-25 (ADR-055); before that 2026-12-23, `main` at 1418ca33. Coverage and event figures come from `paperCoverageReport` run on that commit. Results of differential tests, GameTests and ATM10 runs were carried over from the runs that recorded them and were not re-run for this update; "after M0" and "after M1" columns keep earlier milestones for comparison. Detailed plans: [PLUGIN-ROADMAP](PLUGIN-ROADMAP.md) (Paper, CraftBukkit, NMS) and [ARCHITECTURE §16](ARCHITECTURE.md) (phases).
 
 ## Summary
 
 | Target | Goal | Current stage | Progress |
 |---|---|---|---|
 | [NeoForge mods](#neoforge-mods) | Any NeoForge 1.21.1 mod or modpack runs exactly as on official NeoForge | Stage 1 done; parity verified up to the 468-mod ATM10 pack | `[########--]` |
-| [Paper API](#paper-api) | The whole public Paper 1.21.1 API behaves as on Paper | M0 to M3 done; M4 in progress; M5 started (`dispatchCommand`) | `[##--------]` 18.8% |
+| [Paper API](#paper-api) | The whole public Paper 1.21.1 API behaves as on Paper | M0 to M3 done; M4 in progress; M5 started (`dispatchCommand`); world writes, redstone power and experience (ADR-055) | `[##--------]` 20.7% |
 | [Paper events](#paper-events) | Every Paper event fires when the game does the matching action | 78 of 402 fire (ADR-050: combust in its three forms, tame, transform, zap, pig zap and creeper power; weather, thunder and lightning strike; game mode, food level and health regain, ADR-043; item spawn, merge and despawn and the death drops, ADR-044; command preprocess, ADR-039; `TabCompleteEvent`, ADR-041; ADR-039: hanging place and break, damage to frames, stands and crystals, hopper moves and pickups, fire ignite, burn and spread, fluid flow and formation, both bucket events; ADR-030: player move, cancel and `to` rewrite; inventory open/close/click/drag/creative, item drop/pickup, held slot; block break and block place, cancellable) | `[##--------]` 18.9% |
 | [Target plugins](#target-plugins) | 9 real plugins match Paper in a differential test | 2 of 9 match Paper (Vault, PlaceholderAPI); EssentialsX matches for the M3 command list (22 scripted commands, 0 differences; `/tpa`, `/nick`, `/balance`, `/pay` and the userdata comparison not yet) | `[##--------]` |
 | [Plugin libraries](#plugin-libraries-and-jdbc-drivers) | Plugins' own libraries and the JDBC drivers resolve as on Paper | `libraries:`, `paper-plugin.yml` `loader:` (`MavenLibraryResolver`, `JarLibrary`), MySQL 8.4.0 and SQLite drivers done (ADR-026, accepted; differential 0 differences) | `[########--]` |
@@ -70,11 +70,11 @@ Missing:
 
 **Current stage:** M0 to M3 done (items, inventories, registries, `Block`, `BlockState`, `BlockData`, world block functions, border, Player basics, block break/place events); M4 in progress, M5 started, M6 to do. Measured by `./gradlew :versions:mc-1.21.1:paper:paperCoverageReport` (reports in `versions/mc-1.21.1/paper/build/reports/paper-binding/`).
 
-| Measure | After M0 | after M1 | after M2 | M3 items | M3 blocks | 1418ca33 | 6a4fbf99 | 77c40b84 | 0c6e590b | 687d63c5 | ADR-052/053/054 |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Abstract methods implemented | 93 / 4696 (2.0%) | 200 / 4696 (4.3%) | 310 / 4696 (6.6%) | 475 / 4696 (10.1%) | 724 / 4696 (15.4%) | 864 / 4696 (18.4%) | 884 / 4696 (18.8%) | 899 / 4696 (19.1%) | 907 / 4696 (19.3%) | 916 / 4696 (19.5%) | 955 / 4696 (20.3%) |
-| API types with any implementation | 6 / 721 | 8 / 721 | 12 / 721 | 22 / 721 | 27 / 721 | 40 / 721 | 43 / 721 | 43 / 721 | 43 / 721 | 42 / 721 | 43 / 721 |
-| API types a plugin can reach through implemented calls | 16 / 721 | 25 / 721 | 171 / 721 | 194 / 721 | 199 / 721 | 206 / 721 | 227 / 721 | 230 / 721 | 230 / 721 | 236 / 721 | 238 / 721 |
+| Measure | After M0 | after M1 | after M2 | M3 items | M3 blocks | 1418ca33 | 6a4fbf99 | 77c40b84 | 0c6e590b | 687d63c5 | ADR-052/053/054 | ADR-055 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Abstract methods implemented | 93 / 4696 (2.0%) | 200 / 4696 (4.3%) | 310 / 4696 (6.6%) | 475 / 4696 (10.1%) | 724 / 4696 (15.4%) | 864 / 4696 (18.4%) | 884 / 4696 (18.8%) | 899 / 4696 (19.1%) | 907 / 4696 (19.3%) | 916 / 4696 (19.5%) | 955 / 4696 (20.3%) | 970 / 4696 (20.7%) |
+| API types with any implementation | 6 / 721 | 8 / 721 | 12 / 721 | 22 / 721 | 27 / 721 | 40 / 721 | 43 / 721 | 43 / 721 | 43 / 721 | 42 / 721 | 43 / 721 | 43 / 721 |
+| API types a plugin can reach through implemented calls | 16 / 721 | 25 / 721 | 171 / 721 | 194 / 721 | 199 / 721 | 206 / 721 | 227 / 721 | 230 / 721 | 230 / 721 | 236 / 721 | 238 / 721 | 238 / 721 |
 
 By area at 1418ca33, grouped by package from `api-coverage-types.tsv`: abstract methods declared there, and how many of them a class of the same type implements. This column sums to 737, not 864, because it does not credit a supertype's declaration that is implemented only through a subtype (so `HumanEntity` and `RegionAccessor` show nothing of their own).
 
@@ -337,6 +337,8 @@ Missing:
 - `whitelist add`: let the player join once with the whitelist off, then add them (inferred, not tested).
 
 **Listener registry (ADR-042).** Listeners live in Bukkit's `HandlerList` (ADR-042), so `unregisterAll`, `getRegisteredListeners` and hand-made registrations work (`HandlerListDifferentialTest` against Paper). Known differences: a `RegisteredListener` a plugin registers by hand for a game event starts that event's platform hook within one second, not at once, and a hook whose last listener was removed through `HandlerList` switches off within one second (nothing is delivered in between). As on Paper, `registerEvent` hands an executor every event of the handler list, sibling classes included, so an executor that casts blindly to its class throws.
+
+**World writes, redstone power and experience (ADR-055, 2026-12-25).** Biome writes (`World#setBiome`, `Block#setBiome`), `World#refreshChunk`, the block power queries, game rule writes with `WorldGameRuleChangeEvent`, `giveExp` with `applyMending`, the live world folder, and components (hex colours, hover, click) through every `sendMessage` overload. Covered by GameTests and binding tests; no differential against Paper. Known differences: game rules are one set for all dimensions; an integer rule outside its range or text that does not parse is refused; `/gamerule` does not fire the event; `PlayerItemMendEvent` does not fire; the `ChatType.Bound` overloads send the bare component; nether and end folders are inside the level folder, and `Server#getWorldContainer` is not the parent of a world folder with a nested `level-name` or `--universe`. Still lost silently: `sendActionBar(Component)`, `showTitle`, `sendTitlePart`, Adventure `playSound`/`stopSound` and the component tab list.
 
 **Open items:**
 - Argument completion of plugin commands (ADR-041) works; `AsyncTabCompleteEvent`, `AsyncPlayerSendSuggestionsEvent` and the console `TabCompleteEvent` are not fired, so a plugin that offers completions only there gets none.

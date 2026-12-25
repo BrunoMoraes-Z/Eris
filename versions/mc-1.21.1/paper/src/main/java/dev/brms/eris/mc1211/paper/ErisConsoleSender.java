@@ -76,6 +76,16 @@ final class ErisConsoleSender extends UnsupportedConsoleSender {
         SenderSupport.send(bridge, message);
     }
 
+    /** Where the Adventure overloads end; identity and type are ignored, as on Paper. */
+    @Override
+    @SuppressWarnings({"deprecation", "removal"})
+    public void sendMessage(
+            net.kyori.adventure.identity.Identity source,
+            Component message,
+            net.kyori.adventure.audience.MessageType type) {
+        SenderSupport.send(bridge, message);
+    }
+
     /** The console holds every permission unless an attachment says otherwise. */
     @Override
     public boolean hasPermission(String name) {

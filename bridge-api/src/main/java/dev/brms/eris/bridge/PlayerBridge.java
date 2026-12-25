@@ -390,7 +390,7 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
         return java.util.Set.of();
     }
 
-    // --- ADR-055: the defaults throw until the platform implements them, then they go ---------
+    // --- ADR-055 ----------------------------------------------------------------------------
 
     /**
      * Gives experience points, or takes them when negative, through the game's own {@code
@@ -398,9 +398,7 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
      * events fire, so a mod may change or refuse it. Mending is not applied.
      */
     @MainThread
-    default void giveExperience(int points) {
-        throw new UnsupportedOperationException("PlayerBridge#giveExperience");
-    }
+    void giveExperience(int points);
 
     /**
      * Repairs one random damaged item in use that has a repair-with-experience effect, at the rate
@@ -410,7 +408,5 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
      * @return the points left over; all of them when nothing was repaired or the player has left
      */
     @MainThread
-    default int applyMending(int points) {
-        throw new UnsupportedOperationException("PlayerBridge#applyMending");
-    }
+    int applyMending(int points);
 }
