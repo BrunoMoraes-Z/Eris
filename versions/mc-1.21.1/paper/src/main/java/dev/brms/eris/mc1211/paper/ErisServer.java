@@ -71,6 +71,7 @@ public class ErisServer extends UnsupportedServer {
     private final ErisPlayerMetadata playerMetadata = new ErisPlayerMetadata();
     private final MainQueue mainQueue;
     private final PlayerCache playerCache = new PlayerCache();
+    private final PendingBans pendingBans = new PendingBans(this);
     // Created on first use: a PermissibleBase reads Bukkit.getServer() when it is built.
     private PermissibleBase entityPermissions;
     private final ErisPermissions permissions;
@@ -1097,16 +1098,15 @@ public class ErisServer extends UnsupportedServer {
         return isPrimaryThread();
     }
 
-    /** IP bans, read only; profile bans need the banned UUID, which the bridge does not give. */
+    /** {@code NAME} and {@code PROFILE} are one list, keyed by UUID (ADR-052). */
     @Override
     @SuppressWarnings("rawtypes")
     public org.bukkit.BanList getBanList(io.papermc.paper.ban.BanListType type) {
         com.google.common.base.Preconditions.checkArgument(
                 type != null, "BanList.BanType cannot be null");
-        if (type != io.papermc.paper.ban.BanListType.IP) {
-            throw Unsupported.method("Server#getBanList(BanListType.PROFILE)");
-        }
-        return new ErisIpBanList(this);
+        return type == io.papermc.paper.ban.BanListType.IP
+                ? new ErisIpBanList(this)
+                : new ErisProfileBanList(this);
     }
 
     @Override
@@ -1114,13 +1114,44 @@ public class ErisServer extends UnsupportedServer {
     public org.bukkit.BanList getBanList(org.bukkit.BanList.Type type) {
         com.google.common.base.Preconditions.checkArgument(
                 type != null, "BanList.Type cannot be null");
-        if (type != org.bukkit.BanList.Type.IP) {
-            throw Unsupported.method("Server#getBanList(BanList.Type." + type.name() + ")");
-        }
-        return new ErisIpBanList(this);
+        return type == org.bukkit.BanList.Type.IP
+                ? new ErisIpBanList(this)
+                : new ErisProfileBanList(this);
     }
 
-    /** Longest wait of an off-thread read for a tick. */
+    PendingBans pendingBans() {
+        return pendingBans;
+    }
+
+    @Override
+    public void banIP(String address) {
+        com.google.common.base.Preconditions.checkArgument(
+                address != null && !address.isBlank(), "Address cannot be null or blank.");
+        new ErisIpBanList(this).addBan(address, null, (java.util.Date) null, null);
+    }
+
+    @Override
+    public void unbanIP(String address) {
+        com.google.common.base.Preconditions.checkArgument(
+                address != null && !address.isBlank(), "Address cannot be null or blank.");
+        new ErisIpBanList(this).pardon(address);
+    }
+
+    @Override
+    public void banIP(java.net.InetAddress address) {
+        com.google.common.base.Preconditions.checkArgument(
+                address != null, "Address cannot be null.");
+        new ErisIpBanList(this).addBan(address, null, (java.util.Date) null, null);
+    }
+
+    @Override
+    public void unbanIP(java.net.InetAddress address) {
+        com.google.common.base.Preconditions.checkArgument(
+                address != null, "Address cannot be null.");
+        new ErisIpBanList(this).pardon(address);
+    }
+
+    /** Longest wait of an off-thread call for a tick. */
     private static final long MAIN_READ_TIMEOUT_SECONDS = 10;
 
     /**
@@ -1131,8 +1162,25 @@ public class ErisServer extends UnsupportedServer {
      * @throws IllegalStateException when no tick can answer
      */
     <T> T readOnMainThread(String reason, java.util.function.Supplier<T> read) {
+        return onMainThread(reason, read, "");
+    }
+
+    /**
+     * {@link #readOnMainThread} for a change: a caller that gives up does not take it back, and the
+     * exception says so.
+     */
+    <T> T writeOnMainThread(String reason, java.util.function.Supplier<T> write) {
+        return onMainThread(
+                reason,
+                write,
+                "; the change stays queued and is still applied on a later tick, unless the server"
+                        + " stops first");
+    }
+
+    private <T> T onMainThread(
+            String reason, java.util.function.Supplier<T> action, String ifUnanswered) {
         if (isPrimaryThread()) {
-            return read.get();
+            return action.get();
         }
         if (isStopping()) {
             AsyncGuard.catchOp(this, reason);
@@ -1140,7 +1188,7 @@ public class ErisServer extends UnsupportedServer {
         var result = new java.util.concurrent.CompletableFuture<T>();
         mainQueue.execute(() -> {
             try {
-                result.complete(read.get());
+                result.complete(action.get());
             } catch (RuntimeException | Error failure) {
                 result.completeExceptionally(failure);
             }
@@ -1149,11 +1197,12 @@ public class ErisServer extends UnsupportedServer {
             return result.get(MAIN_READ_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted: " + reason, interrupted);
-        } catch (java.util.concurrent.ExecutionException
-                | java.util.concurrent.TimeoutException failure) {
+            throw new IllegalStateException("Interrupted: " + reason + ifUnanswered, interrupted);
+        } catch (java.util.concurrent.ExecutionException failure) {
+            throw new IllegalStateException("The " + reason + " failed", failure);
+        } catch (java.util.concurrent.TimeoutException failure) {
             throw new IllegalStateException(
-                    "The server thread did not answer the " + reason, failure);
+                    "The server thread did not answer the " + reason + ifUnanswered, failure);
         }
     }
 

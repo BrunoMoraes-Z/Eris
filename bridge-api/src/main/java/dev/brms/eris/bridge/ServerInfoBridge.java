@@ -49,10 +49,6 @@ public interface ServerInfoBridge {
     @MainThread
     int broadcast(String legacyText, String permission);
 
-    /** Name bans. */
-    @MainThread
-    List<BanEntry> bannedNames();
-
     /** IP bans. */
     @MainThread
     List<BanEntry> bannedIps();
@@ -62,9 +58,7 @@ public interface ServerInfoBridge {
      * without the expired ones (ADR-052).
      */
     @MainThread
-    default List<ProfileBan> profileBans() {
-        throw new UnsupportedOperationException("profileBans");
-    }
+    List<ProfileBan> profileBans();
 
     /**
      * Bans a profile in the game's own list and saves it, as {@code /ban} does. A ban of the same
@@ -73,9 +67,7 @@ public interface ServerInfoBridge {
      * job. When the file cannot be written the game logs it and the ban holds until the restart.
      */
     @MainThread
-    default void banProfile(ProfileBan ban) {
-        throw new UnsupportedOperationException("banProfile");
-    }
+    void banProfile(ProfileBan ban);
 
     /**
      * Removes the ban of a UUID from the game's own list and saves it.
@@ -83,18 +75,14 @@ public interface ServerInfoBridge {
      * @return whether an unexpired ban was removed
      */
     @MainThread
-    default boolean pardonProfile(UUID uuid) {
-        throw new UnsupportedOperationException("pardonProfile");
-    }
+    boolean pardonProfile(UUID uuid);
 
     /**
      * Bans the address {@code ban.target()} in the game's own list and saves it. The rules of
      * {@link #banProfile} apply.
      */
     @MainThread
-    default void banIp(BanEntry ban) {
-        throw new UnsupportedOperationException("banIp");
-    }
+    void banIp(BanEntry ban);
 
     /**
      * Removes the ban of an address from the game's own list and saves it.
@@ -102,9 +90,7 @@ public interface ServerInfoBridge {
      * @return whether an unexpired ban was removed
      */
     @MainThread
-    default boolean pardonIp(String address) {
-        throw new UnsupportedOperationException("pardonIp");
-    }
+    boolean pardonIp(String address);
 
     /** Whether {@code address} is banned. */
     @MainThread

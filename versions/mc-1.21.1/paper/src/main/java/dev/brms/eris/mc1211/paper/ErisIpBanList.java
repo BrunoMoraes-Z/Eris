@@ -10,19 +10,21 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.bukkit.BanEntry;
 import org.bukkit.ban.IpBanList;
 
 /**
- * The read side of Paper's {@code CraftIpBanList} (build 133) over {@link ServerInfoBridge}: the
- * entries are snapshots without the expired bans. Adding, pardoning, saving and removing need a
- * bridge write that does not exist yet and throw {@link UnsupportedOperationException}. Reads work
- * from any thread: off the server thread they wait for the next tick, where the game's list (a
- * plain map) is safe to read (see {@link ErisServer#readOnMainThread}).
+ * Paper's {@code CraftIpBanList} (build 133) over {@link ServerInfoBridge}: the entries are
+ * snapshots without the expired bans. Reads and writes work from any thread: off the server thread
+ * they wait for the next tick, where the game's list (a plain map) is safe to use (see {@link
+ * ErisServer#readOnMainThread}).
  */
 @SuppressWarnings({"unchecked", "rawtypes", "deprecation"})
 final class ErisIpBanList implements IpBanList {
+
+    private static final String WRITE = "ban list write";
 
     private final ErisServer server;
 
@@ -82,112 +84,81 @@ final class ErisIpBanList implements IpBanList {
 
     @Override
     public BanEntry<InetAddress> addBan(String target, String reason, Date expires, String source) {
-        throw Unsupported.method("IpBanList#addBan");
+        Preconditions.checkArgument(target != null, "Ban target cannot be null");
+        var ban =
+                new dev.brms.eris.bridge.BanEntry(
+                        target,
+                        reason,
+                        source,
+                        Instant.now(),
+                        Optional.ofNullable(expires)
+                                .map(date -> Instant.ofEpochMilli(date.getTime())));
+        return server.writeOnMainThread(WRITE, () -> write(ban));
     }
 
     @Override
     public BanEntry<InetAddress> addBan(
             InetAddress target, String reason, Date expires, String source) {
-        throw Unsupported.method("IpBanList#addBan");
+        return addBan(address(target), reason, expires, source);
     }
 
     @Override
     public BanEntry<InetAddress> addBan(
             InetAddress target, String reason, Instant expires, String source) {
-        throw Unsupported.method("IpBanList#addBan");
+        return addBan(target, reason, expires == null ? null : Date.from(expires), source);
     }
 
     @Override
     public BanEntry<InetAddress> addBan(
             InetAddress target, String reason, Duration duration, String source) {
-        throw Unsupported.method("IpBanList#addBan");
+        return addBan(
+                target, reason, duration == null ? null : Instant.now().plus(duration), source);
     }
 
     @Override
     public void pardon(String target) {
-        throw Unsupported.method("IpBanList#pardon");
+        Preconditions.checkArgument(target != null, "Target cannot be null");
+        server.writeOnMainThread(WRITE, () -> server.bridge().serverInfo().pardonIp(target));
     }
 
     @Override
     public void pardon(InetAddress target) {
-        throw Unsupported.method("IpBanList#pardon");
+        pardon(address(target));
+    }
+
+    /** On the server thread; the address is not validated, as on Paper. */
+    private BanEntry<InetAddress> write(dev.brms.eris.bridge.BanEntry ban) {
+        server.bridge().serverInfo().banIp(ban);
+        for (dev.brms.eris.bridge.BanEntry stored : server.bridge().serverInfo().bannedIps()) {
+            if (stored.target().equals(ban.target())) {
+                return new Entry(stored);
+            }
+        }
+        // It had already ended: Paper still hands the plugin the entry it wrote.
+        return new Entry(Bans.defaulted(ban));
     }
 
     /** As {@code CraftIpBanEntry}: the setters change this copy only; {@code save} writes it. */
-    private static final class Entry implements BanEntry<InetAddress> {
-
-        private final String target;
-        private Date created;
-        private Date expiration;
-        private String source;
-        private String reason;
+    private final class Entry extends Bans.Entry<InetAddress> {
 
         Entry(dev.brms.eris.bridge.BanEntry entry) {
-            this.target = entry.target();
-            this.created = Date.from(entry.created());
-            this.expiration = entry.expires().map(Date::from).orElse(null);
-            this.source = entry.source();
-            this.reason = entry.reason();
-        }
-
-        @Override
-        public String getTarget() {
-            return target;
+            super(entry);
         }
 
         @Override
         public InetAddress getBanTarget() {
-            return InetAddresses.forString(target);
-        }
-
-        @Override
-        public Date getCreated() {
-            return created == null ? null : (Date) created.clone();
-        }
-
-        @Override
-        public void setCreated(Date value) {
-            this.created = value;
-        }
-
-        @Override
-        public String getSource() {
-            return source;
-        }
-
-        @Override
-        public void setSource(String value) {
-            this.source = value;
-        }
-
-        @Override
-        public Date getExpiration() {
-            return expiration == null ? null : (Date) expiration.clone();
-        }
-
-        @Override
-        public void setExpiration(Date value) {
-            this.expiration = value;
-        }
-
-        @Override
-        public String getReason() {
-            return reason;
-        }
-
-        @Override
-        public void setReason(String value) {
-            this.reason = value;
+            return InetAddresses.forString(getTarget());
         }
 
         @Override
         public void save() {
-            throw Unsupported.method("BanEntry#save");
+            var ban = values();
+            server.writeOnMainThread(WRITE, () -> write(ban));
         }
 
         @Override
         public void remove() {
-            throw Unsupported.method("BanEntry#remove");
+            pardon(getTarget());
         }
     }
 }

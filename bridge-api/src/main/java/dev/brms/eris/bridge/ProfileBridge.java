@@ -35,9 +35,7 @@ public interface ProfileBridge {
      * under the name. The match ignores case.
      */
     @MainThread
-    default Optional<ProfileData> currentOwner(String name) {
-        throw new UnsupportedOperationException("currentOwner");
-    }
+    Optional<ProfileData> currentOwner(String name);
 
     /**
      * Asks Mojang's profile service who holds {@code name}. The request runs off the main thread
@@ -46,7 +44,5 @@ public interface ProfileBridge {
      * the service gave no answer, so that a caller can tell the two apart.
      */
     @AnyThread
-    default CompletableFuture<Optional<ProfileData>> lookup(String name) {
-        throw new UnsupportedOperationException("lookup");
-    }
+    CompletableFuture<Optional<ProfileData>> lookup(String name);
 }

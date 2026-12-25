@@ -184,17 +184,6 @@ final class McServerInfo implements ServerInfoBridge {
     }
 
     @Override
-    public List<BanEntry> bannedNames() {
-        List<BanEntry> result = new ArrayList<>();
-        for (UserBanListEntry entry : server.getPlayerList().getBans().getEntries()) {
-            if (entry.getUser() != null && !expired(entry)) {
-                result.add(convert(entry, entry.getUser().getName()));
-            }
-        }
-        return result;
-    }
-
-    @Override
     public List<BanEntry> bannedIps() {
         List<BanEntry> result = new ArrayList<>();
         for (IpBanListEntry entry : server.getPlayerList().getIpBans().getEntries()) {

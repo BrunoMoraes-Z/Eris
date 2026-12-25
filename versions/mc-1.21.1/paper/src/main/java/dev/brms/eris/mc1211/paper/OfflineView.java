@@ -33,6 +33,10 @@ final class OfflineView {
         return uuid;
     }
 
+    ErisServer server() {
+        return server;
+    }
+
     private OfflinePlayerBridge live() {
         return server.bridge().offlinePlayers().byUuid(uuid);
     }

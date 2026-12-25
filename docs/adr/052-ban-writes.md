@@ -1,6 +1,6 @@
 # ADR-052: Bans written by plugins
 
-- Status: Accepted; the contract is in `bridge-api` and the platform track (P1) is implemented; the binding track (B1) is not
+- Status: Accepted; the contract, the platform track (P1) and the binding track (B1) are implemented. The system track (S1, the differential script against Paper) is not built
 - Date: 2026-12-25
 - Relates to: ADR-009 (threads), ADR-032 Amendment A (`[proxy]` flags), ARCHITECTURE sections 1, 4 and 9.2
 - Evidence: Paper facts were read with `javap` in 1.21.1 build 133, game facts in the NeoForge 21.1.268 patched sources. Nothing was run
@@ -122,6 +122,13 @@ The two existing wraps of `canPlayerLogin` (login and configuration phase) first
 
 - One differential script against Paper: ban by name, by profile, with an expiry, by `Player#ban`; the join is refused with the same text; `/banlist`, `/pardon`, `/ban` and the plugin agree; `banned-players.json` is equal without the dates; the ban survives a restart; a temporary ban ends and the first join works.
 - The existing no-plugin parity run stays green.
+
+### As built (B1)
+
+- A pardon by UUID while a ban of an unknown name waits is remembered: if Mojang's answer names that UUID, nothing is banned.
+- A ban of the same UUID written while the lookup ran (a `/ban`, or a plugin's ban by UUID or player) stays; the older waiting one is dropped.
+- `banPlayerFull` is overridden: the address is read before the first kick, after which the player has none and the API default would lose the IP ban.
+- A waiting ban kicks through `Player#kickPlayer`, so a plugin that cancels `PlayerKickEvent` keeps the player online until the next login.
 
 ## Consequences
 
