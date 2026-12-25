@@ -375,8 +375,9 @@ public class ErisItemStack extends ItemStack {
         }
         ItemSnapshot data = erisMeta.dataOnto(now.typeKey());
         String key = now.typeKey();
-        if (items().materialOf(key) == ErisItems.PLACEHOLDER
-                && !data.typeKey().equals(key)
+        // Only a stack that really is the placeholder item takes the meta's: a modded stack
+        // reports the same Material and must not turn into another modded item.
+        if (key.equals(items().keyOf(ErisItems.PLACEHOLDER))
                 && !ItemSnapshot.EMPTY_KEY.equals(data.typeKey())
                 && MaterialMapping.materialOf(data.typeKey()) == null) {
             key = data.typeKey(); // a serialised modded item comes back through its meta

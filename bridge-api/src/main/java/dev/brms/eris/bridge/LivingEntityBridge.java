@@ -122,4 +122,27 @@ public interface LivingEntityBridge extends EntityBridge {
     /** Sets the swimming flag as Paper does ({@code Entity#setSwimming}). */
     @MainThread
     void setSwimming(boolean swimming);
+
+    // --- ADR-051: the defaults throw until the platform implements them, then they go ---------
+
+    /**
+     * The age as Paper's {@code Ageable#getAge} (racy snapshot). An {@code AgeableMob} answers its
+     * own: negative for a baby that is growing up, positive for a breeding cooldown. A zombie,
+     * piglin or zoglin only has a baby flag and answers -1 or 0. Any other entity, and one that is
+     * gone, answers 0.
+     */
+    @AnyThread
+    default int age() {
+        throw new UnsupportedOperationException("LivingEntityBridge#age");
+    }
+
+    /**
+     * Sets the age of an {@code AgeableMob}; for an entity that only has a baby flag a negative age
+     * makes a baby and any other an adult. A no-op for every other entity. The binding keeps
+     * Paper's rule that {@code setBaby} and {@code setAdult} write only when the answer changes.
+     */
+    @MainThread
+    default void setAge(int age) {
+        throw new UnsupportedOperationException("LivingEntityBridge#setAge");
+    }
 }

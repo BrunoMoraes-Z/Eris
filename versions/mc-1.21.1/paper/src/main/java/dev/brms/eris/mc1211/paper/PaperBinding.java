@@ -1204,8 +1204,7 @@ public final class PaperBinding implements AutoCloseable {
      * ({@link PluginSpawn}).
      */
     private void onEntitySpawn(EntitySpawn spawn) {
-        CraftFacade facade = server.objects().facade();
-        if (facade == null || spawn.loadedFromDisk() || spawn.entity() instanceof PlayerBridge) {
+        if (spawn.loadedFromDisk() || spawn.entity() instanceof PlayerBridge) {
             spawnEvent(spawn);
             return;
         }
@@ -1214,7 +1213,7 @@ public final class PaperBinding implements AutoCloseable {
         try {
             spawnEvent(spawn);
         } finally {
-            pending.end(facade, spawn);
+            pending.end(spawn);
         }
     }
 
@@ -1225,20 +1224,6 @@ public final class PaperBinding implements AutoCloseable {
         }
         if (spawn.loadedFromDisk() || spawn.entity() instanceof PlayerBridge) {
             return;
-        }
-        PluginSpawn.Setup setup = PluginSpawn.claim(spawn.entity());
-        if (setup != null) {
-            // Before the event, as Paper runs the function of a spawn before it adds the entity.
-            Entity early = server.objects().entity(spawn.entity());
-            if (!setup.apply(early) || !spawn.entity().isAlive()) {
-                if (!spawn.vetoed()) {
-                    spawn.cancelled(true);
-                }
-                if (early instanceof ErisEntity refused) {
-                    refused.notAdded();
-                }
-                return;
-            }
         }
         boolean living = spawn.entity() instanceof LivingEntityBridge;
         if (!manager.wants(

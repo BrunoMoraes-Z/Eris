@@ -25,6 +25,7 @@
     "HangingEntityItemMixin",
     "EntityAccess",
     "EntityPluginDataMixin",
+    "EntityTrackingOriginMixin",
     "ExplosionFireMixin",
     "FireBlockMixin",
     "FireChargeFireMixin",

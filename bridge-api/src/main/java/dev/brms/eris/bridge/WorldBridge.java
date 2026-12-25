@@ -370,4 +370,75 @@ public interface WorldBridge {
      */
     @MainThread
     void playLevelEvent(LocationRecord at, int eventId, int data, int radius);
+
+    // --- ADR-051: the defaults throw until the platform implements them, then they go ---------
+
+    /**
+     * The entities in the loaded chunks whose bounding box intersects the box, players included, in
+     * the game's order ({@code Level#getEntities}); empty when the world is unloaded. It loads no
+     * chunk. Main thread only, as Paper guards {@code World#getNearbyEntities}.
+     *
+     * <p>Any finite box is allowed. The platform limits X to what the game's section index can
+     * hold, past which the game throws or wraps around. The parts of a multipart entity (the ender
+     * dragon's, a mod's) are left out: they are no entities of their own for this bridge.
+     *
+     * @param min the corner with the lowest coordinates
+     * @param max the corner with the highest coordinates
+     */
+    @MainThread
+    default List<EntityBridge> entitiesIntersecting(Vec3d min, Vec3d max) {
+        throw new UnsupportedOperationException("WorldBridge#entitiesIntersecting");
+    }
+
+    /**
+     * Sets the pending loot of the container at the position, table and seed; a null table clears
+     * it without rolling. Loads the chunk like {@link #setBlockState}. The table need not exist, as
+     * on Paper.
+     *
+     * <p>A table is refused on a container that holds items and has no loot pending: the game saves
+     * the table or the items, never both, so the items would be lost.
+     *
+     * @return {@code false} when nothing changed: refused as above, or {@link #blockLoot} is empty
+     * @throws IllegalArgumentException when the table key is not a valid resource location
+     */
+    @MainThread
+    default boolean setBlockLoot(int x, int y, int z, BlockLoot loot) {
+        throw new UnsupportedOperationException("WorldBridge#setBlockLoot");
+    }
+
+    /**
+     * Creates an entity in this world without adding it: no event fires and nobody sees it until
+     * {@link #addEntity}. Every read and write of its bridge that needs no world works on it.
+     *
+     * <p>The returned object keeps the game entity alive until it is added; other bridges of the
+     * same entity do not. A caller that drops it drops the entity.
+     *
+     * @param finalizeSpawn run {@code Mob#finalizeSpawn} as {@link #spawnEntity} does (random
+     *     equipment, variants, a jockey's mount, which the game may add at once); ignored for an
+     *     entity that is not a mob
+     * @return empty when the world is unloaded, the key is not an entity type or the type cannot be
+     *     summoned
+     */
+    @MainThread
+    default Optional<EntityBridge> createEntity(
+            LocationRecord at, String entityTypeKey, boolean finalizeSpawn) {
+        throw new UnsupportedOperationException("WorldBridge#createEntity");
+    }
+
+    /**
+     * Adds an entity of {@link #createEntity} to this world through the game's own path, so mods
+     * and {@link EntityHooks#spawn()} see it once. Riders that are in no world yet are added with
+     * it; those already in one are left alone, or their join event would fire again. {@link
+     * #createEntity} plus this call is what {@link #spawnEntity} does.
+     *
+     * @return whether the entity is in the world now: {@code false} when a plugin or a mod refused
+     *     it, or it was removed before this call. A refused entity keeps its mounts; the binding
+     *     detaches them
+     * @throws IllegalArgumentException when the entity is already in a world or was created for
+     *     another one
+     */
+    @MainThread
+    default boolean addEntity(EntityBridge entity) {
+        throw new UnsupportedOperationException("WorldBridge#addEntity");
+    }
 }

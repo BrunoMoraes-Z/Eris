@@ -266,11 +266,46 @@ class ChunkSnapshotTest {
         }
         // Read once: a copy carries the value.
         assertThat(fake.lootReads).containsExactly("1,70,1");
-        assertThatThrownBy(() -> ((Lootable) state).setSeed(1))
-                .isInstanceOf(UnsupportedOperationException.class)
-                .hasMessageContaining("setSeed");
-        assertThatThrownBy(() -> ((Lootable) state).clearLootTable())
-                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void updateWritesTheLootOnlyWhenThePluginSetIt() {
+        set(4, 70, 4, "minecraft:chest[facing=north,type=single,waterlogged=false]");
+        fake.blockEntities.add("4,70,4");
+        fake.loot.put("4,70,4", new BlockLoot("minecraft:chests/simple_dungeon", 42L));
+        BlockState untouched = world().getBlockAt(4, 70, 4).getState();
+        BlockState edited = world().getBlockAt(4, 70, 4).getState();
+        fake.loot.put("4,70,4", new BlockLoot(null, 0));
+
+        assertThat(untouched.update()).isTrue();
+        assertThat(fake.loot.get("4,70,4")).isEqualTo(new BlockLoot(null, 0));
+
+        ((Lootable) edited).setSeed(9);
+        assertThat(fake.loot.get("4,70,4")).isEqualTo(new BlockLoot(null, 0));
+        assertThat(edited.copy().update()).isTrue();
+        assertThat(fake.loot.get("4,70,4"))
+                .isEqualTo(new BlockLoot("minecraft:chests/simple_dungeon", 9L));
+        ((Lootable) edited).clearLootTable();
+        assertThat(((Lootable) edited).getSeed()).isEqualTo(9);
+        assertThat(edited.update()).isTrue();
+        assertThat(fake.loot.get("4,70,4")).isEqualTo(new BlockLoot(null, 0));
+    }
+
+    @Test
+    void aContainerWithItemsRefusesATableAtUpdate() {
+        set(5, 70, 5, "minecraft:barrel");
+        fake.blockEntities.add("5,70,5");
+        fake.loot.put("5,70,5", new BlockLoot(null, 0));
+        fake.filled.add("5,70,5");
+        BlockState barrel = world().getBlockAt(5, 70, 5).getState();
+        ((Lootable) barrel).setLootTable(((Lootable) barrel).getLootTable(), 3);
+        assertThat(barrel.update()).isTrue();
+
+        ((Lootable) barrel)
+                .setLootTable(new ErisLootTable(NamespacedKey.minecraft("chests/igloo_chest")));
+
+        assertThatThrownBy(barrel::update).isInstanceOf(UnsupportedOperationException.class);
+        assertThat(fake.loot.get("5,70,5")).isEqualTo(new BlockLoot(null, 0));
     }
 
     @Test
@@ -288,9 +323,6 @@ class ChunkSnapshotTest {
         assertThat(((Lootable) barrel).hasLootTable()).isFalse();
         assertThat(((Lootable) barrel).getSeed()).isZero();
         assertThat(barrel.copy()).isInstanceOf(Lootable.class);
-        assertThatThrownBy(() -> ((Lootable) barrel).setLootTable(null))
-                .isInstanceOf(UnsupportedOperationException.class)
-                .hasMessageContaining("setLootTable");
     }
 
     @Test

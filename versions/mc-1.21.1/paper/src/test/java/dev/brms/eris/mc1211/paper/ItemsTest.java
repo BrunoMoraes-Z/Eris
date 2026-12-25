@@ -258,6 +258,52 @@ class ItemsTest {
     }
 
     @Test
+    void asMetaForKeepsTheIdentityOfAModdedItem() {
+        ItemStack widget =
+                Registry.ITEM.get(NamespacedKey.fromString(FakeItems.MODDED)).createItemStack(1);
+        widget.editMeta(meta -> meta.setDisplayName("Hi"));
+        var factory = Bukkit.getItemFactory();
+
+        for (ItemMeta meta :
+                List.of(
+                        factory.asMetaFor(widget.getItemMeta(), widget),
+                        factory.asMetaFor(widget.getItemMeta(), widget.getType()))) {
+            assertThat(((ErisItemMeta) meta).data().typeKey()).isEqualTo(FakeItems.MODDED);
+            assertThat(meta.getDisplayName()).isEqualTo("Hi");
+        }
+        ItemMeta fromVanilla =
+                factory.asMetaFor(new ItemStack(Material.DIAMOND).getItemMeta(), widget);
+        assertThat(((ErisItemMeta) fromVanilla).data().typeKey()).isEqualTo(FakeItems.MODDED);
+
+        // A real structure void stack and another material still get their own key.
+        ItemMeta onVoid =
+                factory.asMetaFor(widget.getItemMeta(), new ItemStack(Material.STRUCTURE_VOID));
+        assertThat(((ErisItemMeta) onVoid).data().typeKey()).isEqualTo("minecraft:structure_void");
+        ItemMeta onStick = factory.asMetaFor(widget.getItemMeta(), Material.STICK);
+        assertThat(((ErisItemMeta) onStick).data().typeKey()).isEqualTo("minecraft:stick");
+    }
+
+    @Test
+    void theMetaOfOneModdedItemDoesNotTurnAnotherIntoIt() {
+        ItemStack widget =
+                Registry.ITEM.get(NamespacedKey.fromString(FakeItems.MODDED)).createItemStack(1);
+        widget.editMeta(meta -> meta.setDisplayName("Hi"));
+        ErisItemStack gadget =
+                ((ErisServer) Bukkit.getServer()).items().stack(ItemSnapshot.of("mod:gadget", 5));
+
+        for (ItemMeta meta :
+                List.of(
+                        Bukkit.getItemFactory().asMetaFor(widget.getItemMeta(), gadget.getType()),
+                        widget.getItemMeta())) {
+            gadget.setItemMeta(null);
+            assertThat(gadget.setItemMeta(meta)).isTrue();
+            assertThat(ErisItems.keyOf(gadget).toString()).isEqualTo("mod:gadget");
+            assertThat(gadget.getAmount()).isEqualTo(5);
+            assertThat(gadget.getItemMeta().getDisplayName()).isEqualTo("Hi");
+        }
+    }
+
+    @Test
     void serialisationKeepsTheKeyOfAModdedItem() {
         ItemStack widget =
                 Registry.ITEM.get(NamespacedKey.fromString(FakeItems.MODDED)).createItemStack(3);

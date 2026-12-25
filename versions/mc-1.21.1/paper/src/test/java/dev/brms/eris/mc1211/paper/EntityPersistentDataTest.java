@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import org.bukkit.Bukkit;
@@ -210,6 +211,66 @@ class EntityPersistentDataTest {
         assertThatThrownBy(() -> data().set(key("a"), PersistentDataType.STRING, tooLong))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(data().isEmpty()).isTrue();
+    }
+
+    @Test
+    void nestingIsCappedForEveryWayIn() throws IOException {
+        // The stored container is level one, so it takes 127 more below it.
+        PersistentDataContainer deepest = nest(126);
+        data().set(key("a"), PersistentDataType.TAG_CONTAINER, deepest);
+        byte[] stored = fake.persistentData.clone();
+
+        PersistentDataContainer tooDeep = nest(127);
+        assertThatThrownBy(() -> data().set(key("b"), PersistentDataType.TAG_CONTAINER, tooDeep))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("test:b")
+                .hasMessageContaining("128");
+        assertThatThrownBy(() ->
+                        data().set(
+                                        key("b"),
+                                        PersistentDataType.LIST.dataContainers(),
+                                        List.of(deepest)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() ->
+                        data().set(
+                                        key("b"),
+                                        PersistentDataType.TAG_CONTAINER_ARRAY,
+                                        new PersistentDataContainer[] {deepest}))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(fake.persistentData).isEqualTo(stored);
+
+        Map<String, Object> raw = Map.of("test:b", compounds(128), "test:c", 1);
+        assertThatThrownBy(() -> data().readFromBytes(NbtBytes.write(raw), true))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("test:b");
+        assertThat(fake.persistentData).isEqualTo(stored);
+        data().readFromBytes(NbtBytes.write(Map.of("test:b", compounds(127))), false);
+
+        // Data already stored deeper than the limit is still read and edited.
+        fake.persistentData = NbtBytes.write(Map.of("test:old", compounds(200)));
+        data().set(key("new"), PersistentDataType.INTEGER, 1);
+        assertThat(data().getKeys()).containsExactlyInAnyOrder(key("old"), key("new"));
+        assertThatThrownBy(() -> data().copyTo(nest(0), true))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** A container with {@code below} containers nested inside it. */
+    private PersistentDataContainer nest(int below) {
+        PersistentDataContainer container = data().getAdapterContext().newPersistentDataContainer();
+        for (int i = 0; i < below; i++) {
+            PersistentDataContainer outer = data().getAdapterContext().newPersistentDataContainer();
+            outer.set(key("in"), PersistentDataType.TAG_CONTAINER, container);
+            container = outer;
+        }
+        return container;
+    }
+
+    private static Map<String, Object> compounds(int levels) {
+        Map<String, Object> tag = Map.of();
+        for (int i = 1; i < levels; i++) {
+            tag = Map.of("in", tag);
+        }
+        return tag;
     }
 
     @Test

@@ -297,7 +297,7 @@ class WorldEntityTest {
     }
 
     @Test
-    void withoutTheFacadeOnlyAnimalsAreAgeable() {
+    void theAgeableNonAnimalsAreAgeableWithoutTheFacade() {
         var at = new LocationRecord("minecraft:overworld", 6, 70, 6, 0, 0);
         World world = Bukkit.getWorld("world");
         for (String key :
@@ -317,7 +317,7 @@ class WorldEntityTest {
             assertThat(world.getEntity(fake.uuid()))
                     .as(key)
                     .isInstanceOf(org.bukkit.entity.Creature.class)
-                    .isNotInstanceOf(org.bukkit.entity.Ageable.class);
+                    .isInstanceOf(org.bukkit.entity.Ageable.class);
         }
         var cow = new FakeWorlds.FakeLiving(bridge, "minecraft:cow", at);
         assertThat(world.getEntity(cow.uuid())).isInstanceOf(org.bukkit.entity.Ageable.class);

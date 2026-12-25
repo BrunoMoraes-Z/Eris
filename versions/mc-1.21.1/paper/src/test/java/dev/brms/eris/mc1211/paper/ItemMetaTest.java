@@ -205,6 +205,27 @@ class ItemMetaTest {
     }
 
     @Test
+    void aResolvedBookWithNoOtherContentStaysResolved() {
+        ItemStack signed =
+                stack(
+                        new ItemSnapshot(
+                                "minecraft:written_book",
+                                1,
+                                Map.of(
+                                        "minecraft:written_book_content",
+                                        "{author:\"A\",resolved:1b,title:{raw:\"T\"}}"),
+                                Set.of(),
+                                null));
+        BookMeta meta = (BookMeta) signed.getItemMeta();
+        meta.setTitle(null);
+        meta.setAuthor(null);
+        signed.setItemMeta(meta);
+
+        assertThat(snapshot(signed).set().get("minecraft:written_book_content"))
+                .contains("resolved:1b");
+    }
+
+    @Test
     void potionsKeepWhatTheyDoNotEdit() {
         ItemStack item =
                 stack(

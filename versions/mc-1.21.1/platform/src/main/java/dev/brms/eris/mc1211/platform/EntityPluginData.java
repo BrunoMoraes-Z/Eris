@@ -133,10 +133,15 @@ public final class EntityPluginData {
 
     /**
      * {@code PlayerEvent.Clone}: the new player of a respawn takes over the holder of the old one.
-     * Registered with the highest priority so that other listeners already see the data.
+     * Registered with the highest priority so that other listeners already see the data. The origin
+     * goes along too (ADR-051): Paper respawns the same object, so it keeps the first one.
      */
     public static void onPlayerClone(PlayerEvent.Clone event) {
         carryOver(event.getOriginal(), event.getEntity(), PluginService.active());
+        EntityOriginData origin = ((EntityPluginDataCarrier) event.getOriginal()).eris$origin();
+        if (origin != null) {
+            ((EntityPluginDataCarrier) event.getEntity()).eris$origin(origin);
+        }
     }
 
     /**

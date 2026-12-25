@@ -276,7 +276,7 @@ public class ErisEntity extends UnsupportedEntity {
 
     @Override
     public boolean isInWorld() {
-        return !refused() && bridge.isAlive();
+        return !refused() && bridge.isInWorld();
     }
 
     @Override
@@ -287,14 +287,15 @@ public class ErisEntity extends UnsupportedEntity {
 
     // --- Position ---------------------------------------------------------------------------
 
-    /**
-     * Always null, a value Paper also answers (for an entity it has not added yet). Paper records
-     * where each entity was first added and saves it with the entity; the game has no such field
-     * and the bridge does not carry one, so the origin is unknown here.
-     */
+    /** As Paper's {@code CraftEntity#getOrigin}: a saved world that is gone gives a null world. */
     @Override
     public Location getOrigin() {
-        return null;
+        return bridge.origin()
+                .map(origin -> {
+                    Vec3d at = origin.position();
+                    return new Location(server.getWorld(origin.worldId()), at.x(), at.y(), at.z());
+                })
+                .orElse(null);
     }
 
     @Override
@@ -532,20 +533,18 @@ public class ErisEntity extends UnsupportedEntity {
     }
 
     // Writes, as CraftEntity of Paper 1.21.1 build 133 (javap -c): the checks first, then the
-    // game's own startRiding and stopRiding, so a mod's refusal stands. They need the game
-    // entities, which only the CraftBukkit facade reaches; without it only the removal that
-    // ejecting can express works.
+    // game's own startRiding and stopRiding through the bridge, so a mod's refusal stands.
 
     /**
      * Only an entity that is in the world, or on its way in (the spawn hook), is ridden or rides:
      * one whose spawn was refused is neither.
      */
-    private boolean mountable(CraftFacade facade, EntityBridge entity) {
-        return server.objects().pendingSpawns().contains(entity) || facade.inLevel(entity);
+    private boolean mountable(EntityBridge entity) {
+        return server.objects().pendingSpawns().contains(entity) || entity.isInWorld();
     }
 
-    private boolean ride(CraftFacade facade, EntityBridge rider, boolean force) {
-        if (!facade.startRiding(bridge, rider, force)) {
+    private boolean ride(EntityBridge rider, boolean force) {
+        if (!rider.startRiding(bridge, force)) {
             return false;
         }
         server.objects().pendingSpawns().mounted(bridge, rider);
@@ -561,16 +560,11 @@ public class ErisEntity extends UnsupportedEntity {
             return false;
         }
         AsyncGuard.catchOp(server, "entity set passenger");
-        CraftFacade facade = server.objects().facade();
-        if (facade == null) {
-            // Before the eject: a refused call changes nothing.
-            throw Unsupported.method("Entity#setPassenger(Entity)");
-        }
-        if (!mountable(facade, bridge) || !mountable(facade, other.bridge)) {
+        if (!mountable(bridge) || !mountable(other.bridge)) {
             return false;
         }
         eject();
-        return ride(facade, other.bridge, false);
+        return ride(other.bridge, false);
     }
 
     @Override
@@ -583,13 +577,7 @@ public class ErisEntity extends UnsupportedEntity {
         }
         ErisEntity other = (ErisEntity) passenger;
         AsyncGuard.catchOp(server, "entity add passenger");
-        CraftFacade facade = server.objects().facade();
-        if (facade == null) {
-            throw Unsupported.method("Entity#addPassenger(Entity)");
-        }
-        return mountable(facade, bridge)
-                && mountable(facade, other.bridge)
-                && ride(facade, other.bridge, true);
+        return mountable(bridge) && mountable(other.bridge) && ride(other.bridge, true);
     }
 
     /** As Paper: the passenger leaves whatever it rides, this entity or not; always true. */
@@ -600,18 +588,7 @@ public class ErisEntity extends UnsupportedEntity {
         }
         ErisEntity other = (ErisEntity) passenger;
         AsyncGuard.catchOp(server, "entity remove passenger");
-        CraftFacade facade = server.objects().facade();
-        if (facade != null) {
-            facade.stopRiding(other.bridge);
-            return true;
-        }
-        EntityBridge vehicle = other.bridge.vehicle().orElse(null);
-        if (vehicle != null) {
-            if (vehicle.passengers().size() != 1) {
-                throw Unsupported.method("Entity#removePassenger(Entity) with other passengers");
-            }
-            vehicle.ejectPassengers();
-        }
+        other.bridge.stopRiding();
         return true;
     }
 
