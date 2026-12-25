@@ -12,11 +12,24 @@ import org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason;
  * given), and WorldGuard's {@code Entities#isPluginSpawning} depends on that. A spawn the game
  * starts on its own finds no note and keeps {@code DEFAULT}.
  */
-final class PluginSpawn {
+public final class PluginSpawn {
 
     private static final ThreadLocal<SpawnReason> CURRENT = new ThreadLocal<>();
 
     private PluginSpawn() {}
+
+    /**
+     * Runs a plugin's spawn with its reason. For the CraftBukkit facade, whose spawn does not go
+     * through {@code World#spawnEntity} (ADR-059); server thread only.
+     */
+    public static void during(SpawnReason reason, Runnable spawn) {
+        SpawnReason previous = begin(reason);
+        try {
+            spawn.run();
+        } finally {
+            end(previous);
+        }
+    }
 
     /** Starts a plugin spawn; hand the result back to {@link #end(SpawnReason)}. */
     static SpawnReason begin(SpawnReason reason) {
