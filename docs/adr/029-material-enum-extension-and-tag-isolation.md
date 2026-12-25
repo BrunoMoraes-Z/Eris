@@ -196,11 +196,12 @@ Evidence tags: **[measured]** on 2026-12-25; **[bytecode]** read with `javap` or
 | Names that collide with each other or with vanilla | | 0 |
 | Block states | 26,834 | 238,523 |
 | First use of `Material`: time, heap | 0.32 s, 0.8 MB | 0.86 s, 6.2 MB |
-| WorldEdit's block table: time, heap | 0.4 s, 71 MB | 2.1 s, 635 MB |
+| WorldEdit's block table as shipped: time, heap | 0.4 s, 71 MB | 2.1 s, 635 MB |
+| WorldEdit with states on demand (A6), nothing used yet | | 0.02 s, 7 MB |
 
-The name table would be about 0.8 MB. The WorldEdit row is a simulation outside the server and leaves out the lookup of each state's game id, so the real time is higher.
+The name table would be about 0.8 MB. The WorldEdit rows are a simulation outside the server and leave out the lookup of each state's game id, so the real time is higher.
 
-ATM10 was not run. Its language and block state files name about 78,000 entries and 54,000 blocks, again with no collision. At the pack's average of 31 states per block, WorldEdit would need over 4 GB there (**estimate**).
+ATM10 was not run. Its language and block state files name about 78,000 entries and 54,000 blocks, again with no collision. At the pack's average of 31 states per block, WorldEdit as shipped would need over 4 GB there (**estimate**). The owner rejected that cost on 2026-12-25: states may exist only for blocks that are used. A6 has the design.
 
 ### A2. Mechanism
 
@@ -254,11 +255,67 @@ Limits:
 ### A6. WorldEdit
 
 - **It accepts mod entries.** It registers a block type for each constant with `isBlock()`, with no `minecraft` guard. The adapter reads the properties from the game's block and supports boolean, direction, enum and integer **[bytecode]**. The pack has no other kind (ADR-059).
-- **Other property classes.** One such block stops the building of the state table. States left without an id are then cached by hash code, where two states can share a value, so a wrong block could be placed **[bytecode]**. ATM10 has one such class. Before WorldEdit is supported there, a block with such a property gets no constant and stays a placeholder, so an edit that meets it stops as today. That needs a small `bridge-api` read, to be approved in that track.
-- **Do not skip or delay the state table** to save memory, for the same reason.
 - **Schematics** store the block's key and properties. If the mod is gone, WorldEdit loads the block as air with a warning; the file is unchanged until someone saves over it. This is WorldEdit's behaviour everywhere.
 - **Without the adapter** (today's setting) block properties and block entity data are not carried. Mod blocks are therefore promised only after ADR-059 tracks A to D.
 - **[to verify]** A mod container may drop its items when an edit replaces it. `//undo` would then restore the contents as well and duplicate them.
+
+#### States on demand (owner requirement, 2026-12-25)
+
+**Who builds the whole table.** One loop: `Capability.WORLD_EDITING.ready`, which runs once at the first `WorldInitEvent`. For each registered block it calls `getAllStates()` and gives each state its game id. Everything else in WorldEdit already works per block: `BlockType` builds its states the first time that block is used and keeps them **[bytecode]**.
+
+| Operation | States it builds |
+|---|---|
+| Typing a block, with or without properties; `*block`; tab completion | that block (completion of names: none) |
+| Reading the world: `//copy`, `//count`, `//replace`, history for `//undo` | the blocks met in the region |
+| Schematics | the blocks in the file's palette |
+| Masks by type or `##tag` | none for the tag; only the blocks read |
+| WorldGuard | the blocks it reads through WorldEdit (sponge and sign checks); its other checks use types only |
+| **Pattern `##tag` and `##*tag`** | every block of the tag |
+| **Old numeric ids** | 448 vanilla blocks, 8,432 states, 28 MB **[measured]**, whatever the pack |
+| **`//regen`** | expects the full table: it throws for a block not used before |
+
+**Design.** Four small edits when WorldEdit's classes are loaded, through the transformer Eris already runs on plugin jars (ADR-024, ADR-012). The jar on disk is not changed.
+
+1. `ready` does nothing.
+2. `BlockState.generateStateMap` gives each new state its game id before it returns. No state can be seen without its id, so the hash-code caches described below are never used.
+3. `BlockStateIdAccess.register`, `getBlockStateById` and `clear` become `synchronized`. The table was filled once at start and is now filled during use, and plugins may read schematics on other threads.
+4. `LegacyMapper` loads on its first lookup instead of at start, so typing a block by name does not load it.
+
+Reading a block whose id is not known yet needs no edit: the adapter already falls back to the block's text form, which builds that block.
+
+**Result.** Edits 1 to 3 were built with ASM and run with WorldEdit's classes and the pack's blocks **[measured]**. Edit 4 is **[to verify]**.
+
+| Used | States | Heap |
+|---|---|---|
+| nothing | 0 | 7 MB (the 7,979 block types) |
+| `minecraft:oak_stairs` | 80 | 0.2 MB |
+| `computercraft:cable`, the worst block of the pack | 6,400 | 35 MB, 0.4 s once |
+| 300 random blocks | 7,542 | about 18 MB |
+| every block, from 8 threads at once | 238,523 | 635 MB, each state with its own id, as with the full table |
+
+For ATM10 the first row would be about 50 MB (**estimate**). States of a used block stay until the server restarts.
+
+**The unit is the block, not the single state.** Typing one state of the cable builds its 6,400 states, because WorldEdit finds a state through the others.
+
+**Large tags as a pattern.** `//set ##minecraft:mineable/pickaxe` means 3,349 blocks and 139,672 states in the pack, about 370 MB (**estimate**). Eris counts the states before it builds them, from the property sizes, and refuses the pattern above 50,000 with a message that asks for a smaller tag or a list of blocks. Nine of the 1,018 tags in the pack's files are above it, `minecraft:walls` (64,662) included. The same tags work as masks. This is a fifth edit, in `BlockCategoryPatternParser`.
+
+**`//regen`** stays off (ADR-059 track F). That track must make it read blocks through the adapter's fallback.
+
+**Blocks with another kind of property** now fail alone: an edit that types or reads one stops with an error. With the full table, one such block (ATM10 has one class) stopped the table half-way, and states without an id are cached by hash code, where two states can share a value and a wrong block could be placed. No `bridge-api` change is needed any more.
+
+**Other options.**
+
+| Option | Heap on the pack | Verdict |
+|---|---|---|
+| As shipped | 635 MB | rejected by the owner |
+| Only skip the loop | 7 MB | unsafe: states without ids, see above |
+| **Build and register per block** | 7 MB plus the blocks used | **chosen** |
+| Build the full table on first use | 635 MB after one command | rejected by the owner |
+| Smaller state objects, as WorldEdit 7.4 has | not measured; still grows with the pack | more code to replace, same flaw |
+| State ids computed by the adapter on each call | as chosen | more edits, slower, no gain |
+| FastAsyncWorldEdit | cannot hold the pack | it builds all states in a static initialiser and numbers them with a 16-bit `char` (65,535 at most, the pack has 238,523) **[bytecode]** |
+
+**When WorldEdit changes.** Before the plugin loads, Eris checks that every class to edit has the expected shape, and applies all edits or none. The three classes of edits 1 to 3 are the same in the sources of 7.3.9 and 7.3.19, apart from one line in `equals`. In 7.4 the loop is still there but `BlockState` was redesigned, so the edits need new work for it. If the shape is unknown, Eris logs one WARN and does not give WorldEdit the adapter. It then runs on its generic path, where a block has one state and no table grows with the pack: no block properties, no block entity data. An owner who lists WorldEdit in `nms-plugins` gets the adapter with the full table, and the WARN says so.
 
 ### A7. Without plugins
 
@@ -274,7 +331,8 @@ Size as in ADR-059. Each is merged alone, in this order; 4 is independent once 2
 | 2. Constants | `paper-plugin-engineer` | A2, A3, A4 rule 2; reuses the build task of ADR-057 track 1, or brings it if this goes first | M | on the real layer: vanilla names, ordinals and keys unchanged, a colliding pair, 50,000 keys, `MaterialTags` initialises with all sizes as on Paper; `Tag.*` holds a mod member only if the data tag lists it; table append, order, removed mod and corrupt file; a saved item survives remove, save and return of its mod; unpublished or failing list gives today's answers |
 | 3. Plugins on the pack | `stability-perf-engineer`, then `eris-compat-tester` | EssentialsX, GriefPrevention, ChestShop and WorldGuard with mod items and blocks | S | no new error at start, start time and heap recorded; a mod item in a kit and in a shop is the same item after a restart, and so is one from a kit, shop sign and shop database written by today's build; protection of mod blocks is no weaker than before |
 | 4. Modded members of `MaterialTags` | `paper-plugin-engineer` | decision 3, with one call at the end of `MaterialTags.<clinit>` that adds members through a method of `MaterialSetTag`; no change to `BaseTag` | M | the equivalence gate and `MaterialTags` tests of the original acceptance |
-| 5. WorldEdit | `paper-plugin-engineer`, run by `stability-perf-engineer` | A6, after track 2 and ADR-059 tracks A to D | M | on the pack: `//set` with mod properties, `//copy`, `//paste`, `//undo`, `//replace` and a schematic round trip; a filled mod chest keeps its contents through `//set 0` and `//undo` with no item lost or duplicated; the table is complete; time and heap recorded against A1 |
+| 5. States on demand | `paper-plugin-engineer` | the edits of A6, the shape check and the tag limit; may start now. Must be in before WorldEdit has both the adapter and track 2 | M | with the real jar: no state after start; one block builds only its own states; ids equal the game's for every state of the test blocks; parallel use; a block with an unsupported property fails alone; a changed class gives the WARN and no edit; numeric ids and old `.schematic` files still load; `WorldEditDifferentialTest` unchanged |
+| 6. WorldEdit on the pack | `paper-plugin-engineer`, run by `stability-perf-engineer` | A6, after tracks 2 and 5 and ADR-059 tracks A to D | M | on the pack: `//set` with mod properties, `//copy`, `//paste`, `//undo`, `//replace` and a schematic round trip; a filled mod chest keeps its contents through `//set 0` and `//undo` with no item lost or duplicated; heap recorded at start and after the run, against A6 |
 
 Track 1 must be in the build before or together with track 2. Track 2 without it damages saved items.
 
