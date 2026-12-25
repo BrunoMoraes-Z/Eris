@@ -84,6 +84,7 @@
     "MinecraftServerAccessorMixin",
     "MinecraftServerMixin",
     "NetworkRegistryMixin",
+    "OrderProbeBlockSaveMixin",
     "OrderProbeBucketHighMixin",
     "OrderProbeBucketLowMixin",
     "OrderProbeSourceHighMixin",

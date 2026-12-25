@@ -211,7 +211,10 @@ EssentialsX 2.21.0 stores the owner of its signs with `Sign#getPersistentDataCon
 - A snapshot holds the bytes read when it was made and parses them only when a plugin uses the container; an untouched state writes them back as they were.
 - A state that read no block entity writes only a container a plugin put something into, never an empty one.
 - `copy()` of a sign state reads the sign's lines from the world again (older than this amendment); its container is independent.
-- A mod that sends a saved block entity in a payload of its own, or inside another block entity's update tag (a block carried by a piston with Supplementaries), sends the data too. Paper's filter has the same limit.
+- A mod that sends a saved block entity in a payload of its own, or inside another block entity's update tag (a block carried by a piston with Supplementaries), sends the data too. So does a Create contraption, which sends the raw `getUpdateTag` of each block entity it carries (`Contraption#addBlock`, Create 6.0.10). Paper's filter has the same limit.
+- A mod that drops a block with `saveToItem` puts the data into the dropped item, and it goes where the item goes. This is `saveCustomOnly` as the game uses it for a creative pick.
+- The save and load hooks are applied before the injectors of mods (`order = 100`), so a mod that sets the return value at `RETURN` keeps the data in the tag (probe `OrderProbeBlockSaveMixin`). No `allow` is set: a mod that overwrites a save method with several returns starts as on official NeoForge.
+- Still open: a mod that cancels at `HEAD` of one of the four methods skips the hook. A cancelled save writes no data, and a cancelled load leaves the block entity with what it had.
 
 ### Tracks
 

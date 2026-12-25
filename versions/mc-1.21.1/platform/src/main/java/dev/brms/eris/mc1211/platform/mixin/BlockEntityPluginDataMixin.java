@@ -24,6 +24,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * <p>Deliberately not behind a "plugins are active" check (ADR-019 decision 3): the hooks look at
  * the data only, so it survives the last save and a start without plugins. A block entity without
  * data saves and loads as on official NeoForge.
+ *
+ * <p>Both injectors set {@link ProtectionMixinPriority#VALUE_ORDER}, which applies them before the
+ * ones of mods: a mod that sets the return value at {@code RETURN} leaves the method, and would
+ * otherwise drop the data from the save. Neither sets {@code allow}: a mod that overwrites a save
+ * method with several returns must not stop the server. A mod that cancels at {@code HEAD} still
+ * skips them.
  */
 @Mixin(value = BlockEntity.class, priority = ProtectionMixinPriority.VALUE)
 abstract class BlockEntityPluginDataMixin implements BlockEntityPluginDataCarrier {
@@ -50,7 +56,7 @@ abstract class BlockEntityPluginDataMixin implements BlockEntityPluginDataCarrie
             },
             at = @At("RETURN"),
             require = 2,
-            allow = 2)
+            order = ProtectionMixinPriority.VALUE_ORDER)
     private CompoundTag eris$save(CompoundTag saved) {
         if (eris$blockPluginData != null) {
             BlockEntityPluginData.save((BlockEntity) (Object) this, saved);
@@ -67,7 +73,7 @@ abstract class BlockEntityPluginDataMixin implements BlockEntityPluginDataCarrie
             },
             at = @At("TAIL"),
             require = 2,
-            allow = 2)
+            order = ProtectionMixinPriority.VALUE_ORDER)
     private void eris$load(CompoundTag tag, HolderLookup.Provider registries, CallbackInfo ci) {
         BlockEntityPluginData.load((BlockEntity) (Object) this, tag);
     }

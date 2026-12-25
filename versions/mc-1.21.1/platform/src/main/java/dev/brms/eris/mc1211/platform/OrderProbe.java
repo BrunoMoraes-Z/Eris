@@ -27,6 +27,9 @@ public final class OrderProbe {
     /** Times the probe at the head of {@code handleSetCarriedItem} ran. */
     public static final AtomicInteger HELD = new AtomicInteger();
 
+    /** Times the probe at the return of the two block entity save methods ran (ADR-019). */
+    public static final AtomicInteger BLOCK_SAVE = new AtomicInteger();
+
     /**
      * Enter and exit marks of the probe wrappers on {@code teleport(DDDFFSet)} and {@code
      * ServerPlayer#changeDimension}, in call order. A test that subscribes a plugin hook appends

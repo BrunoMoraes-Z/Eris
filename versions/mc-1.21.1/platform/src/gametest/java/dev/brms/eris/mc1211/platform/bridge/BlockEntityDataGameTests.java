@@ -12,6 +12,7 @@ import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.mc1211.platform.BlockEntityPluginData;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.MixinAudit;
+import dev.brms.eris.mc1211.platform.OrderProbe;
 import dev.brms.eris.mc1211.platform.PluginService;
 import dev.brms.eris.mc1211.platform.TestModBlocks;
 import java.util.ArrayList;
@@ -92,6 +93,22 @@ public final class BlockEntityDataGameTests {
             chunkPacketTag(helper, AT);
             require(helper, MixinAudit.isApplied(mixin), mixin + " was not applied");
         }
+        helper.succeed();
+    }
+
+    /** A mod that sets the return value of a save at {@code RETURN} does not drop the data. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void blockDataSurvivesAModThatSetsTheSavedTag(GameTestHelper helper) {
+        BlockEntity chest = place(helper, AT, Blocks.CHEST);
+        set(helper, AT, bytes(one("a:b", 1)));
+        var registries = helper.getLevel().registryAccess();
+
+        int probed = OrderProbe.BLOCK_SAVE.get();
+        CompoundTag full = chest.saveWithoutMetadata(registries);
+        CompoundTag custom = chest.saveCustomOnly(registries);
+        require(helper, OrderProbe.BLOCK_SAVE.get() == probed + 2, "the probe did not run");
+        require(helper, one("a:b", 1).equals(full.getCompound(KEY)), "saveWithoutMetadata");
+        require(helper, one("a:b", 1).equals(custom.getCompound(KEY)), "saveCustomOnly");
         helper.succeed();
     }
 
