@@ -9,6 +9,7 @@ import dev.brms.eris.bridge.EntityHooks;
 import dev.brms.eris.bridge.HangingBreak;
 import dev.brms.eris.bridge.HangingPlace;
 import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.ObjectDamage;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
@@ -1007,6 +1008,152 @@ public final class HangingGameTests {
             add(helper, glow);
             var lit = bridge.items().entityItem(bridge.entity(glow)).orElseThrow();
             require(helper, lit.typeKey().equals("minecraft:emerald"), "glow: " + lit);
+        } finally {
+            clear(helper, room);
+        }
+        helper.succeed();
+    }
+
+    // --- a hanging entity a plugin spawns ----------------------------------------------------
+
+    private static Entity spawn(GameTestHelper helper, BlockPos pos, String type) {
+        ErisGameBridge bridge = PluginService.bridge();
+        require(helper, bridge != null, "The plugin service has no live bridge");
+        var at =
+                new LocationRecord(
+                        "minecraft:overworld",
+                        pos.getX() + 0.5,
+                        pos.getY() + 0.5,
+                        pos.getZ() + 0.5,
+                        0,
+                        0);
+        var spawned =
+                bridge.worlds().byKey("minecraft:overworld").orElseThrow().spawnEntity(at, type);
+        require(helper, spawned.isPresent(), "not spawned: " + type);
+        return (Entity) spawned.orElseThrow().nativeHandle();
+    }
+
+    private static void requireHanging(
+            GameTestHelper helper,
+            Entity entity,
+            BlockPos pos,
+            Direction facing,
+            boolean survives) {
+        require(helper, entity instanceof HangingEntity, "not hanging: " + entity);
+        HangingEntity hanging = (HangingEntity) entity;
+        require(
+                helper,
+                hanging.getPos().equals(pos)
+                        && hanging.getDirection() == facing
+                        && hanging.survives() == survives,
+                "wanted "
+                        + facing
+                        + " at "
+                        + pos
+                        + ", survives "
+                        + survives
+                        + ": "
+                        + hanging
+                        + " facing "
+                        + hanging.getDirection()
+                        + ", survives "
+                        + hanging.survives());
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aSpawnedFrameFacesAwayFromItsSupport(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        Room room = room(helper);
+        BlockPos front = room.front();
+        try {
+            for (String type : List.of("minecraft:item_frame", "minecraft:glow_item_frame")) {
+                // The support is north of the block, the second side Paper tries.
+                Entity north = spawn(helper, front, type);
+                requireHanging(helper, north, front, Direction.SOUTH, true);
+                require(
+                        helper,
+                        BuiltInRegistries.ENTITY_TYPE
+                                .getKey(north.getType())
+                                .toString()
+                                .equals(type),
+                        "wrong type: " + north);
+                north.discard();
+            }
+            // East comes first; a side already taken is passed over.
+            level.setBlock(front.east(), Blocks.STONE.defaultBlockState(), 2 | 16);
+            Entity first = spawn(helper, front, "minecraft:item_frame");
+            requireHanging(helper, first, front, Direction.WEST, true);
+            Entity second = spawn(helper, front, "minecraft:item_frame");
+            requireHanging(helper, second, front, Direction.SOUTH, true);
+            first.discard();
+            second.discard();
+
+            level.setBlock(front.east(), Blocks.AIR.defaultBlockState(), 2 | 16);
+            level.setBlock(room.support(), Blocks.AIR.defaultBlockState(), 2 | 16);
+            level.setBlock(front.below(), Blocks.STONE.defaultBlockState(), 2 | 16);
+            Entity floor = spawn(helper, front, "minecraft:item_frame");
+            requireHanging(helper, floor, front, Direction.UP, true);
+            floor.discard();
+
+            // No support at all: Paper's fallback.
+            level.setBlock(front.below(), Blocks.AIR.defaultBlockState(), 2 | 16);
+            Entity loose = spawn(helper, front, "minecraft:item_frame");
+            requireHanging(helper, loose, front, Direction.NORTH, false);
+        } finally {
+            clear(helper, room);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aSpawnedPaintingSurvivesWhereverItFindsAWall(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        Room room = room(helper);
+        BlockPos front = room.front();
+        try {
+            // One block of wall, above a floor that Paper's 16 by 16 box would run into.
+            Entity single = spawn(helper, front, "minecraft:painting");
+            requireHanging(helper, single, front, Direction.SOUTH, true);
+            single.discard();
+
+            // A wall standing on the floor, spawned against from the row next to the floor.
+            for (BlockPos pos :
+                    BlockPos.betweenClosed(
+                            room.support().offset(-2, -1, 0), room.support().offset(2, 2, 0))) {
+                level.setBlock(pos, Blocks.STONE.defaultBlockState(), 2 | 16);
+            }
+            // The variant is random among the largest that fit.
+            for (int i = 0; i < 20; i++) {
+                Entity painting = spawn(helper, front.below(), "minecraft:painting");
+                requireHanging(helper, painting, front.below(), Direction.SOUTH, true);
+                var variant = ((Painting) painting).getVariant().value();
+                require(helper, variant.width() * variant.height() > 1, "smallest: " + variant);
+                painting.discard();
+            }
+
+            // No wall at all: the fallback faces north.
+            clear(helper, room);
+            Entity loose = spawn(helper, front, "minecraft:painting");
+            requireHanging(helper, loose, front, Direction.NORTH, false);
+        } finally {
+            clear(helper, room);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aSpawnedLeashKnotSitsOnItsFence(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        Room room = room(helper);
+        try {
+            level.setBlock(room.front(), Blocks.OAK_FENCE.defaultBlockState(), 2 | 16);
+            Entity knot = spawn(helper, room.front(), "minecraft:leash_knot");
+            require(
+                    helper,
+                    knot instanceof LeashFenceKnotEntity leash
+                            && leash.getPos().equals(room.front())
+                            && leash.survives(),
+                    "knot: " + knot);
         } finally {
             clear(helper, room);
         }

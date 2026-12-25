@@ -1203,13 +1203,13 @@ final class McWorld implements WorldBridge {
         }
         LightningMixinSupport.note(added, LightningStrike.Cause.CUSTOM);
         // Not addFreshEntityWithPassengers: a rider already in the world would join a second time.
-        List<Entity> members = added.getSelfAndPassengers().toList(); // the root first
         current.addFreshEntity(added);
         if (!added.isAddedToLevel()) {
             return false; // a refused root keeps its riders out too
         }
         wrapper.release();
-        for (Entity rider : members) {
+        // Listed only now: a mod may mount a rider while the root joins.
+        for (Entity rider : added.getSelfAndPassengers().toList()) {
             if (!rider.isAddedToLevel() && !rider.isRemoved()) {
                 current.addFreshEntity(rider);
             }
@@ -1232,11 +1232,15 @@ final class McWorld implements WorldBridge {
                 || !type.get().canSummon()) {
             return null;
         }
-        Entity entity = type.get().create(current);
+        // A hanging entity takes its position and facing from its support, not the location.
+        Entity entity = McHanging.create(current, type.get(), at.x(), at.y(), at.z());
         if (entity == null) {
-            return null;
+            entity = type.get().create(current);
+            if (entity == null) {
+                return null;
+            }
+            entity.moveTo(at.x(), at.y(), at.z(), at.yaw(), at.pitch());
         }
-        entity.moveTo(at.x(), at.y(), at.z(), at.yaw(), at.pitch());
         if (finalizeSpawn && entity instanceof net.minecraft.world.entity.Mob mob) {
             mob.finalizeSpawn(
                     current,

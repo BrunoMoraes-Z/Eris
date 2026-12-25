@@ -378,6 +378,26 @@ public final class EntityCallsGameTests {
         require(helper, !world.addEntity(removed), "a removed entity was added");
         require(helper, !removedRider.isAddedToLevel(), "the rider of a removed one was added");
 
+        EntityBridge mounted = world.createEntity(at, "minecraft:pig", false).orElseThrow();
+        Entity late = EntityType.PIG.create(helper.getLevel());
+        late.moveTo(spot(helper));
+        Consumer<EntityJoinLevelEvent> mount =
+                event -> {
+                    if (event.getEntity().getUUID().equals(mounted.uuid())) {
+                        late.startRiding(event.getEntity(), true);
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(
+                EventPriority.NORMAL, false, EntityJoinLevelEvent.class, mount);
+        try {
+            require(helper, world.addEntity(mounted), "not added");
+        } finally {
+            NeoForge.EVENT_BUS.unregister(mount);
+        }
+        require(helper, late.isAddedToLevel(), "a rider mounted during the join was left out");
+        late.discard();
+        ((Entity) mounted.nativeHandle()).discard();
+
         require(
                 helper,
                 world.createEntity(at, "minecraft:player", true).isEmpty()

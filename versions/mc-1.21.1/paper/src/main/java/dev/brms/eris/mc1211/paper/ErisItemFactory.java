@@ -67,7 +67,15 @@ final class ErisItemFactory extends UnsupportedItemFactory {
 
     @Override
     public ItemMeta asMetaFor(ItemMeta meta, ItemStack stack) {
-        return asMetaFor(meta, stack.getType());
+        Material type = stack.getType();
+        if (type == ErisItems.PLACEHOLDER) {
+            // A modded stack reports the placeholder: ask for the item it really is.
+            String key = server.items().snapshotOf(stack).typeKey();
+            if (!ItemSnapshot.EMPTY_KEY.equals(key)) {
+                return metaFor(erisMeta(meta), key);
+            }
+        }
+        return asMetaFor(meta, type);
     }
 
     @Override
@@ -75,18 +83,31 @@ final class ErisItemFactory extends UnsupportedItemFactory {
         if (material == null) {
             throw new IllegalArgumentException("Material cannot be null");
         }
-        if (!(meta instanceof ErisItemMeta erisMeta)) {
-            throw new IllegalArgumentException(
-                    "Meta of "
-                            + (meta == null ? null : meta.getClass().getName())
-                            + " not created by "
-                            + getClass().getName());
-        }
+        ErisItemMeta erisMeta = erisMeta(meta);
         if (material == Material.AIR) {
             return null;
         }
         String key = server.items().keyOf(material);
-        return ErisItemMeta.of(server, erisMeta.dataFor(key).withType(key));
+        String own = erisMeta.stored().typeKey();
+        if (material == ErisItems.PLACEHOLDER && MaterialMapping.materialOf(own) == null) {
+            key = own; // as setType: the placeholder of a modded item is that item
+        }
+        return metaFor(erisMeta, key);
+    }
+
+    private ErisItemMeta erisMeta(ItemMeta meta) {
+        if (meta instanceof ErisItemMeta erisMeta) {
+            return erisMeta;
+        }
+        throw new IllegalArgumentException(
+                "Meta of "
+                        + (meta == null ? null : meta.getClass().getName())
+                        + " not created by "
+                        + getClass().getName());
+    }
+
+    private ItemMeta metaFor(ErisItemMeta meta, String key) {
+        return ErisItemMeta.of(server, meta.dataFor(key).withType(key));
     }
 
     @Override
