@@ -179,9 +179,7 @@ public final class NmsGameTests {
             require(helper, wrapper != null, "pig wrapper");
             require(
                     helper,
-                    wrapper.getClass()
-                            .getName()
-                            .equals("org.bukkit.craftbukkit.entity.CraftPig"),
+                    wrapper.getClass().getName().equals("org.bukkit.craftbukkit.entity.CraftPig"),
                     "pig class " + wrapper.getClass().getName());
             require(
                     helper,
