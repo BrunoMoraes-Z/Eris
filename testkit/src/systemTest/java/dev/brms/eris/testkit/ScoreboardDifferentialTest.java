@@ -31,6 +31,7 @@ class ScoreboardDifferentialTest {
                         "trigger",
                         "team",
                         "errors",
+                        "statistics",
                         "identity")) {
             script.awaitConsole(label, "sb: " + label + " .*");
         }

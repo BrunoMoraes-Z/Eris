@@ -381,8 +381,12 @@ class ScoreboardTest {
                 .isEqualTo("minecraft.mined:minecraft.stone");
         assertThat(Criteria.statistic(Statistic.KILL_ENTITY, EntityType.ZOMBIE).getName())
                 .isEqualTo("minecraft.killed:minecraft.zombie");
-        assertThatThrownBy(() -> Bukkit.getUnsafe().getStatisticCriteriaKey(Statistic.MINE_BLOCK))
-                .hasMessage("This method only accepts untyped statistics");
+        assertThat(Criteria.statistic(Statistic.PLAY_ONE_MINUTE).getName())
+                .isEqualTo("minecraft.custom:minecraft.play_time");
+        assertThat(Criteria.statistic(Statistic.CHEST_OPENED).getName())
+                .isEqualTo("minecraft.custom:minecraft.open_chest");
+        assertThat(Bukkit.getUnsafe().getStatisticCriteriaKey(Statistic.MINE_BLOCK))
+                .isEqualTo("minecraft.custom:minecraft.mine_block");
 
         Scoreboard board = manager.getNewScoreboard();
         Objective health = board.registerNewObjective("h", Criteria.HEALTH, "h");

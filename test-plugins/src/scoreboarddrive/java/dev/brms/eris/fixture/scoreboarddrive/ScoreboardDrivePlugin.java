@@ -290,10 +290,12 @@ public final class ScoreboardDrivePlugin extends JavaPlugin implements Listener 
                         + " | "
                         + answer(() -> run(() -> a.setTriggerable(true)))
                         + " | "
-                        + answer(() -> board.registerNewTeam("fresh").color())
-                        + " | "
-                        + answer(() ->
-                                Bukkit.getUnsafe().getStatisticCriteriaKey(Statistic.MINE_BLOCK)));
+                        + answer(() -> board.registerNewTeam("fresh").color()));
+        StringBuilder keys = new StringBuilder("statistics");
+        for (Statistic statistic : Statistic.values()) {
+            keys.append(' ').append(Bukkit.getUnsafe().getStatisticCriteriaKey(statistic));
+        }
+        say(keys.toString());
         say(
                 "identity "
                         + (main() == main())

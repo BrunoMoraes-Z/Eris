@@ -71,13 +71,46 @@ public final class ErisUnsafeValues extends UnsupportedUnsafeValues {
         return (ErisServer) org.bukkit.Bukkit.getServer();
     }
 
-    /** Paper's {@code CraftMagicNumbers#getStatisticCriteriaKey}: untyped statistics only. */
+    /** The game's names of the untyped statistics that Bukkit names otherwise (CraftStatistic). */
+    private static final java.util.Map<String, String> CUSTOM_STATISTICS =
+            java.util.Map.ofEntries(
+                    java.util.Map.entry("DROP_COUNT", "drop"),
+                    java.util.Map.entry("PLAY_ONE_MINUTE", "play_time"),
+                    java.util.Map.entry("CAKE_SLICES_EATEN", "eat_cake_slice"),
+                    java.util.Map.entry("CAULDRON_FILLED", "fill_cauldron"),
+                    java.util.Map.entry("CAULDRON_USED", "use_cauldron"),
+                    java.util.Map.entry("ARMOR_CLEANED", "clean_armor"),
+                    java.util.Map.entry("BANNER_CLEANED", "clean_banner"),
+                    java.util.Map.entry("BREWINGSTAND_INTERACTION", "interact_with_brewingstand"),
+                    java.util.Map.entry("BEACON_INTERACTION", "interact_with_beacon"),
+                    java.util.Map.entry("DROPPER_INSPECTED", "inspect_dropper"),
+                    java.util.Map.entry("HOPPER_INSPECTED", "inspect_hopper"),
+                    java.util.Map.entry("DISPENSER_INSPECTED", "inspect_dispenser"),
+                    java.util.Map.entry("NOTEBLOCK_PLAYED", "play_noteblock"),
+                    java.util.Map.entry("NOTEBLOCK_TUNED", "tune_noteblock"),
+                    java.util.Map.entry("FLOWER_POTTED", "pot_flower"),
+                    java.util.Map.entry("TRAPPED_CHEST_TRIGGERED", "trigger_trapped_chest"),
+                    java.util.Map.entry("ENDERCHEST_OPENED", "open_enderchest"),
+                    java.util.Map.entry("ITEM_ENCHANTED", "enchant_item"),
+                    java.util.Map.entry("RECORD_PLAYED", "play_record"),
+                    java.util.Map.entry("FURNACE_INTERACTION", "interact_with_furnace"),
+                    java.util.Map.entry(
+                            "CRAFTING_TABLE_INTERACTION", "interact_with_crafting_table"),
+                    java.util.Map.entry("CHEST_OPENED", "open_chest"),
+                    java.util.Map.entry("SHULKER_BOX_OPENED", "open_shulker_box"));
+
+    /**
+     * Paper's {@code CraftMagicNumbers#getStatisticCriteriaKey}: the game's custom statistic for an
+     * untyped one. A typed one gives a custom name too, which is no statistic of the game; Paper
+     * answers the same.
+     */
     @Override
     public String getStatisticCriteriaKey(org.bukkit.Statistic statistic) {
-        com.google.common.base.Preconditions.checkArgument(
-                statistic.getType() == org.bukkit.Statistic.Type.UNTYPED,
-                "This method only accepts untyped statistics");
-        return "minecraft.custom:minecraft." + statistic.getKey().getKey();
+        String key = statistic.getKey().getKey();
+        if (statistic.getType() == org.bukkit.Statistic.Type.UNTYPED) {
+            key = CUSTOM_STATISTICS.getOrDefault(statistic.name(), key);
+        }
+        return "minecraft.custom:minecraft." + key;
     }
 
     /** The data version of Minecraft 1.21.1. */
