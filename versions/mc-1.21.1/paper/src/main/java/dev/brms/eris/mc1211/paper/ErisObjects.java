@@ -42,8 +42,9 @@ import org.bukkit.entity.Tameable;
  * so there is exactly one wrapper per live player, world and entity (identity and {@code ==}
  * comparisons in plugins hold) and the CraftBukkit facade (ADR-012, option B) swaps the concrete
  * classes created here without touching a call site. Players are held strongly until they quit;
- * worlds for the life of the server (a few); other entities weakly, so an entity the game dropped
- * and no plugin references is collected, and while a plugin holds one {@code ==} still holds.
+ * worlds for the life of the server (a few); other entities weakly here and strongly by their game
+ * entity (ADR-059 decision 8), so a wrapper lives as long as its entity, is collected with it, and
+ * {@code ==} holds.
  */
 final class ErisObjects {
 
@@ -217,7 +218,7 @@ final class ErisObjects {
 
     /**
      * The wrapper of any entity: the player wrapper for a player, otherwise one per entity UUID,
-     * held weakly.
+     * held weakly here and retained by the game entity of this lookup.
      */
     Entity entity(EntityBridge entity) {
         if (entity instanceof PlayerBridge player) {
@@ -231,6 +232,8 @@ final class ErisObjects {
         EntityRef known = entities.get(entity.uuid());
         Entity existing = known == null ? null : known.get();
         if (existing != null) {
+            // Through the bridge of this lookup: after a reload it has the new game object.
+            entity.retainWrapper(existing);
             return existing;
         }
         Entity[] result = new Entity[1];
@@ -245,6 +248,7 @@ final class ErisObjects {
                     result[0] = current;
                     return old;
                 });
+        entity.retainWrapper(result[0]);
         return result[0];
     }
 

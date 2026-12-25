@@ -1,6 +1,6 @@
 # ADR-059: WorldEdit 7.3.9 with its v1_21 Paperweight adapter
 
-- Status: **Proposed** (design by `eris-architect`)
+- Status: **Proposed** (design by `eris-architect`); track G (decision 8) is implemented
 - Date: 2026-12-25
 - Relates to: ADR-012 (facade, M5 row table), ADR-013 (class visibility), ADR-017 (remapper, joint acceptance with N2), ADR-020 (items), ADR-029 (Material extension, proposed), ADR-035 Amendment E (`SpigotConfig` marker), ADR-036 (compatibility database), ADR-055 (biome writes)
 - Amends when accepted: ADR-012 M5 item 5 (new rows) and its wrapper lifetime, ADR-013 (one more overlay name), ADR-036 item 9 (the WorldEdit verdict)
@@ -79,6 +79,17 @@ Not needed. **[bytecode]** `PaperLib.isPaper()` only selects the asynchronous ta
    - *Limits.* After a chunk unload and reload the entity is a new object and an unreferenced wrapper is lost, as on Paper. A mod that moves an entity by re-creating it without `restoreFrom` loses it too.
 
 Rejected: Paper identity for WorldEdit (not needed, more Paper-only paths); setting `allow-editing-on-unsupported-versions` for the owner (no block entities, properties or schematics); Mixins that add the members (ADR-012 rule); strong references in `ErisObjects` released by a leave-level event (an entity that never joins, or that a mod drops silently, would leak); a rewrite of WorldEdit's `BukkitEntity` (other plugins keep weak references and metadata by wrapper too).
+
+## Track G as built
+
+Decision 8 is implemented as written. The Paper statements below are from `javap` on build 133.
+
+The plain binding is covered by paper unit tests against the fake bridge, not by GameTests: the GameTest server has the facade. The cost with a plugin that listens to spawns is not measured.
+
+- With the facade the reference is not one way: `CraftEntity` caches its handle strongly. An entity and its wrapper are then a cycle, which is still collected once nothing else reaches it.
+- A dimension change does not re-point the surviving wrapper, as Paper's `restoreFrom` does with `setHandle`. Until the next server-thread call resolves it, an off-thread read says the entity is gone, and `CraftEntity` keeps the old object (and its level) reachable. It is at most one old object per entity, and ends with the next server-thread `getHandle()`. A held wrapper already behaved this way; it can now happen with no plugin holding it.
+- A wrapper marked as never added (a refused spawn) keeps the mark for as long as the entity object lives, so `isValid()` stays false if that same object is added later. Paper's `isValid()` reads the entity's own `valid` field instead of a mark. Before, this needed a plugin holding the wrapper.
+- A projectile's wrapper keeps the shooter's wrapper once `getShooter()` resolved it, and with it, under the facade, the shooter's object, for as long as the projectile lives. Paper does the same: `Entity.projectileSource` is filled once and then answered as it is.
 
 ## Tracks
 

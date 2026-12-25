@@ -30,6 +30,16 @@ public interface EntityBridge {
     UUID uuid();
 
     /**
+     * Keeps the plugin wrapper of this entity alive as long as the game entity (ADR-059 decision 8,
+     * Paper's {@code Entity.bukkitEntity}): the game object holds a strong reference to {@code
+     * wrapper}, and follows the entity to the new object of a dimension change. The platform never
+     * reads, saves or syncs it. A no-op when the entity is gone. Not for players, whose wrappers
+     * the binding holds itself.
+     */
+    @AnyThread
+    void retainWrapper(Object wrapper);
+
+    /**
      * The per-world-session numeric id (Bukkit {@code getEntityId}); not stable across restarts.
      */
     @AnyThread

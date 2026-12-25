@@ -11,6 +11,7 @@ import dev.brms.eris.bridge.EntitySpawn;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.Vec3d;
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -111,8 +112,48 @@ class EntityCallsTest {
         return ((ErisServer) Bukkit.getServer()).objects().entity(entity);
     }
 
+    /** A full collection, proven by a control object that nothing holds. */
+    private static void collect() {
+        WeakReference<Object> control = new WeakReference<>(new Object());
+        for (int i = 0; i < 100 && control.get() != null; i++) {
+            System.gc();
+        }
+        assertThat(control.get()).isNull();
+    }
+
     private int spawned() {
         return bridge.worlds.world("minecraft:overworld").entities.size();
+    }
+
+    @Test
+    void theGameEntityKeepsItsWrapperAcrossACollection() {
+        FakeWorlds.FakeLiving zombie = fake("minecraft:zombie");
+        WeakReference<Entity> first = new WeakReference<>(wrap(zombie));
+        collect();
+        assertThat(first.get()).isNotNull().isSameAs(wrap(zombie));
+    }
+
+    @Test
+    void aKnownWrapperIsRetainedByTheObjectOfEveryLookup() {
+        FakeWorlds.FakeLiving zombie = fake("minecraft:zombie");
+        Entity first = wrap(zombie);
+        zombie.wrapper = null; // the new object of a reload holds nothing yet
+        assertThat(wrap(zombie)).isSameAs(first);
+        assertThat(zombie.wrapper).isSameAs(first);
+    }
+
+    @Test
+    void theWrapperIsCollectedWithItsEntity() {
+        List<WeakReference<?>> gone = lookUpAndRemove();
+        collect();
+        assertThat(gone).allSatisfy(reference -> assertThat(reference.get()).isNull());
+    }
+
+    private List<WeakReference<?>> lookUpAndRemove() {
+        FakeWorlds.FakeLiving zombie = fake("minecraft:zombie");
+        Entity wrapper = wrap(zombie);
+        bridge.worlds.world("minecraft:overworld").entities.remove(zombie);
+        return List.of(new WeakReference<>(zombie), new WeakReference<>(wrapper));
     }
 
     @Test
