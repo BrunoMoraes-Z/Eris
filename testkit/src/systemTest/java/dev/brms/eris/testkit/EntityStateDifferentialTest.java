@@ -13,8 +13,22 @@ import org.junit.jupiter.api.Test;
  * ADR-050 E2b: the entity state events against the real WorldGuard 7.0.12 on Paper build 133 and on
  * Eris. The game causes everything: {@code /summon}, fire, lava, sunlight, water, and a bow and
  * bones used by the client. No driver calls an event.
+ *
+ * <p>ADR-052: the mob target events, caused by the game's own goals, and GriefPrevention's lure
+ * mark, which follows them.
  */
 class EntityStateDifferentialTest {
+
+    private static final String[] TARGETS = {
+        "tempt refused",
+        "tempt allowed",
+        "zombie refused",
+        "zombie allowed",
+        "wolf pack",
+        "plugin write",
+    };
+
+    private static final String[] LURE = {"lured", "bamboo gone", "attacked"};
 
     private static final String ZAPS_REFUSED =
             "weather:\n  disable-pig-zombification: true\n"
@@ -119,5 +133,42 @@ class EntityStateDifferentialTest {
                 "zap pig: now=PIG hurt=false",
                 "zap villager: now=VILLAGER hurt=false",
                 "zap creeper: now=CREEPER hurt=true powered=false");
+    }
+
+    @Test
+    void theTargetEventsAreTheSameOnPaperAndOnEris() throws Exception {
+        Result result = DifferentialRun.both(script(drive("targets"), TARGETS));
+
+        requireSame(result);
+        requireOnBoth(
+                result,
+                "tempt refused: follows=false",
+                "tempt allowed: follows=true",
+                "EntityTargetLivingEntityEvent COW TEMPT target=PLAYER cancelled=true",
+                "EntityTargetLivingEntityEvent COW TEMPT target=PLAYER cancelled=false",
+                "zombie refused: target=-",
+                "zombie allowed: target=PLAYER",
+                "ZOMBIE CLOSEST_PLAYER target=PLAYER cancelled=true",
+                "WOLF TARGET_ATTACKED_ENTITY target=PLAYER",
+                "WOLF TARGET_ATTACKED_NEARBY_ENTITY target=PLAYER",
+                "plugin write: target=PIG events=[]");
+    }
+
+    @Test
+    void griefPreventionsLureMarkComesAndGoesAsOnPaper() throws Exception {
+        Result result =
+                DifferentialRun.both(
+                        script(
+                                drive("lure").plugin(TestEnvironment.griefPreventionPlugin()),
+                                LURE));
+
+        requireSame(result);
+        requireOnBoth(
+                result,
+                "lured: mark=[griefprevention:",
+                "bamboo gone: mark=[griefprevention:",
+                "attacked: mark=[]",
+                "PANDA TEMPT target=PLAYER",
+                "PANDA TARGET_ATTACKED_ENTITY target=PLAYER");
     }
 }

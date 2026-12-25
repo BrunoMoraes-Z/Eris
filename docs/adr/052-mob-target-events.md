@@ -1,6 +1,6 @@
 # ADR-052: Mob target events
 
-- Status: Proposed; design by `eris-architect`. The contract is landed, nothing fires yet
+- Status: Implemented (track T1), design by `eris-architect`. Sections 2 to 4 are built, section 5 stays deferred. No-plugin parity and the test pack boot of the acceptance list are still to run
 - Date: 2026-12-25
 - Relates to: ADR-009 (threads), ADR-016 (fake players), ADR-019 (entity persistent data), ADR-027 (`setTarget` of the API), ADR-028 and ADR-031 (row 20 of both, superseded here), ADR-050 (hook form, notes, "Mob targets")
 - Evidence tags: **[verified]** read for this ADR in the NeoForge 21.1.268 patched sources or bytecode, in the decompiled Paper 1.21.1 build 133 server, in paper-api 1.21.1 or in a plugin jar. **[inferred]** follows from those but was not run. **[to verify]** is for the implementer. Behaviour is described, not copied (ADR-011).
@@ -160,3 +160,11 @@ Not read for this ADR. Adopted from Paper: events, reasons, the silent cases. Av
 
 - A listener that removes the mob or the target during the event: the handler checks `isRemoved()` on the mob and on a replaced target afterwards; a removed one counts as a cancel.
 - About 18 small Mixin classes. Those in section 3 change nothing, so a failure costs a reason, not a game rule.
+
+## As built
+
+- Every row of the reason table is built. `ZombifiedPiglin#alertOthers` is `lambda$alertOthers$3` in both the development jar and the installed server jar.
+- The hook is `ErisTargetHook`, the switch and the notes are `TargetMixinSupport`.
+- A listener that removes a replaced target cancels the change.
+- The reinforcement site is proven by the Mixin audit and by a test of the note on a mob that is in no world, not by a spawned reinforcement.
+- Measured (GameTest, allocation run, 21.1.268): 0 B per call with no plugin; 0 B for an unchanged target with a listener; 208 B and about 0.2 us per changed target with an empty listener.
