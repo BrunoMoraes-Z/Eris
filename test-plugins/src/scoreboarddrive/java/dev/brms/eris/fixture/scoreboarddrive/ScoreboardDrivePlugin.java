@@ -296,6 +296,20 @@ public final class ScoreboardDrivePlugin extends JavaPlugin implements Listener 
             keys.append(' ').append(Bukkit.getUnsafe().getStatisticCriteriaKey(statistic));
         }
         say(keys.toString());
+        // Sidebar plugins use free text as entries.
+        Score line = o.getScore("\u00a7a line 1");
+        line.setScore(1);
+        Team lines = board.registerNewTeam("lines");
+        lines.addEntry("\u00a7a line 1");
+        say(
+                "lines "
+                        + answer(() -> line.getPlayer().getName().replace('\u00a7', '&'))
+                        + " | "
+                        + answer(() -> lines.getPlayers().size())
+                        + " | "
+                        + answer(() -> board.getPlayers().size())
+                        + " tracked="
+                        + (health.getTrackedCriteria() == Criteria.HEALTH));
         say(
                 "identity "
                         + (main() == main())
@@ -316,6 +330,8 @@ public final class ScoreboardDrivePlugin extends JavaPlugin implements Listener 
     @EventHandler
     public void on(PlayerJoinEvent event) {
         Player player = event.getPlayer();
+        // Not compared with Paper, where every player is a CraftPlayer anyway.
+        getLogger().info("craftplayer=" + player.getClass().getSimpleName());
         boolean startsOnMain = player.getScoreboard() == main();
         watched = Bukkit.getScoreboardManager().getNewScoreboard();
         Objective deaths = watched.registerNewObjective("deaths", Criteria.DEATH_COUNT, "d");

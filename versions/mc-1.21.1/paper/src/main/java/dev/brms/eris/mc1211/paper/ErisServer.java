@@ -686,6 +686,15 @@ public class ErisServer extends UnsupportedServer {
     }
 
     /**
+     * The criteria of an objective. A fixed one is the instance the constants of {@code Criteria}
+     * hold, as on Paper, so plugins may compare with {@code ==}.
+     */
+    ErisCriteria criteriaOf(dev.brms.eris.bridge.ScoreCriterion criterion) {
+        ErisCriteria fixed = criteria.get(criterion.name());
+        return fixed != null ? fixed : new ErisCriteria(criterion);
+    }
+
+    /**
      * Paper's {@code CraftCriteria#getFromBukkit}. A name that is not fixed (a statistic) is looked
      * up on the server thread; one the game does not know counts as {@code dummy}.
      */

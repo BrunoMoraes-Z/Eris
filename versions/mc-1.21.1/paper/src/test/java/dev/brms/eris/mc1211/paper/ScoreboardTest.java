@@ -391,7 +391,7 @@ class ScoreboardTest {
         Scoreboard board = manager.getNewScoreboard();
         Objective health = board.registerNewObjective("h", Criteria.HEALTH, "h");
         assertThat(health.getCriteria()).isEqualTo("health");
-        assertThat(health.getTrackedCriteria()).isEqualTo(Criteria.HEALTH);
+        assertThat(health.getTrackedCriteria()).isSameAs(Criteria.HEALTH);
         assertThat(health.isModifiable()).isFalse();
         assertThat(board.getObjectivesByCriteria(Criteria.HEALTH)).containsExactly(health);
         assertThat(board.getObjectivesByCriteria("health")).containsExactly(health);

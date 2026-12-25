@@ -93,7 +93,7 @@ final class ErisObjective extends UnsupportedObjective {
 
     @Override
     public Criteria getTrackedCriteria() {
-        return new ErisCriteria(live().criterion());
+        return scoreboard.server().criteriaOf(live().criterion());
     }
 
     @Override

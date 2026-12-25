@@ -18,6 +18,13 @@ class ScoreboardDifferentialTest {
         FixtureScript.Builder script =
                 FixtureScript.named("scoreboard-calls")
                         .plugin(TestEnvironment.scoreboardDrivePlugin())
+                        .prepare((target, server) -> {
+                            // A grant loads the CraftBukkit facade: its CraftPlayer must
+                            // forward the scoreboard calls.
+                            if (target == DifferentialRun.Target.ERIS) {
+                                ErisTomlFixture.grantNms(server, "ScoreboardDrive");
+                            }
+                        })
                         .awaitConsole("startup", "sb: startup .*")
                         .awaitConsole("world load", "sb: worldload .*")
                         .console("sb calls", "sb: criteria .*");
@@ -32,6 +39,7 @@ class ScoreboardDifferentialTest {
                         "team",
                         "errors",
                         "statistics",
+                        "lines",
                         "identity")) {
             script.awaitConsole(label, "sb: " + label + " .*");
         }
@@ -49,6 +57,14 @@ class ScoreboardDifferentialTest {
 
         System.out.println(result.markdown());
         result.requireMatch();
+        assertThat(
+                        java.nio.file.Files.readString(
+                                TestEnvironment.workRoot()
+                                        .resolve("servers")
+                                        .resolve("diff-" + result.script().name() + "-eris")
+                                        .resolve("logs/latest.log")))
+                .as("the facade player was in use")
+                .contains("craftplayer=CraftPlayer");
         // Equal rows alone would also pass if the calls failed the same way on both.
         assertThat(result.eris().observations())
                 .anyMatch(row -> row.text().contains("sb: identity true true true true true"))
