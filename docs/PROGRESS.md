@@ -70,11 +70,11 @@ Missing:
 
 **Current stage:** M0 to M3 done (items, inventories, registries, `Block`, `BlockState`, `BlockData`, world block functions, border, Player basics, block break/place events); M4 in progress, M5 started, M6 to do. Measured by `./gradlew :versions:mc-1.21.1:paper:paperCoverageReport` (reports in `versions/mc-1.21.1/paper/build/reports/paper-binding/`).
 
-| Measure | After M0 | after M1 | after M2 | M3 items | M3 blocks | 1418ca33 | 6a4fbf99 | 77c40b84 |
-|---|---|---|---|---|---|---|---|---|
-| Abstract methods implemented | 93 / 4696 (2.0%) | 200 / 4696 (4.3%) | 310 / 4696 (6.6%) | 475 / 4696 (10.1%) | 724 / 4696 (15.4%) | 864 / 4696 (18.4%) | 884 / 4696 (18.8%) | 899 / 4696 (19.1%) |
-| API types with any implementation | 6 / 721 | 8 / 721 | 12 / 721 | 22 / 721 | 27 / 721 | 40 / 721 | 43 / 721 | 43 / 721 |
-| API types a plugin can reach through implemented calls | 16 / 721 | 25 / 721 | 171 / 721 | 194 / 721 | 199 / 721 | 206 / 721 | 227 / 721 | 230 / 721 |
+| Measure | After M0 | after M1 | after M2 | M3 items | M3 blocks | 1418ca33 | 6a4fbf99 | 77c40b84 | 0c6e590b |
+|---|---|---|---|---|---|---|---|---|---|
+| Abstract methods implemented | 93 / 4696 (2.0%) | 200 / 4696 (4.3%) | 310 / 4696 (6.6%) | 475 / 4696 (10.1%) | 724 / 4696 (15.4%) | 864 / 4696 (18.4%) | 884 / 4696 (18.8%) | 899 / 4696 (19.1%) | 907 / 4696 (19.3%) |
+| API types with any implementation | 6 / 721 | 8 / 721 | 12 / 721 | 22 / 721 | 27 / 721 | 40 / 721 | 43 / 721 | 43 / 721 | 43 / 721 |
+| API types a plugin can reach through implemented calls | 16 / 721 | 25 / 721 | 171 / 721 | 194 / 721 | 199 / 721 | 206 / 721 | 227 / 721 | 230 / 721 | 230 / 721 |
 
 By area at 1418ca33, grouped by package from `api-coverage-types.tsv`: abstract methods declared there, and how many of them a class of the same type implements. This column sums to 737, not 864, because it does not credit a supertype's declaration that is implemented only through a subtype (so `HumanEntity` and `RegionAccessor` show nothing of their own).
 
