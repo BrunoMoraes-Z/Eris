@@ -180,6 +180,14 @@ public interface CraftFacade {
         throw Unsupported.method("Entity#addPassenger(Entity)");
     }
 
+    /**
+     * The loot table and seed of a mob ({@code Mob#getLootTable}, {@code Mob#getLootTableSeed});
+     * the table is null when the entity is gone or is not a mob.
+     */
+    default dev.brms.eris.bridge.BlockLoot mobLoot(LivingEntityBridge mob) {
+        throw Unsupported.method("Lootable#getLootTable()");
+    }
+
     /** {@code Entity#stopRiding()} on the live game entity, on the server thread. */
     default void stopRiding(EntityBridge passenger) {
         throw Unsupported.method("Entity#removePassenger(Entity)");
