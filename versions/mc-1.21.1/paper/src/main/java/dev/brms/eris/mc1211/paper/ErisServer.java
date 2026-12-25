@@ -324,6 +324,50 @@ public class ErisServer extends UnsupportedServer {
                 .orElse(null);
     }
 
+    /**
+     * Paper's {@code CraftServer#getTags} for the block and item registries: every tag, with
+     * Paper's {@code Material}-only rule and its {@code IllegalArgumentException} for an unknown
+     * registry. The other registries Paper answers (fluids, entity types, game events) stay
+     * unsupported.
+     */
+    @Override
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public Iterable getTags(String registry, Class clazz) {
+        com.google.common.base.Preconditions.checkArgument(
+                registry != null, "registry cannot be null");
+        com.google.common.base.Preconditions.checkArgument(
+                clazz != null, "Class clazz cannot be null");
+        String registryId;
+        String kind;
+        switch (registry) {
+            case org.bukkit.Tag.REGISTRY_BLOCKS -> {
+                registryId = dev.brms.eris.bridge.ItemBridge.BLOCKS;
+                kind = "Block";
+            }
+            case org.bukkit.Tag.REGISTRY_ITEMS -> {
+                registryId = dev.brms.eris.bridge.ItemBridge.ITEMS;
+                kind = "Item";
+            }
+            case "fluids", "entity_types", "game_events" -> {
+                return super.getTags(registry, clazz);
+            }
+            default -> throw new IllegalArgumentException();
+        }
+        com.google.common.base.Preconditions.checkArgument(
+                clazz == org.bukkit.Material.class,
+                "%s namespace (%s) must have material type",
+                kind,
+                clazz.getName());
+        java.util.List<org.bukkit.Tag<org.bukkit.Material>> tags = new java.util.ArrayList<>();
+        for (String id : bridge.items().tagKeys(registryId)) {
+            NamespacedKey key = NamespacedKey.fromString(id);
+            bridge.items()
+                    .tagValues(registryId, id)
+                    .ifPresent(values -> tags.add(new ErisMaterialTag(key, values)));
+        }
+        return java.util.List.copyOf(tags);
+    }
+
     /** The enchantment of a key, or null. */
     org.bukkit.enchantments.Enchantment enchantment(String key) {
         return items.enchantment(key);

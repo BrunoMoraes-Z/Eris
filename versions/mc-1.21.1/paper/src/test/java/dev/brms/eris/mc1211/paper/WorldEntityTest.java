@@ -90,6 +90,7 @@ class WorldEntityTest {
                         PlayerDeathEvent.class,
                         PlayerChangedWorldEvent.class,
                         PlayerRespawnEvent.class,
+                        org.bukkit.event.world.WorldInitEvent.class,
                         WorldLoadEvent.class)) {
             Bukkit.getPluginManager()
                     .registerEvent(
@@ -718,6 +719,37 @@ class WorldEntityTest {
         bridge.worldLoad.fire(
                 new dev.brms.eris.bridge.WorldLoad(bridge.worlds.world("minecraft:overworld")));
         assertThat(last(WorldLoadEvent.class).getWorld()).isSameAs(Bukkit.getWorld("world"));
+        // ADR-059: one init event per load, before it.
+        assertThat(seen)
+                .extracting(event -> event.getClass().getSimpleName())
+                .containsSubsequence("WorldInitEvent", "WorldLoadEvent")
+                .containsOnlyOnce("WorldInitEvent");
+        assertThat(last(org.bukkit.event.world.WorldInitEvent.class).getWorld())
+                .isSameAs(Bukkit.getWorld("world"));
+    }
+
+    @Test
+    void getTagsListsEveryTagOfTheRegistryWithPapersRules() {
+        for (String registry : List.of(org.bukkit.Tag.REGISTRY_BLOCKS, "items")) {
+            assertThat(Bukkit.getTags(registry, org.bukkit.Material.class))
+                    .extracting(tag -> tag.getKey().toString())
+                    .containsExactly(
+                            "minecraft:logs", "minecraft:planks", "minecraft:music_discs");
+        }
+        // The members are those of getTag: a modded one has no Material.
+        assertThat(Bukkit.getTags("blocks", org.bukkit.Material.class))
+                .filteredOn(tag -> tag.getKey().getKey().equals("planks"))
+                .singleElement()
+                .satisfies(tag -> assertThat(tag.getValues())
+                        .containsExactly(org.bukkit.Material.OAK_PLANKS));
+        assertThatThrownBy(() -> Bukkit.getTags("blocks", org.bukkit.entity.EntityType.class))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(
+                        "Block namespace (org.bukkit.entity.EntityType) must have material type");
+        assertThatThrownBy(() -> Bukkit.getTags("nonsense", org.bukkit.Material.class))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Bukkit.getTags("fluids", org.bukkit.Fluid.class))
+                .isInstanceOf(UnsupportedOperationException.class);
     }
 
     @Test

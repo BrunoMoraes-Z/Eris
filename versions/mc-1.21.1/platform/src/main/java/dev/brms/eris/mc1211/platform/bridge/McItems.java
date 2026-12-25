@@ -135,6 +135,17 @@ final class McItems implements ItemBridge {
     }
 
     @Override
+    public List<String> tagKeys(String registryId) {
+        net.minecraft.core.Registry<?> registry =
+                ITEMS.equals(registryId)
+                        ? BuiltInRegistries.ITEM
+                        : BLOCKS.equals(registryId) ? BuiltInRegistries.BLOCK : null;
+        return registry == null
+                ? List.of()
+                : registry.getTagNames().map(tag -> tag.location().toString()).toList();
+    }
+
+    @Override
     public Optional<ItemTypeInfo> item(String key) {
         ResourceLocation id = id(key);
         if (id == null) {

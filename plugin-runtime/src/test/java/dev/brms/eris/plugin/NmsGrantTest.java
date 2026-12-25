@@ -223,6 +223,51 @@ class NmsGrantTest {
         }
     }
 
+    /** ADR-059: the watchdog class by exact name, to full grants only. */
+    @Test
+    void theWatchdogClassIsServedToFullGrantsOnly(@TempDir Path tmp) throws Exception {
+        Path facade =
+                jar(
+                        tmp,
+                        "facade",
+                        ParentPolicy.WATCHDOG_CLASS,
+                        "package org.spigotmc; public class WatchdogThread {}");
+        Path plugin = pluginJar(tmp);
+        AtomicReference<ParentPolicy.Overlay> full = new AtomicReference<>();
+        AtomicReference<ParentPolicy.Overlay> only = new AtomicReference<>();
+        ParentPolicy policy =
+                ParentPolicy.standard()
+                        .withOverlays(name ->
+                                name.equals("Full")
+                                        ? full.get()
+                                        : name.equals("Only") ? only.get() : null);
+        try (PluginLayerLoader layer =
+                        new PluginLayerLoader(List.of(), getClass().getClassLoader(), policy);
+                FacadeLoader facadeLoader =
+                        new FacadeLoader(List.of(facade), layer, getClass().getClassLoader())) {
+            full.set(facadeLoader.overlay());
+            only.set(facadeLoader.facadeOnlyOverlay());
+            try (PluginClassLoader granted =
+                            new PluginClassLoader("Full", plugin, layer, List.of(), n -> null);
+                    PluginClassLoader tier =
+                            new PluginClassLoader("Only", plugin, layer, List.of(), n -> null);
+                    PluginClassLoader ungranted =
+                            new PluginClassLoader("No", plugin, layer, List.of(), n -> null)) {
+                assertThat(granted.loadClass(ParentPolicy.WATCHDOG_CLASS).getClassLoader())
+                        .isSameAs(facadeLoader);
+                for (PluginClassLoader without : List.of(tier, ungranted)) {
+                    assertThatThrownBy(() -> without.loadClass(ParentPolicy.WATCHDOG_CLASS))
+                            .isInstanceOf(ClassNotFoundException.class)
+                            .hasMessageContaining("nms-plugins");
+                }
+                // Exactly that name: nothing else of the package.
+                assertThatThrownBy(() -> granted.loadClass("org.spigotmc.RestartCommand"))
+                        .isInstanceOf(ClassNotFoundException.class)
+                        .hasMessage("org.spigotmc.RestartCommand");
+            }
+        }
+    }
+
     /**
      * ADR-012 amendment: without the grant exactly one Craft name loads, the stub of {@code
      * org.bukkit.craftbukkit.CraftServer}; its members that would reach Minecraft throw a clear

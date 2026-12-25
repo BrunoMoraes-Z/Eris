@@ -37,6 +37,14 @@ public interface ItemBridge {
     @AnyThread
     Optional<List<String>> tagValues(String registryId, String tagKey);
 
+    /**
+     * The ids of every tag of the item or block registry, for example {@code minecraft:logs}
+     * (Bukkit's {@code Server#getTags}); empty for any other registry id. {@code registryId} is
+     * {@link #ITEMS} or {@link #BLOCKS}. Read the members with {@link #tagValues}.
+     */
+    @MainThread
+    List<String> tagKeys(String registryId);
+
     /** Facts about an item, or empty when no item has this key. */
     @AnyThread
     Optional<ItemTypeInfo> item(String key);

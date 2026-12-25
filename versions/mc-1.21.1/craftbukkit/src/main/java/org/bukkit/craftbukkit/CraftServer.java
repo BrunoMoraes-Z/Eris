@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.Util;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.dedicated.DedicatedPlayerList;
 import net.minecraft.server.dedicated.DedicatedServer;
@@ -75,6 +76,17 @@ public final class CraftServer extends ErisServer {
      */
     public DedicatedServer getServer() {
         return (DedicatedServer) console;
+    }
+
+    /**
+     * The effect of {@code org.spigotmc.WatchdogThread.tick()} (ADR-059): the next tick time the
+     * vanilla watchdog measures from moves to now, never backwards. Server thread only: the field
+     * is the tick loop's own, and a call from elsewhere does nothing.
+     */
+    public void erisTickWatchdog() {
+        if (console.isSameThread()) {
+            console.nextTickTimeNanos = Math.max(console.nextTickTimeNanos, Util.getNanos());
+        }
     }
 
     /**

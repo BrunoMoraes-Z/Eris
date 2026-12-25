@@ -117,6 +117,8 @@ public final class NmsGameTests {
                     helper,
                     granted.contains("perm=PermissibleBase/false/true/false/true"),
                     "perm: " + granted);
+            // ADR-059: the watchdog class as WorldEdit reads it.
+            require(helper, granted.contains("watchdog=true/true"), "watchdog: " + granted);
 
             require(helper, ungranted.contains("ERR(NoClassDefFoundError"), ungranted);
             require(helper, !ungranted.contains("=ok"), ungranted);

@@ -507,7 +507,11 @@ public final class PaperBinding implements AutoCloseable {
                 () -> hooks.changedWorld().subscribe(this::onChangedWorld),
                 PlayerChangedWorldEvent.class);
         lazy(() -> hooks.respawn().subscribe(this::onRespawn), PlayerRespawnEvent.class);
-        lazy(() -> worldHooks.load().subscribe(this::onWorldLoad), WorldLoadEvent.class);
+        // WorldInitEvent comes from the same hook, just before the load event (ADR-059).
+        lazy(
+                () -> worldHooks.load().subscribe(this::onWorldLoad),
+                org.bukkit.event.world.WorldInitEvent.class,
+                WorldLoadEvent.class);
         // Always subscribed: the wrapper of an unloaded world must be dropped even with no
         // listener.
         subscriptions.add(worldHooks.unload().subscribe(this::onWorldUnload));
@@ -1154,6 +1158,11 @@ public final class PaperBinding implements AutoCloseable {
     // do not listen allocates nothing here. -----------------------------------------------------
 
     private void onWorldLoad(WorldLoad load) {
+        if (manager.hasListeners(org.bukkit.event.world.WorldInitEvent.class)) {
+            manager.callEvent(
+                    new org.bukkit.event.world.WorldInitEvent(
+                            server.objects().world(load.world())));
+        }
         if (manager.hasListeners(WorldLoadEvent.class)) {
             manager.callEvent(new WorldLoadEvent(server.objects().world(load.world())));
         }
