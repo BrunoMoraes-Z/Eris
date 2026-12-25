@@ -133,7 +133,7 @@ No subscriber: one volatile read per site and 0 B, proved in `NoPluginAllocation
 
 The first accepted run records the baseline; twice the baseline blocks the merge.
 
-**As built (E2b):** differential rows 1 to 7 are in `EntityStateDifferentialTest`, without the GriefPrevention half of row 2. The WorldGuard keys are `weather.disable-pig-zombification`, `weather.disable-villager-witchification` and `weather.disable-powered-creepers`. The rows were not each run with their hook off.
+**As built (E2b):** differential rows 1 to 7 are in `EntityStateDifferentialTest`, without the GriefPrevention half of row 2. The WorldGuard keys are `weather.disable-pig-zombification`, `weather.disable-villager-witchification` and `weather.disable-powered-creepers`. The rows were not each run with their hook off. One difference was found: a flame arrow lights itself inside the constructor of the arrow, before the game sets its owner, so Eris fires the plain form there where Paper names the shooter; the differential leaves projectiles out of its combust record.
 
 ## Contracts
 

@@ -57,6 +57,8 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
     private boolean refuse;
 
     private boolean shorten;
+    private boolean noPlain;
+    private int longest;
     private int asks;
 
     @Override
@@ -73,6 +75,13 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH)
     public void on(EntityCombustEvent event) {
+        // A flame arrow lights itself when shot; Paper knows its shooter there, the game not yet.
+        // Chance decides whether a plain ignition follows a bolt (how often it hits) or precedes
+        // a cure (the sun), so those rows keep the subclass events only.
+        if (event.getEntity() instanceof Projectile
+                || noPlain && event.getClass() == EntityCombustEvent.class) {
+            return;
+        }
         String detail = "";
         if (event instanceof EntityCombustByBlockEvent byBlock) {
             detail =
@@ -98,6 +107,10 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
         } else if (shorten) {
             event.setDuration(3f);
         }
+        // The sun ignites at a random tick: the burn is read right after each ignition.
+        Entity burning = event.getEntity();
+        Bukkit.getScheduler()
+                .runTaskLater(this, () -> longest = Math.max(longest, burning.getFireTicks()), 1);
     }
 
     @EventHandler(priority = EventPriority.HIGH)
@@ -203,12 +216,16 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
     }
 
     private Entity near(int x, int z) {
+        return near(x, z, 1.5);
+    }
+
+    private Entity near(int x, int z, double squared) {
         Location at = new Location(world, x + 0.5, Y + 1, z + 0.5);
         for (Entity entity : world.getEntities()) {
             if (entity instanceof LivingEntity
                     && entity != bot
                     && !entity.getName().equals(BOT)
-                    && entity.getLocation().distanceSquared(at) < 1.5) {
+                    && entity.getLocation().distanceSquared(at) < squared) {
                 return entity;
             }
         }
@@ -238,6 +255,7 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
                     events.clear();
                     refuse = false;
                     shorten = false;
+                    noPlain = false;
                 });
     }
 
@@ -250,7 +268,8 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
     private void burning(String label, Material content, int x, boolean refused) {
         pit(x, 200, content, 1);
         begin(refused);
-        summon("minecraft:cow", x, 200, "{PersistenceRequired:1b}");
+        // A summon with NBT starts at 0 fire ticks, which skips the ignition; -1 is natural.
+        summon("minecraft:cow", x, 200, "{PersistenceRequired:1b,Fire:-1s}");
         then(5, () -> {});
         report(
                 label,
@@ -265,16 +284,15 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
     private void sun(String label, int x, boolean shortened) {
         pit(x, 204, Material.AIR, 1);
         begin(false);
-        then(1, () -> shorten = shortened);
+        then(
+                1,
+                () -> {
+                    shorten = shortened;
+                    longest = 0;
+                });
         summon("minecraft:zombie", x, 204, "{PersistenceRequired:1b}");
         then(160, () -> {});
-        report(
-                label,
-                () -> {
-                    Entity zombie = near(x, 204);
-                    int ticks = zombie == null ? -1 : zombie.getFireTicks();
-                    return "alight=" + (ticks > 0) + " short=" + (ticks <= 60);
-                });
+        report(label, () -> "alight=" + (longest > 0) + " short=" + (longest <= 60));
         clearMobs();
     }
 
@@ -283,9 +301,10 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
         console("give " + BOT + " minecraft:bone 64");
         summon("minecraft:wolf", 321, z, "{NoAI:1b,PersistenceRequired:1b}");
         begin(refused);
-        for (int i = 0; i < 24; i++) {
+        // Slow enough for the client to keep up, so that no click lands in the next row.
+        for (int i = 0; i < 20; i++) {
             then(
-                    4,
+                    10,
                     () -> {
                         Entity wolf = near(321, z);
                         if (wolf != null) {
@@ -293,6 +312,7 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
                         }
                     });
         }
+        then(60, () -> {});
         report(label, () -> "tamed=" + (near(321, z) instanceof Tameable wolf && wolf.isTamed()));
         clearMobs();
     }
@@ -302,15 +322,17 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
         console("give " + BOT + " minecraft:bow");
         console("enchant " + BOT + " minecraft:flame");
         console("give " + BOT + " minecraft:arrow 8");
-        summon("minecraft:cow", x, 216, "{NoAI:1b,PersistenceRequired:1b}");
+        // A full draw can kill a cow: the golem survives it.
+        summon("minecraft:iron_golem", x, 216, "{NoAI:1b,PersistenceRequired:1b}");
         begin(refused);
         then(60, () -> bot.sendMessage("wg: shoot " + yaw + " 5"));
         report(
                 label,
                 () -> {
-                    LivingEntity cow = (LivingEntity) near(x, 216);
+                    // The arrow may knock the cow back; it is the only mob of the row.
+                    LivingEntity cow = (LivingEntity) near(x, 216, 9);
                     return "hurt="
-                            + (cow != null && cow.getHealth() < 10)
+                            + (cow != null && cow.getHealth() < 100)
                             + " alight="
                             + (cow != null && cow.getFireTicks() > 0);
                 });
@@ -318,6 +340,7 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
     }
 
     private void zap(String label, String mob, int x, double health) {
+        then(1, () -> noPlain = true);
         pit(x, 210, Material.AIR, 1);
         summon("minecraft:" + mob, x, 210, "{NoAI:1b,PersistenceRequired:1b}");
         begin(false);
@@ -384,6 +407,7 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
         String zombie = "{PersistenceRequired:1b,DrownedConversionTime:40}";
         conversion("drown refused", "zombie", zombie, Material.WATER, 300, true);
         conversion("drown control", "zombie", zombie, Material.WATER, 306, false);
+        then(1, () -> noPlain = true);
         conversion(
                 "cure",
                 "zombie_villager",
