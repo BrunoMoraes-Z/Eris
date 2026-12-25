@@ -385,7 +385,7 @@ public final class EntityDataGameTests {
         return parse(bridge(helper).entity(entity).persistentData());
     }
 
-    private static CompoundTag parse(byte[] nbt) {
+    static CompoundTag parse(byte[] nbt) {
         if (nbt.length == 0) {
             return new CompoundTag();
         }
@@ -396,7 +396,7 @@ public final class EntityDataGameTests {
         }
     }
 
-    private static byte[] bytes(CompoundTag tag) {
+    static byte[] bytes(CompoundTag tag) {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(bytes)) {
             NbtIo.write(tag, out);
@@ -406,18 +406,18 @@ public final class EntityDataGameTests {
         return bytes.toByteArray();
     }
 
-    private static CompoundTag one(String key, int value) {
+    static CompoundTag one(String key, int value) {
         CompoundTag tag = new CompoundTag();
         tag.putInt(key, value);
         return tag;
     }
 
     /** By text, which sorts the keys and keeps the types: a NaN tag is not equal to itself. */
-    private static boolean same(CompoundTag expected, CompoundTag actual) {
+    static boolean same(CompoundTag expected, CompoundTag actual) {
         return expected.toString().equals(actual.toString());
     }
 
-    private static CompoundTag everyType() {
+    static CompoundTag everyType() {
         CompoundTag tag = new CompoundTag();
         tag.putByte("t:byte", (byte) -1);
         tag.putShort("t:short", (short) -2);

@@ -132,6 +132,10 @@ final class FakeWorlds implements WorldDirectory {
         final java.util.Set<String> blockEntities =
                 java.util.concurrent.ConcurrentHashMap.newKeySet();
         final List<String> blockWrites = new CopyOnWriteArrayList<>();
+
+        /** The plugin data of block entities by position, as binary NBT (ADR-019 Amendment A). */
+        final Map<String, byte[]> blockData = new java.util.concurrent.ConcurrentHashMap<>();
+
         final List<String> explosions = new CopyOnWriteArrayList<>();
         volatile int rainTime;
         volatile int thunderTime;
@@ -228,12 +232,39 @@ final class FakeWorlds implements WorldDirectory {
             }
             blocks.put(at(x, y, z), "minecraft:air");
             blockEntities.remove(at(x, y, z));
+            blockData.remove(at(x, y, z));
             return true;
         }
 
         @Override
         public boolean hasBlockEntity(int x, int y, int z) {
             return blockEntities.contains(at(x, y, z));
+        }
+
+        @Override
+        public Optional<byte[]> blockPersistentData(int x, int y, int z) {
+            String key = at(x, y, z);
+            return blockEntities.contains(key)
+                    ? Optional.of(blockData.getOrDefault(key, new byte[0]).clone())
+                    : Optional.empty();
+        }
+
+        @Override
+        public boolean setBlockPersistentData(int x, int y, int z, byte[] nbt) {
+            game.requireMain("block entity persistent data");
+            if (nbt == null) {
+                throw new IllegalArgumentException("Block entity persistent data is null");
+            }
+            String key = at(x, y, z);
+            if (!blockEntities.contains(key)) {
+                return false;
+            }
+            if (nbt.length == 0) {
+                blockData.remove(key);
+            } else {
+                blockData.put(key, nbt.clone());
+            }
+            return true;
         }
 
         // ADR-022 Amendment E: pending loot and stored biomes by position.
@@ -290,6 +321,7 @@ final class FakeWorlds implements WorldDirectory {
             if (blockEntities.contains(key)
                     && !old.replaceAll("\\[.*", "").equals(parsed.get().replaceAll("\\[.*", ""))) {
                 blockEntities.remove(key);
+                blockData.remove(key);
             }
             if (info.hasBlockEntity()) {
                 blockEntities.add(key);

@@ -13,6 +13,7 @@ import dev.brms.eris.bridge.Vec3d;
 import dev.brms.eris.bridge.WeatherChange;
 import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.bridge.WorldEnvironment;
+import dev.brms.eris.mc1211.platform.BlockEntityPluginData;
 import dev.brms.eris.mc1211.platform.LightningMixinSupport;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -25,6 +26,7 @@ import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -619,6 +621,51 @@ final class McWorld implements WorldBridge {
                     return lootOf(entity);
                 },
                 () -> lootOf(current.getBlockEntity(pos)));
+    }
+
+    @Override
+    public Optional<byte[]> blockPersistentData(int x, int y, int z) {
+        ServerLevel current = level;
+        if (current == null) {
+            return Optional.empty();
+        }
+        BlockPos pos = new BlockPos(x, y, z);
+        return read(
+                "block read",
+                x,
+                z,
+                chunk -> {
+                    // As blockLoot: the plain map, and a racy miss asks the server thread.
+                    var entity = chunk.getBlockEntities().get(pos);
+                    if (entity == null && chunk.getBlockState(pos).hasBlockEntity()) {
+                        throw new IllegalStateException("Block entity not visible");
+                    }
+                    return Optional.ofNullable(entity).map(BlockEntityPluginData::read);
+                },
+                () ->
+                        Optional.ofNullable(current.getBlockEntity(pos))
+                                .map(BlockEntityPluginData::read));
+    }
+
+    @Override
+    public boolean setBlockPersistentData(int x, int y, int z, byte[] nbt) {
+        bridge.requireMainThread("block entity persistent data");
+        // Parsed before the block entity is looked up: bad bytes are refused wherever they go.
+        CompoundTag values = BlockEntityPluginData.parse(nbt);
+        ServerLevel current = level;
+        if (current == null) {
+            return false;
+        }
+        BlockPos pos = new BlockPos(x, y, z);
+        var entity = current.getBlockEntity(pos);
+        if (entity == null) {
+            return false;
+        }
+        if (BlockEntityPluginData.replace(entity, values)) {
+            // Only the chunk is marked: no comparator update and no mod's setChanged override.
+            current.blockEntityChanged(pos);
+        }
+        return true;
     }
 
     /** Reads the two fields only: going through the inventory would roll the loot. */

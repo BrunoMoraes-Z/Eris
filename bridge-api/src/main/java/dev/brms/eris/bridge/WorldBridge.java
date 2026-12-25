@@ -442,7 +442,7 @@ public interface WorldBridge {
         throw new UnsupportedOperationException("WorldBridge#addEntity");
     }
 
-    // --- ADR-019 Amendment A: the defaults throw until the platform implements them -----------
+    // --- ADR-019 Amendment A -------------------------------------------------------------------
 
     /**
      * The plugin data of the block entity at the position, vanilla or a mod's (ADR-019 Amendment
@@ -453,9 +453,7 @@ public interface WorldBridge {
      * {@link #blockState}.
      */
     @AnyThread
-    default Optional<byte[]> blockPersistentData(int x, int y, int z) {
-        throw new UnsupportedOperationException("WorldBridge#blockPersistentData");
-    }
+    Optional<byte[]> blockPersistentData(int x, int y, int z);
 
     /**
      * Replaces the data of {@link #blockPersistentData}, in the same form; a zero-length array or
@@ -469,7 +467,5 @@ public interface WorldBridge {
      *     nothing changes then
      */
     @MainThread
-    default boolean setBlockPersistentData(int x, int y, int z, byte[] nbt) {
-        throw new UnsupportedOperationException("WorldBridge#setBlockPersistentData");
-    }
+    boolean setBlockPersistentData(int x, int y, int z, byte[] nbt);
 }

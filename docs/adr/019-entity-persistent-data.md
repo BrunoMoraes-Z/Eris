@@ -149,7 +149,7 @@ They can run in parallel once this contract is in. Both rows of `EntityDataProte
 
 ## Amendment A: block entities (2026-12-25, ruling of `eris-architect`)
 
-Status: contract in `bridge-api`; platform (P2), binding (B2) and system tests (S2) pending.
+Status: contract in `bridge-api` and platform (P2) implemented; binding (B2) and system tests (S2) pending.
 
 EssentialsX 2.21.0 stores the owner of its signs with `Sign#getPersistentDataContainer().set(...)` and `Sign#update()` (`ModernSignDataProvider`). The binding throws. This amendment brings block entities into scope. Chunks, worlds and the `OfflinePlayer` view stay out.
 
