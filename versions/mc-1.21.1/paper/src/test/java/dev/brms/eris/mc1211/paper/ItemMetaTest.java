@@ -488,6 +488,40 @@ class ItemMetaTest {
     }
 
     @Test
+    void anEmptyShortFormIsWidenedBeforeItIsHidden() {
+        ItemStack item =
+                stack(
+                        new ItemSnapshot(
+                                "minecraft:stick",
+                                1,
+                                Map.of(
+                                        "minecraft:enchantments", "{}",
+                                        "minecraft:stored_enchantments", "{}",
+                                        "minecraft:can_break", "{}",
+                                        "minecraft:can_place_on", "{}"),
+                                Set.of(),
+                                null));
+        ItemMeta meta = item.getItemMeta();
+        meta.addItemFlags(
+                ItemFlag.HIDE_ENCHANTS,
+                ItemFlag.HIDE_STORED_ENCHANTS,
+                ItemFlag.HIDE_DESTROYS,
+                ItemFlag.HIDE_PLACED_ON);
+        item.setItemMeta(meta);
+
+        Map<String, String> set = snapshot(item).set();
+        for (String component : List.of("enchantments", "stored_enchantments")) {
+            assertThat(set.get("minecraft:" + component))
+                    .contains("levels:{}", "show_in_tooltip:0b");
+        }
+        for (String component : List.of("can_break", "can_place_on")) {
+            assertThat(set.get("minecraft:" + component))
+                    .contains("predicates:[{}]", "show_in_tooltip:0b");
+        }
+        assertThat(item.getItemMeta().getItemFlags()).hasSize(4);
+    }
+
+    @Test
     void aFlagWithoutItsComponentStaysOnTheMetaUntilTheComponentExists() throws Exception {
         ItemStack item = stack("diamond_sword");
         ItemMeta meta = item.getItemMeta();

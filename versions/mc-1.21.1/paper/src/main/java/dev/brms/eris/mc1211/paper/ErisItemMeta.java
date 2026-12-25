@@ -314,10 +314,7 @@ public class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Rep
                 };
         Map<String, Object> root;
         if (tree instanceof Map<?, ?> m
-                && (wrapper == null
-                        || m.isEmpty()
-                        || m.containsKey(wrapper)
-                        || m.containsKey(SHOW_IN_TOOLTIP))) {
+                && (wrapper == null || m.containsKey(wrapper) || m.containsKey(SHOW_IN_TOOLTIP))) {
             root = new LinkedHashMap<>((Map<String, Object>) m);
         } else {
             root = new LinkedHashMap<>();

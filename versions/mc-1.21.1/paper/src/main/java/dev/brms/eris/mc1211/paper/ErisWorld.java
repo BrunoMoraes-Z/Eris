@@ -767,8 +767,11 @@ public class ErisWorld extends UnsupportedWorld {
      * The folder of the dimension in the game's layout: the level folder for the overworld, {@code
      * DIM-1}, {@code DIM1} and {@code dimensions/<namespace>/<path>} inside it for the others
      * ({@code DimensionType#getStorageFolder}). Known difference from Paper, whose nether and end
-     * are folders next to the overworld's. The {@code uid.dat} there must name this world, so a
-     * level folder outside the world container is refused and never answered wrongly.
+     * are folders next to the overworld's. The {@code uid.dat} there must name this world,
+     * otherwise the call is refused. Limit: the folder is looked for under the world container by
+     * the level's last path name, so with a nested {@code level-name} such as {@code worlds/main}
+     * or with {@code --universe}, a leftover copy of the same name there, carrying the same {@code
+     * uid.dat}, is answered instead of the live folder.
      */
     @Override
     public java.io.File getWorldFolder() {
