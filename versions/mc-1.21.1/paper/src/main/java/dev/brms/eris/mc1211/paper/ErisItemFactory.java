@@ -48,8 +48,9 @@ final class ErisItemFactory extends UnsupportedItemFactory {
                             + " not created by "
                             + getClass().getName());
         }
+        ErisItemMeta erisMeta = (ErisItemMeta) meta;
         return material != Material.AIR
-                && ((ErisItemMeta) meta).appliesTo(server.items().keyOf(material));
+                && erisMeta.appliesTo(erisMeta.keyOnto(server.items().keyOf(material)));
     }
 
     @Override
@@ -96,12 +97,8 @@ final class ErisItemFactory extends UnsupportedItemFactory {
         if (material == Material.AIR) {
             return null;
         }
-        String key = server.items().keyOf(material);
-        String own = erisMeta.stored().typeKey();
-        if (material == ErisItems.PLACEHOLDER && !MaterialMapping.isVanilla(own)) {
-            key = own; // as setType: the placeholder of a modded item is that item
-        }
-        return metaFor(erisMeta, key);
+        // As setType: the placeholder of a modded item is that item.
+        return metaFor(erisMeta, erisMeta.keyOnto(server.items().keyOf(material)));
     }
 
     private ErisItemMeta erisMeta(ItemMeta meta) {

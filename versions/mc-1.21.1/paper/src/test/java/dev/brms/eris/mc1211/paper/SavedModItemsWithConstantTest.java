@@ -93,7 +93,11 @@ class SavedModItemsWithConstantTest {
 
     /** Name, namespace and path of the added constants. */
     private static final String[][] ADDED = {
-        {"MOD_WIDGET", "mod", "widget"}, {"MINECRAFT_OLD_THING", "minecraft", "old_thing"}
+        {"MOD_WIDGET", "mod", "widget"},
+        {"MINECRAFT_OLD_THING", "minecraft", "old_thing"},
+        {"MINECRAFT_OLD_SIGN", "minecraft", "old_sign"},
+        {"MINECRAFT_OLD_SHULKER_BOX", "minecraft", "old_shulker_box"},
+        {"MINECRAFT_OLD_BANNER", "minecraft", "old_banner"}
     };
 
     /**

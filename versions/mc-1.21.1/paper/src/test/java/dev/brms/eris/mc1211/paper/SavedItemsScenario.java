@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.bukkit.Bukkit;
@@ -48,6 +49,10 @@ public final class SavedItemsScenario {
                     "dev.brms.eris.mc1211.paper.CraftFacade$3",
                     "org.bukkit.craftbukkit.inventory.CraftItemStack");
 
+    /** Mod entries under {@code minecraft:} whose names give them a meta of their own kind. */
+    private static final List<String> KINDS =
+            List.of("old_sign", "old_shulker_box", "old_banner");
+
     private final ErisServer server;
 
     /** What a {@code mod:widget} stack reports: its constant, or the placeholder. */
@@ -68,6 +73,9 @@ public final class SavedItemsScenario {
         if (withConstant) {
             // The mod is installed, so its item under minecraft: is registered like mod:widget.
             bridge.items.add("minecraft:old_thing", 64, 0, null);
+            for (String path : KINDS) {
+                bridge.items.add("minecraft:" + path, 64, 0, null);
+            }
         }
         PaperBinding binding =
                 new PaperBinding(
@@ -93,6 +101,7 @@ public final class SavedItemsScenario {
                 scenario.yamlWrittenBeforeStillLoads(
                         resource("before.yml").replace(DETACHED_ALIAS, alias));
             }
+            scenario.modItemsOfAMetaKindKeepKeyAndComponents(withConstant);
             scenario.everyStackIsSavedAsAnItemStack();
             scenario.bytesWrittenBeforeStillLoad();
             scenario.aLoadedMetaMovesToAPlaceholderStack();
@@ -141,6 +150,54 @@ public final class SavedItemsScenario {
                     .doesNotContain("craftbukkit");
             ItemStack again = roundTrip(roundTrip(loaded));
             assertThat(snapshot(again)).as(name).isEqualTo(snapshot(loaded));
+        }
+    }
+
+    /**
+     * Stacks as the earlier build wrote them for mod entries whose meta has a subtype: the
+     * placeholder does not take that subtype, so the item has to be found first.
+     */
+    private void modItemsOfAMetaKindKeepKeyAndComponents(boolean withConstant)
+            throws InvalidConfigurationException {
+        for (String path : KINDS) {
+            String key = "minecraft:" + path;
+            Material type =
+                    withConstant
+                            ? Material.getMaterial("MINECRAFT_" + path.toUpperCase(Locale.ROOT))
+                            : Material.STRUCTURE_VOID;
+            YamlConfiguration saved =
+                    load(
+                            """
+                            item:
+                              ==: %s
+                              v: 3955
+                              type: STRUCTURE_VOID
+                              amount: 3
+                              meta:
+                                ==: ItemMeta
+                                meta-type: UNSPECIFIC
+                                eris-type: %s
+                                eris-components:
+                                  minecraft:custom_data: '{shop:1}'
+                                  minecraft:block_entity_data: '{id:"minecraft:sign"}'
+                                eris-removed: []
+                            """
+                                    .formatted(DETACHED_ALIAS, key));
+            ItemStack loaded = saved.getItemStack("item");
+            assertItem(loaded, key, 3, type);
+            Map<String, String> components = snapshot(loaded).set();
+            assertThat(components).as(path).containsEntry("minecraft:custom_data", "{shop:1}");
+            assertThat(components).as(path).containsKey("minecraft:block_entity_data");
+            ItemStack again = roundTrip(roundTrip(loaded));
+            assertThat(snapshot(again)).as(path).isEqualTo(snapshot(loaded));
+
+            ItemMeta meta = loaded.getItemMeta();
+            assertThat(Bukkit.getItemFactory().isApplicable(meta, Material.STRUCTURE_VOID))
+                    .isTrue();
+            ItemStack moved = server.items().stack(ItemSnapshot.of("minecraft:structure_void", 1));
+            assertThat(moved.setItemMeta(meta)).isTrue();
+            assertThat(snapshot(moved).typeKey()).isEqualTo(key);
+            assertThat(snapshot(moved).set()).isEqualTo(snapshot(loaded).set());
         }
     }
 

@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import java.nio.charset.StandardCharsets;
 import org.bukkit.configuration.serialization.ConfigurationSerialization;
 import org.bukkit.inventory.ItemStack;
 
@@ -16,6 +17,26 @@ final class SavedTypes {
     private static final String OWN = "dev.brms.eris.mc1211.paper.";
 
     private SavedTypes() {}
+
+    /**
+     * A string as a configuration file holds it. SnakeYAML writes a string with characters it calls
+     * unprintable, control characters among them, as {@code !!binary} UTF-8 and loads it back as
+     * {@code byte[]}.
+     */
+    static String text(Object value) {
+        if (value instanceof byte[] bytes) {
+            return new String(bytes, StandardCharsets.UTF_8);
+        }
+        return String.valueOf(value);
+    }
+
+    /**
+     * The value to write for a string. U+0085 is printable for SnakeYAML but a line break when it
+     * reads the file, so such a string is written as bytes, which {@link #text} reads.
+     */
+    static Object savable(String value) {
+        return value.indexOf('\u0085') < 0 ? value : value.getBytes(StandardCharsets.UTF_8);
+    }
 
     static void register() {
         ConfigurationSerialization.registerClass(ErisItemMeta.class);

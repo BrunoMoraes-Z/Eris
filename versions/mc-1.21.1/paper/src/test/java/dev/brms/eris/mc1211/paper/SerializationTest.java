@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,6 +24,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -32,6 +34,7 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -45,6 +48,8 @@ import org.junit.jupiter.api.io.TempDir;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @SuppressWarnings("deprecation")
 class SerializationTest {
+
+    private static final PersistentDataType<String, String> STRING = PersistentDataType.STRING;
 
     private static final Pattern TYPE = Pattern.compile("==: (.+)");
 
@@ -206,6 +211,63 @@ class SerializationTest {
         assertThat(types(config.saveToString()))
                 .containsOnly(
                         "org.bukkit.inventory.ItemStack", "ItemMeta", "Player", "PlayerProfile");
+    }
+
+    /** SnakeYAML writes such strings as {@code !!binary}, or breaks a line at U+0085. */
+    @Test
+    void charactersYamlCannotWriteAsTextSurvive() throws Exception {
+        NamespacedKey id = NamespacedKey.fromString("shop:id");
+        for (String odd : List.of("a\u0001b", "a\u0085b", "a\u007fb", "a\ufeffb", "a\u2028b")) {
+            ItemStack stack = new ItemStack(Material.DIAMOND_SWORD);
+            stack.editMeta(
+                    meta -> {
+                        meta.setDisplayName("Blade");
+                        meta.getPersistentDataContainer().set(id, STRING, odd);
+                    });
+
+            ItemStack loaded = (ItemStack) load(save(stack));
+            ItemStack again = (ItemStack) load(save(loaded));
+
+            assertThat(again.getItemMeta().getPersistentDataContainer().get(id, STRING))
+                    .as("U+%04X", (int) odd.charAt(1))
+                    .isEqualTo(odd);
+            assertThat(again).isEqualTo(stack);
+
+            PlayerProfile profile = Bukkit.createProfile(UUID.randomUUID(), "Notch");
+            profile.setProperty(new ProfileProperty("note", odd));
+            assertThat(load(save(load(save(profile))))).isEqualTo(profile);
+        }
+    }
+
+    /** As a build before this fix wrote it; such a file loads until a build re-saves it. */
+    @Test
+    void aBinaryComponentOfAnOldFileLoads() throws Exception {
+        String data = "{PublicBukkitValues:{\"shop:id\":\"a\u0001b\"}}";
+        ItemStack loaded =
+                (ItemStack)
+                        load(
+                                """
+                                value:
+                                  ==: dev.brms.eris.mc1211.paper.ErisObjects$1
+                                  v: 3955
+                                  type: DIAMOND_SWORD
+                                  meta:
+                                    ==: ItemMeta
+                                    meta-type: UNSPECIFIC
+                                    eris-type: minecraft:diamond_sword
+                                    eris-components:
+                                      minecraft:custom_data: !!binary |-
+                                        %s
+                                    eris-removed: []
+                                """
+                                        .formatted(
+                                                Base64.getEncoder()
+                                                        .encodeToString(
+                                                                data.getBytes(
+                                                                        StandardCharsets.UTF_8))));
+
+        assertThat(((ErisItemMeta) loaded.getItemMeta()).data().set())
+                .containsEntry("minecraft:custom_data", data);
     }
 
     @Test

@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.HoverEvent;
@@ -164,6 +165,8 @@ public class ErisItemStack extends ItemStack {
             return new Own(air());
         }
     }
+
+    private static final Set<String> REFUSED = ConcurrentHashMap.newKeySet();
 
     private final ErisServer server;
     private volatile Cell cell;
@@ -375,20 +378,34 @@ public class ErisItemStack extends ItemStack {
             throw new IllegalArgumentException(
                     "Meta of " + meta.getClass().getName() + " is not an Eris item meta");
         }
-        if (!erisMeta.appliesTo(now.typeKey())) {
-            return false;
-        }
-        ItemSnapshot data = erisMeta.dataOnto(now.typeKey());
-        String key = now.typeKey();
         // Only a stack that really is the placeholder item takes the meta's: a modded stack
         // reports the same Material and must not turn into another modded item.
-        if (key.equals(items().keyOf(ErisItems.PLACEHOLDER))
-                && !ItemSnapshot.EMPTY_KEY.equals(data.typeKey())
-                && !MaterialMapping.isVanilla(data.typeKey())) {
-            key = data.typeKey(); // a serialised modded item comes back through its meta
+        String key = erisMeta.keyOnto(now.typeKey());
+        if (!erisMeta.appliesTo(key)) {
+            warnRefused(erisMeta.data().typeKey(), key);
+            return false;
         }
+        ItemSnapshot data = erisMeta.dataOnto(key);
         snapshot(new ItemSnapshot(key, now.count(), data.set(), data.removed(), now.origin()));
         return true;
+    }
+
+    /**
+     * Callers, Bukkit's own deserialisation among them, ignore a refused meta, and the meta of a
+     * mod item is all that names it: say so, once per pair of items.
+     */
+    private void warnRefused(String metaKey, String stackKey) {
+        if (!ItemSnapshot.EMPTY_KEY.equals(metaKey)
+                && !MaterialMapping.isVanilla(metaKey)
+                && REFUSED.add(metaKey + " " + stackKey)) {
+            server.getLogger()
+                    .warning(
+                            "Item meta of "
+                                    + metaKey
+                                    + " does not apply to "
+                                    + stackKey
+                                    + "; the stack was not changed");
+        }
     }
 
     @Override

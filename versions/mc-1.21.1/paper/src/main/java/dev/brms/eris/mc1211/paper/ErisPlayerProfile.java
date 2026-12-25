@@ -359,15 +359,17 @@ public final class ErisPlayerProfile extends UnsupportedPlayerProfile {
                 server.objects()
                         .profile(
                                 id == null ? null : UUID.fromString((String) id),
-                                (String) map.get("name"));
+                                map.get("name") == null ? null : SavedTypes.text(map.get("name")));
         if (map.get("properties") instanceof List<?> list) {
             for (Object raw : list) {
                 Map<?, ?> entry = (Map<?, ?>) raw;
                 profile.setProperty(
                         new ProfileProperty(
-                                (String) entry.get("name"),
-                                (String) entry.get("value"),
-                                (String) entry.get("signature")));
+                                SavedTypes.text(entry.get("name")),
+                                SavedTypes.text(entry.get("value")),
+                                entry.get("signature") == null
+                                        ? null
+                                        : SavedTypes.text(entry.get("signature"))));
             }
         }
         return profile;
