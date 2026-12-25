@@ -47,6 +47,11 @@ final class ErisConsoleSender extends UnsupportedConsoleSender {
     }
 
     @Override
+    public org.bukkit.command.CommandSender.Spigot spigot() {
+        return SenderSupport.spigot(this);
+    }
+
+    @Override
     public void sendMessage(String message) {
         SenderSupport.send(bridge, message);
     }

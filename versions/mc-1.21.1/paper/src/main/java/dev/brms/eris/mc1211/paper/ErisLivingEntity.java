@@ -346,4 +346,9 @@ public class ErisLivingEntity extends UnsupportedLivingEntity {
         org.bukkit.block.Block block = getTargetBlock(null, maxDistance);
         return block.getType().isAir() ? null : block;
     }
+
+    @Override
+    public org.bukkit.entity.Entity.Spigot spigot() {
+        return SenderSupport.ENTITY_SPIGOT;
+    }
 }

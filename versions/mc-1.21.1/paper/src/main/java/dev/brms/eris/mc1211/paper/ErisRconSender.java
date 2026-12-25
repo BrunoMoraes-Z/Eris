@@ -49,6 +49,11 @@ final class ErisRconSender extends UnsupportedRconSender {
     }
 
     @Override
+    public org.bukkit.command.CommandSender.Spigot spigot() {
+        return SenderSupport.spigot(this);
+    }
+
+    @Override
     public Component name() {
         return Component.text(getName());
     }

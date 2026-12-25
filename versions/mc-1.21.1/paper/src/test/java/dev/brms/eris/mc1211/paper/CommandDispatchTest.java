@@ -248,6 +248,29 @@ class CommandDispatchTest {
         assertThat(bridge.dispatched.get(1)[0]).isSameAs(block);
     }
 
+    @Test
+    @SuppressWarnings("deprecation") // the bungee chat API is what plugins call
+    void spigotOfNonPlayerSendersDeliversComponentsAsLegacyText() {
+        var red = new net.md_5.bungee.api.chat.TextComponent("hi");
+        red.setColor(net.md_5.bungee.api.ChatColor.RED);
+        for (var kind :
+                List.of(
+                        dev.brms.eris.bridge.SenderKind.RCON,
+                        dev.brms.eris.bridge.SenderKind.COMMAND_BLOCK,
+                        dev.brms.eris.bridge.SenderKind.OTHER)) {
+            KindSender sender = new KindSender("x", kind, null);
+            CommandSender wrapped = server.objects().sender(sender);
+            wrapped.spigot().sendMessage(red);
+            wrapped.spigot().sendMessage(red, new net.md_5.bungee.api.chat.TextComponent("!"));
+            assertThat(sender.messages).hasSize(2);
+            assertThat(sender.messages.get(0)).isEqualTo("\u00a7chi");
+            assertThat(sender.messages.get(1)).startsWith("\u00a7chi").endsWith("!");
+        }
+        // As Paper's CraftEntity: dropped, not refused.
+        ((CommandSender) zombie()).spigot().sendMessage(red);
+        server.getConsoleSender().spigot().sendMessage(red);
+    }
+
     private org.bukkit.entity.Entity zombie() {
         var at =
                 new dev.brms.eris.bridge.LocationRecord(

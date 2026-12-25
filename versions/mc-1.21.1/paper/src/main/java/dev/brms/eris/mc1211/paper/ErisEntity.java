@@ -764,4 +764,9 @@ public class ErisEntity extends UnsupportedEntity {
         AsyncGuard.catchOp(server, "entity eject");
         return bridge.ejectPassengers();
     }
+
+    @Override
+    public org.bukkit.entity.Entity.Spigot spigot() {
+        return SenderSupport.ENTITY_SPIGOT;
+    }
 }
