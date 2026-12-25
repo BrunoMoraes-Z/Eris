@@ -133,6 +133,11 @@ final class ErisTargetHook implements TargetMixinSupport.Handler {
             if (!payload.targetChanged()) {
                 return true;
             }
+            LivingEntity named = living(payload.target());
+            // A removed replacement counts as a cancel: the memory stays.
+            if (named != null && named.isRemoved()) {
+                return false;
+            }
             Player replaced = follower(payload);
             if (replaced != null) {
                 brain.setMemory(MemoryModuleType.TEMPTING_PLAYER, replaced);

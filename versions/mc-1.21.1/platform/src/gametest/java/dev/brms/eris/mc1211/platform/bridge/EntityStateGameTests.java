@@ -1230,9 +1230,21 @@ public final class EntityStateGameTests {
             targets.answer = e -> e.target(Optional.empty());
             sense.run();
             require(helper, !brain.hasMemoryValue(MemoryModuleType.TEMPTING_PLAYER), "not erased");
+            // A player who has left counts as a cancel.
+            var left = bridge.entity(second);
+            remove(helper, second);
+            brain.setMemory(MemoryModuleType.TEMPTING_PLAYER, player);
+            targets.answer = e -> e.target(Optional.of(left));
+            sense.run();
+            require(
+                    helper,
+                    brain.getMemory(MemoryModuleType.TEMPTING_PLAYER).orElse(null) == player,
+                    "a departed replacement changed the memory");
         } finally {
             remove(helper, player);
-            remove(helper, second);
+            if (helper.getLevel().getServer().getPlayerList().getPlayer(second.getUUID()) != null) {
+                remove(helper, second);
+            }
             clean(helper);
         }
         helper.succeed();

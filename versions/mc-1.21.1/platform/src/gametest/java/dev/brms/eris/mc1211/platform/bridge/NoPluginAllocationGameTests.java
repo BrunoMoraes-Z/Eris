@@ -3182,6 +3182,26 @@ public final class NoPluginAllocationGameTests {
                                 + (System.nanoTime() - start) / PER_CALL_SAMPLES);
                 cow.discard();
                 zombie.discard();
+                // TEMPT repeats while an animal follows a player.
+                ServerPlayer tempter = player(helper);
+                try {
+                    HookCall follow = () -> sink = handler.tempted(cow, tempter);
+                    long temptBytes = smallestRound(follow) / PER_CALL_SAMPLES;
+                    long temptStart = System.nanoTime();
+                    for (int j = 0; j < PER_CALL_SAMPLES; j++) {
+                        follow.run();
+                    }
+                    System.out.println(
+                            "ERIS-ALLOC mob target tempt with an empty listener bytes/call="
+                                    + temptBytes
+                                    + " ns/call="
+                                    + (System.nanoTime() - temptStart) / PER_CALL_SAMPLES);
+                    if (temptBytes > 400) {
+                        failures.add("a temptation allocates " + temptBytes + " B");
+                    }
+                } finally {
+                    helper.getLevel().getServer().getPlayerList().remove(tempter);
+                }
                 if (bytes > 400) {
                     failures.add("a target event allocates " + bytes + " B");
                 }

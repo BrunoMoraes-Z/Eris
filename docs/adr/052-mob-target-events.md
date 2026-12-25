@@ -167,4 +167,4 @@ Not read for this ADR. Adopted from Paper: events, reasons, the silent cases. Av
 - The hook is `ErisTargetHook`, the switch and the notes are `TargetMixinSupport`.
 - A listener that removes a replaced target cancels the change.
 - The reinforcement site is proven by the Mixin audit and by a test of the note on a mob that is in no world, not by a spawned reinforcement.
-- Measured (GameTest, allocation run, 21.1.268): 0 B per call with no plugin; 0 B for an unchanged target with a listener; 208 B and about 0.2 us per changed target with an empty listener.
+- Measured (GameTest, allocation run, 21.1.268): 0 B per call with no plugin; 0 B for an unchanged target with a listener; 208 B and about 0.2 us per changed target and 128 B and under 0.1 us per `TEMPT` with an empty listener.
