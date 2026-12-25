@@ -167,10 +167,11 @@ public final class NmsShims {
     }
 
     /**
-     * {@code Entity#getBukkitEntity()}: the one wrapper of an entity that is in a world. Paper
-     * 1.21.1 build 133 ({@code javap -c}) creates a wrapper for any entity; here an entity that is
-     * not in its level, such as one whose spawn a mod or a plugin refused, has none and the answer
-     * is null (ADR-059). So is that of an entity whose wrapper is not a {@code CraftEntity}
+     * {@code Entity#getBukkitEntity()}: the one wrapper of an entity the level can look up. Paper
+     * 1.21.1 build 133 ({@code javap -c}) creates a wrapper for any entity; here the answer is null
+     * for an entity that is not in its level, such as one whose spawn a mod or a plugin refused
+     * (ADR-059). It is also null for an added entity whose section is not accessible yet ({@code
+     * Level#getEntity} does not see it) and for one whose wrapper is not a {@code CraftEntity}
      * (lightning).
      */
     public static CraftEntity getBukkitEntity(Entity entity) {
