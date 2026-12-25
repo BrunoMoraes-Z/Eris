@@ -598,18 +598,22 @@ public class ErisWorld extends UnsupportedWorld {
         Entity entity = server.objects().entity(created);
         PendingSpawns pending = server.objects().pendingSpawns();
         pending.begin(created);
-        boolean added = false;
         try {
             if (function != null) {
                 function.accept(entity);
             }
-            var previous = PluginSpawn.begin(reason);
-            try {
-                added = bridge.addEntity(created);
-            } finally {
-                PluginSpawn.end(previous);
+            // A spawn inside the function may have added it already, as a rider of its vehicle:
+            // Paper's second add is then a logged no-op, the bridge's throws.
+            if (!created.isInWorld()) {
+                var previous = PluginSpawn.begin(reason);
+                try {
+                    bridge.addEntity(created);
+                } finally {
+                    PluginSpawn.end(previous);
+                }
             }
         } finally {
+            boolean added = created.isInWorld();
             pending.finish(created, added);
             if (!added && entity instanceof ErisEntity refused) {
                 refused.notAdded(); // Paper hands such an entity back with isValid() false

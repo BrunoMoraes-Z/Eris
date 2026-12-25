@@ -411,6 +411,10 @@ final class FakeWorlds implements WorldDirectory {
             game.entitySpawn.fire(spawn);
             if (!spawn.cancelled() && !refusesAdds) {
                 entities.add(entity);
+                // Riders that are in no world yet are added with it, as the contract says.
+                entity.passengers.stream()
+                        .filter(rider -> !entities.contains(rider))
+                        .forEach(this::addEntity);
             }
             return entities.contains(entity);
         }
