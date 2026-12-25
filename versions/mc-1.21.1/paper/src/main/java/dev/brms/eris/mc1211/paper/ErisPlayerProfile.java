@@ -340,7 +340,7 @@ public final class ErisPlayerProfile extends UnsupportedPlayerProfile {
             for (ProfileProperty p : properties.values()) {
                 Map<String, Object> entry = new LinkedHashMap<>();
                 entry.put("name", p.getName());
-                entry.put("value", p.getValue());
+                entry.put("value", SavedTypes.savable(p.getValue()));
                 if (p.getSignature() != null) {
                     entry.put("signature", p.getSignature());
                 }

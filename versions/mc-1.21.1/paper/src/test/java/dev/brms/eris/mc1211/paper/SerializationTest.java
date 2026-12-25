@@ -219,11 +219,10 @@ class SerializationTest {
         NamespacedKey id = NamespacedKey.fromString("shop:id");
         for (String odd : List.of("a\u0001b", "a\u0085b", "a\u007fb", "a\ufeffb", "a\u2028b")) {
             ItemStack stack = new ItemStack(Material.DIAMOND_SWORD);
-            stack.editMeta(
-                    meta -> {
-                        meta.setDisplayName("Blade");
-                        meta.getPersistentDataContainer().set(id, STRING, odd);
-                    });
+            stack.editMeta(meta -> {
+                meta.setDisplayName("Blade");
+                meta.getPersistentDataContainer().set(id, STRING, odd);
+            });
 
             ItemStack loaded = (ItemStack) load(save(stack));
             ItemStack again = (ItemStack) load(save(loaded));

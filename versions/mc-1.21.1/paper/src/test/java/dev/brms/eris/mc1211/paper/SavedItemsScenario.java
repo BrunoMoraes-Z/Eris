@@ -50,8 +50,7 @@ public final class SavedItemsScenario {
                     "org.bukkit.craftbukkit.inventory.CraftItemStack");
 
     /** Mod entries under {@code minecraft:} whose names give them a meta of their own kind. */
-    private static final List<String> KINDS =
-            List.of("old_sign", "old_shulker_box", "old_banner");
+    private static final List<String> KINDS = List.of("old_sign", "old_shulker_box", "old_banner");
 
     private final ErisServer server;
 
