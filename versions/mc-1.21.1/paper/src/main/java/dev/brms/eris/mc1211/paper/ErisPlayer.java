@@ -1296,6 +1296,26 @@ public class ErisPlayer extends UnsupportedPlayer {
                                 .toList()));
     }
 
+    /** Also called by the facade's {@code CraftPlayer}, which does not inherit this class. */
+    @Override
+    public void showBossBar(net.kyori.adventure.bossbar.BossBar bar) {
+        java.util.Objects.requireNonNull(bar, "bar");
+        AsyncGuard.run(
+                server, "Player#showBossBar", () -> server.objects().showBossBar(bridge, bar));
+    }
+
+    @Override
+    public void hideBossBar(net.kyori.adventure.bossbar.BossBar bar) {
+        java.util.Objects.requireNonNull(bar, "bar");
+        AsyncGuard.run(
+                server, "Player#hideBossBar", () -> server.objects().hideBossBar(bridge, bar));
+    }
+
+    @Override
+    public Iterable<? extends net.kyori.adventure.bossbar.BossBar> activeBossBars() {
+        return server.objects().activeBossBars(bridge.uuid());
+    }
+
     private void sendBook(dev.brms.eris.bridge.ItemSnapshot book) {
         AsyncGuard.run(server, "Player#openBook", () -> bridge.openBook(book));
     }

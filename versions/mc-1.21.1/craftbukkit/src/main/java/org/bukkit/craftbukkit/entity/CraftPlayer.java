@@ -50,6 +50,24 @@ public class CraftPlayer extends CraftHumanEntity implements Player {
         setPlayerProfile(getPlayerProfile());
     }
 
+    // The generated base forwards only the abstract methods of Player. These are default methods
+    // of Audience that do nothing, so without an override the call would be lost (ADR-053).
+
+    @Override
+    public void showBossBar(net.kyori.adventure.bossbar.BossBar bar) {
+        playerDelegate().showBossBar(bar);
+    }
+
+    @Override
+    public void hideBossBar(net.kyori.adventure.bossbar.BossBar bar) {
+        playerDelegate().hideBossBar(bar);
+    }
+
+    @Override
+    public void openBook(net.kyori.adventure.inventory.Book book) {
+        playerDelegate().openBook(book);
+    }
+
     @Override
     public boolean equals(Object other) {
         return other instanceof org.bukkit.OfflinePlayer player

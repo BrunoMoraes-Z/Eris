@@ -1,6 +1,6 @@
 # ADR-053: Boss bars
 
-- Status: Proposed; design by `eris-architect`. The contract and an in-memory fake are landed; platform and binding are not
+- Status: Proposed; design by `eris-architect`. Contract, platform, binding and facade are implemented (track T2)
 - Date: 2026-12-25
 - Relates to: ADR-007 (plugin layer, service loading), ADR-009 (threads), ADR-011 (no copied code), ADR-022 (presentation packets)
 - Evidence tags: **[verified]** read for this ADR in the NeoForge 21.1.268 patched sources, in the decompiled Paper 1.21.1 build 133 server, in paper-api 1.21.1, in adventure-api 4.17.0 or in a plugin jar. **[inferred]** follows from those but was not run. **[to verify]** is for the implementer.
@@ -22,8 +22,8 @@ In a scan of 37 plugin jars **[verified: class references]**, EliteMobs, MythicM
 ### NeoForge [verified]
 
 - `ServerBossEvent` has public setters for everything Eris needs, and each sends its packet only on a change. **No Mixin and no access transformer.**
-- Its viewers are a set of `ServerPlayer` objects. `PlayerList#respawn` makes a **new** `ServerPlayer` that takes over the old one's `connection`; nothing moves the viewers. Packets still reach the player, but `removePlayer(newPlayer)` finds nothing: **after one death a naive wrapper can never hide the bar again.** `/bossbar` avoids this by comparing UUIDs.
-- `CustomBossEvents` re-adds known viewers at login and removes them at logout, the latter by object, so a player who died leaves the old object behind.
+- Its viewers are a set of `ServerPlayer` objects. `PlayerList#respawn` makes a **new** `ServerPlayer` that takes over the old one's `connection` and entity id; nothing moves the viewers. `Entity#equals` compares ids, so the new object still finds the old entry, and packets still reach the player. A **rejoin** gets a new id: the entry of the earlier session stays beside the new one for as long as nobody removes it (corrected by T2; this ADR first said a respawn already broke removal).
+- `CustomBossEvents` re-adds known viewers at login and removes them at logout; equality by entity id lets that removal find the entry of a player who died.
 
 ## Decision
 
@@ -59,7 +59,7 @@ A title that does not parse is shown as plain text (`Texts.json`). The key is pa
 
 ### 3. Binding: Bukkit
 
-- `ErisBossBar` (stub `UnsupportedBossBar`, which `build.gradle` already lists without an implementation) and `ErisKeyedBossBar`. Both hold only the bridge bar; `equals` and `hashCode` follow it. **Difference:** two `getBossBar(key)` calls give equal objects, not the same one.
+- `ErisBossBar` (stub `UnsupportedBossBar`, which `build.gradle` already lists without an implementation) and `ErisKeyedBossBar`. Both hold only the bridge bar; `equals` and `hashCode` follow it. **Difference:** two `getBossBar(key)` calls give equal objects; Paper's are not equal (measured by `BossBarDifferentialTest`).
 - Styles: `SOLID` is `PROGRESS`, `SEGMENTED_n` is `NOTCHED_n`. Flags: `DARKEN_SKY` is `DARKEN_SCREEN`, `CREATE_FOG` is `CREATE_WORLD_FOG`.
 - Titles through the binding's legacy serializer; a null title is empty text.
 - Checks and messages as Paper, before anything is queued: `setProgress` `Progress must be between 0.0 and 1.0 (%s)`; null player `player == null`; keyed create `NamespacedKey key cannot be null`, `BarColor key cannot be null`, `BarStyle key cannot be null`; `getBossBar` and `removeBossBar` `key`. The keyed form skips null flags.
@@ -87,6 +87,8 @@ A title that does not parse is shown as plain text (`Texts.json`). The key is pa
 - A player who left is dropped from an unkeyed bar at the next write, and `getPlayers()` does not list them. Paper keeps them until the plugin removes them.
 - An off-thread write runs in the next tick, so a read right after it gives the old value.
 - A write that changes nothing sends no packet.
+- After a player left and came back, `BossBar#viewers()` of an Adventure bar does not count the earlier session. Paper counts it until the plugin hides the bar (measured).
+- `Bukkit.getServer().showBossBar` still throws: `ErisServer` has no `audiences()` yet. A world, a player and `Audience.audience(...)` work.
 
 ## Track T2 (one engineer, both sides)
 
@@ -114,7 +116,7 @@ Not touched: everything in the T1 list of ADR-052 (`PaperBinding`, `FiredEvents`
 ## Options rejected
 
 1. **Packets only, as `openBook` does.** Keyed bars need the game's list, and viewers, visibility and resending would be written again.
-2. **`addViewer`/`removeViewer` straight to `addPlayer`/`removePlayer`.** Fails after a death, see Context.
+2. **`addViewer`/`removeViewer` straight to `addPlayer`/`removePlayer`.** Keeps the entries of players who left, see Context.
 3. **A respawn listener that swaps the entries.** Needs a list of every bar and does not see bars made by mods or `/bossbar`.
 4. **Separate contracts for Bukkit and Adventure.** Two copies of the viewer rules.
 5. **`showBossBar` on `PlayerBridge`.** The bar, not the player, owns the state.

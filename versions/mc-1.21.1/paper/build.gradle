@@ -166,7 +166,7 @@ def stubTypes = [
         UnsupportedScoreboard          : ['org.bukkit.scoreboard.Scoreboard', ''],
         UnsupportedTeam                : ['org.bukkit.scoreboard.Team', ''],
         UnsupportedObjective           : ['org.bukkit.scoreboard.Objective', ''],
-        UnsupportedBossBar             : ['org.bukkit.boss.BossBar', ''],
+        UnsupportedBossBar             : ['org.bukkit.boss.BossBar', 'ErisBossBar'],
         UnsupportedPersistentDataContainer: ['org.bukkit.persistence.PersistentDataContainer', ''],
 ]
 

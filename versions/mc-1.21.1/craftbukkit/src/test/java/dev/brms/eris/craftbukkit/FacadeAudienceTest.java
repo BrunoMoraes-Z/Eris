@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.craftbukkit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.brms.eris.bridge.BossBarBridge;
+import dev.brms.eris.bridge.BossBars;
+import dev.brms.eris.bridge.GameBridge;
+import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.bridge.TickSource;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+import net.kyori.adventure.bossbar.BossBar;
+import net.kyori.adventure.text.Component;
+import org.bukkit.boss.BarColor;
+import org.bukkit.boss.BarStyle;
+import org.bukkit.craftbukkit.CraftServer;
+import org.bukkit.entity.Player;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * The boss bar calls of a facade {@code CraftPlayer} (ADR-053). The generated base forwards only
+ * the abstract methods of {@code Player}; the default methods of {@code Audience} would do nothing.
+ */
+class FacadeAudienceTest {
+
+    /** A bridge type that answers the named methods and gives nothing else. */
+    private static <T> T answering(Class<T> type, Map<String, Function<Object[], Object>> answers) {
+        return type.cast(
+                Proxy.newProxyInstance(
+                        FacadeAudienceTest.class.getClassLoader(),
+                        new Class<?>[] {type},
+                        (proxy, method, args) -> answer(answers, proxy, method, args)));
+    }
+
+    private static Object answer(
+            Map<String, Function<Object[], Object>> answers,
+            Object proxy,
+            Method method,
+            Object[] args) {
+        switch (method.getName()) {
+            case "equals":
+                return proxy == args[0];
+            case "hashCode":
+                return System.identityHashCode(proxy);
+            default:
+        }
+        Function<Object[], Object> known = answers.get(method.getName());
+        if (known != null) {
+            return known.apply(args);
+        }
+        Class<?> type = method.getReturnType();
+        if (type == boolean.class) {
+            return false;
+        }
+        if (type == int.class) {
+            return 0;
+        }
+        if (type == Optional.class) {
+            return Optional.empty();
+        }
+        if (type == String.class) {
+            return "test";
+        }
+        return type.isInterface() && type != List.class ? answering(type, Map.of()) : null;
+    }
+
+    @Test
+    void theFacadePlayerShowsAndHidesBarsOfBothApis(@TempDir Path plugins) throws Exception {
+        UUID id = UUID.randomUUID();
+        PlayerBridge bridgePlayer =
+                answering(PlayerBridge.class, Map.of("uuid", args -> id, "name", args -> "Craft"));
+        List<String> calls = new ArrayList<>();
+        List<PlayerBridge> viewers = new ArrayList<>();
+        BossBarBridge handle =
+                answering(
+                        BossBarBridge.class,
+                        Map.of(
+                                "addViewer",
+                                args -> {
+                                    calls.add("add");
+                                    viewers.add((PlayerBridge) args[0]);
+                                    return null;
+                                },
+                                "removeViewer",
+                                args -> {
+                                    calls.add("remove");
+                                    viewers.remove(args[0]);
+                                    return null;
+                                },
+                                "viewers",
+                                args -> List.copyOf(viewers)));
+        GameBridge game =
+                answering(
+                        GameBridge.class,
+                        Map.of(
+                                "ticks",
+                                args ->
+                                        answering(
+                                                TickSource.class,
+                                                Map.of("isMainThread", a -> true)),
+                                "serverInfo",
+                                args ->
+                                        answering(
+                                                dev.brms.eris.bridge.ServerInfoBridge.class,
+                                                Map.of("pluginsFolder", a -> plugins)),
+                                "player",
+                                args -> Optional.of(bridgePlayer),
+                                "bossBars",
+                                args -> answering(BossBars.class, Map.of("create", a -> handle))));
+        CraftServer server = new CraftServer(game, new CraftFacadeImpl(), null);
+        java.lang.reflect.Field serverField = org.bukkit.Bukkit.class.getDeclaredField("server");
+        serverField.setAccessible(true);
+        // A player's permissions ask Bukkit's server for a plugin manager; there is none here.
+        serverField.set(null, answering(org.bukkit.Server.class, Map.of()));
+        try {
+            // What login and join do: the binding admits the player and keeps its one wrapper.
+            Method objects =
+                    dev.brms.eris.mc1211.paper.ErisServer.class.getDeclaredMethod("objects");
+            objects.setAccessible(true);
+            Object cache = objects.invoke(server);
+            Method admit = cache.getClass().getDeclaredMethod("admit", PlayerBridge.class);
+            admit.setAccessible(true);
+            Player player = (Player) admit.invoke(cache, bridgePlayer);
+            assertThat(player).isInstanceOf(org.bukkit.craftbukkit.entity.CraftPlayer.class);
+
+            BossBar adventure =
+                    BossBar.bossBar(
+                            Component.text("a"), 1f, BossBar.Color.RED, BossBar.Overlay.PROGRESS);
+            player.showBossBar(adventure);
+            assertThat(calls).containsExactly("add");
+            assertThat(player.activeBossBars()).map(Object.class::cast).containsExactly(adventure);
+            assertThat(adventure.viewers()).map(Object.class::cast).containsExactly(player);
+            player.hideBossBar(adventure);
+            assertThat(calls).containsExactly("add", "remove");
+
+            org.bukkit.boss.BossBar bukkit =
+                    server.createBossBar("b", BarColor.RED, BarStyle.SOLID);
+            bukkit.addPlayer(player);
+            assertThat(bukkit.getPlayers()).containsExactly(player);
+            assertThat(bukkit.getPlayers().get(0)).isSameAs(player);
+            bukkit.removePlayer(player);
+            assertThat(calls).containsExactly("add", "remove", "add", "remove");
+        } finally {
+            serverField.set(null, null);
+        }
+    }
+
+    /** ADR-022 Amendment H had the same gap as the boss bars. */
+    @Test
+    void theAudienceDefaultsTheBindingImplementsAreOverridden() throws Exception {
+        Class<?> player = org.bukkit.craftbukkit.entity.CraftPlayer.class;
+        assertThat(player.getDeclaredMethod("openBook", net.kyori.adventure.inventory.Book.class))
+                .isNotNull();
+        assertThat(player.getDeclaredMethod("showBossBar", BossBar.class)).isNotNull();
+        assertThat(player.getDeclaredMethod("hideBossBar", BossBar.class)).isNotNull();
+    }
+}

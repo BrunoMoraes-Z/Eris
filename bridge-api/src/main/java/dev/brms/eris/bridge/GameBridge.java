@@ -107,12 +107,7 @@ public interface GameBridge {
         return PluginMessagingBridge.none();
     }
 
-    /**
-     * Boss bars (ADR-053). The default throws so that implementers keep compiling until the
-     * platform track overrides it; it becomes abstract then.
-     */
+    /** Boss bars (ADR-053). */
     @AnyThread
-    default BossBars bossBars() {
-        throw new UnsupportedOperationException("bossBars");
-    }
+    BossBars bossBars();
 }

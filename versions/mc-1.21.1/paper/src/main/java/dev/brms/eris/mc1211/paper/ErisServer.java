@@ -211,6 +211,86 @@ public class ErisServer extends UnsupportedServer {
         return objects.createInventory(holder, type, title);
     }
 
+    // ---- Boss bars (ADR-053), with the checks of Paper's CraftServer. ----
+
+    @Override
+    public org.bukkit.boss.BossBar createBossBar(
+            String title,
+            org.bukkit.boss.BarColor color,
+            org.bukkit.boss.BarStyle style,
+            org.bukkit.boss.BarFlag... flags) {
+        Set<dev.brms.eris.bridge.BossBarBridge.Flag> set = new HashSet<>();
+        for (org.bukkit.boss.BarFlag flag : flags) {
+            set.add(ErisBossBar.flag(flag));
+        }
+        return new ErisBossBar(
+                this,
+                bridge.bossBars()
+                        .create(
+                                ErisBossBar.titleJson(title),
+                                ErisBossBar.color(color),
+                                ErisBossBar.overlay(style),
+                                set));
+    }
+
+    @Override
+    public org.bukkit.boss.KeyedBossBar createBossBar(
+            NamespacedKey key,
+            String title,
+            org.bukkit.boss.BarColor color,
+            org.bukkit.boss.BarStyle style,
+            org.bukkit.boss.BarFlag... flags) {
+        requireArgument(key, "NamespacedKey key cannot be null");
+        requireArgument(color, "BarColor key cannot be null");
+        requireArgument(style, "BarStyle key cannot be null");
+        AsyncGuard.catchOp(this, "boss bar create");
+        Set<dev.brms.eris.bridge.BossBarBridge.Flag> set = new HashSet<>();
+        for (org.bukkit.boss.BarFlag flag : flags) {
+            if (flag != null) {
+                set.add(ErisBossBar.flag(flag));
+            }
+        }
+        return new ErisKeyedBossBar(
+                this,
+                bridge.bossBars()
+                        .createKeyed(
+                                key.toString(),
+                                ErisBossBar.titleJson(title),
+                                ErisBossBar.color(color),
+                                ErisBossBar.overlay(style),
+                                set));
+    }
+
+    @Override
+    public java.util.Iterator<org.bukkit.boss.KeyedBossBar> getBossBars() {
+        return bridge.bossBars().keyed().stream()
+                .<org.bukkit.boss.KeyedBossBar>map(bar -> new ErisKeyedBossBar(this, bar))
+                .toList()
+                .iterator();
+    }
+
+    @Override
+    public org.bukkit.boss.KeyedBossBar getBossBar(NamespacedKey key) {
+        requireArgument(key, "key");
+        return bridge.bossBars()
+                .keyed(key.toString())
+                .map(bar -> new ErisKeyedBossBar(this, bar))
+                .orElse(null);
+    }
+
+    @Override
+    public boolean removeBossBar(NamespacedKey key) {
+        requireArgument(key, "key");
+        AsyncGuard.catchOp(this, "boss bar remove");
+        return bridge.bossBars().removeKeyed(key.toString());
+    }
+
+    private static void requireArgument(Object value, String message) {
+        if (value == null) {
+            throw new IllegalArgumentException(message);
+        }
+    }
+
     private volatile boolean stopping;
 
     /** Called when the binding closes: Bukkit's {@code isStopping} turns true. */
