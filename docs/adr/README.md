@@ -52,7 +52,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [050](050-weather-and-entity-state-events.md) | Weather and entity state events: rain, thunder, lightning, combust, tame, transform, zap, creeper power; contracts, tracks and differential rows. Mob targets wait for entity persistent data | Proposed; not implemented |
 | [051](051-entity-calls-without-the-facade.md) | Entity calls without the CraftBukkit facade: nearby entities, age, passengers, loot tables, origin, create then add; contracts and tracks | Accepted; P1 and B1 implemented |
 | [052](052-mob-target-events.md) | Mob target events (`EntityTargetEvent`, `EntityTargetLivingEntityEvent`): decided on the result of `CommonHooks#onLivingChangeTarget`, reasons by notes, `TEMPT`; supersedes row 20 of ADR-028 and ADR-031 | Implemented; no-plugin parity and test pack pending |
-| [053](053-boss-bars.md) | Boss bars: Bukkit, keyed and Adventure bars over the game's own boss events; viewers matched by UUID | Proposed; contract landed |
+| [053](053-boss-bars.md) | Boss bars: Bukkit, keyed and Adventure bars over the game's own boss events; viewers matched by UUID | Implemented; accepted differences in section 6 |
 | [054](054-ban-writes.md) | Bans written by plugins: profile and IP bans in the game's own lists, names resolved without blocking, a ban of an unknown name waits for the lookup; `ServerInfoBridge` and `ProfileBridge` | Accepted; P1 and B1 implemented, no differential |
 
 ## Template

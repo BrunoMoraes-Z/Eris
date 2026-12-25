@@ -366,7 +366,7 @@ Paper events are fired from NeoForge events wherever those exist, from one bridg
 
 **Mob targets (ADR-052).** Plugins are asked about the event that `CommonHooks#onLivingChangeTarget` returns, so a cancel is final and a change a mod stopped fires nothing. An unchanged target, a plugin's own `setTarget` and a target restored on load are silent, because GriefPrevention takes back its mark on every target event that is not `TEMPT`.
 
-**Boss bars (ADR-053, designed, not implemented).** Bukkit, keyed and Adventure bars are one `BossBarBridge` over the game's own boss events, without a Mixin. Viewers are matched by UUID, because the game makes a new player object at each respawn.
+**Boss bars (ADR-053).** Bukkit, keyed and Adventure bars are one `BossBarBridge` over the game's own boss events, without a Mixin. Viewers are matched by UUID, because the game makes a new player object at each respawn.
 
 **Inventory stacks (ADR-049).** A stack a plugin takes from an inventory holds the game's stack object, as on Paper, through the opaque `LiveStack` of `bridge-api`, so a plugin that saves, clears and restores an inventory without cloning keeps the items. When a mod replaces the stack in a slot, the plugin's view keeps the old one and can no longer write to that slot. In a container that adapts another storage the view is a copy.
 
