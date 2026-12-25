@@ -349,6 +349,11 @@ final class FakeItems implements ItemBridge {
     }
 
     @Override
+    public List<String> tagKeys(String registryId) {
+        return List.of("minecraft:logs", "minecraft:planks", "minecraft:music_discs");
+    }
+
+    @Override
     public Optional<ItemTypeInfo> item(String key) {
         return Optional.ofNullable(items.get(key));
     }

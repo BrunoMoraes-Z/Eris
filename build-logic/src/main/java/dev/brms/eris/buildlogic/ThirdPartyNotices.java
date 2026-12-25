@@ -245,6 +245,7 @@ public final class ThirdPartyNotices {
         private static boolean ours(String name, String firstParty) {
             return name.startsWith("dev/brms/eris/")
                     || firstParty.startsWith("eris-craftbukkit") && name.startsWith("org/bukkit/craftbukkit/")
+                    || firstParty.startsWith("eris-craftbukkit") && name.equals("org/spigotmc/WatchdogThread.class")
                     || firstParty.startsWith("eris-paper-binding") && name.startsWith("eris-gate-stubs/");
         }
 

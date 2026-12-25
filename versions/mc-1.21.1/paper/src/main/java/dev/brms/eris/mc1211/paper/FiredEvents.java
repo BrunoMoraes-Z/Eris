@@ -50,6 +50,7 @@ public final class FiredEvents {
                     ServiceRegisterEvent.class,
                     ServiceUnregisterEvent.class,
                     // M2: worlds, entities, teleports
+                    org.bukkit.event.world.WorldInitEvent.class,
                     WorldLoadEvent.class,
                     WorldUnloadEvent.class,
                     EntitySpawnEvent.class,

@@ -1,6 +1,6 @@
 # ADR-059: WorldEdit 7.3.9 with its v1_21 Paperweight adapter
 
-- Status: **Proposed** (design by `eris-architect`); track G (decision 8) is implemented
+- Status: **Proposed** (design by `eris-architect`); tracks A, B, C and G (decision 8) implemented
 - Date: 2026-12-25
 - Relates to: ADR-012 (facade, M5 row table), ADR-013 (class visibility), ADR-017 (remapper, joint acceptance with N2), ADR-020 (items), ADR-029 (Material extension, proposed), ADR-035 Amendment E (`SpigotConfig` marker), ADR-036 (compatibility database), ADR-055 (biome writes)
 - Amends when accepted: ADR-012 M5 item 5 (new rows) and its wrapper lifetime, ADR-013 (one more overlay name), ADR-036 item 9 (the WorldEdit verdict)
@@ -64,8 +64,8 @@ Not needed. **[bytecode]** `PaperLib.isPaper()` only selects the asynchronous ta
    - `addFreshEntityWithPassengers`: the vanilla call, with the spawn reason passed to `CreatureSpawnEvent` as `World#spawnEntity` does.
    - `getBukkitEntity`: the one wrapper of the entity (ADR-012 identity rule); null when a mod or plugin refused the spawn, which WorldEdit accepts.
 2. **`WorldInitEvent`** fires for each world just before `WorldLoadEvent`, from the same hook, only with a listener. Known difference **[bytecode]**: Paper fires the init event of every start-up world first and the load events afterwards, while Eris fires init and load world by world.
-3. **`Server#getTags`** for blocks and items, over a new `bridge-api` read `ItemBridge#tagKeys(String registryId)` returning the tag ids. Approved here; it is `@MainThread` like `tagValues`.
-4. **`org.spigotmc.WatchdogThread` in the facade**, with Paper's `instance`, `lastTick` and `tick()`. `tick()` moves the server's `nextTickTimeNanos` to now, which is what the vanilla watchdog compares. Served by exact name to full grants only. Before building it, check which other granted plugins probe that name.
+3. **`Server#getTags`** for blocks and items, over a new `bridge-api` read `ItemBridge#tagKeys(String registryId)` returning the tag ids. Approved here; it is `@AnyThread` like `tagValues`, because Paper's `CraftServer#getTags` has no thread check **[bytecode]** and ADR-009 decision 2 says such reads never throw.
+4. **`org.spigotmc.WatchdogThread` in the facade**, with Paper's `instance`, `lastTick` and `tick()`. `tick()` moves the server's `nextTickTimeNanos` to now, which is what the vanilla watchdog compares. Served by exact name to full grants only. The architecture rule on class locations (profile `CB_BINDING`) exempts this one class by exact name, because plugins look it up under that name; every other rule of the profile still applies to it, and another class of `org.spigotmc` needs its own ADR. Before building it, check which other granted plugins probe that name.
 5. **The database entry becomes `nms = "on"`, `identity = "off"`, `spigot-config` absent, in the last step only**, in the change whose differential passes (ADR-036 item 3a). Consequences: the mapping download on first start and the server-wide facade, as for ProtocolLib. If the mapping file is unavailable the jar loads unremapped and WorldEdit falls back to its generic path, as today.
 6. **`//regen` is a separate, last track.** It builds a second `ServerLevel` with the key of a live dimension; mods that keep state per dimension or hook that constructor may mix the two. Mod stability comes first, so it stays unsupported (today: an error, no block changed) until a run on the pack shows it is safe. The constructor would need a new row kind that drops the three trailing Bukkit arguments.
 7. **Modded blocks wait for ADR-029**, which moves ahead of the rest of N2. Until then the README says that WorldEdit edits vanilla blocks only and stops at modded ones.
@@ -119,3 +119,19 @@ After D the owner has WorldEdit as on Paper for vanilla blocks, without `//regen
 ## Still to verify
 
 The adapter with a real player (wand, brushes, `//paste` with block updates), the prototype against Paper side by side, edits without history over modded blocks, which granted plugins probe `WatchdogThread`, and the state count and start cost with ADR-029.
+
+## Implementation notes (tracks B and C)
+
+**Track B.** `WorldInitEvent` is fired by the binding from the world-load hook, before `WorldLoadEvent`; the hook is subscribed when a plugin listens to either. NeoForge posts `LevelEvent.Load` for the overworld before `setInitialSpawn`, so the event precedes the spawn search and `prepareLevels`, as on Paper. `ItemBridge#tagKeys` is `@AnyThread` (decision 3 first said `@MainThread` by mistake). The platform read is safe on any thread: `MappedRegistry.tags` is a volatile map that a running server replaces and never changes in place. NeoForge clears it in place only when a failed mod registration rolls the registries back, before a server exists. `Server#getTags` reads the ids and then each tag's members, so a call during a data pack reload may mix old and new tags.
+
+**Track C.** The facade's `org.spigotmc.WatchdogThread` holds `instance`, `lastTick` and `tick()`. `lastTick` starts non-zero: WorldEdit's `SpigotWatchdog` calls `tick()` only while `lastTick != 0`, which on Paper the server loop guarantees, and Eris does not tick from the loop. `tick()` calls `CraftServer#erisTickWatchdog`, which needs the access transformer line for `MinecraftServer.nextTickTimeNanos` (platform; the facade compiles with the same file). Of the cached service plugins only WorldEdit and FastAsyncWorldEdit (which stays `off`) name the class.
+
+**Known differences from Paper.**
+
+- Paper fires the init event of every start-up world first and the load events afterwards; Eris goes world by world.
+- `Server#getTags` answers blocks and items; `fluids`, `entity_types` and `game_events` throw `UnsupportedOperationException`. A tag is a snapshot of its vanilla members: modded members have no `Material` (ADR-029), so a tag of modded entries only is empty.
+- `WatchdogThread` is not a `Thread` and has no `doStart`/`doStop`; `lastTick` moves only when a plugin calls `tick()`.
+- `tick()` off the server thread updates `lastTick` only.
+- Paper's `tick()` only feeds its watchdog. Vanilla's watchdog reads the tick loop's own next tick time, so `tick()` also stops the server from reporting "Can't keep up!" and from catching up the ticks lost before the call.
+
+**Still open.** The acceptance run of track C on a dedicated server (short `max-tick-time`, a long edit survives, a real hang still stops) has not been done: the GameTest server runs no watchdog.

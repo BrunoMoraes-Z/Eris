@@ -58,7 +58,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [056](056-player-audience.md) | Adventure on players: action bar, titles, sounds and the tab list header and footer as components; the server as an audience; the missing Bukkit forms and `World#playSound` | Accepted; implemented |
 | [057](057-modded-entity-types-and-biomes.md) | Entity types and biomes of mods as real `EntityType` and `Biome` constants, from Paper API classes changed at build time | Accepted; track 1 implemented |
 | [058](058-scoreboards.md) | Scoreboards: the main one shared with mods and commands, private ones per player; what Multiverse-Core needs to load (difficulty, per-dimension PvP, spawn); contracts and tracks | Proposed; track T1 implemented |
-| [059](059-worldedit-fast-adapter.md) | WorldEdit 7.3.9 with its v1_21 adapter: call-site shims, `WorldInitEvent`, `Server#getTags`, watchdog class, then the database grant; `//regen` last, modded blocks through ADR-029 | Proposed; track G implemented |
+| [059](059-worldedit-fast-adapter.md) | WorldEdit 7.3.9 with its v1_21 adapter: call-site shims, `WorldInitEvent`, `Server#getTags`, watchdog class, then the database grant; `//regen` last, modded blocks through ADR-029 | Proposed; tracks A, B, C and G implemented |
 
 ## Template
 
