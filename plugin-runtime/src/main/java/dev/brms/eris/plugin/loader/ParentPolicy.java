@@ -75,6 +75,13 @@ public final class ParentPolicy {
             List.of("org.bukkit.craftbukkit.", "dev.brms.eris.craftbukkit.");
 
     /**
+     * The one server class outside {@link #FACADE_PREFIXES} that the facade jar holds (ADR-059):
+     * WorldEdit reads it by name. Served to full grants only, by exact name, never to the
+     * facade-only tier.
+     */
+    public static final String WATCHDOG_CLASS = "org.spigotmc.WatchdogThread";
+
+    /**
      * Libraries whose types appear in Minecraft signatures and in the Paper API. While the facade
      * is active the whole plugin layer takes them from the game layer, so a {@code Multimap} from
      * {@code GameProfile#getProperties()} is the same class the plugin and the Paper API see (one
@@ -227,7 +234,7 @@ public final class ParentPolicy {
      * author and a server admin see what to do.
      */
     public static String grantHint(String className, String pluginName) {
-        if (!isNms(className) && !isFacade(className)) {
+        if (!isNms(className) && !isFacade(className) && !WATCHDOG_CLASS.equals(className)) {
             return null;
         }
         return "plugin "

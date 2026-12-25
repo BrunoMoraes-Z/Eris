@@ -108,6 +108,11 @@ final class FakeBridge implements GameBridge {
         @Override
         public void setProfileProperties(List<dev.brms.eris.bridge.ProfileProperty> properties) {
             profileWrites.add(List.copyOf(properties));
+            // As on the platform, the write changes the profile a connected player has.
+            if (game != null && game.online.contains(this)) {
+                game.profiles.profiles.put(
+                        uuid(), new dev.brms.eris.bridge.ProfileData(uuid(), name(), properties));
+            }
         }
 
         /** The origin of each two-argument profile write (ADR-035 Amendment A). */
@@ -407,6 +412,9 @@ final class FakeBridge implements GameBridge {
         @Override
         public void setTabListComponents(String header, String footer) {
             game.requireMain("player tab list");
+            if (!game.online.contains(this)) {
+                return; // no connection yet, as McPlayer
+            }
             tabHeader = header;
             tabFooter = footer;
         }
@@ -761,7 +769,7 @@ final class FakeBridge implements GameBridge {
 
     final FakePermissions permissions = new FakePermissions();
     final FakeDirectory directory = new FakeDirectory(this, permissions);
-    final FakeProfiles profiles = new FakeProfiles();
+    final FakeProfiles profiles = new FakeProfiles(this);
     final FakeServerInfo serverInfo = new FakeServerInfo(this);
     final FakeSender console = new FakeSender("CONSOLE");
     final FakeWorlds worlds = new FakeWorlds(this);

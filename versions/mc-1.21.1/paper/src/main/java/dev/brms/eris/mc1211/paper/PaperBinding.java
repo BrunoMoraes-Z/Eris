@@ -508,7 +508,11 @@ public final class PaperBinding implements AutoCloseable {
                 () -> hooks.changedWorld().subscribe(this::onChangedWorld),
                 PlayerChangedWorldEvent.class);
         lazy(() -> hooks.respawn().subscribe(this::onRespawn), PlayerRespawnEvent.class);
-        lazy(() -> worldHooks.load().subscribe(this::onWorldLoad), WorldLoadEvent.class);
+        // WorldInitEvent comes from the same hook, just before the load event (ADR-059).
+        lazy(
+                () -> worldHooks.load().subscribe(this::onWorldLoad),
+                org.bukkit.event.world.WorldInitEvent.class,
+                WorldLoadEvent.class);
         // Always subscribed: the wrapper of an unloaded world must be dropped even with no
         // listener.
         subscriptions.add(worldHooks.unload().subscribe(this::onWorldUnload));
@@ -1155,6 +1159,11 @@ public final class PaperBinding implements AutoCloseable {
     // do not listen allocates nothing here. -----------------------------------------------------
 
     private void onWorldLoad(WorldLoad load) {
+        if (manager.hasListeners(org.bukkit.event.world.WorldInitEvent.class)) {
+            manager.callEvent(
+                    new org.bukkit.event.world.WorldInitEvent(
+                            server.objects().world(load.world())));
+        }
         if (manager.hasListeners(WorldLoadEvent.class)) {
             manager.callEvent(new WorldLoadEvent(server.objects().world(load.world())));
         }
@@ -1344,6 +1353,10 @@ public final class PaperBinding implements AutoCloseable {
     private void onJoin(PlayerJoin join) {
         // Always wrapped: attachments and metadata live on the wrapper from the first moment.
         Player player = server.objects().admit(join.player());
+        // Again, when the login already wrapped the player: the game knows more about a player who
+        // is connected.
+        server.objects().seedPlayed(join.player().uuid());
+        server.objects().rememberProfile(join.player().uuid());
         if (!manager.hasListeners(PlayerJoinEvent.class)) {
             return;
         }
@@ -1397,6 +1410,11 @@ public final class PaperBinding implements AutoCloseable {
                 }
             }
         } finally {
+            // Whoever leaves has played. The data file is not asked: the game may not have saved
+            // it yet when the quit fires.
+            PlayerCache.Known left = server.playerCache().of(quit.player().uuid());
+            left.played = true;
+            left.last = System.currentTimeMillis();
             server.objects().forget(quit.player().uuid());
         }
     }

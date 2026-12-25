@@ -18,8 +18,8 @@ import java.util.List;
  * it), and the game layer cannot see the Paper API. This loader sits between them:
  *
  * <ol>
- *   <li>the facade's own packages ({@link ParentPolicy#FACADE_PREFIXES}) come from its own jar,
- *       child first;
+ *   <li>the facade's own packages ({@link ParentPolicy#FACADE_PREFIXES}) and {@link
+ *       ParentPolicy#WATCHDOG_CLASS} come from its own jar, child first;
  *   <li>Minecraft and its libraries ({@link ParentPolicy#NMS_PREFIXES}), and the few NeoForge
  *       classes the facade links ({@code ParentPolicy#FACADE_GAME_CLASSES}), come from the game
  *       layer;
@@ -63,7 +63,7 @@ public final class FacadeLoader extends URLClassLoader {
         synchronized (getClassLoadingLock(name)) {
             Class<?> loaded = findLoadedClass(name);
             if (loaded == null) {
-                if (ParentPolicy.isFacade(name)) {
+                if (fromFacadeJar(name)) {
                     loaded = findClass(name);
                 } else if (ParentPolicy.isNms(name)
                         || ParentPolicy.FACADE_GAME_CLASSES.contains(name)) {
@@ -77,6 +77,10 @@ public final class FacadeLoader extends URLClassLoader {
             }
             return loaded;
         }
+    }
+
+    private static boolean fromFacadeJar(String name) {
+        return ParentPolicy.isFacade(name) || ParentPolicy.WATCHDOG_CLASS.equals(name);
     }
 
     /**
@@ -108,7 +112,7 @@ public final class FacadeLoader extends URLClassLoader {
                 if (ParentPolicy.isNms(name)) {
                     return gameLayer.loadClass(name);
                 }
-                if (ParentPolicy.isFacade(name)) {
+                if (fromFacadeJar(name)) {
                     return loadClass(name);
                 }
             } catch (ClassNotFoundException notThere) {

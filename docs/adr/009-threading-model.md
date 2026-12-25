@@ -209,3 +209,32 @@ Accepted with three clarifications (items 1, 5 and 8) and three additions (items
 9. **A plugin being disabled never trips its failure boundary.** Its tasks may then fail on calls that a disabled plugin may not make, and a trip would drop its other tasks, which still have to save. Its failures are still logged and counted. A single disable marks the plugin just before `onDisable`. `disableAll` marks every enabled plugin before it disables the first, because a task may also fail on a call to a plugin disabled earlier. The mark comes after the growth step, so a plugin can still trip during that step, as in normal running. A boundary that had already tripped stays tripped.
 10. **After a refused thread the step does not end.** The threads that exist go on draining the queue within the same 2 s, at stop and on a run-time disable, so that tasks still start before their class loader closes. A refused thread can therefore delay `disableAll`, or the one `onDisable`, by up to 2 s. If no thread exists at all, the step ends at once; at stop the final wait then still lasts its 5 s before the tasks are counted.
 11. **Time before the world save.** The game saves the worlds after the plugins are disabled and the waits are over. The two waits can take up to 7 s (Paper: 5 s), plus the time the plugins spend in `onDisable`. They end early when no task is left, so a normal stop does not pay this. It matters where the process is killed after a fixed time: Docker's default is 10 s, which can leave about 3 s for `onDisable` and the save, too little for a large modded world. Such a server needs a longer stop timeout, for example 60 s (`docker stop -t 60`, or `stop_grace_period: 60s` in Compose).
+
+## Amendment D: offline player reads that a plugin acts on (2026-12-25)
+
+### Context
+
+Off the server thread the Paper binding answered `OfflinePlayer` reads from a cache that only server-thread reads filled. Two uses on a real server failed. EssentialsXSpawn calls `Player#hasPlayedBefore` from an async task, and the never-filled flag answered `false`: every rejoin, and the first join after a restart, got the welcome message, the spawn teleport and the newbie kit. `Player#getPlayerProfile` off the server thread returned no properties, and a plugin that wrote that profile back erased the skin.
+
+### Rule
+
+A cache default is never an answer to a read that a plugin acts on.
+
+1. **Filled on entry.** When a player is wrapped (login or join) and again at join, the server thread records `hasPlayedBefore`, `getFirstPlayed` and `getLastPlayed` before any plugin event. The profile is recorded at join, with or without listeners, and again after each `setPlayerProfile` write. A quit records that the player has played and when, without reading the data file, which the game may not have saved yet.
+2. **Recorded values are answered at once** off the server thread: `hasPlayedBefore` of a wrapped player (Paper decides it once at join), `true` for anyone else, and a first or last played time other than `0` (also behind `getLastLogin` and `getLastSeen`). A `false` or `0` that may only mean "never read" takes the brief server-thread read that `isBanned` uses (250 ms), and stands only when no tick answers.
+3. **`getPlayerProfile` and `isWhitelisted`** off the server thread take the same brief read; the fallback is the recorded value.
+4. **Name and list lookups** stay answered from the cache at once.
+
+No change to `bridge-api`.
+
+### Consequences
+
+- Off the server thread these reads can wait up to one tick, and up to 250 ms while the server thread is busy. Paper answers them without waiting. An async loop over many offline players pays one tick per player whose value is not recorded.
+- **When the server thread is itself waiting for the caller** (`get` or `join` on the server thread for an async task, or an `onDisable` that waits for its own tasks), no tick can answer. Each such read, `isBanned`, `isWhitelisted` and `getPlayerProfile` included, blocks for 250 ms, holds the server thread as long, and returns the recorded value or, with none, the default. While the server is stopping they return it without waiting.
+- When no tick answers for a player who has not been seen in this run, the answer is still the cache default.
+
+### Known gap: the profile during login
+
+On the platform a player has no readable profile until the player list holds them, which is after `PlayerLoginEvent` and before the join hook. In that window `Player#getPlayerProfile` has the name and UUID only, on any thread, where Paper includes the skin. The binding cannot read what `bridge-api` does not give it.
+
+It does prevent the damage: such a profile, or any other made without the connected player's properties, is ignored by `setPlayerProfile` on its own player while it is still empty. A profile to which a plugin added properties, or from which it removed or cleared them, and a profile the plugin created itself, are written as given. A plugin that only reads the skin in this window still finds none. Closing the gap needs the platform to answer `ProfileBridge#ofPlayer` for a player who is logging in.

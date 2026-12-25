@@ -117,9 +117,33 @@ final class ErisObjects {
                 player.uuid(),
                 id -> {
                     server.playerCache().name(id, player.name());
+                    seedPlayed(id);
                     bridges.put(id, player);
                     return newPlayer(player);
                 });
+    }
+
+    /**
+     * Records when the player first and last played and whether before this session, so that an
+     * async task gets the right answer without any earlier main-thread read (ADR-009 Amendment D).
+     * Server thread.
+     */
+    void seedPlayed(UUID uuid) {
+        PlayerCache.Known known = server.playerCache().of(uuid);
+        dev.brms.eris.bridge.OfflinePlayerBridge data = bridge.offlinePlayers().byUuid(uuid);
+        known.played = data.hasPlayedBefore();
+        known.first = data.firstPlayed();
+        known.last = data.lastPlayed();
+    }
+
+    /**
+     * Keeps a connected player's profile for reads that no tick can answer; a player who is not
+     * connected keeps the last one. Server thread.
+     */
+    Optional<ProfileData> rememberProfile(UUID uuid) {
+        Optional<ProfileData> live = bridge.profiles().ofPlayer(uuid);
+        live.ifPresent(profile -> server.playerCache().of(uuid).profile = profile);
+        return live;
     }
 
     private final PendingSpawns pendingSpawns = new PendingSpawns();
