@@ -108,6 +108,17 @@ final class ErisObjects {
                 });
     }
 
+    private final PendingSpawns pendingSpawns = new PendingSpawns();
+
+    PendingSpawns pendingSpawns() {
+        return pendingSpawns;
+    }
+
+    /** The CraftBukkit facade, null on a server without it. */
+    CraftFacade facade() {
+        return facade;
+    }
+
     private Player newPlayer(PlayerBridge player) {
         return facade == null ? new ErisPlayer(server, player) : facade.newPlayer(server, player);
     }
@@ -280,6 +291,56 @@ final class ErisObjects {
         return facade == null
                 ? new ErisEntity(server, entity)
                 : facade.newEntity(server, entity, shapeOf(entity));
+    }
+
+    /**
+     * The class of the wrapper {@link #create} gives an entity of a vanilla type, so that a spawn
+     * by class can be refused before it happens. Null when a facade does not say.
+     */
+    Class<?> wrapperClass(String typeKey, EntityShape shape, boolean living) {
+        if ("minecraft:lightning_bolt".equals(typeKey)) {
+            return ErisLightning.class;
+        }
+        if (facade != null) {
+            return facade.wrapperClass(typeKey, shape, living);
+        }
+        if ("minecraft:hopper_minecart".equals(typeKey)) {
+            return ErisHopperMinecart.class;
+        }
+        if ("minecraft:chest_minecart".equals(typeKey)) {
+            return ErisStorageMinecart.class;
+        }
+        if ("minecraft:tnt".equals(typeKey)) {
+            return ErisTntPrimed.class;
+        }
+        if ("minecraft:end_crystal".equals(typeKey)) {
+            return ErisEnderCrystal.class;
+        }
+        if ("minecraft:armor_stand".equals(typeKey)) {
+            return ErisArmorStand.class;
+        }
+        if (living) {
+            if (shape == EntityShape.TAMEABLE) {
+                return ErisTameable.class;
+            }
+            if (shape == EntityShape.ANIMALS) {
+                return ErisAnimals.class;
+            }
+            if (shape == EntityShape.MONSTER || shape == EntityShape.AGEABLE_MONSTER) {
+                return ErisMonster.class;
+            }
+            if (shape == EntityShape.CREATURE || shape == EntityShape.AGEABLE_CREATURE) {
+                return ErisCreature.class;
+            }
+            return shape == EntityShape.MOB ? ErisMob.class : ErisLivingEntity.class;
+        }
+        if ("minecraft:small_fireball".equals(typeKey)) {
+            return ErisSmallFireball.class;
+        }
+        if ("minecraft:fireball".equals(typeKey)) {
+            return ErisLargeFireball.class;
+        }
+        return shape == EntityShape.PROJECTILE ? ErisProjectile.class : ErisEntity.class;
     }
 
     /** The wrapper of a type protection plugins test for (ADR-039), or null for any other. */

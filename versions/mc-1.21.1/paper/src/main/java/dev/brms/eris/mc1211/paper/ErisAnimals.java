@@ -47,4 +47,14 @@ public class ErisAnimals extends UnsupportedAnimals {
     public boolean setLeashHolder(org.bukkit.entity.Entity holder) {
         return setLeashHolderImpl(holder);
     }
+
+    @Override
+    public org.bukkit.loot.LootTable getLootTable() {
+        return lootTableImpl();
+    }
+
+    @Override
+    public long getSeed() {
+        return lootSeedImpl();
+    }
 }

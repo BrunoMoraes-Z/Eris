@@ -1,0 +1,301 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.paper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import dev.brms.eris.bridge.LocationRecord;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.EntityType;
+import org.bukkit.entity.Item;
+import org.bukkit.entity.ItemFrame;
+import org.bukkit.entity.Mob;
+import org.bukkit.entity.Zombie;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason;
+import org.bukkit.plugin.Plugin;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * The passenger, origin and spawn calls on a server without the CraftBukkit facade, against the
+ * fake bridge; the checks and messages are Paper 1.21.1 build 133's (read with {@code javap}).
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@SuppressWarnings("deprecation") // the legacy calls plugins make
+class EntityCallsTest {
+
+    private final FakeBridge bridge = new FakeBridge();
+    private PaperBinding binding;
+    private Plugin plugin;
+    private final Listener listener = new Listener() {};
+    private final List<String> seen = new ArrayList<>();
+
+    @BeforeAll
+    void start(@TempDir Path tmp) throws IOException {
+        Path plugins = Files.createDirectories(tmp.resolve("plugins"));
+        Files.copy(
+                PaperBindingEndToEndTest.fixtureJar("hello"),
+                plugins.resolve("hello.jar"),
+                StandardCopyOption.REPLACE_EXISTING);
+        binding =
+                new PaperBinding(
+                        bridge,
+                        getClass().getClassLoader(),
+                        plugins,
+                        System.getLogger("eris-test"));
+        binding.start();
+        plugin = Bukkit.getPluginManager().getPlugin("Hello");
+    }
+
+    @AfterAll
+    void stop() {
+        binding.close();
+    }
+
+    @BeforeEach
+    void listen() {
+        HandlerList.unregisterAll(listener);
+        seen.clear();
+        Bukkit.getPluginManager()
+                .registerEvent(
+                        CreatureSpawnEvent.class,
+                        listener,
+                        EventPriority.NORMAL,
+                        (l, event) -> {
+                            CreatureSpawnEvent spawn = (CreatureSpawnEvent) event;
+                            seen.add(spawn.getSpawnReason() + " " + spawn.getEntity().getName());
+                        },
+                        plugin);
+    }
+
+    private World world() {
+        return Bukkit.getWorlds().get(0);
+    }
+
+    private Location where() {
+        return new Location(world(), 1, 65, 1);
+    }
+
+    private FakeWorlds.FakeLiving fake(String type) {
+        return new FakeWorlds.FakeLiving(
+                bridge, type, new LocationRecord("minecraft:overworld", 1, 65, 1, 0, 0));
+    }
+
+    private Entity wrap(FakeWorlds.FakeEntity entity) {
+        return ((ErisServer) Bukkit.getServer()).objects().entity(entity);
+    }
+
+    private int spawned() {
+        return bridge.worlds.world("minecraft:overworld").entities.size();
+    }
+
+    @Test
+    void anUnrecordedOriginIsNull() {
+        assertThat(wrap(fake("minecraft:zombie")).getOrigin()).isNull();
+        assertThat(wrap(fake("minecraft:tnt")).getOrigin()).isNull();
+    }
+
+    @Test
+    void thePassengerWritesCheckTheirArgumentsAsPaper() {
+        Entity pig = wrap(fake("minecraft:pig"));
+        Entity zombie = wrap(fake("minecraft:zombie"));
+
+        assertThatThrownBy(() -> pig.addPassenger(null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Entity passenger cannot be null");
+        assertThatThrownBy(() -> pig.removePassenger(null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Entity passenger cannot be null");
+        assertThatThrownBy(() -> pig.addPassenger(pig)).hasMessage("Entity cannot ride itself.");
+        assertThatThrownBy(() -> pig.setPassenger(pig)).hasMessage("Entity cannot ride itself.");
+        assertThat(pig.setPassenger(null)).isFalse();
+        assertThatThrownBy(() -> pig.addPassenger(zombie))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void withoutTheFacadeARefusedSetPassengerEjectsNobody() {
+        FakeWorlds.FakeLiving vehicle = fake("minecraft:pig");
+        FakeWorlds.FakeLiving rider = fake("minecraft:zombie");
+        vehicle.passengers.add(rider);
+        rider.vehicle = vehicle;
+
+        assertThatThrownBy(() -> wrap(vehicle).setPassenger(wrap(fake("minecraft:zombie"))))
+                .isInstanceOf(UnsupportedOperationException.class);
+
+        assertThat(vehicle.passengers).containsExactly(rider);
+    }
+
+    @Test
+    void removingTheOnlyPassengerEjectsIt() {
+        FakeWorlds.FakeLiving vehicle = fake("minecraft:pig");
+        FakeWorlds.FakeLiving rider = fake("minecraft:zombie");
+        vehicle.passengers.add(rider);
+        rider.vehicle = vehicle;
+
+        // Paper takes the passenger off whatever it rides, so any entity may be asked.
+        assertThat(wrap(fake("minecraft:cow")).removePassenger(wrap(rider))).isTrue();
+
+        assertThat(vehicle.passengers).isEmpty();
+    }
+
+    @Test
+    void removingOneOfSeveralPassengersIsRefusedAndRemovesNone() {
+        FakeWorlds.FakeLiving vehicle = fake("minecraft:pig");
+        FakeWorlds.FakeLiving first = fake("minecraft:zombie");
+        FakeWorlds.FakeLiving second = fake("minecraft:zombie");
+        vehicle.passengers.add(first);
+        vehicle.passengers.add(second);
+        first.vehicle = vehicle;
+
+        assertThatThrownBy(() -> wrap(vehicle).removePassenger(wrap(first)))
+                .isInstanceOf(UnsupportedOperationException.class);
+
+        assertThat(vehicle.passengers).containsExactly(first, second);
+    }
+
+    @Test
+    void theFunctionRunsBeforeTheSpawnEvent() {
+        Entity entity =
+                world().spawnEntity(
+                                where(),
+                                EntityType.ARMOR_STAND,
+                                SpawnReason.COMMAND,
+                                e -> e.setCustomName("Sign"));
+
+        assertThat(entity.getCustomName()).isEqualTo("Sign");
+        assertThat(seen).containsExactly("COMMAND Sign");
+    }
+
+    @Test
+    void everyClassOverloadSpawnsAWrapperOfTheClass() {
+        List<Entity> in = new ArrayList<>();
+        World world = world();
+
+        in.add(world.spawn(where(), ArmorStand.class));
+        in.add(world.spawn(where(), ArmorStand.class, e -> {}));
+        in.add(world.spawn(where(), ArmorStand.class, SpawnReason.CUSTOM));
+        in.add(world.spawn(where(), ArmorStand.class, SpawnReason.CUSTOM, e -> {}));
+        in.add(world.spawn(where(), ArmorStand.class, false, e -> {}));
+        in.add(world.spawn(where(), ArmorStand.class, SpawnReason.CUSTOM, false, e -> {}));
+        in.add(world.spawnEntity(where(), EntityType.ARMOR_STAND, false));
+
+        assertThat(in).allSatisfy(e -> assertThat(e).isInstanceOf(ArmorStand.class));
+        assertThat(seen).hasSize(7);
+    }
+
+    @Test
+    void theEntityGoesToTheWorldThatWasAsked() {
+        Location elsewhere = new Location(Bukkit.getWorlds().get(1), 3, 70, 4);
+
+        Entity entity = world().spawn(elsewhere, ArmorStand.class);
+
+        assertThat(entity.getWorld()).isEqualTo(world());
+    }
+
+    @Test
+    void aFunctionThatThrowsKeepsTheEntityOutAndTheCallerSeesIt() {
+        List<Entity> given = new ArrayList<>();
+
+        assertThatThrownBy(() ->
+                        world().spawn(
+                                        where(),
+                                        ArmorStand.class,
+                                        e -> {
+                                            given.add(e);
+                                            throw new IllegalStateException("boom");
+                                        }))
+                .hasMessage("boom");
+
+        assertThat(seen).isEmpty();
+        assertThat(given.get(0).isValid()).isFalse();
+    }
+
+    @Test
+    void anEntityTheFunctionRemovesIsNotAdded() {
+        Entity entity = world().spawn(where(), ArmorStand.class, Entity::remove);
+
+        assertThat(entity.isValid()).isFalse();
+        assertThat(seen).isEmpty();
+    }
+
+    @Test
+    void withNoSpawnListenerTheFunctionStillRuns() {
+        HandlerList.unregisterAll(listener);
+
+        Entity entity = world().spawn(where(), ArmorStand.class, e -> e.setCustomName("Quiet"));
+
+        assertThat(entity.getCustomName()).isEqualTo("Quiet");
+        assertThatThrownBy(() ->
+                        world().spawn(
+                                        where(),
+                                        ArmorStand.class,
+                                        e -> {
+                                            throw new IllegalStateException("late");
+                                        }))
+                .hasMessage("late");
+    }
+
+    @Test
+    void whatErisCannotWrapIsRefusedBeforeAnythingSpawns() {
+        int before = spawned();
+
+        for (Class<? extends Entity> type : List.of(Zombie.class, ItemFrame.class, Item.class)) {
+            assertThatThrownBy(() -> world().spawn(where(), type))
+                    .isInstanceOf(UnsupportedOperationException.class);
+        }
+        assertThatThrownBy(() -> world().spawnEntity(where(), EntityType.ZOMBIE, false))
+                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> world().spawn(where(), Mob.class))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> world().spawn(null, ArmorStand.class))
+                .hasMessage("Location cannot be null");
+
+        assertThat(spawned()).isEqualTo(before);
+    }
+
+    /** The class a spawn by class is judged by is the class the wrapper really gets. */
+    @Test
+    void theAnnouncedWrapperClassIsTheOneCreated() {
+        ErisObjects objects = ((ErisServer) Bukkit.getServer()).objects();
+        for (EntityType type : EntityType.values()) {
+            Class<? extends Entity> api = type.getEntityClass();
+            if (api == null
+                    || type == EntityType.PLAYER
+                    || type == EntityType.ITEM
+                    || org.bukkit.entity.Hanging.class.isAssignableFrom(api)) {
+                continue;
+            }
+            boolean living = org.bukkit.entity.LivingEntity.class.isAssignableFrom(api);
+            String key = type.getKey().toString();
+            LocationRecord at = new LocationRecord("minecraft:overworld", 0, 64, 0, 0, 0);
+            FakeWorlds.FakeEntity entity =
+                    living
+                            ? new FakeWorlds.FakeLiving(bridge, key, at)
+                            : new FakeWorlds.FakeEntity(bridge, key, at);
+
+            assertThat(objects.entity(entity).getClass())
+                    .as(key)
+                    .isEqualTo(objects.wrapperClass(key, ErisObjects.fromApi(api, living), living));
+        }
+    }
+}

@@ -415,49 +415,186 @@ public class ErisWorld extends UnsupportedWorld {
             Location location,
             org.bukkit.entity.EntityType type,
             org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason reason) {
-        if (location == null || type == null) {
-            throw new IllegalArgumentException("location and type are required");
-        }
-        if (type == org.bukkit.entity.EntityType.UNKNOWN
-                || type == org.bukkit.entity.EntityType.PLAYER) {
-            throw new IllegalArgumentException("Cannot spawn an entity for " + type);
-        }
-        AsyncGuard.catchOp(server, "entity add");
-        var previous =
-                PluginSpawn.begin(
-                        reason == null
-                                ? org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM
-                                : reason);
-        try {
-            return bridge.spawnEntity(server.objects().record(location), type.getKey().asString())
-                    .map(server.objects()::entity)
-                    .orElse(null);
-        } finally {
-            PluginSpawn.end(previous);
-        }
+        checkSpawn(location, type);
+        return place(location, type, reason, null, true);
+    }
+
+    @Override
+    public Entity spawnEntity(
+            Location location, org.bukkit.entity.EntityType type, boolean randomizeData) {
+        checkSpawn(location, type);
+        return place(
+                location,
+                type,
+                org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM,
+                null,
+                randomizeData);
     }
 
     @Override
     @SuppressWarnings({"unchecked", "rawtypes"})
     public Entity spawn(Location location, Class clazz) {
-        if (location == null || clazz == null) {
-            throw new IllegalArgumentException("location and class are required");
+        return spawnClass(
+                location,
+                clazz,
+                null,
+                org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM,
+                true);
+    }
+
+    @Override
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public Entity spawn(
+            Location location,
+            Class clazz,
+            java.util.function.Consumer function,
+            org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason reason) {
+        return spawnClass(location, clazz, function, reason, true);
+    }
+
+    @Override
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public Entity spawn(
+            Location location,
+            Class clazz,
+            boolean randomizeData,
+            java.util.function.Consumer function) {
+        return spawnClass(
+                location,
+                clazz,
+                function,
+                org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM,
+                randomizeData);
+    }
+
+    @Override
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public LivingEntity spawn(
+            Location location,
+            Class clazz,
+            org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason reason,
+            boolean randomizeData,
+            java.util.function.Consumer function) {
+        if (reason == null) {
+            throw new IllegalArgumentException("Spawn reason cannot be null");
+        }
+        return (LivingEntity) spawnClass(location, clazz, function, reason, randomizeData);
+    }
+
+    private static void checkSpawn(Location location, org.bukkit.entity.EntityType type) {
+        if (location == null) {
+            throw new IllegalArgumentException("Location cannot be null");
+        }
+        if (type == null) {
+            throw new IllegalArgumentException("Entity type cannot be null");
+        }
+        if (type == org.bukkit.entity.EntityType.UNKNOWN
+                || type == org.bukkit.entity.EntityType.PLAYER) {
+            throw new IllegalArgumentException("Cannot spawn an entity for " + type);
+        }
+    }
+
+    /**
+     * The class overloads: the type whose API class is asked for, refused before anything is
+     * spawned when Eris's wrapper of that type is not an instance of it. Block-attached entities
+     * and dropped items are refused too: Paper picks a supporting face for the former and {@code
+     * dropItem} is the way to the latter.
+     */
+    private Entity spawnClass(
+            Location location,
+            Class<?> clazz,
+            java.util.function.Consumer<? super Entity> function,
+            org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason reason,
+            boolean randomizeData) {
+        if (location == null) {
+            throw new IllegalArgumentException("Location cannot be null");
+        }
+        if (clazz == null) {
+            throw new IllegalArgumentException("Entity class cannot be null");
         }
         org.bukkit.entity.EntityType type = null;
+        // Paper's CraftRegionAccessor#createEntity: Fireball stands for the large one.
+        Class<?> wanted =
+                clazz == org.bukkit.entity.Fireball.class
+                        ? org.bukkit.entity.LargeFireball.class
+                        : clazz;
         for (org.bukkit.entity.EntityType candidate : org.bukkit.entity.EntityType.values()) {
-            if (candidate.getEntityClass() == clazz) {
+            if (candidate.getEntityClass() == wanted) {
                 type = candidate;
             }
         }
-        if (type == null) {
+        if (type == null
+                || type == org.bukkit.entity.EntityType.UNKNOWN
+                || type == org.bukkit.entity.EntityType.PLAYER) {
             throw new IllegalArgumentException("Cannot spawn an entity for " + clazz.getName());
         }
-        // The spawned object is an Eris entity: only the generic types are implemented.
-        boolean living = LivingEntity.class.isAssignableFrom(clazz);
-        if (!clazz.isAssignableFrom(living ? ErisLivingEntity.class : ErisEntity.class)) {
+        boolean living = LivingEntity.class.isAssignableFrom(wanted);
+        Class<?> wrapper =
+                server.objects()
+                        .wrapperClass(
+                                type.getKey().toString(),
+                                ErisObjects.fromApi(type.getEntityClass(), living),
+                                living);
+        if (org.bukkit.entity.Hanging.class.isAssignableFrom(wanted)
+                || type == org.bukkit.entity.EntityType.ITEM
+                || wrapper == null
+                || !clazz.isAssignableFrom(wrapper)) {
             throw Unsupported.method("World#spawn(Location, " + clazz.getSimpleName() + ".class)");
         }
-        return spawnEntity(location, type);
+        return place(location, type, reason, function, randomizeData);
+    }
+
+    /** The one path to the game. The entity goes to this world, whatever the location says. */
+    private Entity place(
+            Location location,
+            org.bukkit.entity.EntityType type,
+            org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason reason,
+            java.util.function.Consumer<? super Entity> function,
+            boolean randomizeData) {
+        // The bridge always runs the game's finalizeSpawn, which only a mob has anything in.
+        if (!randomizeData && org.bukkit.entity.Mob.class.isAssignableFrom(type.getEntityClass())) {
+            throw Unsupported.method("World#spawn without randomized data for a mob");
+        }
+        location.checkFinite();
+        AsyncGuard.catchOp(server, "entity add");
+        String key = type.getKey().asString();
+        LocationRecord at =
+                new LocationRecord(
+                        bridge.key(),
+                        location.getX(),
+                        location.getY(),
+                        location.getZ(),
+                        location.getYaw(),
+                        location.getPitch());
+        PluginSpawn.Setup setup = function == null ? null : new PluginSpawn.Setup(key, function);
+        var previousReason =
+                PluginSpawn.begin(
+                        reason == null
+                                ? org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM
+                                : reason);
+        var previousSetup = PluginSpawn.expect(setup);
+        try {
+            Entity spawned = bridge.spawnEntity(at, key).map(server.objects()::entity).orElse(null);
+            Entity result = setup == null ? spawned : setup.finish(spawned);
+            detachIfRefused(result);
+            return result;
+        } finally {
+            PluginSpawn.restore(previousSetup);
+            PluginSpawn.end(previousReason);
+        }
+    }
+
+    /**
+     * A plugin's entity the game did not take in (a mod's late veto): nothing may stay attached to
+     * it. Without the facade a plugin cannot have mounted anything.
+     */
+    private void detachIfRefused(Entity spawned) {
+        CraftFacade facade = server.objects().facade();
+        if (facade != null
+                && spawned instanceof ErisEntity entity
+                && !facade.inLevel(entity.entityBridge())) {
+            PendingSpawns.detach(facade, entity.entityBridge());
+        }
     }
 
     private org.bukkit.entity.LightningStrike lightning(Location location, boolean effect) {

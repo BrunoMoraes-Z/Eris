@@ -1,6 +1,6 @@
 # ADR-048: ItemMeta subtypes and the persistent data container of items
 
-- Status: proposed, **needs owner review** (the storage format of point 2 decides world portability)
+- Status: accepted (the owner approved the storage format of point 2, Paper's layout, 2026-12-24)
 - Date: 2026-12-24
 - Relates to: ADR-020 (items, the lossless rule), ADR-011 (clean room), ADR-012 (facade), ADR-035 (profiles)
 

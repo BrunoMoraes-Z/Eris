@@ -4,6 +4,7 @@ package dev.brms.eris.craftbukkit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.GameBridge;
 import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.TickSource;
@@ -62,5 +63,40 @@ class FacadeAgeableTest {
         assertThat(wrap("minecraft:cow", EntityShape.ANIMALS)).isInstanceOf(Ageable.class);
         assertThat(wrap("minecraft:creeper", EntityShape.MONSTER)).isNotInstanceOf(Ageable.class);
         assertThat(wrap("somemod:golem", EntityShape.CREATURE)).isNotInstanceOf(Ageable.class);
+    }
+
+    /** A spawn by class is judged by these: they must be the classes the facade creates. */
+    @Test
+    void theAnnouncedWrapperClassesAreTheOnesCreated() throws Exception {
+        var facade = new CraftFacadeImpl();
+        for (EntityShape shape : EntityShape.values()) {
+            if (shape != EntityShape.PLAIN && shape != EntityShape.PROJECTILE) {
+                for (String key : new String[] {"minecraft:cow", "minecraft:armor_stand"}) {
+                    assertThat(wrap(key, shape).getClass())
+                            .as(key + " " + shape)
+                            .isEqualTo(facade.wrapperClass(key, shape, true));
+                }
+            }
+        }
+        for (String key :
+                new String[] {
+                    "minecraft:small_fireball",
+                    "minecraft:fireball",
+                    "minecraft:hopper_minecart",
+                    "minecraft:chest_minecart",
+                    "minecraft:end_crystal",
+                    "minecraft:tnt",
+                    "minecraft:arrow",
+                    "minecraft:boat"
+                }) {
+            EntityShape shape =
+                    key.endsWith("fireball") || key.endsWith("arrow")
+                            ? EntityShape.PROJECTILE
+                            : EntityShape.PLAIN;
+            EntityBridge entity = answering(EntityBridge.class, "typeKey", key);
+            assertThat(facade.newEntity(offThreadServer(), entity, shape).getClass())
+                    .as(key)
+                    .isEqualTo(facade.wrapperClass(key, shape, false));
+        }
     }
 }
