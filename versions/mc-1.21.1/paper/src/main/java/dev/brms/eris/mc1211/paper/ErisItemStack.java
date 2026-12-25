@@ -12,10 +12,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.HoverEvent;
 import org.bukkit.Material;
+import org.bukkit.configuration.serialization.DelegateDeserialization;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -35,7 +37,11 @@ import org.bukkit.material.MaterialData;
  * <p>Identity is the item key plus the component patch, not the {@code Material}: two different
  * modded items share the placeholder material and never compare equal. Public and non-final only
  * for the CraftBukkit facade ({@code CraftItemStack}).
+ *
+ * <p>Saved in a configuration as {@code org.bukkit.inventory.ItemStack}, as Paper's {@code
+ * CraftItemStack}. The annotation is not inherited: every subclass must repeat it.
  */
+@DelegateDeserialization(ItemStack.class)
 @SuppressWarnings({"cast", "deprecation", "removal"})
 public class ErisItemStack extends ItemStack {
 
@@ -159,6 +165,8 @@ public class ErisItemStack extends ItemStack {
             return new Own(air());
         }
     }
+
+    private static final Set<String> REFUSED = ConcurrentHashMap.newKeySet();
 
     private final ErisServer server;
     private volatile Cell cell;
@@ -370,20 +378,34 @@ public class ErisItemStack extends ItemStack {
             throw new IllegalArgumentException(
                     "Meta of " + meta.getClass().getName() + " is not an Eris item meta");
         }
-        if (!erisMeta.appliesTo(now.typeKey())) {
-            return false;
-        }
-        ItemSnapshot data = erisMeta.dataOnto(now.typeKey());
-        String key = now.typeKey();
         // Only a stack that really is the placeholder item takes the meta's: a modded stack
         // reports the same Material and must not turn into another modded item.
-        if (key.equals(items().keyOf(ErisItems.PLACEHOLDER))
-                && !ItemSnapshot.EMPTY_KEY.equals(data.typeKey())
-                && MaterialMapping.materialOf(data.typeKey()) == null) {
-            key = data.typeKey(); // a serialised modded item comes back through its meta
+        String key = erisMeta.keyOnto(now.typeKey());
+        if (!erisMeta.appliesTo(key)) {
+            warnRefused(erisMeta.data().typeKey(), key);
+            return false;
         }
+        ItemSnapshot data = erisMeta.dataOnto(key);
         snapshot(new ItemSnapshot(key, now.count(), data.set(), data.removed(), now.origin()));
         return true;
+    }
+
+    /**
+     * Callers, Bukkit's own deserialisation among them, ignore a refused meta, and the meta of a
+     * mod item is all that names it: say so, once per pair of items.
+     */
+    private void warnRefused(String metaKey, String stackKey) {
+        if (!ItemSnapshot.EMPTY_KEY.equals(metaKey)
+                && !MaterialMapping.isVanilla(metaKey)
+                && REFUSED.add(metaKey + " " + stackKey)) {
+            server.getLogger()
+                    .warning(
+                            "Item meta of "
+                                    + metaKey
+                                    + " does not apply to "
+                                    + stackKey
+                                    + "; the stack was not changed");
+        }
     }
 
     @Override
@@ -560,8 +582,11 @@ public class ErisItemStack extends ItemStack {
             result.put("amount", getAmount());
         }
         ItemMeta meta = getItemMeta();
+        // The meta of a mod item is what names it, so it is saved even when it is empty.
         if (meta instanceof ErisItemMeta erisMeta
-                && (!erisMeta.isEmptyMeta() || getType() == ErisItems.PLACEHOLDER)) {
+                && (!erisMeta.isEmptyMeta()
+                        || getType() == ErisItems.PLACEHOLDER
+                        || !MaterialMapping.isVanilla(erisMeta.data().typeKey()))) {
             result.put("meta", meta);
         }
         return result;

@@ -32,6 +32,7 @@ import org.bukkit.plugin.Plugin;
 public abstract class CraftHumanEntity extends CraftPlayerBase {
 
     /** The Eris player the facade forwards to (see {@link CraftLivingEntity}). */
+    @org.bukkit.configuration.serialization.SerializableAs("Player")
     public static final class Delegate extends ErisPlayer {
         public Delegate(ErisServer server, PlayerBridge bridge) {
             super(server, bridge);

@@ -3,7 +3,6 @@
 package dev.brms.eris.mc1211.paper;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -57,11 +56,7 @@ class WorldSettingsTest {
         bridge.worlds.worlds.forEach(world -> world.loaded = true);
         ScoreboardManager manager = Bukkit.getScoreboardManager();
         assertThat(manager).isNotNull().isSameAs(Bukkit.getServer().getScoreboardManager());
-        // Not implemented yet (tracks T2 and T3): using it says so.
-        assertThatThrownBy(manager::getMainScoreboard)
-                .isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(manager::getNewScoreboard)
-                .isInstanceOf(UnsupportedOperationException.class);
+        assertThat(manager.getMainScoreboard()).isSameAs(manager.getMainScoreboard());
     }
 
     private static void difficulty(FakeBridge bridge, World world, World nether) {

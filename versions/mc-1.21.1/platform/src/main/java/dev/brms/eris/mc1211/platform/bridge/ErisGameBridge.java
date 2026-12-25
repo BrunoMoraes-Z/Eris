@@ -81,6 +81,7 @@ public final class ErisGameBridge implements GameBridge {
     private final ChunkLoads chunkLoads;
     private final McPluginMessaging pluginMessaging;
     private final McBossBars bossBars;
+    private final McScoreboards scoreboards;
     private final MappingsProvider mappings;
     private final Consumer<ServerStoppingEvent> stoppingListener = this::onStopping;
     private final Consumer<ServerTickEvent.Post> mirrorListener = this::onTickEnd;
@@ -121,6 +122,8 @@ public final class ErisGameBridge implements GameBridge {
         this.worlds = new McWorlds(this, worldHooks);
         this.pluginMessaging = new McPluginMessaging(this, logger);
         this.bossBars = new McBossBars(this);
+        this.scoreboards =
+                new McScoreboards(this, () -> worlds.find("minecraft:overworld").isPresent());
         NeoForge.EVENT_BUS.addListener(stoppingListener);
         // Last: a constructor that throws must leave no Mixin handler behind.
         blocks.hooksImpl().install();
@@ -147,6 +150,7 @@ public final class ErisGameBridge implements GameBridge {
         blocks.gameplayImpl().close();
         clientStates.close();
         visibility.close();
+        dev.brms.eris.mc1211.platform.ScoreboardMixinSupport.reset();
         asyncReads.close();
         stopping = true;
         chunkLoads.drainAll();
@@ -493,6 +497,11 @@ public final class ErisGameBridge implements GameBridge {
     @Override
     public dev.brms.eris.bridge.BossBars bossBars() {
         return bossBars;
+    }
+
+    @Override
+    public dev.brms.eris.bridge.Scoreboards scoreboards() {
+        return scoreboards;
     }
 
     @Override

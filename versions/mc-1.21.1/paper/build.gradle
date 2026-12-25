@@ -168,9 +168,13 @@ def stubTypes = [
         UnsupportedRegistry            : ['org.bukkit.Registry', 'ErisRegistry'],
         UnsupportedRegistryAccess      : ['io.papermc.paper.registry.RegistryAccess', 'ErisRegistryAccess'],
         // M5
-        UnsupportedScoreboard          : ['org.bukkit.scoreboard.Scoreboard', ''],
-        UnsupportedTeam                : ['org.bukkit.scoreboard.Team', ''],
-        UnsupportedObjective           : ['org.bukkit.scoreboard.Objective', ''],
+        // ADR-058.
+        UnsupportedScoreboardManager   : ['org.bukkit.scoreboard.ScoreboardManager', 'ErisScoreboardManager'],
+        UnsupportedScoreboard          : ['org.bukkit.scoreboard.Scoreboard', 'ErisScoreboard'],
+        UnsupportedTeam                : ['org.bukkit.scoreboard.Team', 'ErisTeam'],
+        UnsupportedObjective           : ['org.bukkit.scoreboard.Objective', 'ErisObjective'],
+        UnsupportedScore               : ['org.bukkit.scoreboard.Score', 'ErisScore'],
+        UnsupportedCriteria            : ['org.bukkit.scoreboard.Criteria', 'ErisCriteria'],
         UnsupportedBossBar             : ['org.bukkit.boss.BossBar', 'ErisBossBar'],
         UnsupportedPersistentDataContainer: ['org.bukkit.persistence.PersistentDataContainer', ''],
 ]

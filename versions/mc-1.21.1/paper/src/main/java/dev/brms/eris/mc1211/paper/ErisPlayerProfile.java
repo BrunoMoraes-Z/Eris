@@ -23,7 +23,8 @@ import java.util.stream.Collectors;
  * of the {@code textures} property.
  */
 @SuppressWarnings({"unchecked", "rawtypes"}) // inherited stubs use erased signatures
-final class ErisPlayerProfile extends UnsupportedPlayerProfile {
+@org.bukkit.configuration.serialization.SerializableAs("PlayerProfile")
+public final class ErisPlayerProfile extends UnsupportedPlayerProfile {
 
     private final ErisServer server;
     private volatile UUID uuid;
@@ -356,7 +357,7 @@ final class ErisPlayerProfile extends UnsupportedPlayerProfile {
             for (ProfileProperty p : properties.values()) {
                 Map<String, Object> entry = new LinkedHashMap<>();
                 entry.put("name", p.getName());
-                entry.put("value", p.getValue());
+                entry.put("value", SavedTypes.savable(p.getValue()));
                 if (p.getSignature() != null) {
                     entry.put("signature", p.getSignature());
                 }
@@ -365,6 +366,30 @@ final class ErisPlayerProfile extends UnsupportedPlayerProfile {
             result.put("properties", list);
         }
         return result;
+    }
+
+    /** Called by Bukkit's configuration serialization with the map {@link #serialize} wrote. */
+    public static ErisPlayerProfile deserialize(Map<String, Object> map) {
+        ErisServer server = (ErisServer) org.bukkit.Bukkit.getServer();
+        Object id = map.get("uniqueId");
+        ErisPlayerProfile profile =
+                server.objects()
+                        .profile(
+                                id == null ? null : UUID.fromString((String) id),
+                                map.get("name") == null ? null : SavedTypes.text(map.get("name")));
+        if (map.get("properties") instanceof List<?> list) {
+            for (Object raw : list) {
+                Map<?, ?> entry = (Map<?, ?>) raw;
+                profile.setProperty(
+                        new ProfileProperty(
+                                SavedTypes.text(entry.get("name")),
+                                SavedTypes.text(entry.get("value")),
+                                entry.get("signature") == null
+                                        ? null
+                                        : SavedTypes.text(entry.get("signature"))));
+            }
+        }
+        return profile;
     }
 
     @Override

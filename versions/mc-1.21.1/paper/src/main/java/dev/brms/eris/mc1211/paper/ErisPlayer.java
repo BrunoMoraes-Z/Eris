@@ -47,6 +47,7 @@ import org.bukkit.plugin.messaging.StandardMessenger;
     "removal",
     "rawtypes"
 }) // erased stubs; subclasses are the facade
+@org.bukkit.configuration.serialization.SerializableAs("Player")
 public class ErisPlayer extends UnsupportedPlayer {
 
     private final ErisServer server;
@@ -132,6 +133,36 @@ public class ErisPlayer extends UnsupportedPlayer {
     @Override
     public Server getServer() {
         return server;
+    }
+
+    @Override
+    public org.bukkit.scoreboard.Scoreboard getScoreboard() {
+        return server.scoreboards().wrap(server.bridge().scoreboards().shownTo(bridge));
+    }
+
+    /**
+     * Paper's {@code CraftPlayer#setScoreboard}. Off the server thread the change runs on the next
+     * tick, and does nothing if the player has left by then.
+     */
+    @Override
+    public void setScoreboard(org.bukkit.scoreboard.Scoreboard scoreboard) {
+        String noConnection = "Cannot set scoreboard yet (invalid player connection)";
+        com.google.common.base.Preconditions.checkArgument(
+                scoreboard != null, "Scoreboard cannot be null");
+        boolean primary = server.isPrimaryThread();
+        com.google.common.base.Preconditions.checkState(primary || isOnline(), noConnection);
+        com.google.common.base.Preconditions.checkArgument(
+                scoreboard instanceof ErisScoreboard,
+                "Cannot set player scoreboard to an unregistered Scoreboard");
+        var target = ((ErisScoreboard) scoreboard).handle();
+        AsyncGuard.run(
+                server,
+                "Player#setScoreboard",
+                () -> {
+                    boolean shown = server.bridge().scoreboards().show(bridge, target);
+                    com.google.common.base.Preconditions.checkState(
+                            shown || !primary, noConnection);
+                });
     }
 
     @Override

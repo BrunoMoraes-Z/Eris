@@ -110,6 +110,20 @@ public class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Rep
 
     private static final String HORSE_ARMOR = "minecraft:leather_horse_armor";
 
+    /**
+     * The item this meta goes onto when {@code key} is asked for. A stack of the placeholder item
+     * takes the item of a mod meta (ADR-029 Amendment A, rule A4); ask before {@link #appliesTo},
+     * or the meta of a mod item of another kind is refused.
+     */
+    final String keyOnto(String key) {
+        String own = data.typeKey();
+        return key.equals(server.items().keyOf(ErisItems.PLACEHOLDER))
+                        && !ItemSnapshot.EMPTY_KEY.equals(own)
+                        && !MaterialMapping.isVanilla(own)
+                ? own
+                : key;
+    }
+
     /** The components as the meta holds them, without what {@link #data} adds for an item. */
     final ItemSnapshot stored() {
         return data;
@@ -756,7 +770,9 @@ public class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Rep
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("meta-type", "UNSPECIFIC");
         map.put("eris-type", data.typeKey());
-        map.put("eris-components", new LinkedHashMap<>(data().set()));
+        Map<String, Object> saved = new LinkedHashMap<>();
+        data().set().forEach((key, value) -> saved.put(key, SavedTypes.savable(value)));
+        map.put("eris-components", saved);
         map.put("eris-removed", new ArrayList<>(data.removed()));
         if (!pendingFlags.isEmpty()) {
             map.put("eris-flags", pendingFlags.stream().map(Enum::name).toList());
@@ -767,19 +783,19 @@ public class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Rep
     /** Called by Bukkit's configuration serialization with the map {@link #serialize} wrote. */
     public static ConfigurationSerializable deserialize(Map<String, Object> map) {
         ErisServer server = (ErisServer) org.bukkit.Bukkit.getServer();
-        String type = String.valueOf(map.getOrDefault("eris-type", "minecraft:air"));
+        String type = SavedTypes.text(map.getOrDefault("eris-type", "minecraft:air"));
         Map<String, String> components = new HashMap<>();
         Object raw = map.get("eris-components");
         if (raw instanceof Map<?, ?> m) {
-            m.forEach((k, v) -> components.put(String.valueOf(k), String.valueOf(v)));
+            m.forEach((k, v) -> components.put(SavedTypes.text(k), SavedTypes.text(v)));
         }
         Set<String> removed = new java.util.HashSet<>();
         if (map.get("eris-removed") instanceof List<?> l) {
-            l.forEach(v -> removed.add(String.valueOf(v)));
+            l.forEach(v -> removed.add(SavedTypes.text(v)));
         }
         ErisItemMeta meta = of(server, new ItemSnapshot(type, 1, components, removed, null));
         if (map.get("eris-flags") instanceof List<?> flags) {
-            flags.forEach(v -> meta.pendingFlags.add(ItemFlag.valueOf(String.valueOf(v))));
+            flags.forEach(v -> meta.pendingFlags.add(ItemFlag.valueOf(SavedTypes.text(v))));
         }
         return meta;
     }
