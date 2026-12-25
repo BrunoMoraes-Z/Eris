@@ -1128,11 +1128,15 @@ final class McWorld implements WorldBridge {
                 || !type.get().canSummon()) {
             return Optional.empty();
         }
-        Entity entity = type.get().create(current);
+        // A hanging entity takes its position and facing from its support, not the location.
+        Entity entity = McHanging.create(current, type.get(), at.x(), at.y(), at.z());
         if (entity == null) {
-            return Optional.empty();
+            entity = type.get().create(current);
+            if (entity == null) {
+                return Optional.empty();
+            }
+            entity.moveTo(at.x(), at.y(), at.z(), at.yaw(), at.pitch());
         }
-        entity.moveTo(at.x(), at.y(), at.z(), at.yaw(), at.pitch());
         if (entity instanceof net.minecraft.world.entity.Mob mob) {
             mob.finalizeSpawn(
                     current,
