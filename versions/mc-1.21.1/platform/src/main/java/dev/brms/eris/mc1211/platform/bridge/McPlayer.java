@@ -11,12 +11,20 @@ import dev.brms.eris.bridge.OpenView;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.mc1211.platform.PlayerStateMixinSupport;
 import java.util.Optional;
+import java.util.OptionalInt;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
+import net.minecraft.network.protocol.game.ClientboundOpenBookPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 
 /**
@@ -332,6 +340,51 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
                         pos.getZ() + 0.5,
                         player.getRespawnAngle(),
                         0));
+    }
+
+    @Override
+    public void openBook(ItemSnapshot book) {
+        bridge.requireMainThread("player open book");
+        ServerPlayer player = current();
+        if (player == null || player.connection == null) {
+            return;
+        }
+        // Built before anything is sent, so that a bad book leaves the client untouched.
+        ItemStack stack = writtenBook(book);
+        Inventory items = player.getInventory();
+        InventoryMenu menu = player.inventoryMenu;
+        OptionalInt slot = menu.findSlot(items, items.selected);
+        if (slot.isEmpty()) {
+            return;
+        }
+        // Packets only (ADR-022 Amendment H): no inventory slot is written and the menu's state
+        // id is not advanced. The book is not resolved, as on Paper by default.
+        player.connection.send(
+                new ClientboundContainerSetSlotPacket(
+                        InventoryMenu.CONTAINER_ID, menu.getStateId(), slot.getAsInt(), stack));
+        player.connection.send(new ClientboundOpenBookPacket(InteractionHand.MAIN_HAND));
+        player.connection.send(
+                new ClientboundContainerSetSlotPacket(
+                        InventoryMenu.CONTAINER_ID,
+                        menu.getStateId(),
+                        slot.getAsInt(),
+                        items.getSelected()));
+    }
+
+    private ItemStack writtenBook(ItemSnapshot book) {
+        ItemStack stack;
+        try {
+            stack = bridge.itemCodec().toStack(book);
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            // A malformed key, or a mod's codec, can throw something else.
+            throw new IllegalArgumentException("The book could not be decoded: " + book, e);
+        }
+        if (!stack.is(Items.WRITTEN_BOOK)) {
+            throw new IllegalArgumentException("Not a minecraft:written_book: " + book);
+        }
+        return stack;
     }
 
     private ServerPlayer current() {
