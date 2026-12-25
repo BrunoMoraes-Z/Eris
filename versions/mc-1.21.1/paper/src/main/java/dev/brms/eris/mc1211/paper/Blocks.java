@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.BlockTypeInfo;
+import dev.brms.eris.bridge.PistonReaction;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -92,9 +93,15 @@ public final class Blocks {
         return data(state);
     }
 
-    /** How a state answers a piston, read from the game on every call (ADR-022 Amendment G). */
+    /**
+     * How a state answers a piston, read from the game on every call (ADR-022 Amendment G). The
+     * bridge has no answer for a state text the game cannot parse back, such as one with a mod's
+     * property value name outside the parser's characters. That block answers {@code BLOCK}, so a
+     * plugin takes it for one a piston does not move.
+     */
     PistonMoveReaction pistonReaction(String state) {
-        return switch (server.bridge().blocks().pistonReaction(state).orElseThrow()) {
+        var reaction = server.bridge().blocks().pistonReaction(state);
+        return switch (reaction.orElse(PistonReaction.BLOCK)) {
             case NORMAL -> PistonMoveReaction.MOVE;
             case DESTROY -> PistonMoveReaction.BREAK;
             case BLOCK -> PistonMoveReaction.BLOCK;
