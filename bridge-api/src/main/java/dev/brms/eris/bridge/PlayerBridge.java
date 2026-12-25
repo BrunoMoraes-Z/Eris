@@ -364,13 +364,10 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
      * <p>Throws {@code IllegalArgumentException}, with nothing sent, when {@code book} is not a
      * {@code minecraft:written_book} or its components do not parse. Off the main thread the
      * platform throws {@code IllegalStateException}; the binding queues the call with one warning
-     * (ADR-009, class 3). The default throws {@code UnsupportedOperationException} so existing
-     * implementers keep compiling until the platform track overrides it.
+     * (ADR-009, class 3).
      */
     @MainThread
-    default void openBook(ItemSnapshot book) {
-        throw new UnsupportedOperationException("openBook");
-    }
+    void openBook(ItemSnapshot book);
 
     /**
      * Sends one plugin message to this player on {@code channel} (wire id, ADR-037). Returns false

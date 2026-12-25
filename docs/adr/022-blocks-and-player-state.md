@@ -268,7 +268,9 @@ Facts, read with `javap` on the Paper 1.21.1 build 133 server jar:
 | `versions/*/paper` | `ErisPlayer#openBook` in both forms, `ErisBookMeta#spigot()`; `FakeBridge` | Unit tests of the argument checks and messages, the book built from an Adventure `Book`, the queued off-thread call, and every `BookMeta.Spigot` method on both kinds of book |
 | `testkit` | A step in the held item fixture (`helddrive`) | Differential with Paper: inventory and events the same before and after both forms; the client receives the book, the open packet and the real item, in that order |
 
-Known differences from Paper: the slot packets do not advance the menu's state id; an off-thread call is queued with one warning (Paper runs it there); a page whose JSON is over the component's length limit throws, where Paper sends it.
+Known differences from Paper: the slot packets do not advance the menu's state id; an off-thread call is queued with one warning (Paper runs it there); a page whose JSON is over the component's length limit throws, where Paper sends it. A legacy page over 1024 characters set through `spigot()` on a writable book is kept in the meta, but the platform refuses it when the item is written. A translatable title or author with no `GlobalTranslator` translation is sent as the plain serializer renders it.
+
+The `testkit` row is not built: the test client does not read the slot and open-book packets, so the packet order is covered by the platform GameTests only.
 
 No Mixin or listener is added and nothing calls this without plugins, so the idle cost is zero.
 
