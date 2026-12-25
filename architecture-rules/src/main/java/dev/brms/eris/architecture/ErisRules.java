@@ -202,7 +202,11 @@ public final class ErisRules {
                 .doNotHaveFullyQualifiedName(WATCHDOG_CLASS)
                 .should()
                 .resideInAnyPackage(ROOT_PACKAGE, "org.bukkit.craftbukkit..")
-                .as("All classes must live under dev.brms.eris or org.bukkit.craftbukkit")
+                .as(
+                        "All classes must live under dev.brms.eris or org.bukkit.craftbukkit,"
+                                + " or be "
+                                + WATCHDOG_CLASS
+                                + " (ADR-059)")
                 .allowEmptyShould(true);
     }
 

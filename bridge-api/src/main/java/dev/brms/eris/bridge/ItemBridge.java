@@ -41,8 +41,11 @@ public interface ItemBridge {
      * The ids of every tag of the item or block registry, for example {@code minecraft:logs}
      * (Bukkit's {@code Server#getTags}); empty for any other registry id. {@code registryId} is
      * {@link #ITEMS} or {@link #BLOCKS}. Read the members with {@link #tagValues}.
+     *
+     * <p>Any thread may call it, as on Paper. Tags change on a data pack reload, so the ids are
+     * those of the moment of the call, and a later {@link #tagValues} may already see the reload.
      */
-    @MainThread
+    @AnyThread
     List<String> tagKeys(String registryId);
 
     /** Facts about an item, or empty when no item has this key. */

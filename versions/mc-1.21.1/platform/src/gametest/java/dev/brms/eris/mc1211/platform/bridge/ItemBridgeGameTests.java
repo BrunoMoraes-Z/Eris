@@ -209,7 +209,6 @@ public final class ItemBridgeGameTests {
         helper.succeed();
     }
 
-    /** ADR-057: the Paper binding builds EntityType and Biome from these two key lists. */
     /** ADR-059: the tag ids are the registry's own, mod and loader tags included. */
     @GameTest(template = "empty")
     public static void tagKeysAreTheRegistrysTags(GameTestHelper helper) {
@@ -241,6 +240,7 @@ public final class ItemBridgeGameTests {
         helper.succeed();
     }
 
+    /** ADR-057: the Paper binding builds EntityType and Biome from these two key lists. */
     @GameTest(template = "empty")
     public static void entityTypeAndBiomeKeysListModdedEntries(GameTestHelper helper) {
         ItemBridge items = bridge(helper).items();
