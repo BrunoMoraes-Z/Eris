@@ -807,20 +807,179 @@ public class ErisPlayer extends UnsupportedPlayer {
 
     // --- Presentation and body state (ADR-022) --------------------------------------------------
 
-    private static String legacy(net.md_5.bungee.api.chat.BaseComponent[] components) {
-        return components == null
-                ? null
-                : net.md_5.bungee.api.chat.BaseComponent.toLegacyText(components);
+    // --- Titles and action bar (ADR-056) ------------------------------------------------------
+
+    /** Times, subtitle and title as one queued action; a {@code null} part is not sent. */
+    private void showTitleNow(String method, int[] times, String subtitleJson, String titleJson) {
+        AsyncGuard.run(
+                server,
+                method,
+                () -> {
+                    if (times != null) {
+                        bridge.setTitleTimes(times[0], times[1], times[2]);
+                    }
+                    if (subtitleJson != null) {
+                        bridge.sendSubtitleComponent(subtitleJson);
+                    }
+                    if (titleJson != null) {
+                        bridge.sendTitleComponent(titleJson);
+                    }
+                });
+    }
+
+    private static String bungeeJson(net.md_5.bungee.api.chat.BaseComponent[] components) {
+        return components == null ? null : Presentation.json(components);
+    }
+
+    private static String bungeeJson(net.md_5.bungee.api.chat.BaseComponent component) {
+        return component == null ? null : Presentation.json(component);
     }
 
     @Override
     public void sendTitle(com.destroystokyo.paper.Title title) {
-        sendTitleNow(
-                legacy(title.getTitle()),
-                legacy(title.getSubtitle()),
-                title.getFadeIn(),
-                title.getStay(),
-                title.getFadeOut());
+        java.util.Objects.requireNonNull(title, "Title is null");
+        net.md_5.bungee.api.chat.BaseComponent[] subtitle = title.getSubtitle();
+        showTitleNow(
+                "Player#sendTitle",
+                new int[] {title.getFadeIn(), title.getStay(), title.getFadeOut()},
+                subtitle == null ? Presentation.json() : Presentation.json(subtitle),
+                bungeeJson(title.getTitle()));
+    }
+
+    @Override
+    public void updateTitle(com.destroystokyo.paper.Title title) {
+        java.util.Objects.requireNonNull(title, "Title is null");
+        showTitleNow(
+                "Player#updateTitle",
+                new int[] {title.getFadeIn(), title.getStay(), title.getFadeOut()},
+                bungeeJson(title.getSubtitle()),
+                bungeeJson(title.getTitle()));
+    }
+
+    @Override
+    public void showTitle(net.md_5.bungee.api.chat.BaseComponent[] title) {
+        showTitleNow("Player#showTitle", null, null, bungeeJson(title));
+    }
+
+    @Override
+    public void showTitle(net.md_5.bungee.api.chat.BaseComponent title) {
+        showTitleNow("Player#showTitle", null, null, bungeeJson(title));
+    }
+
+    @Override
+    public void showTitle(
+            net.md_5.bungee.api.chat.BaseComponent[] title,
+            net.md_5.bungee.api.chat.BaseComponent[] subtitle,
+            int fadeIn,
+            int stay,
+            int fadeOut) {
+        showTitleNow(
+                "Player#showTitle",
+                new int[] {fadeIn, stay, fadeOut},
+                bungeeJson(subtitle),
+                bungeeJson(title));
+    }
+
+    @Override
+    public void showTitle(
+            net.md_5.bungee.api.chat.BaseComponent title,
+            net.md_5.bungee.api.chat.BaseComponent subtitle,
+            int fadeIn,
+            int stay,
+            int fadeOut) {
+        showTitleNow(
+                "Player#showTitle",
+                new int[] {fadeIn, stay, fadeOut},
+                bungeeJson(subtitle),
+                bungeeJson(title));
+    }
+
+    @Override
+    public void setSubtitle(net.md_5.bungee.api.chat.BaseComponent[] subtitle) {
+        showTitleNow("Player#setSubtitle", null, bungeeJson(subtitle), null);
+    }
+
+    @Override
+    public void setSubtitle(net.md_5.bungee.api.chat.BaseComponent subtitle) {
+        showTitleNow("Player#setSubtitle", null, bungeeJson(subtitle), null);
+    }
+
+    @Override
+    public void setTitleTimes(int fadeIn, int stay, int fadeOut) {
+        showTitleNow("Player#setTitleTimes", new int[] {fadeIn, stay, fadeOut}, null, null);
+    }
+
+    @Override
+    public void showTitle(net.kyori.adventure.title.Title title) {
+        net.kyori.adventure.title.Title.Times times = title.times();
+        showTitleNow(
+                "Player#showTitle",
+                times == null ? null : ticks(times),
+                Presentation.json(title.subtitle()),
+                Presentation.json(title.title()));
+    }
+
+    @Override
+    public <T> void sendTitlePart(net.kyori.adventure.title.TitlePart<T> part, T value) {
+        java.util.Objects.requireNonNull(part, "part");
+        java.util.Objects.requireNonNull(value, "value");
+        if (part == net.kyori.adventure.title.TitlePart.TITLE) {
+            showTitleNow("Player#sendTitlePart", null, null, Presentation.json((Component) value));
+        } else if (part == net.kyori.adventure.title.TitlePart.SUBTITLE) {
+            showTitleNow("Player#sendTitlePart", null, Presentation.json((Component) value), null);
+        } else if (part == net.kyori.adventure.title.TitlePart.TIMES) {
+            showTitleNow(
+                    "Player#sendTitlePart",
+                    ticks((net.kyori.adventure.title.Title.Times) value),
+                    null,
+                    null);
+        } else {
+            throw new IllegalArgumentException("Unknown TitlePart");
+        }
+    }
+
+    private static int[] ticks(net.kyori.adventure.title.Title.Times times) {
+        return new int[] {ticks(times.fadeIn()), ticks(times.stay()), ticks(times.fadeOut())};
+    }
+
+    private static int ticks(java.time.Duration duration) {
+        return duration == null ? -1 : (int) (duration.toMillis() / 50);
+    }
+
+    @Override
+    public void clearTitle() {
+        AsyncGuard.run(server, "Player#clearTitle", () -> bridge.clearTitle(false));
+    }
+
+    private void actionBar(String componentJson) {
+        AsyncGuard.run(server, "Player#sendActionBar", () -> bridge.sendActionBar(componentJson));
+    }
+
+    @Override
+    public void sendActionBar(Component message) {
+        actionBar(Presentation.json(message));
+    }
+
+    @Override
+    public void sendActionBar(String message) {
+        if (message != null && !message.isEmpty()) {
+            actionBar(Presentation.json(Presentation.fromLegacy(message)));
+        }
+    }
+
+    @Override
+    public void sendActionBar(char alternateChar, String message) {
+        if (message != null && !message.isEmpty()) {
+            sendActionBar(
+                    org.bukkit.ChatColor.translateAlternateColorCodes(alternateChar, message));
+        }
+    }
+
+    @Override
+    public void sendActionBar(net.md_5.bungee.api.chat.BaseComponent... message) {
+        if (message != null) {
+            actionBar(Presentation.json(message));
+        }
     }
 
     @Override
@@ -998,16 +1157,44 @@ public class ErisPlayer extends UnsupportedPlayer {
         playEffect(location, effect, EffectData.checked(server, effect, data));
     }
 
+    // --- Sounds (ADR-056) ---------------------------------------------------------------------
+
     private void play(
-            Location at, String key, org.bukkit.SoundCategory category, float volume, float pitch) {
-        if (at == null || key == null) {
+            Location at,
+            String key,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch,
+            long seed) {
+        if (at == null || key == null || category == null) {
             return;
         }
         dev.brms.eris.bridge.LocationRecord where = server.objects().record(at);
         AsyncGuard.run(
                 server,
                 "Player#playSound",
-                () -> bridge.playSound(where, key, category.name(), volume, pitch));
+                () -> bridge.playSound(where, key, category.name(), volume, pitch, seed));
+    }
+
+    private void play(
+            org.bukkit.entity.Entity emitter,
+            String key,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch,
+            long seed) {
+        if (!(emitter instanceof ErisEntity entity) || key == null || category == null) {
+            return;
+        }
+        dev.brms.eris.bridge.EntityBridge from = entity.entityBridge();
+        AsyncGuard.run(
+                server,
+                "Player#playSound",
+                () -> bridge.playSound(from, key, category.name(), volume, pitch, seed));
+    }
+
+    private static String soundKey(org.bukkit.Sound sound) {
+        return sound == null ? null : sound.getKey().asString();
     }
 
     @Override
@@ -1022,14 +1209,12 @@ public class ErisPlayer extends UnsupportedPlayer {
             org.bukkit.SoundCategory category,
             float volume,
             float pitch) {
-        if (sound != null) {
-            play(location, sound.getKey().asString(), category, volume, pitch);
-        }
+        playSound(location, sound, category, volume, pitch, Presentation.randomSeed());
     }
 
     @Override
     public void playSound(Location location, String sound, float volume, float pitch) {
-        play(location, sound, org.bukkit.SoundCategory.MASTER, volume, pitch);
+        playSound(location, sound, org.bukkit.SoundCategory.MASTER, volume, pitch);
     }
 
     @Override
@@ -1039,14 +1224,9 @@ public class ErisPlayer extends UnsupportedPlayer {
             org.bukkit.SoundCategory category,
             float volume,
             float pitch) {
-        play(location, sound, category, volume, pitch);
+        play(location, sound, category, volume, pitch, Presentation.randomSeed());
     }
 
-    /**
-     * The seeded overloads (XSeries, SkinsRestorer's success sound). Known difference: the seed,
-     * which Paper hands to the packet so every client picks the same variant of a sound, is not
-     * passed (the bridge has no seed), so the game picks the variant.
-     */
     @Override
     public void playSound(
             Location location,
@@ -1055,7 +1235,7 @@ public class ErisPlayer extends UnsupportedPlayer {
             float volume,
             float pitch,
             long seed) {
-        playSound(location, sound, category, volume, pitch);
+        play(location, soundKey(sound), category, volume, pitch, seed);
     }
 
     @Override
@@ -1066,51 +1246,286 @@ public class ErisPlayer extends UnsupportedPlayer {
             float volume,
             float pitch,
             long seed) {
-        play(location, sound, category, volume, pitch);
+        play(location, sound, category, volume, pitch, seed);
+    }
+
+    @Override
+    public void playSound(
+            org.bukkit.entity.Entity entity, org.bukkit.Sound sound, float volume, float pitch) {
+        playSound(entity, sound, org.bukkit.SoundCategory.MASTER, volume, pitch);
+    }
+
+    @Override
+    public void playSound(
+            org.bukkit.entity.Entity entity,
+            org.bukkit.Sound sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch) {
+        playSound(entity, sound, category, volume, pitch, Presentation.randomSeed());
+    }
+
+    @Override
+    public void playSound(
+            org.bukkit.entity.Entity entity, String sound, float volume, float pitch) {
+        playSound(entity, sound, org.bukkit.SoundCategory.MASTER, volume, pitch);
+    }
+
+    @Override
+    public void playSound(
+            org.bukkit.entity.Entity entity,
+            String sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch) {
+        play(entity, sound, category, volume, pitch, Presentation.randomSeed());
+    }
+
+    @Override
+    public void playSound(
+            org.bukkit.entity.Entity entity,
+            org.bukkit.Sound sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch,
+            long seed) {
+        play(entity, soundKey(sound), category, volume, pitch, seed);
+    }
+
+    @Override
+    public void playSound(
+            org.bukkit.entity.Entity entity,
+            String sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch,
+            long seed) {
+        play(entity, sound, category, volume, pitch, seed);
+    }
+
+    /** A {@code null} key or category reaches the bridge as "every one". */
+    private void stop(String key, String category) {
+        AsyncGuard.run(server, "Player#stopSound", () -> bridge.stopSound(key, category));
     }
 
     @Override
     public void stopSound(String sound) {
-        AsyncGuard.run(server, "Player#stopSound", () -> bridge.stopSound(sound, null));
+        if (sound != null) {
+            stop(sound, null);
+        }
     }
 
     @Override
     public void stopSound(String sound, org.bukkit.SoundCategory category) {
-        String name = category == null ? null : category.name();
-        AsyncGuard.run(server, "Player#stopSound", () -> bridge.stopSound(sound, name));
+        if (sound != null) {
+            stop(sound, category == null ? null : category.name());
+        }
     }
 
-    private volatile String tabHeader;
-    private volatile String tabFooter;
+    @Override
+    public void stopSound(org.bukkit.Sound sound) {
+        stopSound(soundKey(sound));
+    }
 
     @Override
-    public String getPlayerListHeader() {
+    public void stopSound(org.bukkit.Sound sound, org.bukkit.SoundCategory category) {
+        stopSound(soundKey(sound), category);
+    }
+
+    @Override
+    public void stopSound(org.bukkit.SoundCategory category) {
+        if (category != null) {
+            stop(null, category.name());
+        }
+    }
+
+    @Override
+    public void stopAllSounds() {
+        stop(null, null);
+    }
+
+    @Override
+    public void playSound(net.kyori.adventure.sound.Sound sound) {
+        AdventureSound played = AdventureSound.of(sound);
+        AsyncGuard.run(
+                server,
+                "Player#playSound",
+                () ->
+                        bridge.playSound(
+                                bridge.location(),
+                                played.key(),
+                                played.category(),
+                                played.volume(),
+                                played.pitch(),
+                                played.seed()));
+    }
+
+    @Override
+    public void playSound(net.kyori.adventure.sound.Sound sound, double x, double y, double z) {
+        AdventureSound played = AdventureSound.of(sound);
+        AsyncGuard.run(
+                server,
+                "Player#playSound",
+                () ->
+                        bridge.playSound(
+                                new dev.brms.eris.bridge.LocationRecord(
+                                        bridge.worldKey(), x, y, z, 0, 0),
+                                played.key(),
+                                played.category(),
+                                played.volume(),
+                                played.pitch(),
+                                played.seed()));
+    }
+
+    @Override
+    public void playSound(
+            net.kyori.adventure.sound.Sound sound,
+            net.kyori.adventure.sound.Sound.Emitter emitter) {
+        AdventureSound played = AdventureSound.of(sound);
+        dev.brms.eris.bridge.EntityBridge from;
+        if (emitter == net.kyori.adventure.sound.Sound.Emitter.self()) {
+            from = bridge;
+        } else if (emitter instanceof ErisEntity entity) {
+            from = entity.entityBridge();
+        } else {
+            throw new IllegalArgumentException(
+                    "Sound emitter must be an Entity or self(), but was: " + emitter);
+        }
+        AsyncGuard.run(
+                server,
+                "Player#playSound",
+                () ->
+                        bridge.playSound(
+                                from,
+                                played.key(),
+                                played.category(),
+                                played.volume(),
+                                played.pitch(),
+                                played.seed()));
+    }
+
+    @Override
+    public void stopSound(net.kyori.adventure.sound.SoundStop stop) {
+        net.kyori.adventure.key.Key key = stop.sound();
+        net.kyori.adventure.sound.Sound.Source source = stop.source();
+        stop(
+                key == null ? null : key.asString(),
+                source == null ? null : Presentation.category(source));
+    }
+
+    /** An Adventure sound, read before the action is queued. */
+    private record AdventureSound(
+            String key, String category, float volume, float pitch, long seed) {
+
+        static AdventureSound of(net.kyori.adventure.sound.Sound sound) {
+            return new AdventureSound(
+                    sound.name().asString(),
+                    Presentation.category(sound.source()),
+                    sound.volume(),
+                    sound.pitch(),
+                    sound.seed().orElseGet(Presentation::randomSeed));
+        }
+    }
+
+    // --- Tab list (ADR-056): one state for the string, BungeeCord and Adventure forms ----------
+
+    private volatile Component tabHeader;
+    private volatile Component tabFooter;
+
+    /** Queued after the fields are written and read when it runs: the last write wins. */
+    private void sendTabList() {
+        AsyncGuard.run(
+                server,
+                "Player#setPlayerListHeaderFooter",
+                () -> {
+                    Component header = tabHeader;
+                    Component footer = tabFooter;
+                    bridge.setTabListComponents(
+                            header == null ? null : Presentation.json(header),
+                            footer == null ? null : Presentation.json(footer));
+                });
+    }
+
+    @Override
+    public Component playerListHeader() {
         return tabHeader;
     }
 
     @Override
-    public String getPlayerListFooter() {
+    public Component playerListFooter() {
         return tabFooter;
     }
 
     @Override
+    public String getPlayerListHeader() {
+        return Presentation.toLegacy(tabHeader);
+    }
+
+    @Override
+    public String getPlayerListFooter() {
+        return Presentation.toLegacy(tabFooter);
+    }
+
+    private void tabHeaderOnly(Component header) {
+        tabHeader = header;
+        sendTabList();
+    }
+
+    private void tabFooterOnly(Component footer) {
+        tabFooter = footer;
+        sendTabList();
+    }
+
+    private void tabBoth(Component header, Component footer) {
+        tabHeader = header;
+        tabFooter = footer;
+        sendTabList();
+    }
+
+    @Override
     public void setPlayerListHeader(String header) {
-        setPlayerListHeaderFooter(header, tabFooter);
+        tabHeaderOnly(Presentation.fromLegacy(header));
     }
 
     @Override
     public void setPlayerListFooter(String footer) {
-        setPlayerListHeaderFooter(tabHeader, footer);
+        tabFooterOnly(Presentation.fromLegacy(footer));
     }
 
     @Override
     public void setPlayerListHeaderFooter(String header, String footer) {
-        this.tabHeader = header;
-        this.tabFooter = footer;
-        AsyncGuard.run(
-                server,
-                "Player#setPlayerListHeaderFooter",
-                () -> bridge.setTabListHeaderFooter(header, footer));
+        tabBoth(Presentation.fromLegacy(header), Presentation.fromLegacy(footer));
+    }
+
+    @Override
+    public void setPlayerListHeaderFooter(
+            net.md_5.bungee.api.chat.BaseComponent[] header,
+            net.md_5.bungee.api.chat.BaseComponent[] footer) {
+        tabBoth(Presentation.component(header), Presentation.component(footer));
+    }
+
+    @Override
+    public void setPlayerListHeaderFooter(
+            net.md_5.bungee.api.chat.BaseComponent header,
+            net.md_5.bungee.api.chat.BaseComponent footer) {
+        tabBoth(
+                header == null ? null : Presentation.component(header),
+                footer == null ? null : Presentation.component(footer));
+    }
+
+    @Override
+    public void sendPlayerListHeader(Component header) {
+        tabHeaderOnly(header);
+    }
+
+    @Override
+    public void sendPlayerListFooter(Component footer) {
+        tabFooterOnly(footer);
+    }
+
+    @Override
+    public void sendPlayerListHeaderAndFooter(Component header, Component footer) {
+        tabBoth(header, footer);
     }
 
     @Override
@@ -1632,24 +2047,71 @@ public class ErisPlayer extends UnsupportedPlayer {
 
     // --- Spigot ----------------------------------------------------------------------------------
 
+    private void spigotChat(String componentJson) {
+        AsyncGuard.run(server, "Player#sendMessage", () -> bridge.sendComponent(componentJson));
+    }
+
+    /** The action bar is its own place; every other position is the chat (ADR-056). */
+    private void spigotAt(net.md_5.bungee.api.ChatMessageType position, String componentJson) {
+        if (position == net.md_5.bungee.api.ChatMessageType.ACTION_BAR) {
+            actionBar(componentJson);
+        } else {
+            spigotChat(componentJson);
+        }
+    }
+
     private final Player.Spigot spigot =
             new Player.Spigot() {
                 @Override
                 public void sendMessage(net.md_5.bungee.api.chat.BaseComponent component) {
-                    sendMessage(new net.md_5.bungee.api.chat.BaseComponent[] {component});
+                    spigotChat(Presentation.json(component));
                 }
 
                 @Override
                 public void sendMessage(net.md_5.bungee.api.chat.BaseComponent... components) {
-                    String json = net.md_5.bungee.chat.ComponentSerializer.toString(components);
-                    AsyncGuard.run(server, "Player#sendMessage", () -> bridge.sendComponent(json));
+                    spigotChat(Presentation.json(components));
+                }
+
+                @Override
+                public void sendMessage(
+                        UUID sender, net.md_5.bungee.api.chat.BaseComponent component) {
+                    sendMessage(component);
+                }
+
+                @Override
+                public void sendMessage(
+                        UUID sender, net.md_5.bungee.api.chat.BaseComponent... components) {
+                    sendMessage(components);
+                }
+
+                @Override
+                public void sendMessage(
+                        net.md_5.bungee.api.ChatMessageType position,
+                        net.md_5.bungee.api.chat.BaseComponent component) {
+                    spigotAt(position, Presentation.json(component));
                 }
 
                 @Override
                 public void sendMessage(
                         net.md_5.bungee.api.ChatMessageType position,
                         net.md_5.bungee.api.chat.BaseComponent... components) {
-                    sendMessage(components);
+                    spigotAt(position, Presentation.json(components));
+                }
+
+                @Override
+                public void sendMessage(
+                        net.md_5.bungee.api.ChatMessageType position,
+                        UUID sender,
+                        net.md_5.bungee.api.chat.BaseComponent component) {
+                    sendMessage(position, component);
+                }
+
+                @Override
+                public void sendMessage(
+                        net.md_5.bungee.api.ChatMessageType position,
+                        UUID sender,
+                        net.md_5.bungee.api.chat.BaseComponent... components) {
+                    sendMessage(position, components);
                 }
 
                 @Override

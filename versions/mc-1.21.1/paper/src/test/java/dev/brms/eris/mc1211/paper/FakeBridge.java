@@ -57,6 +57,15 @@ final class FakeBridge implements GameBridge {
     final FakeItems items = new FakeItems(this);
     final FakeItems.FakeInventoryHooks inventoryHooks = new FakeItems.FakeInventoryHooks();
 
+    /** Mod entity types the fake game has (ADR-057). */
+    final java.util.Set<String> moddedEntityTypes = new java.util.HashSet<>();
+
+    boolean creates(String entityTypeKey) {
+        return moddedEntityTypes.contains(entityTypeKey)
+                || entityTypeKey.startsWith("minecraft:")
+                        && !entityTypeKey.equals("minecraft:player");
+    }
+
     /** A sender that records what it is sent. */
     static class FakeSender implements CommandSenderBridge {
         final String name;
@@ -330,11 +339,69 @@ final class FakeBridge implements GameBridge {
             titles.add(reset ? "reset" : "hide");
         }
 
+        /** The presentation calls of ADR-056, in order. */
+        final List<String> presentation = new CopyOnWriteArrayList<>();
+
+        private void presented(String operation, String call) {
+            game.requireMain(operation);
+            presentation.add(call);
+        }
+
+        @Override
+        public void sendActionBar(String componentJson) {
+            presented("player action bar", "bar " + componentJson);
+        }
+
+        @Override
+        public void setTitleTimes(int fadeIn, int stay, int fadeOut) {
+            presented("player title", "times " + fadeIn + "," + stay + "," + fadeOut);
+        }
+
+        @Override
+        public void sendTitleComponent(String componentJson) {
+            presented("player title", "title " + componentJson);
+        }
+
+        @Override
+        public void sendSubtitleComponent(String componentJson) {
+            presented("player title", "subtitle " + componentJson);
+        }
+
+        /** The seed of each sound, in the order of {@code sounds}. */
+        final List<Long> seeds = new CopyOnWriteArrayList<>();
+
+        /** The emitter of each sound that follows an entity. */
+        final List<dev.brms.eris.bridge.EntityBridge> emitters = new CopyOnWriteArrayList<>();
+
+        /** The place of each sound at a position. */
+        final List<LocationRecord> places = new CopyOnWriteArrayList<>();
+
         @Override
         public void playSound(
-                LocationRecord at, String soundKey, String category, float volume, float pitch) {
+                LocationRecord at,
+                String soundKey,
+                String category,
+                float volume,
+                float pitch,
+                long seed) {
             game.requireMain("player sound");
             sounds.add(soundKey + "|" + category + "|" + volume + "|" + pitch);
+            places.add(at);
+            seeds.add(seed);
+        }
+
+        @Override
+        public void playSound(
+                dev.brms.eris.bridge.EntityBridge emitter,
+                String soundKey,
+                String category,
+                float volume,
+                float pitch,
+                long seed) {
+            game.requireMain("player sound");
+            sounds.add(soundKey + "|" + category + "|" + volume + "|" + pitch);
+            emitters.add(emitter);
+            seeds.add(seed);
         }
 
         @Override
@@ -344,7 +411,7 @@ final class FakeBridge implements GameBridge {
         }
 
         @Override
-        public void setTabListHeaderFooter(String header, String footer) {
+        public void setTabListComponents(String header, String footer) {
             game.requireMain("player tab list");
             tabHeader = header;
             tabFooter = footer;

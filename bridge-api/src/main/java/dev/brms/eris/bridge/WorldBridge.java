@@ -60,7 +60,12 @@ public interface WorldBridge {
     @AnyThread
     LocationRecord spawn();
 
-    /** Sets the world spawn; returns {@code false} when the position was refused. */
+    /**
+     * Sets the world spawn; returns {@code false} when the position was refused. The game keeps one
+     * spawn for all dimensions, the overworld's, so any other dimension refuses (ADR-058): the game
+     * would store nothing, but keep the chunks around the position loaded and point the compass of
+     * every player at it.
+     */
     @MainThread
     boolean setSpawn(LocationRecord spawn);
 
@@ -541,4 +546,94 @@ public interface WorldBridge {
     /** Whether any of the six neighbours powers the position ({@code Level#hasNeighborSignal}). */
     @MainThread
     boolean hasNeighborSignal(int x, int y, int z);
+
+    // --- ADR-058 ------------------------------------------------------------------------------
+
+    /** The names are those of the game and of Bukkit. */
+    enum Difficulty {
+        PEACEFUL,
+        EASY,
+        NORMAL,
+        HARD
+    }
+
+    /** The difficulty (racy snapshot). The game keeps one for all dimensions. */
+    @AnyThread
+    Difficulty difficulty();
+
+    /**
+     * Sets the difficulty of the server, past a lock, as Paper does; hardcore keeps {@code HARD}.
+     * Only the overworld may: plugins write every world in turn, and the last one would win for
+     * all. A difficulty that is already set changes nothing.
+     *
+     * @return {@code false} when the world is unloaded, or is not the overworld and the difficulty
+     *     differs from the one asked for
+     */
+    @MainThread
+    boolean setDifficulty(Difficulty difficulty);
+
+    /** Whether players may hurt each other here: {@link #setPvpAllowed}, or the server's rule. */
+    @AnyThread
+    boolean pvpAllowed();
+
+    /**
+     * Allows or forbids PvP in this dimension alone, over the server's rule, until the server
+     * stops. The rule itself ({@link ServerInfoBridge#pvpAllowed}) stays.
+     */
+    @MainThread
+    void setPvpAllowed(boolean allowed);
+
+    /**
+     * The value a game rule has in a new world, in the text form of {@link #gameRule}; empty when
+     * no rule has this name.
+     */
+    @AnyThread
+    Optional<String> gameRuleDefault(String name);
+
+    /** The coordinate scale of the dimension type: 8 for the nether. */
+    @AnyThread
+    double coordinateScale();
+
+    /** Whether the dimension type has sky light. */
+    @AnyThread
+    boolean hasSkyLight();
+
+    /** Whether the world generates as a superflat one ({@code ServerLevel#isFlat}). */
+    @AnyThread
+    boolean isFlat();
+
+    /** Whether the server generates structures. The game keeps one answer for all dimensions. */
+    @AnyThread
+    boolean generatesStructures();
+
+    // --- ADR-056: sounds ----------------------------------------------------------------------
+
+    /**
+     * Plays a sound at a place to the players in its range, the game's own way ({@code
+     * ServerLevel#playSeededSound}): NeoForge's {@code PlayLevelSoundEvent} fires, so a mod may
+     * change or stop it. Arguments as in {@link PlayerBridge#playSound(LocationRecord, String,
+     * String, float, float, long)}; the coordinates are read in this world, whatever {@code at}
+     * names. Nothing happens in an unloaded world.
+     */
+    @MainThread
+    void playSound(
+            LocationRecord at,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed);
+
+    /**
+     * Plays a sound that follows an entity to the players in its range, as the form above. Nothing
+     * happens when the entity is gone or in another world.
+     */
+    @MainThread
+    void playSound(
+            EntityBridge emitter,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed);
 }

@@ -110,4 +110,10 @@ public interface GameBridge {
     /** Boss bars (ADR-053). */
     @AnyThread
     BossBars bossBars();
+
+    /** Scoreboards (ADR-058). The default throws until the platform implements it, then it goes. */
+    @AnyThread
+    default Scoreboards scoreboards() {
+        throw new UnsupportedOperationException("GameBridge#scoreboards");
+    }
 }

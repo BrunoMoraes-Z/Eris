@@ -41,7 +41,7 @@ def fetchServicePlugins = tasks.register('fetchServicePlugins') {
     inputs.file('service-plugins.properties')
     outputs.dir(serviceCache)
     doLast {
-        ['vault', 'papi', 'essentials', 'essentialsspawn', 'griefprevention', 'chestshop', 'worldedit', 'fawe', 'worldguard', 'skinsrestorer', 'protocollib', 'luckperms'].each { key ->
+        ['vault', 'papi', 'essentials', 'essentialsspawn', 'griefprevention', 'chestshop', 'worldedit', 'fawe', 'worldguard', 'skinsrestorer', 'protocollib', 'luckperms', 'multiverse'].each { key ->
             dev.brms.eris.buildlogic.PinnedDownload.fetch(
                     java.net.URI.create(servicePins.getProperty("${key}.url")),
                     serviceJar(key).toPath(),

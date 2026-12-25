@@ -5,6 +5,7 @@ package dev.brms.eris.mc1211.paper;
 import dev.brms.eris.bridge.EffectInfo;
 import dev.brms.eris.bridge.EnchantmentInfo;
 import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.EntityTypeInfo;
 import dev.brms.eris.bridge.HeldSlotChange;
 import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.InventoryBridge;
@@ -26,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * A fake item registry and containers for the binding tests: the vanilla enchantments Paper's
@@ -33,6 +35,14 @@ import java.util.Optional;
  * Component values are kept as given (SNBT), which is all the binding reads.
  */
 final class FakeItems implements ItemBridge {
+    /** The facts of the entity types a test sets; a key it does not set has none. */
+    final Map<String, EntityTypeInfo> entityTypes = new ConcurrentHashMap<>();
+
+    @Override
+    public Optional<EntityTypeInfo> entityType(String key) {
+        return Optional.ofNullable(entityTypes.get(key));
+    }
+
     @Override
     public int itemRawId(String itemKey) {
         return itemKey.equals("minecraft:music_disc_13")
@@ -131,8 +141,15 @@ final class FakeItems implements ItemBridge {
                 key, new ItemTypeInfo(key, stack, damage, block, "item." + key.replace(':', '.')));
     }
 
+    /** Registries a test fills itself, or makes throw (ADR-057). */
+    final java.util.Map<String, java.util.function.Supplier<List<String>>> registries =
+            new java.util.HashMap<>();
+
     @Override
     public List<String> keys(String registryId) {
+        if (registries.containsKey(registryId)) {
+            return registries.get(registryId).get();
+        }
         if (ITEMS.equals(registryId)) {
             return new ArrayList<>(items.keySet());
         }

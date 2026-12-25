@@ -884,10 +884,10 @@ public final class BlockBridgeGameTests {
             player.sendTitle("A", "B", 5, 20, 5);
             player.clearTitle(true);
             player.playSound(
-                    player.location(), "minecraft:entity.player.levelup", "MASTER", 1f, 1f);
-            player.playSound(player.location(), "custom:thing", "PLAYERS", 1f, 1f);
+                    player.location(), "minecraft:entity.player.levelup", "MASTER", 1f, 1f, 1L);
+            player.playSound(player.location(), "custom:thing", "PLAYERS", 1f, 1f, 2L);
             player.stopSound(null, null);
-            player.setTabListHeaderFooter("head", "foot");
+            player.setTabListComponents("{\"text\":\"head\"}", "{\"text\":\"foot\"}");
             player.setTabListName("Nick");
             require(helper, player.tabListName().orElse("").equals("Nick"), "tab name");
             player.setTabListName(null);
