@@ -33,14 +33,22 @@ final class MainQueue {
         }
     }
 
-    /** Runs everything queued so far; called once per tick on the main thread. */
+    /**
+     * Runs everything queued so far; called once per tick on the main thread. A failing task is
+     * logged and the rest still run, also for an {@code Error} such as a plugin's {@code
+     * NoSuchMethodError} or a stack overflow. Any other {@code VirtualMachineError} is thrown on,
+     * as the JVM cannot be trusted after it; the tasks behind it stay queued.
+     */
     void drain() {
         Runnable task;
         while ((task = pending.poll()) != null) {
             try {
                 task.run();
-            } catch (RuntimeException e) {
-                logger.log(Level.WARNING, "A deferred main-thread task failed", e);
+            } catch (Throwable t) {
+                if (t instanceof VirtualMachineError fatal && !(t instanceof StackOverflowError)) {
+                    throw fatal;
+                }
+                logger.log(Level.WARNING, "A deferred main-thread task failed", t);
             }
         }
     }
