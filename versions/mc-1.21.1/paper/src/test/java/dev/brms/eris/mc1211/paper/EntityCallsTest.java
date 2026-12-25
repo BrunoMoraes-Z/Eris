@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.brms.eris.bridge.EntityOrigin;
+import dev.brms.eris.bridge.EntitySpawn;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.Vec3d;
 import java.io.IOException;
@@ -187,7 +188,6 @@ class EntityCallsTest {
     @Test
     void thePassengerWritesCheckTheirArgumentsAsPaper() {
         Entity pig = wrap(fake("minecraft:pig"));
-        Entity zombie = wrap(fake("minecraft:zombie"));
 
         assertThatThrownBy(() -> pig.addPassenger(null))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -198,49 +198,150 @@ class EntityCallsTest {
         assertThatThrownBy(() -> pig.addPassenger(pig)).hasMessage("Entity cannot ride itself.");
         assertThatThrownBy(() -> pig.setPassenger(pig)).hasMessage("Entity cannot ride itself.");
         assertThat(pig.setPassenger(null)).isFalse();
-        assertThatThrownBy(() -> pig.addPassenger(zombie))
-                .isInstanceOf(UnsupportedOperationException.class);
     }
 
     @Test
-    void withoutTheFacadeARefusedSetPassengerEjectsNobody() {
+    void setPassengerEjectsThenRidesWithoutForceAndAddPassengerForces() {
+        bridge.worlds.rides.clear();
+        FakeWorlds.FakeLiving vehicle = fake("minecraft:slime");
+        FakeWorlds.FakeLiving old = fake("minecraft:zombie");
+        vehicle.passengers.add(old);
+        old.vehicle = vehicle;
+
+        assertThat(wrap(vehicle).setPassenger(wrap(fake("minecraft:pig")))).isTrue();
+        assertThat(vehicle.passengers).doesNotContain(old);
+        assertThat(wrap(vehicle).addPassenger(wrap(fake("minecraft:cow")))).isTrue();
+        assertThat(wrap(vehicle).removePassenger(wrap(old))).isTrue();
+
+        assertThat(bridge.worlds.rides)
+                .containsExactly(
+                        "ride minecraft:pig on minecraft:slime false",
+                        "ride minecraft:cow on minecraft:slime true",
+                        "stop minecraft:zombie");
+    }
+
+    @Test
+    void anEntityOutsideTheWorldNeitherRidesNorIsRidden() {
         FakeWorlds.FakeLiving vehicle = fake("minecraft:pig");
         FakeWorlds.FakeLiving rider = fake("minecraft:zombie");
         vehicle.passengers.add(rider);
         rider.vehicle = vehicle;
+        FakeWorlds.FakeLiving gone = fake("minecraft:cow");
+        Entity goneEntity = wrap(gone);
+        goneEntity.remove();
 
-        assertThatThrownBy(() -> wrap(vehicle).setPassenger(wrap(fake("minecraft:zombie"))))
-                .isInstanceOf(UnsupportedOperationException.class);
-
+        assertThat(wrap(vehicle).setPassenger(goneEntity)).isFalse();
+        assertThat(wrap(vehicle).addPassenger(goneEntity)).isFalse();
+        assertThat(goneEntity.addPassenger(wrap(rider))).isFalse();
+        // A refused setPassenger ejects nobody.
         assertThat(vehicle.passengers).containsExactly(rider);
     }
 
     @Test
-    void removingTheOnlyPassengerEjectsIt() {
-        FakeWorlds.FakeLiving vehicle = fake("minecraft:pig");
-        FakeWorlds.FakeLiving rider = fake("minecraft:zombie");
-        vehicle.passengers.add(rider);
-        rider.vehicle = vehicle;
-
-        // Paper takes the passenger off whatever it rides, so any entity may be asked.
-        assertThat(wrap(fake("minecraft:cow")).removePassenger(wrap(rider))).isTrue();
-
-        assertThat(vehicle.passengers).isEmpty();
-    }
-
-    @Test
-    void removingOneOfSeveralPassengersIsRefusedAndRemovesNone() {
+    void removePassengerTakesOnlyThatPassengerOffWhateverItRides() {
         FakeWorlds.FakeLiving vehicle = fake("minecraft:pig");
         FakeWorlds.FakeLiving first = fake("minecraft:zombie");
         FakeWorlds.FakeLiving second = fake("minecraft:zombie");
         vehicle.passengers.add(first);
         vehicle.passengers.add(second);
         first.vehicle = vehicle;
+        second.vehicle = vehicle;
 
-        assertThatThrownBy(() -> wrap(vehicle).removePassenger(wrap(first)))
-                .isInstanceOf(UnsupportedOperationException.class);
+        assertThat(wrap(fake("minecraft:cow")).removePassenger(wrap(first))).isTrue();
 
-        assertThat(vehicle.passengers).containsExactly(first, second);
+        assertThat(vehicle.passengers).containsExactly(second);
+    }
+
+    private void onSpawn(java.util.function.Consumer<CreatureSpawnEvent> action) {
+        HandlerList.unregisterAll(listener);
+        Bukkit.getPluginManager()
+                .registerEvent(
+                        CreatureSpawnEvent.class,
+                        listener,
+                        EventPriority.NORMAL,
+                        (l, event) -> action.accept((CreatureSpawnEvent) event),
+                        plugin);
+    }
+
+    /** Mounts the entity on the way in, both ways, as a plugin may before it is added. */
+    private void mountBothWays(Entity spawning, Entity vehicle, Entity rider) {
+        assertThat(vehicle.addPassenger(spawning)).isTrue();
+        assertThat(spawning.addPassenger(rider)).isTrue();
+    }
+
+    private void assertNothingAttached(
+            Entity refused, FakeWorlds.FakeLiving vehicle, FakeWorlds.FakeLiving rider) {
+        assertThat(vehicle.passengers).isEmpty();
+        assertThat(rider.vehicle).isNull();
+        // And nothing can be attached afterwards, in either direction.
+        assertThat(wrap(vehicle).addPassenger(refused)).isFalse();
+        assertThat(refused.addPassenger(wrap(rider))).isFalse();
+        assertThat(refused.setPassenger(wrap(rider))).isFalse();
+        assertThat(vehicle.passengers).isEmpty();
+        assertThat(rider.vehicle).isNull();
+    }
+
+    @Test
+    void aCancelledSpawnKeepsNoMount() {
+        FakeWorlds.FakeLiving horse = fake("minecraft:horse");
+        FakeWorlds.FakeLiving pig = fake("minecraft:pig");
+        onSpawn(event -> {
+            mountBothWays(event.getEntity(), wrap(horse), wrap(pig));
+            event.setCancelled(true);
+        });
+
+        Entity refused = world().spawn(where(), ArmorStand.class);
+
+        assertNothingAttached(refused, horse, pig);
+    }
+
+    @Test
+    void aSpawnFunctionThatThrowsKeepsNoMount() {
+        FakeWorlds.FakeLiving horse = fake("minecraft:horse");
+        FakeWorlds.FakeLiving pig = fake("minecraft:pig");
+        List<Entity> given = new ArrayList<>();
+        onSpawn(event -> {});
+
+        assertThatThrownBy(() ->
+                        world().spawn(
+                                        where(),
+                                        ArmorStand.class,
+                                        stand -> {
+                                            given.add(stand);
+                                            mountBothWays(stand, wrap(horse), wrap(pig));
+                                            throw new IllegalStateException("boom");
+                                        }))
+                .hasMessage("boom");
+
+        assertNothingAttached(given.get(0), horse, pig);
+    }
+
+    @Test
+    void anAcceptedSpawnKeepsItsMounts() {
+        FakeWorlds.FakeLiving horse = fake("minecraft:horse");
+        FakeWorlds.FakeLiving zombie = fake("minecraft:zombie");
+        onSpawn(event -> assertThat(wrap(horse).addPassenger(event.getEntity())).isTrue());
+        bridge.worlds.world("minecraft:overworld").entities.remove(zombie);
+
+        bridge.entitySpawn.fire(new EntitySpawn(zombie, false));
+
+        assertThat(horse.passengers).containsExactly(zombie);
+    }
+
+    @Test
+    void aModsVetoUndoesOnlyWhatPluginsMounted() {
+        FakeWorlds.FakeLiving jockey = fake("minecraft:skeleton");
+        FakeWorlds.FakeLiving spider = fake("minecraft:spider");
+        FakeWorlds.FakeLiving horse = fake("minecraft:horse");
+        jockey.vehicle = spider;
+        spider.passengers.add(jockey);
+        onSpawn(event -> assertThat(wrap(horse).addPassenger(event.getEntity())).isTrue());
+        bridge.worlds.world("minecraft:overworld").entities.remove(spider);
+
+        bridge.entitySpawn.fire(new EntitySpawn(spider, false, true));
+
+        assertThat(horse.passengers).isEmpty();
+        assertThat(spider.passengers).containsExactly(jockey);
     }
 
     @Test

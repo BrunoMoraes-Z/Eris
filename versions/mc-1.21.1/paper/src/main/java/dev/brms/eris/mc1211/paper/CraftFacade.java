@@ -181,30 +181,10 @@ public interface CraftFacade {
     // --- What only the game objects can do: the bridge has no member for it ---------------------
 
     /**
-     * {@code Entity#startRiding(vehicle, force)} on the live game entities, on the server thread.
-     * False when either is gone, they are in different levels, or the game (or a mod) refuses.
-     */
-    default boolean startRiding(EntityBridge vehicle, EntityBridge passenger, boolean force) {
-        throw Unsupported.method("Entity#addPassenger(Entity)");
-    }
-
-    /**
      * The loot table and seed of a mob ({@code Mob#getLootTable}, {@code Mob#getLootTableSeed});
      * the table is null when the entity is gone or is not a mob.
      */
     default dev.brms.eris.bridge.BlockLoot mobLoot(LivingEntityBridge mob) {
         throw Unsupported.method("Lootable#getLootTable()");
-    }
-
-    /**
-     * Whether the game entity is in a level ({@code Entity#isAddedToLevel}), on the server thread.
-     */
-    default boolean inLevel(EntityBridge entity) {
-        throw Unsupported.method("Entity#addPassenger(Entity)");
-    }
-
-    /** {@code Entity#stopRiding()} on the live game entity, on the server thread. */
-    default void stopRiding(EntityBridge passenger) {
-        throw Unsupported.method("Entity#removePassenger(Entity)");
     }
 }

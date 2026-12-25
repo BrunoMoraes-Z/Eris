@@ -274,35 +274,6 @@ public final class CraftFacadeImpl implements CraftFacade {
         return new org.bukkit.craftbukkit.inventory.CraftInventoryPlayer(server, inventory, holder);
     }
 
-    /**
-     * Paper's {@code Entity#startRiding} refuses a vehicle of another level, which the game's does
-     * not; a handle is null for a removed entity, so one is never attached to a vehicle (it would
-     * be saved with it and come back twice).
-     */
-    @Override
-    public boolean startRiding(EntityBridge vehicle, EntityBridge passenger, boolean force) {
-        net.minecraft.world.entity.Entity mount = handle(vehicle);
-        net.minecraft.world.entity.Entity rider = handle(passenger);
-        return mount != null
-                && rider != null
-                && mount.level() == rider.level()
-                && rider.startRiding(mount, force);
-    }
-
-    @Override
-    public boolean inLevel(EntityBridge entity) {
-        net.minecraft.world.entity.Entity live = handle(entity);
-        return live != null && live.isAddedToLevel();
-    }
-
-    @Override
-    public void stopRiding(EntityBridge passenger) {
-        net.minecraft.world.entity.Entity rider = handle(passenger);
-        if (rider != null) {
-            rider.stopRiding();
-        }
-    }
-
     @Override
     public dev.brms.eris.bridge.BlockLoot mobLoot(LivingEntityBridge entity) {
         if (!(handle(entity) instanceof net.minecraft.world.entity.Mob mob)) {

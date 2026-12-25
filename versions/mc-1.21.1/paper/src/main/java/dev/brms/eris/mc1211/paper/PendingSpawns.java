@@ -48,7 +48,7 @@ final class PendingSpawns {
      * refused loses every link, as Paper discards what rides it and what it rides. A mod's veto
      * leaves the game's own mounts alone (ADR-028).
      */
-    void end(CraftFacade facade, EntitySpawn spawn) {
+    void end(EntitySpawn spawn) {
         List<Mount> mounts = spawning.remove(spawn.entity().uuid());
         if (mounts == null || !spawn.cancelled()) {
             return;
@@ -60,21 +60,21 @@ final class PendingSpawns {
                             .filter(v -> v.uuid().equals(mount.vehicle().uuid()))
                             .isPresent();
             if (still) {
-                facade.stopRiding(mount.rider());
+                mount.rider().stopRiding();
             }
         }
         if (!spawn.vetoed()) {
-            detach(facade, spawn.entity());
+            detach(spawn.entity());
         }
     }
 
     /** Takes the riders off a refused entity, and the entity off its vehicle. */
-    static void detach(CraftFacade facade, EntityBridge entity) {
+    static void detach(EntityBridge entity) {
         if (!entity.passengers().isEmpty()) {
             entity.ejectPassengers();
         }
         if (entity.vehicle().isPresent()) {
-            facade.stopRiding(entity);
+            entity.stopRiding();
         }
     }
 }

@@ -585,16 +585,10 @@ public class ErisWorld extends UnsupportedWorld {
         }
     }
 
-    /**
-     * A plugin's entity the game did not take in (a mod's late veto): nothing may stay attached to
-     * it. Without the facade a plugin cannot have mounted anything.
-     */
-    private void detachIfRefused(Entity spawned) {
-        CraftFacade facade = server.objects().facade();
-        if (facade != null
-                && spawned instanceof ErisEntity entity
-                && !facade.inLevel(entity.entityBridge())) {
-            PendingSpawns.detach(facade, entity.entityBridge());
+    /** A plugin's entity the game did not take in (a mod's late veto): nothing stays attached. */
+    private static void detachIfRefused(Entity spawned) {
+        if (spawned instanceof ErisEntity entity && !entity.entityBridge().isInWorld()) {
+            PendingSpawns.detach(entity.entityBridge());
         }
     }
 

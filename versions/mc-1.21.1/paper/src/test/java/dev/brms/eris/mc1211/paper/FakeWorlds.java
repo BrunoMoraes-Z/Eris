@@ -35,6 +35,9 @@ final class FakeWorlds implements WorldDirectory {
     final FakeBridge game;
     final List<FakeWorld> worlds = new CopyOnWriteArrayList<>();
 
+    /** Every ride and dismount the binding asked for, in order. */
+    final List<String> rides = new CopyOnWriteArrayList<>();
+
     FakeWorlds(FakeBridge game) {
         this.game = game;
         add("minecraft:overworld", "world", WorldEnvironment.NORMAL);
@@ -923,6 +926,41 @@ final class FakeWorlds implements WorldDirectory {
         @Override
         public boolean isSneaking() {
             return sneaking;
+        }
+
+        /** A mod's EntityMountEvent refusing every mount of this rider. */
+        volatile boolean refusesMounts;
+
+        @Override
+        public boolean startRiding(EntityBridge target, boolean force) {
+            game.requireMain("entity ride");
+            FakeEntity mount = (FakeEntity) target;
+            game.worlds.rides.add("ride " + type + " on " + mount.type + " " + force);
+            if (!alive
+                    || !mount.alive
+                    || !worldKey().equals(mount.worldKey())
+                    || vehicle == mount
+                    || refusesMounts) {
+                return false;
+            }
+            leave();
+            vehicle = mount;
+            mount.passengers.add(this);
+            return true;
+        }
+
+        @Override
+        public void stopRiding() {
+            game.requireMain("entity dismount");
+            game.worlds.rides.add("stop " + type);
+            leave();
+        }
+
+        private void leave() {
+            if (vehicle != null) {
+                vehicle.passengers.remove(this);
+                vehicle = null;
+            }
         }
 
         @Override
