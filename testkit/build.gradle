@@ -28,6 +28,7 @@ def lingeringFixtureJar = project(':test-plugins').tasks.named('lingeringJar').f
 def itemsFixtureJar = project(':test-plugins').tasks.named('itemsJar').flatMap { it.archiveFile }
 def itemmetaFixtureJar = project(':test-plugins').tasks.named('itemmetaJar').flatMap { it.archiveFile }
 def entitydataFixtureJar = project(':test-plugins').tasks.named('entitydataJar').flatMap { it.archiveFile }
+def blockdataFixtureJar = project(':test-plugins').tasks.named('blockdataJar').flatMap { it.archiveFile }
 def blocksFixtureJar = project(':test-plugins').tasks.named('blocksJar').flatMap { it.archiveFile }
 def essdriveFixtureJar = project(':test-plugins').tasks.named('essdriveJar').flatMap { it.archiveFile }
 def protdriveFixtureJar = project(':test-plugins').tasks.named('protdriveJar').flatMap { it.archiveFile }
@@ -164,6 +165,8 @@ tasks.named('test') {
         systemProperty 'eris.test.fixture.items', itemsFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:itemmetaJar'
         systemProperty 'eris.test.fixture.itemmeta', itemmetaFixtureJar.get().asFile.absolutePath
+        dependsOn ':test-plugins:blockdataJar'
+        systemProperty 'eris.test.fixture.blockdata', blockdataFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:entitydataJar'
         systemProperty 'eris.test.fixture.entitydata', entitydataFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.worlds', worldsFixtureJar.get().asFile.absolutePath

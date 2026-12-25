@@ -3,6 +3,7 @@
 package org.bukkit.craftbukkit.entity;
 
 import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.RetainedWrapper;
 import dev.brms.eris.mc1211.paper.ErisEntity;
 import net.minecraft.world.entity.Entity;
 import org.bukkit.craftbukkit.CraftServer;
@@ -17,7 +18,7 @@ import org.bukkit.craftbukkit.CraftServer;
  * handle seen is returned.
  */
 @SuppressWarnings({"unchecked", "deprecation"}) // erased stubs inherited from the binding
-public class CraftEntity extends ErisEntity {
+public class CraftEntity extends ErisEntity implements RetainedWrapper {
 
     /** As in CraftBukkit: the server that created this entity. */
     protected final CraftServer server;
@@ -54,6 +55,12 @@ public class CraftEntity extends ErisEntity {
             throw new IllegalStateException("Entity " + getUniqueId() + " has no handle");
         }
         return last;
+    }
+
+    /** As Paper's {@code setHandle}: the old object of a dimension change is let go. */
+    @Override
+    public void heldBy(Object gameEntity) {
+        lastHandle = (Entity) gameEntity;
     }
 
     /** As Paper: the handle without any validity check. */

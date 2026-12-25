@@ -239,7 +239,7 @@ Known differences from Paper for fluids and buckets:
 
 **Potion type effects (ADR-048 Amendment A, 2026-12-25).** `PotionType#getPotionEffects`, `#getEffectType` and `#isInstant` answer from the game's potion registry; differential over every `PotionType` in `ItemMetaDifferentialTest`.
 
-**Block entity persistent data (ADR-019 Amendment A, 2026-12-25).** `Sign`, `Chest` and `Hopper` states have a `PersistentDataContainer` (a detached copy, or live for `getState(false)`); EssentialsX sign ownership needs it. Unit and platform GameTests, no differential with Paper yet. Paper API coverage 957 / 4696 (20.4%).
+**Block entity persistent data (ADR-019 Amendment A, 2026-12-25).** `Sign`, `Chest` and `Hopper` states have a `PersistentDataContainer` (a detached copy, or live for `getState(false)`); EssentialsX sign ownership needs it. Unit and platform GameTests; differentials with Paper (`BlockEntityDataDifferentialTest`, `EssentialsSignDifferentialTest`) and world moves (`BlockEntityDataWorldMoveTest`). Paper API coverage 957 / 4696 (20.4%).
 
 **Books (ADR-022 Amendment H, 2026-12-25).** `Player#openBook` in both forms and `BookMeta#spigot()`; unit and platform GameTests, no differential with Paper yet. Paper API coverage 916 / 4696 before, 917 / 4696 (19.5%) after.
 

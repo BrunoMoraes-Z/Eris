@@ -2,7 +2,7 @@
 
 package dev.brms.eris.mc1211.platform;
 
-/** Duck interface added to {@code Entity} by {@code EntityPluginDataMixin} (ADR-019, ADR-051). */
+/** Duck interface added to {@code Entity} by {@code EntityPluginDataMixin} (ADR-019, 051, 059). */
 public interface EntityPluginDataCarrier {
 
     /** The holder, {@code null} until the entity has plugin data. */
@@ -14,4 +14,9 @@ public interface EntityPluginDataCarrier {
     EntityOriginData eris$origin();
 
     void eris$origin(EntityOriginData origin);
+
+    /** The plugin wrapper this entity keeps alive, {@code null} while no plugin looked it up. */
+    Object eris$wrapper();
+
+    void eris$wrapper(Object wrapper);
 }
