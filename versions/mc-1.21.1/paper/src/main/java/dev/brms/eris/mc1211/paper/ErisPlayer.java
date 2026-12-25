@@ -164,6 +164,16 @@ public class ErisPlayer extends UnsupportedPlayer {
         SenderSupport.send(bridge, message);
     }
 
+    /** Where the Adventure overloads end; identity and type are ignored, as on Paper. */
+    @Override
+    @SuppressWarnings({"deprecation", "removal"})
+    public void sendMessage(
+            net.kyori.adventure.identity.Identity source,
+            Component message,
+            net.kyori.adventure.audience.MessageType type) {
+        SenderSupport.send(bridge, message);
+    }
+
     // --- Permissible ----------------------------------------------------------------------
 
     @Override
@@ -1176,6 +1186,19 @@ public class ErisPlayer extends UnsupportedPlayer {
                     "Total experience points must not be negative (" + exp + ")");
         }
         AsyncGuard.run(server, "Player#setTotalExperience", () -> bridge.setTotalExperience(exp));
+    }
+
+    @Override
+    public void giveExp(int amount, boolean applyMending) {
+        AsyncGuard.run(
+                server,
+                "Player#giveExp",
+                () -> bridge.giveExperience(applyMending ? bridge.applyMending(amount) : amount));
+    }
+
+    @Override
+    public int applyMending(int amount) {
+        return server.writeOnMainThread("experience mending", () -> bridge.applyMending(amount));
     }
 
     @Override

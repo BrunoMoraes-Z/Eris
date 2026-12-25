@@ -91,6 +91,7 @@ final class McWorld implements WorldBridge {
     private final long seed;
     private final int minHeight;
     private final int maxHeight;
+    private final java.nio.file.Path folder;
     private volatile ServerLevel level;
     private volatile List<PlayerBridge> playerSnapshot = List.of();
     private volatile Entity[] entityMirror = new Entity[0];
@@ -112,13 +113,15 @@ final class McWorld implements WorldBridge {
             ServerLevel level,
             String name,
             UUID uuid,
-            WorldEnvironment environment) {
+            WorldEnvironment environment,
+            java.nio.file.Path folder) {
         this.bridge = bridge;
         this.server = bridge.server();
         this.key = level.dimension().location().toString();
         this.name = name;
         this.uuid = uuid;
         this.environment = environment;
+        this.folder = folder;
         this.seed = level.getSeed();
         this.minHeight = level.getMinBuildHeight();
         this.maxHeight = level.getMaxBuildHeight();
@@ -1322,6 +1325,65 @@ final class McWorld implements WorldBridge {
     @Override
     public Object nativeHandle() {
         return level;
+    }
+
+    // --- ADR-055: biomes, power, game rules, folder ----------------------------------------
+
+    @Override
+    public java.nio.file.Path folder() {
+        return folder;
+    }
+
+    @Override
+    public boolean setBiome(int x, int y, int z, String biomeKey) {
+        bridge.requireMainThread("biome change");
+        var biome = McWorldWrites.biome(server, biomeKey);
+        ServerLevel current = level;
+        if (current == null) {
+            return false;
+        }
+        LevelChunk chunk = loadedNow(current, x >> 4, z >> 4);
+        return chunk != null
+                && McWorldWrites.setBiome(
+                        chunk, x, Math.clamp(y, minHeight, maxHeight - 1), z, biome);
+    }
+
+    @Override
+    public boolean refreshChunk(int chunkX, int chunkZ) {
+        bridge.requireMainThread("chunk refresh");
+        ServerLevel current = level;
+        return current != null && McWorldWrites.refresh(current, chunkX, chunkZ);
+    }
+
+    @Override
+    public boolean setGameRule(String ruleName, String value) {
+        bridge.requireMainThread("game rule change");
+        ServerLevel current = level;
+        GameRules.Key<?> ruleKey = current == null ? null : ruleKey(ruleName);
+        return ruleKey != null && McWorldWrites.setGameRule(server, current, ruleKey, value);
+    }
+
+    @Override
+    public int signal(int x, int y, int z, dev.brms.eris.bridge.BlockSide side) {
+        bridge.requireMainThread("redstone read");
+        ServerLevel current = level;
+        return current == null
+                ? 0
+                : current.getSignal(new BlockPos(x, y, z), McWorldWrites.direction(side));
+    }
+
+    @Override
+    public int directSignalTo(int x, int y, int z) {
+        bridge.requireMainThread("redstone read");
+        ServerLevel current = level;
+        return current == null ? 0 : current.getDirectSignalTo(new BlockPos(x, y, z));
+    }
+
+    @Override
+    public boolean hasNeighborSignal(int x, int y, int z) {
+        bridge.requireMainThread("redstone read");
+        ServerLevel current = level;
+        return current != null && current.hasNeighborSignal(new BlockPos(x, y, z));
     }
 
     @Override

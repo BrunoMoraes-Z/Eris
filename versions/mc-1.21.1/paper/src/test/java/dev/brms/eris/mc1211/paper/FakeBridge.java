@@ -274,6 +274,23 @@ final class FakeBridge implements GameBridge {
         volatile float exp;
         volatile int level;
         volatile int totalExperience;
+
+        /** The experience calls (ADR-055); mending takes {@link #mendingUses} points. */
+        final List<String> experienceCalls = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        volatile int mendingUses;
+
+        @Override
+        public void giveExperience(int points) {
+            experienceCalls.add("give " + points);
+        }
+
+        @Override
+        public int applyMending(int points) {
+            experienceCalls.add("mend " + points);
+            return points - Math.min(points, mendingUses);
+        }
+
         volatile float exhaustion;
         final java.util.Set<UUID> hidden = java.util.concurrent.ConcurrentHashMap.newKeySet();
         volatile java.net.InetSocketAddress address =

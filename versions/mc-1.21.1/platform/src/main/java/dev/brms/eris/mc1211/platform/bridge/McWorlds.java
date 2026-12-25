@@ -20,7 +20,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
@@ -114,7 +113,7 @@ final class McWorlds implements WorldDirectory {
         synchronized (lock) {
             world = all.get(key);
             if (world == null) {
-                Path dir = DimensionType.getStorageFolder(level.dimension(), levelDir);
+                Path dir = McWorldWrites.folderOf(level.dimension(), levelDir);
                 String effects = level.dimensionType().effectsLocation().toString();
                 world =
                         new McWorld(
@@ -122,7 +121,8 @@ final class McWorlds implements WorldDirectory {
                                 level,
                                 names.nameFor(key),
                                 WorldNames.readOrCreateUid(dir, true),
-                                WorldNames.environment(effects));
+                                WorldNames.environment(effects),
+                                dir);
                 all.put(key, world);
             } else {
                 world.attach(level);

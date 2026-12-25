@@ -389,4 +389,24 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
     default java.util.Set<String> pluginChannels() {
         return java.util.Set.of();
     }
+
+    // --- ADR-055 ----------------------------------------------------------------------------
+
+    /**
+     * Gives experience points, or takes them when negative, through the game's own {@code
+     * giveExperiencePoints}: progress, level, total and score follow, and NeoForge's experience
+     * events fire, so a mod may change or refuse it. Mending is not applied.
+     */
+    @MainThread
+    void giveExperience(int points);
+
+    /**
+     * Repairs one random damaged item in use that has a repair-with-experience effect, at the rate
+     * of the game and of the item's mod. The points are not given to the player.
+     *
+     * @param points the points on offer
+     * @return the points left over; all of them when nothing was repaired or the player has left
+     */
+    @MainThread
+    int applyMending(int points);
 }

@@ -811,6 +811,48 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
     }
 
     @Override
+    public void giveExperience(int points) {
+        bridge.requireMainThread("player experience");
+        ServerPlayer player = current();
+        if (player != null) {
+            // ServerPlayer resets the last sent value, so the game sends the packet itself.
+            player.giveExperiencePoints(points);
+        }
+    }
+
+    /** {@code ExperienceOrb#repairPlayerItems} for one item, without its recursion (ADR-055). */
+    @Override
+    public int applyMending(int points) {
+        bridge.requireMainThread("player experience");
+        ServerPlayer player = current();
+        if (player == null || points <= 0) {
+            return points;
+        }
+        var picked =
+                net.minecraft.world.item.enchantment.EnchantmentHelper.getRandomItemWith(
+                        net.minecraft.world.item.enchantment.EnchantmentEffectComponents
+                                .REPAIR_WITH_XP,
+                        player,
+                        net.minecraft.world.item.ItemStack::isDamaged);
+        if (picked.isEmpty()) {
+            return points;
+        }
+        var stack = picked.get().itemStack();
+        int possible =
+                net.minecraft.world.item.enchantment.EnchantmentHelper
+                        .modifyDurabilityToRepairFromXp(
+                                player.serverLevel(),
+                                stack,
+                                (int) (points * stack.getXpRepairRatio()));
+        int repaired = Math.min(possible, stack.getDamageValue());
+        if (repaired <= 0) {
+            return points;
+        }
+        stack.setDamageValue(stack.getDamageValue() - repaired);
+        return (int) Math.max(0, points - (long) repaired * points / possible);
+    }
+
+    @Override
     public void setExhaustion(float exhaustion) {
         bridge.requireMainThread("player exhaustion");
         ServerPlayer player = current();

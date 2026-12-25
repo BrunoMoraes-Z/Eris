@@ -227,6 +227,44 @@ public class ErisWorld extends UnsupportedWorld {
         return getBiome(location.getBlockX(), location.getBlockY(), location.getBlockZ());
     }
 
+    /** As Paper: an unloaded chunk is left alone and the clients are not told (ADR-055). */
+    @Override
+    public void setBiome(int x, int y, int z, org.bukkit.block.Biome biome) {
+        String key = biomeKey(biome);
+        AsyncGuard.run(server, "World#setBiome", () -> bridge.setBiome(x, y, z, key));
+    }
+
+    /** The whole column, one write per biome cell. */
+    @Override
+    public void setBiome(int x, int z, org.bukkit.block.Biome biome) {
+        String key = biomeKey(biome);
+        AsyncGuard.run(
+                server,
+                "World#setBiome",
+                () -> {
+                    for (int y = bridge.minHeight(); y < bridge.maxHeight(); y += 4) {
+                        bridge.setBiome(x, y, z, key);
+                    }
+                });
+    }
+
+    @Override
+    public void setBiome(Location location, org.bukkit.block.Biome biome) {
+        setBiome(location.getBlockX(), location.getBlockY(), location.getBlockZ(), biome);
+    }
+
+    private static String biomeKey(org.bukkit.block.Biome biome) {
+        Preconditions.checkArgument(biome != null, "Biome cannot be null");
+        Preconditions.checkArgument(
+                biome != org.bukkit.block.Biome.CUSTOM, "Cannot set the biome to %s", biome);
+        return biome.getKey().toString();
+    }
+
+    @Override
+    public boolean refreshChunk(int chunkX, int chunkZ) {
+        return server.writeOnMainThread("chunk refresh", () -> bridge.refreshChunk(chunkX, chunkZ));
+    }
+
     @Override
     public org.bukkit.block.Block getBlockAt(int x, int y, int z) {
         return newBlock(x, y, z);
@@ -737,6 +775,39 @@ public class ErisWorld extends UnsupportedWorld {
                 .toArray(String[]::new);
     }
 
+    /** The game keeps one set of rules: a change shows in every world (ADR-055). */
+    @Override
+    public boolean setGameRuleValue(String rule, String value) {
+        if (rule == null || value == null) {
+            return false;
+        }
+        return server.writeOnMainThread("game rule change", () -> writeGameRule(rule, value));
+    }
+
+    @Override
+    @SuppressWarnings("rawtypes") // the erased signature of the generated stubs
+    public boolean setGameRule(GameRule rule, Object newValue) {
+        Preconditions.checkArgument(rule != null, "GameRule cannot be null");
+        Preconditions.checkArgument(newValue != null, "GameRule value cannot be null");
+        return server.writeOnMainThread(
+                "game rule change", () -> writeGameRule(rule.getName(), String.valueOf(newValue)));
+    }
+
+    /** Paper's order: the event first, then the value the event ends with. */
+    private boolean writeGameRule(String name, String value) {
+        if (!isGameRule(name)) {
+            return false;
+        }
+        GameRule<?> rule = GameRule.getByName(name);
+        // A mod's rule has no constant for the event.
+        if (rule == null) {
+            return bridge.setGameRule(name, value);
+        }
+        var event =
+                new io.papermc.paper.event.world.WorldGameRuleChangeEvent(this, null, rule, value);
+        return event.callEvent() && bridge.setGameRule(name, event.getValue());
+    }
+
     /**
      * Only the overworld keeps spawn chunks in the game NeoForge runs, for as long as {@code
      * spawnChunkRadius} is above 0.
@@ -761,50 +832,15 @@ public class ErisWorld extends UnsupportedWorld {
         return null;
     }
 
-    private volatile java.io.File worldFolder;
-
     /**
      * The folder of the dimension in the game's layout: the level folder for the overworld, {@code
-     * DIM-1}, {@code DIM1} and {@code dimensions/<namespace>/<path>} inside it for the others
-     * ({@code DimensionType#getStorageFolder}). Known difference from Paper, whose nether and end
-     * are folders next to the overworld's. The {@code uid.dat} there must name this world,
-     * otherwise the call is refused. Limit: the folder is looked for under the world container by
-     * the level's last path name, so with a nested {@code level-name} such as {@code worlds/main}
-     * or with {@code --universe}, a leftover copy of the same name there, carrying the same {@code
-     * uid.dat}, is answered instead of the live folder.
+     * DIM-1}, {@code DIM1} and {@code dimensions/<namespace>/<path>} inside it for the others.
+     * Known difference from Paper, whose nether and end are folders next to the overworld's
+     * (ADR-015).
      */
     @Override
     public java.io.File getWorldFolder() {
-        java.io.File known = worldFolder;
-        if (known != null) {
-            return known;
-        }
-        java.nio.file.Path folder =
-                server.getWorldContainer()
-                        .toPath()
-                        .resolve(server.objects().worldByKey("minecraft:overworld").getName());
-        NamespacedKey key = getKey();
-        folder =
-                switch (bridge.key()) {
-                    case "minecraft:overworld" -> folder;
-                    case "minecraft:the_nether" -> folder.resolve("DIM-1");
-                    case "minecraft:the_end" -> folder.resolve("DIM1");
-                    default ->
-                            folder.resolve("dimensions")
-                                    .resolve(key.getNamespace())
-                                    .resolve(key.getKey());
-                };
-        try (var uid =
-                new java.io.DataInputStream(
-                        java.nio.file.Files.newInputStream(folder.resolve("uid.dat")))) {
-            if (new UUID(uid.readLong(), uid.readLong()).equals(bridge.uuid())) {
-                worldFolder = folder.toFile();
-                return worldFolder;
-            }
-        } catch (java.io.IOException e) {
-            // answered below
-        }
-        throw Unsupported.method("World#getWorldFolder() outside the world container");
+        return bridge.folder().toFile();
     }
 
     @Override
