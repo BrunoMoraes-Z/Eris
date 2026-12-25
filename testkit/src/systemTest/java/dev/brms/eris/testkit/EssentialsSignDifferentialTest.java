@@ -34,7 +34,7 @@ class EssentialsSignDifferentialTest {
                         // EssentialsX enables no sign by default.
                         .file(
                                 "plugins/Essentials/config.yml",
-                                "enabledSigns:\n  - trade\nstarting-balance: 100\n")
+                                "enabledSigns:\n  - trade\nstarting-balance: 100\nupdate-check: false\n")
                         .file("ops.json", "[" + op("Signer") + "," + op("Stranger") + "]")
                         .awaitConsole("essentials enabled", ".*Using .* permissions\\..*")
                         .awaitConsole("fixture enabled", ".*blockdata: enabled.*")
