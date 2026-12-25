@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Material;
 import org.bukkit.block.Biome;
+import org.bukkit.block.PistonMoveReaction;
 import org.bukkit.block.data.BlockData;
 
 /**
@@ -89,6 +90,17 @@ public final class Blocks {
     /** The block data of a canonical state string, as plugins get it from a block. */
     public ErisBlockData dataOf(String state) {
         return data(state);
+    }
+
+    /** How a state answers a piston, read from the game on every call (ADR-022 Amendment G). */
+    PistonMoveReaction pistonReaction(String state) {
+        return switch (server.bridge().blocks().pistonReaction(state).orElseThrow()) {
+            case NORMAL -> PistonMoveReaction.MOVE;
+            case DESTROY -> PistonMoveReaction.BREAK;
+            case BLOCK -> PistonMoveReaction.BLOCK;
+            case IGNORE -> PistonMoveReaction.IGNORE;
+            case PUSH_ONLY -> PistonMoveReaction.PUSH_ONLY;
+        };
     }
 
     /** The block data of a canonical state string. */

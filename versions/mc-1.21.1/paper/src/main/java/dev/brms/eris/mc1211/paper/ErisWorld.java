@@ -295,6 +295,43 @@ public class ErisWorld extends UnsupportedWorld {
         return getHighestBlockAt(location.getBlockX(), location.getBlockZ(), map);
     }
 
+    // As CraftRegionAccessor: the block reads of getBlockAt, by coordinates.
+
+    @Override
+    public org.bukkit.Material getType(int x, int y, int z) {
+        return getBlockAt(x, y, z).getType();
+    }
+
+    @Override
+    public org.bukkit.Material getType(Location location) {
+        return getType(location.getBlockX(), location.getBlockY(), location.getBlockZ());
+    }
+
+    @Override
+    public org.bukkit.block.data.BlockData getBlockData(int x, int y, int z) {
+        return getBlockAt(x, y, z).getBlockData();
+    }
+
+    @Override
+    public org.bukkit.block.data.BlockData getBlockData(Location location) {
+        return getBlockData(location.getBlockX(), location.getBlockY(), location.getBlockZ());
+    }
+
+    @Override
+    public org.bukkit.block.BlockState getBlockState(int x, int y, int z) {
+        return getBlockAt(x, y, z).getState();
+    }
+
+    @Override
+    public org.bukkit.block.BlockState getBlockState(Location location) {
+        return getBlockState(location.getBlockX(), location.getBlockY(), location.getBlockZ());
+    }
+
+    @Override
+    public io.papermc.paper.world.MoonPhase getMoonPhase() {
+        return io.papermc.paper.world.MoonPhase.getPhase(getFullTime() / 24000L);
+    }
+
     @Override
     public boolean isChunkGenerated(int x, int z) {
         AsyncGuard.catchOp(server, "chunk generated check");
@@ -428,11 +465,9 @@ public class ErisWorld extends UnsupportedWorld {
             throw new IllegalArgumentException("location");
         }
         AsyncGuard.catchOp(server, "lightning strike");
+        // A refused bolt is returned too, as on Paper; the event marked its wrapper.
         return bridge.strikeLightning(server.objects().record(location), effect)
-                .map(bolt ->
-                        effect
-                                ? new ErisLightning(server, bolt, true)
-                                : (org.bukkit.entity.LightningStrike) server.objects().entity(bolt))
+                .map(bolt -> (org.bukkit.entity.LightningStrike) server.objects().entity(bolt))
                 .orElse(null);
     }
 
@@ -550,6 +585,12 @@ public class ErisWorld extends UnsupportedWorld {
     }
 
     @Override
+    public int getPlayerCount() {
+        AsyncGuard.racy(server, "World#getPlayerCount");
+        return bridge.players().size();
+    }
+
+    @Override
     public List<Entity> getEntities() {
         AsyncGuard.racy(server, "World#getEntities");
         List<Entity> entities = new ArrayList<>();
@@ -592,6 +633,12 @@ public class ErisWorld extends UnsupportedWorld {
     }
 
     @Override
+    @SuppressWarnings({"rawtypes", "deprecation"})
+    public Collection getEntitiesByClass(Class... types) {
+        return getEntitiesByClasses(types);
+    }
+
+    @Override
     @SuppressWarnings("rawtypes")
     public Collection getEntitiesByClasses(Class... types) {
         List<Entity> matching = new ArrayList<>();
@@ -604,6 +651,52 @@ public class ErisWorld extends UnsupportedWorld {
             }
         }
         return matching;
+    }
+
+    // --- Nearby entities --------------------------------------------------------------------
+
+    @Override
+    @SuppressWarnings("rawtypes")
+    public Collection getNearbyEntities(Location location, double x, double y, double z) {
+        return getNearbyEntities(location, x, y, z, null);
+    }
+
+    @Override
+    @SuppressWarnings("rawtypes")
+    public Collection getNearbyEntities(
+            Location location, double x, double y, double z, java.util.function.Predicate filter) {
+        Preconditions.checkArgument(location != null, "Location cannot be null");
+        Preconditions.checkArgument(
+                this.equals(location.getWorld()), "Location cannot be in a different world");
+        return getNearbyEntities(org.bukkit.util.BoundingBox.of(location, x, y, z), filter);
+    }
+
+    @Override
+    @SuppressWarnings("rawtypes")
+    public Collection getNearbyEntities(org.bukkit.util.BoundingBox box) {
+        return getNearbyEntities(box, null);
+    }
+
+    /** Guarded as Paper's {@code AsyncCatcher.catchOp("getNearbyEntities")}, before the check. */
+    @Override
+    @SuppressWarnings("rawtypes")
+    public Collection getNearbyEntities(
+            org.bukkit.util.BoundingBox box, java.util.function.Predicate filter) {
+        AsyncGuard.catchOp(server, "getNearbyEntities");
+        Preconditions.checkArgument(box != null, "BoundingBox cannot be null");
+        return nearbyEntities(box, filter);
+    }
+
+    /**
+     * The entities whose bounding box intersects {@code box}. Only the CraftBukkit facade can
+     * answer (ADR-012): {@code bridge-api} carries positions, not entity bounding boxes.
+     *
+     * @param filter a {@code Predicate<? super Entity>}, or {@code null}
+     */
+    @SuppressWarnings("rawtypes")
+    protected Collection<Entity> nearbyEntities(
+            org.bukkit.util.BoundingBox box, java.util.function.Predicate filter) {
+        throw Unsupported.method("World#getNearbyEntities");
     }
 
     // --- Chunks -----------------------------------------------------------------------------
@@ -627,6 +720,12 @@ public class ErisWorld extends UnsupportedWorld {
     @Override
     public Chunk getChunkAt(Location location) {
         return getChunkAt(location.getBlockX() >> 4, location.getBlockZ() >> 4);
+    }
+
+    @Override
+    public Chunk getChunkAt(org.bukkit.block.Block block) {
+        Preconditions.checkArgument(block != null, "null block");
+        return getChunkAt(block.getX() >> 4, block.getZ() >> 4);
     }
 
     @Override

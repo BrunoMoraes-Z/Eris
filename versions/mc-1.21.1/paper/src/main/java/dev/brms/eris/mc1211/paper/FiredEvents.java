@@ -60,6 +60,10 @@ public final class FiredEvents {
                     PlayerTeleportEvent.class,
                     PlayerChangedWorldEvent.class,
                     PlayerRespawnEvent.class,
+                    // ADR-044: item entities
+                    org.bukkit.event.entity.ItemSpawnEvent.class,
+                    org.bukkit.event.entity.ItemMergeEvent.class,
+                    org.bukkit.event.entity.ItemDespawnEvent.class,
                     // ADR-030: player movement
                     org.bukkit.event.player.PlayerMoveEvent.class,
                     // M3: items and inventories
@@ -107,7 +111,15 @@ public final class FiredEvents {
                     org.bukkit.event.hanging.HangingPlaceEvent.class,
                     org.bukkit.event.hanging.HangingBreakEvent.class,
                     org.bukkit.event.hanging.HangingBreakByEntityEvent.class,
-                    org.bukkit.event.entity.EntityDamageByBlockEvent.class);
+                    org.bukkit.event.entity.EntityDamageByBlockEvent.class,
+                    // ADR-043: game mode, food and health
+                    org.bukkit.event.player.PlayerGameModeChangeEvent.class,
+                    org.bukkit.event.entity.FoodLevelChangeEvent.class,
+                    org.bukkit.event.entity.EntityRegainHealthEvent.class,
+                    // ADR-050: weather and lightning
+                    org.bukkit.event.weather.WeatherChangeEvent.class,
+                    org.bukkit.event.weather.ThunderChangeEvent.class,
+                    org.bukkit.event.weather.LightningStrikeEvent.class);
 
     private FiredEvents() {}
 

@@ -47,6 +47,16 @@ class FacadeShapeTest {
                 .isFalse();
     }
 
+    /** A view is made from the stack object, never from a slot (ADR-049). */
+    @Test
+    void theCraftItemStackViewsAStackObject() throws Exception {
+        Class<?> stack = load("org.bukkit.craftbukkit.inventory.CraftItemStack");
+
+        assertThat(stack.getConstructors())
+                .extracting(constructor -> constructor.getParameterTypes()[1].getSimpleName())
+                .containsExactlyInAnyOrder("ItemSnapshot", "LiveStack", "Cell");
+    }
+
     @Test
     void theChainReachesTheEverythingThePlayerIs() throws Exception {
         Class<?> craftPlayer = load("org.bukkit.craftbukkit.entity.CraftPlayer");
@@ -263,5 +273,27 @@ class FacadeShapeTest {
         assertThat(Modifier.isPrivate(method.getModifiers())).isTrue();
         assertThat(method.getReturnType()).isEqualTo(void.class);
         assertThat(method.getParameterCount()).isZero();
+    }
+
+    @Test
+    void typedBlockDataIsACraftBlockData() throws Throwable {
+        var classes = new CraftFacadeImpl().blockDataClasses();
+        // The class definition needs no server; picking the traits of a key does.
+        var define = classes.getClass().getDeclaredMethod("define", java.util.Set.class);
+        define.setAccessible(true);
+        Class<?> trait = load("dev.brms.eris.mc1211.paper.BlockDataClasses$Trait");
+        Object stairs =
+                java.util.Arrays.stream(trait.getEnumConstants())
+                        .filter(c -> c.toString().equals("STAIRS"))
+                        .findFirst()
+                        .orElseThrow();
+        var constructor =
+                (java.lang.invoke.MethodHandle) define.invoke(classes, java.util.Set.of(stairs));
+        Object data =
+                constructor.invokeWithArguments(
+                        null, "minecraft:oak_stairs[shape=inner_left]", null);
+        assertThat(data).isInstanceOf(org.bukkit.craftbukkit.block.data.CraftBlockData.class);
+        assertThat(((org.bukkit.block.data.type.Stairs) data).getShape())
+                .isEqualTo(org.bukkit.block.data.type.Stairs.Shape.INNER_LEFT);
     }
 }

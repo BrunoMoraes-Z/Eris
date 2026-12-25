@@ -1,0 +1,9 @@
+name: PlayerDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.playerdrive.PlayerDrivePlugin
+api-version: '1.21'
+softdepend: [WorldEdit, WorldGuard]
+description: Eris fixture (ADR-043) that makes the game change modes, food and health and reports the events.
+commands:
+  playerdone:
+    description: The walking test client reports that its step ended.

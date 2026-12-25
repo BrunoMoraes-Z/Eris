@@ -6,6 +6,7 @@ import dev.brms.eris.testkit.FixtureScript.AwaitConsole;
 import dev.brms.eris.testkit.FixtureScript.AwaitFile;
 import dev.brms.eris.testkit.FixtureScript.Client;
 import dev.brms.eris.testkit.FixtureScript.Console;
+import dev.brms.eris.testkit.FixtureScript.ConsoleUntil;
 import dev.brms.eris.testkit.FixtureScript.Join;
 import dev.brms.eris.testkit.FixtureScript.JoinRefused;
 import dev.brms.eris.testkit.FixtureScript.JoinThenCommands;
@@ -428,6 +429,7 @@ public final class DifferentialRun {
                                 "command " + console.command(),
                                 "command " + console.command() + ": "));
             }
+            case ConsoleUntil until -> List.of(consoleUntil(until, server));
             case Join join -> join(join, server, port);
             case JoinRefused refused -> joinRefused(refused, port);
             case JoinThenKick kick -> joinThenKick(kick, server, port);
@@ -441,6 +443,33 @@ public final class DifferentialRun {
             case FixtureScript.Type type -> List.of();
             case FixtureScript.Language language -> List.of();
         };
+    }
+
+    private static Observation consoleUntil(ConsoleUntil until, ServerProcess server)
+            throws IOException, InterruptedException {
+        String what = "command " + until.command();
+        long deadline = System.nanoTime() + STEP_TIMEOUT.toNanos();
+        while (System.nanoTime() < deadline) {
+            int mark = server.mark();
+            server.send(until.command());
+            Observation seen =
+                    consoleMatch(
+                            server,
+                            mark,
+                            java.util.regex.Pattern.compile(
+                                    until.answer().pattern() + "|" + until.notYet().pattern()),
+                            what,
+                            what + ": ");
+            if (seen.status() != Status.OBSERVED) {
+                return seen;
+            }
+            String text = seen.text().substring((what + ": ").length());
+            if (until.answer().matcher(text).find()) {
+                return seen;
+            }
+            Thread.sleep(100);
+        }
+        return Observation.missing(what + ": " + until.answer().pattern());
     }
 
     private static Observation consoleMatch(
@@ -553,6 +582,13 @@ public final class DifferentialRun {
                 throw new java.io.UncheckedIOException(e);
             }
             return null;
+        }
+        if (FixtureScript.RESPAWN_CUE.matcher(text).find()) {
+            return MinimalClient.Walk.pressRespawn();
+        }
+        Matcher shiftClick = FixtureScript.SHIFT_CLICK_CUE.matcher(text);
+        if (shiftClick.find()) {
+            return MinimalClient.Walk.shiftClick(Integer.parseInt(shiftClick.group(1)));
         }
         Matcher dig = FixtureScript.DIG_CUE.matcher(text);
         if (dig.find()) {

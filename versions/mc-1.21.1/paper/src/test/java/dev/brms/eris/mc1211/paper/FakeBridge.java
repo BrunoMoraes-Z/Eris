@@ -679,11 +679,20 @@ final class FakeBridge implements GameBridge {
     final FakeHook<dev.brms.eris.bridge.PlayerCommand> command = new FakeHook<>(); // ADR-039 T5
     final FakeHook<WorldLoad> worldLoad = new FakeHook<>();
     final FakeHook<WorldUnload> worldUnload = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.WeatherChange> weather = new FakeHook<>(); // ADR-050
+    final FakeHook<dev.brms.eris.bridge.LightningStrike> lightning = new FakeHook<>();
     final FakeHook<EntitySpawn> entitySpawn = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.HangingPlace> hangingPlace = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.HangingBreak> hangingBreak = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.ObjectDamage> objectDamage = new FakeHook<>();
+    // ADR-043
+    final FakeHook<dev.brms.eris.bridge.GameModeChange> gameModeChange = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.FoodChange> foodChange = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.HealthRegain> regainHealth = new FakeHook<>();
     final FakeHook<EntityDeath> entityDeath = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.PlayerDeath> playerDeath = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.ItemMerge> itemMerge = new FakeHook<>(); // ADR-044
+    final FakeHook<dev.brms.eris.bridge.ItemDespawn> itemDespawn = new FakeHook<>();
     final FakeHook<EntityTeleport> entityTeleport = new FakeHook<>();
 
     void tick(int count) {
@@ -864,8 +873,15 @@ final class FakeBridge implements GameBridge {
         };
     }
 
+    // One instance, as the platform's: dispatch asks it for the thread on every event.
+    private final TickSource tickSource = newTickSource();
+
     @Override
     public TickSource ticks() {
+        return tickSource;
+    }
+
+    private TickSource newTickSource() {
         return new TickSource() {
             @Override
             public Subscription subscribe(Runnable onTick) {
@@ -939,6 +955,16 @@ final class FakeBridge implements GameBridge {
             }
 
             @Override
+            public HookPoint<dev.brms.eris.bridge.GameModeChange> gameModeChange() {
+                return gameModeChange;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.FoodChange> foodChange() {
+                return foodChange;
+            }
+
+            @Override
             public HookPoint<dev.brms.eris.bridge.PlayerCommand> command() {
                 return command;
             }
@@ -962,6 +988,16 @@ final class FakeBridge implements GameBridge {
             public HookPoint<WorldUnload> unload() {
                 return worldUnload;
             }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.WeatherChange> weather() {
+                return weather;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.LightningStrike> lightning() {
+                return lightning;
+            }
         };
     }
 
@@ -976,6 +1012,11 @@ final class FakeBridge implements GameBridge {
             @Override
             public HookPoint<EntityDeath> death() {
                 return entityDeath;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.PlayerDeath> playerDeath() {
+                return playerDeath;
             }
 
             @Override
@@ -994,8 +1035,23 @@ final class FakeBridge implements GameBridge {
             }
 
             @Override
+            public HookPoint<dev.brms.eris.bridge.HealthRegain> regainHealth() {
+                return regainHealth;
+            }
+
+            @Override
             public HookPoint<dev.brms.eris.bridge.ObjectDamage> objectDamage() {
                 return objectDamage;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.ItemMerge> itemMerge() {
+                return itemMerge;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.ItemDespawn> itemDespawn() {
+                return itemDespawn;
             }
         };
     }

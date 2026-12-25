@@ -62,7 +62,7 @@ Verified against Paper 1.21.1 build 133 (differentials `BlocksDifferentialTest` 
 
 - **Platform.** `McBlocks` (facts, parsing, hooks), `ErisBlockHooks` (NeoForge `BlockEvent.BreakEvent`, `EntityPlaceEvent` and `BlockDropsEvent`, each installed only while a plugin listens), `McBorder`, `ClientStates` (per-player time, weather and tab list name, corrected from a per-tick listener installed on first use), the new members of `McWorld`, `McEntity`, `McLivingEntity` and `McPlayer`, and `McMenus#workstation`. No Mixin was needed, so there is no new `MixinAudit` entry. One access transformer line widens `Mob#getEquipmentDropChance`.
 - **Break and place.** NeoForge 21.1.268 has no experience on `BreakEvent`: the hook computes it with `getExpDrop` and a changed value or `dropItems(false)` is applied in the `BlockDropsEvent` of the same break. `EntityPlaceEvent` is fired by `CommonHooks.onPlaceItemIntoWorld` after the placement and the game itself reverts a cancel (every captured snapshot, block entity included, and the stack size); the hook adds the placed-against position (found among the six neighbours by state), the item and the hand.
-- **Block data.** `getAsString(true)`, `merge` and `matches` follow Paper's "explicitly set" rule: data made by `createBlockData(String)` remembers the properties of the text, data made from a bare type or `Material` has none, data read from a world block has none recorded (all properties count). `Material#createBlockData` on an item that is not a block answers a `NullPointerException`, as Paper.
+- **Block data.** `getAsString(true)`, `merge` and `matches` follow Paper's "explicitly set" rule: data made by `createBlockData(String)` remembers the properties of the text, data made from a bare type or `Material` has none, data read from a world block has none recorded (all properties count). `merge` takes only a data parsed from a text (otherwise `IllegalArgumentException`) and its result has none recorded. `Material#createBlockData` on an item that is not a block answers a `NullPointerException`, as Paper.
 - **Equipment.** A player's equipment is its inventory in Paper (`CraftInventoryPlayer implements EntityEquipment`): an empty slot reads `null`, the drop chance is 1 and cannot be set. A mob's equipment returns a stack (air when empty).
 - **Block-entity guard, vanilla only; `Clearable` for mods.** Paper removes the old block entity before `setBlock` when the block changes. Eris does that only for `minecraft:` blocks (the same split as ADR-020 for items): a mod's block runs its own `onRemove` (network detach, multiblock notify) with its block entity in place and the game removes the entity right after. Before the write, a mod's block entity that is `Clearable` is emptied (as `/setblock` does), so a replace does not spill it; a mod container that drops its contents in `onRemove` still drops them (known difference from Paper, whose guard removes the entity first). Evidence: `BlockBridgeGameTests.aModdedBlockEntityKeepsItsCleanupWhenAPluginReplacesIt` with a test-only mod block (`TestModBlocks`) whose cleanup reads its block entity.
 - **Break outcome.** A plugin's experience and `dropItems` are applied in the `BlockDropsEvent` of the same break only (same position, same tick); an experience value is always applied so `getExpToDrop()` is what drops (ore experience is random in NeoForge); creative breaks report 0 and fire no drops event.
@@ -75,7 +75,7 @@ Known differences from Paper (all documented in the classes):
 
 - Block writes off the server thread fail with `Asynchronous block change!`. Reads off the server thread follow Paper (see Threading); a read of an unloaded chunk off the thread is bounded at five seconds where Paper waits as long as the server thread takes.
 - `BlockPlaceEvent` fires after the game placed the block and a cancel restores it (Paper fires before). `BlockMultiPlaceEvent` is a plain `BlockPlaceEvent` at the first position. No `BlockDamageEvent`, `BlockBreakEvent` for non-player breakers, or fake-player events (ADR-016 default).
-- `Sign` and `Chest` states exist (M4); `CreatureSpawner` and the other tile-entity states throw a clear error. `BlockData` has the sign sub-interfaces only (`Sign`, `WallSign`, `Rotatable`, `Directional`, `Waterlogged`), not the rest.
+- `Sign` and `Chest` states exist (M4); `CreatureSpawner` and the other tile-entity states throw a clear error. `BlockData` sub-interfaces are default methods over the state string (`BlockDataTraits`), combined per block into a hidden class (`BlockDataClasses`): vanilla blocks as `block-data.tsv` (extracted from the Paper jar) lists them, mod blocks only the general ones whose property values match Bukkit's, plus the two sign types by name. Every sub-interface a vanilla block has in Paper is typed; a unit test replays the answers recorded from Paper for each accessor.
 - `EntityEquipment` of a mob returns copies, not live mirrors; `Player#setSleepingIgnored` is recorded but the game's sleep percentage ignores it; `hidePlayer` hides through one packet pair and the entity can reappear when it leaves and re-enters view range; `getPlayerTime` of a relative time follows the game time from the moment of the call, not the world's later jumps; `World#spawn(Location, Class)` accepts only `Entity`/`LivingEntity` (the entity sub-interfaces `Animals`, `Monster`, `Creature` and `Mob` exist for entities from the world, not yet for `spawn`); `LightningStrike` flash counts are fixed.
 - `Block#getBiome`, `getDrops`, ray tracing and `Block` power queries are not implemented (clear error). `breakNaturally` is (M4 slice 2) and returns removed-and-dropped as Paper does; `Chunk#getTileEntities` of an unloaded chunk answers empty where Paper loads the chunk.
 
@@ -209,3 +209,33 @@ Known difference: in `onDisable`, a snapshot taken off the server thread of a lo
 | `testkit` | `ProtectionDifferentialTest`: the claim depth step becomes equal to Paper; add a buried chest and a buried barrel | The GriefPrevention scenario logs no exception, with and without an NMS grant |
 
 With no plugin nothing calls any of this, so the idle cost is zero.
+
+## Amendment G: piston move reaction (2026-12-24, ruling of `eris-architect`)
+
+WorldGuard 7.0.12 calls `Block#getPistonMoveReaction()` for every block an extending piston pushes. The binding throws there, and ten failures disable the plugin, which leaves every region unprotected (`PistonDisableDifferentialTest`).
+
+**Facts** (`javap` on Paper 1.21.1 build 133, NeoForge 21.1.268 sources)
+
+- `CraftBlock` and `CraftBlockData` both read `BlockState#getPistonPushReaction` of the current state, on every call and with no thread check, and map it by ordinal.
+- NeoForge's `BlockState#getPistonPushReaction` first asks the block (`IBlockExtension#getPistonPushReaction(BlockState)`), then falls back to the block's properties. A mod can therefore answer differently per state.
+
+**Ruling:** `BlockBridge#pistonReaction(String state)`, `@AnyThread`, returns the new enum `PistonReaction`, or empty for an invalid state. It is a separate live read, not a field of `BlockTypeInfo`: that record is cached per block from the default state. The platform may cache the parsed state, never the reaction.
+
+| `PistonReaction` | NeoForge `PushReaction` | Bukkit `PistonMoveReaction` |
+|---|---|---|
+| `NORMAL` | `NORMAL` | `MOVE` |
+| `DESTROY` | `DESTROY` | `BREAK` |
+| `BLOCK` | `BLOCK` | `BLOCK` |
+| `IGNORE` | `IGNORE` | `IGNORE` |
+| `PUSH_ONLY` | `PUSH_ONLY` | `PUSH_ONLY` |
+
+Both mappings go by name, not by ordinal. The method was a throwing `default` while the contract stood alone; it is abstract now that the platform and the test fakes of the paper module implement it.
+
+| Module | Work | Tests |
+|---|---|---|
+| `versions/*/platform` | `McBlocks#pistonReaction` over the cached parsed state | GameTests: one vanilla block for each of `NORMAL`, `DESTROY`, `BLOCK` and `PUSH_ONLY`, compared with the game's own answer; a test mod block that answers per state; an invalid state gives empty; a call from another thread |
+| `versions/*/paper` | `ErisBlock#getPistonMoveReaction` from the state now at the position, `ErisBlockData#getPistonMoveReaction` from its own state; `FakeBlocks` | Unit tests of the five mappings and of both callers; a block changed between two calls gives the new answer |
+| `versions/*/craftbukkit` | None expected: the generated forwards carry the method | `CraftBlock` and `CraftBlockData` answer (`NmsFacadeTest`) |
+| `testkit` | None | `PistonDisableDifferentialTest` green, `-Peris.scope=blocks` |
+
+Nothing calls this without plugins, so the idle cost is zero. `Entity#getPistonMoveReaction` is a different read and stays unsupported.

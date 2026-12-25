@@ -32,4 +32,34 @@ public interface EntityHooks {
     default HookPoint<ObjectDamage> objectDamage() {
         return HookPoint.none();
     }
+
+    /** A living entity is about to regain health (ADR-043). Every source. */
+    @AnyThread
+    default HookPoint<HealthRegain> regainHealth() {
+        return HookPoint.none();
+    }
+
+    /** A real player or a dispenser is about to shear an entity (ADR-043). */
+    @AnyThread
+    default HookPoint<EntityShear> shear() {
+        return HookPoint.none();
+    }
+
+    /** A real player died and still holds the whole inventory (ADR-044). */
+    @AnyThread
+    default HookPoint<PlayerDeath> playerDeath() {
+        return HookPoint.none();
+    }
+
+    /** Two item entities are about to become one (ADR-044). Every source. */
+    @AnyThread
+    default HookPoint<ItemMerge> itemMerge() {
+        return HookPoint.none();
+    }
+
+    /** An item entity is about to disappear because of its age (ADR-044). */
+    @AnyThread
+    default HookPoint<ItemDespawn> itemDespawn() {
+        return HookPoint.none();
+    }
 }

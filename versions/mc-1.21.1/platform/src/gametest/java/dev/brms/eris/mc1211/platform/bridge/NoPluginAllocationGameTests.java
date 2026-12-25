@@ -109,6 +109,9 @@ public final class NoPluginAllocationGameTests {
      */
     static final long DESTROY_BLOCK_CEILING_BYTES = 3072;
 
+    /** ADR-044: an item spawn, merge or despawn with an empty listener. */
+    static final long ITEM_HOOK_BUDGET_BYTES = 400;
+
     private static final int WARM_UP = 300_000;
     private static final int MEASURED = 50_000;
     private static final int ROUNDS = 5;
@@ -236,6 +239,18 @@ public final class NoPluginAllocationGameTests {
         var hangBreak = dev.brms.eris.mc1211.platform.HangingMixinSupport.breaking();
         var hangDamage = dev.brms.eris.mc1211.platform.HangingMixinSupport.damage();
         dev.brms.eris.mc1211.platform.HangingMixinSupport.set(null, null, null);
+        var modes = dev.brms.eris.mc1211.platform.PlayerStateMixinSupport.gameModes();
+        var food = dev.brms.eris.mc1211.platform.PlayerStateMixinSupport.food();
+        var heals = dev.brms.eris.mc1211.platform.PlayerStateMixinSupport.heals();
+        dev.brms.eris.mc1211.platform.PlayerStateMixinSupport.set(null, null, null);
+        var merge = dev.brms.eris.mc1211.platform.ItemMixinSupport.merge();
+        var despawn = dev.brms.eris.mc1211.platform.ItemMixinSupport.despawn();
+        var travel = dev.brms.eris.mc1211.platform.ItemMixinSupport.travel();
+        dev.brms.eris.mc1211.platform.ItemMixinSupport.set(null, null, null);
+        var drops = dev.brms.eris.mc1211.platform.DeathMixinSupport.drops();
+        dev.brms.eris.mc1211.platform.DeathMixinSupport.set(null);
+        var playerDeaths = dev.brms.eris.mc1211.platform.DeathMixinSupport.playerDeaths();
+        dev.brms.eris.mc1211.platform.DeathMixinSupport.setPlayers(null);
         Object placements = PlacementFrames.listener();
         PlacementFrames.listen(placements, false);
         dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler(null);
@@ -254,6 +269,10 @@ public final class NoPluginAllocationGameTests {
             FluidMixinSupport.set(place, flow, bucket);
             dev.brms.eris.mc1211.platform.HopperMixinSupport.set(moves, pickups);
             dev.brms.eris.mc1211.platform.HangingMixinSupport.set(hangPlace, hangBreak, hangDamage);
+            dev.brms.eris.mc1211.platform.PlayerStateMixinSupport.set(modes, food, heals);
+            dev.brms.eris.mc1211.platform.ItemMixinSupport.set(merge, despawn, travel);
+            dev.brms.eris.mc1211.platform.DeathMixinSupport.set(drops);
+            dev.brms.eris.mc1211.platform.DeathMixinSupport.setPlayers(playerDeaths);
             if (placements != null) {
                 PlacementFrames.listen(placements, true);
             }
@@ -424,6 +443,248 @@ public final class NoPluginAllocationGameTests {
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(other);
             helper.getLevel().getServer().getPlayerList().remove(viewer);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-044: what one item entity costs while a plugin listens for spawns with an empty handler:
+     * the join event with the bridge's listener minus the same event without a bridge. The
+     * binding's own objects (the Bukkit wrapper and event) are not part of it.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    @SuppressWarnings("try") // the subscription is held open, not called
+    public static void itemHooksWithAnEmptyListenerStayInBudget(GameTestHelper helper)
+            throws Throwable {
+        Runnable restore = suspendPlugins();
+        var level = helper.getLevel();
+        var item =
+                new net.minecraft.world.entity.item.ItemEntity(
+                        level,
+                        0,
+                        100,
+                        0,
+                        new net.minecraft.world.item.ItemStack(
+                                net.minecraft.world.item.Items.STONE));
+        Runnable call =
+                () ->
+                        sink =
+                                net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(
+                                        new net.neoforged.neoforge.event.entity
+                                                .EntityJoinLevelEvent(item, level));
+        ErisGameBridge bridge = null;
+        try {
+            if (PluginService.bridge() != null) {
+                helper.fail("the allocation run must have no plugin bridge");
+                return;
+            }
+            long bare = bytesPerCall(call);
+            long bareNanos = nanosPerCall(call);
+            bridge = new ErisGameBridge(level.getServer(), System.getLogger("eris-alloc"));
+            try (var subscription = bridge.entityHooks().spawn().subscribe(spawn -> {})) {
+                long with = bytesPerCall(call);
+                long withNanos = nanosPerCall(call);
+                System.out.println(
+                        "ERIS-ALLOC item spawn (empty listener) bytes/item="
+                                + (with - bare)
+                                + " (join event "
+                                + bare
+                                + " B) ns/item="
+                                + (withNanos - bareNanos));
+                if (with - bare > ITEM_HOOK_BUDGET_BYTES) {
+                    helper.fail(
+                            "an item spawn allocates "
+                                    + (with - bare)
+                                    + " B, budget "
+                                    + ITEM_HOOK_BUDGET_BYTES);
+                }
+            }
+            measureMergeAndDespawn(helper, bridge, item);
+        } finally {
+            if (bridge != null) {
+                bridge.close();
+            }
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    /** ADR-044: merge and despawn with an empty listener, on the merged handlers alone. */
+    @SuppressWarnings("try") // the subscriptions are held open
+    private static void measureMergeAndDespawn(
+            GameTestHelper helper,
+            ErisGameBridge bridge,
+            net.minecraft.world.entity.item.ItemEntity target)
+            throws Throwable {
+        var type = net.minecraft.world.entity.item.ItemEntity.class;
+        var item =
+                new net.minecraft.world.entity.item.ItemEntity(
+                        helper.getLevel(), 0, 100, 0, target.getItem().copy());
+        var one = target.getItem();
+        var two = item.getItem();
+        var merging = merged(type, "eris$merge");
+        var expiring = merged(type, "eris$despawn");
+        try (var merges = bridge.entityHooks().itemMerge().subscribe(event -> {});
+                var despawns = bridge.entityHooks().itemDespawn().subscribe(event -> {})) {
+            long merge =
+                    smallestRound(() ->
+                            intSink =
+                                    (boolean) merging.invokeExact(item, target, one, item, two)
+                                            ? 1
+                                            : 0)
+                            / PER_CALL_SAMPLES;
+            // At the age limit, so that the question is asked.
+            item.lifespan = 0;
+            long despawn =
+                    smallestRound(() -> intSink = (int) expiring.invokeExact(item, 0))
+                            / PER_CALL_SAMPLES;
+            System.out.println("ERIS-ALLOC item merge (empty listener) bytes/call=" + merge);
+            System.out.println("ERIS-ALLOC item despawn (empty listener) bytes/call=" + despawn);
+            if (merge > ITEM_HOOK_BUDGET_BYTES || despawn > ITEM_HOOK_BUDGET_BYTES) {
+                helper.fail("merge " + merge + " B, despawn " + despawn + " B, budget 400");
+            }
+        }
+    }
+
+    private static long nanosPerCall(Runnable call) {
+        long best = Long.MAX_VALUE;
+        for (int round = 0; round < ROUNDS; round++) {
+            long before = System.nanoTime();
+            for (int i = 0; i < MEASURED; i++) {
+                call.run();
+            }
+            best = Math.min(best, (System.nanoTime() - before) / MEASURED);
+        }
+        return best;
+    }
+
+    /**
+     * ADR-044: the item entity and death drop hooks, measured on the merged method alone, with no
+     * plugin allocate 0 B. The control installs handlers that allocate one 16 B object, which must
+     * be seen through every hook. Run also with C1 only. The {@code CallbackInfo} of the travel
+     * injection is built at its call site, so it is not part of this number (that path is one
+     * dimension change).
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void itemHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        Runnable restore = suspendPlugins();
+        try {
+            var level = helper.getLevel();
+            var at = helper.absolutePos(new net.minecraft.core.BlockPos(2, 3, 2));
+            var one = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE);
+            var two = one.copy();
+            var target =
+                    new net.minecraft.world.entity.item.ItemEntity(
+                            level, at.getX(), at.getY(), at.getZ(), one);
+            var item =
+                    new net.minecraft.world.entity.item.ItemEntity(
+                            level, at.getX(), at.getY(), at.getZ(), two);
+            var type = net.minecraft.world.entity.item.ItemEntity.class;
+            var merging = merged(type, "eris$merge");
+            var expiring = merged(type, "eris$despawn");
+            var travelling = merged(net.minecraft.server.level.ServerLevel.class, "eris$travel");
+            var info =
+                    new org.spongepowered.asm.mixin.injection.callback.CallbackInfo("test", false);
+            var dropping =
+                    merged(net.neoforged.neoforge.common.CommonHooks.class, "eris$livingDrops");
+            var victim = net.minecraft.world.entity.EntityType.PIG.create(level);
+            var source = level.damageSources().generic();
+            java.util.Collection<net.minecraft.world.entity.item.ItemEntity> fallen =
+                    java.util.List.of();
+            java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
+            calls.put(
+                    "merge",
+                    () ->
+                            intSink =
+                                    (boolean) merging.invokeExact(item, target, one, item, two)
+                                            ? 1
+                                            : 0);
+            calls.put("despawn", () -> intSink = (int) expiring.invokeExact(item, 0));
+            calls.put(
+                    "travel",
+                    () -> {
+                        travelling.invokeExact(
+                                level, (net.minecraft.world.entity.Entity) item, info);
+                    });
+
+            calls.put(
+                    "drops",
+                    () ->
+                            intSink =
+                                    (boolean)
+                                                    dropping.invokeExact(
+                                                            false,
+                                                            (net.minecraft.world.entity
+                                                                            .LivingEntity)
+                                                                    victim,
+                                                            source,
+                                                            fallen)
+                                            ? 1
+                                            : 0);
+            var dying = merged(net.neoforged.neoforge.common.CommonHooks.class, "eris$livingDeath");
+            ServerPlayer player = player(helper);
+            calls.put(
+                    "player death",
+                    () ->
+                            intSink =
+                                    (boolean)
+                                                    dying.invokeExact(
+                                                            false,
+                                                            (net.minecraft.world.entity
+                                                                            .LivingEntity)
+                                                                    player,
+                                                            source)
+                                            ? 1
+                                            : 0);
+
+            java.util.List<String> failures = new java.util.ArrayList<>();
+            for (var entry : calls.entrySet()) {
+                long idle = smallestRound(entry.getValue());
+                System.out.println(
+                        "ERIS-ALLOC item "
+                                + entry.getKey()
+                                + " idle bytes="
+                                + idle
+                                + "/"
+                                + PER_CALL_SAMPLES);
+                if (idle != 0) {
+                    failures.add(entry.getKey() + " allocates " + idle + " B with no plugin");
+                }
+            }
+            dev.brms.eris.mc1211.platform.ItemMixinSupport.set(
+                    (a, b) -> {
+                        sink = new Object();
+                        return true;
+                    },
+                    a -> {
+                        sink = new Object();
+                        return false;
+                    },
+                    a -> sink = new Object());
+            dev.brms.eris.mc1211.platform.DeathMixinSupport.set(
+                    (entity, items, cancelled) -> sink = new Object());
+            dev.brms.eris.mc1211.platform.DeathMixinSupport.setPlayers(
+                    (dead, cause) -> sink = new Object());
+            // At the age limit, so that the despawn question is asked.
+            item.lifespan = 0;
+            for (var entry : calls.entrySet()) {
+                long read = smallestRound(entry.getValue()) / PER_CALL_SAMPLES;
+                System.out.println(
+                        "ERIS-ALLOC item " + entry.getKey() + " control bytes/call=" + read);
+                if (read < 16) {
+                    failures.add(entry.getKey() + " control reads " + read + " B/call");
+                }
+            }
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            if (!failures.isEmpty()) {
+                helper.fail(String.join("; ", failures));
+            }
+        } finally {
+            dev.brms.eris.mc1211.platform.ItemMixinSupport.set(null, null, null);
+            dev.brms.eris.mc1211.platform.DeathMixinSupport.set(null);
+            dev.brms.eris.mc1211.platform.DeathMixinSupport.setPlayers(null);
             restore.run();
         }
         helper.succeed();
@@ -949,6 +1210,164 @@ public final class NoPluginAllocationGameTests {
             }
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(player);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-050: the weather wraps and the lightning cause notes, measured on the merged method
+     * alone, with no plugin allocate 0 B. The control installs a weather handler that allocates one
+     * 16 B object, which must be seen through all six wraps.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void weatherAndLightningHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        Runnable restore = suspendPlugins();
+        var weatherBefore = dev.brms.eris.mc1211.platform.WeatherMixinSupport.handler();
+        boolean lightningBefore = dev.brms.eris.mc1211.platform.LightningMixinSupport.active();
+        dev.brms.eris.mc1211.platform.WeatherMixinSupport.set(null);
+        dev.brms.eris.mc1211.platform.LightningMixinSupport.setActive(false);
+        try {
+            var level = helper.getLevel();
+            var data = (net.minecraft.world.level.storage.ServerLevelData) level.getLevelData();
+            var bolt = net.minecraft.world.entity.EntityType.LIGHTNING_BOLT.create(level);
+            var type = net.minecraft.world.entity.EntityType.LIGHTNING_BOLT;
+            var spawnType = net.minecraft.world.entity.MobSpawnType.TRIGGERED;
+            var pos = helper.absolutePos(new net.minecraft.core.BlockPos(2, 3, 2));
+            var trap =
+                    new net.minecraft.world.entity.animal.horse.SkeletonTrapGoal(
+                            net.minecraft.world.entity.EntityType.SKELETON_HORSE.create(level));
+            var effect =
+                    new net.minecraft.world.item.enchantment.effects.SummonEntityEffect(
+                            net.minecraft.core.HolderSet.direct(
+                                    net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE
+                                            .wrapAsHolder(type)),
+                            false);
+            var used =
+                    new net.minecraft.world.item.enchantment.EnchantedItemInUse(
+                            new net.minecraft.world.item.ItemStack(
+                                    net.minecraft.world.item.Items.TRIDENT),
+                            null,
+                            null,
+                            item -> {});
+
+            java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
+            for (String name :
+                    java.util.List.of(
+                            "eris$naturalRain",
+                            "eris$naturalThunder",
+                            "eris$commandRain",
+                            "eris$commandThunder",
+                            "eris$sleepRain",
+                            "eris$sleepThunder")) {
+                var wrap = merged(net.minecraft.server.level.ServerLevel.class, name);
+                calls.put(
+                        name,
+                        () -> {
+                            intSink = (boolean) wrap.invokeExact(level, data, true) ? 1 : 0;
+                        });
+            }
+            var tick = merged(net.minecraft.server.level.ServerLevel.class, "eris$cause");
+            var trapped =
+                    merged(
+                            net.minecraft.world.entity.animal.horse.SkeletonTrapGoal.class,
+                            "eris$cause");
+            var summon = merged(net.minecraft.server.commands.SummonCommand.class, "eris$cause");
+            var open =
+                    merged(
+                            net.minecraft.world.item.enchantment.effects.SummonEntityEffect.class,
+                            "eris$open");
+            var close =
+                    merged(
+                            net.minecraft.world.item.enchantment.effects.SummonEntityEffect.class,
+                            "eris$close");
+            calls.put(
+                    "thunderstorm note",
+                    () -> {
+                        sink =
+                                (net.minecraft.server.level.ServerLevel)
+                                        tick.invokeExact(
+                                                level,
+                                                level,
+                                                (net.minecraft.world.entity.Entity) bolt);
+                    });
+            calls.put(
+                    "trap note",
+                    () -> {
+                        sink =
+                                (net.minecraft.server.level.ServerLevel)
+                                        trapped.invokeExact(
+                                                trap,
+                                                level,
+                                                (net.minecraft.world.entity.Entity) bolt);
+                    });
+            calls.put(
+                    "summon note",
+                    () -> {
+                        sink =
+                                (net.minecraft.server.level.ServerLevel)
+                                        summon.invokeExact(
+                                                level, (net.minecraft.world.entity.Entity) bolt);
+                    });
+            calls.put(
+                    "enchantment open",
+                    () -> {
+                        sink =
+                                (net.minecraft.world.entity.EntityType<?>)
+                                        open.invokeExact(
+                                                effect,
+                                                (net.minecraft.world.entity.EntityType<?>) type,
+                                                level,
+                                                pos,
+                                                spawnType,
+                                                used);
+                    });
+            calls.put(
+                    "enchantment close",
+                    () -> {
+                        sink =
+                                (net.minecraft.world.entity.Entity)
+                                        close.invokeExact(
+                                                effect, (net.minecraft.world.entity.Entity) bolt);
+                    });
+
+            java.util.List<String> failures = new java.util.ArrayList<>();
+            for (var entry : calls.entrySet()) {
+                long idle = smallestRound(entry.getValue());
+                System.out.println(
+                        "ERIS-ALLOC weather "
+                                + entry.getKey()
+                                + " idle bytes="
+                                + idle
+                                + "/"
+                                + PER_CALL_SAMPLES);
+                if (idle != 0) {
+                    failures.add(entry.getKey() + " allocates " + idle + " B with no plugin");
+                }
+            }
+            dev.brms.eris.mc1211.platform.WeatherMixinSupport.set(
+                    (where, written, kind, state, cause) -> {
+                        sink = new Object();
+                        return true;
+                    });
+            for (var entry : calls.entrySet()) {
+                if (!entry.getKey().startsWith("eris$")) {
+                    continue;
+                }
+                long read = smallestRound(entry.getValue()) / PER_CALL_SAMPLES;
+                System.out.println(
+                        "ERIS-ALLOC weather " + entry.getKey() + " control bytes/call=" + read);
+                if (read != 16) {
+                    failures.add(entry.getKey() + " control reads " + read + " B/call");
+                }
+            }
+            if (!failures.isEmpty()) {
+                helper.fail(String.join("; ", failures));
+            }
+        } finally {
+            dev.brms.eris.mc1211.platform.WeatherMixinSupport.set(weatherBefore);
+            dev.brms.eris.mc1211.platform.LightningMixinSupport.setActive(lightningBefore);
             restore.run();
         }
         helper.succeed();
@@ -1779,4 +2198,518 @@ public final class NoPluginAllocationGameTests {
     static final long MESSAGING_PAYLOAD_BUDGET_BYTES = 0;
     static final long MESSAGING_ENCODE_BUDGET_BYTES = 480;
     static final long MESSAGING_REGISTER_BUDGET_BYTES = 24;
+
+    /** A handle on a merged handler with the receiver and reference types widened to these. */
+    private static java.lang.invoke.MethodHandle widened(
+            Class<?> target, String name, Class<?> returns, Class<?>... parameters)
+            throws ReflectiveOperationException {
+        return merged(target, name)
+                .asType(java.lang.invoke.MethodType.methodType(returns, parameters));
+    }
+
+    /** Every game mode, food and health handler, each allocating one 16 B object. */
+    private static class AllocatingStateHandler
+            implements dev.brms.eris.mc1211.platform.PlayerStateMixinSupport.GameModes,
+                    dev.brms.eris.mc1211.platform.PlayerStateMixinSupport.Food,
+                    dev.brms.eris.mc1211.platform.PlayerStateMixinSupport.Heals {
+
+        @Override
+        public void cause(ServerPlayer player, dev.brms.eris.bridge.GameModeChange.Cause cause) {
+            sink = new Object();
+        }
+
+        @Override
+        public void claim(
+                net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerChangeGameModeEvent e,
+                ServerPlayer player) {
+            sink = new Object();
+        }
+
+        @Override
+        public boolean refused(
+                net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerChangeGameModeEvent e,
+                ServerPlayer player,
+                net.minecraft.world.level.GameType result) {
+            sink = new Object();
+            return false;
+        }
+
+        @Override
+        public void unchanged() {
+            sink = new Object();
+        }
+
+        @Override
+        public void claim(net.neoforged.neoforge.event.entity.living.LivingHealEvent event) {
+            sink = new Object();
+        }
+
+        @Override
+        public int decide(ServerPlayer player, int proposed, net.minecraft.world.item.ItemStack i) {
+            sink = new Object();
+            return UNCHANGED;
+        }
+
+        @Override
+        public void cause(
+                net.minecraft.world.entity.LivingEntity entity,
+                dev.brms.eris.bridge.HealthRegain.Cause cause,
+                boolean fast) {
+            sink = new Object();
+        }
+
+        @Override
+        public float amount(
+                net.neoforged.neoforge.event.entity.living.LivingHealEvent event, float amount) {
+            sink = new Object();
+            return amount;
+        }
+    }
+
+    /** The name of the merged {@code Player} handler on the stack while {@code site} asks. */
+    private static String mergedName(String suffix, Runnable site) {
+        String[] found = new String[1];
+        Runnable look =
+                () ->
+                        found[0] =
+                                StackWalker.getInstance()
+                                        .walk(frames ->
+                                                frames.map(StackWalker.StackFrame::getMethodName)
+                                                        .filter(n -> n.endsWith(suffix))
+                                                        .findFirst()
+                                                        .orElse(found[0]));
+        var handler =
+                new AllocatingStateHandler() {
+                    @Override
+                    public int decide(
+                            ServerPlayer player,
+                            int proposed,
+                            net.minecraft.world.item.ItemStack item) {
+                        look.run();
+                        return UNCHANGED;
+                    }
+
+                    @Override
+                    public void cause(
+                            net.minecraft.world.entity.LivingEntity entity,
+                            dev.brms.eris.bridge.HealthRegain.Cause cause,
+                            boolean fast) {
+                        look.run();
+                    }
+
+                    @Override
+                    public float amount(
+                            net.neoforged.neoforge.event.entity.living.LivingHealEvent event,
+                            float amount) {
+                        look.run();
+                        return amount;
+                    }
+
+                    @Override
+                    public void claim(
+                            net.neoforged.neoforge.event.entity.living.LivingHealEvent event) {
+                        look.run();
+                    }
+                };
+        dev.brms.eris.mc1211.platform.PlayerStateMixinSupport.set(null, handler, handler);
+        try {
+            site.run();
+        } finally {
+            dev.brms.eris.mc1211.platform.PlayerStateMixinSupport.set(null, null, null);
+        }
+        if (found[0] == null) {
+            throw new IllegalStateException("no merged " + suffix + " was called");
+        }
+        return found[0];
+    }
+
+    private static java.lang.invoke.MethodHandle ofPlayer(
+            String name, Class<?> returns, Class<?>... parameters)
+            throws ReflectiveOperationException {
+        Class<?> player = net.minecraft.world.entity.player.Player.class;
+        return java.lang.invoke.MethodHandles.privateLookupIn(
+                        player, java.lang.invoke.MethodHandles.lookup())
+                .findVirtual(
+                        player, name, java.lang.invoke.MethodType.methodType(returns, parameters));
+    }
+
+    private static Class<?> effectClass(String simpleName) throws ClassNotFoundException {
+        return Class.forName("net.minecraft.world.effect." + simpleName);
+    }
+
+    /**
+     * ADR-043 section 10: every game mode, food and health hook, measured on the merged method
+     * alone, with no plugin allocates 0 B. The control installs a handler that allocates one 16 B
+     * object, which must be seen through every hook. Run also with C1 only.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void playerStateHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        Runnable restore = suspendPlugins();
+        ServerPlayer player = player(helper);
+        try {
+            var playerType = net.minecraft.world.entity.player.Player.class;
+            var livingType = net.minecraft.world.entity.LivingEntity.class;
+            var dataType = net.minecraft.world.food.FoodData.class;
+            var modeType = net.minecraft.world.level.GameType.class;
+            var foodType = net.minecraft.world.food.FoodProperties.class;
+            var stackType = net.minecraft.world.item.ItemStack.class;
+            var effectType = net.minecraft.world.effect.MobEffect.class;
+            var data = player.getFoodData();
+            var creative = net.minecraft.world.level.GameType.CREATIVE;
+            var survival = net.minecraft.world.level.GameType.SURVIVAL;
+            var bread =
+                    new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BREAD);
+            var breadFood = bread.getFoodProperties(player);
+            var listener = player.connection;
+            var wither = net.minecraft.world.entity.EntityType.WITHER.create(helper.getLevel());
+            var skull =
+                    new net.minecraft.world.entity.projectile.WitherSkull(
+                            net.minecraft.world.entity.EntityType.WITHER_SKULL, helper.getLevel());
+            var regeneration = net.minecraft.world.effect.MobEffects.REGENERATION.value();
+            var instant = net.minecraft.world.effect.MobEffects.HEAL.value();
+            var saturation = net.minecraft.world.effect.MobEffects.SATURATION.value();
+
+            java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
+
+            var modeEventType =
+                    net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerChangeGameModeEvent
+                            .class;
+            var modeEvent =
+                    new net.neoforged.neoforge.event.entity.player.PlayerEvent
+                            .PlayerChangeGameModeEvent(player, survival, creative);
+            var common = net.neoforged.neoforge.common.CommonHooks.class;
+            var modeAsked = widened(common, "eris$modeAsked", modeEventType, modeEventType);
+            calls.put(
+                    "game mode asked",
+                    () -> {
+                        var got =
+                                (net.neoforged.neoforge.event.entity.player.PlayerEvent
+                                                .PlayerChangeGameModeEvent)
+                                        modeAsked.invokeExact(modeEvent);
+                        intSink = got.getNewGameMode().getId();
+                    });
+            var mode = widened(common, "eris$gameMode", modeType, modeType, modeEventType);
+            calls.put(
+                    "game mode",
+                    () -> {
+                        var got =
+                                (net.minecraft.world.level.GameType)
+                                        mode.invokeExact(creative, modeEvent);
+                        intSink = got.getId();
+                    });
+            var same = widened(common, "eris$modeUnchanged", modeType, modeType, playerType);
+            calls.put(
+                    "game mode unchanged",
+                    () -> {
+                        var got =
+                                (net.minecraft.world.level.GameType)
+                                        same.invokeExact(
+                                                creative,
+                                                (net.minecraft.world.entity.player.Player) player);
+                        intSink = got.getId();
+                    });
+            for (String[] command :
+                    new String[][] {
+                        {"net.minecraft.server.commands.GameModeCommand", "eris$commandCause"},
+                        {
+                            "net.minecraft.server.commands.DefaultGameModeCommands",
+                            "eris$defaultCause"
+                        }
+                    }) {
+                var cause =
+                        widened(
+                                Class.forName(command[0]),
+                                command[1],
+                                ServerPlayer.class,
+                                ServerPlayer.class,
+                                modeType);
+                calls.put(
+                        command[1],
+                        () -> {
+                            var got = (ServerPlayer) cause.invokeExact(player, creative);
+                            intSink = got.getId();
+                        });
+            }
+            var hardcore =
+                    widened(
+                            net.minecraft.server.network.ServerGamePacketListenerImpl.class,
+                            "eris$hardcoreCause",
+                            ServerPlayer.class,
+                            Object.class,
+                            ServerPlayer.class,
+                            modeType);
+            calls.put(
+                    "hardcore",
+                    () -> {
+                        var got =
+                                (ServerPlayer)
+                                        hardcore.invokeExact((Object) listener, player, creative);
+                        intSink = got.getId();
+                    });
+
+            // Player cannot be listed with getDeclaredMethods on a dedicated server (a client
+            // type in one signature): the merged names are read from a real call of each site.
+            var meal =
+                    ofPlayer(
+                            mergedName(
+                                    "eris$itemMeal",
+                                    () -> player.eat(helper.getLevel(), bread.copy(), breadFood)),
+                            boolean.class,
+                            dataType,
+                            foodType,
+                            stackType);
+            calls.put(
+                    "item meal",
+                    () -> {
+                        intSink =
+                                (boolean)
+                                                meal.invokeExact(
+                                                        (net.minecraft.world.entity.player.Player)
+                                                                player,
+                                                        data,
+                                                        breadFood,
+                                                        bread)
+                                        ? 1
+                                        : 0;
+                    });
+            var cake =
+                    widened(
+                            net.minecraft.world.level.block.CakeBlock.class,
+                            "eris$cake",
+                            boolean.class,
+                            dataType,
+                            int.class,
+                            float.class,
+                            playerType);
+            calls.put(
+                    "cake",
+                    () -> {
+                        intSink =
+                                (boolean)
+                                                cake.invokeExact(
+                                                        data,
+                                                        2,
+                                                        0.1f,
+                                                        (net.minecraft.world.entity.player.Player)
+                                                                player)
+                                        ? 1
+                                        : 0;
+                    });
+            var effect =
+                    widened(
+                            effectClass("SaturationMobEffect"),
+                            "eris$saturation",
+                            boolean.class,
+                            effectType,
+                            dataType,
+                            int.class,
+                            float.class,
+                            livingType);
+            calls.put(
+                    "saturation",
+                    () -> {
+                        intSink =
+                                (boolean)
+                                                effect.invokeExact(
+                                                        saturation,
+                                                        data,
+                                                        1,
+                                                        1.0f,
+                                                        (net.minecraft.world.entity.LivingEntity)
+                                                                player)
+                                        ? 1
+                                        : 0;
+                    });
+            var exhaustion =
+                    widened(
+                            dataType,
+                            "eris$exhaustion",
+                            int.class,
+                            dataType,
+                            int.class,
+                            playerType);
+            calls.put(
+                    "exhaustion",
+                    () -> {
+                        intSink =
+                                (int)
+                                        exhaustion.invokeExact(
+                                                data,
+                                                9,
+                                                (net.minecraft.world.entity.player.Player) player);
+                    });
+
+            // EventHooks cannot be listed either: the name comes from a real heal.
+            var events = net.neoforged.neoforge.event.EventHooks.class;
+            var healEventType = net.neoforged.neoforge.event.entity.living.LivingHealEvent.class;
+            var healEvent =
+                    new net.neoforged.neoforge.event.entity.living.LivingHealEvent(player, 1.0f);
+            var heal =
+                    java.lang.invoke.MethodHandles.privateLookupIn(
+                                    events, java.lang.invoke.MethodHandles.lookup())
+                            .findStatic(
+                                    events,
+                                    mergedName("eris$regain", () -> player.heal(1.0f)),
+                                    java.lang.invoke.MethodType.methodType(
+                                            float.class, float.class, healEventType));
+            var healAsked =
+                    java.lang.invoke.MethodHandles.privateLookupIn(
+                                    events, java.lang.invoke.MethodHandles.lookup())
+                            .findStatic(
+                                    events,
+                                    mergedName("eris$healAsked", () -> player.heal(1.0f)),
+                                    java.lang.invoke.MethodType.methodType(
+                                            healEventType, healEventType));
+            calls.put(
+                    "heal",
+                    () -> {
+                        intSink = (int) (float) heal.invokeExact(1.0f, healEvent);
+                    });
+            calls.put(
+                    "heal asked",
+                    () -> {
+                        var got =
+                                (net.neoforged.neoforge.event.entity.living.LivingHealEvent)
+                                        healAsked.invokeExact(healEvent);
+                        intSink = (int) got.getAmount();
+                    });
+            for (String name : new String[] {"eris$saturatedCause", "eris$satiatedCause"}) {
+                var cause = widened(dataType, name, playerType, dataType, playerType, float.class);
+                calls.put(
+                        name,
+                        () -> {
+                            var got =
+                                    (net.minecraft.world.entity.player.Player)
+                                            cause.invokeExact(
+                                                    data,
+                                                    (net.minecraft.world.entity.player.Player)
+                                                            player,
+                                                    1.0f);
+                            intSink = got.getId();
+                        });
+            }
+            var server = helper.getLevel().getServer();
+            var difficulty = helper.getLevel().getDifficulty();
+            String peacefulName;
+            try {
+                server.setDifficulty(net.minecraft.world.Difficulty.PEACEFUL, true);
+                peacefulName =
+                        mergedName(
+                                "eris$peacefulCause",
+                                () -> {
+                                    player.setHealth(10);
+                                    player.tickCount = 20;
+                                    player.aiStep();
+                                });
+            } finally {
+                server.setDifficulty(difficulty, true);
+            }
+            var peaceful = ofPlayer(peacefulName, playerType, playerType, float.class);
+            calls.put(
+                    "peaceful",
+                    () -> {
+                        var got =
+                                (net.minecraft.world.entity.player.Player)
+                                        peaceful.invokeExact(
+                                                (net.minecraft.world.entity.player.Player) player,
+                                                (net.minecraft.world.entity.player.Player) player,
+                                                1.0f);
+                        intSink = got.getId();
+                    });
+            Object[][] effects = {
+                {"RegenerationMobEffect", "eris$regenerationCause", regeneration},
+                {"HealOrHarmMobEffect", "eris$appliedCause", instant},
+                {"HealOrHarmMobEffect", "eris$instantCause", instant}
+            };
+            for (Object[] row : effects) {
+                var cause =
+                        widened(
+                                effectClass((String) row[0]),
+                                (String) row[1],
+                                livingType,
+                                effectType,
+                                livingType,
+                                float.class);
+                var self = (net.minecraft.world.effect.MobEffect) row[2];
+                calls.put(
+                        (String) row[1],
+                        () -> {
+                            var got =
+                                    (net.minecraft.world.entity.LivingEntity)
+                                            cause.invokeExact(
+                                                    self,
+                                                    (net.minecraft.world.entity.LivingEntity)
+                                                            player,
+                                                    1.0f);
+                            intSink = got.getId();
+                        });
+            }
+            var witherType = net.minecraft.world.entity.boss.wither.WitherBoss.class;
+            for (String name : new String[] {"eris$chargeCause", "eris$regenerationCause"}) {
+                var cause =
+                        widened(witherType, name, witherType, witherType, witherType, float.class);
+                calls.put(
+                        "wither " + name,
+                        () -> {
+                            var got =
+                                    (net.minecraft.world.entity.boss.wither.WitherBoss)
+                                            cause.invokeExact(wither, wither, 1.0f);
+                            intSink = got.getId();
+                        });
+            }
+            var skullType = net.minecraft.world.entity.projectile.WitherSkull.class;
+            var kill =
+                    widened(
+                            skullType,
+                            "eris$killCause",
+                            livingType,
+                            skullType,
+                            livingType,
+                            float.class);
+            calls.put(
+                    "skull",
+                    () -> {
+                        var got =
+                                (net.minecraft.world.entity.LivingEntity)
+                                        kill.invokeExact(
+                                                skull,
+                                                (net.minecraft.world.entity.LivingEntity) player,
+                                                1.0f);
+                        intSink = got.getId();
+                    });
+
+            java.util.List<String> failures = new java.util.ArrayList<>();
+            for (var entry : calls.entrySet()) {
+                long idle = smallestRound(entry.getValue());
+                System.out.println(
+                        "ERIS-ALLOC state "
+                                + entry.getKey()
+                                + " idle bytes="
+                                + idle
+                                + "/"
+                                + PER_CALL_SAMPLES);
+                if (idle != 0) {
+                    failures.add(entry.getKey() + " allocates " + idle + " B with no plugin");
+                }
+            }
+            var control = new AllocatingStateHandler();
+            dev.brms.eris.mc1211.platform.PlayerStateMixinSupport.set(control, control, control);
+            for (var entry : calls.entrySet()) {
+                long read = smallestRound(entry.getValue()) / PER_CALL_SAMPLES;
+                System.out.println(
+                        "ERIS-ALLOC state " + entry.getKey() + " control bytes/call=" + read);
+                if (read != 16) {
+                    failures.add(entry.getKey() + " control reads " + read + " B/call");
+                }
+            }
+            if (!failures.isEmpty()) {
+                helper.fail(String.join("; ", failures));
+            }
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            restore.run();
+        }
+        helper.succeed();
+    }
 }

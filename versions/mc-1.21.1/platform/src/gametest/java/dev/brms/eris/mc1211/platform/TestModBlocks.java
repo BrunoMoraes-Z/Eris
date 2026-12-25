@@ -28,6 +28,7 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -82,6 +83,9 @@ public final class TestModBlocks {
 
     static volatile BlockEntityType<CrateEntity> CRATE_ENTITY;
 
+    /** A mod's block that answers a piston per state: powered, it stops the piston. */
+    public static volatile ShifterBlock SHIFTER;
+
     private TestModBlocks() {}
 
     @SubscribeEvent
@@ -98,6 +102,9 @@ public final class TestModBlocks {
                             ResourceLocation.fromNamespaceAndPath("erismod", "kindling"), KINDLING);
                     CRATE = new CrateBlock(BlockBehaviour.Properties.of().strength(1.0f));
                     helper.register(CRATE_ID, CRATE);
+                    SHIFTER = new ShifterBlock(BlockBehaviour.Properties.of().strength(1.0f));
+                    helper.register(
+                            ResourceLocation.fromNamespaceAndPath("erismod", "shifter"), SHIFTER);
                 });
         event.register(
                 Registries.BLOCK_ENTITY_TYPE,
@@ -143,6 +150,29 @@ public final class TestModBlocks {
                 net.minecraft.core.Direction direction,
                 net.minecraft.world.entity.LivingEntity igniter) {
             CAUGHT.incrementAndGet();
+        }
+    }
+
+    /** The block with a piston answer of its own. */
+    public static final class ShifterBlock extends Block {
+
+        ShifterBlock(BlockBehaviour.Properties properties) {
+            super(properties);
+            registerDefaultState(
+                    stateDefinition.any().setValue(BlockStateProperties.POWERED, false));
+        }
+
+        @Override
+        protected void createBlockStateDefinition(
+                StateDefinition.Builder<Block, BlockState> builder) {
+            builder.add(BlockStateProperties.POWERED);
+        }
+
+        @Override
+        public PushReaction getPistonPushReaction(BlockState state) {
+            return state.getValue(BlockStateProperties.POWERED)
+                    ? PushReaction.BLOCK
+                    : PushReaction.DESTROY;
         }
     }
 

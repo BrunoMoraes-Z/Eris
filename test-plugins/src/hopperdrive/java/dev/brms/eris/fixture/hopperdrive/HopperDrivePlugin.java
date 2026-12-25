@@ -43,7 +43,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  * commands go through the harness ({@code wg: console}).
  *
  * <p>The locked drop is staged: the fixture puts GriefPrevention's {@code GP_ITEMOWNER} metadata on
- * a summoned item entity, because a death does not produce locked drops on Eris yet.
+ * a summoned item entity, so this compares the hopper alone. The lock a real death puts on its
+ * drops is covered by {@code ItemProtectionDifferentialTest} (ADR-044).
  *
  * <p>The scenario is read from {@code plugins/HopperDrive/scenario.txt}: {@code worldguard}, {@code
  * worldguard-break} or {@code griefprevention}.

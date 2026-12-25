@@ -3,6 +3,7 @@
 package dev.brms.eris.testkit;
 
 import dev.brms.eris.testkit.DifferentialRun.Result;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -20,7 +21,13 @@ class WorldsDifferentialTest {
                     .awaitConsole("enabled", "worlds: enabled")
                     // The scenario runs by itself after ErisBot joins and ends with a chat line, so
                     // the client stays until the whole walk is done.
-                    .join("ErisBot", "worlds: welcome world=world", "worlds: scenario done")
+                    // A busy machine stretches the walk past the default step timeout. The
+                    // longer limit does not change what must arrive.
+                    .joinAndStay(
+                            "ErisBot",
+                            Duration.ofMinutes(3),
+                            "worlds: welcome world=world",
+                            "worlds: scenario done")
                     .awaitConsole("world list", "worlds: list=\\S+")
                     .awaitConsole("environments", "worlds: env=\\S+")
                     .awaitConsole("keys", "worlds: keys=\\S+")
@@ -55,6 +62,10 @@ class WorldsDifferentialTest {
                     // and
                     // as a display name on NeoForge.
                     .console("forceload add 8 8", "Marked chunk")
+                    // Vanilla, and so NeoForge and Eris, promotes a force-loaded chunk a few ticks
+                    // later, and until then selectors do not see an entity in it (Paper sees it at
+                    // once). The scenario is about the events, so it waits for the chunk first.
+                    .consoleUntil("execute if loaded 8 100 8", "Test passed", "Test failed")
                     .console(
                             "summon minecraft:pig 8 100 8 {CustomName:'\"probe\"'}",
                             "Summoned new probe")

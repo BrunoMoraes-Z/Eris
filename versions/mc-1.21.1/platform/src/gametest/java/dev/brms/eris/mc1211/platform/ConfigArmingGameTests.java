@@ -333,6 +333,9 @@ public final class ConfigArmingGameTests {
         long second = 1_000_000_000L;
         long start = System.nanoTime();
         try {
+            // Connections other tests left open would be reported too: which ran before this one
+            // depends on the batch order.
+            NegotiationGuard.disarm();
             NegotiationGuard.expect(granted);
             NegotiationGuard.onRegisterConfigurationTasks(
                     new RegisterConfigurationTasksEvent(setup.listener()));

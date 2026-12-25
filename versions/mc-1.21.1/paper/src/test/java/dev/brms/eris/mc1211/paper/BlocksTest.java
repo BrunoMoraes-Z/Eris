@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.brms.eris.bridge.BlockBreak;
 import dev.brms.eris.bridge.BlockPlace;
 import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.PistonReaction;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,6 +21,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.PistonMoveReaction;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -106,6 +108,7 @@ class BlocksTest {
                         (l, event) -> {
                             seen.add(event);
                             ((BlockPlaceEvent) event).setCancelled(cancelPlaces);
+                            placeEdit.accept((BlockPlaceEvent) event);
                         },
                         plugin);
     }
@@ -150,6 +153,36 @@ class BlocksTest {
                 .isEqualTo(block);
         block.setType(Material.AIR);
         assertThat(block.getType()).isEqualTo(Material.AIR);
+    }
+
+    @Test
+    void pistonReactionsFollowTheStateOfTheBlockAndOfTheData() {
+        Block block = overworld().getBlockAt(8, 70, 8);
+        var answers = bridge.blocks.pistonReactions;
+        var expected =
+                java.util.Map.of(
+                        PistonReaction.NORMAL, PistonMoveReaction.MOVE,
+                        PistonReaction.DESTROY, PistonMoveReaction.BREAK,
+                        PistonReaction.BLOCK, PistonMoveReaction.BLOCK,
+                        PistonReaction.IGNORE, PistonMoveReaction.IGNORE,
+                        PistonReaction.PUSH_ONLY, PistonMoveReaction.PUSH_ONLY);
+        assertThat(expected).hasSize(PistonReaction.values().length);
+        block.setType(Material.STONE);
+        BlockData data = block.getBlockData();
+        expected.forEach((given, wanted) -> {
+            answers.put("minecraft:stone", given);
+            assertThat(block.getPistonMoveReaction()).isEqualTo(wanted);
+            assertThat(data.getPistonMoveReaction()).isEqualTo(wanted);
+        });
+
+        // The block reads the state now at the position, the data keeps its own.
+        answers.put("minecraft:stone", PistonReaction.PUSH_ONLY);
+        answers.put("minecraft:dirt", PistonReaction.DESTROY);
+        block.setType(Material.DIRT);
+        assertThat(block.getPistonMoveReaction()).isEqualTo(PistonMoveReaction.BREAK);
+        assertThat(data.getPistonMoveReaction()).isEqualTo(PistonMoveReaction.PUSH_ONLY);
+        answers.clear();
+        block.setType(Material.AIR);
     }
 
     @Test
@@ -424,6 +457,53 @@ class BlocksTest {
                 .isTrue();
         assertThat(vetoed.isRemoved(0)).isFalse();
         dropEdit = e -> {};
+    }
+
+    private java.util.function.Consumer<BlockPlaceEvent> placeEdit = e -> {};
+
+    private BlockPlace placement(FakeBridge.FakePlayer player, ItemSnapshot item) {
+        return new BlockPlace(
+                player,
+                "minecraft:overworld",
+                4,
+                63,
+                4,
+                "minecraft:stone",
+                "minecraft:air",
+                4,
+                62,
+                4,
+                item,
+                false);
+    }
+
+    @Test
+    void theStackOfAPlacementIsTheStackInTheHandAndARetypeRefusesIt() {
+        FakeBridge.FakePlayer fake = fake("Builder");
+        player("Builder");
+        ItemSnapshot item = ItemSnapshot.of("minecraft:stone", 5);
+        fake.inventory().set(fake.heldSlot(), item);
+        cancelPlaces = false;
+
+        placeEdit = e -> e.getItemInHand().setAmount(2);
+        BlockPlace hook = placement(fake, item);
+        bridge.blocks.placeHook.fire(hook);
+        assertThat(fake.inventory().get(fake.heldSlot()).count()).isEqualTo(2);
+        assertThat(hook.cancelled()).isFalse();
+
+        fake.inventory().set(fake.heldSlot(), item);
+        placeEdit = e -> e.getItemInHand().setType(Material.DIRT);
+        hook = placement(fake, item);
+        bridge.blocks.placeHook.fire(hook);
+        assertThat(fake.inventory().get(fake.heldSlot()).typeKey()).isEqualTo("minecraft:dirt");
+        assertThat(hook.cancelled()).as("the game would consume the old object").isTrue();
+
+        // A mod that places from a stack of its own: the hand is left alone.
+        fake.inventory().set(fake.heldSlot(), ItemSnapshot.of("minecraft:stick", 1));
+        placeEdit = e -> e.getItemInHand().setAmount(1);
+        bridge.blocks.placeHook.fire(placement(fake, item));
+        assertThat(fake.inventory().get(fake.heldSlot()).typeKey()).isEqualTo("minecraft:stick");
+        placeEdit = e -> {};
     }
 
     @Test

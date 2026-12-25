@@ -17,8 +17,9 @@ import org.spongepowered.asm.mixin.injection.At;
 
 /**
  * ADR-039: tells the place hook which hand and stack a player's placement used, and lets plugins be
- * asked about a powder snow bucket while the player still holds it ({@link PlacementFrames}). It
- * changes no value of the game.
+ * asked about a powder snow bucket while the player still holds it ({@link PlacementFrames}). The
+ * injections change no value themselves; {@link PlacementFrames} puts back what listeners did to
+ * the held stack, and only while a plugin listens to placements.
  */
 @Mixin(value = CommonHooks.class, priority = ProtectionMixinPriority.VALUE)
 abstract class PlacementContextMixin {
@@ -45,7 +46,10 @@ abstract class PlacementContextMixin {
         return face;
     }
 
-    /** Target: the returns of {@code CommonHooks#onPlaceItemIntoWorld}. Reason: ends the frame. */
+    /**
+     * Target: the returns of {@code CommonHooks#onPlaceItemIntoWorld}. Reason: ends the frame,
+     * after NeoForge has written the placement's count over the held stack.
+     */
     @ModifyReturnValue(
             method =
                     "onPlaceItemIntoWorld(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;",

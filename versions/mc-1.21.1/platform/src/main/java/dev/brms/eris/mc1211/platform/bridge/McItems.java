@@ -356,9 +356,7 @@ final class McItems implements ItemBridge {
         if (desired.isEmpty() || target.isEmpty() || target.getItem() != desired.getItem()) {
             return false;
         }
-        target.setCount(desired.getCount());
-        ((net.minecraft.core.component.PatchedDataComponentMap) target.getComponents())
-                .restorePatch(desired.getComponentsPatch());
+        ItemCodec.writeInPlace(target, desired);
         return true;
     }
 

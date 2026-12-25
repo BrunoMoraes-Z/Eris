@@ -59,4 +59,40 @@ public interface PlayerHooks {
     default HookPoint<PlayerCommand> command() {
         return HookPoint.none();
     }
+
+    /** A real player's game mode is about to change (ADR-043). */
+    @AnyThread
+    default HookPoint<GameModeChange> gameModeChange() {
+        return HookPoint.none();
+    }
+
+    /** A real player's food level is about to change (ADR-043). */
+    @AnyThread
+    default HookPoint<FoodChange> foodChange() {
+        return HookPoint.none();
+    }
+
+    /** A real player is about to finish using up an item (ADR-043). */
+    @AnyThread
+    default HookPoint<ItemConsume> consume() {
+        return HookPoint.none();
+    }
+
+    /** A real player tries to sleep in a bed (ADR-043). */
+    @AnyThread
+    default HookPoint<BedEnter> bedEnter() {
+        return HookPoint.none();
+    }
+
+    /** A real, sleeping player is about to leave the bed (ADR-043). */
+    @AnyThread
+    default HookPoint<BedLeave> bedLeave() {
+        return HookPoint.none();
+    }
+
+    /** A step of a real player's fishing (ADR-043). */
+    @AnyThread
+    default HookPoint<PlayerFish> fish() {
+        return HookPoint.none();
+    }
 }

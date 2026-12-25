@@ -3,6 +3,8 @@
 package dev.brms.eris.mc1211.platform;
 
 import java.util.List;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.component.PatchedDataComponentMap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -20,8 +22,8 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 /**
  * The item placements of real players that {@code CommonHooks#onPlaceItemIntoWorld} is asking
  * about, innermost first. A frame tells the place hook which hand and stack the game used, which
- * the NeoForge event does not say. Frames exist only while a plugin listens to placements; server
- * thread only.
+ * the NeoForge event does not say, and keeps what listeners did to that stack. Frames exist only
+ * while a plugin listens to placements; server thread only.
  */
 public final class PlacementFrames {
 
@@ -37,6 +39,10 @@ public final class PlacementFrames {
         // The empty bucket that was in the hand when the full one was put back for the question.
         private ItemStack emptied;
         private boolean refused;
+        // What a plugin left in the stack the game places from, when it changed it in the event.
+        private ItemStack changed;
+        private int changedCount;
+        private DataComponentPatch changedPatch;
 
         private Frame(
                 Frame previous,
@@ -106,6 +112,29 @@ public final class PlacementFrames {
             }
         }
 
+        /**
+         * Records what the listeners did to {@code held}, which had {@code count} and {@code patch}
+         * before the question. NeoForge writes the count of the finished placement over it
+         * afterwards; Paper does that only for a stack its listeners left alone, so theirs is put
+         * back when the placement returns.
+         */
+        public void listened(ItemStack held, int count, DataComponentPatch patch) {
+            if (held.getCount() != count
+                    || !held.isEmpty() && !held.getComponentsPatch().equals(patch)) {
+                changed = held;
+                changedCount = held.getCount();
+                changedPatch = held.getComponentsPatch();
+            }
+        }
+
+        private void keepChanges() {
+            changed.setCount(changedCount);
+            if (changedCount > 0
+                    && changed.getComponents() instanceof PatchedDataComponentMap components) {
+                components.restorePatch(changedPatch);
+            }
+        }
+
         /** A plugin refused this placement. */
         public void refused() {
             this.refused = true;
@@ -156,6 +185,9 @@ public final class PlacementFrames {
             return;
         }
         top = frame.previous;
+        if (frame.changed != null && result.consumesAction()) {
+            frame.keepChanges();
+        }
         if (frame.emptied != null && frame.refused && result.consumesAction()) {
             frame.giveEmptyBucket();
         }

@@ -293,42 +293,67 @@ class LogNormalizerTest {
                 .isEqualTo("INFO [AlmostUnified/] Loaded plugins: a, b");
     }
 
-    private static String versionLine(String level, String logger, String message) {
-        List<LogEntry> entries =
-                LogParser.parse(
-                        List.of(
-                                "[09:19:16] [NeoForge Version Check/"
-                                        + level
-                                        + "] ["
-                                        + logger
-                                        + "]: "
-                                        + message));
-        return LogNormalizer.key(entries.get(0), LogNormalizer.Profile.MODPACK);
-    }
+    private static final String CHECKER = "ne.ne.fm.VersionChecker/";
 
-    private static String journeymap(String answer) {
-        return versionLine(
-                "INFO", "ne.ne.fm.VersionChecker/", "[journeymap] Found status: " + answer);
+    private static String versionKey(
+            String thread, String level, String logger, String message, String... continuation) {
+        return modpackKey(new LogEntry(level, thread, logger, message, List.of(continuation)));
     }
 
     @Test
-    void theTwoAnswersOfJourneymapsUpdateServiceAreTheSameKey() {
-        assertThat(journeymap("BETA Current: 1.21.1-6.0.11 Target: 1.21.1-6.0.0-beta.52"))
-                .isEqualTo(journeymap("UP_TO_DATE Current: 1.21.1-6.0.11 Target: null"));
+    void neoForgeVersionCheckLinesAreNotCompared() {
+        String thread = "NeoForge Version Check";
+        assertThat(versionKey(thread, "INFO", CHECKER, "[create] Starting version check at x"))
+                .isEmpty();
+        assertThat(
+                        versionKey(
+                                thread,
+                                "INFO",
+                                CHECKER,
+                                "[create] Found status: OUTDATED Current: 6.0.10 Target: 6.0.11"))
+                .isEmpty();
+        assertThat(
+                        versionKey(
+                                thread,
+                                "WARN",
+                                CHECKER,
+                                "Failed to process update information",
+                                "com.google.gson.JsonSyntaxException: not JSON"))
+                .isEmpty();
     }
 
     @Test
-    void theJourneymapMaskKeepsEverythingElseCompared() {
-        String known = journeymap("UP_TO_DATE Current: 1.21.1-6.0.11 Target: null");
-        assertThat(journeymap("UP_TO_DATE Current: 1.21.1-6.0.12 Target: null"))
-                .isNotEqualTo(known);
-        assertThat(journeymap("OUTDATED Current: 1.21.1-6.0.11 Target: 1.21.1-6.0.12"))
-                .isNotEqualTo(known);
-        assertThat(journeymap("FAILED Current: 1.21.1-6.0.11 Target: null")).isNotEqualTo(known);
-        String other = "[create] Found status: UP_TO_DATE Current: 6.0.10 Target: null";
-        assertThat(versionLine("INFO", "ne.ne.fm.VersionChecker/", other)).contains("UP_TO_DATE");
-        String same = "[journeymap] Found status: UP_TO_DATE Current: 1.0 Target: null";
-        assertThat(versionLine("WARN", "ne.ne.fm.VersionChecker/", same)).contains("UP_TO_DATE");
-        assertThat(versionLine("INFO", "journeymap/", same)).contains("UP_TO_DATE");
+    void everythingThatOnlyResemblesAVersionCheckStaysCompared() {
+        String thread = "NeoForge Version Check";
+        String line = "[create] Starting version check at x";
+        assertThat(versionKey("main", "INFO", CHECKER, line)).isNotEmpty();
+        assertThat(versionKey(thread, "INFO", "create/", line)).isNotEmpty();
+        assertThat(versionKey(thread, "WARN", CHECKER, line)).isNotEmpty();
+        assertThat(versionKey(thread, "ERROR", CHECKER, "Failed to process update information"))
+                .isNotEmpty();
+        assertThat(versionKey(thread, "INFO", CHECKER, line, "glued output")).isNotEmpty();
+        String disabled = "Global NeoForge version check system disabled, no further processing.";
+        assertThat(versionKey(thread, "INFO", CHECKER, disabled)).isNotEmpty();
+        assertThat(versionKey(thread, "INFO", CHECKER, "[create] Something else")).isNotEmpty();
+        assertThat(
+                        versionKey(
+                                thread,
+                                "WARN",
+                                CHECKER,
+                                "Failed to process update information",
+                                "java.lang.OutOfMemoryError: Java heap space"))
+                .isNotEmpty();
+        assertThat(
+                        versionKey(
+                                thread,
+                                "WARN",
+                                CHECKER,
+                                "Failed to process update information",
+                                "java.lang.IllegalStateException",
+                                "\tat dev.brms.eris.platform.Hook.run(Hook.java:1)"))
+                .isNotEmpty();
+        assertThat(LogNormalizer.key(new LogEntry("INFO", thread, CHECKER, line, List.of())))
+                .as("strict profile")
+                .isNotEmpty();
     }
 }

@@ -719,6 +719,109 @@ public class ErisPlayer extends UnsupportedPlayer {
                                 ErisBlockData.asErisData(block).state()));
     }
 
+    /**
+     * Paper's {@code CraftPlayer#sendBlockChange(Location, Material, byte)}: a fake block for this
+     * player only, at the position of {@code loc} whatever its world is. Known differences: Paper
+     * maps the material and data through its legacy tables; here {@code data} is ignored and the
+     * material's default state is sent (air for a material that is no block).
+     */
+    @Override
+    @SuppressWarnings("deprecation")
+    public void sendBlockChange(Location loc, org.bukkit.Material material, byte data) {
+        java.util.Objects.requireNonNull(loc, "loc");
+        java.util.Objects.requireNonNull(material, "material");
+        org.bukkit.Material modern =
+                material.isLegacy() ? server.getUnsafe().fromLegacy(material) : material;
+        String state =
+                ErisBlockData.asErisData(
+                                server.createBlockData(
+                                        modern.isBlock() ? modern : org.bukkit.Material.AIR))
+                        .state();
+        int x = loc.getBlockX();
+        int y = loc.getBlockY();
+        int z = loc.getBlockZ();
+        AsyncGuard.run(
+                server,
+                "Player#sendBlockChange",
+                () -> bridge.sendBlockChange(bridge.worldKey(), x, y, z, state));
+    }
+
+    /**
+     * Paper's {@code CraftPlayer#sendBlockChanges}: the positions and data of the states, sent to
+     * this player whatever world the states belong to. Every state is read before anything is sent.
+     * Known difference: Paper batches one packet per chunk section, here each block is one packet.
+     */
+    @Override
+    @SuppressWarnings("rawtypes")
+    public void sendBlockChanges(java.util.Collection blocks) {
+        com.google.common.base.Preconditions.checkArgument(
+                blocks != null, "blocks must not be null");
+        if (blocks.isEmpty()) {
+            return;
+        }
+        record Change(int x, int y, int z, String state) {}
+        java.util.List<Change> changes = new java.util.ArrayList<>(blocks.size());
+        for (Object block : blocks) {
+            // As Paper: a foreign state is a ClassCastException, a null one a NullPointerException.
+            ErisBlockState state = (ErisBlockState) block;
+            changes.add(
+                    new Change(
+                            state.getX(),
+                            state.getY(),
+                            state.getZ(),
+                            ErisBlockData.asErisData(state.getBlockData()).state()));
+        }
+        AsyncGuard.run(
+                server,
+                "Player#sendBlockChanges",
+                () -> {
+                    String world = bridge.worldKey();
+                    for (Change change : changes) {
+                        bridge.sendBlockChange(
+                                world, change.x(), change.y(), change.z(), change.state());
+                    }
+                });
+    }
+
+    /** Paper ignores the flag: there is nothing to suppress since 1.20. */
+    @Override
+    @SuppressWarnings({"rawtypes", "deprecation"})
+    public void sendBlockChanges(java.util.Collection blocks, boolean suppressLightUpdates) {
+        sendBlockChanges(blocks);
+    }
+
+    /**
+     * Paper's {@code CraftPlayer#sendMultiBlockChange}, which the overload with the light flag
+     * calls too: fake blocks in the world the player is in. The whole map is read before anything
+     * is sent, with Paper's exceptions (a null map, position or data is a NullPointerException, a
+     * foreign data a ClassCastException) and the last entry of a block wins. Known difference:
+     * Paper batches one packet per chunk section, here each block is one packet.
+     */
+    @Override
+    @SuppressWarnings("rawtypes")
+    public void sendMultiBlockChange(java.util.Map blockChanges) {
+        record At(int x, int y, int z) {}
+        java.util.Map<At, String> changes = new java.util.LinkedHashMap<>();
+        for (Object each : blockChanges.entrySet()) {
+            java.util.Map.Entry entry = (java.util.Map.Entry) each;
+            org.bukkit.block.data.BlockData data =
+                    (org.bukkit.block.data.BlockData) entry.getValue();
+            io.papermc.paper.math.Position position =
+                    (io.papermc.paper.math.Position) entry.getKey();
+            changes.put(
+                    new At(position.blockX(), position.blockY(), position.blockZ()),
+                    ((ErisBlockData) data).state());
+        }
+        AsyncGuard.run(
+                server,
+                "Player#sendMultiBlockChange",
+                () -> {
+                    String world = bridge.worldKey();
+                    changes.forEach((at, state) ->
+                            bridge.sendBlockChange(world, at.x(), at.y(), at.z(), state));
+                });
+    }
+
     @Override
     @SuppressWarnings("deprecation")
     public void sendTitle(String title, String subtitle) {

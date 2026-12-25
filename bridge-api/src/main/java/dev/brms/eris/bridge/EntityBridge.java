@@ -301,4 +301,15 @@ public interface EntityBridge {
     default Optional<EntityBridge> primedBy() {
         return Optional.empty();
     }
+
+    /**
+     * What a lightning bolt has beyond an entity (ADR-050), empty for every other entity (racy
+     * snapshot). Like {@link #primedBy()} it answers while the game object exists, a removed or
+     * refused bolt included. Nothing holds a refused bolt, so a caller that needs the answer later
+     * reads it when it gets the bolt.
+     */
+    @AnyThread
+    default Optional<LightningInfo> lightning() {
+        return Optional.empty();
+    }
 }

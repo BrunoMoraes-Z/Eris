@@ -11,6 +11,7 @@ import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.ProfileData;
 import dev.brms.eris.bridge.WorldBridge;
+import java.lang.invoke.MethodHandles;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.util.Optional;
@@ -44,6 +45,7 @@ final class ErisObjects {
     private final GameBridge bridge;
     private final ErisConsoleSender console;
     private final CraftFacade facade;
+    private final BlockDataClasses blockDataClasses;
     private final ConcurrentHashMap<UUID, Player> players = new ConcurrentHashMap<>();
     // The bridge player of each wrapped player, for the wrappers that are not an ErisPlayer (the
     // CraftBukkit facade's CraftPlayer owns its ErisPlayer, so a plugin hands one to an API call).
@@ -64,6 +66,10 @@ final class ErisObjects {
     ErisObjects(ErisServer server, GameBridge bridge, CraftFacade facade) {
         this.server = server;
         this.facade = facade;
+        this.blockDataClasses =
+                facade == null
+                        ? new BlockDataClasses(MethodHandles.lookup(), ErisBlockData.class)
+                        : facade.blockDataClasses();
         this.bridge = bridge;
         this.console = new ErisConsoleSender(server, bridge.console());
     }
@@ -161,9 +167,20 @@ final class ErisObjects {
                                         : facade.newWorld(server, world));
     }
 
+    private Entity refusedBolt;
+
+    /**
+     * Holds on to the last refused lightning bolt: the plugin that struck it gets this wrapper, and
+     * nothing else keeps it alive between the event and the return (ADR-050).
+     */
+    void refusedBolt(Entity bolt) {
+        refusedBolt = bolt;
+    }
+
     /** Drops the wrapper of an unloaded world; a later load creates a fresh one. */
     void forgetWorld(String key) {
         worlds.remove(key);
+        refusedBolt = null;
     }
 
     /** The wrapper of the loaded world with this dimension key, or null when it is not loaded. */
@@ -227,7 +244,7 @@ final class ErisObjects {
 
     private Entity create(EntityBridge entity) {
         if ("minecraft:lightning_bolt".equals(entity.typeKey())) {
-            return new ErisLightning(server, entity, false);
+            return new ErisLightning(server, entity);
         }
         if ("minecraft:item".equals(entity.typeKey())) {
             return facade == null
@@ -349,11 +366,14 @@ final class ErisObjects {
         if (Animals.class.isAssignableFrom(type)) {
             return EntityShape.ANIMALS;
         }
+        // Only the API knows which of the others are Ageable: a mod's entity (category only)
+        // never gets these two shapes.
+        boolean ageable = org.bukkit.entity.Ageable.class.isAssignableFrom(type);
         if (Monster.class.isAssignableFrom(type)) {
-            return EntityShape.MONSTER;
+            return ageable ? EntityShape.AGEABLE_MONSTER : EntityShape.MONSTER;
         }
         if (Creature.class.isAssignableFrom(type)) {
-            return EntityShape.CREATURE;
+            return ageable ? EntityShape.AGEABLE_CREATURE : EntityShape.CREATURE;
         }
         if (Mob.class.isAssignableFrom(type)) {
             return EntityShape.MOB;
@@ -396,10 +416,12 @@ final class ErisObjects {
         if (shape == EntityShape.ANIMALS) {
             return new ErisAnimals(server, living);
         }
-        if (shape == EntityShape.MONSTER) {
+        // Ageable is the facade's alone: nothing answers it here, and a plugin that skips what is
+        // not Ageable must keep skipping these.
+        if (shape == EntityShape.MONSTER || shape == EntityShape.AGEABLE_MONSTER) {
             return new ErisMonster(server, living);
         }
-        if (shape == EntityShape.CREATURE) {
+        if (shape == EntityShape.CREATURE || shape == EntityShape.AGEABLE_CREATURE) {
             return new ErisCreature(server, living);
         }
         if (shape == EntityShape.MOB) {
@@ -431,21 +453,7 @@ final class ErisObjects {
 
     /** Block data over a canonical state string; {@code explicit} is null for data of the world. */
     ErisBlockData blockData(String state, java.util.Set<String> explicit) {
-        String key = Blocks.keyOf(state);
-        if (key.endsWith("_wall_sign") && !key.endsWith("_hanging_sign")) {
-            return new ErisWallSignData(server, state, explicit);
-        }
-        if (key.endsWith("_sign")
-                && !key.endsWith("_wall_sign")
-                && !key.endsWith("_hanging_sign")) {
-            return new ErisSignData(server, state, explicit);
-        }
-        if (facade != null) {
-            return facade.newBlockData(server, state, explicit);
-        }
-        return state.contains("waterlogged=")
-                ? new ErisWaterloggedData(server, state, explicit)
-                : new ErisBlockData(server, state, explicit);
+        return blockDataClasses.create(server, state, explicit);
     }
 
     /** A block state snapshot; a placed one reads the pending loot of its block once. */
@@ -515,11 +523,68 @@ final class ErisObjects {
                 : facade.newItemStack(server, snapshot);
     }
 
-    /** A stack that is a live view of one slot. */
-    ErisItemStack mirror(dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
+    // The inventory of the player whose death event is running, main thread only.
+    private DeathStacks dying;
+
+    /** Sets the stacks of the dying player and returns those of an outer death event. */
+    DeathStacks dying(DeathStacks stacks) {
+        DeathStacks outer = dying;
+        dying = stacks;
+        return outer;
+    }
+
+    /**
+     * The instance to build a view over for a stack just read from {@code inventory}: in the death
+     * event of its owner the one the event already has for the object.
+     */
+    dev.brms.eris.bridge.LiveStack held(
+            dev.brms.eris.bridge.InventoryBridge inventory, dev.brms.eris.bridge.LiveStack stack) {
+        return dyingOwns(inventory) ? dying.give(stack) : stack;
+    }
+
+    /** Whether the death event of the owner of {@code inventory} is running on this thread. */
+    boolean dyingOwns(dev.brms.eris.bridge.InventoryBridge inventory) {
+        DeathStacks stacks = dying;
+        return stacks != null && server.isPrimaryThread() && stacks.covers(inventory);
+    }
+
+    /** A view of a game stack object (ADR-049). */
+    ErisItemStack mirror(dev.brms.eris.bridge.LiveStack stack) {
         return facade == null
-                ? new ErisItemStack(server, inventory, slot) {}
-                : facade.newItemStackMirror(server, inventory, slot);
+                ? new ErisItemStack(server, stack) {}
+                : facade.newItemStackMirror(server, stack);
+    }
+
+    /**
+     * The view of the stack in a slot, or {@code null} for an empty slot.
+     *
+     * @param peek whether pending loot is left alone where the platform can do so
+     */
+    ErisItemStack view(dev.brms.eris.bridge.InventoryBridge inventory, int slot, boolean peek) {
+        dev.brms.eris.bridge.LiveStack stack =
+                peek ? inventory.peekLive(slot) : inventory.live(slot);
+        return stack == null ? null : mirror(held(inventory, stack));
+    }
+
+    /**
+     * The stack in a player's hand as an event hands it out: the live object, as Paper's mirror
+     * (ADR-049), or {@code null} for an empty hand.
+     */
+    ErisItemStack heldView(dev.brms.eris.bridge.PlayerBridge player, boolean offHand) {
+        return view(
+                player.inventory(),
+                offHand ? ErisPlayerInventory.OFF_HAND : player.heldSlot(),
+                false);
+    }
+
+    /** The stack in a hand: never null, and for an empty slot a stack that is in no slot. */
+    ErisItemStack hand(dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
+        dev.brms.eris.bridge.LiveStack stack = inventory.live(slot);
+        return stack != null
+                ? mirror(held(inventory, stack))
+                : itemStack(
+                        dev.brms.eris.bridge.ItemSnapshot.of(
+                                dev.brms.eris.bridge.ItemSnapshot.EMPTY_KEY, 0));
     }
 
     /** The wrapper of a container, with the holder and title a plugin gave it when it made it. */

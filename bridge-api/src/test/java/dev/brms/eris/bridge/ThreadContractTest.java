@@ -296,6 +296,29 @@ class ThreadContractTest {
     }
 
     @Test
+    void liveStacksAreReadOnAnyThreadAndWrittenOnTheMainThread() throws Exception {
+        assertThat(TYPES).contains(LiveStack.class);
+        for (String name : List.of("typeKey", "count", "get")) {
+            assertThat(LiveStack.class.getMethod(name).isAnnotationPresent(AnyThread.class))
+                    .as("LiveStack." + name)
+                    .isTrue();
+        }
+        for (Method method :
+                List.of(
+                        LiveStack.class.getMethod("setCount", int.class),
+                        LiveStack.class.getMethod("set", ItemSnapshot.class),
+                        LiveStack.class.getMethod("detach"))) {
+            assertThat(method.isAnnotationPresent(MainThread.class)).as(method.getName()).isTrue();
+        }
+        // No default: a container that forgets them must not compile (ADR-049).
+        for (String name : List.of("live", "peekLive")) {
+            Method method = InventoryBridge.class.getMethod(name, int.class);
+            assertThat(method.isAnnotationPresent(MainThread.class)).as(name).isTrue();
+            assertThat(method.isDefault()).as(name).isFalse();
+        }
+    }
+
+    @Test
     void everyMethodDeclaresAThreadContract() {
         for (Class<?> type : TYPES) {
             boolean typeLevel =
@@ -343,7 +366,13 @@ class ThreadContractTest {
                         "kick",
                         "move",
                         "bucket",
-                        "command");
+                        "command",
+                        "gameModeChange",
+                        "foodChange",
+                        "consume",
+                        "bedEnter",
+                        "bedLeave",
+                        "fish");
         assertThat(names).containsAll(OFF_MAIN_THREAD_HOOKS);
         assertThat(OFF_MAIN_THREAD_HOOKS).containsExactly("preLogin");
     }

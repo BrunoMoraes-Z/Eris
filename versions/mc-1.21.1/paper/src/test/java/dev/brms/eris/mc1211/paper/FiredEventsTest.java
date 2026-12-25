@@ -100,13 +100,42 @@ class FiredEventsTest {
             var overworld = bridge.worlds.world("minecraft:overworld");
             bridge.worldLoad.fire(new WorldLoad(overworld));
             bridge.worldUnload.fire(new WorldUnload(overworld));
+            for (var kind : dev.brms.eris.bridge.WeatherChange.Kind.values()) {
+                bridge.weather.fire(
+                        new dev.brms.eris.bridge.WeatherChange(
+                                overworld.key(),
+                                kind,
+                                true,
+                                dev.brms.eris.bridge.WeatherChange.Cause.COMMAND));
+            }
+            bridge.lightning.fire(
+                    new dev.brms.eris.bridge.LightningStrike(
+                            new FakeWorlds.FakeBolt(
+                                    bridge,
+                                    new LocationRecord("minecraft:overworld", 1, 65, 1, 0, 0),
+                                    false),
+                            dev.brms.eris.bridge.LightningStrike.Cause.WEATHER,
+                            false));
             var at = new LocationRecord("minecraft:overworld", 1, 65, 1, 0, 0);
             var zombie = new FakeWorlds.FakeLiving(bridge, "minecraft:zombie", at);
             var item = new FakeWorlds.FakeEntity(bridge, "minecraft:item", at);
             bridge.entitySpawn.fire(new EntitySpawn(zombie, false));
             bridge.entitySpawn.fire(new EntitySpawn(item, false));
+            var droppedItem =
+                    new FakeItems.FakeItemEntity(
+                            bridge, dev.brms.eris.bridge.ItemSnapshot.of("minecraft:diamond", 1));
+            bridge.entitySpawn.fire(new EntitySpawn(droppedItem, false, false, true));
+            bridge.itemMerge.fire(new dev.brms.eris.bridge.ItemMerge(droppedItem, droppedItem));
+            bridge.itemDespawn.fire(new dev.brms.eris.bridge.ItemDespawn(droppedItem));
             bridge.entityDeath.fire(new EntityDeath(zombie, "minecraft:fall", Optional.empty()));
-            bridge.entityDeath.fire(new EntityDeath(player, "minecraft:fall", Optional.empty()));
+            player.game = bridge;
+            bridge.playerDeath.fire(
+                    new dev.brms.eris.bridge.PlayerDeath(
+                            player,
+                            "minecraft:fall",
+                            Optional.empty(),
+                            dev.brms.eris.bridge.DeathDrops.none(),
+                            false));
             bridge.entityTeleport.fire(new EntityTeleport(item, at, at, TeleportReason.COMMAND));
             bridge.entityTeleport.fire(new EntityTeleport(player, at, at, TeleportReason.COMMAND));
             bridge.move.fire(
@@ -330,6 +359,17 @@ class FiredEventsTest {
                             new dev.brms.eris.bridge.BlockCoord(0, 62, 0),
                             true,
                             java.util.List.of("a", "b", "c", "d")));
+
+            // ADR-043
+            bridge.gameModeChange.fire(
+                    new dev.brms.eris.bridge.GameModeChange(
+                            player,
+                            dev.brms.eris.bridge.GameModeKind.CREATIVE,
+                            dev.brms.eris.bridge.GameModeChange.Cause.COMMAND));
+            bridge.foodChange.fire(new dev.brms.eris.bridge.FoodChange(player, 10, null));
+            bridge.regainHealth.fire(
+                    new dev.brms.eris.bridge.HealthRegain(
+                            zombie, 1, dev.brms.eris.bridge.HealthRegain.Cause.MAGIC, false));
 
             // ADR-039 T5
             bridge.command.fire(new dev.brms.eris.bridge.PlayerCommand(player, "/hello"));

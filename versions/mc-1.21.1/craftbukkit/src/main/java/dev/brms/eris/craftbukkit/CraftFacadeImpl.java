@@ -20,6 +20,8 @@ import net.minecraft.server.MinecraftServer;
 import org.bukkit.craftbukkit.CraftChunk;
 import org.bukkit.craftbukkit.CraftServer;
 import org.bukkit.craftbukkit.CraftWorld;
+import org.bukkit.craftbukkit.entity.CraftAgeable;
+import org.bukkit.craftbukkit.entity.CraftAgeableMonster;
 import org.bukkit.craftbukkit.entity.CraftAnimals;
 import org.bukkit.craftbukkit.entity.CraftCreature;
 import org.bukkit.craftbukkit.entity.CraftEntity;
@@ -114,6 +116,8 @@ public final class CraftFacadeImpl implements CraftFacade {
             case ANIMALS -> new CraftAnimals(craft, entity);
             case MONSTER -> new CraftMonster(craft, entity);
             case CREATURE -> new CraftCreature(craft, entity);
+            case AGEABLE_MONSTER -> new CraftAgeableMonster(craft, entity);
+            case AGEABLE_CREATURE -> new CraftAgeable(craft, entity);
             case MOB -> new CraftMob(craft, entity);
             default -> new CraftLivingEntity(craft, entity);
         };
@@ -142,17 +146,15 @@ public final class CraftFacadeImpl implements CraftFacade {
 
     @Override
     public ErisItemStack newItemStackMirror(
-            ErisServer server, dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
-        return new org.bukkit.craftbukkit.inventory.CraftItemStack(
-                (CraftServer) server, inventory, slot);
+            ErisServer server, dev.brms.eris.bridge.LiveStack stack) {
+        return new org.bukkit.craftbukkit.inventory.CraftItemStack((CraftServer) server, stack);
     }
 
     @Override
-    public dev.brms.eris.mc1211.paper.ErisBlockData newBlockData(
-            ErisServer server, String state, java.util.Set<String> explicit) {
-        return state.contains("waterlogged=")
-                ? new WaterloggedBlockData(server, state, explicit)
-                : new org.bukkit.craftbukkit.block.data.CraftBlockData(server, state, explicit);
+    public dev.brms.eris.mc1211.paper.BlockDataClasses blockDataClasses() {
+        return new dev.brms.eris.mc1211.paper.BlockDataClasses(
+                java.lang.invoke.MethodHandles.lookup(),
+                org.bukkit.craftbukkit.block.data.CraftBlockData.class);
     }
 
     @Override

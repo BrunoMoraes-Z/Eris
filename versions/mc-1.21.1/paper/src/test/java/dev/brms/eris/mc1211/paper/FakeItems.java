@@ -16,6 +16,7 @@ import dev.brms.eris.bridge.ItemDrop;
 import dev.brms.eris.bridge.ItemPickup;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.ItemTypeInfo;
+import dev.brms.eris.bridge.LiveStack;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerBridge;
 import java.util.ArrayList;
@@ -468,39 +469,52 @@ final class FakeItems implements ItemBridge {
         }
     }
 
-    /** A container of slots, equal only to itself. */
+    /** A container of stack objects ({@link FakeSlots}), equal only to itself. */
     static final class FakeInventory implements InventoryBridge {
         private final FakeBridge game;
-        private final ItemSnapshot[] slots;
+        private final FakeSlots slots;
         private final String menu;
         final List<PlayerBridge> viewers = new ArrayList<>();
         volatile PlayerBridge holder;
 
         FakeInventory(FakeBridge game, int size, String menu) {
             this.game = game;
-            this.slots = new ItemSnapshot[size];
-            Arrays.fill(slots, ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
+            this.slots = new FakeSlots(game, size);
             this.menu = menu;
         }
 
         @Override
         public int size() {
-            return slots.length;
+            return slots.size();
+        }
+
+        /** The stack objects, for a test that plays the game or a mod. */
+        FakeSlots slots() {
+            return slots;
         }
 
         @Override
         public ItemSnapshot get(int slot) {
             game.requireMain("inventory get");
-            return slots[slot];
+            return slots.get(slot);
+        }
+
+        @Override
+        public LiveStack live(int slot) {
+            game.requireMain("inventory live");
+            return slots.live(slot);
+        }
+
+        @Override
+        public LiveStack peekLive(int slot) {
+            game.requireMain("inventory peek live");
+            return slots.live(slot);
         }
 
         @Override
         public void set(int slot, ItemSnapshot stack) {
             game.requireMain("inventory set");
-            slots[slot] =
-                    stack == null || stack.isEmpty()
-                            ? ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0)
-                            : stack;
+            slots.set(slot, stack);
         }
 
         @Override
@@ -530,7 +544,7 @@ final class FakeItems implements ItemBridge {
 
         @Override
         public void clear() {
-            Arrays.fill(slots, ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
+            slots.clear();
         }
 
         @Override

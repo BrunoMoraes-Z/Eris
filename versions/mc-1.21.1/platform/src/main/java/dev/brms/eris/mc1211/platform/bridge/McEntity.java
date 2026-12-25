@@ -5,6 +5,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 import dev.brms.eris.bridge.ChunkCoord;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityCategory;
+import dev.brms.eris.bridge.LightningInfo;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.TeleportRequest;
 import dev.brms.eris.bridge.Vec3d;
@@ -13,23 +14,29 @@ import dev.brms.eris.mc1211.platform.DispenserSources;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Leashable;
+import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.animal.horse.AbstractHorse;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
 
@@ -46,6 +53,11 @@ import net.minecraft.world.phys.Vec3;
  */
 class McEntity implements EntityBridge {
 
+    // Printing a registry key allocates a new String each time, and wrappers are built for every
+    // spawned or merged item (ADR-044): one String per type and per dimension.
+    private static final Map<EntityType<?>, String> TYPE_KEYS = new ConcurrentHashMap<>();
+    private static final Map<ResourceKey<Level>, String> WORLD_KEYS = new ConcurrentHashMap<>();
+
     final ErisGameBridge bridge;
     final MinecraftServer server;
     private final UUID uuid;
@@ -59,17 +71,33 @@ class McEntity implements EntityBridge {
         this.bridge = bridge;
         this.server = bridge.server();
         this.uuid = entity.getUUID();
-        this.typeKey = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString();
+        this.typeKey = typeKeyOf(entity.getType());
         this.traits = EntityTraits.of(entity.getClass());
         this.ref = new WeakReference<>(entity);
-        this.lastWorldKey = entity.level().dimension().location().toString();
+        this.lastWorldKey = worldKeyOf(entity);
         this.lastEntityId = entity.getId();
+    }
+
+    private static String typeKeyOf(EntityType<?> type) {
+        String known = TYPE_KEYS.get(type);
+        return known != null
+                ? known
+                : TYPE_KEYS.computeIfAbsent(
+                        type, t -> BuiltInRegistries.ENTITY_TYPE.getKey(t).toString());
+    }
+
+    private static String worldKeyOf(Entity entity) {
+        ResourceKey<Level> dimension = entity.level().dimension();
+        String known = WORLD_KEYS.get(dimension);
+        return known != null
+                ? known
+                : WORLD_KEYS.computeIfAbsent(dimension, key -> key.location().toString());
     }
 
     /** Points this wrapper at a new game object with the same identity (respawn, dimension). */
     final void refresh(Entity entity) {
         this.ref = new WeakReference<>(entity);
-        this.lastWorldKey = entity.level().dimension().location().toString();
+        this.lastWorldKey = worldKeyOf(entity);
         this.lastEntityId = entity.getId();
     }
 
@@ -123,7 +151,7 @@ class McEntity implements EntityBridge {
             return new LocationRecord(lastWorldKey, 0, 0, 0, 0, 0);
         }
         return new LocationRecord(
-                entity.level().dimension().location().toString(),
+                worldKeyOf(entity),
                 finite(entity.getX()),
                 finite(entity.getY()),
                 finite(entity.getZ()),
@@ -160,7 +188,7 @@ class McEntity implements EntityBridge {
     @Override
     public final String worldKey() {
         Entity entity = live();
-        return entity != null ? entity.level().dimension().location().toString() : lastWorldKey;
+        return entity != null ? worldKeyOf(entity) : lastWorldKey;
     }
 
     @Override
@@ -613,5 +641,18 @@ class McEntity implements EntityBridge {
                 owner instanceof ServerPlayer player
                         ? bridge.ownerPlayer(player)
                         : bridge.entity(owner));
+    }
+
+    @Override
+    public final Optional<LightningInfo> lightning() {
+        // handle(), not live(): the answer is also wanted for a bolt that is gone or was refused.
+        if (!(handle() instanceof LightningBolt bolt)) {
+            return Optional.empty();
+        }
+        ServerPlayer cause = bolt.getCause();
+        return Optional.of(
+                new LightningInfo(
+                        McWorld.isEffectBolt(bolt),
+                        cause == null ? Optional.empty() : Optional.of(bridge.ownerPlayer(cause))));
     }
 }

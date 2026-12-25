@@ -78,10 +78,10 @@ public interface CraftFacade {
         return new ErisItemStack(server, snapshot) {};
     }
 
-    /** A live view of one inventory slot (Paper's {@code asCraftMirror}). */
+    /** A view of a game stack object, ADR-049 (Paper's {@code asCraftMirror}). */
     default ErisItemStack newItemStackMirror(
-            ErisServer server, dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
-        return new ErisItemStack(server, inventory, slot) {};
+            ErisServer server, dev.brms.eris.bridge.LiveStack stack) {
+        return new ErisItemStack(server, stack) {};
     }
 
     /** A dropped item entity (ADR-020); the facade's {@code CraftItem} overrides it. */
@@ -99,10 +99,9 @@ public interface CraftFacade {
         return new ErisHanging(server, entity);
     }
 
-    /** Block data over a canonical state string (ADR-022); the facade's {@code CraftBlockData}. */
-    default ErisBlockData newBlockData(
-            ErisServer server, String state, java.util.Set<String> explicit) {
-        return new ErisBlockData(server, state, explicit);
+    /** The block data classes over the facade's {@code CraftBlockData} (ADR-022). */
+    default BlockDataClasses blockDataClasses() {
+        return new BlockDataClasses(java.lang.invoke.MethodHandles.lookup(), ErisBlockData.class);
     }
 
     /** A block state snapshot (ADR-022); the facade's {@code CraftBlockState}. */
