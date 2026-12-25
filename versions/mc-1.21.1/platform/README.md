@@ -112,7 +112,8 @@ never written: mods own them.
 | `applyNaturalSlowdown`, `isVehicle` | `slowWhenEmpty(false)` |
 | `comeOffTrack`, first and second `Vec3#scale` | derailed and flying vectors; a mod's air drag wins |
 
-The furnace cart ignores `maxSpeed`. `MinecartGameTests` covers the speeds, both vectors and a cart
+Both vectors, and `EntityBridge#setVelocity`, hold the Y movement within the height of the level:
+the block collision scan covers the whole movement. The furnace cart ignores `maxSpeed`. `MinecartGameTests` covers the speeds, both vectors and a cart
 that replaces the movement methods.
 
 ## Hangings and object damage (ADR-039)

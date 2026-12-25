@@ -6,6 +6,7 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import dev.brms.eris.mc1211.platform.MinecartSettings;
 import dev.brms.eris.mc1211.platform.MinecartSettingsCarrier;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.vehicle.AbstractMinecart;
 import net.minecraft.world.entity.vehicle.MinecartFurnace;
 import net.minecraft.world.phys.Vec3;
@@ -115,7 +116,7 @@ abstract class AbstractMinecartMixin implements MinecartSettingsCarrier {
             return halved;
         }
         // The movement is not stored yet: it is still the one before the halving.
-        return ((AbstractMinecart) (Object) this).getDeltaMovement().multiply(settings.derailed());
+        return eris$factored(settings.derailed());
     }
 
     /**
@@ -142,6 +143,22 @@ abstract class AbstractMinecartMixin implements MinecartSettingsCarrier {
         if (cart.getDragAir() != IAbstractMinecartExtension.DEFAULT_AIR_DRAG) {
             return dragged;
         }
-        return cart.getDeltaMovement().multiply(settings.flying());
+        return eris$factored(settings.flying());
+    }
+
+    /**
+     * The movement times a plugin's factor, with Y held within the height of the level. The game
+     * clamps only x and z, so a Y factor above 1 compounds every tick, and the block collision scan
+     * covers the whole movement: the server would freeze. Paper clamps that scan to the world
+     * height instead.
+     */
+    @Unique
+    private Vec3 eris$factored(Vec3 factor) {
+        AbstractMinecart cart = (AbstractMinecart) (Object) this;
+        Vec3 movement = cart.getDeltaMovement().multiply(factor);
+        double height = cart.level().getHeight();
+        return Math.abs(movement.y) <= height
+                ? movement
+                : new Vec3(movement.x, Mth.clamp(movement.y, -height, height), movement.z);
     }
 }

@@ -161,6 +161,45 @@ public final class MinecartGameTests {
     }
 
     @GameTest(template = "empty", batch = BATCH)
+    public static void aFactorAboveOneCannotGrowTheMovementWithoutBound(GameTestHelper helper) {
+        double height = helper.getLevel().getHeight();
+        AbstractMinecart rising = inTheAir(helper);
+        // Above the barrier roof of the test structure.
+        rising.moveTo(helper.absoluteVec(new Vec3(3.5, 20, 4.5)));
+        rising.setDeltaMovement(0, 1, 0);
+        bridge(helper, rising).setFlyingVelocityMod(new Vec3d(1, 1.1, 1));
+        double start = rising.getY();
+        for (int i = 0; i < 300; i++) {
+            step(rising);
+            double speed = rising.getDeltaMovement().y;
+            // Fails at the first tick above the bound, long before the scan could hang.
+            require(helper, speed <= height, "tick " + i + ": " + speed);
+        }
+        require(helper, rising.getDeltaMovement().y == height, "the factor did not apply");
+        require(helper, rising.getY() > start + height, "the cart did not rise");
+        rising.discard();
+
+        floor(helper);
+        AbstractMinecart thrown = onGround(helper);
+        bridge(helper, thrown).setDerailedVelocityMod(new Vec3d(1, -1.0E6, 1));
+        double before = thrown.getY();
+        step(thrown);
+        require(helper, thrown.getY() - before <= height, "derailed: " + thrown.getY());
+        thrown.discard();
+
+        AbstractMinecart set = inTheAir(helper);
+        world(helper).entity(set.getUUID()).orElseThrow().setVelocity(new Vec3d(0, 1.0E9, 0));
+        require(helper, set.getDeltaMovement().y == height, "setVelocity up");
+        world(helper).entity(set.getUUID()).orElseThrow().setVelocity(new Vec3d(3, -1.0E9, 4));
+        require(
+                helper,
+                set.getDeltaMovement().equals(new Vec3(3, -height, 4)),
+                "setVelocity down: " + set.getDeltaMovement());
+        set.discard();
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
     public static void theSettersWriteNoNeoForgeValue(GameTestHelper helper) {
         AbstractMinecart cart = inTheAir(helper);
         float cap = cart.getCurrentCartSpeedCapOnRail();

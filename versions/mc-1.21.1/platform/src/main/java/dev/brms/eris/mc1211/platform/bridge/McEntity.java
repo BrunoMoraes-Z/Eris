@@ -216,7 +216,11 @@ class McEntity implements EntityBridge {
         bridge.requireMainThread("entity velocity");
         Entity entity = live();
         if (entity != null) {
-            entity.setDeltaMovement(velocity.x(), velocity.y(), velocity.z());
+            // The block collision scan covers the whole movement, so a huge Y would freeze the
+            // server. Paper clamps that scan to the world height; here the velocity is held to it.
+            double height = entity.level().getHeight();
+            entity.setDeltaMovement(
+                    velocity.x(), Mth.clamp(velocity.y(), -height, height), velocity.z());
             // The flag the game uses to send the new motion to the client (knockback does the
             // same).
             entity.hurtMarked = true;
