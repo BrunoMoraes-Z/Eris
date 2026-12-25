@@ -236,6 +236,163 @@ class SkinsRestorerDifferentialTest {
                 .toList();
     }
 
+    // ---- the player of an online-mode server ----------------------------------------------
+
+    private static final String OWN_A = textures("SkinA", 3);
+    private static final String OWN_B = textures("SkinB", 4);
+    private static final String OTHER = textures("Friend", 5);
+
+    /**
+     * The setup of a real report, with ProtocolLib installed: the login profile already carries
+     * textures (the {@code skindrive} fixture stands in for the session server), nothing is stored
+     * for the player, and the player runs the short {@code /skin <name>} form, first with the own
+     * name and then with another player's. The Mojang lookups are answered by SkinsRestorer's own
+     * cache files, stamped in the year 2100: the plugin expires a cached UUID after 60 seconds, and
+     * the two servers of a run do not reach the command equally fast.
+     */
+    static FixtureScript premiumScript() {
+        long never = 4_102_444_800L;
+        UUID friend = offline("Friend");
+        return FixtureScript.named("skinsrestorer-premium")
+                .plugin(TestEnvironment.skinsRestorerPlugin())
+                .plugin(TestEnvironment.skinDrivePlugin())
+                .plugin(TestEnvironment.protocolLibPlugin())
+                .file(
+                        "plugins/SkinsRestorer/config.yml",
+                        CONFIG + "commands:\n  skinChangeCooldown: 0\n  skinErrorCooldown: 0\n")
+                .file(
+                        "plugins/SkinDrive/config.yml",
+                        "premium:\n"
+                                + premium("SkinA", OWN_A, signature(3))
+                                + premium("SkinB", OWN_B, signature(4)))
+                .file("plugins/SkinsRestorer/cache/SkinA.mojangcache", cache(SKIN_A, never))
+                .file("plugins/SkinsRestorer/cache/Friend.mojangcache", cache(friend, never))
+                .file(
+                        "plugins/SkinsRestorer/skins/" + SKIN_A + ".playerskin",
+                        playerSkin(SKIN_A, "SkinA", OWN_A, signature(3), never))
+                .file(
+                        "plugins/SkinsRestorer/skins/" + friend + ".playerskin",
+                        playerSkin(friend, "Friend", OTHER, signature(5), never))
+                .awaitConsole("enabled", ".*Enabling SkinsRestorer.*")
+                .awaitConsole("drive enabled", "skindrive: enabled")
+                .client("premium", SkinsRestorerDifferentialTest::premiumScenario)
+                .awaitConsole(
+                        "profile after /skin Friend",
+                        "skindrive: changed SkinA textures=" + hash(OTHER))
+                .stop()
+                .build();
+    }
+
+    @Test
+    void aPremiumProfileReachesTheClientsTheSameOnPaperAndOnEris() throws Exception {
+        Result result = DifferentialRun.both(premiumScript());
+        System.out.println(result.markdown());
+        org.junit.jupiter.api.Assertions.assertEquals(List.of(), result.failures());
+        // The only differences are the known ones of KNOWN_DIFFERENCES: a stationary second
+        // client is not paired with the player until the refresh pairs it.
+        for (int i = 0; i < result.reference().observations().size(); i++) {
+            String paper = withoutSuccessMessage(result.reference().observations().get(i).text());
+            String eris = withoutSuccessMessage(result.eris().observations().get(i).text());
+            if (paper.equals(eris)) {
+                continue;
+            }
+            String row = "premium: SkinB after join: ";
+            String token = "add-entity SkinA";
+            if (paper.startsWith("premium: SkinB after /skin SkinA: ")) {
+                row = "premium: SkinB after /skin SkinA: ";
+                token = "remove-entity SkinA";
+            }
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    paper.startsWith(row),
+                    "unexpected difference:\nPaper: " + paper + "\nEris:  " + eris);
+            org.junit.jupiter.api.Assertions.assertEquals(
+                    drop(paper.substring(row.length()), token), eris.substring(row.length()), row);
+        }
+        for (DifferentialRun.Observed side : List.of(result.reference(), result.eris())) {
+            Map<String, String> rows = new java.util.HashMap<>();
+            for (DifferentialRun.Observation observation : side.observations()) {
+                int colon = observation.text().indexOf(": ");
+                int second = observation.text().indexOf(": ", colon + 2);
+                if (colon >= 0 && second >= 0) {
+                    rows.put(
+                            observation.text().substring(colon + 2, second),
+                            observation.text().substring(second + 2));
+                }
+            }
+            String own = "add SkinA textures=" + hash(OWN_A) + " sig=" + hash(signature(3));
+            String other = "add SkinA textures=" + hash(OTHER) + " sig=" + hash(signature(5));
+            // (a) the profile of the login reaches the player itself and the second client
+            assertThat(rows.get("SkinA after join")).as(side.target().toString()).contains(own);
+            assertThat(rows.get("SkinB after join")).as(side.target().toString()).contains(own);
+            // the own name: the client is told again, with the same textures and signature
+            assertThat(rows.get("SkinA after /skin SkinA"))
+                    .as(side.target().toString())
+                    .contains("remove SkinA | " + own + " | respawn");
+            for (String name : List.of("SkinA", "Friend")) {
+                assertThat(rows.get("SkinA after /skin " + name))
+                        .as(side.target().toString())
+                        .contains(SUCCESS);
+            }
+            // (b) another name: both clients end up with the other textures, signed
+            assertThat(rows.get("SkinA after /skin Friend"))
+                    .as(side.target().toString())
+                    .contains("remove SkinA | " + other + " | respawn");
+            assertThat(rows.get("SkinB after /skin Friend"))
+                    .as(side.target().toString())
+                    .contains("remove SkinA | " + other)
+                    .contains("add-entity SkinA");
+        }
+    }
+
+    private static final String SUCCESS = "chat '[SkinsRestorerYour skin changed. '";
+
+    /**
+     * The row without the success message: the plugin sends it from its own thread, so where it
+     * falls among the packets of the refresh is not fixed on either server.
+     */
+    private static String withoutSuccessMessage(String row) {
+        return row.replace(SUCCESS + " | ", "").replace(" | " + SUCCESS, "");
+    }
+
+    private static List<String> premiumScenario(int port) throws Exception {
+        List<String> out = new ArrayList<>();
+        try (MinimalClient a = connect(port, "SkinA")) {
+            Map<Integer, String> entities = new java.util.HashMap<>();
+            entities.put(a.entityId(), "SkinA");
+            out.add(
+                    "SkinA after join: "
+                            + describe(a.collectPackets(Duration.ofSeconds(3)), true, entities));
+            try (MinimalClient b = connect(port, "SkinB")) {
+                entities.put(b.entityId(), "SkinB");
+                out.add(
+                        "SkinB after join: "
+                                + describe(
+                                        b.collectPackets(Duration.ofSeconds(4)), true, entities));
+                a.collectPackets(Duration.ofSeconds(1));
+                for (String name : List.of("SkinA", "Friend")) {
+                    a.sendChatCommand("skin " + name);
+                    out.add(
+                            "SkinA after /skin "
+                                    + name
+                                    + ": "
+                                    + describe(
+                                            a.collectPackets(Duration.ofSeconds(5)),
+                                            false,
+                                            entities));
+                    out.add(
+                            "SkinB after /skin "
+                                    + name
+                                    + ": "
+                                    + describe(
+                                            b.collectPackets(Duration.ofSeconds(2)),
+                                            false,
+                                            entities));
+                }
+            }
+        }
+        return out;
+    }
+
     // ---- the scenario ---------------------------------------------------------------------
 
     static List<String> scenario(int port) throws Exception {
@@ -416,6 +573,35 @@ class SkinsRestorerDifferentialTest {
                 + "\",\"skinIdentifier\":{\"identifier\":\""
                 + skin
                 + "\",\"type\":\"CUSTOM\"},\"offlineModeWarningDismissed\":true,\"dataVersion\":2}";
+    }
+
+    private static String premium(String name, String value, String signature) {
+        return "  "
+                + name
+                + ":\n    value: \""
+                + value
+                + "\"\n    signature: \""
+                + signature
+                + "\"\n";
+    }
+
+    private static String cache(UUID id, long epochSeconds) {
+        return "{\"uniqueId\":\"" + id + "\",\"timestamp\":" + epochSeconds + ",\"dataVersion\":1}";
+    }
+
+    private static String playerSkin(
+            UUID id, String name, String value, String signature, long epochSeconds) {
+        return "{\"uniqueId\":\""
+                + id
+                + "\",\"lastKnownName\":\""
+                + name
+                + "\",\"value\":\""
+                + value
+                + "\",\"signature\":\""
+                + signature
+                + "\",\"timestamp\":"
+                + epochSeconds
+                + ",\"dataVersion\":1}";
     }
 
     private static int varInt(DataInputStream in) throws IOException {
