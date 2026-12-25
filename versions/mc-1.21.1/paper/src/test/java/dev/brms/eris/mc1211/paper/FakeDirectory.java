@@ -76,7 +76,7 @@ final class FakeDirectory implements OfflinePlayerDirectory {
 
         @Override
         public boolean isBanned() {
-            return banned;
+            return banned || game.serverInfo.profileBanned(uuid);
         }
 
         @Override

@@ -383,6 +383,7 @@ public final class PaperBinding implements AutoCloseable {
         awaitAsyncTasks();
         // Again for what was queued during onDisable and the wait, before the world is saved.
         drainMainQueue();
+        server.pendingBans().close();
         releaseWhatTasksUse();
         if (rootBridge != null) {
             rootBridge.uninstall(java.util.logging.Logger.getLogger(""));
@@ -606,6 +607,10 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> entityState.creeperPower().subscribe(stateEvents::onCreeperPower),
                 org.bukkit.event.entity.CreeperPowerEvent.class);
+        lazy(
+                () -> entityState.target().subscribe(stateEvents::onTarget),
+                org.bukkit.event.entity.EntityTargetEvent.class,
+                org.bukkit.event.entity.EntityTargetLivingEntityEvent.class);
         manager.onRegistration(this::listenerRegistered);
         hooksReady = true;
         refreshLoginHooks();

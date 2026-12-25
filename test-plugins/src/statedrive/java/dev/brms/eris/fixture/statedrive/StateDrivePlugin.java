@@ -12,6 +12,7 @@ import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -20,6 +21,7 @@ import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mob;
 import org.bukkit.entity.Projectile;
 import org.bukkit.entity.Tameable;
 import org.bukkit.event.EventHandler;
@@ -30,6 +32,7 @@ import org.bukkit.event.entity.EntityCombustByBlockEvent;
 import org.bukkit.event.entity.EntityCombustByEntityEvent;
 import org.bukkit.event.entity.EntityCombustEvent;
 import org.bukkit.event.entity.EntityTameEvent;
+import org.bukkit.event.entity.EntityTargetEvent;
 import org.bukkit.event.entity.EntityTransformEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -38,7 +41,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  * Fixture (ADR-050): when {@code ErisBot} joins it stages the entity state changes and records the
  * events. It calls no event. Where a row refuses, it cancels only the event under test. The
  * scenario is read from {@code plugins/StateDrive/scenario.txt}: {@code events} runs every row,
- * {@code zaps} only the lightning rows (the test turns WorldGuard's settings on for it).
+ * {@code zaps} only the lightning rows (the test turns WorldGuard's settings on for it), {@code
+ * targets} the mob target rows and {@code lure} the GriefPrevention one (ADR-052).
  *
  * <p>Events are recorded once each: bolts hit a random number of times and sunlight tries to ignite
  * again and again. For the same reason a row never reports how much damage a bolt did, only whether
@@ -62,6 +66,12 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
     private boolean noPlain;
     private int longest;
     private int asks;
+
+    /** Set in the target rows only: elsewhere a mob may pick a target at any moment. */
+    private boolean targeting;
+
+    // Sorted and without repeats: how often and in which order goals ask is up to chance.
+    private final Set<String> targets = new TreeSet<>();
 
     @Override
     public void onEnable() {
@@ -160,6 +170,26 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
         events.add(
                 "CreeperPowerEvent cause="
                         + event.getCause()
+                        + " cancelled="
+                        + event.isCancelled());
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void on(EntityTargetEvent event) {
+        if (!targeting) {
+            return;
+        }
+        if (refuse) {
+            event.setCancelled(true);
+        }
+        targets.add(
+                event.getClass().getSimpleName()
+                        + " "
+                        + event.getEntity().getType().name()
+                        + " "
+                        + event.getReason()
+                        + " target="
+                        + (event.getTarget() == null ? "-" : event.getTarget().getType().name())
                         + " cancelled="
                         + event.isCancelled());
     }
@@ -454,6 +484,161 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
                 false);
     }
 
+    // ---- the mob target rows (ADR-052) ----------------------------------------------------
+
+    private static final int TARGET_X = 311;
+    private static final int TARGET_Z = 216;
+
+    private void beginTargets(boolean refused) {
+        then(
+                1,
+                () -> {
+                    targets.clear();
+                    refuse = refused;
+                    targeting = true;
+                });
+    }
+
+    private void reportTargets(String label, java.util.function.Supplier<String> state) {
+        then(
+                1,
+                () -> {
+                    say(label + ": " + state.get() + " events=" + targets);
+                    targeting = false;
+                    refuse = false;
+                });
+    }
+
+    private static String targetOf(Entity entity) {
+        if (!(entity instanceof Mob mob)) {
+            return "?";
+        }
+        return mob.getTarget() == null ? "-" : mob.getTarget().getType().name();
+    }
+
+    private void survivalBot() {
+        then(1, () -> bot.setGameMode(GameMode.SURVIVAL));
+        console("effect give " + BOT + " minecraft:resistance 1000 4 true");
+        console("effect give " + BOT + " minecraft:regeneration 1000 4 true");
+    }
+
+    private void tempt(String label, boolean refused) {
+        console("clear " + BOT);
+        console("give " + BOT + " minecraft:wheat 1");
+        beginTargets(refused);
+        summon("minecraft:cow", TARGET_X, TARGET_Z, "{PersistenceRequired:1b}");
+        then(120, () -> {});
+        reportTargets(
+                label,
+                () -> {
+                    Entity cow = near(TARGET_X, TARGET_Z, 100);
+                    return "follows="
+                            + (cow != null
+                                    && cow.getLocation().distanceSquared(bot.getLocation()) < 16);
+                });
+        console("clear " + BOT);
+        clearMobs();
+    }
+
+    private void zombie(String label, boolean refused) {
+        beginTargets(refused);
+        summon(
+                "minecraft:zombie",
+                TARGET_X,
+                TARGET_Z,
+                "{PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\",count:1}]}");
+        then(80, () -> {});
+        reportTargets(label, () -> "target=" + targetOf(near(TARGET_X, TARGET_Z, 100)));
+        clearMobs();
+    }
+
+    private void wolfPack() {
+        for (int dz = -2; dz <= 2; dz += 2) {
+            summon("minecraft:wolf", TARGET_X, TARGET_Z + dz, "{PersistenceRequired:1b}");
+        }
+        beginTargets(false);
+        then(
+                40,
+                () -> {
+                    Entity wolf = near(TARGET_X, TARGET_Z, 100);
+                    if (wolf instanceof LivingEntity victim) {
+                        victim.damage(1, bot);
+                    }
+                });
+        reportTargets("wolf pack", () -> "wolves=" + count(EntityType.WOLF));
+        clearMobs();
+    }
+
+    private long count(EntityType type) {
+        return world.getEntities().stream().filter(entity -> entity.getType() == type).count();
+    }
+
+    private void pluginWrite() {
+        summon("minecraft:zombie", TARGET_X, TARGET_Z, "{NoAI:1b,PersistenceRequired:1b}");
+        summon("minecraft:pig", TARGET_X + 2, TARGET_Z, "{NoAI:1b,PersistenceRequired:1b}");
+        beginTargets(false);
+        then(
+                5,
+                () -> {
+                    if (near(TARGET_X, TARGET_Z) instanceof Mob mob
+                            && near(TARGET_X + 2, TARGET_Z) instanceof LivingEntity pig) {
+                        mob.setTarget(pig);
+                    }
+                });
+        reportTargets("plugin write", () -> "target=" + targetOf(near(TARGET_X, TARGET_Z)));
+        clearMobs();
+    }
+
+    private void targetRows() {
+        tempt("tempt refused", true);
+        tempt("tempt allowed", false);
+        survivalBot();
+        zombie("zombie refused", true);
+        zombie("zombie allowed", false);
+        wolfPack();
+        pluginWrite();
+    }
+
+    private String mark(Entity entity) {
+        return entity == null
+                ? "?"
+                : entity.getPersistentDataContainer().getKeys().stream()
+                        .map(Object::toString)
+                        .filter(key -> key.startsWith("griefprevention:"))
+                        .sorted()
+                        .toList()
+                        .toString();
+    }
+
+    /** GriefPrevention marks a lured animal on {@code TEMPT} and unmarks it on any other reason. */
+    private void lure() {
+        int x = TARGET_X + 4;
+        survivalBot();
+        console("clear " + BOT);
+        console("give " + BOT + " minecraft:bamboo 1");
+        beginTargets(false);
+        summon(
+                "minecraft:panda",
+                x,
+                TARGET_Z,
+                "{PersistenceRequired:1b,MainGene:\"normal\",HiddenGene:\"normal\"}");
+        then(60, () -> {});
+        reportTargets("lured", () -> "mark=" + mark(near(x, TARGET_Z, 100)));
+        console("clear " + BOT);
+        then(20, () -> {});
+        then(1, () -> say("bamboo gone: mark=" + mark(near(x, TARGET_Z, 100))));
+        beginTargets(false);
+        then(
+                40,
+                () -> {
+                    if (near(x, TARGET_Z, 100) instanceof LivingEntity panda) {
+                        panda.damage(1, bot);
+                    }
+                });
+        reportTargets("attacked", () -> "mark=" + mark(near(x, TARGET_Z, 100)));
+        clearMobs();
+    }
+
     // ---- the drive ------------------------------------------------------------------------
 
     @EventHandler
@@ -502,6 +687,10 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
         awaitTicking();
         if (scenario.equals("events")) {
             all();
+        } else if (scenario.equals("targets")) {
+            targetRows();
+        } else if (scenario.equals("lure")) {
+            lure();
         } else {
             zaps();
         }

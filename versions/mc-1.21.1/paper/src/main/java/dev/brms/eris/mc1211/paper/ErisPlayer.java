@@ -44,7 +44,8 @@ import org.bukkit.plugin.messaging.StandardMessenger;
     "unchecked",
     "this-escape",
     "deprecation",
-    "removal"
+    "removal",
+    "rawtypes"
 }) // erased stubs; subclasses are the facade
 public class ErisPlayer extends UnsupportedPlayer {
 
@@ -242,6 +243,115 @@ public class ErisPlayer extends UnsupportedPlayer {
     @Override
     public boolean isBanned() {
         return offline.isBanned();
+    }
+
+    // --- Bans (ADR-054). Off the main thread the ban is written first and the kick then throws
+    // Paper's "Asynchronous player kick!".
+
+    @Override
+    public org.bukkit.BanEntry ban(String reason, java.util.Date expires, String source) {
+        return ban(reason, expires, source, true);
+    }
+
+    @Override
+    public org.bukkit.BanEntry ban(String reason, java.time.Instant expires, String source) {
+        return ban(reason, date(expires), source, true);
+    }
+
+    @Override
+    public org.bukkit.BanEntry ban(String reason, java.time.Duration duration, String source) {
+        return ban(reason, end(duration), source, true);
+    }
+
+    @Override
+    public org.bukkit.BanEntry ban(
+            String reason, java.util.Date expires, String source, boolean kickPlayer) {
+        org.bukkit.BanEntry entry =
+                new ErisProfileBanList(server)
+                        .addPlayer(getUniqueId(), getName(), reason, expires, source);
+        if (kickPlayer) {
+            kickPlayer(reason);
+        }
+        return entry;
+    }
+
+    @Override
+    public org.bukkit.BanEntry ban(
+            String reason, java.time.Instant expires, String source, boolean kickPlayer) {
+        return ban(reason, date(expires), source, kickPlayer);
+    }
+
+    @Override
+    public org.bukkit.BanEntry ban(
+            String reason, java.time.Duration duration, String source, boolean kickPlayer) {
+        return ban(reason, end(duration), source, kickPlayer);
+    }
+
+    /** The API default bans by name; a stale name must never pick another player. */
+    @Override
+    public org.bukkit.BanEntry banPlayer(
+            String reason, java.util.Date expires, String source, boolean kickIfOnline) {
+        return ban(reason, expires, source, kickIfOnline);
+    }
+
+    @Override
+    public org.bukkit.BanEntry banIp(
+            String reason, java.util.Date expires, String source, boolean kickPlayer) {
+        org.bukkit.BanEntry entry =
+                server.writeOnMainThread(
+                        "IP ban list write",
+                        () -> {
+                            java.net.InetSocketAddress address = getAddress();
+                            com.google.common.base.Preconditions.checkArgument(
+                                    address != null, "The Address of this Player is null");
+                            return new ErisIpBanList(server)
+                                    .addBan(address.getAddress(), reason, expires, source);
+                        });
+        if (kickPlayer) {
+            kickPlayer(reason);
+        }
+        return entry;
+    }
+
+    @Override
+    public org.bukkit.BanEntry banIp(
+            String reason, java.time.Instant expires, String source, boolean kickPlayer) {
+        return banIp(reason, date(expires), source, kickPlayer);
+    }
+
+    @Override
+    public org.bukkit.BanEntry banIp(
+            String reason, java.time.Duration duration, String source, boolean kickPlayer) {
+        return banIp(reason, end(duration), source, kickPlayer);
+    }
+
+    /**
+     * The API default kicks between its two bans, after which the address is gone and the IP ban
+     * would be lost: the address is read first, both bans are written, then the player is kicked.
+     */
+    @Override
+    public org.bukkit.BanEntry banPlayerFull(String reason, java.util.Date expires, String source) {
+        org.bukkit.BanEntry entry =
+                server.writeOnMainThread(
+                        "ban list write",
+                        () -> {
+                            java.net.InetSocketAddress address = getAddress();
+                            ban(reason, expires, source, false);
+                            com.google.common.base.Preconditions.checkArgument(
+                                    address != null, "The Address of this Player is null");
+                            return new ErisIpBanList(server)
+                                    .addBan(address.getAddress(), reason, expires, source);
+                        });
+        kickPlayer(reason);
+        return entry;
+    }
+
+    private static java.util.Date date(java.time.Instant instant) {
+        return instant == null ? null : java.util.Date.from(instant);
+    }
+
+    private static java.util.Date end(java.time.Duration duration) {
+        return duration == null ? null : date(java.time.Instant.now().plus(duration));
     }
 
     @Override
@@ -1184,6 +1294,26 @@ public class ErisPlayer extends UnsupportedPlayer {
                         book.pages().stream()
                                 .map(page -> GlobalTranslator.render(page, locale))
                                 .toList()));
+    }
+
+    /** Also called by the facade's {@code CraftPlayer}, which does not inherit this class. */
+    @Override
+    public void showBossBar(net.kyori.adventure.bossbar.BossBar bar) {
+        java.util.Objects.requireNonNull(bar, "bar");
+        AsyncGuard.run(
+                server, "Player#showBossBar", () -> server.objects().showBossBar(bridge, bar));
+    }
+
+    @Override
+    public void hideBossBar(net.kyori.adventure.bossbar.BossBar bar) {
+        java.util.Objects.requireNonNull(bar, "bar");
+        AsyncGuard.run(
+                server, "Player#hideBossBar", () -> server.objects().hideBossBar(bridge, bar));
+    }
+
+    @Override
+    public Iterable<? extends net.kyori.adventure.bossbar.BossBar> activeBossBars() {
+        return server.objects().activeBossBars(bridge.uuid());
     }
 
     private void sendBook(dev.brms.eris.bridge.ItemSnapshot book) {

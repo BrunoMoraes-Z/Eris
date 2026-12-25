@@ -33,6 +33,12 @@ public interface EntityStateHooks {
         return HookPoint.none();
     }
 
+    /** An entity is about to choose, change or drop its target (ADR-052). Every source. */
+    @AnyThread
+    default HookPoint<EntityTarget> target() {
+        return HookPoint.none();
+    }
+
     /** The instance without any event. */
     @AnyThread
     static EntityStateHooks none() {

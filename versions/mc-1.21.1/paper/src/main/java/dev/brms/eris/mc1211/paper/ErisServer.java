@@ -71,6 +71,7 @@ public class ErisServer extends UnsupportedServer {
     private final ErisPlayerMetadata playerMetadata = new ErisPlayerMetadata();
     private final MainQueue mainQueue;
     private final PlayerCache playerCache = new PlayerCache();
+    private final PendingBans pendingBans = new PendingBans(this);
     // Created on first use: a PermissibleBase reads Bukkit.getServer() when it is built.
     private PermissibleBase entityPermissions;
     private final ErisPermissions permissions;
@@ -208,6 +209,86 @@ public class ErisServer extends UnsupportedServer {
             org.bukkit.event.inventory.InventoryType type,
             String title) {
         return objects.createInventory(holder, type, title);
+    }
+
+    // ---- Boss bars (ADR-053), with the checks of Paper's CraftServer. ----
+
+    @Override
+    public org.bukkit.boss.BossBar createBossBar(
+            String title,
+            org.bukkit.boss.BarColor color,
+            org.bukkit.boss.BarStyle style,
+            org.bukkit.boss.BarFlag... flags) {
+        Set<dev.brms.eris.bridge.BossBarBridge.Flag> set = new HashSet<>();
+        for (org.bukkit.boss.BarFlag flag : flags) {
+            set.add(ErisBossBar.flag(flag));
+        }
+        return new ErisBossBar(
+                this,
+                bridge.bossBars()
+                        .create(
+                                ErisBossBar.titleJson(title),
+                                ErisBossBar.color(color),
+                                ErisBossBar.overlay(style),
+                                set));
+    }
+
+    @Override
+    public org.bukkit.boss.KeyedBossBar createBossBar(
+            NamespacedKey key,
+            String title,
+            org.bukkit.boss.BarColor color,
+            org.bukkit.boss.BarStyle style,
+            org.bukkit.boss.BarFlag... flags) {
+        requireArgument(key, "NamespacedKey key cannot be null");
+        requireArgument(color, "BarColor key cannot be null");
+        requireArgument(style, "BarStyle key cannot be null");
+        AsyncGuard.catchOp(this, "boss bar create");
+        Set<dev.brms.eris.bridge.BossBarBridge.Flag> set = new HashSet<>();
+        for (org.bukkit.boss.BarFlag flag : flags) {
+            if (flag != null) {
+                set.add(ErisBossBar.flag(flag));
+            }
+        }
+        return new ErisKeyedBossBar(
+                this,
+                bridge.bossBars()
+                        .createKeyed(
+                                key.toString(),
+                                ErisBossBar.titleJson(title),
+                                ErisBossBar.color(color),
+                                ErisBossBar.overlay(style),
+                                set));
+    }
+
+    @Override
+    public java.util.Iterator<org.bukkit.boss.KeyedBossBar> getBossBars() {
+        return bridge.bossBars().keyed().stream()
+                .<org.bukkit.boss.KeyedBossBar>map(bar -> new ErisKeyedBossBar(this, bar))
+                .toList()
+                .iterator();
+    }
+
+    @Override
+    public org.bukkit.boss.KeyedBossBar getBossBar(NamespacedKey key) {
+        requireArgument(key, "key");
+        return bridge.bossBars()
+                .keyed(key.toString())
+                .map(bar -> new ErisKeyedBossBar(this, bar))
+                .orElse(null);
+    }
+
+    @Override
+    public boolean removeBossBar(NamespacedKey key) {
+        requireArgument(key, "key");
+        AsyncGuard.catchOp(this, "boss bar remove");
+        return bridge.bossBars().removeKeyed(key.toString());
+    }
+
+    private static void requireArgument(Object value, String message) {
+        if (value == null) {
+            throw new IllegalArgumentException(message);
+        }
     }
 
     private volatile boolean stopping;
@@ -1097,16 +1178,15 @@ public class ErisServer extends UnsupportedServer {
         return isPrimaryThread();
     }
 
-    /** IP bans, read only; profile bans need the banned UUID, which the bridge does not give. */
+    /** {@code NAME} and {@code PROFILE} are one list, keyed by UUID (ADR-054). */
     @Override
     @SuppressWarnings("rawtypes")
     public org.bukkit.BanList getBanList(io.papermc.paper.ban.BanListType type) {
         com.google.common.base.Preconditions.checkArgument(
                 type != null, "BanList.BanType cannot be null");
-        if (type != io.papermc.paper.ban.BanListType.IP) {
-            throw Unsupported.method("Server#getBanList(BanListType.PROFILE)");
-        }
-        return new ErisIpBanList(this);
+        return type == io.papermc.paper.ban.BanListType.IP
+                ? new ErisIpBanList(this)
+                : new ErisProfileBanList(this);
     }
 
     @Override
@@ -1114,14 +1194,47 @@ public class ErisServer extends UnsupportedServer {
     public org.bukkit.BanList getBanList(org.bukkit.BanList.Type type) {
         com.google.common.base.Preconditions.checkArgument(
                 type != null, "BanList.Type cannot be null");
-        if (type != org.bukkit.BanList.Type.IP) {
-            throw Unsupported.method("Server#getBanList(BanList.Type." + type.name() + ")");
-        }
-        return new ErisIpBanList(this);
+        return type == org.bukkit.BanList.Type.IP
+                ? new ErisIpBanList(this)
+                : new ErisProfileBanList(this);
     }
 
-    /** Longest wait of an off-thread read for a tick. */
-    private static final long MAIN_READ_TIMEOUT_SECONDS = 10;
+    PendingBans pendingBans() {
+        return pendingBans;
+    }
+
+    @Override
+    public void banIP(String address) {
+        com.google.common.base.Preconditions.checkArgument(
+                address != null && !address.isBlank(), "Address cannot be null or blank.");
+        new ErisIpBanList(this).addBan(address, null, (java.util.Date) null, null);
+    }
+
+    @Override
+    public void unbanIP(String address) {
+        com.google.common.base.Preconditions.checkArgument(
+                address != null && !address.isBlank(), "Address cannot be null or blank.");
+        new ErisIpBanList(this).pardon(address);
+    }
+
+    @Override
+    public void banIP(java.net.InetAddress address) {
+        com.google.common.base.Preconditions.checkArgument(
+                address != null, "Address cannot be null.");
+        new ErisIpBanList(this).addBan(address, null, (java.util.Date) null, null);
+    }
+
+    @Override
+    public void unbanIP(java.net.InetAddress address) {
+        com.google.common.base.Preconditions.checkArgument(
+                address != null, "Address cannot be null.");
+        new ErisIpBanList(this).pardon(address);
+    }
+
+    /** Longest wait of an off-thread call for a tick. */
+    private static final java.time.Duration MAIN_READ_TIMEOUT = java.time.Duration.ofSeconds(10);
+
+    private static final java.time.Duration BRIEF_READ_TIMEOUT = java.time.Duration.ofMillis(250);
 
     /**
      * A read that Paper leaves unguarded but that is only safe on the server thread: it runs at
@@ -1131,8 +1244,47 @@ public class ErisServer extends UnsupportedServer {
      * @throws IllegalStateException when no tick can answer
      */
     <T> T readOnMainThread(String reason, java.util.function.Supplier<T> read) {
+        return onMainThread(reason, read, "", MAIN_READ_TIMEOUT);
+    }
+
+    /**
+     * {@link #readOnMainThread} for a flag with a cached value: off the main thread it waits only
+     * briefly and then, or when no tick can answer, returns {@code cached}.
+     */
+    <T> T readBrieflyOnMainThread(
+            String reason,
+            java.util.function.Supplier<T> read,
+            java.util.function.Supplier<T> cached) {
+        try {
+            return onMainThread(reason, read, "", BRIEF_READ_TIMEOUT);
+        } catch (IllegalStateException unanswered) {
+            if (isPrimaryThread()) {
+                throw unanswered;
+            }
+            return cached.get();
+        }
+    }
+
+    /**
+     * {@link #readOnMainThread} for a change: a caller that gives up does not take it back, and the
+     * exception says so.
+     */
+    <T> T writeOnMainThread(String reason, java.util.function.Supplier<T> write) {
+        return onMainThread(
+                reason,
+                write,
+                "; the change stays queued and is still applied on a later tick, unless the server"
+                        + " stops first",
+                MAIN_READ_TIMEOUT);
+    }
+
+    private <T> T onMainThread(
+            String reason,
+            java.util.function.Supplier<T> action,
+            String ifUnanswered,
+            java.time.Duration timeout) {
         if (isPrimaryThread()) {
-            return read.get();
+            return action.get();
         }
         if (isStopping()) {
             AsyncGuard.catchOp(this, reason);
@@ -1140,20 +1292,21 @@ public class ErisServer extends UnsupportedServer {
         var result = new java.util.concurrent.CompletableFuture<T>();
         mainQueue.execute(() -> {
             try {
-                result.complete(read.get());
+                result.complete(action.get());
             } catch (RuntimeException | Error failure) {
                 result.completeExceptionally(failure);
             }
         });
         try {
-            return result.get(MAIN_READ_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
+            return result.get(timeout.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted: " + reason, interrupted);
-        } catch (java.util.concurrent.ExecutionException
-                | java.util.concurrent.TimeoutException failure) {
+            throw new IllegalStateException("Interrupted: " + reason + ifUnanswered, interrupted);
+        } catch (java.util.concurrent.ExecutionException failure) {
+            throw new IllegalStateException("The " + reason + " failed", failure);
+        } catch (java.util.concurrent.TimeoutException failure) {
             throw new IllegalStateException(
-                    "The server thread did not answer the " + reason, failure);
+                    "The server thread did not answer the " + reason + ifUnanswered, failure);
         }
     }
 
@@ -1216,16 +1369,16 @@ public class ErisServer extends UnsupportedServer {
         if (online != null) {
             return online;
         }
+        Optional<UUID> owner = currentOwner(name);
+        if (owner.isPresent()) {
+            return objects.offlinePlayer(owner.get(), playerCache.name(owner.get()));
+        }
         Optional<UUID> known = lookUp(name);
         if (known.isPresent()) {
-            return objects.offlinePlayer(known.get(), playerCache.name(known.get()));
+            return objects.unprovenOfflinePlayer(known.get(), playerCache.name(known.get()), name);
         }
         // Paper: a name without a profile gets the offline-mode UUID of that name.
-        UUID offline =
-                UUID.nameUUIDFromBytes(
-                        ("OfflinePlayer:" + name)
-                                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return objects.offlinePlayer(offline, name);
+        return objects.unprovenOfflinePlayer(ErisProfileBanList.offlineUuid(name), name, name);
     }
 
     @Override
@@ -1234,8 +1387,12 @@ public class ErisServer extends UnsupportedServer {
         if (online != null) {
             return online;
         }
+        Optional<UUID> owner = currentOwner(name);
+        if (owner.isPresent()) {
+            return objects.offlinePlayer(owner.get(), playerCache.name(owner.get()));
+        }
         return lookUp(name)
-                .map(uuid -> objects.offlinePlayer(uuid, playerCache.name(uuid)))
+                .map(uuid -> objects.unprovenOfflinePlayer(uuid, playerCache.name(uuid), name))
                 .orElse(null);
     }
 
@@ -1245,7 +1402,23 @@ public class ErisServer extends UnsupportedServer {
         if (online != null) {
             return online.getUniqueId();
         }
-        return lookUp(name).orElse(null);
+        return currentOwner(name).or(() -> lookUp(name)).orElse(null);
+    }
+
+    /**
+     * The UUID the game can prove holds the name (ADR-054 section 2). Main thread only: anything
+     * else found by name, here or in the cache, may be a former holder and is never banned by.
+     */
+    private Optional<UUID> currentOwner(String name) {
+        if (!isPrimaryThread()) {
+            return Optional.empty();
+        }
+        return bridge.profiles()
+                .currentOwner(name)
+                .map(owner -> {
+                    playerCache.name(owner.uuid(), owner.name());
+                    return owner.uuid();
+                });
     }
 
     /** A UUID by name: the directory on the main thread (refreshing the cache), else the cache. */

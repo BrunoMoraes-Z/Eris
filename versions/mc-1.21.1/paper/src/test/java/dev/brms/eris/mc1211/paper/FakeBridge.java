@@ -618,6 +618,11 @@ final class FakeBridge implements GameBridge {
         return pluginMessaging;
     }
 
+    @Override
+    public dev.brms.eris.bridge.BossBars bossBars() {
+        return bossBars;
+    }
+
     static final class FakeHook<E> implements HookPoint<E> {
         private record Entry<E>(
                 Consumer<? super E> handler, java.util.function.BooleanSupplier wantsCancelled) {}
@@ -694,6 +699,8 @@ final class FakeBridge implements GameBridge {
     final FakeHook<dev.brms.eris.bridge.EntityTame> tame = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.EntityConversion> convert = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.CreeperPower> creeperPower = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.EntityTarget> target = new FakeHook<>(); // ADR-052
+    final FakeBossBars bossBars = new FakeBossBars(this); // ADR-053
     final FakeHook<EntitySpawn> entitySpawn = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.HangingPlace> hangingPlace = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.HangingBreak> hangingBreak = new FakeHook<>();
@@ -1088,6 +1095,11 @@ final class FakeBridge implements GameBridge {
                     @Override
                     public HookPoint<dev.brms.eris.bridge.CreeperPower> creeperPower() {
                         return creeperPower;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.EntityTarget> target() {
+                        return target;
                     }
                 };
             }

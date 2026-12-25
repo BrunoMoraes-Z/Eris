@@ -128,7 +128,11 @@ public final class FiredEvents {
                     org.bukkit.event.entity.EntityTransformEvent.class,
                     com.destroystokyo.paper.event.entity.EntityZapEvent.class,
                     org.bukkit.event.entity.PigZapEvent.class,
-                    org.bukkit.event.entity.CreeperPowerEvent.class);
+                    org.bukkit.event.entity.CreeperPowerEvent.class,
+                    // ADR-052: mob targets. Eris builds the subclass only, so the plain class is
+                    // heard through it (both share one handler list).
+                    org.bukkit.event.entity.EntityTargetEvent.class,
+                    org.bukkit.event.entity.EntityTargetLivingEntityEvent.class);
 
     private FiredEvents() {}
 

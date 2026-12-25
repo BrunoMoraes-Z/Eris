@@ -4,12 +4,12 @@ package dev.brms.eris.mc1211.platform;
 
 import com.mojang.authlib.GameProfile;
 import dev.brms.eris.api.permission.ErisPermissions;
-import dev.brms.eris.bridge.BanEntry;
 import dev.brms.eris.bridge.OfflinePlayerBridge;
 import dev.brms.eris.bridge.PermissionDefault;
 import dev.brms.eris.bridge.PermissionNodeSpec;
 import dev.brms.eris.bridge.PermissionProvider;
 import dev.brms.eris.bridge.PermissionsBridge;
+import dev.brms.eris.bridge.ProfileBan;
 import dev.brms.eris.bridge.ProviderKind;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.TickStats;
@@ -696,13 +696,15 @@ public final class BridgeGameTests {
                     helper,
                     bridge.offlinePlayers().banned().stream().anyMatch(p -> p.uuid().equals(uuid)),
                     "banned() lists it");
-            List<BanEntry> bans = bridge.serverInfo().bannedNames();
+            List<ProfileBan> bans = bridge.serverInfo().profileBans();
             require(
                     helper,
                     bans.stream()
                             .anyMatch(b ->
-                                    b.target().equals("EristTestPlayer") && b.expires().isEmpty()),
-                    "bannedNames() lists it: " + bans);
+                                    b.uuid().equals(uuid)
+                                            && b.entry().target().equals("EristTestPlayer")
+                                            && b.entry().expires().isEmpty()),
+                    "profileBans() lists it: " + bans);
             require(
                     helper,
                     bridge.offlinePlayers().known().stream().anyMatch(p -> p.uuid().equals(uuid)),

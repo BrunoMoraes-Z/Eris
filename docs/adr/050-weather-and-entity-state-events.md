@@ -169,6 +169,8 @@ The fix is entity persistent data, a small track of its own that needs the entit
 
 ## Mob targets: facts for the next slice
 
+*Continued in ADR-052. The persistent data that blocked this slice is implemented (ADR-019).*
+
 - `CommonHooks#onLivingChangeTarget` returns the event both for `Mob#setTarget` and for brain mobs, so one MRV covers most cases, mod mobs included **[verified]**.
 - NeoForge posts it even when the target stays the same; Paper then fires nothing. The hook must compare.
 - A plugin's own `setTarget` stays silent (ADR-027).

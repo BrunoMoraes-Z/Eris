@@ -16,6 +16,7 @@ import dev.brms.eris.mc1211.platform.DispenserSources;
 import dev.brms.eris.mc1211.platform.EntityOriginData;
 import dev.brms.eris.mc1211.platform.EntityPluginData;
 import dev.brms.eris.mc1211.platform.EntityPluginDataCarrier;
+import dev.brms.eris.mc1211.platform.TargetMixinSupport;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
@@ -516,15 +517,25 @@ class McEntity implements EntityBridge {
             // the owner (a null owner untames and clears).
             animal.setTame(owner != null, true);
             if (owner != null) {
-                animal.setTarget(null);
+                dropTarget(animal);
             }
             animal.setOwnerUUID(owner);
         } else if (entity instanceof AbstractHorse horse) {
             horse.setTamed(owner != null);
             if (owner != null) {
-                horse.setTarget(null);
+                dropTarget(horse);
             }
             horse.setOwnerUUID(owner);
+        }
+    }
+
+    /** The bridge's own write: no target event (ADR-052). */
+    private static void dropTarget(Mob mob) {
+        Mob previous = TargetMixinSupport.beginWrite(mob);
+        try {
+            mob.setTarget(null);
+        } finally {
+            TargetMixinSupport.endWrite(previous);
         }
     }
 

@@ -14,9 +14,15 @@ import dev.brms.eris.bridge.WorldBridge;
 import java.lang.invoke.MethodHandles;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
+import java.util.Collections;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
+import net.kyori.adventure.bossbar.BossBar;
+import net.kyori.adventure.bossbar.BossBarImplementation;
 import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
@@ -884,6 +890,15 @@ final class ErisObjects {
     }
 
     /** A new, mutable profile. */
+    /**
+     * A view found by a name that nothing proves the player still holds: reads use the UUID, bans
+     * go by {@code askedName} (ADR-054). Never the online {@code Player} of that UUID, who is
+     * someone with another name.
+     */
+    OfflinePlayer unprovenOfflinePlayer(UUID uuid, String nameHint, String askedName) {
+        return new ErisOfflinePlayer(server, uuid, nameHint, askedName);
+    }
+
     ErisPlayerProfile profile(UUID uuid, String name) {
         return new ErisPlayerProfile(server, uuid, name);
     }
@@ -932,8 +947,57 @@ final class ErisObjects {
         return new ErisConsoleSender(server, sender);
     }
 
+    /** The Adventure bars each player sees (ADR-053); the sets are read from any thread. */
+    private final Map<UUID, Set<BossBar>> bossBars = new ConcurrentHashMap<>();
+
+    /** Shows an Adventure bar. Server thread; a player who has left is ignored. */
+    void showBossBar(PlayerBridge player, BossBar bar) {
+        UUID uuid = player.uuid();
+        // A queued call may run after the quit, when nothing would hide the bar again.
+        if (!isWrapped(uuid) || bridge.player(uuid).isEmpty()) {
+            return;
+        }
+        BossBarImplementation.get(bar, ErisBossBarImplementation.class).show(server, player);
+        bossBars.computeIfAbsent(uuid, id -> ConcurrentHashMap.newKeySet()).add(bar);
+    }
+
+    /** Hides an Adventure bar. Server thread. */
+    void hideBossBar(PlayerBridge player, BossBar bar) {
+        Set<BossBar> active = bossBars.get(player.uuid());
+        if (active != null && active.remove(bar)) {
+            BossBarImplementation.get(bar, ErisBossBarImplementation.class).hide(player);
+        }
+    }
+
+    Iterable<BossBar> activeBossBars(UUID uuid) {
+        Set<BossBar> active = bossBars.get(uuid);
+        return active == null ? Set.of() : Collections.unmodifiableSet(active);
+    }
+
+    /** Without this a bar shown to a player who left would keep its listener for ever. */
+    private void hideBossBars(UUID uuid) {
+        Set<BossBar> active = bossBars.get(uuid);
+        PlayerBridge player = bridges.get(uuid);
+        if (active == null || player == null) {
+            return;
+        }
+        for (BossBar bar : active.toArray(BossBar[]::new)) {
+            try {
+                hideBossBar(player, bar);
+            } catch (RuntimeException failure) {
+                server.getLogger()
+                        .log(
+                                Level.WARNING,
+                                "Could not hide a boss bar from a leaving player",
+                                failure);
+            }
+        }
+        bossBars.remove(uuid);
+    }
+
     /** Drops the wrapper of a player who left. */
     void forget(UUID uuid) {
+        hideBossBars(uuid);
         players.remove(uuid);
         bridges.remove(uuid);
         server.permissions().detach(uuid);

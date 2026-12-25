@@ -287,6 +287,18 @@ public final class LoginFlow {
     // --- login -----------------------------------------------------------------------------
 
     /**
+     * Removes the expired ban of the profile and of the address before the game's check (ADR-054
+     * section 5). {@code canPlayerLogin} asks {@code isBanned}, which counts an expired entry, then
+     * {@code get}, which removes it, and fails on the null. {@code get} here goes first. Callers
+     * check {@code PlatformHooks.LOGIN}: without plugins the game behaves as it does.
+     */
+    public static void dropExpiredBans(
+            PlayerList list, SocketAddress address, GameProfile profile) {
+        list.getBans().get(profile);
+        list.getIpBans().get(address);
+    }
+
+    /**
      * The outcome of the login hook.
      *
      * @param refusal why the login is refused, or {@code null} to let the player in

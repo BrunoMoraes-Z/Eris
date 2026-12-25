@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import dev.brms.eris.bridge.EffectInfo;
 import dev.brms.eris.bridge.EnchantmentInfo;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.InventoryBridge;
@@ -176,6 +177,17 @@ final class McItems implements ItemBridge {
                                                 instanceof TranslatableContents translatable
                                         ? translatable.getKey()
                                         : "enchantment." + id.getNamespace() + "." + id.getPath()));
+    }
+
+    @Override
+    public Optional<List<EffectInfo>> potionEffects(String potionKey) {
+        ResourceLocation id = id(potionKey);
+        if (id == null) {
+            return Optional.empty();
+        }
+        return BuiltInRegistries.POTION
+                .getOptional(id)
+                .map(potion -> potion.getEffects().stream().map(McLivingEntity::info).toList());
     }
 
     @Override

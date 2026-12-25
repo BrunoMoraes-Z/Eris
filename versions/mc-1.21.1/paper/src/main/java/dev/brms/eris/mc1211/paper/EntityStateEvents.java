@@ -9,7 +9,9 @@ import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityCombust;
 import dev.brms.eris.bridge.EntityConversion;
 import dev.brms.eris.bridge.EntityTame;
+import dev.brms.eris.bridge.EntityTarget;
 import java.util.List;
+import java.util.Optional;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Creeper;
 import org.bukkit.entity.Entity;
@@ -17,17 +19,20 @@ import org.bukkit.entity.LightningStrike;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Pig;
 import org.bukkit.entity.PigZombie;
+import org.bukkit.entity.Player;
 import org.bukkit.event.entity.CreeperPowerEvent;
 import org.bukkit.event.entity.EntityCombustByBlockEvent;
 import org.bukkit.event.entity.EntityCombustByEntityEvent;
 import org.bukkit.event.entity.EntityCombustEvent;
 import org.bukkit.event.entity.EntityTameEvent;
+import org.bukkit.event.entity.EntityTargetEvent;
+import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.event.entity.EntityTransformEvent;
 import org.bukkit.event.entity.PigZapEvent;
 
 /**
- * The Bukkit events of the entity state hooks (ADR-050). Each handler checks for a listener before
- * it builds anything.
+ * The Bukkit events of the entity state hooks (ADR-050, ADR-052). Each handler checks for a
+ * listener before it builds anything.
  */
 final class EntityStateEvents {
 
@@ -152,6 +157,47 @@ final class EntityStateEvents {
         if (replacement instanceof ErisEntity refused) {
             refused.notAdded();
         }
+    }
+
+    /** ADR-052. The subclass uses the handler list of {@code EntityTargetEvent}. */
+    void onTarget(EntityTarget target) {
+        if (!manager.hasListeners(EntityTargetEvent.class)) {
+            return;
+        }
+        Entity entity = server.objects().entity(target.entity());
+        EntityBridge given = target.target().orElse(null);
+        LivingEntity wanted =
+                given != null && server.objects().entity(given) instanceof LivingEntity living
+                        ? living
+                        : null;
+        EntityTargetLivingEntityEvent event =
+                new EntityTargetLivingEntityEvent(
+                        entity,
+                        wanted,
+                        EntityTargetEvent.TargetReason.valueOf(target.reason().name()));
+        manager.callEvent(event);
+        target.cancelled(event.isCancelled());
+        // Wrappers differ (CraftBukkit facade), so the bridge entities are compared: an untouched
+        // event must never rewrite a mod's choice.
+        Entity after = event.getTarget();
+        if (after == null) {
+            if (wanted != null) {
+                target.target(Optional.empty());
+            }
+            return;
+        }
+        EntityBridge named = bridgeOf(after);
+        if (named != null && (given == null || !named.uuid().equals(given.uuid()))) {
+            target.target(Optional.of(named));
+        }
+    }
+
+    /** Null for an entity that is none of this server's. */
+    private EntityBridge bridgeOf(Entity entity) {
+        if (entity instanceof Player player) {
+            return server.objects().bridgeOf(player);
+        }
+        return entity instanceof ErisEntity own ? own.entityBridge() : null;
     }
 
     void onCreeperPower(CreeperPower power) {

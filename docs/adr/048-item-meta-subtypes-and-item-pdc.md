@@ -34,9 +34,38 @@ On Paper 1.21.1 build 133 an item's persistent data container is the compound `P
   - a head owner name the game rejects (spaces, more than 16 characters in a profile) fails when the meta is applied, not in `setOwner`/`setPlayerProfile`, and with another message;
   - a book page too long for the component fails when the meta is applied, where Paper keeps it;
   - asking the factory whether a horse armour meta applies to `AIR` answers `false`, where Paper throws;
-  - exclusive enchantment sets are the vanilla ones: changes by data packs and the sets of modded enchantments are not reported by `conflictsWith` and `hasConflicting*`;
-  - `PotionType#getEffectType` and `#getPotionEffects` are not provided.
+  - exclusive enchantment sets are the vanilla ones: changes by data packs and the sets of modded enchantments are not reported by `conflictsWith` and `hasConflicting*`.
 - As on Paper, `asMetaFor` and `setType` drop what only the old subtype holds: leather to stone to leather loses the colour.
 - Block data (`container`, `container_loot`, `lock`, `block_entity_data`), observed on Paper: `setType` keeps all of it between items with a block state and drops only `block_entity_data` otherwise; a block state meta carries it only onto the item type it was read from, so `setItemMeta` or `asMetaFor` to another type, a shulker of another colour included, leaves it out.
 - `serializeAsBytes` turns lists of numbers into typed arrays. Paper then throws for a `LIST` type of bytes, integers or longs; Eris reads the values.
 - Verified by `ItemMetaDifferentialTest` against Paper, by `WireSnbtTest` for the wire form and by `ItemMetaTest` over the fake bridge, which only sees the text the binding writes.
+
+## Amendment A: the effects of a potion type (2026-12-25)
+
+- Status: accepted and implemented (platform and binding)
+
+**Context.** `PotionType#getPotionEffects` and `#getEffectType` throw on Eris. WorldGuard 7.0.12 calls `getPotionEffects` when a player uses a potion item and blocked potions are configured (`BlockedPotionsListener#onItemInteract`), for tipped arrows (`#getBlockedEffectByArrow`) and in `AreaEffectCloudApplyEvent`. On Paper 1.21.1 build 133 (`javap` of `CraftPotionType` and `CraftMagicNumbers`):
+
+- `getPotionEffects` is `Potion#getEffects` of the registry entry, mapped in order, an unmodifiable list read once;
+- `getEffectType` is the type of the first effect, or null when there is none (water, for example);
+- `isInstant` is `Potion#hasInstantEffects`: any effect is instant;
+- `isUpgradeable` and `isExtendable` ask whether the `strong_` or `long_` type exists in the API's registry, and `getMaxLevel` is 2 when upgradeable, else 1.
+
+**Options.**
+
+1. A table of the vanilla potions in the binding: no contract, but wrong when a mod changes a vanilla potion, and one more copy of game data to port.
+2. **A read of the game's potion registry** (chosen): one method, true for what mods do, nothing to update in a port.
+
+**Decision.**
+
+1. `ItemBridge#potionEffects(String)` returns `Optional<List<EffectInfo>>`, on any thread: the potion registry is frozen once the server runs. Empty means "no such potion", so it is never mistaken for "no effects". The method is abstract: every bridge answers it.
+2. The binding builds `getPotionEffects`, `getEffectType` and `isInstant` from it. The other three already answer as Paper and stay as they are. A key the registry does not have throws `NoSuchElementException`, as Paper's `orElseThrow`.
+3. `PotionMeta` does not change. `PotionType` is an enum of the vanilla potions, so for a modded base potion `getBasePotionType` stays null and `hasBasePotionType` false; the key stays in the item untouched.
+
+**Consequences.**
+
+- A server without plugins is unaffected: no hook, Mixin or listener is added, and the read runs only when a plugin asks.
+- Plugins do not see the effects of a modded base potion, so WorldGuard's blocked potions do not stop one. The API has no truthful `PotionType` for it, and Eris does not report its effects as custom effects, because a plugin that writes the meta back would add them to the item for real.
+- A modded effect in a vanilla potion (a mod that changes one) does not make `isInstant` true: the binding only knows the vanilla instant effects, as `PotionEffectType#isInstant` does.
+- Verified by `ItemBridgeGameTests` (registry reads), `ItemMetaTest` (binding over the fake bridge) and `ItemMetaDifferentialTest` (every `PotionType` against Paper).
+- Not covered: an arrow in flight is a plain `Projectile` on Eris, not an `Arrow`, so WorldGuard skips tipped arrows without an error. `Arrow#getBasePotionType`, `ThrownPotion`, `AreaEffectCloud` and the splash and cloud events (ADR-039, next slice) need their own contract.

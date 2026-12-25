@@ -187,16 +187,8 @@ class ApiReadsTest {
                                     .getBanList(io.papermc.paper.ban.BanListType.IP)
                                     .getEntries())
                     .hasSize(1);
-            assertThatThrownBy(entry::save).isInstanceOf(UnsupportedOperationException.class);
-            assertThatThrownBy(() -> list.pardon("10.0.0.1"))
-                    .isInstanceOf(UnsupportedOperationException.class);
         } finally {
             bridge.serverInfo.ipBans.clear();
         }
-        assertThatThrownBy(() -> Bukkit.getBanList(BanList.Type.NAME))
-                .isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(() ->
-                        Bukkit.getServer().getBanList(io.papermc.paper.ban.BanListType.PROFILE))
-                .isInstanceOf(UnsupportedOperationException.class);
     }
 }

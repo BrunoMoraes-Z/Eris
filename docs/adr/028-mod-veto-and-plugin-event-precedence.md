@@ -158,7 +158,7 @@ Hooks that ask plugins about the result of a game or NeoForge method, after ever
 | 17 | item toss / drop | `ItemTossEvent` (LOW) | receive cancelled, vetoed payload |
 | 18 | item pickup | `ItemEntityPickupEvent.Pre` (LOW) | none for a refused pickup: a mod-denied pickup (`canPickup == FALSE`) is **not relayed**, vetoed or not, as before this ADR (performance decision, see the notes); a pickup that is not denied reaches plugins as today |
 | 19 | click, drag, creative, held slot | Mixins (no NeoForge event) | none |
-| 20 | mob target (ADR-027, future hook) | `LivingChangeTargetEvent` (LOW) | born with this contract: receive cancelled, vetoed payload, re-entry key = mob, suppressed during the bridge's own `setTarget` |
+| 20 | mob target (ADR-027, future hook) | `LivingChangeTargetEvent` (LOW) | **superseded by ADR-052**: decided after every mod, a mod-cancelled change fires nothing. Was: born with this contract: receive cancelled, vetoed payload, re-entry key = mob, suppressed during the bridge's own `setTarget` |
 | 21 | block dispense (ADR-027) | `DispenserMixin` | none: Mixin order unchanged, no NeoForge event; own depth flag |
 | 22 | join, quit, changed world, login, pre-login, kick | various | none: not cancellable, or not from NeoForge events |
 

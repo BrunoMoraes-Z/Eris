@@ -38,6 +38,8 @@ public final class MinimalClient implements AutoCloseable {
     private static final int PLAY_KEEP_ALIVE_CLIENTBOUND = 0x26;
     private static final int PLAY_KEEP_ALIVE_SERVERBOUND = 0x18;
     private static final int PLAY_SYSTEM_CHAT = 0x6C;
+    // Boss event, the tenth packet of the clientbound play protocol (GameProtocols of 1.21.1).
+    private static final int PLAY_BOSS_EVENT = 0x0A;
     // Chunk batch finished (clientbound) and received (serverbound), minecraft-data pc/1.21.1.
     private static final int PLAY_CHUNK_BATCH_FINISHED = 0x0C;
     private static final int PLAY_CHUNK_BATCH_RECEIVED = 0x08;
@@ -673,6 +675,11 @@ public final class MinimalClient implements AutoCloseable {
                 DataInputStream data = new DataInputStream(new ByteArrayInputStream(packet.data()));
                 return wholeChat ? NbtText.readWhole(data) : NbtText.read(data);
             }
+            case PLAY_BOSS_EVENT -> {
+                if (bossBars != null) {
+                    bossBars.accept(bossEvent(packet.data()));
+                }
+            }
             case PLAY_POSITION_CLIENTBOUND -> {
                 DataInputStream data = new DataInputStream(new ByteArrayInputStream(packet.data()));
                 double x = data.readDouble();
@@ -695,6 +702,49 @@ public final class MinimalClient implements AutoCloseable {
             default -> {}
         }
         return null;
+    }
+
+    /**
+     * A boss event packet: the bar's random id, the operation and what it carries, the title as
+     * plain text.
+     */
+    public record BossEventPacket(UUID bar, String operation, String content) {}
+
+    private java.util.function.Consumer<BossEventPacket> bossBars;
+
+    /** Hands every boss event packet that {@link #play} reads from now on to {@code sink}. */
+    public void onBossEvent(java.util.function.Consumer<BossEventPacket> sink) {
+        bossBars = sink;
+    }
+
+    private static final String[] BOSS_OPERATIONS = {
+        "add", "remove", "progress", "name", "style", "flags"
+    };
+
+    private static BossEventPacket bossEvent(byte[] bytes) throws IOException {
+        DataInputStream data = new DataInputStream(new ByteArrayInputStream(bytes));
+        UUID bar = new UUID(data.readLong(), data.readLong());
+        int operation = readVarInt(data);
+        String content =
+                switch (operation) {
+                    case 0 ->
+                            "title="
+                                    + NbtText.read(data)
+                                    + " progress="
+                                    + data.readFloat()
+                                    + " color="
+                                    + readVarInt(data)
+                                    + " overlay="
+                                    + readVarInt(data)
+                                    + " flags="
+                                    + data.readUnsignedByte();
+                    case 2 -> "progress=" + data.readFloat();
+                    case 3 -> "title=" + NbtText.read(data);
+                    case 4 -> "color=" + readVarInt(data) + " overlay=" + readVarInt(data);
+                    case 5 -> "flags=" + data.readUnsignedByte();
+                    default -> "";
+                };
+        return new BossEventPacket(bar, BOSS_OPERATIONS[operation], content);
     }
 
     private int positionPackets;

@@ -505,6 +505,30 @@ public final class ItemMetaPlugin extends JavaPlugin implements Listener {
                     potion.setColor(null);
                     return potion.hasBasePotionType() + " " + potion.hasColor();
                 });
+        potionTypes();
+    }
+
+    /** What the API says about every potion type. */
+    private void potionTypes() {
+        line("potion types", () -> Arrays.toString(PotionType.values()));
+        for (PotionType type : PotionType.values()) {
+            line(
+                    "potion type " + type.name(),
+                    () ->
+                            type.getPotionEffects().stream().map(ItemMetaPlugin::describe).toList()
+                                    + " type="
+                                    + (type.getEffectType() == null
+                                            ? null
+                                            : type.getEffectType().getKey())
+                                    + " instant="
+                                    + type.isInstant()
+                                    + " upgradeable="
+                                    + type.isUpgradeable()
+                                    + " extendable="
+                                    + type.isExtendable()
+                                    + " max="
+                                    + type.getMaxLevel());
+        }
     }
 
     // --- fireworks -----------------------------------------------------------------------------

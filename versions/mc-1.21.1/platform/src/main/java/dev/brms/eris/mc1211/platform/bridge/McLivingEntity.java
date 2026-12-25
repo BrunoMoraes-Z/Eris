@@ -7,6 +7,7 @@ import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EquipmentSlotKind;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LivingEntityBridge;
+import dev.brms.eris.mc1211.platform.TargetMixinSupport;
 import dev.brms.eris.mc1211.platform.mixin.EntityAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -130,16 +131,20 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
         }
         java.util.List<EffectInfo> result = new java.util.ArrayList<>();
         for (MobEffectInstance effect : living.getActiveEffects()) {
-            result.add(
-                    new EffectInfo(
-                            effect.getEffect().unwrapKey().orElseThrow().location().toString(),
-                            effect.isInfiniteDuration() ? -1 : effect.getDuration(),
-                            effect.getAmplifier(),
-                            effect.isAmbient(),
-                            effect.isVisible(),
-                            effect.showIcon()));
+            result.add(info(effect));
         }
         return result;
+    }
+
+    /** The bridge form of a game effect, of an entity or of a potion. */
+    static EffectInfo info(MobEffectInstance effect) {
+        return new EffectInfo(
+                effect.getEffect().unwrapKey().orElseThrow().location().toString(),
+                effect.isInfiniteDuration() ? -1 : effect.getDuration(),
+                effect.getAmplifier(),
+                effect.isAmbient(),
+                effect.isVisible(),
+                effect.showIcon());
     }
 
     private static java.util.Optional<net.minecraft.core.Holder.Reference<MobEffect>> effect(
@@ -312,8 +317,14 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
         if (handle() instanceof Mob mob && mob.getTarget() != newTarget) {
             // The public game method: a mod may veto or redirect it with LivingChangeTargetEvent
             // and the result is whatever getTarget answers afterwards (ADR-027 section 0). No
-            // liveness, removal or world check, as CraftMob#setTarget.
-            mob.setTarget(newTarget);
+            // liveness, removal or world check, as CraftMob#setTarget. No target event for the
+            // bridge's own write (ADR-052).
+            Mob previous = TargetMixinSupport.beginWrite(mob);
+            try {
+                mob.setTarget(newTarget);
+            } finally {
+                TargetMixinSupport.endWrite(previous);
+            }
         }
     }
 
