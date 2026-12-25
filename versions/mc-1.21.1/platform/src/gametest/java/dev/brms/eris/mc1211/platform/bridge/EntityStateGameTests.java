@@ -520,6 +520,17 @@ public final class EntityStateGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty", batch = BATCH)
+    public static void callersThatCannotTakeARefusalAreFound(GameTestHelper helper) {
+        require(
+                helper,
+                ErisEntityStateHooks.calledBy(
+                        java.util.Set.of(EntityStateGameTests.class.getName())),
+                "the caller was not found");
+        require(helper, !ErisEntityStateHooks.calledBy(java.util.Set.of("no.Such")), "found");
+        helper.succeed();
+    }
+
     // --- creeper ------------------------------------------------------------------------------
 
     @GameTest(template = "empty", batch = BATCH)

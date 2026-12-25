@@ -19,7 +19,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.FluidTags;
@@ -53,10 +52,14 @@ final class ErisEntityStateHooks
                 EntityStateMixinSupport.Power {
 
     /**
-     * Mods of the test pack that use the result of {@code convertTo} without a null check, so a
-     * refusal would stop the server: their conversions fire nothing (ADR-050, as built).
+     * Classes of test pack mods that use the result of {@code convertTo} without a null check, so a
+     * refusal would stop the server: a conversion they ask for fires nothing (ADR-050, as built).
      */
-    private static final Set<String> UNREFUSABLE = Set.of("twilightforest:rising_zombie");
+    private static final Set<String> CANNOT_TAKE_REFUSAL =
+            Set.of(
+                    "twilightforest.entity.monster.RisingZombie",
+                    // Transformation powder and ominous fire.
+                    "twilightforest.util.entities.EntityUtil");
 
     private final ErisGameBridge bridge;
     private final System.Logger logger;
@@ -233,9 +236,7 @@ final class ErisEntityStateHooks
                 return true;
             }
             Consumer<Integer> timer = EntityStateMixinSupport.takeTimer(original);
-            if (!convert.hasSubscribers()
-                    || UNREFUSABLE.contains(
-                            BuiltInRegistries.ENTITY_TYPE.getKey(original.getType()).toString())) {
+            if (!convert.hasSubscribers() || calledBy(CANNOT_TAKE_REFUSAL)) {
                 return true;
             }
             // Plugins get a usable entity: the game repeats these copies after the call.
@@ -266,6 +267,16 @@ final class ErisEntityStateHooks
             failed("conversion", t);
             return true;
         }
+    }
+
+    /**
+     * Whether one of {@code classes} is among the nearest callers. Walks the stack, so only for a
+     * rare path with a subscriber.
+     */
+    static boolean calledBy(Set<String> classes) {
+        return StackWalker.getInstance()
+                .walk(frames ->
+                        frames.limit(32).anyMatch(frame -> classes.contains(frame.getClassName())));
     }
 
     /** After a refusal, or the game asks again every tick. Unknown mod mobs are left alone. */
