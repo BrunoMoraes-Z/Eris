@@ -226,6 +226,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.bossbardrive");
     }
 
+    /** The {@code scoreboarddrive} fixture plugin: drives the scoreboard API (ADR-058). */
+    public static Path scoreboardDrivePlugin() {
+        return required("eris.test.fixture.scoreboarddrive");
+    }
+
     /** The {@code wedrive} fixture plugin: drives WorldEdit commands as the bot. */
     public static Path wedrivePlugin() {
         return required("eris.test.fixture.wedrive");

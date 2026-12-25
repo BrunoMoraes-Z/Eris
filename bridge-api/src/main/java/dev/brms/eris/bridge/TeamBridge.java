@@ -123,7 +123,11 @@ public interface TeamBridge {
     @AnyThread
     Set<String> entries();
 
-    /** Adds members. An entry that is in another team of the scoreboard leaves it. */
+    /**
+     * Adds members. An entry that is in another team of the scoreboard leaves it.
+     *
+     * @throws IllegalArgumentException when an entry is null; nothing is added then
+     */
     @MainThread
     void addEntries(Collection<String> entries);
 
