@@ -37,6 +37,15 @@ public final class QuietLog {
     /** What the JVM prints before the trace of an exception nobody caught, on the same line. */
     private static final String UNCAUGHT = "Exception in thread ";
 
+    /**
+     * authlib's background fetch of Mojang's public keys, which fails whenever the machine cannot
+     * reach {@code api.minecraftservices.com}. It says nothing about the server under test.
+     */
+    private static final Pattern KEY_FETCH_FAILED =
+            Pattern.compile(
+                    "\\[Yggdrasil Key Fetcher/ERROR] \\[mojang/YggdrasilServicesKeyInfo]: "
+                            + "Failed to request yggdrasil public key");
+
     private QuietLog() {}
 
     /**
@@ -165,7 +174,9 @@ public final class QuietLog {
 
     /** The lines of {@code lines} that make a run not quiet, in order. */
     public static List<String> problems(List<String> lines) {
-        return lines.stream()
+        return records(lines).stream()
+                .filter(record -> !KEY_FETCH_FAILED.matcher(record.getFirst()).find())
+                .flatMap(List::stream)
                 .filter(line ->
                         SEVERE.matcher(line).find()
                                 || line.contains("UnsupportedOperationException")
