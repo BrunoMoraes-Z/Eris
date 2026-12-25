@@ -58,4 +58,15 @@ class FacadeOnlyDecisionsTest {
         assertThat(d.nmsGrants().granted("LuckPerms")).isFalse();
         assertThat(d.facadeOnlyGrants().granted("ProtocolLib")).isFalse();
     }
+
+    @Test
+    void onlyADatabaseVerdictOfNoAccessCountsAsRefused() {
+        CompatDecisions d =
+                decisions(
+                        decision("FastAsyncWorldEdit", false, false),
+                        decision("ProtocolLib", true, false));
+        assertThat(d.refusedByDatabase("FastAsyncWorldEdit")).isTrue();
+        assertThat(d.refusedByDatabase("ProtocolLib")).isFalse();
+        assertThat(d.refusedByDatabase("Unknown")).isFalse();
+    }
 }
