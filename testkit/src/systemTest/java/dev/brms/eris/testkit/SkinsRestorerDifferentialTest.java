@@ -400,6 +400,18 @@ class SkinsRestorerDifferentialTest {
             }
             String own = "add SkinA textures=" + hash(OWN_A) + " sig=" + hash(signature(3));
             String other = "add SkinA textures=" + hash(OTHER) + " sig=" + hash(signature(5));
+            // the client looks its own tab entry up by the UUID of Login Success
+            assertThat(rows.get("SkinA login success"))
+                    .as(side.target().toString())
+                    .isEqualTo(
+                            SKIN_A
+                                    + " SkinA textures="
+                                    + hash(OWN_A)
+                                    + " sig="
+                                    + hash(signature(3)));
+            assertThat(rows.get("SkinA login success again"))
+                    .as(side.target().toString())
+                    .startsWith(SKIN_A + " SkinA ");
             // (a) the profile of the login reaches the player itself and the second client
             assertThat(rows.get("SkinA after join")).as(side.target().toString()).contains(own);
             assertThat(rows.get("SkinB after join")).as(side.target().toString()).contains(own);
@@ -425,6 +437,31 @@ class SkinsRestorerDifferentialTest {
         }
     }
 
+    /** The UUID, name and textures of the Login Success packet. */
+    private static String loginSuccess(MinimalClient client) throws IOException {
+        DataInputStream in = new DataInputStream(new ByteArrayInputStream(client.loginSuccess()));
+        StringBuilder row = new StringBuilder();
+        row.append(new UUID(in.readLong(), in.readLong()));
+        row.append(' ').append(string(in));
+        int count = varInt(in);
+        for (int i = 0; i < count; i++) {
+            String property = string(in);
+            String value = string(in);
+            String signature = in.readBoolean() ? string(in) : null;
+            row.append(' ')
+                    .append(property)
+                    .append('=')
+                    .append(hash(value))
+                    .append(" sig=")
+                    .append(signature == null ? "none" : hash(signature));
+        }
+        return row.toString();
+    }
+
+    private static String string(DataInputStream in) throws IOException {
+        return new String(in.readNBytes(varInt(in)), StandardCharsets.UTF_8);
+    }
+
     private static final String SUCCESS = "chat '[SkinsRestorerYour skin changed. '";
 
     /**
@@ -441,6 +478,7 @@ class SkinsRestorerDifferentialTest {
         try (MinimalClient a = connect(port, "SkinA")) {
             Map<Integer, String> entities = new java.util.HashMap<>();
             entities.put(a.entityId(), "SkinA");
+            out.add("SkinA login success: " + loginSuccess(a));
             out.add(
                     "SkinA after join: "
                             + describe(a.collectPackets(Duration.ofSeconds(3)), true, entities));
@@ -476,6 +514,7 @@ class SkinsRestorerDifferentialTest {
                 Thread.sleep(5000);
                 try (MinimalClient again = connect(port, "SkinA")) {
                     entities.put(again.entityId(), "SkinA");
+                    out.add("SkinA login success again: " + loginSuccess(again));
                     // Only the tab entries. The rest of a second join is not about skins, and
                     // EssentialsX greets the returning player as a new one on Eris.
                     String row =

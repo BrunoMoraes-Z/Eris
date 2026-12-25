@@ -101,6 +101,16 @@ public final class MinimalClient implements AutoCloseable {
     private int compressionThreshold = -1;
     private int entityId = -1;
 
+    private byte[] loginSuccess;
+
+    /**
+     * The body of Login Success (0x02) of {@link #join}: the UUID, the name and the properties a
+     * client takes as its own profile.
+     */
+    byte[] loginSuccess() {
+        return loginSuccess.clone();
+    }
+
     /** After a successful {@link #join}: the entity id the server gave this player. */
     public int entityId() {
         return entityId;
@@ -231,6 +241,7 @@ public final class MinimalClient implements AutoCloseable {
                 }
                 case 0x01 -> encrypt(packet);
                 case 0x02 -> {
+                    loginSuccess = packet.data();
                     send(0x03, new byte[0]); // Login Acknowledged
                     if (behaviour.commonNegotiation()) {
                         // Before the server's ping is answered, as NeoForge's client does: the
