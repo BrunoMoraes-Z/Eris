@@ -443,6 +443,35 @@ class EntityCallsTest {
     }
 
     @Test
+    void anEntityItsOwnFunctionAlreadyAddedAsARiderStaysAddedAndMounted() {
+        var overworld = bridge.worlds.world("minecraft:overworld");
+        List<Entity> vehicle = new ArrayList<>();
+
+        Entity rider =
+                world().spawn(
+                                where(),
+                                ArmorStand.class,
+                                e ->
+                                        vehicle.add(
+                                                world().spawn(
+                                                                where(),
+                                                                ArmorStand.class,
+                                                                v ->
+                                                                        assertThat(
+                                                                                        v
+                                                                                                .addPassenger(
+                                                                                                        e))
+                                                                                .isTrue())));
+
+        assertThat(rider.isValid()).isTrue();
+        assertThat(rider.isInWorld()).isTrue();
+        assertThat(vehicle.get(0).getPassengers()).containsExactly(rider);
+        assertThat(overworld.entities)
+                .filteredOn(e -> e.uuid().equals(rider.getUniqueId()))
+                .hasSize(1);
+    }
+
+    @Test
     void anAddTheGameRefusesAfterTheHookKeepsNoMount() {
         FakeWorlds.FakeLiving horse = fake("minecraft:horse");
         FakeWorlds.FakeLiving pig = fake("minecraft:pig");
