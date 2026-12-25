@@ -273,6 +273,16 @@ public class ErisEntity extends UnsupportedEntity {
 
     // --- Position ---------------------------------------------------------------------------
 
+    /**
+     * Always null, a value Paper also answers (for an entity it has not added yet). Paper records
+     * where each entity was first added and saves it with the entity; the game has no such field
+     * and the bridge does not carry one, so the origin is unknown here.
+     */
+    @Override
+    public Location getOrigin() {
+        return null;
+    }
+
     @Override
     public Location getLocation() {
         return server.objects().location(bridge.location());
