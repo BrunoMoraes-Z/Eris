@@ -98,6 +98,23 @@ on that read, or on a type test for the encode, and add no allocation
 Eris holds and copies no item: a refusal takes the game's branch for a target that does not take
 it. `HopperGameTests` checks conservation every tick over 10 000 questions with random refusals.
 
+## Minecarts (ADR-057 section 8)
+
+`EntityBridge#minecart()` (`McMinecart`) is present for every `AbstractMinecart`. Paper's four
+movement settings live in a holder on the cart that only a plugin creates, so without plugins each
+hook of `AbstractMinecartMixin` is one null check. NeoForge's rail cap, air speeds and air drag are
+never written: mods own them.
+
+| Injection on `AbstractMinecart` | What the setting does |
+|---|---|
+| `getMaxSpeedWithRail`, `getRailMaxSpeed` | `maxSpeed` scales the rail's limit; the cart's cap still applies |
+| `getMaxSpeed` return | `maxSpeed` scales the ground and air limit |
+| `applyNaturalSlowdown`, `isVehicle` | `slowWhenEmpty(false)` |
+| `comeOffTrack`, first and second `Vec3#scale` | derailed and flying vectors; a mod's air drag wins |
+
+The furnace cart ignores `maxSpeed`. `MinecartGameTests` covers the speeds, both vectors and a cart
+that replaces the movement methods.
+
 ## Hangings and object damage (ADR-039)
 
 `EntityHooks#hangingPlace`, `#hangingBreak` and `#objectDamage`, decided at the action site. Each

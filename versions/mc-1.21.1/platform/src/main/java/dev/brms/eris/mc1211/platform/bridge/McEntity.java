@@ -10,6 +10,7 @@ import dev.brms.eris.bridge.EntityKind;
 import dev.brms.eris.bridge.EntityOrigin;
 import dev.brms.eris.bridge.LightningInfo;
 import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.MinecartBridge;
 import dev.brms.eris.bridge.TeleportRequest;
 import dev.brms.eris.bridge.Vec3d;
 import dev.brms.eris.bridge.WorldBridge;
@@ -839,5 +840,12 @@ class McEntity implements EntityBridge {
                 new LightningInfo(
                         McWorld.isEffectBolt(bolt),
                         cause == null ? Optional.empty() : Optional.of(bridge.ownerPlayer(cause))));
+    }
+
+    @Override
+    public final Optional<MinecartBridge> minecart() {
+        return traits.kind() == EntityKind.MINECART
+                ? Optional.of(new McMinecart(this))
+                : Optional.empty();
     }
 }
