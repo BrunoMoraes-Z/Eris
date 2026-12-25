@@ -24,6 +24,7 @@
     "ArmorStandMixin",
     "HangingEntityItemMixin",
     "EntityAccess",
+    "EntityPluginDataMixin",
     "ExplosionFireMixin",
     "FireBlockMixin",
     "FireChargeFireMixin",

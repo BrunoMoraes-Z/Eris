@@ -112,6 +112,12 @@ public final class NoPluginAllocationGameTests {
     /** ADR-044: an item spawn, merge or despawn with an empty listener. */
     static final long ITEM_HOOK_BUDGET_BYTES = 400;
 
+    /**
+     * ADR-019: a marker's save allocated 1080 B/call both with {@code EntityPluginDataMixin} and
+     * with it left out (21.1.268). Below one more small object.
+     */
+    static final long ENTITY_SAVE_BUDGET_BYTES = 1080;
+
     private static final int WARM_UP = 300_000;
     private static final int MEASURED = 50_000;
     private static final int ROUNDS = 5;
@@ -294,6 +300,22 @@ public final class NoPluginAllocationGameTests {
         new EmbeddedChannel(connection);
         helper.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
         return player;
+    }
+
+    /**
+     * ADR-019: the save hook of an entity without plugin data. Compare with {@code
+     * -Peris.gametest.skipMixins=EntityPluginDataMixin} for the game's own figure.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void entitySaveWithoutDataAllocatesNothingExtra(GameTestHelper helper) {
+        var marker = net.minecraft.world.entity.EntityType.MARKER.create(helper.getLevel());
+        long[] stats =
+                perCall(() -> sink = marker.saveWithoutId(new net.minecraft.nbt.CompoundTag()));
+        System.out.println("ERIS-ALLOC-CALL entitySave " + describe(stats));
+        if (stats[2] > ENTITY_SAVE_BUDGET_BYTES) {
+            helper.fail("entity save allocates " + describe(stats));
+        }
+        helper.succeed();
     }
 
     /** ADR-014 Amendment F: with no plugin the rule is off and a command check allocates 0 B. */

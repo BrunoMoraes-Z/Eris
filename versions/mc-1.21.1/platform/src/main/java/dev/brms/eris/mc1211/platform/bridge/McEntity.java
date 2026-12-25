@@ -11,6 +11,7 @@ import dev.brms.eris.bridge.TeleportRequest;
 import dev.brms.eris.bridge.Vec3d;
 import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.mc1211.platform.DispenserSources;
+import dev.brms.eris.mc1211.platform.EntityPluginData;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,6 +22,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -641,6 +643,24 @@ class McEntity implements EntityBridge {
                 owner instanceof ServerPlayer player
                         ? bridge.ownerPlayer(player)
                         : bridge.entity(owner));
+    }
+
+    @Override
+    public final byte[] persistentData() {
+        // handle(), not live(): the data of a removed entity stays readable (ADR-019).
+        Entity entity = handle();
+        return entity == null ? new byte[0] : EntityPluginData.read(entity);
+    }
+
+    @Override
+    public final void setPersistentData(byte[] nbt) {
+        bridge.requireMainThread("entity persistent data");
+        // Parsed before the entity is looked up: bad bytes are refused even when it is gone.
+        CompoundTag values = EntityPluginData.parse(nbt);
+        Entity entity = handle();
+        if (entity != null) {
+            EntityPluginData.replace(entity, values);
+        }
     }
 
     @Override

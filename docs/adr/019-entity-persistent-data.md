@@ -1,6 +1,6 @@
 # ADR-019: Persistent data of entities
 
-- Status: accepted as a contract, not implemented. **Decision 3 (data kept on a server without plugins) awaits the owner's confirmation**
+- Status: accepted. The platform half (track P1) is implemented; the binding (B1) and the system tests (S1) are pending. The owner confirmed decision 3 (data kept on a server without plugins)
 - Date: 2026-12-24
 - Relates to: ADR-009 (threads), ADR-012 (facade), ADR-039 (`primedBy` answers for removed entities), ADR-048 (persistent data of items, proposed on `feature/item-meta`)
 - Evidence: **[Paper]** read with `javap` on Paper 1.21.1 build 133. **[NeoForge]** read in the 21.1.268 sources. Behaviour is described, not copied (ADR-011)
@@ -69,7 +69,7 @@ The save, load and respawn hooks are **not** behind a "plugins are active" switc
 - plugins are disabled at `ServerStoppingEvent`, before the last save, so a switch would lose data at every stop;
 - one start without plugins, for example to find a fault, would erase the plugin data of every entity it saves.
 
-An entity without `BukkitValues`, which is every entity of a world that never had plugins, loads and saves exactly as on official NeoForge. Where the key exists, Eris keeps it and official NeoForge drops it. That is a difference in saved data, not in game behaviour, and it is the point the owner is asked to confirm. If the answer is no, only the load hook changes: it then skips the key on a server without plugin jars.
+An entity without `BukkitValues`, which is every entity of a world that never had plugins, loads and saves exactly as on official NeoForge. Where the key exists, Eris keeps it and official NeoForge drops it. That is a difference in saved data, not in game behaviour, and the owner confirmed it.
 
 ### 4. Which entity answers
 
@@ -107,6 +107,8 @@ An entity without `BukkitValues`, which is every entity of a world that never ha
 - `/data get entity` shows `BukkitValues`, and a mod that stores an entity as NBT (mob nets, spawners) carries it, both as on Paper.
 - A string longer than 65535 bytes in modified UTF-8 is refused by `set` with `IllegalArgumentException`. Paper accepts it and saves an empty string.
 - A mod entity that overrides `saveWithoutId` or `load` without calling `super` does not keep the data.
+- Test pack scan (76 jars with their nested jars): every mod override of the two methods calls `super`. Balm injects at the head of `load` without cancelling. Cupboard cancels `load` only after it has already failed, so such an entity does not get its data back.
+- Allocation of the save hook without data, measured with a marker entity: 1080 B per save with and without the Mixin.
 - Known gap: GriefPrevention sets its mark on an animal in `EntityTargetEvent` (reason `TEMPT`), which Eris does not fire yet. The plugin stays enabled, but it cannot tell that a player lured the animal, so its answer for such an animal can differ from Paper.
 - Plugin data of a Paper world survives the move to Eris. Paper's other keys (`Paper.Origin`, `Bukkit.persist` and the like) are still dropped.
 
