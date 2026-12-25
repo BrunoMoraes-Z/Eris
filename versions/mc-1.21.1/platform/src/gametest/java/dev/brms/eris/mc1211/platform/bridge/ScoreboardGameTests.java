@@ -702,6 +702,33 @@ public final class ScoreboardGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void aNullTeamEntryIsRefusedAndTheScoreboardStillSaves(GameTestHelper helper) {
+        try {
+            TeamBridge team = main(helper).createTeam("t2g_null");
+            team.addEntries(List.of("t2g_kept"));
+            requireThrows(
+                    helper,
+                    IllegalArgumentException.class,
+                    () -> team.addEntries(java.util.Arrays.asList("t2g_first", null)),
+                    "a null entry");
+            require(
+                    helper,
+                    team.entries().equals(java.util.Set.of("t2g_kept")),
+                    "members " + team.entries());
+            String saved =
+                    new ScoreboardSaveData(server(helper).getScoreboard())
+                            .save(
+                                    new net.minecraft.nbt.CompoundTag(),
+                                    server(helper).registryAccess())
+                            .toString();
+            require(helper, saved.contains("t2g_kept") && !saved.contains("t2g_first"), saved);
+        } finally {
+            cleanMain(helper, "t2g_null");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void aPrivateScoreboardIsNotSaved(GameTestHelper helper) {
         ScoreboardBridge board = boards(helper).create();
         board.createObjective("t2g_private", "dummy", TEXT, ScoreCriterion.Render.INTEGER)

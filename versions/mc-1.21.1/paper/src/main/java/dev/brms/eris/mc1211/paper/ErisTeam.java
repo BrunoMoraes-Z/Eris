@@ -306,6 +306,10 @@ final class ErisTeam extends UnsupportedTeam {
     public void addEntries(Collection entries) {
         checkArgument(entries != null, "Entries cannot be null");
         List<String> copy = new ArrayList<>(entries);
+        // Before anything changes: a null entry would break every save of the scoreboard.
+        for (String entry : copy) {
+            checkArgument(entry != null, "Entry cannot be null");
+        }
         write("Team#addEntries", () -> team.addEntries(copy));
     }
 

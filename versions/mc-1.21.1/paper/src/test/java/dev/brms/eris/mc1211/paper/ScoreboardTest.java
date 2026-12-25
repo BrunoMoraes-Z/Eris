@@ -346,6 +346,23 @@ class ScoreboardTest {
     }
 
     @Test
+    void aNullEntryIsRefusedBeforeAnythingChanges() {
+        Team team = manager.getNewScoreboard().registerNewTeam("t");
+        team.addEntry("kept");
+        assertThatThrownBy(() -> team.addEntries("a", null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Entry cannot be null");
+        assertThatThrownBy(() -> team.addEntries(java.util.Arrays.asList("a", null)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> team.addEntry(null))
+                .isInstanceOf(IllegalArgumentException.class);
+        offThread(() ->
+                assertThatThrownBy(() -> team.addEntries("a", null))
+                        .isInstanceOf(IllegalArgumentException.class));
+        assertThat(team.getEntries()).containsExactly("kept");
+    }
+
+    @Test
     void theTeamAudienceReachesItsOnlineMembers() {
         Team team = manager.getNewScoreboard().registerNewTeam("t");
         FakeBridge.FakePlayer fake = bridge.connect(unique());

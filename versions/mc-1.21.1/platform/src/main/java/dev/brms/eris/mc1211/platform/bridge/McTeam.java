@@ -132,6 +132,12 @@ final class McTeam implements TeamBridge {
     @Override
     public void addEntries(Collection<String> entries) {
         PlayerTeam target = write("team entries");
+        // The game would store a null entry, and every later save of the scoreboard would throw.
+        for (String entry : entries) {
+            if (entry == null) {
+                throw new IllegalArgumentException("Entry cannot be null");
+            }
+        }
         for (String entry : entries) {
             board().addPlayerToTeam(entry, target);
         }
