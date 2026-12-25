@@ -25,6 +25,19 @@ class MixinAuditWrapsTest {
     }
 
     @Test
+    void aScoreboardSendThatWasNotWrappedIsReported() {
+        MixinAudit.watch(
+                "net.minecraft.server.ServerScoreboard",
+                "x.ServerScoreboardViewersMixin",
+                node("onTeamAdded", "wrapWithCondition$zza000$eris$broadcast"));
+
+        MixinAudit.WrapCheck check = MixinAudit.checkWraps(LoggerFactory.getLogger("eris-test"));
+
+        assertThat(check.unapplied()).contains("ServerScoreboard sends");
+        assertThat(MixinAudit.wrappedScoreboardSends()).isEqualTo(1);
+    }
+
+    @Test
     void aWrapThatDidNotApplyIsNamedAndOneThatDidIsNot() {
         String target = "net.neoforged.neoforge.event.EventHooks";
         MixinAudit.watch(target, "x.FinalVetoEventHooksMixin", node("onPistonMovePre", "post"));

@@ -16,6 +16,10 @@ import org.spongepowered.asm.mixin.injection.At;
  * Target: every send of {@code ServerScoreboard}. Reason (ADR-058): the server's scoreboard goes to
  * every player, so a player a plugin shows a private scoreboard would see both. There is no event
  * around these sends. While no player looks at a private scoreboard both handlers return at once.
+ *
+ * <p>There are 13 calls. {@code require = 1} on purpose: a mod that replaces one of them must not
+ * stop the server from booting. {@code MixinAudit} counts the wrapped calls and warns, and a
+ * GameTest demands all of them.
  */
 @Mixin(value = ServerScoreboard.class, priority = 1000)
 abstract class ServerScoreboardViewersMixin {
