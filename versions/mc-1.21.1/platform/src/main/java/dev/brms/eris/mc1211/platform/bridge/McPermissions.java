@@ -19,7 +19,6 @@ import dev.brms.eris.mc1211.platform.command.ErisRootNode;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -43,9 +42,11 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  * The permission authority of the server (ADR-014): one registry of nodes, ordered providers per
  * {@link ProviderKind} and the vanilla op list, resolved by {@link PermissionOrder}.
  *
- * <p>Publication: the node registry and the provider table are immutable snapshots replaced under a
- * lock and read through volatile fields, so {@link #check} (any thread) never sees a half-built
- * state. Providers are wrapped so an exception becomes {@link Tri#UNDEFINED}.
+ * <p>Publication: the provider table is an immutable snapshot replaced under a lock and read through
+ * a volatile field, and the node registry is a concurrent map written under that lock, so {@link
+ * #check} (any thread) never sees a half-built state. The registry is not copied per node: plugins
+ * register tens of thousands one by one. Providers are wrapped so an exception becomes {@link
+ * Tri#UNDEFINED}.
  *
  * <p>Threads: the op list and the player list are plain collections owned by the server thread. On
  * the server thread {@link #isOp} reads them directly; on other threads it reads an immutable
@@ -70,7 +71,7 @@ final class McPermissions implements PermissionsBridge {
     private final Map<UUID, ServerPlayer> online = new ConcurrentHashMap<>();
     private final NeoForgePermissions neoForge;
 
-    private volatile Map<String, PermissionNodeSpec> nodes = Map.of();
+    private final Map<String, PermissionNodeSpec> nodes = new ConcurrentHashMap<>();
     private volatile Map<ProviderKind, List<PermissionProvider>> providers = emptyProviders();
     private volatile Set<UUID> opSnapshot = Set.of();
     private final java.util.concurrent.atomic.AtomicInteger asyncOps =
@@ -163,7 +164,7 @@ final class McPermissions implements PermissionsBridge {
         online.clear();
         synchronized (lock) {
             providers = emptyProviders();
-            nodes = Map.of();
+            nodes.clear();
             paperDefaults = false;
         }
     }
@@ -557,9 +558,7 @@ final class McPermissions implements PermissionsBridge {
     public void registerNode(PermissionNodeSpec spec) {
         boolean switchedOn = false;
         synchronized (lock) {
-            Map<String, PermissionNodeSpec> next = new HashMap<>(nodes);
-            next.put(key(spec.node()), spec);
-            nodes = Map.copyOf(next);
+            nodes.put(key(spec.node()), spec);
             if (PAPER_ROOT.equals(key(spec.node()))) {
                 // With the stock dispatcher no command gate is Eris's, so the rule is not on.
                 boolean on = spec.owner() == ProviderKind.PLUGIN && ErisCommandDispatcher.enabled();
@@ -650,9 +649,7 @@ final class McPermissions implements PermissionsBridge {
     @Override
     public void unregisterNode(String node) {
         synchronized (lock) {
-            Map<String, PermissionNodeSpec> next = new HashMap<>(nodes);
-            next.remove(key(node));
-            nodes = Map.copyOf(next);
+            nodes.remove(key(node));
             if (PAPER_ROOT.equals(key(node))) {
                 paperDefaults = false;
             }
@@ -672,17 +669,15 @@ final class McPermissions implements PermissionsBridge {
     /** Registers many nodes with one copy of the registry (the command nodes are thousands). */
     void registerNodes(Collection<PermissionNodeSpec> specs) {
         synchronized (lock) {
-            Map<String, PermissionNodeSpec> next = new HashMap<>(nodes);
             for (PermissionNodeSpec spec : specs) {
-                next.putIfAbsent(key(spec.node()), spec);
+                nodes.putIfAbsent(key(spec.node()), spec);
             }
-            nodes = Map.copyOf(next);
         }
     }
 
     @Override
     public Collection<PermissionNodeSpec> nodes() {
-        return nodes.values();
+        return List.copyOf(nodes.values());
     }
 
     @Override

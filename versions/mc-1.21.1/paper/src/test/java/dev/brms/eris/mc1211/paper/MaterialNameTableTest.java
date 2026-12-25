@@ -79,6 +79,34 @@ class MaterialNameTableTest {
     }
 
     @Test
+    void aCutRowOrAnEmptyFileIsDamage(@TempDir Path server) throws IOException {
+        Path file = server.resolve("names.tsv");
+        String cut = "mod:whole\tMOD_WHOLE\nwaystones:yellow_sharestone\tWAYSTONES_YELLOW_SHARES";
+        Files.writeString(file, cut);
+
+        assertThat(assign(file, Set.of("mod:whole", "waystones:yellow_sharestone")))
+                .containsExactly(
+                        "mod:whole=MOD_WHOLE",
+                        "waystones:yellow_sharestone=WAYSTONES_YELLOW_SHARESTONE");
+        assertThat(Files.readString(server.resolve("names.tsv.bak"))).isEqualTo(cut);
+        assertThat(log.at(System.Logger.Level.ERROR)).hasSize(1);
+
+        // Complete rows but no final newline: kept, and reported.
+        Files.writeString(file, "mod:whole\tMOD_WHOLE");
+        assertThat(assign(file, Set.of())).isEmpty();
+        assertThat(Files.readString(file)).isEqualTo("mod:whole\tMOD_WHOLE\n");
+        assertThat(log.at(System.Logger.Level.ERROR)).hasSize(2);
+
+        // Empty, with nothing to write: reported once, not at every start.
+        Files.writeString(file, "");
+        assertThat(assign(file, Set.of())).isEmpty();
+        assertThat(file).doesNotExist();
+        assertThat(server.resolve("names.tsv.bak.2")).exists();
+        assign(file, Set.of());
+        assertThat(log.at(System.Logger.Level.ERROR)).hasSize(3);
+    }
+
+    @Test
     void anUnreadableTableIsLeftAloneAndEveryKeyIsNamed(@TempDir Path server) throws IOException {
         Path file = Files.createDirectories(server.resolve("names.tsv"));
         Files.writeString(file.resolve("inside"), "x");

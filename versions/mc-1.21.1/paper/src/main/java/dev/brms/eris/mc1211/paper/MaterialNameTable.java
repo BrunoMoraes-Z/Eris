@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.regex.Pattern;
 import org.bukkit.NamespacedKey;
 
 /**
@@ -37,8 +36,6 @@ final class MaterialNameTable {
 
     /** One constant: the name of a key. */
     record Row(String key, String name) {}
-
-    private static final Pattern NAME = Pattern.compile("[A-Z0-9_]+");
 
     /** A constant's derived key is {@code minecraft:<name>}, which Bukkit limits. */
     private static final int MAX_NAME = 32767 - "minecraft:".length() - 1;
@@ -95,6 +92,8 @@ final class MaterialNameTable {
 
     private void parse(String text) {
         int invalid = 0;
+        // Eris ends every row and writes no empty file: anything else was cut short.
+        boolean cut = !text.endsWith("\n");
         for (String line : text.split("\n")) {
             String row = line.endsWith("\r") ? line.substring(0, line.length() - 1) : line;
             if (row.isEmpty()) {
@@ -103,7 +102,7 @@ final class MaterialNameTable {
             String[] fields = row.split("\t", -1);
             if (fields.length != 2
                     || !validKey(fields[0])
-                    || !validName(fields[1])
+                    || !validName(fields[0], fields[1])
                     || rows.containsKey(fields[0])
                     || keysByName.containsKey(fields[1])) {
                 invalid++;
@@ -112,8 +111,9 @@ final class MaterialNameTable {
             rows.put(fields[0], fields[1]);
             keysByName.put(fields[1], fields[0]);
         }
-        if (invalid > 0) {
-            keepDamagedCopy(invalid);
+        if (invalid > 0 || cut) {
+            keepDamagedCopy(
+                    invalid > 0 ? invalid + " damaged row(s), which are dropped" : "no final line");
         }
     }
 
@@ -126,14 +126,27 @@ final class MaterialNameTable {
         }
     }
 
-    private static boolean validName(String name) {
+    /**
+     * Only a name Eris can have given to the key: a row cut inside its name would otherwise keep a
+     * shorter one, and items saved under the real name would no longer load.
+     */
+    private static boolean validName(String key, String name) {
+        NamespacedKey parsed = NamespacedKey.fromString(key);
+        String derived = ModdedEnums.constantName(parsed);
         return name.length() <= MAX_NAME
-                && !name.startsWith("LEGACY_")
-                && NAME.matcher(name).matches();
+                && (name.equals(derived) || name.equals(derived + "_" + hash(parsed)));
+    }
+
+    private static String hash(NamespacedKey key) {
+        try {
+            return ModdedEnums.hash(key);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** Copies the damaged file beside itself, never over an earlier copy. */
-    private void keepDamagedCopy(int invalid) {
+    private void keepDamagedCopy(String damage) {
         damaged = true;
         Path copy = file.resolveSibling(file.getFileName() + ".bak");
         for (int i = 1; Files.exists(copy); i++) {
@@ -144,9 +157,9 @@ final class MaterialNameTable {
             logger.log(
                     System.Logger.Level.ERROR,
                     file
-                            + " has "
-                            + invalid
-                            + " damaged row(s), which are dropped; the file as it was is kept as "
+                            + " is damaged ("
+                            + damage
+                            + "); the file as it was is kept as "
                             + copy.getFileName()
                             + ". Items saved under a dropped name of a mod that is no longer"
                             + " installed cannot be loaded");
@@ -223,12 +236,7 @@ final class MaterialNameTable {
         NamespacedKey parsed = NamespacedKey.fromString(key);
         String name = ModdedEnums.constantName(parsed);
         if (taken.contains(name)) {
-            String suffixed;
-            try {
-                suffixed = name + "_" + ModdedEnums.hash(parsed);
-            } catch (NoSuchAlgorithmException e) {
-                throw new IllegalStateException(e);
-            }
+            String suffixed = name + "_" + hash(parsed);
             if (!vanillaNames.contains(name)) {
                 logger.log(
                         System.Logger.Level.WARNING,
@@ -255,6 +263,10 @@ final class MaterialNameTable {
         rows.forEach((key, name) -> text.append(key).append('\t').append(name).append('\n'));
         Path temp = null;
         try {
+            if (rows.isEmpty()) {
+                Files.deleteIfExists(file);
+                return true;
+            }
             Path directory = file.toAbsolutePath().getParent();
             Files.createDirectories(directory);
             temp = Files.createTempFile(directory, "material-names", ".tmp");

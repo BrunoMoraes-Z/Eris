@@ -560,6 +560,18 @@ final class ErisPluginManager extends UnsupportedPluginManager implements Listen
         server.permissions().registryChanged(names);
     }
 
+    /**
+     * One new permission. A rebuild of the expanded defaults walks every default tree, and a plugin
+     * may register one permission per material (EssentialsX, its hat nodes), so it is skipped when
+     * the permission cannot change them.
+     */
+    private void added(String name, Permission permission) {
+        boolean isDefault = defaultFor(permission, true) || defaultFor(permission, false);
+        boolean replaced = registryReplaced();
+        server.permissions()
+                .registryAdded(name, replaced || isDefault, !permission.getChildren().isEmpty());
+    }
+
     @Override
     @SuppressWarnings("removal")
     public Permission getPermission(String name) {
@@ -571,7 +583,7 @@ final class ErisPluginManager extends UnsupportedPluginManager implements Listen
     @Override
     public void addPermission(Permission permission) {
         String name = define(permission);
-        changed(List.of(name));
+        added(name, permission);
         dirtyDefaults(permission);
     }
 
