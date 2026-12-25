@@ -1,7 +1,7 @@
 # ADR-057: Modded entity types and biomes as enum constants
 
 - Status: accepted; tracks 1 and 2 implemented, tracks 3 to 5 open
-- Date: 2026-12-25; amended the same day (section 6, `EntityTags`; section 7, mod horses and minecarts)
+- Date: 2026-12-25; amended the same day (section 6, `EntityTags`; section 7, mod horses and minecarts; section 8, the horse and minecart contract)
 - Relates to: ADR-007 (plugin layer), ADR-011 (reuse), ADR-015 and ADR-020 (key API), ADR-022 (biomes), ADR-025 (entity shapes), ADR-026 (shadow class), ADR-029 (`Material`), ADR-055 (biome writes)
 - Evidence: `javap` on the pinned paper-api 1.21.1 jar, Paper 1.21.1 build 133, WorldEdit 7.3.9, WorldGuard 7.0.12, FastAsyncWorldEdit 2.16.3 and NeoForge 21.1.268. Arclight `FeudalKings` at `a3e2991f` and Youer `1.21.1` at `02b608c4` were read on GitHub; only their behaviour is described. No server was run, and neither failure was reproduced for this ADR.
 
@@ -166,7 +166,7 @@ The class of a **living instance** is exact and free. All of the mods above exte
 
 5. *`instanceof`.* `EntityShape` gains `ABSTRACT_HORSE` and `MINECART`, chosen from the API class for a vanilla key and from `entityKind()` for a mod's. Both the plain binding and the CraftBukkit facade get the classes. This also closes the vanilla gap in the table. A mod cart is a `Minecart` only, even when it extends the chest cart: `StorageMinecart` promises a chest inventory the mod may not have.
    - An interface is added only when its common members work, because a plugin that sees it calls them (ADR-025). `Minecart`: damage and display block. `AbstractHorse`: `getInventory`, jump strength and domestication. Without `getInventory`, a protection plugin would go from skipping a horse to failing on it.
-   - The speed members of `Minecart` are the ones cart plugins use, so none of them may throw. In NeoForge 21.1.268 `AbstractMinecart` has a protected `getMaxSpeed()` with no setter, a settable rail speed cap that is limited by `getMaxCartSpeedOnRail()` (1.2 by default), settable lateral and vertical air speed limits, and a settable air drag. So the maximum speed and the flying modifier have near counterparts with other limits; `isSlowWhenEmpty` and the derailed (ground) modifier have none. The track 5 contract must say what each answers and does, for mod carts too. **Until then no cart gets the interface.** The two carts that have it today throw on these members, and track 5 fixes them as well.
+   - The speed members of `Minecart` are the ones cart plugins use, so none of them may throw. Section 8 says what each answers and does. **Until that is implemented no cart gets the interface.** The two carts that have it today throw on these members, and track 5 fixes them as well.
    - What stays open for vanilla: a horse becomes an `AbstractHorse` but not a `Horse`, and a plain cart a `Minecart` but not a `RideableMinecart`. The other exact subtypes have the same gap. They are not part of this ADR.
 
 **Known limits:**
@@ -181,9 +181,50 @@ The class of a **living instance** is exact and free. All of the mods above exte
 - *Save what was learned between runs.* A mod update would make the file wrong. Reconsider only if a plugin fails on the first limit.
 - *`c:minecarts` as an early hint.* It would cover one of the mods above and needs entity tags in the bridge. It can be added later without changing this design.
 
+### 8. The horse and minecart contract (amendment, 2026-12-25)
+
+`EntityBridge#minecart()` and `#horse()` return `Optional<MinecartBridge>` and `Optional<HorseBridge>`, present by game class. Reads are `@AnyThread` snapshots, writes are `@MainThread` and do nothing when the entity is gone; the horse inventory is stricter (below). The Javadoc of the two types is the contract; this section records why. Until the platform implements them the two methods throw, as in ADR-051, so a missing part is seen.
+
+**Evidence.** NeoForge 21.1.268 sources; `javap` on Paper 1.21.1 build 133; Arclight `FeudalKings` mixins; a constant-pool scan and `javap` on the jars of the 76-mod pack and the local ATM10 copy. Nothing was run.
+
+**Movement settings: options.**
+- (a) *Truthful getters, setters that throw.* Rejected: a plugin that sets a speed on Paper would fail here, which is the reason section 7 kept the interface back.
+- (b) *Keep Paper's values on the cart and apply them with Mixins that do nothing while unset* (**chosen**).
+- (c) *Write NeoForge's own settable limits* (rail speed cap, lateral air speed, air drag). Rejected: mods own them. Railcraft's trains write the rail cap, and its launcher track changes lateral speed and drag and puts them back to fixed values on landing; Steve's Carts writes the cap. Each side would undo the other. The cap also cannot raise the speed on a vanilla rail, since NeoForge takes the lower of rail and cap.
+
+**How (b) is applied.** One nullable `@Unique` holder on `AbstractMinecart` keeps the four values. Only a plugin creates it, so without plugins every hook is one null check. It is not saved, as on Paper. All hooks change a value the game already computes; there is no `@WrapOperation` (ADR-039).
+
+| Setting | Hook on `AbstractMinecart` | Effect when set |
+|---|---|---|
+| `maxSpeed` | `getMaxSpeedWithRail`: `@ModifyExpressionValue` on the `getRailMaxSpeed` call. `getMaxSpeed`: `@ModifyReturnValue` | the limit times `maxSpeed / 0.4`. The cart's cap still applies on rails. Skipped for `MinecartFurnace`, whose speed Paper does not change either |
+| `slowWhenEmpty` | `applyNaturalSlowdown`: `@ModifyExpressionValue` on `isVehicle()` | `isVehicle or not slowWhenEmpty`, Paper's own expression |
+| derailed modifier | `comeOffTrack`: `@ModifyExpressionValue` on the `scale(0.5)` result | the current movement times the vector |
+| flying modifier | `comeOffTrack`: `@ModifyExpressionValue` on the `scale(getDragAir())` result | the current movement times the vector, only while `getDragAir()` has its default value |
+
+- Scaling, instead of replacing, the limit gives Paper's numbers on vanilla rails (0.4 dry, 0.2 wet) and keeps the ratio of a mod's faster rail.
+- **Difference from Paper:** on rails the speed stops at the cart's cap, 1.2 blocks per tick by default. NeoForge documents trouble with chunk loading above 1.1, and a mod's cap is a limit it relies on.
+- A mod's drag wins over the flying modifier. Multiplying the two could pass 1 and accelerate the cart for ever.
+- The unset flying modifier reads 0.95, Paper's number, not NeoForge's `0.95f` widened to a double.
+- A non-finite value never reaches the cart: `Vec3d` refuses it and `setMaxSpeed` ignores it. Paper would accept it and give the cart a NaN position.
+- A mod cart that replaces one of these methods ignores the setting (MineColonies' cart replaces the track movement, Steve's Carts and Railcraft's locomotives the slowdown). That is the mod's decision.
+- The scan found no Mixin of either pack that names these four methods.
+
+**Arclight** has the same fields but overwrites `comeOffTrack` and `getMaxSpeed`, and redirects `isVehicle`. The overwritten method no longer uses NeoForge's lateral speed, vertical speed or drag, on which Railcraft's launcher depends, and its Mixin does not touch `getMaxSpeedWithRail`, so by reading, a raised speed has no effect on a vanilla rail. Eris takes over the fields and avoids the method.
+
+**Horse.**
+- *Maximum domestication.* Vanilla has only the method `getMaxTemper()`. `@ModifyReturnValue` on `AbstractHorse#getMaxTemper` **and** on `Llama#getMaxTemper`, which overrides it (30). Saved under Paper's key `Bukkit.MaxDomestication`, only when set and different from the class's own value, so a Paper world does not mark every horse. Saving and loading look at the data only (ADR-019 decision 3); the *effect* also needs plugins to be running, so a world with the key behaves as on official NeoForge without them.
+- *Flags.* Bukkit's `isEatingGrass` and `isEatingHaystack` are the game's eating flag. Bukkit's `isEating` is the open mouth. `setRearing` sets the standing flag alone. Two `@Invoker`s on the protected `getFlag` and `setFlag` serve them; no access transformer.
+- *Variant.* `breed()` gives the nearest vanilla class for a mod's horse. `setVariant` throws, on Paper too.
+
+**Horse inventory (item loss and duplication).** `AbstractHorse#createInventory` replaces the container of the same entity and **copies** the stacks: when a chest is put on, and when a donkey, mule or llama loads. Anything that keeps the container then holds a second set of the items. So:
+- the view is keyed by the horse's UUID and resolves horse, container and armour slot on every operation, like the player's inventory in `McInventory`. The container comes from NeoForge's public `AbstractHorse#getInventory()`, the armour from `getBodyArmorAccess()`;
+- the layout is Paper's `CraftInventoryAbstractHorse`: saddle, armour, then the chest. It is also the slot order of the game's `HorseInventoryMenu`;
+- writing to a horse that is gone throws, and so does putting an item into a dead one: `dropEquipment` drops the stacks but does not clear the container. Paper accepts both and the item is lost;
+- **the open horse screen must be the same view.** Today `ErisInventoryHooks#top` and `McPlayer#openView` wrap the bare container of a `HorseInventoryMenu`: no holder, no armour slot, and so slot numbers one off from the chest on. Both must answer `horse().inventory()` for that menu (an accessor for its `horse` field). A mod's own horse menu is left alone.
+
 ## Cost
 
-- **Without plugins: none.** The plugin layer is not built, no key is read, no class is loaded. No Mixin, listener or access transformer is added.
+- **Without plugins: none.** The plugin layer is not built, no key is read, no class is loaded. Tracks 1 and 2 add no Mixin, listener or access transformer. The Mixins of track 5 (section 8) are installed always and cost one null check per cart movement step and per `getMaxTemper` call, and one test per save and load of a horse.
 - **With plugins:** one pass over two key lists at start. Nothing per tick; `typeOf` and `biomeOf` stay one map read. The number of constants in the pack is not measured.
 - **With plugins and no mod entries:** the enums are equal to Paper's.
 
@@ -207,7 +248,12 @@ Also in track 2, after the platform part (section 7, steps 1 to 4): `EntityBridg
 - `getEntityClass().isInstance(entity)` holds for every mod entity in the test (one class per type), and the answer never becomes less specific;
 - no mod entity is created by Eris in any of this.
 
-**Track 5: `AbstractHorse` and `Minecart` on instances** (section 7, step 5), vanilla included. `neoforge-platform-engineer` for the bridge members (their contract comes back to `eris-architect`), then `paper-plugin-engineer` for the binding and the facade. `Minecart` first, `AbstractHorse` second. Accepted with a Paper differential over the vanilla horses and carts, limited to `AbstractHorse`, `Minecart` and their members (no member of either throws where Paper answers), and a GameTest with the mod entities. After track 2; independent of tracks 3 and 4.
+**Track 5: `AbstractHorse` and `Minecart` on instances** (section 7 step 5 and section 8), vanilla included. After track 2; independent of tracks 3 and 4. Four small steps, each merged on its own; an interface is given only in the binding step, when all its members work:
+
+1. *Minecart, platform* (`neoforge-platform-engineer`): `EntityBridge#minecart()` and the Mixins. Accepted with GameTests: each Mixin is applied (`MixinAudit`); a cart nobody touched moves exactly as one without a holder; speed 0.2 and 0.8 on a vanilla rail, 5 is held at 1.2, wet rail, furnace cart unchanged; `slowWhenEmpty(false)`; both vectors; a cart with a changed `dragAir` keeps it; a test-mod cart that overrides the movement does not fail.
+2. *Minecart, binding and facade* (`paper-plugin-engineer`): `EntityShape.MINECART`, the chest and hopper carts included. Accepted with a Paper differential over the seven vanilla carts: no member of `Minecart` throws where Paper answers.
+3. *Horse, platform*: `EntityBridge#horse()`, `getMaxTemper`, the inventory view and the two menu call sites. Accepted with GameTests: a view taken before a chest is put on a donkey reads and writes the new container, with the total number of items unchanged; the same across a save and load; equal to the top of the open horse screen, armour and chest slots at Paper's numbers; `set` on a gone horse and a non-empty `set` on a dead one throw; the maximum domestication survives a save, has no effect without plugins, and a horse nobody touched saves no new key.
+4. *Horse, binding and facade*: `EntityShape.ABSTRACT_HORSE`. Accepted with a Paper differential over the vanilla horses for `AbstractHorse` and its inventory. **Not before step 3 is merged.**
 
 **Track 3: proof with the real plugins.** `stability-perf-engineer`, after track 1. One system test with WorldEdit, WorldGuard and one mod that has mobs and biomes: `mob-spawning deny` stops a mod's mob, `deny-spawn` with its key stops only that mob, the log has no exception, `//setbiome` over a mod's biome works and `//undo` restores the mod's key. `eris-compat-tester` repeats it on the 76-mod pack and records the number of constants.
 
@@ -225,5 +271,5 @@ Also in track 2, after the platform part (section 7, steps 1 to 4): `EntityBridg
 ## Not verified
 
 - Both failures and the fix on a running server (track 3).
-- Section 7: how the horse inventory maps to `AbstractHorseInventory` (track 5).
+- Section 8 was read, not run. In particular: cart plugins with speeds above 1.2, Railcraft or Steve's Carts together with a plugin that sets speeds, and whether another plugin-visible path keeps a horse's container (transfer events wrap containers in `ErisHopperHooks`; vanilla hoppers do not reach horses, a mod's might).
 - What WorldEdit does with a mod's **block** in an edit and its undo while `Material` is a placeholder. If `//undo` loses mod blocks, ADR-029 becomes urgent. Track 3 should test it.
