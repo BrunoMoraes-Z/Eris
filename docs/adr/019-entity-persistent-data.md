@@ -1,6 +1,6 @@
 # ADR-019: Persistent data of entities
 
-- Status: accepted. The platform half (track P1) and the binding (B1) are implemented; of the system tests (S1), `EntityDataProtectionDifferentialTest` passes and the restart and no-plugin runs listed below are not written yet. The owner confirmed decision 3 (data kept on a server without plugins)
+- Status: accepted. The platform half (track P1) and the binding (B1) are implemented; of the system tests (S1), `EntityDataProtectionDifferentialTest` and `EntityDataRestartDifferentialTest` pass; the run that starts the same world once without plugins is not written. The owner confirmed decision 3 (data kept on a server without plugins)
 - Date: 2026-12-24
 - Relates to: ADR-009 (threads), ADR-012 (facade), ADR-039 (`primedBy` answers for removed entities), ADR-048 (persistent data of items, proposed on `feature/item-meta`)
 - Evidence: **[Paper]** read with `javap` on Paper 1.21.1 build 133. **[NeoForge]** read in the 21.1.268 sources. Behaviour is described, not copied (ADR-011)

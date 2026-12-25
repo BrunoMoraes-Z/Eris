@@ -286,6 +286,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.itemmeta");
     }
 
+    /** The {@code entitydata} fixture plugin (ADR-019: entity persistent data). */
+    public static Path entityDataPlugin() {
+        return required("eris.test.fixture.entitydata");
+    }
+
     /** The {@code items} fixture plugin (M3: materials, stacks, inventories). */
     public static Path itemsPlugin() {
         return required("eris.test.fixture.items");

@@ -1,0 +1,8 @@
+name: EntityData
+version: 1.0.0
+main: dev.brms.eris.fixture.entitydata.EntityDataPlugin
+api-version: '1.21'
+description: Eris fixture that writes entity persistent data and reads it after a restart.
+commands:
+  edread:
+    description: Prints the persistent data of the allays.
