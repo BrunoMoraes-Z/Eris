@@ -216,8 +216,7 @@ class BlockChangeAndNearbyTest {
                 .extracting(e -> e.getUniqueId())
                 .containsExactly(inside.uuid);
         assertThat(nether().getNearbyEntities(box, e -> false)).isEmpty();
-        assertThat(world.searches.get(0))
-                .containsExactly(new Vec3d(0, 60, 0), new Vec3d(1, 64, 1));
+        assertThat(world.searches.get(0)).containsExactly(new Vec3d(0, 60, 0), new Vec3d(1, 64, 1));
         inside.remove();
     }
 
@@ -225,8 +224,14 @@ class BlockChangeAndNearbyTest {
     void anInfiniteSideIsClampedForTheBridge() {
         var world = bridge.worlds.world("minecraft:the_nether");
         world.searches.clear();
-        BoundingBox box = new BoundingBox(0, 0, 0, 1, 1, 1);
-        box.expand(org.bukkit.block.BlockFace.EAST, Double.POSITIVE_INFINITY);
+        // Every mutator of the API refuses a non-finite side: only a subclass can answer one.
+        BoundingBox box =
+                new BoundingBox(0, 0, 0, 1, 1, 1) {
+                    @Override
+                    public double getMaxX() {
+                        return Double.POSITIVE_INFINITY;
+                    }
+                };
 
         nether().getNearbyEntities(box);
 

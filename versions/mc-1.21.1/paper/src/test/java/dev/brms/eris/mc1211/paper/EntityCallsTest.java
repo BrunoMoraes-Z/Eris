@@ -430,8 +430,7 @@ class EntityCallsTest {
         overworld.created.clear();
         List<Boolean> inWorld = new ArrayList<>();
 
-        Entity entity =
-                world().spawn(where(), ArmorStand.class, e -> inWorld.add(e.isInWorld()));
+        Entity entity = world().spawn(where(), ArmorStand.class, e -> inWorld.add(e.isInWorld()));
 
         assertThat(inWorld).containsExactly(false);
         assertThat(entity.isInWorld()).isTrue();

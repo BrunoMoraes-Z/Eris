@@ -10,8 +10,8 @@ import org.bukkit.loot.LootTable;
  * The {@code Lootable} members of an entity over the bridge (ADR-051). Table and seed are written
  * apart: the table a mob answers may be its type's own, and writing it back would fix it.
  *
- * <p>The bridge reads loot on the server thread only, so these reads are refused off it, where Paper
- * reads racily.
+ * <p>The bridge reads loot on the server thread only, so these reads are refused off it, where
+ * Paper reads racily.
  */
 final class EntityLoot {
 

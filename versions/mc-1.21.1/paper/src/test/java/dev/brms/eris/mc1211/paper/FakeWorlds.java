@@ -261,7 +261,8 @@ final class FakeWorlds implements WorldDirectory {
             game.requireMain("block loot");
             String key = at(x, y, z);
             BlockLoot old = loot.get(key);
-            if (old == null || value.table() != null && old.table() == null && filled.contains(key)) {
+            if (old == null
+                    || value.table() != null && old.table() == null && filled.contains(key)) {
                 return false;
             }
             loot.put(key, value);
@@ -1209,6 +1210,7 @@ final class FakeWorlds implements WorldDirectory {
             game.requireMain("age");
             age = value;
         }
+
         volatile boolean swimming;
 
         @Override

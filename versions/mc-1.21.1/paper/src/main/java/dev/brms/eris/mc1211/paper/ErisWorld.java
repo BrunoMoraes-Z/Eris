@@ -547,8 +547,8 @@ public class ErisWorld extends UnsupportedWorld {
 
     /**
      * The one path to the game. The entity goes to this world, whatever the location says. A spawn
-     * with a function, or without randomized data, is created, given to the function and then added,
-     * in Paper's order (ADR-051); a plain one is a single call to the game.
+     * with a function, or without randomized data, is created, given to the function and then
+     * added, in Paper's order (ADR-051); a plain one is a single call to the game.
      */
     private Entity place(
             Location location,

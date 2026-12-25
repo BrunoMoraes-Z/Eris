@@ -6,11 +6,11 @@ import org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason;
 
 /**
  * The reason of a spawn a plugin asked for, which the bridge's spawn hook does not carry. The game
- * fires the hook synchronously inside the call that adds the entity, so the binding notes the reason
- * on the calling (server) thread for the duration of the call and the hook reads it: Paper's {@code
- * World#spawnEntity} fires {@code CreatureSpawnEvent} with {@code CUSTOM} (or the reason given), and
- * WorldGuard's {@code Entities#isPluginSpawning} depends on that. A spawn the game starts on its own
- * finds no note and keeps {@code DEFAULT}.
+ * fires the hook synchronously inside the call that adds the entity, so the binding notes the
+ * reason on the calling (server) thread for the duration of the call and the hook reads it: Paper's
+ * {@code World#spawnEntity} fires {@code CreatureSpawnEvent} with {@code CUSTOM} (or the reason
+ * given), and WorldGuard's {@code Entities#isPluginSpawning} depends on that. A spawn the game
+ * starts on its own finds no note and keeps {@code DEFAULT}.
  */
 final class PluginSpawn {
 
