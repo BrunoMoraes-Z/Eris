@@ -201,6 +201,11 @@ public final class TestEnvironment {
         return required("eris.test.service.luckperms");
     }
 
+    /** The pinned Multiverse-Core 5.9.0 jar (black box, ADR-011 tier C). */
+    public static Path multiversePlugin() {
+        return required("eris.test.service.multiverse");
+    }
+
     /** The {@code lpdrive} fixture plugin: runs /lp commands and probes the bot's permissions. */
     public static Path lpDrivePlugin() {
         return required("eris.test.fixture.lpdrive");
