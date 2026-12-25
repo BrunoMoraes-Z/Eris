@@ -158,7 +158,7 @@ public class ErisLivingEntity extends UnsupportedLivingEntity {
 
     // --- Effects, equipment, air, eyes (ADR-022) ----------------------------------------------
 
-    private static org.bukkit.potion.PotionEffect effect(dev.brms.eris.bridge.EffectInfo info) {
+    static org.bukkit.potion.PotionEffect effect(dev.brms.eris.bridge.EffectInfo info) {
         org.bukkit.potion.PotionEffectType type =
                 org.bukkit.potion.PotionEffectType.getByKey(
                         org.bukkit.NamespacedKey.fromString(info.key()));

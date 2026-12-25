@@ -130,16 +130,20 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
         }
         java.util.List<EffectInfo> result = new java.util.ArrayList<>();
         for (MobEffectInstance effect : living.getActiveEffects()) {
-            result.add(
-                    new EffectInfo(
-                            effect.getEffect().unwrapKey().orElseThrow().location().toString(),
-                            effect.isInfiniteDuration() ? -1 : effect.getDuration(),
-                            effect.getAmplifier(),
-                            effect.isAmbient(),
-                            effect.isVisible(),
-                            effect.showIcon()));
+            result.add(info(effect));
         }
         return result;
+    }
+
+    /** The bridge form of a game effect, of an entity or of a potion. */
+    static EffectInfo info(MobEffectInstance effect) {
+        return new EffectInfo(
+                effect.getEffect().unwrapKey().orElseThrow().location().toString(),
+                effect.isInfiniteDuration() ? -1 : effect.getDuration(),
+                effect.getAmplifier(),
+                effect.isAmbient(),
+                effect.isVisible(),
+                effect.showIcon());
     }
 
     private static java.util.Optional<net.minecraft.core.Holder.Reference<MobEffect>> effect(

@@ -55,9 +55,7 @@ public interface ItemBridge {
      * @param potionKey the potion's registry key, for example {@code minecraft:long_swiftness}
      */
     @AnyThread
-    default Optional<List<EffectInfo>> potionEffects(String potionKey) {
-        throw new UnsupportedOperationException("ItemBridge#potionEffects");
-    }
+    Optional<List<EffectInfo>> potionEffects(String potionKey);
 
     /** A new stack of an item with default components; empty when the key names no item. */
     @MainThread

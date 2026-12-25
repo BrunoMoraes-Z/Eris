@@ -140,8 +140,9 @@ public final class ErisUnsafeValues extends UnsupportedUnsafeValues {
     }
 
     /**
-     * The facts of a potion type that {@code PotionData} checks: a type can be extended or upgraded
-     * when the {@code long_} or {@code strong_} variant exists. Its effects are not provided.
+     * The facts of a potion type, as {@code CraftPotionType} of Paper 1.21.1. A type can be
+     * extended or upgraded when the {@code long_} or {@code strong_} variant exists. Its effects
+     * are those of the game's potion registry (ADR-048 Amendment A), read when first asked for.
      */
     @Override
     public org.bukkit.potion.PotionType.InternalPotionData getInternalPotionData(
@@ -151,39 +152,68 @@ public final class ErisUnsafeValues extends UnsupportedUnsafeValues {
             names.add(type.name());
         }
         String name = key.getKey().toUpperCase(java.util.Locale.ROOT);
-        boolean extendable = names.contains("LONG_" + name);
-        boolean upgradeable = names.contains("STRONG_" + name);
-        return new org.bukkit.potion.PotionType.InternalPotionData() {
-            @Override
-            public org.bukkit.potion.PotionEffectType getEffectType() {
-                throw Unsupported.method("PotionType#getEffectType()");
-            }
+        return new PotionFacts(
+                key.asString(), names.contains("LONG_" + name), names.contains("STRONG_" + name));
+    }
 
-            @Override
-            public java.util.List<org.bukkit.potion.PotionEffect> getPotionEffects() {
-                throw Unsupported.method("PotionType#getPotionEffects()");
-            }
+    private static final class PotionFacts
+            implements org.bukkit.potion.PotionType.InternalPotionData {
+        private final String key;
+        private final boolean extendable;
+        private final boolean upgradeable;
 
-            @Override
-            public boolean isInstant() {
-                return name.contains("HEALING") || name.contains("HARMING");
-            }
+        /** The effects once read; a failed read is not kept. */
+        private volatile java.util.List<org.bukkit.potion.PotionEffect> effects;
 
-            @Override
-            public boolean isUpgradeable() {
-                return upgradeable;
-            }
+        PotionFacts(String key, boolean extendable, boolean upgradeable) {
+            this.key = key;
+            this.extendable = extendable;
+            this.upgradeable = upgradeable;
+        }
 
-            @Override
-            public boolean isExtendable() {
-                return extendable;
+        @Override
+        public java.util.List<org.bukkit.potion.PotionEffect> getPotionEffects() {
+            java.util.List<org.bukkit.potion.PotionEffect> read = effects;
+            if (read == null) {
+                read =
+                        server().bridge().items().potionEffects(key).orElseThrow().stream()
+                                .map(ErisLivingEntity::effect)
+                                .toList();
+                effects = read;
             }
+            return read;
+        }
 
-            @Override
-            public int getMaxLevel() {
-                return upgradeable ? 2 : 1;
+        @Override
+        public org.bukkit.potion.PotionEffectType getEffectType() {
+            java.util.List<org.bukkit.potion.PotionEffect> read = getPotionEffects();
+            return read.isEmpty() ? null : read.get(0).getType();
+        }
+
+        @Override
+        public boolean isInstant() {
+            for (org.bukkit.potion.PotionEffect effect : getPotionEffects()) {
+                if (effect.getType().isInstant()) {
+                    return true;
+                }
             }
-        };
+            return false;
+        }
+
+        @Override
+        public boolean isUpgradeable() {
+            return upgradeable;
+        }
+
+        @Override
+        public boolean isExtendable() {
+            return extendable;
+        }
+
+        @Override
+        public int getMaxLevel() {
+            return upgradeable ? 2 : 1;
+        }
     }
 
     @Override

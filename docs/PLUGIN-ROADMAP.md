@@ -235,6 +235,8 @@ Known differences from Paper for fluids and buckets:
 
 **Commands (T5) and argument completion (ADR-041).** `PlayerCommandPreprocessEvent` fires for typed commands and for `Player#chat` with a slash; plugin commands complete their arguments (`Command#tabComplete`, `TabCompleter`, `TabCompleteEvent` for players). `CommandProtectionDifferentialTest` (WorldGuard `blocked-cmds`, a cancelling and rewriting fixture, signed commands sent without signatures) and `TabCompleteDifferentialTest` (fixtures and EssentialsX) pass against Paper build 133. Open: `AsyncTabCompleteEvent` and the suggestion-packet events; non-operators may use some vanilla commands that Paper reserves to operators.
 
+**Potion type effects (ADR-048 Amendment A, 2026-12-25).** `PotionType#getPotionEffects`, `#getEffectType` and `#isInstant` answer from the game's potion registry; differential over every `PotionType` in `ItemMetaDifferentialTest`.
+
 **Books (ADR-022 Amendment H, 2026-12-25).** `Player#openBook` in both forms and `BookMeta#spigot()`; unit and platform GameTests, no differential with Paper yet. Paper API coverage 916 / 4696 before, 917 / 4696 (19.5%) after.
 
 **WorldGuard status (2026-12-20, branch `worktree-agent-abdaa7eb4e99ccd74`).** Pin: WorldGuard 7.0.12 (Modrinth sha1 `85689d36...`, SHA-256 `48b13693...`, source tag `7.0.12` = commit `829a4a42`; the newest build Modrinth lists for 1.21.1), on WorldEdit 7.3.9. Tests: `WorldGuardDifferentialTest` (2 tests), the `wgdrive` fixture.
