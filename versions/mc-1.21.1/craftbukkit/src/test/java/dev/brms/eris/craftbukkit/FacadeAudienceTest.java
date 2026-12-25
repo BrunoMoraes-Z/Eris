@@ -78,24 +78,27 @@ class FacadeAudienceTest {
     void theFacadePlayerShowsAndHidesBarsOfBothApis(@TempDir Path plugins) throws Exception {
         UUID id = UUID.randomUUID();
         List<String> text = new ArrayList<>();
+        List<String> presented = new ArrayList<>();
         PlayerBridge bridgePlayer =
                 answering(
                         PlayerBridge.class,
-                        Map.of(
-                                "uuid",
-                                args -> id,
-                                "name",
-                                args -> "Craft",
-                                "sendComponent",
-                                args -> {
-                                    text.add("json:" + args[0]);
-                                    return null;
-                                },
-                                "sendMessage",
-                                args -> {
-                                    text.add("legacy:" + args[0]);
-                                    return null;
-                                }));
+                        presentationAnswers(
+                                presented,
+                                Map.of(
+                                        "uuid",
+                                        args -> id,
+                                        "name",
+                                        args -> "Craft",
+                                        "sendComponent",
+                                        args -> {
+                                            text.add("json:" + args[0]);
+                                            return null;
+                                        },
+                                        "sendMessage",
+                                        args -> {
+                                            text.add("legacy:" + args[0]);
+                                            return null;
+                                        })));
         List<String> calls = new ArrayList<>();
         List<PlayerBridge> viewers = new ArrayList<>();
         BossBarBridge handle =
@@ -151,6 +154,7 @@ class FacadeAudienceTest {
             assertThat(player).isInstanceOf(org.bukkit.craftbukkit.entity.CraftPlayer.class);
 
             componentsArriveAsJson(player, text);
+            presentationReachesTheBridge(player, presented);
 
             BossBar adventure =
                     BossBar.bossBar(
@@ -172,6 +176,70 @@ class FacadeAudienceTest {
         } finally {
             serverField.set(null, null);
         }
+    }
+
+    /** Records the presentation methods of ADR-056 by name, next to the given answers. */
+    private static Map<String, Function<Object[], Object>> presentationAnswers(
+            List<String> calls, Map<String, Function<Object[], Object>> answers) {
+        Map<String, Function<Object[], Object>> all = new java.util.HashMap<>(answers);
+        for (String name :
+                List.of(
+                        "sendActionBar",
+                        "setTitleTimes",
+                        "sendTitleComponent",
+                        "sendSubtitleComponent",
+                        "clearTitle",
+                        "setTabListComponents",
+                        "playSound",
+                        "stopSound")) {
+            all.put(
+                    name,
+                    args -> {
+                        calls.add(name);
+                        return null;
+                    });
+        }
+        all.put("location", args -> new dev.brms.eris.bridge.LocationRecord("w", 0, 0, 0, 0, 0));
+        all.put("worldKey", args -> "w");
+        return all;
+    }
+
+    /** The defaults of {@code Audience} that a {@code CraftPlayer} must forward (ADR-056). */
+    private static void presentationReachesTheBridge(Player player, List<String> calls) {
+        Component text = Component.text("t");
+        var sound =
+                net.kyori.adventure.sound.Sound.sound(
+                        net.kyori.adventure.key.Key.key("a:b"),
+                        net.kyori.adventure.sound.Sound.Source.MASTER,
+                        1f,
+                        1f);
+        player.sendActionBar(text);
+        player.showTitle(net.kyori.adventure.title.Title.title(text, text, null));
+        player.sendTitlePart(net.kyori.adventure.title.TitlePart.TITLE, text);
+        player.clearTitle();
+        player.sendPlayerListHeader(text);
+        player.sendPlayerListFooter(text);
+        player.sendPlayerListHeaderAndFooter(text, text);
+        player.playSound(sound);
+        player.playSound(sound, 1, 2, 3);
+        player.playSound(sound, player);
+        player.playSound(sound, net.kyori.adventure.sound.Sound.Emitter.self());
+        player.stopSound(net.kyori.adventure.sound.SoundStop.all());
+        assertThat(calls)
+                .containsExactly(
+                        "sendActionBar",
+                        "sendSubtitleComponent",
+                        "sendTitleComponent",
+                        "sendTitleComponent",
+                        "clearTitle",
+                        "setTabListComponents",
+                        "setTabListComponents",
+                        "setTabListComponents",
+                        "playSound",
+                        "playSound",
+                        "playSound",
+                        "playSound",
+                        "stopSound");
     }
 
     /** A hex colour, a hover and a click survive every overload (ADR-055 section 6). */

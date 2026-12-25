@@ -1,6 +1,6 @@
 # ADR-059: WorldEdit 7.3.9 with its v1_21 Paperweight adapter
 
-- Status: **Proposed** (design by `eris-architect`); tracks B and C implemented (see "Implementation notes")
+- Status: **Proposed** (design by `eris-architect`); tracks A, B and C implemented
 - Date: 2026-12-25
 - Relates to: ADR-012 (facade, M5 row table), ADR-013 (class visibility), ADR-017 (remapper, joint acceptance with N2), ADR-020 (items), ADR-029 (Material extension, proposed), ADR-035 Amendment E (`SpigotConfig` marker), ADR-036 (compatibility database), ADR-055 (biome writes)
 - Amends when accepted: ADR-012 M5 item 5 (new rows), ADR-013 (one more overlay name), ADR-036 item 9 (the WorldEdit verdict)
@@ -86,6 +86,7 @@ After D the owner has WorldEdit as on Paper for vanilla blocks, without `//regen
 ## Consequences
 
 - No bootstrap or `ReleaseManifest` change, no new hook without plugins, one new `bridge-api` read.
+- The facade loader also takes `net.neoforged.neoforge.common.util.BlockSnapshot` from the game layer, by exact name (`ParentPolicy#FACADE_GAME_CLASSES`): the `setBlockState` shim reads the snapshots NeoForge captures. No overlay consults the list, so plugins see NeoForge no more than before (ADR-013, note on ADR-059).
 - Newer WorldEdit builds inherit the grant (ADR-036 A1). One that calls another CraftBukkit member would fail during an edit instead of refusing at start.
 - FastAsyncWorldEdit stays `off`: it needs Paper identity and Paper internals.
 

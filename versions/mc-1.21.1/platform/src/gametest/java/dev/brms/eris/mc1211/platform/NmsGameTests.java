@@ -323,8 +323,7 @@ public final class NmsGameTests {
      * follow. The disable callback switches the hook off now instead of within a second. The plugin
      * registers nothing itself.
      */
-    private static void removeHandlers(Object server, Object plugin)
-            throws ReflectiveOperationException {
+    static void removeHandlers(Object server, Object plugin) throws ReflectiveOperationException {
         Class<?> type = pluginClass(plugin);
         Class.forName("org.bukkit.event.HandlerList", true, type.getClassLoader())
                 .getMethod("unregisterAll", type)
@@ -348,11 +347,11 @@ public final class NmsGameTests {
         throw new NoSuchFieldException(name);
     }
 
-    private interface Calls {
+    interface Calls {
         Object call(String name, Object[] args) throws ReflectiveOperationException;
     }
 
-    private static Object proxy(ClassLoader layer, Class<?> type, Calls calls) {
+    static Object proxy(ClassLoader layer, Class<?> type, Calls calls) {
         return java.lang.reflect.Proxy.newProxyInstance(
                 layer,
                 new Class<?>[] {type},

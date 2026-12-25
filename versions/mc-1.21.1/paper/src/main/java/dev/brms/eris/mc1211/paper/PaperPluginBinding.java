@@ -54,7 +54,8 @@ public final class PaperPluginBinding implements PluginBinding {
             Set<BuiltIn> builtIns)
             throws IOException {
         // ADR-057: before anything initialises EntityType or Biome.
-        ModdedEnums.publish(id -> bridge.items().keys(id), logger);
+        ModdedEnums.publish(
+                id -> bridge.items().keys(id), key -> bridge.items().entityType(key), logger);
         PaperBinding created = new PaperBinding(bridge, pluginLayer, pluginsDirectory, logger, nms);
         created.builtIns(List.copyOf(builtIns));
         created.libraryConfig(libraries);

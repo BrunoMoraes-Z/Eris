@@ -149,7 +149,7 @@ They can run in parallel once this contract is in. Both rows of `EntityDataProte
 
 ## Amendment A: block entities (2026-12-25, ruling of `eris-architect`)
 
-Status: contract in `bridge-api`, platform (P2) and binding (B2) implemented; system tests (S2) pending.
+Status: contract in `bridge-api`, platform (P2) and binding (B2) implemented; the system tests (S2) pass, except the test pack, which is not run.
 
 EssentialsX 2.21.0 stores the owner of its signs with `Sign#getPersistentDataContainer().set(...)` and `Sign#update()` (`ModernSignDataProvider`). The binding throws. This amendment brings block entities into scope. Chunks, worlds and the `OfflinePlayer` view stay out.
 
@@ -204,7 +204,9 @@ EssentialsX 2.21.0 stores the owner of its signs with `Sign#getPersistentDataCon
 ### Consequences
 
 - As on Paper: `/data`, `/clone`, structure templates and mods that carry a block entity as NBT take the data along; `/setblock` with NBT and `/data` can replace it; a creative pick copies it into the item.
-- Official NeoForge drops the data at its next save of a loaded block entity; Eris without plugins keeps it.
+- Official NeoForge drops the data of every block entity in a chunk it loads and saves, also when nothing in the chunk was changed; a chunk it never loads keeps it. Eris without plugins keeps it.
+- A world from Paper logs `Missing data pack paper` on Eris, as on official NeoForge.
+- EssentialsX 2.21.0 writes `essentials:sign-owner` on a trade sign when the sign is used, not when it is made, on Paper too.
 - The state of `BlockDropItemEvent` has no container data; Paper's has.
 - A live state whose block was broken and replaced by one of the same type writes to the new block. Paper writes to the removed one.
 - `Inventory#getHolder(false)` of a sign, chest or hopper answers a live state too, as on Paper, so a write through it is not lost.

@@ -41,6 +41,7 @@ dependencies {
     testImplementation project(':plugin-runtime')
     testImplementation testFixtures(project(':plugin-runtime'))
     testImplementation libs.paper.api
+    testImplementation libs.asm // the shim descriptors of the rewriter's rows
     // Linking a facade class verifies its Minecraft references: the unit tests need the (unbooted)
     // Minecraft classes, which ModDevGradle only puts on the compile class path.
     testImplementation files({ sourceSets.main.compileClasspath })

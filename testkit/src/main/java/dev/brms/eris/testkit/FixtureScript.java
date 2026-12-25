@@ -156,6 +156,13 @@ public record FixtureScript(
             Pattern.compile("^wg: dig (-?\\d+) (-?\\d+) (-?\\d+)\\s*$");
 
     /**
+     * The chat cue of a walking client: {@code wg: sign <x> <y> <z> <l0>|<l1>|<l2>|<l3>} makes the
+     * client send the lines of the front side of the sign it was asked to edit.
+     */
+    public static final Pattern SIGN_CUE =
+            Pattern.compile("^wg: sign (-?\\d+) (-?\\d+) (-?\\d+) (.*)$");
+
+    /**
      * Tries to join as {@code player} and expects the server to refuse. The observation is the
      * refusal as the player reads it; a player who gets in is a {@code MISSING} step.
      */

@@ -655,6 +655,15 @@ public class ErisServer extends UnsupportedServer {
         return online;
     }
 
+    /** The console and the players online now; built at each call (ADR-056). */
+    @Override
+    public Iterable<? extends net.kyori.adventure.audience.Audience> audiences() {
+        java.util.List<net.kyori.adventure.audience.Audience> all = new java.util.ArrayList<>();
+        all.add(getConsoleSender());
+        all.addAll(online());
+        return all;
+    }
+
     @Override
     @SuppressWarnings("rawtypes")
     public Collection getOnlinePlayers() {
@@ -685,6 +694,39 @@ public class ErisServer extends UnsupportedServer {
         return key == null
                 ? null
                 : bridge.worlds().byKey(key.toString()).map(objects::world).orElse(null);
+    }
+
+    private volatile ErisScoreboardManager scoreboardManager;
+    private final Object scoreboardManagerLock = new Object();
+    private final java.util.Set<String> difficultyWarned =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Null until the first world exists, as on Paper (ADR-058). */
+    @Override
+    public org.bukkit.scoreboard.ScoreboardManager getScoreboardManager() {
+        ErisScoreboardManager manager = scoreboardManager;
+        if (manager != null) {
+            return manager;
+        }
+        if (bridge.worlds().list().isEmpty()) {
+            return null;
+        }
+        synchronized (scoreboardManagerLock) {
+            if (scoreboardManager == null) {
+                scoreboardManager = new ErisScoreboardManager(this);
+            }
+            return scoreboardManager;
+        }
+    }
+
+    /** One line per world whose plugin asked for a difficulty of its own (ADR-058). */
+    void warnSharedDifficulty(dev.brms.eris.bridge.WorldBridge world) {
+        if (difficultyWarned.add(world.key())) {
+            logger.warning(
+                    "The game keeps one difficulty for all dimensions: only the overworld changes"
+                            + " it. Ignoring the difficulty set for world "
+                            + world.name());
+        }
     }
 
     /** The loaded worlds, the overworld first, as Paper's {@code getWorlds}. */

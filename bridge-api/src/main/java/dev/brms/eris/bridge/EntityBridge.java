@@ -233,6 +233,13 @@ public interface EntityBridge {
     boolean tameable();
 
     /**
+     * Whether the entity's game class is a horse or a minecart (ADR-057 section 7). Immutable per
+     * game class, so safe from any thread.
+     */
+    @AnyThread
+    EntityKind entityKind();
+
+    /**
      * The live game object (the {@code Entity}), opaque on purpose: {@code bridge-api} must not
      * name Minecraft types. {@code null} when the entity is gone. It can be a different object on
      * the next call (dimension change), so never cache it. Only {@code versions/*}{@code /platform}

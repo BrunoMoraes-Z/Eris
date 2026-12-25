@@ -20,7 +20,9 @@ import java.util.List;
  * <ol>
  *   <li>the facade's own packages ({@link ParentPolicy#FACADE_PREFIXES}) and {@link
  *       ParentPolicy#WATCHDOG_CLASS} come from its own jar, child first;
- *   <li>Minecraft and its libraries ({@link ParentPolicy#NMS_PREFIXES}) come from the game layer;
+ *   <li>Minecraft and its libraries ({@link ParentPolicy#NMS_PREFIXES}), and the few NeoForge
+ *       classes the facade links ({@code ParentPolicy#FACADE_GAME_CLASSES}), come from the game
+ *       layer;
  *   <li>everything else comes from the plugin layer (Paper API, binding, JDK).
  * </ol>
  *
@@ -63,7 +65,8 @@ public final class FacadeLoader extends URLClassLoader {
             if (loaded == null) {
                 if (fromFacadeJar(name)) {
                     loaded = findClass(name);
-                } else if (ParentPolicy.isNms(name)) {
+                } else if (ParentPolicy.isNms(name)
+                        || ParentPolicy.FACADE_GAME_CLASSES.contains(name)) {
                     loaded = gameLayer.loadClass(name);
                 } else {
                     loaded = getParent().loadClass(name);
