@@ -660,6 +660,28 @@ final class FakeWorlds implements WorldDirectory {
         /** Answers even when not alive, as the platform does for exploding TNT. */
         volatile EntityBridge primedBy;
 
+        /** ADR-019: kept after removal, as the platform does. */
+        volatile byte[] persistentData = new byte[0];
+
+        @Override
+        public byte[] persistentData() {
+            return persistentData.clone();
+        }
+
+        @Override
+        public void setPersistentData(byte[] nbt) {
+            game.requireMain("entity persistent data");
+            if (nbt == null) {
+                throw new IllegalArgumentException("Entity persistent data is null");
+            }
+            try {
+                boolean empty = nbt.length == 0 || NbtBytes.read(nbt).isEmpty();
+                persistentData = empty ? new byte[0] : nbt.clone();
+            } catch (java.io.IOException e) {
+                throw new IllegalArgumentException("Entity persistent data is not a compound", e);
+            }
+        }
+
         @Override
         public Optional<EntityBridge> primedBy() {
             return Optional.ofNullable(primedBy);

@@ -12,8 +12,6 @@ import org.junit.jupiter.api.Test;
  * damage handler. A binding without entity persistent data throws there, and ten failures in the
  * window disable the plugin, which leaves every claim unprotected. No player or claim is needed:
  * the handler asks before it looks at either.
- *
- * <p>Both rows fail on Eris until entity persistent data exists.
  */
 class EntityDataProtectionDifferentialTest {
 

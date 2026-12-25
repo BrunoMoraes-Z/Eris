@@ -21,27 +21,33 @@ final class ErisPersistentDataContainer extends ErisDataContainerView
         require(key, "key");
         require(type, "type");
         require(value, "value");
+        // The plugin's data type runs here, on the calling thread; only the write may be queued.
         Object tag = wrap(type, type.toPrimitive(value, getAdapterContext()));
-        Map<String, Object> tags = tags();
-        tags.put(key.toString(), tag);
-        store.save(tags);
+        String name = key.toString();
+        store.check(name, tag);
+        store.update(tags -> {
+            tags.put(name, tag);
+            return true;
+        });
     }
 
     @Override
     public void remove(NamespacedKey key) {
         require(key, "key");
-        Map<String, Object> tags = tags();
-        if (tags.remove(key.toString()) != null) {
-            store.save(tags);
-        }
+        String name = key.toString();
+        store.update(tags -> tags.remove(name) != null);
     }
 
     @Override
     public void readFromBytes(byte[] bytes, boolean clear) throws IOException {
         require(bytes, "bytes");
         Map<String, Object> read = NbtBytes.read(bytes);
-        Map<String, Object> tags = clear ? new java.util.LinkedHashMap<>() : tags();
-        tags.putAll(read);
-        store.save(tags);
+        store.update(tags -> {
+            if (clear) {
+                tags.clear();
+            }
+            tags.putAll(read);
+            return true;
+        });
     }
 }

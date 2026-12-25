@@ -1,6 +1,6 @@
 # ADR-019: Persistent data of entities
 
-- Status: accepted. The platform half (track P1) is implemented; the binding (B1) and the system tests (S1) are pending. The owner confirmed decision 3 (data kept on a server without plugins)
+- Status: accepted. The platform half (track P1) and the binding (B1) are implemented; of the system tests (S1), `EntityDataProtectionDifferentialTest` passes and the restart and no-plugin runs listed below are not written yet. The owner confirmed decision 3 (data kept on a server without plugins)
 - Date: 2026-12-24
 - Relates to: ADR-009 (threads), ADR-012 (facade), ADR-039 (`primedBy` answers for removed entities), ADR-048 (persistent data of items, proposed on `feature/item-meta`)
 - Evidence: **[Paper]** read with `javap` on Paper 1.21.1 build 133. **[NeoForge]** read in the 21.1.268 sources. Behaviour is described, not copied (ADR-011)
@@ -51,7 +51,7 @@ For the contract, one call per key was considered. It would make a read of a lar
 - No data is a zero-length array, in both directions. An empty compound also clears.
 - The caller owns the array it gets; the platform keeps no reference to the array it is given.
 - Bytes that are not one valid compound, `null` included, throw `IllegalArgumentException` in the setter and change nothing. A save must never fail because of them.
-- Both methods are throwing `default`s only so that the contract compiles before its implementation. **The slice is not done until they are removed.** The test fakes of the paper module implement the interface too, so that is a last commit, once P1 and B1 are merged.
+- Both methods are abstract.
 
 ### 2. Storage (`versions/*/platform`)
 
@@ -91,14 +91,14 @@ An entity without `BukkitValues`, which is every entity of a world that never ha
 - Writes from another thread are unguarded on Paper, so the binding queues them with one warning (`AsyncGuard.run`). It must queue the **whole operation**: read, change, write. Queuing finished bytes would let two async `set` calls erase each other, or erase a write of the server thread.
 - `toPrimitive` of the plugin's data type runs at once on the calling thread, so its exceptions reach the caller.
 - This covers `set`, `remove`, `readFromBytes` and the target of `copyTo`. A container that belongs to no entity runs inline.
-- `MainQueue` is drained once per tick, so a write queued while the server stops may never run, where Paper applies it at once. B1 checks this: the queue is drained before the binding closes, or the difference is recorded here.
+- `MainQueue` is drained once per tick. No tick follows a stop, so `PaperBinding#close` drains it before the plugins are disabled and again after the wait for async tasks, before the last save. A write from a task that outlives that wait is lost, where Paper applies it at once. A thread also does not see its own queued write until the next tick.
 - `setPersistentData` off the server thread throws `Asynchronous entity persistent data!`.
 
 ### 6. Reuse from `feature/item-meta`
 
 `ErisPersistentDataContainer`, `ErisDataContainerView` and `NbtBytes` work over a two-method store and compile on `main` unchanged. They use `Snbt` in code only for `equals` and `hashCode`. `main`'s `Snbt` prints typed arrays as object identities, so equality would be silently wrong.
 
-**The paper track takes these three files from e9dd14a8 and makes `equals` and `hashCode` structural. It does not take the `Snbt` change**, whose reader returns arrays where the item code of `main` expects lists. The fix then does not wait for the review of ADR-048; `feature/item-meta` drops its copies when it merges.
+The binding was built on top of the merged ADR-048 work, so it reuses the three files and its `Snbt`, whose printer sorts keys and prints typed arrays by content: `equals` and `hashCode` compare the structure.
 
 ## Consequences
 

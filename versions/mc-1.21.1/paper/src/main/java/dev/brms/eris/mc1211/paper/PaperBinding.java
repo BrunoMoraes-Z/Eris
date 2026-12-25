@@ -365,6 +365,9 @@ public final class PaperBinding implements AutoCloseable {
     @Override
     public synchronized void close() {
         server.markStopping();
+        // No tick follows: run what other threads queued for the next one, such as entity data
+        // writes (ADR-019), while the plugins are still enabled.
+        drainMainQueue();
         // Async tasks still waiting for a thread get one while their plugin is still enabled, and
         // after the plugins are disabled the server waits for them, as Paper does (ADR-009
         // Amendment C). Nothing may keep a plugin from being disabled.
@@ -378,6 +381,8 @@ public final class PaperBinding implements AutoCloseable {
             server.permissions().releaseCoreNodes(VanillaCommandPermissions.names());
         }
         awaitAsyncTasks();
+        // Again for what was queued during onDisable and the wait, before the world is saved.
+        drainMainQueue();
         releaseWhatTasksUse();
         if (rootBridge != null) {
             rootBridge.uninstall(java.util.logging.Logger.getLogger(""));
@@ -408,6 +413,16 @@ public final class PaperBinding implements AutoCloseable {
         subscribedHooks.clear();
         inventorySubscriptions.values().forEach(Subscription::close);
         inventorySubscriptions.clear();
+    }
+
+    /** Never keeps the rest of {@link #close()} from running. */
+    private void drainMainQueue() {
+        try {
+            server.mainQueue().drain();
+        } catch (Throwable t) {
+            logger.log(
+                    System.Logger.Level.WARNING, "Could not run the queued main-thread tasks", t);
+        }
     }
 
     /**

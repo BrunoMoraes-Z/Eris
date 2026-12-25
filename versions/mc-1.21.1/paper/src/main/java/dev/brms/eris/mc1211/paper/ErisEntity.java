@@ -30,6 +30,7 @@ import org.bukkit.metadata.MetadataValue;
 import org.bukkit.permissions.Permission;
 import org.bukkit.permissions.PermissionAttachment;
 import org.bukkit.permissions.PermissionAttachmentInfo;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.util.Vector;
 
@@ -55,6 +56,7 @@ public class ErisEntity extends UnsupportedEntity {
     private final ErisServer server;
     private final EntityBridge bridge;
     private volatile Entity owner;
+    private volatile PersistentDataContainer persistentData;
 
     protected ErisEntity(ErisServer server, EntityBridge bridge) {
         this.server = server;
@@ -89,6 +91,18 @@ public class ErisEntity extends UnsupportedEntity {
     protected final Entity self() {
         Entity current = owner;
         return current != null ? current : this;
+    }
+
+    // --- Persistent data (ADR-019) ------------------------------------------------------------
+
+    @Override
+    public PersistentDataContainer getPersistentDataContainer() {
+        PersistentDataContainer container = persistentData;
+        if (container == null) {
+            container = new ErisPersistentDataContainer(new EntityDataStore(server, bridge));
+            persistentData = container;
+        }
+        return container;
     }
 
     // --- Permissions (players override all of these) ------------------------------------------

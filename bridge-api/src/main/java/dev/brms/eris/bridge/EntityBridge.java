@@ -309,14 +309,9 @@ public interface EntityBridge {
      *
      * <p>Unlike the other reads it still answers for an entity that is dead, removed or not in the
      * world yet, while the game object exists. After that it is empty.
-     *
-     * <p>The default throws only so that the contract compiles before its implementation. It is
-     * removed once the platform and the binding's test fakes both implement the method.
      */
     @AnyThread
-    default byte[] persistentData() {
-        throw new UnsupportedOperationException("EntityBridge#persistentData");
-    }
+    byte[] persistentData();
 
     /**
      * Replaces the data of {@link #persistentData()}, in the same form; a zero-length array or an
@@ -325,15 +320,13 @@ public interface EntityBridge {
      * not in the world yet; a no-op once the game object is gone.
      *
      * <p>This replaces every plugin's entries, so a caller that changes one of them reads, changes
-     * and writes in a single step on the server thread. The default is temporary, as above.
+     * and writes in a single step on the server thread.
      *
      * @throws IllegalArgumentException when the bytes are null or not one valid compound; nothing
      *     changes then
      */
     @MainThread
-    default void setPersistentData(byte[] nbt) {
-        throw new UnsupportedOperationException("EntityBridge#setPersistentData");
-    }
+    void setPersistentData(byte[] nbt);
 
     /**
      * What a lightning bolt has beyond an entity (ADR-050), empty for every other entity (racy

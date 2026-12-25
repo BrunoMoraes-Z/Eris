@@ -14,6 +14,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.bukkit.NamespacedKey;
 import org.bukkit.persistence.ListPersistentDataType;
 import org.bukkit.persistence.PersistentDataAdapterContext;
@@ -32,6 +33,20 @@ class ErisDataContainerView implements PersistentDataContainerView {
         Map<String, Object> load();
 
         void save(Map<String, Object> tags);
+
+        /**
+         * Reads, changes and writes the compound as one step; {@code change} says whether it
+         * changed anything. A store that cannot write right away runs the whole step later.
+         */
+        default void update(Predicate<Map<String, Object>> change) {
+            Map<String, Object> tags = load();
+            if (change.test(tags)) {
+                save(tags);
+            }
+        }
+
+        /** Throws on the calling thread for a tag the store could not save. */
+        default void check(String name, Object tag) {}
     }
 
     protected final Store store;
@@ -147,13 +162,16 @@ class ErisDataContainerView implements PersistentDataContainerView {
         if (!(other instanceof ErisPersistentDataContainer target)) {
             throw new IllegalArgumentException("Not an Eris persistent data container");
         }
-        Map<String, Object> result = target.tags();
-        for (Map.Entry<String, Object> entry : tags().entrySet()) {
-            if (replace || !result.containsKey(entry.getKey())) {
-                result.put(entry.getKey(), entry.getValue());
-            }
-        }
-        target.store.save(result);
+        Map<String, Object> source = tags();
+        source.forEach(target.store::check);
+        target.store.update(result -> {
+            source.forEach((name, tag) -> {
+                if (replace || !result.containsKey(name)) {
+                    result.put(name, tag);
+                }
+            });
+            return true;
+        });
     }
 
     @Override
