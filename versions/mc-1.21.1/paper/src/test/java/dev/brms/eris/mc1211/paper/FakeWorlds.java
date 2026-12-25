@@ -595,8 +595,74 @@ final class FakeWorlds implements WorldDirectory {
         @Override
         public boolean setSpawn(LocationRecord spawn) {
             game.requireMain("world spawn");
+            if (!key.equals("minecraft:overworld")) {
+                return false;
+            }
             this.spawn = spawn;
             return true;
+        }
+
+        volatile Difficulty difficulty = Difficulty.EASY;
+        volatile Boolean pvp;
+        final Map<String, String> ruleDefaults =
+                new HashMap<>(Map.of("spawnChunkRadius", "2", "doDaylightCycle", "true"));
+        volatile double coordinateScale = 1.0;
+        volatile boolean skyLight = true;
+        volatile boolean flat;
+        volatile boolean structures = true;
+
+        @Override
+        public Difficulty difficulty() {
+            return difficulty;
+        }
+
+        @Override
+        public boolean setDifficulty(Difficulty wanted) {
+            game.requireMain("difficulty change");
+            if (wanted == difficulty) {
+                return true;
+            }
+            if (!key.equals("minecraft:overworld")) {
+                return false;
+            }
+            difficulty = wanted;
+            return true;
+        }
+
+        @Override
+        public boolean pvpAllowed() {
+            return pvp == null ? game.serverInfo().pvpAllowed() : pvp;
+        }
+
+        @Override
+        public void setPvpAllowed(boolean allowed) {
+            game.requireMain("world PvP change");
+            pvp = allowed;
+        }
+
+        @Override
+        public java.util.Optional<String> gameRuleDefault(String name) {
+            return java.util.Optional.ofNullable(ruleDefaults.get(name));
+        }
+
+        @Override
+        public double coordinateScale() {
+            return coordinateScale;
+        }
+
+        @Override
+        public boolean hasSkyLight() {
+            return skyLight;
+        }
+
+        @Override
+        public boolean isFlat() {
+            return flat;
+        }
+
+        @Override
+        public boolean generatesStructures() {
+            return structures;
         }
 
         @Override

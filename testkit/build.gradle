@@ -180,6 +180,7 @@ tasks.named('test') {
         systemProperty 'eris.test.service.protocollib', serviceCache.file(servicePins.getProperty('protocollib.file')).asFile.absolutePath
         systemProperty 'eris.test.service.skinsrestorer', serviceCache.file(servicePins.getProperty('skinsrestorer.file')).asFile.absolutePath
         systemProperty 'eris.test.service.luckperms', serviceCache.file(servicePins.getProperty('luckperms.file')).asFile.absolutePath
+        systemProperty 'eris.test.service.multiverse', serviceCache.file(servicePins.getProperty('multiverse.file')).asFile.absolutePath
         systemProperty 'eris.test.fixture.hello', helloFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:sparkuserJar', ':third-party:spark:fetchSpark'
         systemProperty 'eris.test.fixture.sparkuser', sparkUserFixtureJar.get().asFile.absolutePath

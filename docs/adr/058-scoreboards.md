@@ -1,6 +1,6 @@
 # ADR-058: Scoreboards, and what Multiverse-Core needs to load
 
-- Status: Proposed; design by `eris-architect`. The contract is in `bridge-api` with throwing defaults; nothing is implemented
+- Status: Proposed; design by `eris-architect`. T1 is implemented (the `WorldBridge` members are abstract). T2 to T4 are not: `GameBridge#scoreboards` and every scoreboard still throw. The mod-dimension run on the test pack of the T1 acceptance is still open
 - Date: 2026-12-25
 - Relates to: ADR-009 (threads), ADR-012 (facade), ADR-022 (presentation packets), ADR-053 (same form of contract), ADR-055 (one set of game rules)
 - Evidence: Paper facts were read in the decompiled 1.21.1 build 133 server, game facts in the NeoForge 21.1.268 patched sources, plugin facts in the decompiled Multiverse-Core 5.9.0 jar, mod facts in the jars of the test pack. No server was run. **[to verify]** marks what the implementer must check

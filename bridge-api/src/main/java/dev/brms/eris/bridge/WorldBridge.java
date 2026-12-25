@@ -547,7 +547,7 @@ public interface WorldBridge {
     @MainThread
     boolean hasNeighborSignal(int x, int y, int z);
 
-    // --- ADR-058: the defaults throw until the platform implements them, then they go ---------
+    // --- ADR-058 ------------------------------------------------------------------------------
 
     /** The names are those of the game and of Bukkit. */
     enum Difficulty {
@@ -559,9 +559,7 @@ public interface WorldBridge {
 
     /** The difficulty (racy snapshot). The game keeps one for all dimensions. */
     @AnyThread
-    default Difficulty difficulty() {
-        throw new UnsupportedOperationException("WorldBridge#difficulty");
-    }
+    Difficulty difficulty();
 
     /**
      * Sets the difficulty of the server, past a lock, as Paper does; hardcore keeps {@code HARD}.
@@ -572,55 +570,39 @@ public interface WorldBridge {
      *     differs from the one asked for
      */
     @MainThread
-    default boolean setDifficulty(Difficulty difficulty) {
-        throw new UnsupportedOperationException("WorldBridge#setDifficulty");
-    }
+    boolean setDifficulty(Difficulty difficulty);
 
     /** Whether players may hurt each other here: {@link #setPvpAllowed}, or the server's rule. */
     @AnyThread
-    default boolean pvpAllowed() {
-        throw new UnsupportedOperationException("WorldBridge#pvpAllowed");
-    }
+    boolean pvpAllowed();
 
     /**
      * Allows or forbids PvP in this dimension alone, over the server's rule, until the server
      * stops. The rule itself ({@link ServerInfoBridge#pvpAllowed}) stays.
      */
     @MainThread
-    default void setPvpAllowed(boolean allowed) {
-        throw new UnsupportedOperationException("WorldBridge#setPvpAllowed");
-    }
+    void setPvpAllowed(boolean allowed);
 
     /**
      * The value a game rule has in a new world, in the text form of {@link #gameRule}; empty when
      * no rule has this name.
      */
     @AnyThread
-    default Optional<String> gameRuleDefault(String name) {
-        throw new UnsupportedOperationException("WorldBridge#gameRuleDefault");
-    }
+    Optional<String> gameRuleDefault(String name);
 
     /** The coordinate scale of the dimension type: 8 for the nether. */
     @AnyThread
-    default double coordinateScale() {
-        throw new UnsupportedOperationException("WorldBridge#coordinateScale");
-    }
+    double coordinateScale();
 
     /** Whether the dimension type has sky light. */
     @AnyThread
-    default boolean hasSkyLight() {
-        throw new UnsupportedOperationException("WorldBridge#hasSkyLight");
-    }
+    boolean hasSkyLight();
 
     /** Whether the world generates as a superflat one ({@code ServerLevel#isFlat}). */
     @AnyThread
-    default boolean isFlat() {
-        throw new UnsupportedOperationException("WorldBridge#isFlat");
-    }
+    boolean isFlat();
 
     /** Whether the server generates structures. The game keeps one answer for all dimensions. */
     @AnyThread
-    default boolean generatesStructures() {
-        throw new UnsupportedOperationException("WorldBridge#generatesStructures");
-    }
+    boolean generatesStructures();
 }
