@@ -375,6 +375,45 @@ final class FakeWorlds implements WorldDirectory {
             return Optional.of(spawned);
         }
 
+        /** A mod's veto too late for the spawn hook: the entity is not added. */
+        volatile boolean refusesAdds;
+
+        /** The created entities, as {@code type finalizeSpawn}. */
+        final List<String> created = new CopyOnWriteArrayList<>();
+
+        @Override
+        public Optional<EntityBridge> createEntity(
+                LocationRecord at, String entityTypeKey, boolean finalizeSpawn) {
+            game.requireMain("entity create");
+            if (!entityTypeKey.startsWith("minecraft:")
+                    || entityTypeKey.equals("minecraft:player")) {
+                return Optional.empty();
+            }
+            FakeLiving entity = new FakeLiving(entityTypeKey, UUID.randomUUID(), at);
+            entity.game = game;
+            created.add(entityTypeKey + " " + finalizeSpawn);
+            return Optional.of(entity);
+        }
+
+        @Override
+        public boolean addEntity(EntityBridge bridge) {
+            game.requireMain("entity add");
+            FakeEntity entity = (FakeEntity) bridge;
+            if (entities.contains(entity) || !entity.worldKey().equals(key)) {
+                throw new IllegalArgumentException("Entity is in a world or of another one");
+            }
+            if (!entity.alive) {
+                return false;
+            }
+            dev.brms.eris.bridge.EntitySpawn spawn =
+                    new dev.brms.eris.bridge.EntitySpawn(entity, false);
+            game.entitySpawn.fire(spawn);
+            if (!spawn.cancelled() && !refusesAdds) {
+                entities.add(entity);
+            }
+            return entities.contains(entity);
+        }
+
         @Override
         public Optional<EntityBridge> strikeLightning(LocationRecord at, boolean effectOnly) {
             game.requireMain("lightning strike");

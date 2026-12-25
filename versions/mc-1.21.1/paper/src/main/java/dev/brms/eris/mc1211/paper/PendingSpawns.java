@@ -11,34 +11,41 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * The entities that are in the spawn hook right now, and the mounts plugins made on them. Such an
- * entity is not in the world yet but may be ridden or ride, as on Paper; one that is then refused
- * must be left with no such link: a rider of an entity outside the world is never ticked or saved
- * again, and a refused rider would be saved with its vehicle. Server thread only.
+ * The entities that are on their way into the world, and the mounts plugins made on them: one that
+ * is in the spawn hook, or one a plugin's spawn created and has not added yet (ADR-051). Such an
+ * entity may be ridden or ride, as on Paper; one that is then refused must be left with no such
+ * link: a rider of an entity outside the world is never ticked or saved again, and a refused rider
+ * would be saved with its vehicle. A plugin's spawn holds the entry around the hook's own, so the
+ * outer one decides. Server thread only.
  */
 final class PendingSpawns {
 
     private record Mount(EntityBridge vehicle, EntityBridge rider) {}
 
-    private final Map<UUID, List<Mount>> spawning = new HashMap<>();
+    private static final class Pending {
+        private final List<Mount> mounts = new ArrayList<>(0);
+        private int depth;
+    }
+
+    private final Map<UUID, Pending> spawning = new HashMap<>();
 
     void begin(EntityBridge entity) {
-        spawning.put(entity.uuid(), new ArrayList<>(0));
+        spawning.computeIfAbsent(entity.uuid(), id -> new Pending()).depth++;
     }
 
     boolean contains(EntityBridge entity) {
         return !spawning.isEmpty() && spawning.containsKey(entity.uuid());
     }
 
-    /** Notes a mount a plugin made, for each side that is still in the hook. */
+    /** Notes a mount a plugin made, for each side that is still on its way. */
     void mounted(EntityBridge vehicle, EntityBridge rider) {
         if (spawning.isEmpty()) {
             return;
         }
         for (EntityBridge side : List.of(vehicle, rider)) {
-            List<Mount> mounts = spawning.get(side.uuid());
-            if (mounts != null) {
-                mounts.add(new Mount(vehicle, rider));
+            Pending pending = spawning.get(side.uuid());
+            if (pending != null) {
+                pending.mounts.add(new Mount(vehicle, rider));
             }
         }
     }
@@ -49,10 +56,39 @@ final class PendingSpawns {
      * leaves the game's own mounts alone (ADR-028).
      */
     void end(EntitySpawn spawn) {
-        List<Mount> mounts = spawning.remove(spawn.entity().uuid());
-        if (mounts == null || !spawn.cancelled()) {
+        Pending pending = leave(spawn.entity());
+        if (pending == null || !spawn.cancelled()) {
             return;
         }
+        undo(pending.mounts);
+        if (!spawn.vetoed()) {
+            detach(spawn.entity());
+        }
+    }
+
+    /**
+     * A plugin's spawn is over. An entity that is not in the world (the function threw or removed
+     * it, a plugin or a mod refused it) loses every link.
+     */
+    void finish(EntityBridge entity, boolean added) {
+        Pending pending = leave(entity);
+        if (pending != null && !added) {
+            undo(pending.mounts);
+            detach(entity);
+        }
+    }
+
+    /** The entry that is over, or null while an outer one still holds the entity. */
+    private Pending leave(EntityBridge entity) {
+        Pending pending = spawning.get(entity.uuid());
+        if (pending == null || --pending.depth > 0) {
+            return null;
+        }
+        spawning.remove(entity.uuid());
+        return pending;
+    }
+
+    private static void undo(List<Mount> mounts) {
         for (Mount mount : mounts) {
             boolean still =
                     mount.rider()
@@ -62,9 +98,6 @@ final class PendingSpawns {
             if (still) {
                 mount.rider().stopRiding();
             }
-        }
-        if (!spawn.vetoed()) {
-            detach(spawn.entity());
         }
     }
 

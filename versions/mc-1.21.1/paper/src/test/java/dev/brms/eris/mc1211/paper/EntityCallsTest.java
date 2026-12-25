@@ -425,6 +425,73 @@ class EntityCallsTest {
     }
 
     @Test
+    void theFunctionSeesAnEntityThatIsNotInTheWorldYetAndItIsAddedOnce() {
+        var overworld = bridge.worlds.world("minecraft:overworld");
+        overworld.created.clear();
+        List<Boolean> inWorld = new ArrayList<>();
+
+        Entity entity =
+                world().spawn(where(), ArmorStand.class, e -> inWorld.add(e.isInWorld()));
+
+        assertThat(inWorld).containsExactly(false);
+        assertThat(entity.isInWorld()).isTrue();
+        assertThat(overworld.entities)
+                .filteredOn(e -> e.uuid().equals(entity.getUniqueId()))
+                .hasSize(1);
+        world().spawnEntity(where(), EntityType.ZOMBIE, false);
+        assertThat(overworld.created)
+                .containsExactly("minecraft:armor_stand true", "minecraft:zombie false");
+    }
+
+    @Test
+    void anAddTheGameRefusesAfterTheHookKeepsNoMount() {
+        FakeWorlds.FakeLiving horse = fake("minecraft:horse");
+        FakeWorlds.FakeLiving pig = fake("minecraft:pig");
+        var overworld = bridge.worlds.world("minecraft:overworld");
+        onSpawn(event -> mountBothWays(event.getEntity(), wrap(horse), wrap(pig)));
+        overworld.refusesAdds = true;
+        try {
+            Entity refused = world().spawn(where(), ArmorStand.class, e -> {});
+
+            assertThat(refused.isValid()).isFalse();
+            assertNothingAttached(refused, horse, pig);
+        } finally {
+            overworld.refusesAdds = false;
+        }
+    }
+
+    @Test
+    void mountsTheFunctionMadeSurviveTheSpawnHook() {
+        FakeWorlds.FakeLiving horse = fake("minecraft:horse");
+        FakeWorlds.FakeLiving pig = fake("minecraft:pig");
+        onSpawn(event -> {});
+
+        Entity stand =
+                world().spawn(
+                                where(),
+                                ArmorStand.class,
+                                e -> mountBothWays(e, wrap(horse), wrap(pig)));
+
+        assertThat(horse.passengers).extracting(e -> e.uuid).containsExactly(stand.getUniqueId());
+        assertThat(pig.vehicle.uuid).isEqualTo(stand.getUniqueId());
+    }
+
+    @Test
+    void aMountTheFunctionMadeIsUndoneWhenThePluginCancels() {
+        FakeWorlds.FakeLiving horse = fake("minecraft:horse");
+        FakeWorlds.FakeLiving pig = fake("minecraft:pig");
+        onSpawn(event -> event.setCancelled(true));
+
+        Entity refused =
+                world().spawn(
+                                where(),
+                                ArmorStand.class,
+                                e -> mountBothWays(e, wrap(horse), wrap(pig)));
+
+        assertNothingAttached(refused, horse, pig);
+    }
+
+    @Test
     void theEntityGoesToTheWorldThatWasAsked() {
         Location elsewhere = new Location(Bukkit.getWorlds().get(1), 3, 70, 4);
 
@@ -484,8 +551,6 @@ class EntityCallsTest {
             assertThatThrownBy(() -> world().spawn(where(), type))
                     .isInstanceOf(UnsupportedOperationException.class);
         }
-        assertThatThrownBy(() -> world().spawnEntity(where(), EntityType.ZOMBIE, false))
-                .isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> world().spawn(where(), Mob.class))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> world().spawn(null, ArmorStand.class))

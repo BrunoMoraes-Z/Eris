@@ -545,17 +545,17 @@ public class ErisWorld extends UnsupportedWorld {
         return place(location, type, reason, function, randomizeData);
     }
 
-    /** The one path to the game. The entity goes to this world, whatever the location says. */
+    /**
+     * The one path to the game. The entity goes to this world, whatever the location says. A spawn
+     * with a function, or without randomized data, is created, given to the function and then added,
+     * in Paper's order (ADR-051); a plain one is a single call to the game.
+     */
     private Entity place(
             Location location,
             org.bukkit.entity.EntityType type,
             org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason reason,
             java.util.function.Consumer<? super Entity> function,
             boolean randomizeData) {
-        // The bridge always runs the game's finalizeSpawn, which only a mob has anything in.
-        if (!randomizeData && org.bukkit.entity.Mob.class.isAssignableFrom(type.getEntityClass())) {
-            throw Unsupported.method("World#spawn without randomized data for a mob");
-        }
         location.checkFinite();
         AsyncGuard.catchOp(server, "entity add");
         String key = type.getKey().asString();
@@ -567,22 +567,55 @@ public class ErisWorld extends UnsupportedWorld {
                         location.getZ(),
                         location.getYaw(),
                         location.getPitch());
-        PluginSpawn.Setup setup = function == null ? null : new PluginSpawn.Setup(key, function);
-        var previousReason =
-                PluginSpawn.begin(
-                        reason == null
-                                ? org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM
-                                : reason);
-        var previousSetup = PluginSpawn.expect(setup);
-        try {
-            Entity spawned = bridge.spawnEntity(at, key).map(server.objects()::entity).orElse(null);
-            Entity result = setup == null ? spawned : setup.finish(spawned);
-            detachIfRefused(result);
-            return result;
-        } finally {
-            PluginSpawn.restore(previousSetup);
-            PluginSpawn.end(previousReason);
+        org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason why =
+                reason == null
+                        ? org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM
+                        : reason;
+        if (function == null && randomizeData) {
+            var previous = PluginSpawn.begin(why);
+            try {
+                Entity spawned =
+                        bridge.spawnEntity(at, key).map(server.objects()::entity).orElse(null);
+                detachIfRefused(spawned);
+                return spawned;
+            } finally {
+                PluginSpawn.end(previous);
+            }
         }
+        EntityBridge created = bridge.createEntity(at, key, randomizeData).orElse(null);
+        return created == null ? null : add(created, why, function);
+    }
+
+    /**
+     * The entity counts as on its way in until the add is over, so the function and the spawn hook
+     * may mount it. One whose function throws is never added.
+     */
+    private Entity add(
+            EntityBridge created,
+            org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason reason,
+            java.util.function.Consumer<? super Entity> function) {
+        // The wrapper holds the bridge object, which holds the entity until it is added.
+        Entity entity = server.objects().entity(created);
+        PendingSpawns pending = server.objects().pendingSpawns();
+        pending.begin(created);
+        boolean added = false;
+        try {
+            if (function != null) {
+                function.accept(entity);
+            }
+            var previous = PluginSpawn.begin(reason);
+            try {
+                added = bridge.addEntity(created);
+            } finally {
+                PluginSpawn.end(previous);
+            }
+        } finally {
+            pending.finish(created, added);
+            if (!added && entity instanceof ErisEntity refused) {
+                refused.notAdded(); // Paper hands such an entity back with isValid() false
+            }
+        }
+        return entity;
     }
 
     /** A plugin's entity the game did not take in (a mod's late veto): nothing stays attached. */

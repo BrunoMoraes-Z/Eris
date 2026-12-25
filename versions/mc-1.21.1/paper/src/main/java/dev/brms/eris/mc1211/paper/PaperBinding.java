@@ -1206,20 +1206,6 @@ public final class PaperBinding implements AutoCloseable {
         if (spawn.loadedFromDisk() || spawn.entity() instanceof PlayerBridge) {
             return;
         }
-        PluginSpawn.Setup setup = PluginSpawn.claim(spawn.entity());
-        if (setup != null) {
-            // Before the event, as Paper runs the function of a spawn before it adds the entity.
-            Entity early = server.objects().entity(spawn.entity());
-            if (!setup.apply(early) || !spawn.entity().isAlive()) {
-                if (!spawn.vetoed()) {
-                    spawn.cancelled(true);
-                }
-                if (early instanceof ErisEntity refused) {
-                    refused.notAdded();
-                }
-                return;
-            }
-        }
         boolean living = spawn.entity() instanceof LivingEntityBridge;
         if (!manager.wants(
                 living ? CreatureSpawnEvent.class : EntitySpawnEvent.class, spawn.vetoed())) {
