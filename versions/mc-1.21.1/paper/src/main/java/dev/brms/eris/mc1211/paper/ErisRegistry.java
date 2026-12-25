@@ -61,7 +61,23 @@ final class ErisRegistry extends UnsupportedRegistry {
         if (!keys().contains(id)) {
             return null;
         }
-        return entries.computeIfAbsent(id, factory);
+        return entry(id);
+    }
+
+    /**
+     * Not {@code computeIfAbsent}: making the first value of a type initialises the API class,
+     * whose constants ask this registry again (a saved potion effect can be the first to do so).
+     */
+    private Keyed entry(String id) {
+        Keyed value = entries.get(id);
+        if (value == null) {
+            Keyed made = factory.apply(id);
+            value = made == null ? null : entries.putIfAbsent(id, made);
+            if (value == null) {
+                value = made;
+            }
+        }
+        return value;
     }
 
     @Override
@@ -78,7 +94,7 @@ final class ErisRegistry extends UnsupportedRegistry {
     public Stream stream() {
         List<Keyed> all = new ArrayList<>(keys().size());
         for (String key : keys()) {
-            all.add(entries.computeIfAbsent(key, factory));
+            all.add(entry(key));
         }
         return all.stream();
     }

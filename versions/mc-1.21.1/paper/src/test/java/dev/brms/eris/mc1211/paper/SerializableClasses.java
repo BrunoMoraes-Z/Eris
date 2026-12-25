@@ -21,7 +21,17 @@ import org.bukkit.configuration.serialization.ConfigurationSerialization;
 final class SerializableClasses {
 
     private static final Set<String> PAPER_NAMES =
-            Set.of("org.bukkit.inventory.ItemStack", "ItemMeta", "Player", "PlayerProfile");
+            Set.of(
+                    "org.bukkit.inventory.ItemStack",
+                    "ItemMeta",
+                    "Player",
+                    "PlayerProfile",
+                    // The component objects inside an ItemMeta.
+                    "Food",
+                    "FoodEffect",
+                    "Tool",
+                    "ToolRule",
+                    "JukeboxPlayable");
 
     private SerializableClasses() {}
 

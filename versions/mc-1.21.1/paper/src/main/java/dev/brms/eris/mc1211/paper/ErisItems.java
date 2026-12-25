@@ -73,8 +73,11 @@ public final class ErisItems {
         if (info.isEmpty()) {
             return null;
         }
-        return enchantments.computeIfAbsent(
-                info.get().key(), k -> new ErisEnchantment(server, info.get()));
+        // Not computeIfAbsent: the first enchantment initialises the API's Enchantment class,
+        // which asks for enchantments again.
+        Enchantment made = new ErisEnchantment(server, info.get());
+        Enchantment raced = enchantments.putIfAbsent(info.get().key(), made);
+        return raced != null ? raced : made;
     }
 
     /** A detached Bukkit stack over a snapshot. */
