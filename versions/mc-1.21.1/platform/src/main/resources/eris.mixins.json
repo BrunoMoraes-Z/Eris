@@ -41,6 +41,8 @@
     "ServerLevelWeatherMixin",
     "ServerLevelLightningMixin",
     "ServerLevelPvpMixin",
+    "ScoreboardCriteriaMixin",
+    "ServerScoreboardViewersMixin",
     "ServerPlayerPvpMixin",
     "SkeletonTrapGoalLightningMixin",
     "SummonCommandLightningMixin",

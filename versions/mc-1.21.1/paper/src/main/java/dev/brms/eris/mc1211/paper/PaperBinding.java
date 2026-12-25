@@ -301,6 +301,7 @@ public final class PaperBinding implements AutoCloseable {
         if (sparkService != null) {
             sparkService.register();
         }
+        server.loadScoreboardCriteria();
         installLibraries();
         // Before any plugin loads: an onLoad may already open a connection (ADR-026 decision 7).
         registerDrivers();

@@ -38,6 +38,9 @@ class MixinAuditTest {
         assertThat(eris.answers().get(0))
                 .as("/eris status")
                 .contains("MinecraftServerMixin -> net.minecraft.server.MinecraftServer")
+                // ADR-058: the scoreboard sends and the criteria updates.
+                .contains("ServerScoreboardViewersMixin -> net.minecraft.server.ServerScoreboard")
+                .contains("ScoreboardCriteriaMixin -> net.minecraft.world.scores.Scoreboard")
                 .contains("CommandsMixin -> net.minecraft.commands.Commands")
                 .contains("ServerStopMixin -> net.minecraft.server.MinecraftServer")
                 // ADR-018: the public static MinecraftServer#getServer accessor.

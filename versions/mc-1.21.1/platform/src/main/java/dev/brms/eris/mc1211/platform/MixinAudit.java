@@ -90,7 +90,9 @@ public final class MixinAudit {
      */
     public static void watch(
             String targetClass, String mixinClass, org.objectweb.asm.tree.ClassNode node) {
-        if (mixinClass.contains("FinalVeto") || mixinClass.endsWith("PlayerListJoinMixin")) {
+        if (mixinClass.contains("FinalVeto")
+                || mixinClass.endsWith("PlayerListJoinMixin")
+                || mixinClass.endsWith("ServerScoreboardViewersMixin")) {
             WATCHED.put(targetClass, node);
         }
     }
@@ -133,6 +135,19 @@ public final class MixinAudit {
                         problem);
             }
         }
+        org.objectweb.asm.tree.ClassNode scoreboard = WATCHED.get(SERVER_SCOREBOARD);
+        if (scoreboard != null) {
+            scoreboardSends = countScoreboardSends(scoreboard);
+            if (scoreboardSends != SCOREBOARD_SENDS) {
+                unapplied.add("ServerScoreboard sends");
+                logger.warn(
+                        "Eris wrapped {} of the {} sends of the server scoreboard (another mod"
+                                + " changed those calls): a player a plugin shows another"
+                                + " scoreboard may also receive parts of the main one (ADR-058)",
+                        scoreboardSends,
+                        SCOREBOARD_SENDS);
+            }
+        }
         WATCHED.clear();
         WrapCheck result = new WrapCheck(checked, List.copyOf(unapplied));
         lastCheck = result;
@@ -142,6 +157,36 @@ public final class MixinAudit {
     /** The outcome of the last {@link #checkWraps}, or {@code null} before it ran. */
     public static WrapCheck lastWrapCheck() {
         return lastCheck;
+    }
+
+    private static final String SERVER_SCOREBOARD = "net.minecraft.server.ServerScoreboard";
+
+    /** The {@code broadcastAll} and {@code send} calls of {@code ServerScoreboard} (ADR-058). */
+    public static final int SCOREBOARD_SENDS = 13;
+
+    private static volatile int scoreboardSends = -1;
+
+    /** How many of those calls {@link #checkWraps} found wrapped; -1 before it saw the class. */
+    public static int wrappedScoreboardSends() {
+        return scoreboardSends;
+    }
+
+    /**
+     * Counted over every method: when another mod wraps the same call, MixinExtras calls the inner
+     * handler from a method of its own.
+     */
+    private static int countScoreboardSends(org.objectweb.asm.tree.ClassNode node) {
+        int wrapped = 0;
+        for (org.objectweb.asm.tree.MethodNode method : node.methods) {
+            for (org.objectweb.asm.tree.AbstractInsnNode insn : method.instructions) {
+                if (insn instanceof org.objectweb.asm.tree.MethodInsnNode call
+                        && (call.name.endsWith("$eris$broadcast")
+                                || call.name.endsWith("$eris$send"))) {
+                    wrapped++;
+                }
+            }
+        }
+        return wrapped;
     }
 
     private static final String PLAYER_LIST = "net.minecraft.server.players.PlayerList";
