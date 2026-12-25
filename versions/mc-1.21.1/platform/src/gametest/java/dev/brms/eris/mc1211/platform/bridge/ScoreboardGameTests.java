@@ -204,6 +204,10 @@ public final class ScoreboardGameTests {
     public static void theScoreboardMixinsAreApplied(GameTestHelper helper) {
         require(helper, MixinAudit.isApplied("ServerScoreboardViewersMixin"), "viewers");
         require(helper, MixinAudit.isApplied("ScoreboardCriteriaMixin"), "criteria");
+        require(
+                helper,
+                MixinAudit.wrappedScoreboardSends() == MixinAudit.SCOREBOARD_SENDS,
+                "wrapped sends: " + MixinAudit.wrappedScoreboardSends());
         helper.succeed();
     }
 
