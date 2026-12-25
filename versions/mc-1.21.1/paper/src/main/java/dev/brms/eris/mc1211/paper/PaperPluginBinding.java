@@ -53,6 +53,8 @@ public final class PaperPluginBinding implements PluginBinding {
             NmsAccess nms,
             Set<BuiltIn> builtIns)
             throws IOException {
+        // ADR-057: before anything initialises EntityType or Biome.
+        ModdedEnums.publish(id -> bridge.items().keys(id), logger);
         PaperBinding created = new PaperBinding(bridge, pluginLayer, pluginsDirectory, logger, nms);
         created.builtIns(List.copyOf(builtIns));
         created.libraryConfig(libraries);

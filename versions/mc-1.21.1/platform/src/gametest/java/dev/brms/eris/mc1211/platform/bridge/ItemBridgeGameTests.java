@@ -209,6 +209,31 @@ public final class ItemBridgeGameTests {
         helper.succeed();
     }
 
+    /** ADR-057: the Paper binding builds EntityType and Biome from these two key lists. */
+    @GameTest(template = "empty")
+    public static void entityTypeAndBiomeKeysListModdedEntries(GameTestHelper helper) {
+        ItemBridge items = bridge(helper).items();
+        List<String> types = items.keys("minecraft:entity_type");
+        require(helper, types.contains("minecraft:zombie"), "vanilla entity type listed");
+        require(helper, types.contains("erismod:grumbler"), "mod entity type listed");
+        require(
+                helper,
+                types.size() == BuiltInRegistries.ENTITY_TYPE.size(),
+                "every entity type listed");
+        List<String> biomes = items.keys("minecraft:worldgen/biome");
+        require(helper, biomes.contains("minecraft:plains"), "vanilla biome listed");
+        require(helper, biomes.contains("erismod:glow"), "datapack biome of the mod listed");
+        require(
+                helper,
+                biomes.size()
+                        == helper.getLevel()
+                                .registryAccess()
+                                .registryOrThrow(Registries.BIOME)
+                                .size(),
+                "every biome listed");
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void aPlayerInventoryReadsAndWritesSlotsLosslessly(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);

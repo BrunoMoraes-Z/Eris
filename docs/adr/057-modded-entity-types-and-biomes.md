@@ -1,7 +1,7 @@
 # ADR-057: Modded entity types and biomes as enum constants
 
-- Status: proposed
-- Date: 2026-12-25
+- Status: accepted for track 1 (implemented); tracks 2 to 4 open
+- Date: 2026-12-25; amended the same day (section 6, `EntityTags`)
 - Relates to: ADR-007 (plugin layer), ADR-011 (reuse), ADR-015 and ADR-020 (key API), ADR-022 (biomes), ADR-025 (entity shapes), ADR-026 (shadow class), ADR-029 (`Material`), ADR-055 (biome writes)
 - Evidence: `javap` on the pinned paper-api 1.21.1 jar, Paper 1.21.1 build 133, WorldEdit 7.3.9, WorldGuard 7.0.12, FastAsyncWorldEdit 2.16.3 and NeoForge 21.1.268. Arclight `FeudalKings` at `a3e2991f` and Youer `1.21.1` at `02b608c4` were read on GitHub; only their behaviour is described. No server was run, and neither failure was reproduced for this ADR.
 
@@ -66,13 +66,13 @@ Names follow ADR-029 section 2: upper-case namespace and path, other characters 
 
 ### 2. How
 
-- A task in `versions/mc-1.21.1/paper` reads `EntityType` and `Biome` from the pinned paper-api jar and writes two changed classes with ASM. They are packed at the root of the binding jar, which comes first on the plugin layer class path. This is the mechanism of the ADR-026 `MavenLibraryResolver` replacement, and `LayerShadowTest` already proves the order.
-- The edits, the same in both: a private constructor that takes the real `NamespacedKey` (the existing ones force `minecraft:`), and `$values()` returning the vanilla array followed by the constants of a list that Eris supplies, built in a loop. `Biome.translationKey()` also uses the key's namespace. Nothing else changes, vanilla ordinals included.
+- A task in `versions/mc-1.21.1/paper` reads `EntityType` and `Biome` from the pinned paper-api jar and writes changed classes with ASM (`EntityTags` too, section 6). They are packed at the root of the binding jar, which comes first on the plugin layer class path. This is the mechanism of the ADR-026 `MavenLibraryResolver` replacement, and `LayerShadowTest` already proves the order.
+- The edits, the same in both enums: a private constructor that takes the real `NamespacedKey` (the existing ones force `minecraft:`), and `$values()` returning the vanilla array followed by the constants of a list that Eris supplies, built in a loop. `Biome.translationKey()` also uses the key's namespace. Nothing else changes, vanilla ordinals included.
 - The list comes from `ModdedEnums` in the binding. `PaperPluginBinding.start` publishes it as its first statement, before `PaperBinding` is created, from `ItemBridge#keys("minecraft:entity_type")` and `keys("minecraft:worldgen/biome")`. Both already answer; `bridge-api` does not change. Registries and datapack biomes are loaded by then (`ServerAboutToStart`).
 - The enum is born complete. No `Unsafe`, no reflection, no run-time ASM, and nothing on the forbidden list of `CLAUDE.md`.
 - Entries that equal a vanilla key, `minecraft:custom` included, are dropped. This matters: `Registry` builds an `ImmutableMap` by key and a duplicate would break its class initialisation.
 
-**Failure policy.** `ModdedEnums` never throws into a class initialiser. If a list cannot be built, that enum stays vanilla, Eris logs one SEVERE line and behaves as today. The same happens, with its own message, if an enum was initialised before the list was published. If a new Paper pin changes the shape of either class, the **build** fails instead of a server.
+**Failure policy.** `ModdedEnums` never throws into a class initialiser. If a list cannot be built, that enum stays vanilla, Eris logs one SEVERE line and behaves as today. The same happens, with its own message, if an enum was initialised before the list was published. If a new Paper pin changes the shape of any of these classes, the **build** fails instead of a server.
 
 ### 3. Existing code that must change with it
 
@@ -89,8 +89,35 @@ Names follow ADR-029 section 2: upper-case namespace and path, other characters 
 
 ### 5. Rules
 
-- ADR-026 asks for an amendment for each new replaced Paper class. This ADR allows exactly `org.bukkit.entity.EntityType` and `org.bukkit.block.Biome`; a test asserts that the generated directory holds nothing else.
+- ADR-026 asks for an amendment for each new replaced Paper class. This ADR allows exactly `org.bukkit.entity.EntityType`, `org.bukkit.block.Biome` and `io.papermc.paper.tag.EntityTags` (section 6); a test asserts that the generated directory holds nothing else.
 - ADR-011: GPL-3.0 classes, modified from the published jar, no Minecraft code. They need a row in `docs/THIRD-PARTY.md` and an entry in the shipped notices.
+
+### 6. Tags built from constant names (amendment, 2026-12-25)
+
+**Problem.** `io.papermc.paper.tag.EntityTags` fills two sets while it initialises by testing constant names, then checks the count: `HORSES` is `contains("HORSE")` with 3 members, `MINECARTS` is `contains("MINECART")` with 7. `somemod:war_horse`, `somemod:big_minecart` or any entity of a mod whose id contains `horse` changes the count. `ensureSize` throws, and `EntityTags` stays unusable for every plugin until restart. This is the `MaterialTags` failure of ADR-029 (Youer #574) in another class. **Track 1 must not be merged without this fix.**
+
+**Scan.** All classes of the pinned paper-api jar were read with `javap -p -c`, and their constant pools searched for `values`, `valueOf`, `getEnumConstants`, `EnumSet.allOf`, `complementOf` and `range`, and `ensureSize`.
+
+| Enum | Built by name matching | Other code that lists the constants |
+|---|---|---|
+| `EntityType` | `EntityTags.HORSES`, `EntityTags.MINECARTS` | `EntitySetTag#getAllPossibleValues`; the enum's own lookup maps. `UNDEADS`, `SPLITTING_MOBS` and `WATER_BASED` are explicit lists and are safe |
+| `Biome` | none | none |
+| `Material` | `MaterialTags` only (78 size checks) | `MaterialSetTag` (two constructors and `getAllPossibleValues`), the enum's own lookup map, and the compiler's `switch` tables in `org.bukkit.material.Crops` and `Wood`, which are safe |
+
+`Registry$SimpleRegistry` lists the constants of any enum it holds, by key, and is safe.
+
+**Decision.** `EnumRewriter` also writes `EntityTags`. In its static initialiser the two calls `EntitySetTag.contains(String)` become calls to a public static hook of `ModdedEnums` with the same operands, `(EntitySetTag, String)`, and the same result type, `BaseTag`. The hook adds the vanilla constants whose name contains the text, and nothing else. Every size check stays. The hook must initialise `EntityType` (call `values()`) before it asks `isAdded`. The build fails unless the initialiser has exactly these two name calls (`HORSE`, `MINECART`) and no other pattern or predicate call.
+
+All five sets are therefore equal to Paper's. A mod's horse is not in `HORSES`: Eris never matches a mod's name against a pattern (ADR-029, owner confirmation). Adding members from a real data tag, as ADR-029 does for `Material`, is left until a plugin needs it.
+
+**Rejected:**
+- *Make `EntitySetTag#getAllPossibleValues` vanilla-only*, as ADR-029 does in `MaterialSetTag`. The classes differ: `new EntitySetTag(key, predicate)` gets its candidates from that method, so a plugin's own set such as "every living type" would silently lose all mod entities, and `not(predicate)` could no longer remove them.
+- *Relax or drop `ensureSize`*: the class would load, but every entity of a mod called `horsemod` would be a horse.
+- *Choose constant names that avoid the words*: names must follow the key (section 1).
+
+**Remaining risk.** A plugin that builds its own set with `contains("HORSE")` can match a mod's name, and its own `ensureSize` can then fail. That breaks only that plugin, as a new Minecraft version would.
+
+**To change with the code** (`paper-plugin-engineer`): `EnumRewriter`, `ModdedEnums`, the file list in `EnumRewriterTest`, the `rewriteEnums` description in `build.gradle`, `docs/THIRD-PARTY.md`, `THIRD-PARTY-NOTICES` and `docs/PORTING.md`.
 
 ## Cost
 
@@ -100,13 +127,14 @@ Names follow ADR-029 section 2: upper-case namespace and path, other characters 
 
 ## Tracks
 
-**Track 1: both enums (stops both failures).** Owner `paper-plugin-engineer`; module `versions/mc-1.21.1/paper` and the notices. This is the smallest safe step: options 1 to 3 are smaller but lose data or fix one failure. Scope: decisions 1 (track 1 values), 2, 3 and 5. Accepted when:
-- on the real layer directory, both classes come from the binding jar, vanilla names, ordinals and keys equal the original classes, and `Registry` initialises with a mod entry, a `minecraft:custom` entry, two colliding names and `cave:spider`;
+**Track 1: both enums (stops both failures).** Owner `paper-plugin-engineer`; module `versions/mc-1.21.1/paper` and the notices. This is the smallest safe step: options 1 to 3 are smaller but lose data or fix one failure. Scope: decisions 1 (track 1 values), 2, 3, 5 and 6. Accepted when:
+- on the real layer directory, the changed classes come from the binding jar; for the two enums, vanilla names, ordinals and keys equal the original classes, and `Registry` initialises with a mod entry, a `minecraft:custom` entry, two colliding names and `cave:spider`;
 - `EnumSet.allOf`, `EnumMap`, `valueOf`, `fromName("zombie")` and `Registry.get` agree;
 - with a published list a mod's monster still is a `Monster` with the right key; an unpublished or failing list gives today's answers and one SEVERE line;
 - a biome read, `setBiome` to vanilla and `setBiome` back restore the mod's key (binding test with the fake bridge);
 - `start` publishes before anything initialises the enums (a test in a fresh JVM);
-- the unit tests of the module run against the changed classes, not paper-api's.
+- the unit tests of the module run against the changed classes, not paper-api's;
+- with `somemod:war_horse`, `somemod:big_minecart` and `horsemod:frog` published, `EntityTags` initialises on the real layer directory and its five sets equal those of the original classes; an `EntitySetTag` a test builds with a predicate still sees the added constants (section 6).
 
 **Track 2: facts of a type.** `neoforge-platform-engineer`, then `paper-plugin-engineer`. Contract, approved here: `record EntityTypeInfo(String key, boolean living, boolean summonable)` and `ItemBridge#entityType(String key)`, `@AnyThread`, `Optional`. Platform: `DefaultAttributes.hasSupplier(type)`, which includes the attributes mods register, and `EntityType#canSummon`. Feeds `getEntityClass`, `isAlive` and `isSpawnable`. The same track adds the translation key of an entity type, vanilla included. Accepted with a GameTest over the test mod's entities. Independent of track 3.
 

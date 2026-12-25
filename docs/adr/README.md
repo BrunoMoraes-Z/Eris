@@ -55,7 +55,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [053](053-boss-bars.md) | Boss bars: Bukkit, keyed and Adventure bars over the game's own boss events; viewers matched by UUID | Implemented; accepted differences in section 6 |
 | [054](054-ban-writes.md) | Bans written by plugins: profile and IP bans in the game's own lists, names resolved without blocking, a ban of an unknown name waits for the lookup; `ServerInfoBridge` and `ProfileBridge` | Accepted; P1 and B1 implemented, no differential |
 | [055](055-world-writes-power-and-facade-text.md) | World writes (biome, chunk refresh, game rules), redstone power, `giveExp` with mending, the live world folder, and `CraftPlayer` forwarding every Adventure default the binding implements | Accepted; implemented |
-| [057](057-modded-entity-types-and-biomes.md) | Entity types and biomes of mods as real `EntityType` and `Biome` constants, from two Paper API classes changed at build time | Proposed |
+| [057](057-modded-entity-types-and-biomes.md) | Entity types and biomes of mods as real `EntityType` and `Biome` constants, from Paper API classes changed at build time | Accepted; track 1 implemented |
 | [059](059-worldedit-fast-adapter.md) | WorldEdit 7.3.9 with its v1_21 adapter: call-site shims, `WorldInitEvent`, `Server#getTags`, watchdog class, then the database grant; `//regen` last, modded blocks through ADR-029 | Proposed |
 
 ## Template

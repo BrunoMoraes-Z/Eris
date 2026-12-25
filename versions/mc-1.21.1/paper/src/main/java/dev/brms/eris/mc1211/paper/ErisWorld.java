@@ -558,7 +558,8 @@ public class ErisWorld extends UnsupportedWorld {
                         ? org.bukkit.entity.LargeFireball.class
                         : clazz;
         for (org.bukkit.entity.EntityType candidate : org.bukkit.entity.EntityType.values()) {
-            if (candidate.getEntityClass() == wanted) {
+            // A mod's constant has a placeholder class and never stands for a class (ADR-057).
+            if (!ModdedEnums.isAdded(candidate) && candidate.getEntityClass() == wanted) {
                 type = candidate;
             }
         }
