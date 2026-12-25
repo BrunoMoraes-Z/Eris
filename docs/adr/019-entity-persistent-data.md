@@ -9,7 +9,7 @@
 
 GriefPrevention 16.18.5 calls `Entity#getPersistentDataContainer()` in its damage handler for hoglins, polar bears and pandas. The binding throws, ten failures disable the plugin, and every claim is left unprotected (`EntityDataProtectionDifferentialTest`).
 
-This number was reserved for the storage format of plugin data in world data. This ADR settles it for entities. Chunks, worlds, block entities and the read-only view of an `OfflinePlayer` are out of scope.
+This number was reserved for the storage format of plugin data in world data. This ADR settles it for entities. Chunks, worlds and the read-only view of an `OfflinePlayer` are out of scope; block entities came with Amendment A.
 
 ## Facts
 
@@ -146,3 +146,88 @@ They can run in parallel once this contract is in. Both rows of `EntityDataProte
 - A fixture plugin compared with Paper: write in a spawn event, in the death event, in the quit event and in `onDisable`; restart; read again.
 - The same world started once without plugins and then with them keeps the data (decision 3).
 - `ParityTest`, `MixinAuditTest` and the test pack, because the Mixin is on `Entity`.
+
+## Amendment A: block entities (2026-12-25, ruling of `eris-architect`)
+
+Status: contract in `bridge-api`; platform (P2), binding (B2) and system tests (S2) pending.
+
+EssentialsX 2.21.0 stores the owner of its signs with `Sign#getPersistentDataContainer().set(...)` and `Sign#update()` (`ModernSignDataProvider`). The binding throws. This amendment brings block entities into scope. Chunks, worlds and the `OfflinePlayer` view stay out.
+
+### Facts
+
+**[Paper]** (`javap`, 1.21.1 build 133)
+
+- Every `BlockEntity` owns a container. `saveWithoutMetadata` and `saveCustomOnly` write it as the root compound `PublicBukkitValues` (not `BukkitValues`), only when it is not empty. Every other save method goes through these two.
+- `BlockEntity#loadAdditional` **clears** the container, then reads the key if it is a compound. An entity's load merges; a block entity's load replaces.
+- `sanitizeSentNbt` removes the key from what clients get, in `ClientboundBlockEntityDataPacket#create` and in `BlockEntityInfo#create` of the chunk packet.
+- A block state owns a detached copy of the block entity. `getPersistentDataContainer` answers the copy's container. `update` writes the whole copy, so the container replaces the one in the world, last writer wins, but only onto a block entity of the same class. `copy()` has a container of its own.
+- `getState(false)` works on the block entity itself: a write to its container is live, without `update`.
+- Replacing the block with another one removes the block entity and its data. The dropped item does not carry it. `saveToItem` (creative pick with NBT) does.
+
+**[NeoForge]** (21.1.268 sources)
+
+- An unknown root key is ignored on load and gone after the next save.
+- `saveWithoutMetadata`, `saveCustomOnly`, `loadWithComponents` and `loadCustomOnly` are `final`. Chunk saves, structure templates, `/clone`, `/data`, falling blocks, `CustomData#loadInto` and NeoForge's `BlockSnapshot` all use them. A mod's block entity cannot bypass them by overriding `saveAdditional` or `loadAdditional` without `super`.
+- A block entity still packed in its chunk is saved from its raw tag, so the key survives there already.
+- `getUpdateTag` of signs, skulls and others is `saveCustomOnly`: without a filter, plugin data would reach clients.
+
+**Test pack** (112 jars with nested ones, 55 214 classes, static scan by names in Mixin classes): none injects into the four methods or into `ClientboundBlockEntityDataPacket#create`. Supplementaries has a callback in `BlockEntityInfo#create` that queues a capability sync and leaves the tag alone, and it lets pistons carry a block entity as NBT, so the data moves with the block. No class uses the key.
+
+### Decision
+
+1. **Contract** (`WorldBridge`): `blockPersistentData` (any thread) and `setBlockPersistentData` (main thread), in the byte form of decision 1. The defaults throw and go once the platform implements them.
+2. **Storage: Paper's `PublicBukkitValues`**, so worlds move in both directions. A Mixin on `BlockEntity` adds one volatile reference to a compound that is never changed after it is published; it is `null` without data.
+   - Save: `@ModifyReturnValue` on `saveWithoutMetadata` and `saveCustomOnly` puts a copy.
+   - Load: `@Inject` at `TAIL` of `loadWithComponents` and `loadCustomOnly` **replaces** the data; without a compound under the key it becomes `null`. The final methods are hooked, not `loadAdditional`, for the reason above.
+   - Every block entity is covered, a mod's included, also where the binding has no typed state.
+3. **Clients never see it.** The key is removed from the tag in the two packet factories, when the block entity has data.
+4. **Always on, as in decision 3 of this ADR.** The save, load and packet hooks look at the data and never ask whether plugins run: the last save comes after the plugins are disabled, and one start without plugins must not erase anything. Without data the cost is a `null` check per save and per packet and one map lookup per load, and the saved and sent tags are those of official NeoForge. Only the bridge methods need a running plugin. The owner confirmed decision 3 for entities; its extension to block entities still needs that confirmation before P2 merges.
+5. **A write marks the chunk unsaved** (`Level#blockEntityChanged`) and nothing else. Paper calls `setChanged()`, which updates comparators and runs a mod's override; the data concerns neither. Equal data is not written.
+6. **Binding: snapshot and live states.**
+
+   | State | Container |
+   |---|---|
+   | `getState()`, `getState(true)` | a detached copy taken when the state is made, so it is readable after the block broke; `update` writes all of it, as Paper |
+   | `getState(false)` | live: each call reads and writes the block entity; `update` writes no container |
+   | `copy()` | a detached copy of the current content |
+   | made where the position had no block entity (for example the state of a drop event) | empty; `update` writes it only if a plugin changed it |
+
+   `update` writes only if it returned `true` and the state's type still has the block entity kind it was made with (sign, hanging sign, chest, trapped chest, hopper). Waxed signs keep their text but take the data. A live write is dropped once the block is of another type.
+7. **Scope of the binding:** the typed states that exist: `Sign` (hanging signs included), `Chest`, `Hopper`. The other states are no `TileState` in Eris; their data is kept but cannot be read by a plugin yet.
+
+### Rejected
+
+- Storing the data in a NeoForge attachment or `NeoForgeData`: see options 1 and 2 above.
+- Writing in `update` only what a plugin changed: safer against a stale state, but `update(true)` on a block that was broken and put back would lose the data, which Paper restores.
+- A `getState(false)` that answers a snapshot, as today: the usual `getState(false)` write without `update` would be lost silently.
+
+### Consequences
+
+- As on Paper: `/data`, `/clone`, structure templates and mods that carry a block entity as NBT take the data along; `/setblock` with NBT and `/data` can replace it; a creative pick copies it into the item.
+- Official NeoForge drops the data at its next save of a loaded block entity; Eris without plugins keeps it.
+- The state of `BlockDropItemEvent` has no container data; Paper's has.
+- A live state whose block was broken and replaced by one of the same type writes to the new block. Paper writes to the removed one.
+- A mod that sends a saved block entity in a payload of its own, or inside another block entity's update tag (a block carried by a piston with Supplementaries), sends the data too. Paper's filter has the same limit.
+
+### Tracks
+
+P2 and B2 can be written in parallel. **B2 merges after P2**: `getState` of a sign, chest or hopper calls the contract, whose default throws.
+
+**P2 platform** (`neoforge-platform-engineer`)
+
+- `BlockEntityPluginData` and a carrier interface next to `EntityPluginData`. The byte form, its parser and its quota move into one package-private helper used by both; `EntityPluginData` keeps its behaviour and its tests.
+- `BlockEntityPluginDataMixin` (the four methods) and two packet Mixins: `@ModifyExpressionValue` on the `BiFunction#apply` call of `ClientboundBlockEntityDataPacket#create(BlockEntity, BiFunction)` and on the `getUpdateTag` call of `ClientboundLevelChunkPacketData$BlockEntityInfo#create`. `require = 1`, explicit priority, no bridge access: worldgen threads run them.
+- `McWorld`: the read uses the `read(...)` path of `blockLoot`, with its answer to a racy miss. The setter parses first, then `Level#getBlockEntity`, compares, publishes, `blockEntityChanged`. Remove the two defaults and implement the methods in the binding's `FakeWorlds`.
+- GameTests: every tag type through save and load, for a sign, a chest and a mod's block entity, one whose `saveAdditional` skips `super` included; a tag in Paper's form is read; without data the saved, update and chunk packet tags equal the official ones; load without the key, or with a key that is no compound, clears; changing a saved or loaded tag afterwards changes nothing; both packets of a sign with data lack the key while the save has it; a real chunk serialise and deserialise round trip, and a save with no plugin runtime open; a write marks a clean chunk unsaved, an equal one does not, and no comparator updates; sign edit, waxing and rotation keep the data; replacing the block drops it; a cancelled place or break (`BlockSnapshot`) and `/clone` keep it; bad bytes throw and change nothing; write off the server thread throws, read off it works; `MixinAudit.isApplied` for all three.
+
+**B2 paper** (`paper-plugin-engineer`, facade included)
+
+- A `StateData` holder (as `StateLoot`) in `ErisSign`, `ErisChest`, `ErisHopper`, reached through an overridable method of `ErisBlockState` that `CraftSign`, `CraftChest` and `CraftHopper` delegate, as `changedLoot` does. `ErisBlockState#update` writes it after the loot. `copy()` passes it on.
+- `getPersistentDataContainer` and `isSnapshot`. The live mode goes through `Block#getState(false)` and `Chunk#getTileEntities(false)`; its store follows `EntityDataStore` (whole-operation queue off the server thread). The snapshot store runs the same `check`, so a value NBT cannot hold fails in `set`, not in `update`.
+- Unit tests, each with and without the facade: the EssentialsX sequence; a snapshot write is invisible until `update`; two states, last writer wins; the container after the block broke; `update(true)` onto air restores the data; `update` onto another type or after `setType` to another kind writes nothing; `update(false)` that answers `false` writes nothing; waxed sign; `copy()` is independent; live read and write without `update`; two async live writes both survive; depth and string limits.
+
+**S2 system** (`stability-perf-engineer`)
+
+- Differential with Paper: a fixture plugin writes on a sign (`SignChangeEvent` plus `update`, and `getState(false)`), a chest and a hopper; edit the sign, unload and reload the chunk, restart, read, break, replace, read.
+- The same world: Eris with plugins, Eris without plugins (load, change and save the chunk), Eris with plugins: the data is there. A world saved by Paper read by Eris, and the other way round.
+- EssentialsX sign creation and use without an error. `ParityTest`, `ClientJoinTest`, `MixinAuditTest` and the test pack, because the Mixin is on `BlockEntity`.

@@ -251,7 +251,7 @@ class ThreadContractTest {
                     .as("ChunkCapture." + method.getName())
                     .isTrue();
         }
-        for (String name : List.of("blockLoot", "biome")) {
+        for (String name : List.of("blockLoot", "biome", "blockPersistentData")) {
             assertThat(
                             WorldBridge.class
                                     .getMethod(name, int.class, int.class, int.class)

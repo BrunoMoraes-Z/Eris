@@ -441,4 +441,35 @@ public interface WorldBridge {
     default boolean addEntity(EntityBridge entity) {
         throw new UnsupportedOperationException("WorldBridge#addEntity");
     }
+
+    // --- ADR-019 Amendment A: the defaults throw until the platform implements them -----------
+
+    /**
+     * The plugin data of the block entity at the position, vanilla or a mod's (ADR-019 Amendment
+     * A): what Paper keeps under {@code PublicBukkitValues}. The bytes have the form of {@link
+     * EntityBridge#persistentData()}: uncompressed binary NBT, one compound with an empty name; a
+     * zero-length array when the block entity has no plugin data. The caller owns the array. Empty
+     * when the world is unloaded or the position has no block entity. Same threading rules as
+     * {@link #blockState}.
+     */
+    @AnyThread
+    default Optional<byte[]> blockPersistentData(int x, int y, int z) {
+        throw new UnsupportedOperationException("WorldBridge#blockPersistentData");
+    }
+
+    /**
+     * Replaces the data of {@link #blockPersistentData}, in the same form; a zero-length array or
+     * an empty compound clears it. Data that differs marks the chunk for saving; equal data changes
+     * nothing. No neighbour is updated, nothing is sent to clients and the block entity is not told
+     * ({@code BlockEntity#setChanged} is not called): the data means nothing to the game. Loads the
+     * chunk like {@link #setBlockState}.
+     *
+     * @return {@code false} when the world is unloaded or the position has no block entity
+     * @throws IllegalArgumentException when the bytes are {@code null} or not exactly one compound;
+     *     nothing changes then
+     */
+    @MainThread
+    default boolean setBlockPersistentData(int x, int y, int z, byte[] nbt) {
+        throw new UnsupportedOperationException("WorldBridge#setBlockPersistentData");
+    }
 }
