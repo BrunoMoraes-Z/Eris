@@ -147,9 +147,10 @@ class WorldGuardDifferentialTest {
     static final List<String> NOT_PROVEN = List.of("hit player inside", "hit player outside");
 
     /**
-     * The steps that differ today, each documented in docs/PLUGIN-ROADMAP.md (WorldGuard block).
+     * The steps that differ today: none. The one there was, WorldEdit's notice that it runs without
+     * its adapter, went away when the adapter came on (ADR-059).
      */
-    static final List<String> KNOWN_DIFFERENCES = List.of("adapter notices");
+    static final List<String> KNOWN_DIFFERENCES = List.of();
 
     /**
      * The scripted region run. Every difference must be in {@link #KNOWN_DIFFERENCES}; the PvP rows

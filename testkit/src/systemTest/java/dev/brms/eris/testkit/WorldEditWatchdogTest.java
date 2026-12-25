@@ -40,8 +40,6 @@ class WorldEditWatchdogTest {
                                 "max-tick-time",
                                 Long.toString(LIMIT_MILLIS)));
         TestEnvironment.warmUp(directory, LaunchMode.ERIS, TIMEOUT);
-        // Until the database verdict is on (ADR-059, track D).
-        ErisTomlFixture.grantNms(directory, "WorldEdit");
         Path plugins = Files.createDirectories(directory.resolve("plugins"));
         for (Path jar :
                 new Path[] {TestEnvironment.worldEditPlugin(), TestEnvironment.wedrivePlugin()}) {
