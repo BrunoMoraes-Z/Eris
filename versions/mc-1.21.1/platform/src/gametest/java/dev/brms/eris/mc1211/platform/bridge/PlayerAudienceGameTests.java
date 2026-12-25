@@ -206,6 +206,32 @@ public final class PlayerAudienceGameTests {
     }
 
     @GameTest(template = "empty")
+    public static void tabTextsWithoutAConnectionAreNeitherStoredNorThrown(GameTestHelper helper) {
+        ServerPlayer player = join(helper, 0);
+        try {
+            PlayerBridge bridge = wrapped(helper, player);
+            var connection = player.connection;
+            sent(player);
+            // As during PlayerLoginEvent (ADR-056).
+            player.connection = null;
+            try {
+                bridge.setTabListComponents(TEXT, TEXT);
+            } finally {
+                player.connection = connection;
+            }
+            require(helper, player.getTabListHeader().getString().isEmpty(), "nothing stored");
+            bridge.setTabListComponents(TEXT, TEXT);
+            require(
+                    helper,
+                    only(sent(player), ClientboundTabListPacket.class).size() == 1,
+                    "the same texts are sent once there is a connection");
+        } finally {
+            leave(helper, player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void playerSoundsReachOnlyThatPlayer(GameTestHelper helper) {
         ServerPlayer player = join(helper, 0);
         ServerPlayer other = join(helper, 1);

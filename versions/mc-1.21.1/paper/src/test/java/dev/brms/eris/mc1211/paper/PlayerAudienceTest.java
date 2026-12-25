@@ -100,6 +100,51 @@ class PlayerAudienceTest {
     }
 
     @Test
+    void tabTextsSetInTheLoginEventAreKeptAndSentWithTheNextCall() {
+        var plugin = Bukkit.getPluginManager().getPlugin("Hello");
+        var marker = new org.bukkit.event.Listener() {};
+        Bukkit.getPluginManager()
+                .registerEvent(
+                        org.bukkit.event.player.PlayerLoginEvent.class,
+                        marker,
+                        org.bukkit.event.EventPriority.NORMAL,
+                        (listener, event) ->
+                                ((org.bukkit.event.player.PlayerLoginEvent) event)
+                                        .getPlayer()
+                                        .sendPlayerListHeaderAndFooter(text("h"), text("f")),
+                        plugin);
+        try {
+            FakeBridge.FakePlayer fake = new FakeBridge.FakePlayer("AudienceLogin");
+            fake.game = bridge;
+            bridge.login.fire(
+                    new dev.brms.eris.bridge.PlayerLogin(
+                            fake,
+                            java.net.InetAddress.getLoopbackAddress(),
+                            "",
+                            dev.brms.eris.bridge.LoginResult.ALLOWED,
+                            ""));
+            assertThat(fake.tabHeader).as("no connection yet").isNull();
+            bridge.online.add(fake);
+            bridge.join.fire(new dev.brms.eris.bridge.PlayerJoin(fake));
+            assertThat(fake.tabHeader).as("join sends nothing, as on Paper").isNull();
+            Player player = Bukkit.getPlayer(fake.uuid());
+            assertThat(player.playerListHeader()).isEqualTo(text("h"));
+            player.sendPlayerListFooter(text("f2"));
+            assertThat(fake.tabHeader).isEqualTo(json(text("h")));
+            assertThat(fake.tabFooter).isEqualTo(json(text("f2")));
+        } finally {
+            org.bukkit.event.HandlerList.unregisterAll(marker);
+        }
+    }
+
+    @Test
+    void aNullActionBarIsEmptyNotTheWordNull() {
+        Joined j = join();
+        j.player.sendActionBar((Component) null);
+        assertThat(j.fake.presentation).containsExactly("bar " + json(Component.empty()));
+    }
+
+    @Test
     void actionBarTakesAllItsForms() {
         Joined j = join();
         Component hex = text("hex").color(TextColor.color(0x12, 0x34, 0x56));

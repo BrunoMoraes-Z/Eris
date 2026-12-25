@@ -983,7 +983,8 @@ public class ErisPlayer extends UnsupportedPlayer {
 
     @Override
     public void sendActionBar(Component message) {
-        actionBar(Presentation.json(message));
+        // CraftPlayer's asVanillaNullToEmpty: null sends an empty action bar.
+        actionBar(Presentation.json(message == null ? Component.empty() : message));
     }
 
     @Override
