@@ -13,9 +13,7 @@ import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -27,11 +25,6 @@ import org.bukkit.plugin.java.JavaPlugin;
  * output, only its order). One console line "skindrive: &lt;event&gt; &lt;name&gt;
  * textures=&lt;hash&gt; sig=&lt;hash&gt;". The fixture never calls the network and uses the public
  * Paper API only.
- *
- * <p>A test can also give a name the textures that an online-mode login would have carried, with
- * {@code premium.<name>.value} and {@code premium.<name>.signature} in the config: they are put on
- * the pre-login profile at the lowest priority, before SkinsRestorer reads it. This stands in for
- * the profile of the session server; it does not authenticate anything.
  */
 public final class SkinDrivePlugin extends JavaPlugin implements Listener {
 
@@ -42,18 +35,6 @@ public final class SkinDrivePlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(this, this);
         getServer().getScheduler().runTaskTimer(this, this::poll, 5L, 5L);
         say("enabled");
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onPreLogin(AsyncPlayerPreLoginEvent event) {
-        String path = "premium." + event.getName() + ".";
-        String value = getConfig().getString(path + "value");
-        if (value != null) {
-            event.getPlayerProfile()
-                    .setProperty(
-                            new ProfileProperty(
-                                    "textures", value, getConfig().getString(path + "signature")));
-        }
     }
 
     @EventHandler

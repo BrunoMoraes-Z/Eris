@@ -243,28 +243,40 @@ class SkinsRestorerDifferentialTest {
     private static final String OTHER = textures("Friend", 5);
 
     /**
-     * The setup of a real report, with ProtocolLib installed: the login profile already carries
-     * textures (the {@code skindrive} fixture stands in for the session server), nothing is stored
-     * for the player, and the player runs the short {@code /skin <name>} form, first with the own
-     * name and then with another player's. The Mojang lookups are answered by SkinsRestorer's own
+     * The setup of a real report: online mode, the owner's plugin set, nothing stored for the
+     * player, and the short {@code /skin <name>} form, first with the own name and then with
+     * another player's. The textures come from a local session service that both servers reach
+     * through authlib's {@code minecraft.api.*.host} properties, so they go through the same
+     * authentication code as Mojang's. The Mojang lookups of SkinsRestorer are answered by its own
      * cache files, stamped in the year 2100: the plugin expires a cached UUID after 60 seconds, and
      * the two servers of a run do not reach the command equally fast.
      */
-    static FixtureScript premiumScript() {
+    static FixtureScript premiumScript(String sessionService) {
         long never = 4_102_444_800L;
         UUID friend = offline("Friend");
-        return FixtureScript.named("skinsrestorer-premium")
-                .plugin(TestEnvironment.skinsRestorerPlugin())
-                .plugin(TestEnvironment.skinDrivePlugin())
-                .plugin(TestEnvironment.protocolLibPlugin())
-                .file(
+        FixtureScript.Builder builder =
+                FixtureScript.named("skinsrestorer-premium")
+                        .jvmArg("-Dminecraft.api.session.host=" + sessionService)
+                        .jvmArg("-Dminecraft.api.services.host=" + sessionService)
+                        .prepare(SkinsRestorerDifferentialTest::onlineMode);
+        for (java.nio.file.Path plugin :
+                List.of(
+                        TestEnvironment.skinsRestorerPlugin(),
+                        TestEnvironment.skinDrivePlugin(),
+                        TestEnvironment.protocolLibPlugin(),
+                        TestEnvironment.essentialsPlugin(),
+                        TestEnvironment.essentialsSpawnPlugin(),
+                        TestEnvironment.vaultPlugin(),
+                        TestEnvironment.placeholderApiPlugin(),
+                        TestEnvironment.worldEditPlugin(),
+                        TestEnvironment.worldGuardPlugin(),
+                        TestEnvironment.griefPreventionPlugin(),
+                        TestEnvironment.chestShopPlugin())) {
+            builder.plugin(plugin);
+        }
+        return builder.file(
                         "plugins/SkinsRestorer/config.yml",
                         CONFIG + "commands:\n  skinChangeCooldown: 0\n  skinErrorCooldown: 0\n")
-                .file(
-                        "plugins/SkinDrive/config.yml",
-                        "premium:\n"
-                                + premium("SkinA", OWN_A, signature(3))
-                                + premium("SkinB", OWN_B, signature(4)))
                 .file("plugins/SkinsRestorer/cache/SkinA.mojangcache", cache(SKIN_A, never))
                 .file("plugins/SkinsRestorer/cache/Friend.mojangcache", cache(friend, never))
                 .file(
@@ -283,9 +295,73 @@ class SkinsRestorerDifferentialTest {
                 .build();
     }
 
+    private static void onlineMode(DifferentialRun.Target target, java.nio.file.Path directory)
+            throws IOException {
+        java.nio.file.Path file = directory.resolve("server.properties");
+        String properties = java.nio.file.Files.readString(file);
+        java.nio.file.Files.writeString(
+                file,
+                properties.replace("online-mode=false", "online-mode=true")
+                        + "enforce-secure-profile=false\n");
+    }
+
+    /**
+     * A session service that knows {@code SkinA} and {@code SkinB}: {@code hasJoined} answers with
+     * the profile and its signed textures, every other request with 404.
+     */
+    private static com.sun.net.httpserver.HttpServer sessionService() throws IOException {
+        Map<String, String> textures = Map.of("SkinA", OWN_A, "SkinB", OWN_B);
+        Map<String, String> signatures = Map.of("SkinA", signature(3), "SkinB", signature(4));
+        var server =
+                com.sun.net.httpserver.HttpServer.create(
+                        new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext(
+                "/",
+                exchange -> {
+                    String name = null;
+                    String query = String.valueOf(exchange.getRequestURI().getQuery());
+                    for (String pair : query.split("&")) {
+                        if (pair.startsWith("username=")) {
+                            name = pair.substring("username=".length());
+                        }
+                    }
+                    if (exchange.getRequestURI().getPath().endsWith("/hasJoined")
+                            && textures.containsKey(name)) {
+                        byte[] body =
+                                ("{\"id\":\""
+                                                + offline(name).toString().replace("-", "")
+                                                + "\",\"name\":\""
+                                                + name
+                                                + "\",\"properties\":[{\"name\":\"textures\","
+                                                + "\"value\":\""
+                                                + textures.get(name)
+                                                + "\",\"signature\":\""
+                                                + signatures.get(name)
+                                                + "\"}]}")
+                                        .getBytes(StandardCharsets.UTF_8);
+                        exchange.getResponseHeaders().add("Content-Type", "application/json");
+                        exchange.sendResponseHeaders(200, body.length);
+                        exchange.getResponseBody().write(body);
+                    } else {
+                        exchange.sendResponseHeaders(404, -1);
+                    }
+                    exchange.close();
+                });
+        server.start();
+        return server;
+    }
+
     @Test
     void aPremiumProfileReachesTheClientsTheSameOnPaperAndOnEris() throws Exception {
-        Result result = DifferentialRun.both(premiumScript());
+        var sessions = sessionService();
+        Result result;
+        try {
+            result =
+                    DifferentialRun.both(
+                            premiumScript("http://127.0.0.1:" + sessions.getAddress().getPort()));
+        } finally {
+            sessions.stop(0);
+        }
         System.out.println(result.markdown());
         org.junit.jupiter.api.Assertions.assertEquals(List.of(), result.failures());
         // The only differences are the known ones of KNOWN_DIFFERENCES: a stationary second
@@ -573,16 +649,6 @@ class SkinsRestorerDifferentialTest {
                 + "\",\"skinIdentifier\":{\"identifier\":\""
                 + skin
                 + "\",\"type\":\"CUSTOM\"},\"offlineModeWarningDismissed\":true,\"dataVersion\":2}";
-    }
-
-    private static String premium(String name, String value, String signature) {
-        return "  "
-                + name
-                + ":\n    value: \""
-                + value
-                + "\"\n    signature: \""
-                + signature
-                + "\"\n";
     }
 
     private static String cache(UUID id, long epochSeconds) {

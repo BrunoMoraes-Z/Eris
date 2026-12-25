@@ -96,8 +96,8 @@ public final class MinimalClient implements AutoCloseable {
     }
 
     private final Socket socket;
-    private final DataInputStream in;
-    private final DataOutputStream out;
+    private DataInputStream in;
+    private DataOutputStream out;
     private int compressionThreshold = -1;
     private int entityId = -1;
 
@@ -229,13 +229,7 @@ public final class MinimalClient implements AutoCloseable {
                 case 0x00 -> {
                     return new JoinResult(false, plainJson(reason(packet)), trace, channels);
                 }
-                case 0x01 -> {
-                    return new JoinResult(
-                            false,
-                            "The server asked for encryption (online mode)",
-                            trace,
-                            channels);
-                }
+                case 0x01 -> encrypt(packet);
                 case 0x02 -> {
                     send(0x03, new byte[0]); // Login Acknowledged
                     if (behaviour.commonNegotiation()) {
@@ -262,6 +256,75 @@ public final class MinimalClient implements AutoCloseable {
                 default -> throw new IOException("Unexpected login packet " + trace);
             }
         }
+    }
+
+    /**
+     * The client's half of the online-mode handshake (Encryption Request, 0x01): send the shared
+     * secret and the server's challenge, both under its public key, and switch the connection to
+     * AES/CFB8. The session-service "join" call of a real client is left out, so this works only
+     * against a test session service that accepts every name.
+     */
+    private void encrypt(Packet request) throws IOException {
+        DataInputStream data = new DataInputStream(new ByteArrayInputStream(request.data()));
+        readString(data); // server id
+        byte[] publicKey = data.readNBytes(readVarInt(data));
+        byte[] challenge = data.readNBytes(readVarInt(data));
+        try {
+            byte[] secret = new byte[16];
+            new java.security.SecureRandom().nextBytes(secret);
+            var key =
+                    java.security.KeyFactory.getInstance("RSA")
+                            .generatePublic(new java.security.spec.X509EncodedKeySpec(publicKey));
+            var rsa = javax.crypto.Cipher.getInstance("RSA/ECB/PKCS1Padding");
+            rsa.init(javax.crypto.Cipher.ENCRYPT_MODE, key);
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream response = new DataOutputStream(bytes);
+            for (byte[] plain : List.of(secret, challenge)) {
+                byte[] sealed = rsa.doFinal(plain);
+                writeVarInt(response, sealed.length);
+                response.write(sealed);
+            }
+            send(0x01, bytes.toByteArray());
+            in = new DataInputStream(decrypting(socket.getInputStream(), cipher(false, secret)));
+            out =
+                    new DataOutputStream(
+                            new javax.crypto.CipherOutputStream(
+                                    socket.getOutputStream(), cipher(true, secret)));
+        } catch (java.security.GeneralSecurityException e) {
+            throw new IOException("Could not answer the encryption request", e);
+        }
+    }
+
+    private static javax.crypto.Cipher cipher(boolean encrypt, byte[] secret)
+            throws java.security.GeneralSecurityException {
+        var aes = javax.crypto.Cipher.getInstance("AES/CFB8/NoPadding");
+        aes.init(
+                encrypt ? javax.crypto.Cipher.ENCRYPT_MODE : javax.crypto.Cipher.DECRYPT_MODE,
+                new javax.crypto.spec.SecretKeySpec(secret, "AES"),
+                new javax.crypto.spec.IvParameterSpec(secret));
+        return aes;
+    }
+
+    /** CFB8 is byte for byte, so {@code available()} stays that of the socket. */
+    private static java.io.InputStream decrypting(
+            java.io.InputStream raw, javax.crypto.Cipher aes) {
+        return new java.io.FilterInputStream(raw) {
+            @Override
+            public int read() throws IOException {
+                byte[] one = new byte[1];
+                return read(one, 0, 1) < 0 ? -1 : one[0] & 0xFF;
+            }
+
+            @Override
+            public int read(byte[] buffer, int offset, int length) throws IOException {
+                int read = super.read(buffer, offset, length);
+                if (read > 0) {
+                    byte[] plain = aes.update(buffer, offset, read);
+                    System.arraycopy(plain, 0, buffer, offset, read);
+                }
+                return read;
+            }
+        };
     }
 
     private JoinResult configuration(List<String> trace, List<String> channels)

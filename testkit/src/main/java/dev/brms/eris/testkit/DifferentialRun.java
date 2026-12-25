@@ -202,6 +202,8 @@ public final class DifferentialRun {
             directory = paper.newServer(name, Map.of("server-port", Integer.toString(port)));
             command = paper.command();
             warmUp(directory, command);
+            command = new ArrayList<>(command);
+            command.addAll(1, script.jvmArgs());
         } else {
             directory =
                     TestEnvironment.newServer(name, Map.of("server-port", Integer.toString(port)));
@@ -212,7 +214,10 @@ public final class DifferentialRun {
                                     LaunchMode.ERIS,
                                     TestEnvironment.java(),
                                     TestEnvironment.erisJar(),
-                                    TestEnvironment.baseJvmArgs(),
+                                    java.util.stream.Stream.concat(
+                                                    TestEnvironment.baseJvmArgs().stream(),
+                                                    script.jvmArgs().stream())
+                                            .toList(),
                                     List.of(),
                                     "differential")
                             .command();

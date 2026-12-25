@@ -22,19 +22,21 @@ public record FixtureScript(
         List<Path> plugins,
         List<Step> steps,
         Map<String, String> files,
-        List<Prepare> prepares) {
+        List<Prepare> prepares,
+        List<String> jvmArgs) {
 
     public FixtureScript {
         plugins = List.copyOf(plugins);
         steps = List.copyOf(steps);
         files = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(files));
         prepares = List.copyOf(prepares);
+        jvmArgs = List.copyOf(jvmArgs);
     }
 
     /** A script with seeded text files and no other preparation. */
     public FixtureScript(
             String name, List<Path> plugins, List<Step> steps, Map<String, String> files) {
-        this(name, plugins, steps, files, List.of());
+        this(name, plugins, steps, files, List.of(), List.of());
     }
 
     /**
@@ -260,6 +262,7 @@ public record FixtureScript(
         private final List<Step> steps = new ArrayList<>();
         private final Map<String, String> files = new LinkedHashMap<>();
         private final List<Prepare> prepares = new ArrayList<>();
+        private final List<String> jvmArgs = new ArrayList<>();
 
         private Builder(String name) {
             this.name = name;
@@ -282,6 +285,12 @@ public record FixtureScript(
         /** Runs {@code prepare} on the server directory before the server starts. */
         public Builder prepare(Prepare prepare) {
             prepares.add(prepare);
+            return this;
+        }
+
+        /** Adds a JVM argument to the server's command line, on both targets (not the warm-up). */
+        public Builder jvmArg(String argument) {
+            jvmArgs.add(argument);
             return this;
         }
 
@@ -384,7 +393,7 @@ public record FixtureScript(
         }
 
         public FixtureScript build() {
-            return new FixtureScript(name, plugins, steps, files, prepares);
+            return new FixtureScript(name, plugins, steps, files, prepares, jvmArgs);
         }
     }
 }
