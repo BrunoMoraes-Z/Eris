@@ -88,7 +88,7 @@ class EntityStateDifferentialTest {
                 result,
                 "zap pig: now=ZOMBIFIED_PIGLIN",
                 "PigZapEvent PIG",
-                "zap villager: now=WITCH",
+                "zap villager: now=WITCH hurt=true",
                 "zap creeper: now=CREEPER hurt=true powered=true",
                 "fire refused: alight=false",
                 "fire control: alight=true",
@@ -116,8 +116,8 @@ class EntityStateDifferentialTest {
         requireSame(result);
         requireOnBoth(
                 result,
-                "zap pig: now=PIG",
-                "zap villager: now=VILLAGER",
+                "zap pig: now=PIG hurt=false",
+                "zap villager: now=VILLAGER hurt=false",
                 "zap creeper: now=CREEPER hurt=true powered=false");
     }
 }
