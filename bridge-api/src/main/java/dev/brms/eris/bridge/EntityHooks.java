@@ -62,4 +62,10 @@ public interface EntityHooks {
     default HookPoint<ItemDespawn> itemDespawn() {
         return HookPoint.none();
     }
+
+    /** Changes of an entity's state that plugins may refuse (ADR-050). */
+    @AnyThread
+    default EntityStateHooks entityState() {
+        return EntityStateHooks.none();
+    }
 }

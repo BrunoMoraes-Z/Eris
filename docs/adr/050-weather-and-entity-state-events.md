@@ -1,6 +1,6 @@
 # ADR-050: Weather and entity state events
 
-- Status: Proposed; design by `eris-architect`. Weather and lightning (tracks E1a and E1b) are implemented, the entity state events (E2) are not. Owner questions at the end carry defaults
+- Status: Proposed; design by `eris-architect`. Weather and lightning (tracks E1a and E1b) are implemented, the platform half of the entity state events (E2a) is implemented, the binding (E2b) is not. Owner questions at the end carry defaults
 - Date: 2026-12-24
 - Relates to: ADR-016 (fake players), ADR-019 (persistent data format, not written), ADR-022 (`strikeLightning`, `ErisLightning`), ADR-027 (mob targets), ADR-028 and ADR-031 (mod veto, plugin cancel), ADR-039 (hook form), ADR-042 (handler lists), ADR-044 (entity spawn hook)
 - Not here: ADR-043 (player actions), ADR-045 (entities changing blocks), ADR-046 (growth), ADR-047 (vehicles, brewed and thrown potions, portals)
@@ -105,6 +105,8 @@ A `FakePlayer` never fires, as actor or as victim (ADR-016).
 - Before it fires, the handler copies position, age, AI flag, name, persistence and invulnerability to the new mob, so plugins see a usable entity. The game repeats the same copies **[to verify: harmless for mod mobs]**. The new mob has no equipment yet during the event (known difference).
 - **Reason from the two types:** villager to zombie villager `INFECTION`, zombie villager to villager `CURED`, zombie kinds in water `DROWNED`, skeleton to stray `FROZEN`, piglins `PIGLIN_ZOMBIFIED`, everything else `UNKNOWN`. A hoglin is `UNKNOWN` on Paper as well **[verified]**.
 - **Reset the timer after a refusal**, or the game asks again every tick. NeoForge hands the timer's setter to `EventHooks#canLivingConvert`; an MRV there notes it while the hook is active. Zombie, skeleton and zombie villager get 300, piglin and hoglin 0. This matches Paper, except that Paper ends a refused cure, while on Eris it is asked again after the timer runs out.
+- **As built (E2a):** the `twilightforest:rising_zombie` of the test pack turns into a zombie and uses the result without a null check, so its conversion fires nothing and cannot be refused (a refusal would stop the server). The other `convertTo` callers of the pack handle null **[verified in bytecode]**.
+- **As built (E2a):** `TransformReason` values without a site here (`SHEARED`, `SPLIT`, `METAMORPHOSIS`) are not in the payload's enum. A `LIGHTNING` payload with a zombified piglin as replacement is `PigZapEvent` alone; any other is `EntityZapEvent`, then `EntityTransformEvent`.
 
 **Pig and villager struck by lightning** do not use `convertTo`. Answering null at `create` would fall through to the normal strike and hurt the animal, but on Paper nothing happens to it. So: WWC on `EventHooks#onLivingConvert` decides, and the calls that follow (add to the world, `releaseAllPois` for the villager, `discard`) are skipped through a `@Share`d flag.
 
