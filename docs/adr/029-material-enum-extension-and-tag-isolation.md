@@ -212,7 +212,7 @@ Decision 2 of ADR-057, applied to `org.bukkit.Material` and `com.destroystokyo.p
 - **Published data** per constant: name, key, maximum stack size and maximum damage. The last two are fields of `Material`, so they cannot come from the registry later. Damage is capped at 32,767 because the field is a `short`. `bridge-api` already has all of it.
 - **Vanilla names** for the collision check come from a list written at build time. Reading `Material.values()` would initialise the class too early.
 - **Failure policy** as in ADR-057: the enum stays vanilla, one SEVERE line, today's placeholder behaviour. A Paper pin with another class shape fails the build.
-- ADR-026 asks for each replaced class by name. This amendment allows these two, and `com.destroystokyo.paper.MaterialTags` in track 4.
+- ADR-026 asks for each replaced class by name. This amendment allows these two, and `com.destroystokyo.paper.MaterialTags` in track 4. Each needs its row in `docs/THIRD-PARTY.md` and in the shipped notices, as in ADR-057 decision 5.
 
 Constants written as real fields of the class (the run-time design allowed it) are rejected: a class file holds at most 65,535 fields, fewer than ATM10 has entries.
 
@@ -224,13 +224,13 @@ Names follow decision 2. With no collision in either pack a name depends only on
 2. **Order.** ChestShop finds the item of a shortened sign text by taking the first match in `Material.values()` **[bytecode]**. With the table's order a new mod comes last and cannot take over an existing shop sign. With sorted keys it could, and the shop would sell another item.
 3. It tells a removed mod's name from a typing error (A4).
 
-A row is the key and the name; the item and block flags are dropped. The file is created only when plugins run and a mod entry exists.
+Keys that are new in the same start are appended sorted by key, so the first start does not depend on mod loading. A row is the key and the name; the item and block flags are dropped. The file is created only when plugins run and a mod entry exists.
 
 ### A4. Saved data
 
 Today a mod's item is saved as `type: STRUCTURE_VOID` with the real key in its meta (`eris-type`). Three rules, all needed **before** the constants exist:
 
-1. **Files written by today's builds must still load.** `ErisItemStack` and `ErisItemFactory` recover the real item only if its key has no constant. Once it has one, every mod item in existing kits and shops would load as a real structure void. The test must become "is not a vanilla key", and only for a meta that was read from saved data. A live structure void that receives a mod item's meta must stay what it is.
+1. **Files written by today's builds must still load.** `ErisItemStack` and `ErisItemFactory` recover the real item only if its key has no constant. Once it has one, every mod item in existing kits and shops would load as a real structure void. The test must become "is not a vanilla key", in these two and in `ErisItems.snapshotOf`. It applies to every meta, not only to one just read from a file: ChestShop builds the item of an old sign as `new ItemStack(STRUCTURE_VOID)` plus the meta of a stack from its database **[bytecode]**. Accepted, as today: a plugin that puts a mod item's meta on a real structure void gets the mod item.
 2. **A removed mod must not delete saved items.** `ItemStack.deserialize` asks `UnsafeValues#getMaterial(name, version)`, which is Eris code. A null answer makes the constructor throw, Bukkit logs it and returns null for the item, and the plugin's next save can erase it **[bytecode]**. For a name in the table without a live constant, Eris answers the placeholder instead. The meta keeps the key, the item is saved again unchanged, and it works again when the mod returns. Giving such an item to a player fails with an error, as today.
 3. **Every item without a vanilla key is saved with its meta**, even an empty one. Today that depends on the placeholder type.
 
@@ -270,10 +270,10 @@ Size as in ADR-059. Each is merged alone, in this order; 4 is independent once 2
 
 | Track | Owner | Scope | Size | Acceptance |
 |---|---|---|---|---|
-| 1. Saved data | `paper-plugin-engineer` | A4 rules 1 and 3, `MaterialMapping` on real keys; nothing visible | S | YAML and `serializeAsBytes` data written by today's build load to the same item; a live structure void with a mod item's meta stays one |
-| 2. Constants | `paper-plugin-engineer` | A2, A3, A4 rule 2; reuses the build task of ADR-057 track 1, or brings it if this goes first | M | on the real layer: vanilla names, ordinals and keys unchanged, a colliding pair, 50,000 keys, `MaterialTags` initialises with all sizes as on Paper; table append, order, removed mod and corrupt file; a saved item survives remove, save and return of its mod; unpublished or failing list gives today's answers |
-| 3. Plugins on the pack | `stability-perf-engineer`, then `eris-compat-tester` | EssentialsX, GriefPrevention, ChestShop and WorldGuard with mod items and blocks | S | no new error at start, start time and heap recorded; a mod item in a kit and in a shop is the same item after a restart; protection of mod blocks is no weaker than before |
-| 4. Modded members of `MaterialTags` | `paper-plugin-engineer` | decision 3, with one call at the end of `MaterialTags.<clinit>` that adds members through a method of `MaterialSetTag`; no change to `BaseTag` | M | the equivalence gate and tag tests of the original acceptance |
+| 1. Saved data | `paper-plugin-engineer` | A4 rules 1 and 3, `MaterialMapping` on real keys; nothing visible | S | YAML and `serializeAsBytes` data written by today's build load to the same item, also when a plugin moves the loaded meta to `new ItemStack(STRUCTURE_VOID)`; all of it tested with a mod key that has a constant |
+| 2. Constants | `paper-plugin-engineer` | A2, A3, A4 rule 2; reuses the build task of ADR-057 track 1, or brings it if this goes first | M | on the real layer: vanilla names, ordinals and keys unchanged, a colliding pair, 50,000 keys, `MaterialTags` initialises with all sizes as on Paper; `Tag.*` holds a mod member only if the data tag lists it; table append, order, removed mod and corrupt file; a saved item survives remove, save and return of its mod; unpublished or failing list gives today's answers |
+| 3. Plugins on the pack | `stability-perf-engineer`, then `eris-compat-tester` | EssentialsX, GriefPrevention, ChestShop and WorldGuard with mod items and blocks | S | no new error at start, start time and heap recorded; a mod item in a kit and in a shop is the same item after a restart, and so is one from a kit, shop sign and shop database written by today's build; protection of mod blocks is no weaker than before |
+| 4. Modded members of `MaterialTags` | `paper-plugin-engineer` | decision 3, with one call at the end of `MaterialTags.<clinit>` that adds members through a method of `MaterialSetTag`; no change to `BaseTag` | M | the equivalence gate and `MaterialTags` tests of the original acceptance |
 | 5. WorldEdit | `paper-plugin-engineer`, run by `stability-perf-engineer` | A6, after track 2 and ADR-059 tracks A to D | M | on the pack: `//set` with mod properties, `//copy`, `//paste`, `//undo`, `//replace` and a schematic round trip; a filled mod chest keeps its contents through `//set 0` and `//undo` with no item lost or duplicated; the table is complete; time and heap recorded against A1 |
 
 Track 1 must be in the build before or together with track 2. Track 2 without it damages saved items.
