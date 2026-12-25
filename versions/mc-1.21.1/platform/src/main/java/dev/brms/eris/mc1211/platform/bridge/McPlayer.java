@@ -635,23 +635,66 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
     }
 
     @Override
+    public void sendActionBar(String componentJson) {
+        send(
+                "player action bar",
+                () ->
+                        new net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket(
+                                Texts.json(componentJson, server.registryAccess())));
+    }
+
+    @Override
+    public void setTitleTimes(int fadeIn, int stay, int fadeOut) {
+        send(
+                "player title",
+                () ->
+                        new net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket(
+                                fadeIn, stay, fadeOut));
+    }
+
+    @Override
+    public void sendTitleComponent(String componentJson) {
+        send(
+                "player title",
+                () ->
+                        new net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket(
+                                Texts.json(componentJson, server.registryAccess())));
+    }
+
+    @Override
+    public void sendSubtitleComponent(String componentJson) {
+        send(
+                "player title",
+                () ->
+                        new net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket(
+                                Texts.json(componentJson, server.registryAccess())));
+    }
+
+    /** One packet to this player, built only when there is a connection to send it to. */
+    private void send(
+            String operation,
+            java.util.function.Supplier<net.minecraft.network.protocol.Packet<?>> packet) {
+        bridge.requireMainThread(operation);
+        ServerPlayer player = current();
+        if (player != null && player.connection != null) {
+            player.connection.send(packet.get());
+        }
+    }
+
+    @Override
     public void playSound(
-            LocationRecord at, String soundKey, String category, float volume, float pitch) {
+            LocationRecord at,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed) {
         bridge.requireMainThread("player sound");
         ServerPlayer player = current();
-        net.minecraft.resources.ResourceLocation id =
-                net.minecraft.resources.ResourceLocation.tryParse(soundKey);
-        if (player == null || player.connection == null || id == null) {
+        var sound = Sounds.holder(soundKey);
+        if (player == null || player.connection == null || sound == null) {
             return;
         }
-        net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> sound =
-                net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT
-                        .getHolder(id)
-                        .map(h -> (net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent>) h)
-                        .orElseGet(() ->
-                                net.minecraft.core.Holder.direct(
-                                        net.minecraft.sounds.SoundEvent.createVariableRangeEvent(
-                                                id)));
         player.connection.send(
                 new net.minecraft.network.protocol.game.ClientboundSoundPacket(
                         sound,
@@ -661,38 +704,67 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
                         at.z(),
                         volume,
                         pitch,
-                        player.getRandom().nextLong()));
+                        seed));
+    }
+
+    @Override
+    public void playSound(
+            dev.brms.eris.bridge.EntityBridge emitter,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed) {
+        bridge.requireMainThread("player sound");
+        ServerPlayer player = current();
+        var sound = Sounds.holder(soundKey);
+        Entity entity = emitter instanceof McEntity wrapper ? wrapper.live() : null;
+        if (player == null || player.connection == null || sound == null || entity == null) {
+            return;
+        }
+        player.connection.send(
+                new net.minecraft.network.protocol.game.ClientboundSoundEntityPacket(
+                        sound,
+                        net.minecraft.sounds.SoundSource.valueOf(category),
+                        entity,
+                        volume,
+                        pitch,
+                        seed));
     }
 
     @Override
     public void stopSound(String soundKey, String category) {
         bridge.requireMainThread("player sound");
         ServerPlayer player = current();
-        if (player != null && player.connection != null) {
-            player.connection.send(
-                    new net.minecraft.network.protocol.game.ClientboundStopSoundPacket(
-                            soundKey == null
-                                    ? null
-                                    : net.minecraft.resources.ResourceLocation.tryParse(soundKey),
-                            category == null
-                                    ? null
-                                    : net.minecraft.sounds.SoundSource.valueOf(category)));
+        net.minecraft.resources.ResourceLocation id =
+                soundKey == null
+                        ? null
+                        : net.minecraft.resources.ResourceLocation.tryParse(soundKey);
+        // A key that does not parse names no sound: it must not stop every sound.
+        if (player == null || player.connection == null || (soundKey != null && id == null)) {
+            return;
         }
+        player.connection.send(
+                new net.minecraft.network.protocol.game.ClientboundStopSoundPacket(
+                        id,
+                        category == null
+                                ? null
+                                : net.minecraft.sounds.SoundSource.valueOf(category)));
     }
 
     @Override
-    public void setTabListHeaderFooter(String legacyHeader, String legacyFooter) {
+    public void setTabListComponents(String headerJson, String footerJson) {
         bridge.requireMainThread("player tab list");
         ServerPlayer player = current();
         if (player != null) {
-            player.setTabListHeaderFooter(
-                    legacyHeader == null
-                            ? net.minecraft.network.chat.Component.empty()
-                            : Texts.legacy(legacyHeader),
-                    legacyFooter == null
-                            ? net.minecraft.network.chat.Component.empty()
-                            : Texts.legacy(legacyFooter));
+            player.setTabListHeaderFooter(tabText(headerJson), tabText(footerJson));
         }
+    }
+
+    private net.minecraft.network.chat.Component tabText(String componentJson) {
+        return componentJson == null
+                ? net.minecraft.network.chat.Component.empty()
+                : Texts.json(componentJson, server.registryAccess());
     }
 
     private String tabName;

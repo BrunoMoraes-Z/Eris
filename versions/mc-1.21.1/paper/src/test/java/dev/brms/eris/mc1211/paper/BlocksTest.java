@@ -589,8 +589,8 @@ class BlocksTest {
                         "stop custom.sound|null");
         player.setPlayerListHeader("head");
         player.setPlayerListFooter("foot");
-        assertThat(fake.tabHeader).isEqualTo("head");
-        assertThat(fake.tabFooter).isEqualTo("foot");
+        assertThat(fake.tabHeader).isEqualTo("\"head\"");
+        assertThat(fake.tabFooter).isEqualTo("\"foot\"");
         player.setPlayerListName("Nick");
         assertThat(player.getPlayerListName()).isEqualTo("Nick");
         player.setPlayerListName(null);
