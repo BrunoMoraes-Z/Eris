@@ -145,6 +145,67 @@ final class FakeWorlds implements WorldDirectory {
             return x + "," + y + "," + z;
         }
 
+        // ADR-055
+        volatile java.nio.file.Path folder = java.nio.file.Path.of("world").toAbsolutePath();
+        final List<String> biomeWrites = new CopyOnWriteArrayList<>();
+        final List<String> refreshed = new CopyOnWriteArrayList<>();
+        final List<String> ruleWrites = new CopyOnWriteArrayList<>();
+
+        /** The signal given at "x,y,z" towards a side, as "x,y,z/SIDE". */
+        final Map<String, Integer> signals = new java.util.concurrent.ConcurrentHashMap<>();
+
+        final Map<String, Integer> directSignals = new java.util.concurrent.ConcurrentHashMap<>();
+        final java.util.Set<String> neighbourSignals =
+                java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+        @Override
+        public java.nio.file.Path folder() {
+            return folder;
+        }
+
+        @Override
+        public boolean setBiome(int x, int y, int z, String biomeKey) {
+            game.requireMain("biome change");
+            biomeWrites.add(at(x, y, z) + "=" + biomeKey);
+            return true;
+        }
+
+        @Override
+        public boolean refreshChunk(int chunkX, int chunkZ) {
+            game.requireMain("chunk refresh");
+            refreshed.add(chunkX + "," + chunkZ);
+            return chunkX == 0;
+        }
+
+        @Override
+        public boolean setGameRule(String name, String value) {
+            game.requireMain("game rule change");
+            if (!rules.containsKey(name)) {
+                return false;
+            }
+            ruleWrites.add(name + "=" + value);
+            rules.put(name, value);
+            return true;
+        }
+
+        @Override
+        public int signal(int x, int y, int z, dev.brms.eris.bridge.BlockSide side) {
+            game.requireMain("redstone read");
+            return signals.getOrDefault(at(x, y, z) + "/" + side, 0);
+        }
+
+        @Override
+        public int directSignalTo(int x, int y, int z) {
+            game.requireMain("redstone read");
+            return directSignals.getOrDefault(at(x, y, z), 0);
+        }
+
+        @Override
+        public boolean hasNeighborSignal(int x, int y, int z) {
+            game.requireMain("redstone read");
+            return neighbourSignals.contains(at(x, y, z));
+        }
+
         @Override
         public int seaLevel() {
             return 63;

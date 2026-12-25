@@ -68,6 +68,35 @@ public class CraftPlayer extends CraftHumanEntity implements Player {
         playerDelegate().openBook(book);
     }
 
+    // These have a default in the API that would lose the component or ban another player
+    // (ADR-055); FacadeDefaultsTest fails when a new override of ErisPlayer has no forward here.
+
+    @Override
+    public void sendMessage(net.kyori.adventure.text.Component message) {
+        playerDelegate().sendMessage(message);
+    }
+
+    @Override
+    public void sendMessage(
+            net.kyori.adventure.identity.Identity source,
+            net.kyori.adventure.text.Component message,
+            net.kyori.adventure.audience.MessageType type) {
+        playerDelegate().sendMessage(source, message, type);
+    }
+
+    @SuppressWarnings("rawtypes") // the raw return type of the API
+    @Override
+    public org.bukkit.BanEntry banPlayer(
+            String reason, java.util.Date expires, String source, boolean kickIfOnline) {
+        return playerDelegate().banPlayer(reason, expires, source, kickIfOnline);
+    }
+
+    @SuppressWarnings("rawtypes") // the raw return type of the API
+    @Override
+    public org.bukkit.BanEntry banPlayerFull(String reason, java.util.Date expires, String source) {
+        return playerDelegate().banPlayerFull(reason, expires, source);
+    }
+
     @Override
     public boolean equals(Object other) {
         return other instanceof org.bukkit.OfflinePlayer player
