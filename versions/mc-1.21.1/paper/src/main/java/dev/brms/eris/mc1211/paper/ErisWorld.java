@@ -7,6 +7,7 @@ import dev.brms.eris.bridge.ChunkBridge;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.Vec3d;
 import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedWorld;
 import java.util.ArrayList;
@@ -821,19 +822,29 @@ public class ErisWorld extends UnsupportedWorld {
             org.bukkit.util.BoundingBox box, java.util.function.Predicate filter) {
         AsyncGuard.catchOp(server, "getNearbyEntities");
         Preconditions.checkArgument(box != null, "BoundingBox cannot be null");
-        return nearbyEntities(box, filter);
+        List<Entity> nearby = new ArrayList<>();
+        if (Double.isNaN(box.getMinX() + box.getMinY() + box.getMinZ())
+                || Double.isNaN(box.getMaxX() + box.getMaxY() + box.getMaxZ())) {
+            return nearby;
+        }
+        Vec3d min = corner(box.getMinX(), box.getMinY(), box.getMinZ());
+        Vec3d max = corner(box.getMaxX(), box.getMaxY(), box.getMaxZ());
+        for (EntityBridge found : bridge.entitiesIntersecting(min, max)) {
+            Entity entity = server.objects().entity(found);
+            if (filter == null || filter.test(entity)) {
+                nearby.add(entity);
+            }
+        }
+        return nearby;
     }
 
-    /**
-     * The entities whose bounding box intersects {@code box}. Only the CraftBukkit facade can
-     * answer (ADR-012): {@code bridge-api} carries positions, not entity bounding boxes.
-     *
-     * @param filter a {@code Predicate<? super Entity>}, or {@code null}
-     */
-    @SuppressWarnings("rawtypes")
-    protected Collection<Entity> nearbyEntities(
-            org.bukkit.util.BoundingBox box, java.util.function.Predicate filter) {
-        throw Unsupported.method("World#getNearbyEntities");
+    /** The bridge's vectors are finite: an infinite side becomes the last finite value. */
+    private static Vec3d corner(double x, double y, double z) {
+        return new Vec3d(finite(x), finite(y), finite(z));
+    }
+
+    private static double finite(double value) {
+        return Double.isInfinite(value) ? Math.copySign(Double.MAX_VALUE, value) : value;
     }
 
     // --- Chunks -----------------------------------------------------------------------------

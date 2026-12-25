@@ -321,6 +321,22 @@ final class FakeWorlds implements WorldDirectory {
             return thunderTime;
         }
 
+        /** The boxes asked for, as the bridge got them. */
+        final List<Vec3d[]> searches = new CopyOnWriteArrayList<>();
+
+        /** The fake's entities are points: a box holds those whose position is inside. */
+        @Override
+        public List<EntityBridge> entitiesIntersecting(Vec3d min, Vec3d max) {
+            game.requireMain("entity search");
+            searches.add(new Vec3d[] {min, max});
+            return entities.stream()
+                    .filter(e -> e.location().x() >= min.x() && e.location().x() <= max.x())
+                    .filter(e -> e.location().y() >= min.y() && e.location().y() <= max.y())
+                    .filter(e -> e.location().z() >= min.z() && e.location().z() <= max.z())
+                    .map(e -> (EntityBridge) e)
+                    .toList();
+        }
+
         @Override
         public Optional<EntityBridge> spawnEntity(LocationRecord at, String entityTypeKey) {
             game.requireMain("entity spawn");
