@@ -313,7 +313,27 @@ final class ErisProfileBanList implements ProfileBanList {
             return null;
         }
         server.pendingBans().cancel(name);
-        return ban(offlineUuid(name), name, reason, source, Instant.now(), end);
+        UUID offline = offlineUuid(name);
+        warnOfOtherUuid(name, offline);
+        return ban(offline, name, reason, source, Instant.now(), end);
+    }
+
+    /** A login plugin may give other UUIDs without a proxy flag: then this ban stops nobody. */
+    private void warnOfOtherUuid(String name, UUID offline) {
+        server.bridge()
+                .profiles()
+                .cached(name)
+                .map(ProfileData::uuid)
+                .filter(other -> !other.equals(offline))
+                .ifPresent(other ->
+                        server.getLogger()
+                                .warning(
+                                        "[Eris] Banned the offline UUID of '"
+                                                + name
+                                                + "', but "
+                                                + other
+                                                + " is also recorded under that name. If that is the"
+                                                + " player, ban by UUID"));
     }
 
     /** Writes one ban and saves. */

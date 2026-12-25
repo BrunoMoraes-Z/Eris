@@ -137,6 +137,8 @@ The two existing wraps of `canPlayerLogin` (login and configuration phase) first
 - Name searches reuse one listing of the player data directory for 5 seconds, adding whoever joins or quits meanwhile. The proxy flags are read once.
 - `OfflinePlayer#isBanned` off the main thread waits 250 ms for the tick and then answers from the cache.
 
+- A profile with only a name, completed from the cache (`completeFromCache`, `complete`), takes the current owner. When only the cache's match answers it takes that UUID and is unproven, like the offline player above.
+
 ## Consequences
 
 - No new hook, Mixin or idle cost. The calls cost something only when a plugin makes them.
@@ -145,6 +147,7 @@ The two existing wraps of `canPlayerLogin` (login and configuration phase) first
   - A `/pardon` while a lookup is pending does not reach the waiting ban: after `/ban` and `/pardon`, or a lone `/pardon` (which only says that the player is not banned), the answer still bans. The binding does not see vanilla commands, and seeing them needs a new bridge hook. `/pardon` again after the INFO line that reports the ban. A plugin's pardon does cancel it.
   - An IPv6 address ban is saved but never matches at login: the game cuts the address at the first colon. Vanilla and Paper do the same. A WARN says so when a plugin writes one.
   - An offline-mode server behind BungeeCord with `bungeecord = true` counts as Mojang identity: the ban of a name nobody is proven to hold waits for Mojang and can land on a Mojang UUID that never joins, or not at all.
+  - With a login plugin that gives Mojang UUIDs and no proxy flag, a ban by name of a player nothing proves to hold it lands on the offline UUID and stops nobody. A WARN names the other UUID recorded under the name, when the directory has one.
   - A UUID from `getPlayerUniqueId(name)`, or a profile a plugin builds itself from an unproven UUID, is banned as that UUID.
   - A player banned under an old name cannot be pardoned by the new name; the WARN says so and the old name or the UUID works. A temporary ban that is still in the file after the plugins were removed breaks one login, which is the game's own fault. `/ban` and `/pardon` still ask Mojang on the main thread, as in the game.
 

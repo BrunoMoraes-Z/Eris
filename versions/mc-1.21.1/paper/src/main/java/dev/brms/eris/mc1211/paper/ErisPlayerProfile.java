@@ -246,14 +246,31 @@ final class ErisPlayerProfile extends UnsupportedPlayerProfile {
         if (!server.isPrimaryThread()) {
             return isComplete();
         }
-        Optional<ProfileData> cached = Optional.empty();
         if (uuid != null) {
-            cached = server.bridge().profiles().cached(uuid);
+            server.bridge().profiles().cached(uuid).ifPresent(this::absorb);
         } else if (name != null) {
-            cached = server.bridge().profiles().cached(name);
+            completeByName(name);
         }
-        cached.ifPresent(this::absorb);
         return isComplete();
+    }
+
+    /**
+     * The current holder of the name first. The cache's match alone may be a former holder, so a
+     * profile completed from it is marked: a ban of it goes by the name (ADR-052).
+     */
+    private void completeByName(String asked) {
+        var profiles = server.bridge().profiles();
+        Optional<ProfileData> owner = profiles.currentOwner(asked);
+        if (owner.isPresent()) {
+            absorb(owner.get());
+            profiles.cached(owner.get().uuid()).ifPresent(this::absorb);
+            return;
+        }
+        profiles.cached(asked)
+                .ifPresent(match -> {
+                    absorb(match);
+                    unproven(asked);
+                });
     }
 
     @Override

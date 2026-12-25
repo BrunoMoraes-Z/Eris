@@ -397,6 +397,39 @@ class BanWritesTest {
     }
 
     @Test
+    void aProfileCompletedByNameNeverBansAFormerHolder() {
+        UUID former = UUID.randomUUID();
+        bridge.profiles.profiles.put(former, new ProfileData(former, "Completed", List.of()));
+
+        PlayerProfile unproven = Bukkit.createProfile("Completed");
+        assertThat(unproven.completeFromCache()).isTrue();
+        assertThat(unproven.getId()).isEqualTo(former);
+        assertThat((Object) bans().addBan(unproven, "r", (Date) null, "s")).isNull();
+        assertThat(isListed(former)).isFalse();
+        bans().pardon("Completed");
+
+        UUID holder = owner("Completed");
+        PlayerProfile proven = Bukkit.createProfile("Completed");
+        assertThat(proven.complete(false)).isTrue();
+        assertThat(proven.getId()).isEqualTo(holder);
+        bans().addBan(proven, "r", (Date) null, "s");
+        assertThat(isListed(holder)).isTrue();
+        assertThat(isListed(former)).isFalse();
+        bridge.profiles.profiles.remove(former);
+    }
+
+    @Test
+    void anOfflineUuidBanWarnsOfAnotherUuidUnderTheName() {
+        bridge.serverInfo.onlineMode = false;
+        UUID plugged = UUID.randomUUID();
+        bridge.profiles.profiles.put(plugged, new ProfileData(plugged, "Plugged", List.of()));
+        bans().addBan("Plugged", "r", (Date) null, "s");
+        assertThat(isListed(offline("Plugged"))).isTrue();
+        assertThat(logged(Level.WARNING, plugged.toString())).isEqualTo(1);
+        bridge.profiles.profiles.remove(plugged);
+    }
+
+    @Test
     void anIpv6BanWarns() {
         Bukkit.banIP("::1");
         assertThat(logged(Level.WARNING, "IPv6")).isEqualTo(1);
