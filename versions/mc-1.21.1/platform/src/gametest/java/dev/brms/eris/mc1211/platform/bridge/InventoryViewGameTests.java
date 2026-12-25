@@ -23,6 +23,8 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
@@ -40,6 +42,7 @@ import net.minecraft.world.entity.vehicle.MinecartChest;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
@@ -686,6 +689,51 @@ public final class InventoryViewGameTests {
     }
 
     // --- cost -------------------------------------------------------------------------------
+
+    /**
+     * What a meta edit with persistent data does to a view (ADR-048 over ADR-049): the object and
+     * its count stay, and every tag and component the plugin did not touch is kept exactly.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aPersistentDataEditKeepsTheObjectAndForeignData(GameTestHelper helper) {
+        CompoundTag kept = new CompoundTag();
+        kept.putInt("other:keep", 7);
+        CompoundTag custom = new CompoundTag();
+        custom.putString("owner", "a mod");
+        custom.putLong("big", 5L);
+        custom.putByte("flag", (byte) 1);
+        ListTag numbers = new ListTag();
+        numbers.add(IntTag.valueOf(1));
+        numbers.add(IntTag.valueOf(2));
+        custom.put("numbers", numbers);
+        custom.put("PublicBukkitValues", kept);
+        ItemStack stack = named("old", Items.DIAMOND, 5);
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(custom));
+        stack.set(DataComponents.CREATIVE_SLOT_LOCK, Unit.INSTANCE);
+        SimpleContainer chest = new SimpleContainer(9);
+        chest.setItem(0, stack);
+        LiveStack view = wrap(helper, chest).live(0);
+
+        CompoundTag written = custom.copy();
+        written.getCompound("PublicBukkitValues").putString("eris:added", "yes");
+        view.set(
+                view.get()
+                        .withComponent("minecraft:custom_data", written.toString())
+                        .withoutComponent("minecraft:custom_name", false));
+
+        require(helper, chest.getItem(0) == stack, "the slot holds the same object");
+        expect(helper, chest, "after", "0: 5x minecraft:diamond");
+        CustomData now = stack.get(DataComponents.CUSTOM_DATA);
+        require(
+                helper,
+                now != null && now.copyTag().equals(written),
+                "custom data: expected " + written + " got " + now);
+        require(
+                helper,
+                stack.has(DataComponents.CREATIVE_SLOT_LOCK),
+                "a component without a codec survives");
+        succeed(helper);
+    }
 
     private static volatile Object sink;
 

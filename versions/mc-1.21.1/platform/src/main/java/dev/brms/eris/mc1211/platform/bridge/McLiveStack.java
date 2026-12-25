@@ -4,6 +4,8 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LiveStack;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.Item;
@@ -33,6 +35,9 @@ final class McLiveStack implements LiveStack {
         ADAPTER,
         DETACHED
     }
+
+    // Item keys as strings, so that reading a view's type allocates nothing (ADR-049 budget).
+    private static final Map<Item, String> KEYS = new ConcurrentHashMap<>();
 
     private final ErisGameBridge bridge;
     private final McInventory home;
@@ -74,9 +79,16 @@ final class McLiveStack implements LiveStack {
 
     @Override
     public String typeKey() {
-        return stack.getCount() <= 0
-                ? ItemSnapshot.EMPTY_KEY
-                : BuiltInRegistries.ITEM.getKey(item).toString();
+        return stack.getCount() <= 0 ? ItemSnapshot.EMPTY_KEY : keyOf(item);
+    }
+
+    private static String keyOf(Item item) {
+        String key = KEYS.get(item);
+        if (key == null) {
+            key = BuiltInRegistries.ITEM.getKey(item).toString();
+            KEYS.put(item, key);
+        }
+        return key;
     }
 
     @Override

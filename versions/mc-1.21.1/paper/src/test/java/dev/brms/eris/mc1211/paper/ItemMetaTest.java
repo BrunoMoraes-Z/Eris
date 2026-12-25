@@ -1,0 +1,406 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.paper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.destroystokyo.paper.profile.PlayerProfile;
+import com.destroystokyo.paper.profile.ProfileProperty;
+import dev.brms.eris.bridge.ItemSnapshot;
+import java.io.IOException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.DyeColor;
+import org.bukkit.FireworkEffect;
+import org.bukkit.NamespacedKey;
+import org.bukkit.block.banner.Pattern;
+import org.bukkit.block.banner.PatternType;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.BannerMeta;
+import org.bukkit.inventory.meta.BlockStateMeta;
+import org.bukkit.inventory.meta.BookMeta;
+import org.bukkit.inventory.meta.FireworkEffectMeta;
+import org.bukkit.inventory.meta.FireworkMeta;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.LeatherArmorMeta;
+import org.bukkit.inventory.meta.PotionMeta;
+import org.bukkit.inventory.meta.SkullMeta;
+import org.bukkit.inventory.meta.WritableBookMeta;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.potion.PotionType;
+import org.bukkit.profile.PlayerTextures;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.io.TempDir;
+
+/** ADR-048 over the fake bridge: meta subtypes, the item container and profile textures. */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@SuppressWarnings({"deprecation", "removal"})
+class ItemMetaTest {
+
+    private final FakeBridge bridge = new FakeBridge();
+    private PaperBinding binding;
+
+    @BeforeAll
+    void start(@TempDir Path tmp) throws IOException {
+        Path plugins = tmp.resolve("plugins");
+        Files.createDirectories(plugins);
+        binding =
+                new PaperBinding(
+                        bridge,
+                        getClass().getClassLoader(),
+                        plugins,
+                        System.getLogger("eris-test"));
+        binding.start();
+    }
+
+    @AfterAll
+    void stop() {
+        binding.close();
+    }
+
+    private ItemStack stack(String key) {
+        return stack(ItemSnapshot.of("minecraft:" + key, 1));
+    }
+
+    private ItemStack stack(ItemSnapshot snapshot) {
+        return ((ErisServer) Bukkit.getServer()).items().stack(snapshot);
+    }
+
+    private static ItemSnapshot snapshot(ItemStack stack) {
+        return ((ErisItemStack) stack).snapshot();
+    }
+
+    private static NamespacedKey key(String name) {
+        return new NamespacedKey("test", name);
+    }
+
+    @Test
+    void theSubtypeFollowsTheItem() {
+        assertThat(stack("written_book").getItemMeta()).isInstanceOf(BookMeta.class);
+        assertThat(stack("writable_book").getItemMeta())
+                .isInstanceOf(BookMeta.class)
+                .isInstanceOf(WritableBookMeta.class);
+        assertThat(stack("tipped_arrow").getItemMeta()).isInstanceOf(PotionMeta.class);
+        assertThat(stack("firework_rocket").getItemMeta()).isInstanceOf(FireworkMeta.class);
+        assertThat(stack("firework_star").getItemMeta()).isInstanceOf(FireworkEffectMeta.class);
+        assertThat(stack("zombie_head").getItemMeta()).isInstanceOf(SkullMeta.class);
+        assertThat(stack("leather_boots").getItemMeta()).isInstanceOf(LeatherArmorMeta.class);
+        assertThat(stack("red_banner").getItemMeta()).isInstanceOf(BannerMeta.class);
+        assertThat(stack("shulker_box").getItemMeta()).isInstanceOf(BlockStateMeta.class);
+        assertThat(stack("stone").getItemMeta()).isNotInstanceOf(BlockStateMeta.class);
+        assertThat(stack(ItemSnapshot.of("mod:player_head", 1)).getItemMeta())
+                .isNotInstanceOf(SkullMeta.class);
+    }
+
+    @Test
+    void theContainerUsesPapersLayoutAndWritesTheRestOfTheCustomDataBack() {
+        // Only the text the binding writes: whether the game reads the types back is for
+        // WireSnbtTest and the differential.
+        ItemStack item =
+                stack(
+                        new ItemSnapshot(
+                                "minecraft:stone",
+                                1,
+                                Map.of(
+                                        "minecraft:custom_data",
+                                        "{PublicBukkitValues:{\"test:old\":5},big:[L;1L,-2L],"
+                                                + "bytes:[B;1B],empty:[I;],flag:1b,id:[I;1,2,3,4],"
+                                                + "nan:NaNd}",
+                                        "mod:blob",
+                                        "{x:1}"),
+                                Set.of(),
+                                null));
+        ItemMeta meta = item.getItemMeta();
+        PersistentDataContainer pdc = meta.getPersistentDataContainer();
+        assertThat(pdc.get(key("old"), PersistentDataType.INTEGER)).isEqualTo(5);
+        pdc.set(key("text"), PersistentDataType.STRING, "a'b");
+        item.setItemMeta(meta);
+        assertThat(snapshot(item).set().get("minecraft:custom_data"))
+                .isEqualTo(
+                        "{PublicBukkitValues:{\"test:old\":5,\"test:text\":\"a'b\"},"
+                                + "big:[L;1L,-2L],bytes:[B;1B],empty:[I;],flag:1b,"
+                                + "id:[I;1,2,3,4],nan:NaNd}");
+        assertThat(snapshot(item).set().get("mod:blob")).isEqualTo("{x:1}");
+        assertThat(item.getPersistentDataContainer().getKeys())
+                .containsExactlyInAnyOrder(key("old"), key("text"));
+    }
+
+    @Test
+    void theContainerHandlesEveryTypeAndIsCopiedByValue() throws IOException {
+        ItemStack item = stack("stone");
+        ItemMeta meta = item.getItemMeta();
+        PersistentDataContainer pdc = meta.getPersistentDataContainer();
+        pdc.set(key("bool"), PersistentDataType.BOOLEAN, true);
+        pdc.set(key("long"), PersistentDataType.LONG, 7L);
+        pdc.set(key("bytes"), PersistentDataType.BYTE_ARRAY, new byte[] {1});
+        PersistentDataContainer inner = pdc.getAdapterContext().newPersistentDataContainer();
+        inner.set(key("x"), PersistentDataType.DOUBLE, 1.5);
+        pdc.set(key("nested"), PersistentDataType.TAG_CONTAINER, inner);
+        pdc.set(key("list"), PersistentDataType.LIST.integers(), List.of(1, 2));
+        inner.set(key("x"), PersistentDataType.DOUBLE, 9.0);
+        assertThat(
+                        pdc.get(key("nested"), PersistentDataType.TAG_CONTAINER)
+                                .get(key("x"), PersistentDataType.DOUBLE))
+                .isEqualTo(1.5);
+        assertThat(pdc.get(key("bool"), PersistentDataType.BOOLEAN)).isTrue();
+        assertThat(pdc.get(key("list"), PersistentDataType.LIST.integers())).containsExactly(1, 2);
+        assertThat(pdc.has(key("list"), PersistentDataType.LIST.strings())).isFalse();
+        assertThat(pdc.has(key("long"), PersistentDataType.STRING)).isFalse();
+        assertThatThrownBy(() -> pdc.get(key("long"), PersistentDataType.STRING))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        PersistentDataContainer copy = pdc.getAdapterContext().newPersistentDataContainer();
+        copy.readFromBytes(pdc.serializeToBytes(), true);
+        assertThat(copy).isEqualTo(pdc);
+        assertThatThrownBy(() -> copy.readFromBytes(new byte[] {10, 0, 0, 7, 0, 1, 'a', 127}))
+                .isInstanceOf(IOException.class);
+
+        pdc.getKeys().forEach(pdc::remove);
+        item.setItemMeta(meta);
+        assertThat(snapshot(item).set()).doesNotContainKey("minecraft:custom_data");
+    }
+
+    @Test
+    void booksKeepTheirContentAcrossTheTwoForms() {
+        ItemStack draft = stack("writable_book");
+        BookMeta meta = (BookMeta) draft.getItemMeta();
+        meta.addPage("one", "x".repeat(2000));
+        assertThat(meta.setTitle("ignored")).isFalse();
+        assertThat(meta.hasTitle()).isFalse();
+        assertThat(meta.getPage(2)).hasSize(1024);
+        draft.setItemMeta(meta);
+
+        ItemStack signed = stack("written_book");
+        assertThat(signed.setItemMeta(draft.getItemMeta())).isFalse();
+        signed.setItemMeta(
+                Bukkit.getItemFactory().asMetaFor(draft.getItemMeta(), signed.getType()));
+        BookMeta book = (BookMeta) signed.getItemMeta();
+        assertThat(book.getPage(1)).isEqualTo("one");
+        assertThat(book.setTitle("x".repeat(33))).isFalse();
+        book.setTitle("T");
+        book.setAuthor("A");
+        book.setGeneration(BookMeta.Generation.TATTERED);
+        signed.setItemMeta(book);
+        assertThat(snapshot(signed).set()).containsOnlyKeys("minecraft:written_book_content");
+        assertThat(((BookMeta) signed.getItemMeta()).getGeneration())
+                .isEqualTo(BookMeta.Generation.TATTERED);
+        assertThatThrownBy(() -> book.getPage(3)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void potionsKeepWhatTheyDoNotEdit() {
+        ItemStack item =
+                stack(
+                        new ItemSnapshot(
+                                "minecraft:potion",
+                                1,
+                                Map.of(
+                                        "minecraft:potion_contents",
+                                        "{custom_effects:[{duration:5,hidden_effect:{duration:9},"
+                                                + "id:\"minecraft:speed\"}]}"),
+                                Set.of(),
+                                null));
+        PotionMeta meta = (PotionMeta) item.getItemMeta();
+        meta.setBasePotionType(PotionType.STRONG_SWIFTNESS);
+        meta.setColor(Color.fromRGB(0x010203));
+        assertThat(meta.addCustomEffect(new PotionEffect(PotionEffectType.POISON, 40, 2), false))
+                .isTrue();
+        assertThat(meta.addCustomEffect(new PotionEffect(PotionEffectType.POISON, 41, 2), false))
+                .isFalse();
+        assertThat(meta.setMainEffect(PotionEffectType.POISON)).isTrue();
+        item.setItemMeta(meta);
+        PotionMeta read = (PotionMeta) item.getItemMeta();
+        assertThat(read.getBasePotionType()).isEqualTo(PotionType.STRONG_SWIFTNESS);
+        assertThat(read.getBasePotionData().isUpgraded()).isTrue();
+        assertThat(read.getColor().asRGB()).isEqualTo(0x010203);
+        assertThat(read.getCustomEffects())
+                .extracting(e -> e.getType().getKey().getKey())
+                .containsExactly("poison", "speed");
+        assertThat(snapshot(item).set().get("minecraft:potion_contents"))
+                .contains("hidden_effect:{duration:9}");
+    }
+
+    @Test
+    void fireworksBannersAndLeather() {
+        FireworkEffect effect =
+                FireworkEffect.builder()
+                        .with(FireworkEffect.Type.BALL_LARGE)
+                        .withColor(Color.RED)
+                        .withFlicker()
+                        .build();
+        ItemStack rocket = stack("firework_rocket");
+        FireworkMeta firework = (FireworkMeta) rocket.getItemMeta();
+        assertThat(firework.hasPower()).isFalse();
+        firework.setPower(2);
+        firework.addEffect(effect);
+        assertThat(firework.getEffects()).containsExactly(effect);
+        assertThatThrownBy(() -> firework.setPower(256))
+                .isInstanceOf(IllegalArgumentException.class);
+        rocket.setItemMeta(firework);
+        assertThat(snapshot(rocket).set().get("minecraft:fireworks"))
+                .isEqualTo(
+                        "{explosions:[{colors:[I;16711680],has_twinkle:1b,shape:\"large_ball\"}],"
+                                + "flight_duration:2b}");
+
+        ItemStack banner = stack("white_banner");
+        BannerMeta patterns = (BannerMeta) banner.getItemMeta();
+        patterns.addPattern(new Pattern(DyeColor.LIGHT_GRAY, PatternType.CREEPER));
+        assertThat(patterns.getPattern(0).getColor()).isEqualTo(DyeColor.LIGHT_GRAY);
+        assertThat(patterns.numberOfPatterns()).isOne();
+
+        LeatherArmorMeta leather = (LeatherArmorMeta) stack("leather_boots").getItemMeta();
+        assertThat(leather.getColor().asRGB()).isEqualTo(0xA06540);
+        leather.setColor(Color.BLUE);
+        assertThat(leather.getColor()).isEqualTo(Color.BLUE);
+
+        ItemStack head = stack("player_head");
+        assertThat(head.setItemMeta(leather)).isFalse();
+        assertThat(snapshot(head).set()).isEmpty();
+    }
+
+    @Test
+    void skullsAndTexturesShareTheProfileProperty() throws Exception {
+        PlayerProfile profile = Bukkit.createProfile(new UUID(1, -2), "Skinned");
+        PlayerTextures textures = profile.getTextures();
+        assertThat(textures.isEmpty()).isTrue();
+        var skin = URI.create("http://textures.minecraft.net/texture/abc").toURL();
+        textures.setSkin(skin, PlayerTextures.SkinModel.SLIM);
+        assertThat(profile.getProperties()).isEmpty();
+        profile.setTextures(textures);
+        assertThatThrownBy(() -> textures.setCape(URI.create("http://example.com/c").toURL()))
+                .isInstanceOf(IllegalArgumentException.class);
+        ProfileProperty property = profile.getProperties().iterator().next();
+        assertThat(
+                        new String(
+                                Base64.getDecoder().decode(property.getValue()),
+                                StandardCharsets.UTF_8))
+                .contains("\"model\":\"slim\"")
+                .doesNotContain("timestamp");
+        assertThat(profile.getTextures().getSkin()).hasToString(skin.toString());
+
+        ItemStack head = stack("player_head");
+        SkullMeta meta = (SkullMeta) head.getItemMeta();
+        meta.setOwnerProfile(profile);
+        head.setItemMeta(meta);
+        SkullMeta read = (SkullMeta) head.getItemMeta();
+        assertThat(read.getOwner()).isEqualTo("Skinned");
+        assertThat(read.getPlayerProfile().getId()).isEqualTo(new UUID(1, -2));
+        assertThat(read.getPlayerProfile().getTextures().getSkinModel())
+                .isEqualTo(PlayerTextures.SkinModel.SLIM);
+        assertThat(snapshot(head).set().get("minecraft:profile")).contains("id:[I;0,1,-1,-2]");
+
+        PlayerTextures cleared = profile.getTextures();
+        cleared.setSkin(null);
+        profile.setTextures(cleared);
+        assertThat(profile.getProperties()).isEmpty();
+    }
+
+    @Test
+    void numberListsAreReadFromTheArraysASavedItemHolds() {
+        ItemStack item =
+                stack(
+                        new ItemSnapshot(
+                                "minecraft:stone",
+                                1,
+                                Map.of(
+                                        "minecraft:custom_data",
+                                        "{PublicBukkitValues:{\"test:b\":[B;1B,0B],"
+                                                + "\"test:i\":[I;3],\"test:l\":[L;4L]}}"),
+                                Set.of(),
+                                null));
+        PersistentDataContainer pdc = item.getItemMeta().getPersistentDataContainer();
+        assertThat(pdc.get(key("b"), PersistentDataType.LIST.booleans()))
+                .containsExactly(true, false);
+        assertThat(pdc.get(key("b"), PersistentDataType.LIST.bytes()))
+                .containsExactly((byte) 1, (byte) 0);
+        assertThat(pdc.get(key("i"), PersistentDataType.LIST.integers())).containsExactly(3);
+        assertThat(pdc.get(key("l"), PersistentDataType.LIST.longs())).containsExactly(4L);
+        assertThat(pdc.has(key("i"), PersistentDataType.LIST.longs())).isFalse();
+    }
+
+    @Test
+    void amplifiersAreUnsignedAndNonFiniteNumbersStayNumbers() {
+        ItemStack potion = stack("potion");
+        potion.editMeta(
+                PotionMeta.class,
+                m -> {
+                    m.addCustomEffect(new PotionEffect(PotionEffectType.SPEED, 5, 200), true);
+                    m.getPersistentDataContainer()
+                            .set(key("nan"), PersistentDataType.DOUBLE, Double.NaN);
+                });
+        PotionMeta read = (PotionMeta) potion.getItemMeta();
+        assertThat(read.getCustomEffects())
+                .extracting(PotionEffect::getAmplifier)
+                .containsExactly(200);
+        assertThat(read.getPersistentDataContainer().get(key("nan"), PersistentDataType.DOUBLE))
+                .isNaN();
+    }
+
+    @Test
+    void writtenBooksGetATitleOnlyOnTheItem() {
+        ItemStack item = stack("written_book");
+        BookMeta meta = (BookMeta) item.getItemMeta();
+        meta.setAuthor("a");
+        assertThat(meta.hasTitle()).isFalse();
+        item.setItemMeta(meta);
+        assertThat(((BookMeta) item.getItemMeta()).getTitle()).isEmpty();
+    }
+
+    @Test
+    void blockDataFollowsSetTypeButNotTheMetaOntoAnotherType() {
+        ItemSnapshot filled =
+                new ItemSnapshot(
+                        "minecraft:shulker_box",
+                        1,
+                        Map.of(
+                                "minecraft:container", "[]",
+                                "minecraft:lock", "\"k\"",
+                                "minecraft:block_entity_data", "{id:\"minecraft:shulker_box\"}"),
+                        Set.of(),
+                        null);
+        ItemStack retyped = stack(filled);
+        retyped.setType(org.bukkit.Material.RED_SHULKER_BOX);
+        assertThat(snapshot(retyped).set()).hasSize(3);
+        retyped.setType(org.bukkit.Material.STONE);
+        assertThat(snapshot(retyped).set())
+                .containsOnlyKeys("minecraft:container", "minecraft:lock");
+
+        ItemMeta meta = stack(filled).getItemMeta();
+        ItemStack same = stack("shulker_box");
+        same.setItemMeta(meta);
+        assertThat(snapshot(same).set()).hasSize(3);
+        ItemStack other = stack("red_shulker_box");
+        other.setItemMeta(meta);
+        assertThat(snapshot(other).set()).isEmpty();
+        other.setItemMeta(Bukkit.getItemFactory().asMetaFor(meta, org.bukkit.Material.FURNACE));
+        assertThat(snapshot(other).set()).isEmpty();
+    }
+
+    @Test
+    void metasSurviveYamlWithTheirSubtype() throws Exception {
+        ItemStack item = stack("potion");
+        item.editMeta(PotionMeta.class, m -> m.setBasePotionType(PotionType.SWIFTNESS));
+        YamlConfiguration out = new YamlConfiguration();
+        out.set("meta", item.getItemMeta());
+        YamlConfiguration in = new YamlConfiguration();
+        in.loadFromString(out.saveToString());
+        assertThat(in.get("meta")).isInstanceOf(PotionMeta.class).isEqualTo(item.getItemMeta());
+    }
+}

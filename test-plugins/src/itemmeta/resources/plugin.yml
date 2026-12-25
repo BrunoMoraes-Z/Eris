@@ -1,0 +1,5 @@
+name: ItemMeta
+version: 1.0.0
+main: dev.brms.eris.fixture.itemmeta.ItemMetaPlugin
+api-version: '1.21'
+description: Eris fixture that reports ItemMeta subtypes and the item persistent data container.

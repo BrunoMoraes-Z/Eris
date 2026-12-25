@@ -13,17 +13,19 @@ import java.util.Set;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.component.PatchedDataComponentMap;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
-import net.minecraft.nbt.TagParser;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
 
 /**
  * Converts between game stacks and {@link ItemSnapshot} (ADR-020). The lossless rule lives here:
@@ -52,6 +54,11 @@ final class ItemCodec {
     /** SNBT of a codec value, or {@code null} when the type has no codec or the value fails. */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private String encode(DataComponentType<?> type, Object value) {
+        // The custom data is free-form NBT: its codec turns lists of numbers into typed arrays,
+        // which changes what a persistent data container holds (ADR-048). It is written as it is.
+        if (value instanceof CustomData data && type == DataComponents.CUSTOM_DATA) {
+            return data.copyTag().toString();
+        }
         Codec codec = type.codec();
         if (codec == null) {
             return null;
@@ -63,7 +70,10 @@ final class ItemCodec {
     /** Parses one component value; the value may be any tag, so it is wrapped in a compound. */
     private Object decode(DataComponentType<?> type, String snbt) {
         try {
-            Tag tag = TagParser.parseTag("{v:" + snbt + "}").get("v");
+            Tag tag = WireSnbt.parse(snbt);
+            if (type == DataComponents.CUSTOM_DATA && tag instanceof CompoundTag compound) {
+                return CustomData.of(compound);
+            }
             return type.codecOrThrow()
                     .parse(ops(), tag)
                     .getOrThrow(message ->
