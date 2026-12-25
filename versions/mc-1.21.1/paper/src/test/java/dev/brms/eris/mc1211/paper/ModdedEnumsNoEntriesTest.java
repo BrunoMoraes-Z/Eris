@@ -31,7 +31,10 @@ class ModdedEnumsNoEntriesTest {
                 biomes.add(String.valueOf(biome.getMethod("getKey").invoke(constant)));
             }
             EnumFixtures.RecordingLogger log = new EnumFixtures.RecordingLogger();
-            ModdedEnums.publish(id -> id.equals("minecraft:entity_type") ? entities : biomes, log);
+            ModdedEnums.publish(
+                    id -> id.equals("minecraft:entity_type") ? entities : biomes,
+                    id -> java.util.Optional.empty(),
+                    log);
 
             for (Class<?> type : List.of(EntityType.class, Biome.class)) {
                 assertThat(EnumFixtures.constants(type))

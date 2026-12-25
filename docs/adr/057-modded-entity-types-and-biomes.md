@@ -1,6 +1,6 @@
 # ADR-057: Modded entity types and biomes as enum constants
 
-- Status: accepted for track 1 (implemented); tracks 2 to 5 open
+- Status: accepted; tracks 1 and 2 implemented, tracks 3 to 5 open
 - Date: 2026-12-25; amended the same day (section 6, `EntityTags`; section 7, mod horses and minecarts)
 - Relates to: ADR-007 (plugin layer), ADR-011 (reuse), ADR-015 and ADR-020 (key API), ADR-022 (biomes), ADR-025 (entity shapes), ADR-026 (shadow class), ADR-029 (`Material`), ADR-055 (biome writes)
 - Evidence: `javap` on the pinned paper-api 1.21.1 jar, Paper 1.21.1 build 133, WorldEdit 7.3.9, WorldGuard 7.0.12, FastAsyncWorldEdit 2.16.3 and NeoForge 21.1.268. Arclight `FeudalKings` at `a3e2991f` and Youer `1.21.1` at `02b608c4` were read on GitHub; only their behaviour is described. No server was run, and neither failure was reproduced for this ADR.

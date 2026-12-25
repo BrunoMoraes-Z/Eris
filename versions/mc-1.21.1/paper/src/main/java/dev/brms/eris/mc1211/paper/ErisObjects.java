@@ -293,7 +293,40 @@ final class ErisObjects {
                         : facade.newTypedEntity(server, living, typeKey));
     }
 
+    /** A new wrapper; a mod's type learns what it is from its entity (ADR-057 section 7). */
     private Entity create(EntityBridge entity) {
+        EntityType type = ErisEntity.typeOf(entity.typeKey());
+        if (ModdedEnums.isAdded(type)) {
+            ModdedEnums.learn(type, entity.entityKind(), apiClass(shapeOf(entity)));
+        }
+        return wrapper(entity);
+    }
+
+    /** The API interface a wrapper of this shape implements, the most specific one. */
+    private static Class<? extends Entity> apiClass(EntityShape shape) {
+        // An if chain, not a switch, as everywhere in this class.
+        if (shape == EntityShape.TAMEABLE) {
+            return Tameable.class;
+        }
+        if (shape == EntityShape.ANIMALS) {
+            return Animals.class;
+        }
+        if (shape == EntityShape.MONSTER || shape == EntityShape.AGEABLE_MONSTER) {
+            return Monster.class;
+        }
+        if (shape == EntityShape.CREATURE || shape == EntityShape.AGEABLE_CREATURE) {
+            return Creature.class;
+        }
+        if (shape == EntityShape.MOB) {
+            return Mob.class;
+        }
+        if (shape == EntityShape.PROJECTILE) {
+            return Projectile.class;
+        }
+        return shape == EntityShape.LIVING ? org.bukkit.entity.LivingEntity.class : Entity.class;
+    }
+
+    private Entity wrapper(EntityBridge entity) {
         if ("minecraft:lightning_bolt".equals(entity.typeKey())) {
             return new ErisLightning(server, entity);
         }

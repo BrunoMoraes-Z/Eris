@@ -37,10 +37,13 @@ import org.objectweb.asm.tree.VarInsnNode;
  * ModdedEnums} for extra constants while they initialise, so a mod's entity types and biomes are
  * ordinary constants from the start. Both get a private constructor that takes the real key and a
  * {@code $values()} that appends the added constants; {@code Biome#translationKey()} also uses the
- * key's namespace. Nothing else changes.
+ * key's namespace, and {@code EntityType#getEntityClass()} asks {@code ModdedEnums} (section 7).
+ * Nothing else changes.
  *
  * <p>{@code io.papermc.paper.tag.EntityTags} is changed too (section 6): the sets it fills by
  * constant name take the vanilla constants only, so a mod's entity cannot fail their size checks.
+ * Those two sets are then locked by {@code ModdedEnums}, which adds the mods' horses and minecarts
+ * by their game class (section 7).
  *
  * <p>A class that does not have the expected shape (another Paper pin) fails the build.
  */
@@ -66,7 +69,15 @@ public final class EnumRewriter {
     private static final String ENTRY = HOOK + "$Entry";
     private static final String KEY = "org/bukkit/NamespacedKey";
     private static final String KEY_DESCRIPTOR = "L" + KEY + ";";
-    private static final String ADDED_CONSTRUCTOR = "(Ljava/lang/String;I" + KEY_DESCRIPTOR + ")V";
+
+    /** The added constructor of {@code Biome}: name, ordinal, key. */
+    private static final String BIOME_CONSTRUCTOR = "(Ljava/lang/String;I" + KEY_DESCRIPTOR + ")V";
+
+    /** That of {@code EntityType} also takes living and summonable. */
+    private static final String ENTITY_CONSTRUCTOR =
+            "(Ljava/lang/String;I" + KEY_DESCRIPTOR + "ZZ)V";
+
+    private static final String BUKKIT_ENTITY = "org/bukkit/entity/Entity";
     private static final String VANILLA_VALUES = "$vanillaValues";
 
     private EnumRewriter() {}
@@ -130,7 +141,8 @@ public final class EnumRewriter {
     /**
      * Sends the two {@code contains(name)} calls of the static initialiser to {@code
      * ModdedEnums.entityTagContains}, which takes the same operands. Any other set built by name or
-     * predicate is unexpected.
+     * predicate is unexpected. The {@code lock()} of those two sets goes to {@code
+     * ModdedEnums.lockHorses} and {@code lockMinecarts}.
      */
     private static void entityTags(ClassNode node) {
         List<String> patterns = new ArrayList<>();
@@ -165,12 +177,77 @@ public final class EnumRewriter {
                 patterns.equals(List.of("HORSE", "MINECART")),
                 node.name,
                 "builds sets by the names " + patterns);
+        locks(node);
         for (MethodInsnNode call : calls) {
             call.setOpcode(Opcodes.INVOKESTATIC);
             call.owner = HOOK;
             call.name = "entityTagContains";
             call.desc = "(L" + ENTITY_SET_TAG + ";Ljava/lang/String;)L" + BASE_TAG + ";";
         }
+    }
+
+    /**
+     * A set ends {@code ensureSize(NAME, size)}, checkcast, {@code lock()}: the name says which
+     * lock is which.
+     */
+    private static void locks(ClassNode node) {
+        List<String> found = new ArrayList<>();
+        List<MethodInsnNode> calls = new ArrayList<>();
+        List<String> hooks = new ArrayList<>();
+        String lastName = null;
+        for (AbstractInsnNode insn : method(node, "<clinit>", "()V").instructions) {
+            if (insn instanceof LdcInsnNode ldc) {
+                lastName = String.valueOf(ldc.cst);
+            } else if (insn instanceof MethodInsnNode call
+                    && call.owner.equals(ENTITY_SET_TAG)
+                    && call.name.equals("lock")
+                    && call.desc.equals("()L" + BASE_TAG + ";")) {
+                if ("HORSES".equals(lastName) || "MINECARTS".equals(lastName)) {
+                    found.add(lastName);
+                    calls.add(call);
+                    hooks.add("HORSES".equals(lastName) ? "lockHorses" : "lockMinecarts");
+                }
+                lastName = null;
+            }
+        }
+        require(found.equals(List.of("HORSES", "MINECARTS")), node.name, "locks " + found);
+        for (int i = 0; i < calls.size(); i++) {
+            MethodInsnNode call = calls.get(i);
+            call.setOpcode(Opcodes.INVOKESTATIC);
+            call.owner = HOOK;
+            call.name = hooks.get(i);
+            call.desc = "(L" + ENTITY_SET_TAG + ";)L" + BASE_TAG + ";";
+        }
+    }
+
+    /** {@code return ModdedEnums.entityClass(this, clazz)} in place of the plain field read. */
+    private static void entityClass(ClassNode node) {
+        MethodNode method = method(node, "getEntityClass", "()Ljava/lang/Class;");
+        List<AbstractInsnNode> body = new ArrayList<>();
+        for (AbstractInsnNode insn : method.instructions) {
+            if (insn.getOpcode() >= 0) {
+                body.add(insn);
+            }
+        }
+        require(
+                body.size() == 3
+                        && body.get(0) instanceof VarInsnNode load
+                        && load.getOpcode() == Opcodes.ALOAD
+                        && load.var == 0
+                        && body.get(1) instanceof FieldInsnNode field
+                        && field.getOpcode() == Opcodes.GETFIELD
+                        && field.name.equals("clazz")
+                        && body.get(2).getOpcode() == Opcodes.ARETURN,
+                node.name,
+                "has another getEntityClass()");
+        method.instructions.insertBefore(body.get(1), new VarInsnNode(Opcodes.ALOAD, 0));
+        method.instructions.insert(
+                body.get(1),
+                new MethodInsnNode(
+                        Opcodes.INVOKESTATIC,
+                        HOOK,
+                        "entityClass",
+                        "(L" + node.name + ";Ljava/lang/Class;)Ljava/lang/Class;"));
     }
 
     private static void entityType(ClassNode node) {
@@ -188,7 +265,7 @@ public final class EnumRewriter {
                 Set.of(
                         "(Ljava/lang/String;ILjava/lang/String;Ljava/lang/Class;I)V",
                         "(Ljava/lang/String;ILjava/lang/String;Ljava/lang/Class;IZ)V"));
-        MethodNode constructor = constructor();
+        MethodNode constructor = constructor(ENTITY_CONSTRUCTOR);
         InsnList code = constructor.instructions;
         superCall(code);
         put(
@@ -203,20 +280,21 @@ public final class EnumRewriter {
                 node,
                 "clazz",
                 "Ljava/lang/Class;",
-                new LdcInsnNode(Type.getObjectType("org/bukkit/entity/Entity")));
+                new LdcInsnNode(Type.getObjectType(BUKKIT_ENTITY)));
         put(code, node, "typeId", "S", new InsnNode(Opcodes.ICONST_M1));
-        // isSpawnable() and isAlive() until the game's facts are read (ADR-057 track 2).
-        put(code, node, "independent", "Z", new InsnNode(Opcodes.ICONST_1));
-        put(code, node, "living", "Z", new InsnNode(Opcodes.ICONST_0));
+        // isAlive() and isSpawnable(), the game's facts.
+        put(code, node, "living", "Z", new VarInsnNode(Opcodes.ILOAD, 4));
+        put(code, node, "independent", "Z", new VarInsnNode(Opcodes.ILOAD, 5));
         put(code, node, "key", KEY_DESCRIPTOR, new VarInsnNode(Opcodes.ALOAD, 3));
         code.add(new InsnNode(Opcodes.RETURN));
         node.methods.add(constructor);
+        entityClass(node);
     }
 
     private static void biome(ClassNode node) {
         requireFields(node, Set.of("key:" + KEY_DESCRIPTOR));
         requireConstructors(node, Set.of("(Ljava/lang/String;I)V"));
-        MethodNode constructor = constructor();
+        MethodNode constructor = constructor(BIOME_CONSTRUCTOR);
         InsnList code = constructor.instructions;
         superCall(code);
         put(code, node, "key", KEY_DESCRIPTOR, new VarInsnNode(Opcodes.ALOAD, 3));
@@ -346,7 +424,13 @@ public final class EnumRewriter {
         entry(code, "name", "()Ljava/lang/String;");
         ordinal(code);
         entry(code, "key", "()" + KEY_DESCRIPTOR);
-        code.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, node.name, "<init>", ADDED_CONSTRUCTOR));
+        String constructor = BIOME_CONSTRUCTOR;
+        if (node.name.equals(ENTITY_TYPE)) {
+            entry(code, "living", "()Z");
+            entry(code, "summonable", "()Z");
+            constructor = ENTITY_CONSTRUCTOR;
+        }
+        code.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, node.name, "<init>", constructor));
         code.add(new InsnNode(Opcodes.AASTORE));
         code.add(new IincInsnNode(3, 1));
         code.add(new JumpInsnNode(Opcodes.GOTO, loop));
@@ -376,8 +460,8 @@ public final class EnumRewriter {
         code.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, ENTRY, accessor, descriptor));
     }
 
-    private static MethodNode constructor() {
-        return new MethodNode(Opcodes.ACC_PRIVATE, "<init>", ADDED_CONSTRUCTOR, null, null);
+    private static MethodNode constructor(String descriptor) {
+        return new MethodNode(Opcodes.ACC_PRIVATE, "<init>", descriptor, null, null);
     }
 
     private static void superCall(InsnList code) {

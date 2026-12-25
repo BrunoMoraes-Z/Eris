@@ -51,7 +51,7 @@ class ModdedEnumsTest {
 
     @BeforeAll
     static void publish() {
-        ModdedEnums.publish(KEYS::get, LOG);
+        ModdedEnums.publish(KEYS::get, id -> java.util.Optional.empty(), LOG);
     }
 
     @Test
