@@ -50,7 +50,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [048](048-item-meta-subtypes-and-item-pdc.md) | `ItemMeta` subtypes by item key and the item persistent data container in Paper's layout (`custom_data.PublicBukkitValues`) | Accepted |
 | [049](049-inventory-stacks-hold-the-stack-object.md) | Inventory stacks hold the game's stack object instead of a slot, as Paper: `LiveStack` in `bridge-api`; ends item loss in plugins that save, clear and restore without cloning; replaces `DeathSlots` | Implemented; gate passed, mod containers checked at bridge level only |
 | [050](050-weather-and-entity-state-events.md) | Weather and entity state events: rain, thunder, lightning, combust, tame, transform, zap, creeper power; contracts, tracks and differential rows. Mob targets wait for entity persistent data | Proposed; not implemented |
-| [051](051-entity-calls-without-the-facade.md) | Entity calls without the CraftBukkit facade: nearby entities, age, passengers, loot tables, origin, create then add; contracts and tracks | Accepted for the contracts; not implemented |
+| [051](051-entity-calls-without-the-facade.md) | Entity calls without the CraftBukkit facade: nearby entities, age, passengers, loot tables, origin, create then add; contracts and tracks | Accepted for the contracts; P1 implemented |
 
 ## Template
 

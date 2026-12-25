@@ -175,6 +175,7 @@ the ADR table. With no verdict recorded the whole cost is one `int` read (`Final
 | `FinalVetoEntitySectionMixin` | `PersistentEntitySectionManager#addEntity` | the inline `EntityJoinLevelEvent` post |
 | `ServerPlayerGameModeDestroyMixin` | `ServerPlayerGameMode#destroyBlock` | `@ModifyReturnValue` at `RETURN` (`require = 1`, no allocation): tells the bridge a player's break finished, so `BlockDropItemEvent` also fires for a creative or wrong-tool break (ADR-031 Amendment B) |
 | `EntityPluginDataMixin` | `Entity#saveWithoutId`, `Entity#load` | `@ModifyReturnValue` and `@Inject` at `TAIL` (`require = 1`, not behind the active check): plugin data under `BukkitValues` (ADR-019) |
+| `EntityTrackingOriginMixin` | `ServerLevel$EntityCallbacks#onTrackingStart` | `@Inject` at `TAIL` (`require = 1`, returns at once without plugins): the entity origin, saved as `Paper.Origin` (ADR-051) |
 
 `[plugins.veto]` of `eris.toml` (`VetoSettings`, read once when the plugins start) switches a group
 off; movement has no switch. A value a plugin edited is final too (ADR-031 Amendment A): the

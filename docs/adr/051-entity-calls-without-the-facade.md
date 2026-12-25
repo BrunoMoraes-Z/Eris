@@ -1,6 +1,6 @@
 # ADR-051: Entity calls without the CraftBukkit facade
 
-- Status: Accepted for the contracts, which are in `bridge-api`; neither track is implemented
+- Status: Accepted for the contracts, which are in `bridge-api`; track P1 (platform) is implemented, B1 and S1 are not
 - Date: 2026-12-24
 - Relates to: ADR-009 (threads), ADR-012 (facade), ADR-019 (entity data storage), ADR-022 Amendment E (`BlockLoot`), ADR-028 (mod veto), ADR-044 (spawn hook), ADR-047 (vehicle events, not written)
 - Evidence: Paper facts were read with `javap` in 1.21.1 build 133, game facts in the NeoForge 21.1.268 patched sources. Nothing was run. **[to verify]** marks what the implementer checks
@@ -93,7 +93,7 @@ They can be written in parallel. **P1 merges first**: the binding would otherwis
 
 | Track | Owner | Work | Tests |
 |---|---|---|---|
-| **P1** platform | `neoforge-platform-engineer` | All methods in `McWorld`, `McEntity`, `McLivingEntity`; the access transformers; origin in the ADR-019 Mixin and its holder, with the hook at the start of tracking and a static scan of the test pack for it **[to verify]** | GameTests, below |
+| **P1** platform | `neoforge-platform-engineer` | All methods in `McWorld`, `McEntity`, `McLivingEntity`; the access transformers; origin in the ADR-019 Mixin and its holder, with the hook at the start of tracking and a static scan of the test pack for it. Done: the hook is `ServerLevel$EntityCallbacks#onTrackingStart`, which no Mixin of the 76 pack jars targets. The origin is a field of its own next to the holder, so that a respawned player gets a new one, as on Paper (`restoreFrom` copies none) | GameTests, below |
 | **B1** paper | `paper-plugin-engineer` | `ErisWorld`, `ErisEntity`, `ErisLivingEntity`, `ErisLootableState`, chest and hopper states; plain `Ageable` and minecart `Lootable` wrappers, so `EntityShape` no longer asks for the facade; the fakes. Then remove `startRiding`, `stopRiding`, `inLevel` and `mobLoot` from `CraftFacade`, and `CartLoot`, `AgeRules` and `nearbyEntities` from the facade, and make the bridge methods abstract | The existing facade tests, run without a facade |
 | **S1** system | `stability-perf-engineer` | Differential rows against Paper for each line of the first table, an origin across a restart, and a no-plugin run whose saved entities have no `Paper.*` key | |
 

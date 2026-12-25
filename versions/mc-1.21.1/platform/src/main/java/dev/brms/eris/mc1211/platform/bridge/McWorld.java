@@ -9,6 +9,7 @@ import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.LightningStrike;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.bridge.Vec3d;
 import dev.brms.eris.bridge.WeatherChange;
 import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.bridge.WorldEnvironment;
@@ -33,6 +34,8 @@ import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.entity.PartEntity;
 
 /**
  * A world by dimension key. The immutable facts (name, UID, environment, seed, heights) are read
@@ -1113,32 +1116,141 @@ final class McWorld implements WorldBridge {
         return data == null ? 0 : data.getThunderTime();
     }
 
+    // --- ADR-051 -------------------------------------------------------------------------------
+
+    // A section key holds 22 bits of the section's X and the game searches 2 blocks further on each
+    // side: past these bounds it throws or wraps around. Y and Z are limited too, because
+    // Mth#floor of a huge negative number overflows to a positive one.
+    private static final double MIN_SEARCH_X = -(1 << 25) + 2;
+    private static final double MAX_SEARCH_X = Math.nextDown((double) ((1 << 25) - 16 - 2));
+    private static final double SEARCH_LIMIT = 1 << 30;
+
     @Override
-    @SuppressWarnings("deprecation") // Mob#finalizeSpawn: the spawn path Paper uses
-    public Optional<EntityBridge> spawnEntity(LocationRecord at, String entityTypeKey) {
+    public List<EntityBridge> entitiesIntersecting(Vec3d min, Vec3d max) {
+        bridge.requireMainThread("entity search");
+        ServerLevel current = level;
+        if (current == null) {
+            return List.of();
+        }
+        AABB area = searchArea(min, max);
+        List<EntityBridge> result = new ArrayList<>();
+        for (Entity found :
+                current.getEntities(
+                        (Entity) null, area, entity -> !(entity instanceof PartEntity<?>))) {
+            result.add(bridge.entity(found));
+        }
+        return result;
+    }
+
+    /** The box the game can search. No entity can be past the bounds, so the answer is the same. */
+    static AABB searchArea(Vec3d min, Vec3d max) {
+        return new AABB(
+                Math.clamp(min.x(), MIN_SEARCH_X, MAX_SEARCH_X),
+                Math.clamp(min.y(), -SEARCH_LIMIT, SEARCH_LIMIT),
+                Math.clamp(min.z(), -SEARCH_LIMIT, SEARCH_LIMIT),
+                Math.clamp(max.x(), MIN_SEARCH_X, MAX_SEARCH_X),
+                Math.clamp(max.y(), -SEARCH_LIMIT, SEARCH_LIMIT),
+                Math.clamp(max.z(), -SEARCH_LIMIT, SEARCH_LIMIT));
+    }
+
+    @Override
+    public boolean setBlockLoot(int x, int y, int z, BlockLoot loot) {
+        bridge.requireMainThread("block loot");
+        var table = McEntity.lootTableKey(loot.table());
+        ServerLevel current = level;
+        if (current == null
+                || !(current.getBlockEntity(new BlockPos(x, y, z))
+                        instanceof net.minecraft.world.RandomizableContainer container)) {
+            return false;
+        }
+        // isEmpty() rolls a pending table, so it is only asked when there is none.
+        if (table != null && container.getLootTable() == null && !container.isEmpty()) {
+            return false;
+        }
+        container.setLootTable(table);
+        container.setLootTableSeed(loot.seed());
+        container.setChanged();
+        return true;
+    }
+
+    @Override
+    public Optional<EntityBridge> createEntity(
+            LocationRecord at, String entityTypeKey, boolean finalizeSpawn) {
         bridge.requireMainThread("entity spawn");
+        Entity entity = create(at, entityTypeKey, finalizeSpawn);
+        if (entity == null) {
+            return Optional.empty();
+        }
+        EntityBridge created = bridge.entity(entity);
+        ((McEntity) created).hold(entity);
+        return Optional.of(created);
+    }
+
+    @Override
+    public boolean addEntity(EntityBridge entity) {
+        bridge.requireMainThread("entity add");
+        if (!(entity instanceof McEntity wrapper)) {
+            throw new IllegalArgumentException("Not a platform entity: " + entity);
+        }
+        ServerLevel current = level;
+        Entity added = wrapper.live();
+        if (current == null || added == null || added.isRemoved()) {
+            return false;
+        }
+        if (added.isAddedToLevel() || added.level() != current) {
+            throw new IllegalArgumentException(
+                    "Entity is already in a world or was created for another one: " + added);
+        }
+        LightningMixinSupport.note(added, LightningStrike.Cause.CUSTOM);
+        // Not addFreshEntityWithPassengers: a rider already in the world would join a second time.
+        for (Entity member : added.getSelfAndPassengers().toList()) {
+            if (!member.isAddedToLevel() && !member.isRemoved()) {
+                current.addFreshEntity(member);
+            }
+        }
+        boolean inWorld = added.isAddedToLevel();
+        if (inWorld) {
+            wrapper.release();
+        }
+        return inWorld;
+    }
+
+    /** A new entity of this world, not added; {@code null} when it cannot be made. */
+    @SuppressWarnings("deprecation") // Mob#finalizeSpawn: the spawn path Paper uses
+    private Entity create(LocationRecord at, String entityTypeKey, boolean finalizeSpawn) {
         ServerLevel current = level;
         var id = net.minecraft.resources.ResourceLocation.tryParse(entityTypeKey);
         if (current == null || id == null) {
-            return Optional.empty();
+            return null;
         }
         var type = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getOptional(id);
         if (type.isEmpty()
                 || type.get() == net.minecraft.world.entity.EntityType.PLAYER
                 || !type.get().canSummon()) {
-            return Optional.empty();
+            return null;
         }
         Entity entity = type.get().create(current);
         if (entity == null) {
-            return Optional.empty();
+            return null;
         }
         entity.moveTo(at.x(), at.y(), at.z(), at.yaw(), at.pitch());
-        if (entity instanceof net.minecraft.world.entity.Mob mob) {
+        if (finalizeSpawn && entity instanceof net.minecraft.world.entity.Mob mob) {
             mob.finalizeSpawn(
                     current,
                     current.getCurrentDifficultyAt(entity.blockPosition()),
                     net.minecraft.world.entity.MobSpawnType.COMMAND,
                     null);
+        }
+        return entity;
+    }
+
+    @Override
+    public Optional<EntityBridge> spawnEntity(LocationRecord at, String entityTypeKey) {
+        bridge.requireMainThread("entity spawn");
+        ServerLevel current = level;
+        Entity entity = create(at, entityTypeKey, true);
+        if (entity == null) {
+            return Optional.empty();
         }
         LightningMixinSupport.note(entity, LightningStrike.Cause.CUSTOM);
         current.addFreshEntityWithPassengers(entity);
