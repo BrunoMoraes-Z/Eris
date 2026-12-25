@@ -18,6 +18,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Projectile;
 import org.bukkit.entity.Tameable;
@@ -40,7 +41,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  * {@code zaps} only the lightning rows (the test turns WorldGuard's settings on for it).
  *
  * <p>Events are recorded once each: bolts hit a random number of times and sunlight tries to ignite
- * again and again.
+ * again and again. For the same reason a row never reports how much damage a bolt did, only whether
+ * the mob lost any health.
  */
 public final class StateDrivePlugin extends JavaPlugin implements Listener {
 
@@ -339,7 +341,36 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
         clearMobs();
     }
 
-    private void zap(String label, String mob, int x, double health) {
+    /**
+     * Holds the rows back until the stage chunks tick entities: before that a bolt waits for its
+     * chunk and strikes during a later row. An armor stand falls only in a chunk that ticks.
+     */
+    private void awaitTicking() {
+        List<Entity> probes = new java.util.ArrayList<>();
+        then(
+                1,
+                () -> {
+                    for (int x : new int[] {300, 312, 324}) {
+                        for (int z : new int[] {200, 216}) {
+                            Location above = new Location(world, x + 0.5, Y + 5, z + 0.5);
+                            probes.add(world.spawnEntity(above, EntityType.ARMOR_STAND));
+                        }
+                    }
+                });
+        then(1, () -> removeOnceFallen(probes));
+    }
+
+    private void removeOnceFallen(List<Entity> probes) {
+        if (probes.stream().anyMatch(probe -> probe.getLocation().getY() >= Y + 5)) {
+            steps.addFirst(() -> removeOnceFallen(probes));
+            waits.addFirst(1);
+            return;
+        }
+        probes.forEach(Entity::remove);
+    }
+
+    @SuppressWarnings("deprecation") // getMaxHealth: the attribute API says the same
+    private void zap(String label, String mob, int x) {
         then(1, () -> noPlain = true);
         pit(x, 210, Material.AIR, 1);
         summon("minecraft:" + mob, x, 210, "{NoAI:1b,PersistenceRequired:1b}");
@@ -358,11 +389,17 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
                 label,
                 () -> {
                     Entity now = near(x, 210);
-                    boolean hurt = now instanceof LivingEntity live && live.getHealth() < health;
+                    // Against the max health of the mob that is there now: a witch has more than
+                    // the villager it was.
+                    boolean hurt =
+                            now instanceof LivingEntity live
+                                    && live.getHealth() < live.getMaxHealth();
+                    // Paper spares fire immune mobs the damage of a bolt, the game does not, and
+                    // Eris keeps the game's rule: the zombified piglin is not compared.
+                    boolean immune = now != null && now.getType() == EntityType.ZOMBIFIED_PIGLIN;
                     return "now="
                             + type(x, 210)
-                            + " hurt="
-                            + hurt
+                            + (immune ? "" : " hurt=" + hurt)
                             + " powered="
                             + (world.getBlockAt(x, Y - 1, 210).getType() == Material.GOLD_BLOCK);
                 });
@@ -387,9 +424,9 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
     }
 
     private void zaps() {
-        zap("zap pig", "pig", 300, 10);
-        zap("zap villager", "villager", 306, 20);
-        zap("zap creeper", "creeper", 312, 20);
+        zap("zap pig", "pig", 300);
+        zap("zap villager", "villager", 306);
+        zap("zap creeper", "creeper", 312);
     }
 
     private void all() {
@@ -462,6 +499,7 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
         }
         clearMobs();
         then(40, () -> bot.teleport(new Location(world, 319.5, Y + 1, 216.5)));
+        awaitTicking();
         if (scenario.equals("events")) {
             all();
         } else {
