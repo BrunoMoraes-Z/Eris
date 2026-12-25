@@ -10,7 +10,9 @@ public interface RetainedWrapper {
 
     /**
      * The wrapper is now held by this game object: a new one after a dimension change, as Paper's
-     * {@code setHandle}. Keep it instead of the old one, which must not stay reachable.
+     * {@code setHandle}. Keep it instead of the old one, which must not stay reachable. Runs inside
+     * {@code Entity#restoreFrom}, so it only stores the reference: no throwing, blocking or calls
+     * to the game, plugins or the bridge.
      */
     @AnyThread
     void heldBy(Object gameEntity);
