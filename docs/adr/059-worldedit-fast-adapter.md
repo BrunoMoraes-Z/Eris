@@ -87,7 +87,8 @@ Decision 8 is implemented as written. The Paper statements below are from `javap
 The plain binding is covered by paper unit tests against the fake bridge, not by GameTests: the GameTest server has the facade. The cost with a plugin that listens to spawns is not measured.
 
 - With the facade the reference is not one way: `CraftEntity` caches its handle strongly. An entity and its wrapper are then a cycle, which is still collected once nothing else reaches it.
-- A dimension change does not re-point the surviving wrapper, as Paper's `restoreFrom` does with `setHandle`. Until the next server-thread call resolves it, an off-thread read says the entity is gone, and `CraftEntity` keeps the old object (and its level) reachable. It is at most one old object per entity, and ends with the next server-thread `getHandle()`. A held wrapper already behaved this way; it can now happen with no plugin holding it.
+- The new object of a dimension change, or of a reload, re-points the wrapper's cached handle, as Paper's `restoreFrom` does with `setHandle`: `CraftEntity` implements `RetainedWrapper`, which the slot calls whenever it takes a wrapper. The old object and its level are not kept. The wrapper's bridge object still holds the old one weakly, so once that is collected an off-thread read says the entity is gone until a server-thread call resolves it.
+- A wrapper is reused only for the entity type it was made for: another type under the same UUID gets its own.
 - A wrapper marked as never added (a refused spawn) keeps the mark for as long as the entity object lives, so `isValid()` stays false if that same object is added later. Paper's `isValid()` reads the entity's own `valid` field instead of a mark. Before, this needed a plugin holding the wrapper.
 - A projectile's wrapper keeps the shooter's wrapper once `getShooter()` resolved it, and with it, under the facade, the shooter's object, for as long as the projectile lives. Paper does the same: `Entity.projectileSource` is filled once and then answered as it is.
 
@@ -109,7 +110,7 @@ After D the owner has WorldEdit as on Paper for vanilla blocks, without `//regen
 
 ## Consequences
 
-- No bootstrap or `ReleaseManifest` change, one new hook that exits early (`restoreFrom`), two new `bridge-api` methods.
+- No bootstrap or `ReleaseManifest` change, one new hook that exits early (`restoreFrom`), two new `bridge-api` methods (`tagKeys`, `retainWrapper`) and one small interface, `RetainedWrapper`.
 - The facade loader also takes `net.neoforged.neoforge.common.util.BlockSnapshot` from the game layer, by exact name (`ParentPolicy#FACADE_GAME_CLASSES`): the `setBlockState` shim reads the snapshots NeoForge captures. No overlay consults the list, so plugins see NeoForge no more than before (ADR-013, note on ADR-059).
 - Newer WorldEdit builds inherit the grant (ADR-036 A1). One that calls another CraftBukkit member would fail during an edit instead of refusing at start.
 - FastAsyncWorldEdit stays `off`: it needs Paper identity and Paper internals.

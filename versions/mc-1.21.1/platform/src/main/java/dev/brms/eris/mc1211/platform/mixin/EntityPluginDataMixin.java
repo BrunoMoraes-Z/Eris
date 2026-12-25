@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import dev.brms.eris.bridge.RetainedWrapper;
 import dev.brms.eris.mc1211.platform.EntityOriginData;
 import dev.brms.eris.mc1211.platform.EntityPluginData;
 import dev.brms.eris.mc1211.platform.EntityPluginDataCarrier;
@@ -50,6 +51,9 @@ abstract class EntityPluginDataMixin implements EntityPluginDataCarrier {
     @Override
     public void eris$wrapper(Object wrapper) {
         eris$wrapper = wrapper;
+        if (wrapper instanceof RetainedWrapper retained) {
+            retained.heldBy(this);
+        }
     }
 
     @Override
@@ -79,7 +83,7 @@ abstract class EntityPluginDataMixin implements EntityPluginDataCarrier {
     private void eris$carryWrapper(Entity source, CallbackInfo ci) {
         Object wrapper = ((EntityPluginDataCarrier) source).eris$wrapper();
         if (wrapper != null) {
-            eris$wrapper = wrapper;
+            eris$wrapper(wrapper);
         }
     }
 

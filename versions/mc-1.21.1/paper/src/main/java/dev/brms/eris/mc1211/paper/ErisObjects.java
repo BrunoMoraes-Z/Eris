@@ -63,10 +63,17 @@ final class ErisObjects {
 
     private static final class EntityRef extends WeakReference<Entity> {
         final UUID uuid;
+        final String typeKey;
 
-        EntityRef(UUID uuid, Entity entity, ReferenceQueue<Entity> queue) {
+        EntityRef(UUID uuid, String typeKey, Entity entity, ReferenceQueue<Entity> queue) {
             super(entity, queue);
             this.uuid = uuid;
+            this.typeKey = typeKey;
+        }
+
+        /** The wrapper, unless collected or made for another type that had this UUID. */
+        Entity of(String type) {
+            return typeKey.equals(type) ? get() : null;
         }
     }
 
@@ -217,8 +224,8 @@ final class ErisObjects {
     }
 
     /**
-     * The wrapper of any entity: the player wrapper for a player, otherwise one per entity UUID,
-     * held weakly here and retained by the game entity of this lookup.
+     * The wrapper of any entity: the player wrapper for a player, otherwise one per entity UUID and
+     * type, held weakly here and retained by the game entity of this lookup.
      */
     Entity entity(EntityBridge entity) {
         if (entity instanceof PlayerBridge player) {
@@ -230,7 +237,7 @@ final class ErisObjects {
             entities.remove(ref.uuid, ref);
         }
         EntityRef known = entities.get(entity.uuid());
-        Entity existing = known == null ? null : known.get();
+        Entity existing = known == null ? null : known.of(entity.typeKey());
         if (existing != null) {
             // Through the bridge of this lookup: after a reload it has the new game object.
             entity.retainWrapper(existing);
@@ -240,10 +247,10 @@ final class ErisObjects {
         entities.compute(
                 entity.uuid(),
                 (id, old) -> {
-                    Entity current = old == null ? null : old.get();
+                    Entity current = old == null ? null : old.of(entity.typeKey());
                     if (current == null) {
                         current = create(entity);
-                        old = new EntityRef(id, current, collected);
+                        old = new EntityRef(id, entity.typeKey(), current, collected);
                     }
                     result[0] = current;
                     return old;

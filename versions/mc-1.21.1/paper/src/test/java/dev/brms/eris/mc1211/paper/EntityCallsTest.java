@@ -28,6 +28,7 @@ import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.Mob;
+import org.bukkit.entity.Pig;
 import org.bukkit.entity.Zombie;
 import org.bukkit.entity.minecart.StorageMinecart;
 import org.bukkit.event.EventPriority;
@@ -154,6 +155,18 @@ class EntityCallsTest {
         Entity wrapper = wrap(zombie);
         bridge.worlds.world("minecraft:overworld").entities.remove(zombie);
         return List.of(new WeakReference<>(zombie), new WeakReference<>(wrapper));
+    }
+
+    @Test
+    void anotherTypeUnderTheSameUuidGetsItsOwnWrapper() {
+        UUID uuid = UUID.randomUUID();
+        LocationRecord at = new LocationRecord("minecraft:overworld", 1, 65, 1, 0, 0);
+        Entity zombie = wrap(new FakeWorlds.FakeLiving("minecraft:zombie", uuid, at));
+        FakeWorlds.FakeLiving second = new FakeWorlds.FakeLiving("minecraft:pig", uuid, at);
+        Entity pig = wrap(second);
+        assertThat(pig).isNotSameAs(zombie).isInstanceOf(Pig.class);
+        assertThat(wrap(second)).isSameAs(pig);
+        assertThat(second.wrapper).isSameAs(pig);
     }
 
     @Test

@@ -70,6 +70,45 @@ public final class EntityWrapperGameTests {
                 .thenSucceed();
     }
 
+    /** A reload: a new object with the UUID, while a plugin still holds the wrapper. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
+    public static void aHeldWrapperLetsAReplacedEntityGo(GameTestHelper helper) {
+        UUID id = spawn(helper);
+        Object held = lookUp(id).get();
+        WeakReference<Entity> before = new WeakReference<>(helper.getLevel().getEntity(id));
+        helper.getLevel().getEntity(id).discard();
+        add(helper, EntityType.CHEST_MINECART, id);
+        helper.assertTrue(lookUp(id).get() == held, "a second wrapper");
+        helper.startSequence()
+                .thenIdle(5)
+                .thenWaitUntil(() -> {
+                    collect(helper);
+                    helper.assertTrue(before.get() == null, "the old entity is still reachable");
+                })
+                .thenExecute(() -> {
+                    helper.assertTrue(
+                            handleOf(held) == helper.getLevel().getEntity(id), "another handle");
+                    helper.getLevel().getEntity(id).discard();
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anotherTypeUnderTheSameUuidGetsItsOwnWrapper(GameTestHelper helper) {
+        UUID id = UUID.randomUUID();
+        add(helper, EntityType.ZOMBIE, id);
+        Object zombie = lookUp(id).get();
+        helper.getLevel().getEntity(id).discard();
+        add(helper, EntityType.PIG, id);
+        Object pig = lookUp(id).get();
+        helper.assertTrue(pig != zombie, "the zombie's wrapper for a pig");
+        helper.assertTrue(
+                pig.getClass().getName().equals("org.bukkit.craftbukkit.entity.CraftPig"),
+                "not a pig: " + pig.getClass().getName());
+        helper.getLevel().getEntity(id).discard();
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", batch = BATCH + "_travel", timeoutTicks = 1200)
     public static void theWrapperFollowsAPortal(GameTestHelper helper) {
         followsADimensionChange(helper, new Vec3(72.5, 100, 72.5), true);
@@ -102,21 +141,21 @@ public final class EntityWrapperGameTests {
                 })
                 .thenExecute(() -> travel(helper, id, nether, there, portal))
                 .thenIdle(5)
-                .thenExecute(() -> {
-                    // No lookup since the change: only the new object's slot can hold it now.
+                // No lookup and no getHandle since the change: the new object's slot holds the
+                // wrapper, and the wrapper lets the old object (and its level) go by itself.
+                .thenWaitUntil(() -> {
                     collect(helper);
+                    helper.assertTrue(before.get() == null, "the old entity is still reachable");
+                })
+                .thenExecute(() -> {
                     Entity moved = nether.getEntity(id);
-                    helper.assertTrue(moved != null && moved != before.get(), "no new object");
+                    helper.assertTrue(moved != null, "no new object");
                     helper.assertTrue(wrapper.get() != null, "the wrapper was collected");
                     Object slot = ((EntityPluginDataCarrier) moved).eris$wrapper();
                     helper.assertTrue(slot == wrapper.get(), "the slot did not follow: " + slot);
                     helper.assertTrue(wrapper.get() == lookUp(id).get(), "a second wrapper");
                     helper.assertTrue(
                             handleOf(wrapper.get()) == moved, "the handle is the old entity");
-                })
-                .thenWaitUntil(() -> {
-                    collect(helper);
-                    helper.assertTrue(before.get() == null, "the old entity is still reachable");
                 })
                 .thenExecute(() -> {
                     nether.getEntity(id).discard();
@@ -144,10 +183,16 @@ public final class EntityWrapperGameTests {
 
     /** A filled chest minecart, the case of ADR-059, known to the caller by UUID only. */
     private static UUID spawn(GameTestHelper helper) {
-        Entity cart = EntityType.CHEST_MINECART.create(helper.getLevel());
-        cart.moveTo(Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 2, 1))));
-        helper.getLevel().addFreshEntity(cart);
-        return cart.getUUID();
+        UUID id = UUID.randomUUID();
+        add(helper, EntityType.CHEST_MINECART, id);
+        return id;
+    }
+
+    private static void add(GameTestHelper helper, EntityType<?> type, UUID id) {
+        Entity entity = type.create(helper.getLevel());
+        entity.setUUID(id);
+        entity.moveTo(Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 2, 1))));
+        helper.assertTrue(helper.getLevel().addFreshEntity(entity), "not added: " + type);
     }
 
     /** {@code Bukkit.getEntity}, which is how a plugin gets the wrapper. */
