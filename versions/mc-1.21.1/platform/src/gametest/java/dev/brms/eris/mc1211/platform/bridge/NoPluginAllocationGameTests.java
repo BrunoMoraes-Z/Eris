@@ -1395,6 +1395,98 @@ public final class NoPluginAllocationGameTests {
         helper.succeed();
     }
 
+    /** The merged tame hook, named by a real call of its site (see {@link #placeHook}). */
+    private static java.lang.invoke.MethodHandle tameHook(
+            net.minecraft.world.entity.animal.Animal animal) throws ReflectiveOperationException {
+        String[] name = {null};
+        dev.brms.eris.mc1211.platform.EntityStateMixinSupport.set(
+                null,
+                (tamed, tamer) -> {
+                    name[0] = frameEndingWith("eris$tame", name[0]);
+                    return false;
+                },
+                null,
+                null);
+        net.neoforged.neoforge.event.EventHooks.onAnimalTame(animal, null);
+        dev.brms.eris.mc1211.platform.EntityStateMixinSupport.set(null, null, null, null);
+        return eventHook(
+                name[0],
+                java.lang.invoke.MethodType.methodType(
+                        boolean.class,
+                        boolean.class,
+                        net.minecraft.world.entity.animal.Animal.class,
+                        net.minecraft.world.entity.player.Player.class));
+    }
+
+    /**
+     * The merged conversion timer hook. It asks no handler, so its name is read where it looks at
+     * the level of the entity, which it does only while a conversion handler is installed.
+     */
+    private static java.lang.invoke.MethodHandle timerHook(net.minecraft.world.level.Level level)
+            throws ReflectiveOperationException {
+        String[] name = {null};
+        var probe =
+                new net.minecraft.world.entity.monster.Zombie(level) {
+                    @Override
+                    public net.minecraft.world.level.Level level() {
+                        name[0] = frameEndingWith("eris$timer", name[0]);
+                        return super.level();
+                    }
+                };
+        dev.brms.eris.mc1211.platform.EntityStateMixinSupport.set(
+                null,
+                null,
+                new dev.brms.eris.mc1211.platform.EntityStateMixinSupport.Conversion() {
+                    @Override
+                    public boolean allows(
+                            net.minecraft.world.entity.Mob original,
+                            net.minecraft.world.entity.Mob replacement) {
+                        return true;
+                    }
+
+                    @Override
+                    public boolean allowsZap(
+                            net.minecraft.world.entity.LivingEntity original,
+                            net.minecraft.world.entity.LivingEntity replacement,
+                            net.minecraft.world.entity.LightningBolt strike) {
+                        return true;
+                    }
+                },
+                null);
+        net.neoforged.neoforge.event.EventHooks.canLivingConvert(
+                probe, net.minecraft.world.entity.EntityType.DROWNED, ticks -> {});
+        dev.brms.eris.mc1211.platform.EntityStateMixinSupport.set(null, null, null, null);
+        dev.brms.eris.mc1211.platform.EntityStateMixinSupport.clearNotes();
+        return eventHook(
+                name[0],
+                java.lang.invoke.MethodType.methodType(
+                        boolean.class,
+                        boolean.class,
+                        net.minecraft.world.entity.LivingEntity.class,
+                        java.util.function.Consumer.class));
+    }
+
+    private static String frameEndingWith(String suffix, String otherwise) {
+        return StackWalker.getInstance()
+                .walk(frames ->
+                        frames.map(StackWalker.StackFrame::getMethodName)
+                                .filter(method -> method.endsWith(suffix))
+                                .findFirst()
+                                .orElse(otherwise));
+    }
+
+    /** A static merged method of {@code EventHooks}, which cannot be listed (a client type). */
+    private static java.lang.invoke.MethodHandle eventHook(
+            String name, java.lang.invoke.MethodType type) throws ReflectiveOperationException {
+        if (name == null) {
+            throw new IllegalStateException("the EventHooks hook did not run: " + type);
+        }
+        Class<?> events = net.neoforged.neoforge.event.EventHooks.class;
+        return java.lang.invoke.MethodHandles.privateLookupIn(
+                        events, java.lang.invoke.MethodHandles.lookup())
+                .findStatic(events, name, type);
+    }
+
     /**
      * ADR-050: the entity state hooks, measured on the merged method alone, with no plugin allocate
      * 0 B. The control installs handlers that allocate one 16 B object, which must be seen through
@@ -1431,8 +1523,8 @@ public final class NoPluginAllocationGameTests {
 
             var burn = merged(net.minecraft.world.entity.Entity.class, "eris$combust");
             var lava = merged(net.minecraft.world.entity.Entity.class, "eris$lava");
-            var tame = merged(net.neoforged.neoforge.event.EventHooks.class, "eris$tame");
-            var time = merged(net.neoforged.neoforge.event.EventHooks.class, "eris$timer");
+            var tame = tameHook(wolf);
+            var time = timerHook(level);
             var convert = merged(net.minecraft.world.entity.Mob.class, "eris$convert");
             var zap = merged(net.minecraft.world.entity.animal.Pig.class, "eris$zap");
             var power = merged(net.minecraft.world.entity.monster.Creeper.class, "eris$power");
