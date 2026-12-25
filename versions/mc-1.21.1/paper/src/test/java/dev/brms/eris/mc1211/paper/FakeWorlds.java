@@ -1070,6 +1070,18 @@ final class FakeWorlds implements WorldDirectory {
         }
 
         volatile boolean gliding;
+        volatile int age;
+
+        @Override
+        public int age() {
+            return age;
+        }
+
+        @Override
+        public void setAge(int value) {
+            game.requireMain("age");
+            age = value;
+        }
         volatile boolean swimming;
 
         @Override

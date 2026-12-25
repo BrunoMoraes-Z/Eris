@@ -18,6 +18,7 @@ import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.entity.Ageable;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
@@ -129,6 +130,58 @@ class EntityCallsTest {
         zombie.origin = new EntityOrigin(new Vec3d(3, 4, 5), UUID.randomUUID());
         assertThat(wrap(zombie).getOrigin().getWorld()).isNull();
         assertThat(wrap(zombie).getOrigin().getX()).isEqualTo(3);
+    }
+
+    @Test
+    void anAnimalKeepsItsAgeUnlessBabyOrAdultWouldChange() {
+        FakeWorlds.FakeLiving cow = fake("minecraft:cow");
+        Ageable ageable = (Ageable) wrap(cow);
+        cow.age = 100;
+
+        ageable.setAdult();
+        assertThat(ageable.getAge()).isEqualTo(100);
+        assertThat(ageable.canBreed()).isFalse();
+        ageable.setBaby();
+        assertThat(ageable.getAge()).isEqualTo(-24000);
+        cow.age = -10;
+        ageable.setBaby();
+        ageable.setBreed(false);
+        assertThat(ageable.getAge()).isEqualTo(-10);
+        ageable.setAdult();
+        ageable.setBreed(false);
+        assertThat(ageable.getAge()).isEqualTo(6000);
+        ageable.setBreed(true);
+        assertThat(ageable.canBreed()).isTrue();
+        assertThat(ageable.getAgeLock()).isFalse();
+        ageable.setAgeLock(false);
+        assertThatThrownBy(() -> ageable.setAgeLock(true))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void aMonsterOnlyHasABabyFlagAndNoBreeding() {
+        FakeWorlds.FakeLiving zombie = fake("minecraft:zombie");
+        Ageable ageable = (Ageable) wrap(zombie);
+
+        ageable.setBaby();
+        assertThat(zombie.age).isEqualTo(-1);
+        assertThat(ageable.isAdult()).isFalse();
+        ageable.setBreed(true);
+        ageable.setAgeLock(true);
+        assertThat(ageable.canBreed()).isFalse();
+        assertThat(ageable.getAgeLock()).isFalse();
+        ageable.setAdult();
+        assertThat(zombie.age).isZero();
+    }
+
+    @Test
+    void onlyTheAgeableShapesAreAgeable() {
+        for (String type : List.of("villager", "wandering_trader", "wolf", "piglin", "zoglin")) {
+            assertThat(wrap(fake("minecraft:" + type))).as(type).isInstanceOf(Ageable.class);
+        }
+        for (String type : List.of("creeper", "slime", "armor_stand")) {
+            assertThat(wrap(fake("minecraft:" + type))).as(type).isNotInstanceOf(Ageable.class);
+        }
     }
 
     @Test
