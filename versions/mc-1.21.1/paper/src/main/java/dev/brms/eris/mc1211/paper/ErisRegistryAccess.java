@@ -139,7 +139,7 @@ public final class ErisRegistryAccess extends UnsupportedRegistryAccess {
         } else if (type == org.bukkit.inventory.MenuType.class) {
             factory = ErisMenuType::new;
         } else if (type == org.bukkit.potion.PotionEffectType.class) {
-            factory = key -> new ErisPotionEffectType(key);
+            factory = key -> new ErisPotionEffectType(key, () -> server.bridge().items().keys(id));
         } else if (type == org.bukkit.damage.DamageType.class) {
             factory = key -> new ErisDamageType(org.bukkit.NamespacedKey.fromString(key));
         } else if (type.isInterface()) {

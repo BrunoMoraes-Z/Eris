@@ -686,7 +686,90 @@ public class ErisWorld extends UnsupportedWorld {
 
     @Override
     public boolean isGameRule(String rule) {
-        return rule != null && bridge.gameRule(rule).isPresent();
+        Preconditions.checkArgument(rule != null, "String rule cannot be null");
+        Preconditions.checkArgument(!rule.isEmpty(), "String rule cannot be empty");
+        return bridge.gameRule(rule).isPresent();
+    }
+
+    /**
+     * The names of the game rules the API knows, sorted. Known difference from Paper: a rule a mod
+     * registers is not listed, as the bridge only reads a rule by name.
+     */
+    @Override
+    @SuppressWarnings("removal")
+    public String[] getGameRules() {
+        return java.util.Arrays.stream(GameRule.values())
+                .map(GameRule::getName)
+                .filter(name -> bridge.gameRule(name).isPresent())
+                .sorted()
+                .toArray(String[]::new);
+    }
+
+    /**
+     * Only the overworld keeps spawn chunks in the game NeoForge runs, for as long as {@code
+     * spawnChunkRadius} is above 0.
+     */
+    @Override
+    public boolean getKeepSpawnInMemory() {
+        return bridge.key().equals("minecraft:overworld")
+                && bridge.gameRule("spawnChunkRadius").map(Integer::parseInt).orElse(0) > 0;
+    }
+
+    // --- Generation and storage -------------------------------------------------------------
+
+    /** Null: Eris gives no world a plugin generator. */
+    @Override
+    public org.bukkit.generator.ChunkGenerator getGenerator() {
+        return null;
+    }
+
+    /** Null: Eris gives no world a plugin biome provider. */
+    @Override
+    public org.bukkit.generator.BiomeProvider getBiomeProvider() {
+        return null;
+    }
+
+    private volatile java.io.File worldFolder;
+
+    /**
+     * The folder of the dimension in the game's layout: the level folder for the overworld, {@code
+     * DIM-1}, {@code DIM1} and {@code dimensions/<namespace>/<path>} inside it for the others
+     * ({@code DimensionType#getStorageFolder}). Known difference from Paper, whose nether and end
+     * are folders next to the overworld's. The {@code uid.dat} there must name this world, so a
+     * level folder outside the world container is refused and never answered wrongly.
+     */
+    @Override
+    public java.io.File getWorldFolder() {
+        java.io.File known = worldFolder;
+        if (known != null) {
+            return known;
+        }
+        java.nio.file.Path folder =
+                server.getWorldContainer()
+                        .toPath()
+                        .resolve(server.objects().worldByKey("minecraft:overworld").getName());
+        NamespacedKey key = getKey();
+        folder =
+                switch (bridge.key()) {
+                    case "minecraft:overworld" -> folder;
+                    case "minecraft:the_nether" -> folder.resolve("DIM-1");
+                    case "minecraft:the_end" -> folder.resolve("DIM1");
+                    default ->
+                            folder.resolve("dimensions")
+                                    .resolve(key.getNamespace())
+                                    .resolve(key.getKey());
+                };
+        try (var uid =
+                new java.io.DataInputStream(
+                        java.nio.file.Files.newInputStream(folder.resolve("uid.dat")))) {
+            if (new UUID(uid.readLong(), uid.readLong()).equals(bridge.uuid())) {
+                worldFolder = folder.toFile();
+                return worldFolder;
+            }
+        } catch (java.io.IOException e) {
+            // answered below
+        }
+        throw Unsupported.method("World#getWorldFolder() outside the world container");
     }
 
     @Override

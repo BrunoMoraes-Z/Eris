@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -184,6 +185,86 @@ class WorldEntityTest {
         assertThat(world.getGameRuleValue("noSuchRule")).isNull();
         assertThat(world.equals(Bukkit.getWorld("world"))).isTrue();
         assertThat(world.equals(Bukkit.getWorld("world_nether"))).isFalse();
+    }
+
+    @Test
+    void generationStorageAndRuleListingsAreAnsweredFromTheWorld(@TempDir Path container)
+            throws IOException {
+        World world = Bukkit.getWorld("world");
+        World nether = Bukkit.getWorld("world_nether");
+        World modded = Bukkit.getWorlds().get(2);
+        assertThat(world.getGenerator()).isNull();
+        assertThat(world.getBiomeProvider()).isNull();
+
+        Path before = bridge.serverInfo.worldContainer;
+        bridge.serverInfo.worldContainer = container;
+        try {
+            assertThatThrownBy(world::getWorldFolder)
+                    .isInstanceOf(UnsupportedOperationException.class);
+            Path level = container.resolve("world");
+            Map<World, Path> folders =
+                    Map.of(
+                            world,
+                            level,
+                            nether,
+                            level.resolve("DIM-1"),
+                            modded,
+                            level.resolve("dimensions")
+                                    .resolve(modded.getKey().getNamespace())
+                                    .resolve(modded.getKey().getKey()));
+            for (var entry : folders.entrySet()) {
+                Files.createDirectories(entry.getValue());
+                try (var out =
+                        new java.io.DataOutputStream(
+                                Files.newOutputStream(entry.getValue().resolve("uid.dat")))) {
+                    out.writeLong(entry.getKey().getUID().getMostSignificantBits());
+                    out.writeLong(entry.getKey().getUID().getLeastSignificantBits());
+                }
+                assertThat(entry.getKey().getWorldFolder()).isEqualTo(entry.getValue().toFile());
+            }
+        } finally {
+            bridge.serverInfo.worldContainer = before;
+        }
+
+        FakeWorlds.FakeWorld fake = bridge.worlds.world("minecraft:overworld");
+        assertThat(world.getGameRules()).contains("doDaylightCycle").isSorted();
+        assertThat(world.getGameRules()).allMatch(world::isGameRule);
+        assertThatThrownBy(() -> world.isGameRule("")).isInstanceOf(IllegalArgumentException.class);
+        String old = fake.rules.put("spawnChunkRadius", "2");
+        bridge.worlds.world("minecraft:the_nether").rules.put("spawnChunkRadius", "2");
+        assertThat(world.getKeepSpawnInMemory()).isTrue();
+        assertThat(nether.getKeepSpawnInMemory()).isFalse();
+        fake.rules.put("spawnChunkRadius", "0");
+        assertThat(world.getKeepSpawnInMemory()).isFalse();
+        if (old == null) {
+            fake.rules.remove("spawnChunkRadius");
+        } else {
+            fake.rules.put("spawnChunkRadius", old);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("removal") // legacy ids are what plugins call
+    void effectTypesAnswerPapersIdsAndCategories() {
+        var speed = org.bukkit.potion.PotionEffectType.SPEED;
+        assertThat(speed.getId()).isEqualTo(1);
+        assertThat(org.bukkit.potion.PotionEffectType.INFESTED.getId()).isEqualTo(39);
+        assertThat(org.bukkit.potion.PotionEffectType.getById(8))
+                .isEqualTo(org.bukkit.potion.PotionEffectType.JUMP_BOOST);
+        assertThat(org.bukkit.potion.PotionEffectType.getById(400)).isNull();
+        assertThat(speed.getCategory())
+                .isEqualTo(org.bukkit.potion.PotionEffectTypeCategory.BENEFICIAL);
+        assertThat(org.bukkit.potion.PotionEffectType.POISON.getCategory())
+                .isEqualTo(org.bukkit.potion.PotionEffectTypeCategory.HARMFUL);
+        assertThat(org.bukkit.potion.PotionEffectType.GLOWING.getCategory())
+                .isEqualTo(org.bukkit.potion.PotionEffectTypeCategory.NEUTRAL);
+
+        var modded =
+                new ErisPotionEffectType(
+                        "mod:b", () -> List.of("mod:b", "minecraft:speed", "mod:a"));
+        assertThat(modded.getId()).isEqualTo(41);
+        assertThat(modded.getCategory())
+                .isEqualTo(org.bukkit.potion.PotionEffectTypeCategory.NEUTRAL);
     }
 
     @Test
