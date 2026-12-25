@@ -127,12 +127,30 @@ public class ErisBlockState extends UnsupportedBlockState {
             return false;
         }
         block.setBlockData(data, applyPhysics);
+        writeLoot();
         return true;
+    }
+
+    /**
+     * Writes the loot a plugin set, after the block. A block that holds no loot takes none, as
+     * Paper applies a state only to a block entity of its kind. A table on a container that holds
+     * items is refused (the game saves the table or the items) and reported; the block is written.
+     */
+    private void writeLoot() {
+        BlockLoot loot = changedLoot();
+        if (loot != null
+                && !block.bridge().setBlockLoot(getX(), getY(), getZ(), loot)
+                && loot.table() != null
+                && block.bridge().blockLoot(getX(), getY(), getZ()).isPresent()) {
+            throw Unsupported.method("Lootable#setLootTable on a container that holds items");
+        }
     }
 
     @Override
     public ErisBlockState copy() {
-        return block.erisServer().objects().blockState(block, data, placed, capturedLoot());
+        return block.erisServer()
+                .objects()
+                .blockState(block, data, placed, capturedLoot(), changedLoot() != null);
     }
 
     /**
@@ -140,6 +158,11 @@ public class ErisBlockState extends UnsupportedBlockState {
      * a loot table. A copy keeps it instead of reading the block again.
      */
     public BlockLoot capturedLoot() {
+        return null;
+    }
+
+    /** The loot a plugin set on this state, which {@code update} writes; null when it set none. */
+    public BlockLoot changedLoot() {
         return null;
     }
 

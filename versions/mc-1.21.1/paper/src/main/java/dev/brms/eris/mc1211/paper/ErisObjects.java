@@ -529,7 +529,7 @@ final class ErisObjects {
 
     /** A block state snapshot; a placed one reads the pending loot of its block once. */
     ErisBlockState blockState(ErisBlock block, ErisBlockData data, boolean placed) {
-        return blockState(block, data, placed, placed ? pendingLoot(block, data) : null);
+        return blockState(block, data, placed, placed ? pendingLoot(block, data) : null, false);
     }
 
     /** A block state snapshot with a loot value already captured ({@code null}: not lootable). */
@@ -537,7 +537,8 @@ final class ErisObjects {
             ErisBlock block,
             ErisBlockData data,
             boolean placed,
-            dev.brms.eris.bridge.BlockLoot loot) {
+            dev.brms.eris.bridge.BlockLoot loot,
+            boolean lootChanged) {
         String name = data.getMaterial().name();
         if (name.endsWith("_SIGN") || name.endsWith("_HANGING_SIGN")) {
             ErisSign sign = new ErisSign(block, data, placed);
@@ -545,14 +546,23 @@ final class ErisObjects {
         }
         if (name.equals("CHEST") || name.equals("TRAPPED_CHEST")) {
             ErisChest chest = new ErisChest(block, data, placed, loot);
+            if (lootChanged) {
+                chest.copiedChange();
+            }
             return facade == null ? chest : facade.newChestState(block, data, placed, chest);
         }
         if (name.equals("HOPPER")) {
             ErisHopper hopper = new ErisHopper(block, data, placed, loot);
+            if (lootChanged) {
+                hopper.copiedChange();
+            }
             return facade == null ? hopper : facade.newHopperState(block, data, placed, hopper);
         }
         if (loot != null) {
             ErisLootableState lootable = new ErisLootableState(block, data, placed, loot);
+            if (lootChanged) {
+                lootable.copiedChange();
+            }
             return facade == null
                     ? lootable
                     : facade.newLootableState(block, data, placed, lootable);

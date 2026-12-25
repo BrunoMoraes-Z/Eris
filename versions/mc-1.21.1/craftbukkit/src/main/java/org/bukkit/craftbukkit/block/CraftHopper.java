@@ -33,4 +33,9 @@ public class CraftHopper extends CraftHopperBase {
     public BlockLoot capturedLoot() {
         return hopper.capturedLoot();
     }
+
+    @Override
+    public BlockLoot changedLoot() {
+        return hopper.changedLoot();
+    }
 }

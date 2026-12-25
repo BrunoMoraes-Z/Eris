@@ -253,6 +253,21 @@ final class FakeWorlds implements WorldDirectory {
             return Optional.ofNullable(loot.get(at(x, y, z)));
         }
 
+        /** The positions of containers that hold items. */
+        final java.util.Set<String> filled = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+        @Override
+        public boolean setBlockLoot(int x, int y, int z, BlockLoot value) {
+            game.requireMain("block loot");
+            String key = at(x, y, z);
+            BlockLoot old = loot.get(key);
+            if (old == null || value.table() != null && old.table() == null && filled.contains(key)) {
+                return false;
+            }
+            loot.put(key, value);
+            return true;
+        }
+
         @Override
         public String biome(int x, int y, int z) {
             return biomes.getOrDefault(at(x, y, z), "minecraft:plains");

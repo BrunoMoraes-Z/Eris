@@ -10,20 +10,21 @@ import org.bukkit.loot.LootTable;
 
 /**
  * A chest or trapped chest state (M4). {@code getInventory} is the live inventory, both halves for
- * a double chest; {@code getBlockInventory} is this half only. The loot table and seed are the ones
- * pending when the state was made (ADR-022 Amendment E). Known differences from Paper: the holder
- * of a double chest's inventory is this state, not a {@code DoubleChest}; lid, lock and the loot
- * setters are not implemented; the inventory is live, not a snapshot.
+ * a double chest; {@code getBlockInventory} is this half only. The loot table and seed are those
+ * pending when the state was made (ADR-022 Amendment E), and {@code update} writes the ones a
+ * plugin set. Known differences from Paper: the holder of a double chest's inventory is this state,
+ * not a {@code DoubleChest}; lid and lock are not implemented; the inventory is live, not a
+ * snapshot.
  */
 @SuppressWarnings({"unchecked", "removal", "deprecation"})
 public final class ErisChest extends UnsupportedChest {
 
-    private final BlockLoot loot;
+    private final StateLoot loot;
     private volatile Chest holder = this;
 
-    ErisChest(ErisBlock block, ErisBlockData data, boolean placed, BlockLoot loot) {
+    ErisChest(ErisBlock block, ErisBlockData data, boolean placed, BlockLoot captured) {
         super(block, data, placed);
-        this.loot = loot;
+        this.loot = new StateLoot(captured);
     }
 
     /** The object plugins hold when this one only does the work for it (the CraftBukkit facade). */
@@ -33,17 +34,41 @@ public final class ErisChest extends UnsupportedChest {
 
     @Override
     public BlockLoot capturedLoot() {
-        return loot;
+        return loot.value();
+    }
+
+    @Override
+    public BlockLoot changedLoot() {
+        return loot.changed();
+    }
+
+    void copiedChange() {
+        loot.markChanged();
     }
 
     @Override
     public LootTable getLootTable() {
-        return ErisLootableState.tableOf(loot);
+        return loot.table();
     }
 
     @Override
     public long getSeed() {
-        return loot == null ? 0 : loot.seed();
+        return loot.seed();
+    }
+
+    @Override
+    public void setLootTable(LootTable table) {
+        loot.setTable(table);
+    }
+
+    @Override
+    public void setLootTable(LootTable table, long seed) {
+        loot.set(table, seed);
+    }
+
+    @Override
+    public void setSeed(long seed) {
+        loot.setSeed(seed);
     }
 
     private Inventory inventory(boolean combined) {
