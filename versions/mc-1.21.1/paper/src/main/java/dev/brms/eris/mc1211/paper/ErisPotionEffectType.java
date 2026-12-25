@@ -2,8 +2,10 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.bukkit.Color;
 import org.bukkit.NamespacedKey;
 import org.bukkit.attribute.Attribute;
@@ -14,17 +16,50 @@ import org.bukkit.potion.PotionEffectTypeCategory;
 
 /**
  * A mob effect by registry key (ADR-015: modded effects included). The legacy numeric id and name
- * of the API's constants (for example {@code SPEED}, {@code INCREASE_DAMAGE}) are the API's own;
- * this type answers the registry key and the category, colour and attribute details Eris does not
- * carry as neutral values.
+ * of the API's constants (for example {@code SPEED}, {@code INCREASE_DAMAGE}) are the API's own.
  */
 @SuppressWarnings({"deprecation", "removal"})
 final class ErisPotionEffectType extends PotionEffectType {
 
-    private final NamespacedKey key;
+    /**
+     * The vanilla effects in registration order (id = position + 1, as Paper's) with their
+     * categories: B beneficial, H harmful, N neutral ({@code MobEffects} of 1.21.1).
+     */
+    private static final List<String> VANILLA =
+            List.of(
+                    ("speed:B slowness:H haste:B mining_fatigue:H strength:B instant_health:B "
+                                    + "instant_damage:H jump_boost:B nausea:H regeneration:B "
+                                    + "resistance:B fire_resistance:B water_breathing:B "
+                                    + "invisibility:B blindness:H night_vision:B hunger:H "
+                                    + "weakness:H poison:H wither:H health_boost:B absorption:B "
+                                    + "saturation:B glowing:N levitation:H luck:B unluck:H "
+                                    + "slow_falling:B conduit_power:B dolphins_grace:B "
+                                    + "bad_omen:N hero_of_the_village:B darkness:H trial_omen:N "
+                                    + "raid_omen:N wind_charged:H weaving:H oozing:H infested:H")
+                            .split(" "));
 
-    ErisPotionEffectType(String key) {
+    private final NamespacedKey key;
+    private final Supplier<List<String>> registry;
+
+    /**
+     * @param registry the keys of every registered effect, asked only for a modded effect's id
+     */
+    ErisPotionEffectType(String key, Supplier<List<String>> registry) {
         this.key = NamespacedKey.fromString(key);
+        this.registry = registry;
+    }
+
+    /** Position in {@link #VANILLA}, or -1 for a modded effect. */
+    private int vanillaIndex() {
+        if (key.getNamespace().equals(NamespacedKey.MINECRAFT)) {
+            String prefix = key.getKey() + ':';
+            for (int i = 0; i < VANILLA.size(); i++) {
+                if (VANILLA.get(i).startsWith(prefix)) {
+                    return i;
+                }
+            }
+        }
+        return -1;
     }
 
     @Override
@@ -45,14 +80,24 @@ final class ErisPotionEffectType extends PotionEffectType {
                 || key.getKey().equals("saturation");
     }
 
+    /** Known difference from Paper: a modded effect's category is unknown and reads neutral. */
     @Override
     public PotionEffectTypeCategory getCategory() {
-        throw Unsupported.method("PotionEffectType#getCategory()");
+        int index = vanillaIndex();
+        if (index < 0) {
+            return PotionEffectTypeCategory.NEUTRAL;
+        }
+        String entry = VANILLA.get(index);
+        return switch (entry.charAt(entry.length() - 1)) {
+            case 'B' -> PotionEffectTypeCategory.BENEFICIAL;
+            case 'H' -> PotionEffectTypeCategory.HARMFUL;
+            default -> PotionEffectTypeCategory.NEUTRAL;
+        };
     }
 
     @Override
     public Category getEffectCategory() {
-        throw Unsupported.method("PotionEffectType#getEffectCategory()");
+        return Category.valueOf(getCategory().name());
     }
 
     @Override
@@ -65,9 +110,23 @@ final class ErisPotionEffectType extends PotionEffectType {
         return 1.0;
     }
 
+    /**
+     * Paper's id for a vanilla effect. A modded effect has none there; it gets one after the
+     * vanilla ids, by its place among the sorted modded keys, so it is unique and the same for the
+     * same set of mods.
+     */
     @Override
     public int getId() {
-        throw Unsupported.method("PotionEffectType#getId()");
+        int index = vanillaIndex();
+        if (index >= 0) {
+            return index + 1;
+        }
+        List<String> modded =
+                registry.get().stream()
+                        .filter(k -> !k.startsWith(NamespacedKey.MINECRAFT + ':'))
+                        .sorted()
+                        .toList();
+        return VANILLA.size() + 1 + Math.max(modded.indexOf(key.asString()), 0);
     }
 
     @Override

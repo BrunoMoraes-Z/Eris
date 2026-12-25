@@ -3,23 +3,44 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.HookPoint;
+import dev.brms.eris.bridge.LightningStrike;
 import dev.brms.eris.bridge.SimpleHookPoint;
+import dev.brms.eris.bridge.WeatherChange;
 import dev.brms.eris.bridge.WorldHooks;
 import dev.brms.eris.bridge.WorldLoad;
 import dev.brms.eris.bridge.WorldUnload;
+import dev.brms.eris.mc1211.platform.LightningMixinSupport;
+import dev.brms.eris.mc1211.platform.WeatherMixinSupport;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.storage.DerivedLevelData;
+import net.minecraft.world.level.storage.ServerLevelData;
 
 /**
- * World lifecycle hooks, fired by {@link McWorlds} from {@code LevelEvent.Load} and {@code Unload}
- * on the server thread.
+ * World hooks. Load and unload are fired by {@link McWorlds} from {@code LevelEvent.Load} and
+ * {@code Unload}, lightning by the join listener of {@link ErisEntityHooks}, and weather by the
+ * weather Mixin and {@link McWorld} (ADR-050). All on the server thread.
  */
-final class ErisWorldHooks implements WorldHooks {
+final class ErisWorldHooks implements WorldHooks, WeatherMixinSupport.Handler {
 
+    private final System.Logger logger;
     private final SimpleHookPoint<WorldLoad> load;
     private final SimpleHookPoint<WorldUnload> unload;
+    private final SimpleHookPoint<WeatherChange> weather;
+    private final SimpleHookPoint<LightningStrike> lightning;
+    private final ActivatingHookPoint<WeatherChange> weatherActive;
+    private final ActivatingHookPoint<LightningStrike> lightningActive;
+    // Guarded by this.
+    private boolean closed;
+    private boolean weatherFailed;
 
     ErisWorldHooks(System.Logger logger) {
+        this.logger = logger;
         this.load = new SimpleHookPoint<>("world.load", logger);
         this.unload = new SimpleHookPoint<>("world.unload", logger);
+        this.weather = new SimpleHookPoint<>("world.weather", logger);
+        this.lightning = new SimpleHookPoint<>("world.lightning", logger);
+        this.weatherActive = new ActivatingHookPoint<>(weather, this::sync);
+        this.lightningActive = new ActivatingHookPoint<>(lightning, this::sync);
     }
 
     void fireLoad(WorldLoad event) {
@@ -38,5 +59,69 @@ final class ErisWorldHooks implements WorldHooks {
     @Override
     public HookPoint<WorldUnload> unload() {
         return unload;
+    }
+
+    @Override
+    public HookPoint<WeatherChange> weather() {
+        return weatherActive;
+    }
+
+    @Override
+    public HookPoint<LightningStrike> lightning() {
+        return lightningActive;
+    }
+
+    /** The plain hook point the join listener fires. */
+    SimpleHookPoint<LightningStrike> lightningHook() {
+        return lightning;
+    }
+
+    private synchronized void sync() {
+        if (closed) {
+            return;
+        }
+        WeatherMixinSupport.set(weather.hasSubscribers() ? this : null);
+        LightningMixinSupport.setActive(lightning.hasSubscribers());
+    }
+
+    synchronized void close() {
+        closed = true;
+        WeatherMixinSupport.clear(this);
+        LightningMixinSupport.setActive(false);
+        // Called when the server stops, on its thread: let go of the last noted entity.
+        LightningMixinSupport.clear();
+    }
+
+    @Override
+    public boolean allows(
+            ServerLevel level,
+            ServerLevelData data,
+            WeatherChange.Kind kind,
+            boolean state,
+            WeatherChange.Cause cause) {
+        try {
+            // Derived data ignores the write, but the weather cycle of such a world still runs.
+            if (!weather.hasSubscribers()
+                    || data instanceof DerivedLevelData
+                    || !level.getServer().isSameThread()
+                    || state
+                            == (kind == WeatherChange.Kind.RAIN
+                                    ? data.isRaining()
+                                    : data.isThundering())) {
+                return true;
+            }
+            WeatherChange change =
+                    new WeatherChange(level.dimension().location().toString(), kind, state, cause);
+            weather.fire(change);
+            return !change.cancelled();
+        } catch (Throwable t) {
+            if (!weatherFailed) {
+                weatherFailed = true;
+                logger.log(
+                        System.Logger.Level.WARNING,
+                        "Eris weather hook failed and was skipped (the game goes on): " + t);
+            }
+            return true;
+        }
     }
 }

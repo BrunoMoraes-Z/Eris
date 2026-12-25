@@ -20,6 +20,8 @@ import net.minecraft.server.MinecraftServer;
 import org.bukkit.craftbukkit.CraftChunk;
 import org.bukkit.craftbukkit.CraftServer;
 import org.bukkit.craftbukkit.CraftWorld;
+import org.bukkit.craftbukkit.entity.CraftAgeable;
+import org.bukkit.craftbukkit.entity.CraftAgeableMonster;
 import org.bukkit.craftbukkit.entity.CraftAnimals;
 import org.bukkit.craftbukkit.entity.CraftCreature;
 import org.bukkit.craftbukkit.entity.CraftEntity;
@@ -109,22 +111,88 @@ public final class CraftFacadeImpl implements CraftFacade {
         if ("minecraft:armor_stand".equals(entity.typeKey())) {
             return new org.bukkit.craftbukkit.entity.CraftArmorStand(craft, entity);
         }
-        if ("minecraft:enderman".equals(entity.typeKey())) {
-            return new org.bukkit.craftbukkit.entity.CraftEnderman(craft, entity);
-        }
-        if ("minecraft:snow_golem".equals(entity.typeKey())) {
-            return new org.bukkit.craftbukkit.entity.CraftSnowman(craft, entity);
-        }
-        if ("minecraft:wither".equals(entity.typeKey())) {
-            return new org.bukkit.craftbukkit.entity.CraftWither(craft, entity);
+        LivingEntity typed = newTypedEntity(server, entity, entity.typeKey());
+        if (typed != null) {
+            return typed;
         }
         return switch (shape) {
             case TAMEABLE -> new CraftTameable(craft, entity);
             case ANIMALS -> new CraftAnimals(craft, entity);
             case MONSTER -> new CraftMonster(craft, entity);
             case CREATURE -> new CraftCreature(craft, entity);
+            case AGEABLE_MONSTER -> new CraftAgeableMonster(craft, entity);
+            case AGEABLE_CREATURE -> new CraftAgeable(craft, entity);
             case MOB -> new CraftMob(craft, entity);
             default -> new CraftLivingEntity(craft, entity);
+        };
+    }
+
+    @Override
+    public LivingEntity newTypedEntity(
+            ErisServer server, LivingEntityBridge entity, String typeKey) {
+        CraftServer craft = (CraftServer) server;
+        return switch (typeKey) {
+            case "minecraft:pig" -> new org.bukkit.craftbukkit.entity.CraftPig(craft, entity);
+            case "minecraft:creeper" ->
+                    new org.bukkit.craftbukkit.entity.CraftCreeper(craft, entity);
+            case "minecraft:zombified_piglin" ->
+                    new org.bukkit.craftbukkit.entity.CraftPigZombie(craft, entity);
+            case "minecraft:enderman" ->
+                    new org.bukkit.craftbukkit.entity.CraftEnderman(craft, entity);
+            case "minecraft:snow_golem" ->
+                    new org.bukkit.craftbukkit.entity.CraftSnowman(craft, entity);
+            case "minecraft:wither" -> new org.bukkit.craftbukkit.entity.CraftWither(craft, entity);
+            default -> null;
+        };
+    }
+
+    /** Mirrors {@link #newEntity} and {@link #newLivingEntity}; a test holds them together. */
+    @Override
+    public Class<?> wrapperClass(String typeKey, EntityShape shape, boolean living) {
+        if (living) {
+            if ("minecraft:armor_stand".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftArmorStand.class;
+            }
+            if ("minecraft:pig".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftPig.class;
+            }
+            if ("minecraft:creeper".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftCreeper.class;
+            }
+            if ("minecraft:zombified_piglin".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftPigZombie.class;
+            }
+            if ("minecraft:enderman".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftEnderman.class;
+            }
+            if ("minecraft:snow_golem".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftSnowman.class;
+            }
+            if ("minecraft:wither".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftWither.class;
+            }
+            return switch (shape) {
+                case TAMEABLE -> CraftTameable.class;
+                case ANIMALS -> CraftAnimals.class;
+                case MONSTER -> CraftMonster.class;
+                case CREATURE -> CraftCreature.class;
+                case AGEABLE_MONSTER -> CraftAgeableMonster.class;
+                case AGEABLE_CREATURE -> CraftAgeable.class;
+                case MOB -> CraftMob.class;
+                default -> CraftLivingEntity.class;
+            };
+        }
+        return switch (typeKey) {
+            case "minecraft:small_fireball" ->
+                    org.bukkit.craftbukkit.entity.CraftSmallFireball.class;
+            case "minecraft:fireball" -> org.bukkit.craftbukkit.entity.CraftLargeFireball.class;
+            case "minecraft:hopper_minecart" ->
+                    org.bukkit.craftbukkit.entity.CraftMinecartHopper.class;
+            case "minecraft:chest_minecart" ->
+                    org.bukkit.craftbukkit.entity.CraftMinecartChest.class;
+            case "minecraft:end_crystal" -> org.bukkit.craftbukkit.entity.CraftEnderCrystal.class;
+            case "minecraft:tnt" -> org.bukkit.craftbukkit.entity.CraftTNTPrimed.class;
+            default -> shape == EntityShape.PROJECTILE ? CraftProjectile.class : CraftEntity.class;
         };
     }
 
@@ -150,23 +218,16 @@ public final class CraftFacadeImpl implements CraftFacade {
     }
 
     @Override
-    public ErisItemStack newItemStack(ErisServer server, ErisItemStack.Cell cell) {
-        return new org.bukkit.craftbukkit.inventory.CraftItemStack((CraftServer) server, cell);
-    }
-
-    @Override
     public ErisItemStack newItemStackMirror(
-            ErisServer server, dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
-        return new org.bukkit.craftbukkit.inventory.CraftItemStack(
-                (CraftServer) server, inventory, slot);
+            ErisServer server, dev.brms.eris.bridge.LiveStack stack) {
+        return new org.bukkit.craftbukkit.inventory.CraftItemStack((CraftServer) server, stack);
     }
 
     @Override
-    public dev.brms.eris.mc1211.paper.ErisBlockData newBlockData(
-            ErisServer server, String state, java.util.Set<String> explicit) {
-        return state.contains("waterlogged=")
-                ? new WaterloggedBlockData(server, state, explicit)
-                : new org.bukkit.craftbukkit.block.data.CraftBlockData(server, state, explicit);
+    public dev.brms.eris.mc1211.paper.BlockDataClasses blockDataClasses() {
+        return new dev.brms.eris.mc1211.paper.BlockDataClasses(
+                java.lang.invoke.MethodHandles.lookup(),
+                org.bukkit.craftbukkit.block.data.CraftBlockData.class);
     }
 
     @Override

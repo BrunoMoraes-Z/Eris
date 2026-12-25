@@ -16,8 +16,9 @@ import org.bukkit.plugin.Plugin;
 /**
  * A snapshot of the block state at a position (ADR-022): the material and properties as they were
  * when {@code getState} ran, editable, written back by {@link #update}. Of the tile-entity state,
- * sign text and the pending loot of a container are captured (ADR-022 Amendment E); the other typed
- * states throw a clear error until a plugin needs them.
+ * sign text, the pending loot of a container (ADR-022 Amendment E) and the persistent data of
+ * signs, chests and hoppers (ADR-019 Amendment A) are captured; the other typed states throw a
+ * clear error until a plugin needs them.
  */
 @SuppressWarnings({"unchecked", "this-escape", "removal", "deprecation"})
 public class ErisBlockState extends UnsupportedBlockState {
@@ -127,12 +128,54 @@ public class ErisBlockState extends UnsupportedBlockState {
             return false;
         }
         block.setBlockData(data, applyPhysics);
+        try {
+            writeLoot();
+        } finally {
+            // A refused loot table must not lose the plugin data of the same state.
+            writeData();
+        }
         return true;
+    }
+
+    /**
+     * Writes the loot a plugin set, after the block. A block that holds no loot takes none, as
+     * Paper applies a state only to a block entity of its kind. A table on a container that holds
+     * items is refused (the game saves the table or the items) and reported; the block is written.
+     */
+    private void writeLoot() {
+        BlockLoot loot = changedLoot();
+        if (loot != null
+                && !block.bridge().setBlockLoot(getX(), getY(), getZ(), loot)
+                && loot.table() != null
+                && block.bridge().blockLoot(getX(), getY(), getZ()).isPresent()) {
+            throw Unsupported.method("Lootable#setLootTable on a container that holds items");
+        }
+    }
+
+    private void writeData() {
+        StateData held = stateData();
+        if (held != null) {
+            held.write(getType());
+        }
     }
 
     @Override
     public ErisBlockState copy() {
-        return block.erisServer().objects().blockState(block, data, placed, capturedLoot());
+        StateData held = stateData();
+        return block.erisServer()
+                .objects()
+                .blockState(
+                        block,
+                        data,
+                        placed,
+                        capturedLoot(),
+                        changedLoot() != null,
+                        held == null ? null : held.copy());
+    }
+
+    /** The persistent data of a state that has a container; null for the others. */
+    public StateData stateData() {
+        return null;
     }
 
     /**
@@ -140,6 +183,11 @@ public class ErisBlockState extends UnsupportedBlockState {
      * a loot table. A copy keeps it instead of reading the block again.
      */
     public BlockLoot capturedLoot() {
+        return null;
+    }
+
+    /** The loot a plugin set on this state, which {@code update} writes; null when it set none. */
+    public BlockLoot changedLoot() {
         return null;
     }
 

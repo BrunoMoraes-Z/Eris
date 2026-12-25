@@ -2,8 +2,10 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import dev.brms.eris.bridge.EffectInfo;
 import dev.brms.eris.bridge.EnchantmentInfo;
 import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.EntityTypeInfo;
 import dev.brms.eris.bridge.HeldSlotChange;
 import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.InventoryBridge;
@@ -16,6 +18,7 @@ import dev.brms.eris.bridge.ItemDrop;
 import dev.brms.eris.bridge.ItemPickup;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.ItemTypeInfo;
+import dev.brms.eris.bridge.LiveStack;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerBridge;
 import java.util.ArrayList;
@@ -24,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * A fake item registry and containers for the binding tests: the vanilla enchantments Paper's
@@ -31,6 +35,14 @@ import java.util.Optional;
  * Component values are kept as given (SNBT), which is all the binding reads.
  */
 final class FakeItems implements ItemBridge {
+    /** The facts of the entity types a test sets; a key it does not set has none. */
+    final Map<String, EntityTypeInfo> entityTypes = new ConcurrentHashMap<>();
+
+    @Override
+    public Optional<EntityTypeInfo> entityType(String key) {
+        return Optional.ofNullable(entityTypes.get(key));
+    }
+
     @Override
     public int itemRawId(String itemKey) {
         return itemKey.equals("minecraft:music_disc_13")
@@ -39,6 +51,30 @@ final class FakeItems implements ItemBridge {
     }
 
     static final String MODDED = "mod:widget";
+
+    /** Potion keys asked for, in order. */
+    final List<String> potionReads = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    @Override
+    public Optional<List<EffectInfo>> potionEffects(String potionKey) {
+        potionReads.add(potionKey);
+        return Optional.ofNullable(
+                switch (potionKey) {
+                    case "minecraft:water" -> List.of();
+                    case "minecraft:long_swiftness" -> List.of(effect("speed", 9600, 0));
+                    case "minecraft:strong_healing" -> List.of(effect("instant_health", 1, 1));
+                    case "minecraft:strong_turtle_master" ->
+                            List.of(effect("slowness", 400, 5), effect("resistance", 400, 3));
+                    case "minecraft:luck" -> List.of(effect("luck", -1, 0));
+                    case "minecraft:mundane" ->
+                            List.of(effect("speed", 20, 0), effect("instant_damage", 1, 0));
+                    default -> null;
+                });
+    }
+
+    private static EffectInfo effect(String key, int duration, int amplifier) {
+        return new EffectInfo("minecraft:" + key, duration, amplifier, false, true, true);
+    }
 
     private final FakeBridge game;
     private final Map<String, ItemTypeInfo> items = new LinkedHashMap<>();
@@ -100,13 +136,20 @@ final class FakeItems implements ItemBridge {
         add(MODDED, 16, 0, null);
     }
 
-    private void add(String key, int stack, int damage, String block) {
+    void add(String key, int stack, int damage, String block) {
         items.put(
                 key, new ItemTypeInfo(key, stack, damage, block, "item." + key.replace(':', '.')));
     }
 
+    /** Registries a test fills itself, or makes throw (ADR-057). */
+    final java.util.Map<String, java.util.function.Supplier<List<String>>> registries =
+            new java.util.HashMap<>();
+
     @Override
     public List<String> keys(String registryId) {
+        if (registries.containsKey(registryId)) {
+            return registries.get(registryId).get();
+        }
         if (ITEMS.equals(registryId)) {
             return new ArrayList<>(items.keySet());
         }
@@ -114,6 +157,54 @@ final class FakeItems implements ItemBridge {
             List<String> blocks = new ArrayList<>(game.blocks.keys());
             blocks.add("minecraft:structure_void");
             return blocks;
+        }
+        if ("minecraft:banner_pattern".equals(registryId)) {
+            return java.util.stream.Stream.of(
+                            "base",
+                            "square_bottom_left",
+                            "square_bottom_right",
+                            "square_top_left",
+                            "square_top_right",
+                            "stripe_bottom",
+                            "stripe_top",
+                            "stripe_left",
+                            "stripe_right",
+                            "stripe_center",
+                            "stripe_middle",
+                            "stripe_downright",
+                            "stripe_downleft",
+                            "small_stripes",
+                            "cross",
+                            "straight_cross",
+                            "triangle_bottom",
+                            "triangle_top",
+                            "triangles_bottom",
+                            "triangles_top",
+                            "diagonal_left",
+                            "diagonal_up_right",
+                            "diagonal_up_left",
+                            "diagonal_right",
+                            "circle",
+                            "rhombus",
+                            "half_vertical",
+                            "half_horizontal",
+                            "half_vertical_right",
+                            "half_horizontal_bottom",
+                            "border",
+                            "curly_border",
+                            "creeper",
+                            "gradient",
+                            "gradient_up",
+                            "bricks",
+                            "skull",
+                            "flower",
+                            "mojang",
+                            "globe",
+                            "piglin",
+                            "flow",
+                            "guster")
+                    .map(name -> "minecraft:" + name)
+                    .toList();
         }
         if ("minecraft:damage_type".equals(registryId)) {
             return List.of(
@@ -255,6 +346,11 @@ final class FakeItems implements ItemBridge {
         return "minecraft:logs".equals(tagKey)
                 ? Optional.of(List.of("minecraft:stone"))
                 : Optional.empty();
+    }
+
+    @Override
+    public List<String> tagKeys(String registryId) {
+        return List.of("minecraft:logs", "minecraft:planks", "minecraft:music_discs");
     }
 
     @Override
@@ -420,39 +516,52 @@ final class FakeItems implements ItemBridge {
         }
     }
 
-    /** A container of slots, equal only to itself. */
+    /** A container of stack objects ({@link FakeSlots}), equal only to itself. */
     static final class FakeInventory implements InventoryBridge {
         private final FakeBridge game;
-        private final ItemSnapshot[] slots;
+        private final FakeSlots slots;
         private final String menu;
         final List<PlayerBridge> viewers = new ArrayList<>();
         volatile PlayerBridge holder;
 
         FakeInventory(FakeBridge game, int size, String menu) {
             this.game = game;
-            this.slots = new ItemSnapshot[size];
-            Arrays.fill(slots, ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
+            this.slots = new FakeSlots(game, size);
             this.menu = menu;
         }
 
         @Override
         public int size() {
-            return slots.length;
+            return slots.size();
+        }
+
+        /** The stack objects, for a test that plays the game or a mod. */
+        FakeSlots slots() {
+            return slots;
         }
 
         @Override
         public ItemSnapshot get(int slot) {
             game.requireMain("inventory get");
-            return slots[slot];
+            return slots.get(slot);
+        }
+
+        @Override
+        public LiveStack live(int slot) {
+            game.requireMain("inventory live");
+            return slots.live(slot);
+        }
+
+        @Override
+        public LiveStack peekLive(int slot) {
+            game.requireMain("inventory peek live");
+            return slots.live(slot);
         }
 
         @Override
         public void set(int slot, ItemSnapshot stack) {
             game.requireMain("inventory set");
-            slots[slot] =
-                    stack == null || stack.isEmpty()
-                            ? ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0)
-                            : stack;
+            slots.set(slot, stack);
         }
 
         @Override
@@ -482,7 +591,7 @@ final class FakeItems implements ItemBridge {
 
         @Override
         public void clear() {
-            Arrays.fill(slots, ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
+            slots.clear();
         }
 
         @Override

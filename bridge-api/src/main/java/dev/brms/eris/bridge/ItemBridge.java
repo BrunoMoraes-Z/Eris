@@ -37,6 +37,17 @@ public interface ItemBridge {
     @AnyThread
     Optional<List<String>> tagValues(String registryId, String tagKey);
 
+    /**
+     * The ids of every tag of the item or block registry, for example {@code minecraft:logs}
+     * (Bukkit's {@code Server#getTags}); empty for any other registry id. {@code registryId} is
+     * {@link #ITEMS} or {@link #BLOCKS}. Read the members with {@link #tagValues}.
+     *
+     * <p>Any thread may call it, as on Paper. Tags change on a data pack reload, so the ids are
+     * those of the moment of the call, and a later {@link #tagValues} may already see the reload.
+     */
+    @AnyThread
+    List<String> tagKeys(String registryId);
+
     /** Facts about an item, or empty when no item has this key. */
     @AnyThread
     Optional<ItemTypeInfo> item(String key);
@@ -44,6 +55,18 @@ public interface ItemBridge {
     /** An enchantment by key, or empty. */
     @AnyThread
     Optional<EnchantmentInfo> enchantment(String key);
+
+    /**
+     * The effects of a registered potion ({@code Potion#getEffects}), in the game's order, or empty
+     * when no potion has this key (ADR-048 Amendment A). A potion without effects, such as {@code
+     * minecraft:water}, is present with an empty list. Modded potions and effects are included, and
+     * the answer is the registry's, so a mod that changes a vanilla potion shows here. Durations
+     * are those of the drunk potion, not scaled for arrows or clouds.
+     *
+     * @param potionKey the potion's registry key, for example {@code minecraft:long_swiftness}
+     */
+    @AnyThread
+    Optional<List<EffectInfo>> potionEffects(String potionKey);
 
     /** A new stack of an item with default components; empty when the key names no item. */
     @MainThread
@@ -157,6 +180,10 @@ public interface ItemBridge {
      */
     @AnyThread
     boolean applyToHandle(Object nativeStack, ItemSnapshot stack);
+
+    /** The facts of an entity type (ADR-057 track 2), or empty when the key is not registered. */
+    @AnyThread
+    Optional<EntityTypeInfo> entityType(String key);
 
     /**
      * The game's raw id of an item ({@code Item#getId}), the data of record effects; -1 when

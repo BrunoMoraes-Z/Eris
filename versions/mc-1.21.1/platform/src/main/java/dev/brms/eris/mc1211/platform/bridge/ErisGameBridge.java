@@ -61,6 +61,7 @@ public final class ErisGameBridge implements GameBridge {
     private final McConsole console;
     private final BrigadierCommands commands;
     private final ServerTicks ticks;
+    private final ErisPlayerStateHooks playerStates;
     private final ErisHooks hooks;
     private final ErisWorldHooks worldHooks;
     private final ErisEntityHooks entityHooks;
@@ -79,6 +80,8 @@ public final class ErisGameBridge implements GameBridge {
     private final McWorlds worlds;
     private final ChunkLoads chunkLoads;
     private final McPluginMessaging pluginMessaging;
+    private final McBossBars bossBars;
+    private final McScoreboards scoreboards;
     private final MappingsProvider mappings;
     private final Consumer<ServerStoppingEvent> stoppingListener = this::onStopping;
     private final Consumer<ServerTickEvent.Post> mirrorListener = this::onTickEnd;
@@ -94,9 +97,10 @@ public final class ErisGameBridge implements GameBridge {
         this.console = new McConsole(server);
         this.ticks = new ServerTicks(server);
         this.commands = new BrigadierCommands(server, this::sender);
+        this.playerStates = new ErisPlayerStateHooks(this, logger);
         this.hooks = new ErisHooks(this, logger);
         this.worldHooks = new ErisWorldHooks(logger);
-        this.entityHooks = new ErisEntityHooks(this, logger);
+        this.entityHooks = new ErisEntityHooks(this, worldHooks.lightningHook(), logger);
         this.moveGate = new MoveGate(this, hooks, entityHooks, logger);
         this.itemCodec = new ItemCodec(server);
         this.items = new McItems(this, itemCodec);
@@ -106,11 +110,20 @@ public final class ErisGameBridge implements GameBridge {
         this.permissions = PermissionService.of(server, logger);
         permissions.setAsyncOps(true);
         this.offlinePlayers = new McOfflinePlayers(server, permissions, () -> this);
-        this.profiles = new McProfiles(server, offlinePlayers);
-        this.serverInfo = new McServerInfo(server, permissions);
+        this.profiles =
+                new McProfiles(
+                        server,
+                        offlinePlayers,
+                        server.getProfileRepository(),
+                        this::requireMainThread);
+        this.serverInfo =
+                new McServerInfo(server, permissions, offlinePlayers, this::requireMainThread);
         this.chunkLoads = new ChunkLoads(this);
         this.worlds = new McWorlds(this, worldHooks);
         this.pluginMessaging = new McPluginMessaging(this, logger);
+        this.bossBars = new McBossBars(this);
+        this.scoreboards =
+                new McScoreboards(this, () -> worlds.find("minecraft:overworld").isPresent());
         NeoForge.EVENT_BUS.addListener(stoppingListener);
         // Last: a constructor that throws must leave no Mixin handler behind.
         blocks.hooksImpl().install();
@@ -130,11 +143,14 @@ public final class ErisGameBridge implements GameBridge {
         serverInfo.close();
         offlinePlayers.close();
         entityHooks.close();
+        playerStates.close();
+        worldHooks.close();
         inventoryHooks.unregister();
         blocks.hooksImpl().close();
         blocks.gameplayImpl().close();
         clientStates.close();
         visibility.close();
+        dev.brms.eris.mc1211.platform.ScoreboardMixinSupport.reset();
         asyncReads.close();
         stopping = true;
         chunkLoads.drainAll();
@@ -408,6 +424,11 @@ public final class ErisGameBridge implements GameBridge {
         return ticks;
     }
 
+    /** The game mode, food and health hooks (ADR-043), shared by the player and entity hooks. */
+    ErisPlayerStateHooks playerStates() {
+        return playerStates;
+    }
+
     /** The bucket hook lives with the other fluid hooks, behind the block hooks. */
     HookPoint<dev.brms.eris.bridge.PlayerBucket> bucketHook() {
         return blocks.hooksImpl().bucket();
@@ -474,6 +495,16 @@ public final class ErisGameBridge implements GameBridge {
     }
 
     @Override
+    public dev.brms.eris.bridge.BossBars bossBars() {
+        return bossBars;
+    }
+
+    @Override
+    public dev.brms.eris.bridge.Scoreboards scoreboards() {
+        return scoreboards;
+    }
+
+    @Override
     public MappingsProvider mappings() {
         return mappings;
     }
@@ -488,6 +519,10 @@ public final class ErisGameBridge implements GameBridge {
 
     ClientStates clientStates() {
         return clientStates;
+    }
+
+    ErisWorldHooks worldHooksImpl() {
+        return worldHooks;
     }
 
     McBlocks mcBlocks() {

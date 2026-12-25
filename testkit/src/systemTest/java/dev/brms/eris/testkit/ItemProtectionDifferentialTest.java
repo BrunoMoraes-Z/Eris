@@ -84,7 +84,19 @@ class ItemProtectionDifferentialTest {
     }
 
     private static final String[] GRAVES = {
-        "both", "probe", "full", "drops", "inventory", "rule", "toll", "twin"
+        "both",
+        "probe",
+        "full",
+        "drops",
+        "inventory",
+        "rule",
+        "toll",
+        "empty",
+        "emptyread",
+        "retype",
+        "retyperead",
+        "store",
+        "twin"
     };
 
     static FixtureScript graves() {
@@ -97,6 +109,7 @@ class ItemProtectionDifferentialTest {
             labels.add("grave " + grave + " seen");
             labels.add("grave " + grave);
         }
+        labels.add("grave picked");
         return script(walk(start), labels.toArray(String[]::new));
     }
 
@@ -106,6 +119,12 @@ class ItemProtectionDifferentialTest {
 
     private static final String SIX =
             "[DIAMONDx5 GOLD_INGOTx3 IRON_BOOTSx1 IRON_INGOTx16 OAK_LOGx7 STONEx64]";
+
+    private static final String NO_DIAMONDS =
+            "[GOLD_INGOTx3 IRON_BOOTSx1 IRON_INGOTx16 OAK_LOGx7 STONEx64]";
+
+    private static final String RETYPED =
+            "[EMERALDx5 GOLD_INGOTx3 IRON_BOOTSx1 IRON_INGOTx16 OAK_LOGx7 STONEx64]";
 
     /**
      * The exact stacks of each grave: what the listener saw, what it stored (read long after the
@@ -132,7 +151,18 @@ class ItemProtectionDifferentialTest {
                         "grave rule: " + stored,
                         "grave toll seen: " + seen,
                         "grave toll: store=[] ground=[DIAMONDx2 GOLD_INGOTx3 IRON_BOOTSx1"
-                                + " OAK_LOGx7 STONEx64] has=[]")) {
+                                + " OAK_LOGx7 STONEx64] has=[]",
+                        "grave empty seen: unread",
+                        "grave empty: store=[] ground=" + NO_DIAMONDS + " has=[]",
+                        "grave emptyread seen: after=" + NO_DIAMONDS,
+                        "grave emptyread: store=[] ground=" + NO_DIAMONDS + " has=[]",
+                        "grave retype seen: unread",
+                        "grave retype: store=[] ground=" + RETYPED + " has=[]",
+                        "grave retyperead seen: after=" + RETYPED,
+                        "grave retyperead: store=[] ground=" + RETYPED + " has=[]",
+                        "grave store seen: " + seen,
+                        "grave store: store=" + SIX + " ground=" + SIX + " has=[]",
+                        "grave picked: store=" + SIX + " ground=[] has=" + SIX)) {
             assertThat(rows).as("%s on %s", text, where).anyMatch(row -> row.contains(text));
         }
     }
@@ -281,6 +311,67 @@ class ItemProtectionDifferentialTest {
         requireGraves(rows, "Eris with the facade");
         assertThat(rows)
                 .anyMatch(row -> row.contains("grave twin: store=[] ground=[STONEx6] has=[]"));
+    }
+
+    /**
+     * ADR-049, a known difference: a partial {@code removeItem} or {@code addItem} in a death
+     * leaves the changed stack in the slot on Eris, so repeated changes add up in the drop. On
+     * Paper only the first one reaches it, which loses or takes items.
+     */
+    @Test
+    void repeatedPartialChangesInADeathAddUpOnEris() throws Exception {
+        Result result = DifferentialRun.both(partials());
+
+        System.out.println(result.markdown());
+        assertThat(result.failures()).isEmpty();
+        requirePartials(rows(result.reference()), "Paper", 3, 3, 7);
+        requirePartials(rows(result.eris()), "Eris", 1, 5, 9);
+    }
+
+    private static FixtureScript partials() {
+        return script(
+                walk(drive("partial")), "grave removetwice", "grave removeadd", "grave addtwice");
+    }
+
+    private static void requirePartials(
+            List<String> rows, String where, int removeTwice, int removeAdd, int addTwice) {
+        int[] diamonds = {removeTwice, removeAdd, addTwice};
+        String[] ways = {"removetwice", "removeadd", "addtwice"};
+        for (int i = 0; i < ways.length; i++) {
+            String text =
+                    "grave "
+                            + ways[i]
+                            + ": store=[] ground=[DIAMONDx"
+                            + diamonds[i]
+                            + " GOLD_INGOTx3 IRON_BOOTSx1 IRON_INGOTx16 OAK_LOGx7 STONEx64] has=[]";
+            assertThat(rows).as("%s on %s", text, where).anyMatch(row -> row.contains(text));
+        }
+    }
+
+    /**
+     * ADR-049, Eris only: a chest set to 127 through a view holds what it can save, and the items
+     * are there after a restart. A count the game cannot save would empty the chest.
+     */
+    @Test
+    void aChestSetPastItsLimitThroughAViewKeepsItsItemsOverARestart() throws Exception {
+        FixtureScript script =
+                walk(drive("overfill"))
+                        .awaitConsole("overfill set", "item: overfill set:.*")
+                        .restart()
+                        .console(
+                                "data get block 222 209 220 Items",
+                                ".*222, 209, 220 has the following block data.*")
+                        .stop()
+                        .build();
+
+        DifferentialRun.Observed eris = DifferentialRun.run(script, DifferentialRun.Target.ERIS);
+
+        assertThat(rows(eris))
+                .anyMatch(row -> row.contains("overfill set: view=64 slot=64"))
+                .anyMatch(row ->
+                        row.contains("has the following block data")
+                                && row.contains("count: 64")
+                                && row.contains("minecraft:diamond"));
     }
 
     @Test

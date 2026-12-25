@@ -2,19 +2,29 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.bridge.GameModeChange;
 import dev.brms.eris.bridge.GameModeKind;
 import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.OpenView;
 import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.mc1211.platform.PlayerStateMixinSupport;
 import java.util.Optional;
+import java.util.OptionalInt;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
+import net.minecraft.network.protocol.game.ClientboundOpenBookPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 
 /**
@@ -208,6 +218,10 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
         bridge.requireMainThread("player game mode");
         ServerPlayer player = current();
         if (player != null) {
+            PlayerStateMixinSupport.GameModes hook = PlayerStateMixinSupport.gameModes();
+            if (hook != null) {
+                PlayerStateMixinSupport.gameModeCause(hook, player, GameModeChange.Cause.PLUGIN);
+            }
             player.setGameMode(
                     switch (mode) {
                         case CREATIVE -> GameType.CREATIVE;
@@ -326,6 +340,51 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
                         pos.getZ() + 0.5,
                         player.getRespawnAngle(),
                         0));
+    }
+
+    @Override
+    public void openBook(ItemSnapshot book) {
+        bridge.requireMainThread("player open book");
+        ServerPlayer player = current();
+        if (player == null || player.connection == null) {
+            return;
+        }
+        // Built before anything is sent, so that a bad book leaves the client untouched.
+        ItemStack stack = writtenBook(book);
+        Inventory items = player.getInventory();
+        InventoryMenu menu = player.inventoryMenu;
+        OptionalInt slot = menu.findSlot(items, items.selected);
+        if (slot.isEmpty()) {
+            return;
+        }
+        // Packets only (ADR-022 Amendment H): no inventory slot is written and the menu's state
+        // id is not advanced. The book is not resolved, as on Paper by default.
+        player.connection.send(
+                new ClientboundContainerSetSlotPacket(
+                        InventoryMenu.CONTAINER_ID, menu.getStateId(), slot.getAsInt(), stack));
+        player.connection.send(new ClientboundOpenBookPacket(InteractionHand.MAIN_HAND));
+        player.connection.send(
+                new ClientboundContainerSetSlotPacket(
+                        InventoryMenu.CONTAINER_ID,
+                        menu.getStateId(),
+                        slot.getAsInt(),
+                        items.getSelected()));
+    }
+
+    private ItemStack writtenBook(ItemSnapshot book) {
+        ItemStack stack;
+        try {
+            stack = bridge.itemCodec().toStack(book);
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            // A malformed key, or a mod's codec, can throw something else.
+            throw new IllegalArgumentException("The book could not be decoded: " + book, e);
+        }
+        if (!stack.is(Items.WRITTEN_BOOK)) {
+            throw new IllegalArgumentException("Not a minecraft:written_book: " + book);
+        }
+        return stack;
     }
 
     private ServerPlayer current() {
@@ -576,23 +635,66 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
     }
 
     @Override
+    public void sendActionBar(String componentJson) {
+        send(
+                "player action bar",
+                () ->
+                        new net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket(
+                                Texts.json(componentJson, server.registryAccess())));
+    }
+
+    @Override
+    public void setTitleTimes(int fadeIn, int stay, int fadeOut) {
+        send(
+                "player title",
+                () ->
+                        new net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket(
+                                fadeIn, stay, fadeOut));
+    }
+
+    @Override
+    public void sendTitleComponent(String componentJson) {
+        send(
+                "player title",
+                () ->
+                        new net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket(
+                                Texts.json(componentJson, server.registryAccess())));
+    }
+
+    @Override
+    public void sendSubtitleComponent(String componentJson) {
+        send(
+                "player title",
+                () ->
+                        new net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket(
+                                Texts.json(componentJson, server.registryAccess())));
+    }
+
+    /** One packet to this player, built only when there is a connection to send it to. */
+    private void send(
+            String operation,
+            java.util.function.Supplier<net.minecraft.network.protocol.Packet<?>> packet) {
+        bridge.requireMainThread(operation);
+        ServerPlayer player = current();
+        if (player != null && player.connection != null) {
+            player.connection.send(packet.get());
+        }
+    }
+
+    @Override
     public void playSound(
-            LocationRecord at, String soundKey, String category, float volume, float pitch) {
+            LocationRecord at,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed) {
         bridge.requireMainThread("player sound");
         ServerPlayer player = current();
-        net.minecraft.resources.ResourceLocation id =
-                net.minecraft.resources.ResourceLocation.tryParse(soundKey);
-        if (player == null || player.connection == null || id == null) {
+        var sound = Sounds.holder(soundKey);
+        if (player == null || player.connection == null || sound == null) {
             return;
         }
-        net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> sound =
-                net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT
-                        .getHolder(id)
-                        .map(h -> (net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent>) h)
-                        .orElseGet(() ->
-                                net.minecraft.core.Holder.direct(
-                                        net.minecraft.sounds.SoundEvent.createVariableRangeEvent(
-                                                id)));
         player.connection.send(
                 new net.minecraft.network.protocol.game.ClientboundSoundPacket(
                         sound,
@@ -602,38 +704,67 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
                         at.z(),
                         volume,
                         pitch,
-                        player.getRandom().nextLong()));
+                        seed));
+    }
+
+    @Override
+    public void playSound(
+            dev.brms.eris.bridge.EntityBridge emitter,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed) {
+        bridge.requireMainThread("player sound");
+        ServerPlayer player = current();
+        var sound = Sounds.holder(soundKey);
+        Entity entity = emitter instanceof McEntity wrapper ? wrapper.live() : null;
+        if (player == null || player.connection == null || sound == null || entity == null) {
+            return;
+        }
+        player.connection.send(
+                new net.minecraft.network.protocol.game.ClientboundSoundEntityPacket(
+                        sound,
+                        net.minecraft.sounds.SoundSource.valueOf(category),
+                        entity,
+                        volume,
+                        pitch,
+                        seed));
     }
 
     @Override
     public void stopSound(String soundKey, String category) {
         bridge.requireMainThread("player sound");
         ServerPlayer player = current();
-        if (player != null && player.connection != null) {
-            player.connection.send(
-                    new net.minecraft.network.protocol.game.ClientboundStopSoundPacket(
-                            soundKey == null
-                                    ? null
-                                    : net.minecraft.resources.ResourceLocation.tryParse(soundKey),
-                            category == null
-                                    ? null
-                                    : net.minecraft.sounds.SoundSource.valueOf(category)));
+        net.minecraft.resources.ResourceLocation id =
+                soundKey == null
+                        ? null
+                        : net.minecraft.resources.ResourceLocation.tryParse(soundKey);
+        // A key that does not parse names no sound: it must not stop every sound.
+        if (player == null || player.connection == null || (soundKey != null && id == null)) {
+            return;
         }
+        player.connection.send(
+                new net.minecraft.network.protocol.game.ClientboundStopSoundPacket(
+                        id,
+                        category == null
+                                ? null
+                                : net.minecraft.sounds.SoundSource.valueOf(category)));
     }
 
     @Override
-    public void setTabListHeaderFooter(String legacyHeader, String legacyFooter) {
+    public void setTabListComponents(String headerJson, String footerJson) {
         bridge.requireMainThread("player tab list");
         ServerPlayer player = current();
         if (player != null) {
-            player.setTabListHeaderFooter(
-                    legacyHeader == null
-                            ? net.minecraft.network.chat.Component.empty()
-                            : Texts.legacy(legacyHeader),
-                    legacyFooter == null
-                            ? net.minecraft.network.chat.Component.empty()
-                            : Texts.legacy(legacyFooter));
+            player.setTabListHeaderFooter(tabText(headerJson), tabText(footerJson));
         }
+    }
+
+    private net.minecraft.network.chat.Component tabText(String componentJson) {
+        return componentJson == null
+                ? net.minecraft.network.chat.Component.empty()
+                : Texts.json(componentJson, server.registryAccess());
     }
 
     private String tabName;
@@ -749,6 +880,48 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
             player.totalExperience = points;
             sendExperience(player);
         }
+    }
+
+    @Override
+    public void giveExperience(int points) {
+        bridge.requireMainThread("player experience");
+        ServerPlayer player = current();
+        if (player != null) {
+            // ServerPlayer resets the last sent value, so the game sends the packet itself.
+            player.giveExperiencePoints(points);
+        }
+    }
+
+    /** {@code ExperienceOrb#repairPlayerItems} for one item, without its recursion (ADR-055). */
+    @Override
+    public int applyMending(int points) {
+        bridge.requireMainThread("player experience");
+        ServerPlayer player = current();
+        if (player == null || points <= 0) {
+            return points;
+        }
+        var picked =
+                net.minecraft.world.item.enchantment.EnchantmentHelper.getRandomItemWith(
+                        net.minecraft.world.item.enchantment.EnchantmentEffectComponents
+                                .REPAIR_WITH_XP,
+                        player,
+                        net.minecraft.world.item.ItemStack::isDamaged);
+        if (picked.isEmpty()) {
+            return points;
+        }
+        var stack = picked.get().itemStack();
+        int possible =
+                net.minecraft.world.item.enchantment.EnchantmentHelper
+                        .modifyDurabilityToRepairFromXp(
+                                player.serverLevel(),
+                                stack,
+                                (int) (points * stack.getXpRepairRatio()));
+        int repaired = Math.min(possible, stack.getDamageValue());
+        if (repaired <= 0) {
+            return points;
+        }
+        stack.setDamageValue(stack.getDamageValue() - repaired);
+        return (int) Math.max(0, points - (long) repaired * points / possible);
     }
 
     @Override

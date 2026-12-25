@@ -135,6 +135,11 @@ public record FixtureScript(
     /** {@code wg: respawn}: a dead client presses the respawn button. */
     public static final Pattern RESPAWN_CUE = Pattern.compile("^wg: respawn\\s*$");
 
+    /**
+     * {@code wg: shiftclick <slot>}: a shift click on a slot of the player's own inventory menu.
+     */
+    public static final Pattern SHIFT_CLICK_CUE = Pattern.compile("^wg: shiftclick (\\d+)\\s*$");
+
     /** {@code wg: attack <entity id> <times>}: left clicks on one entity, a tick apart. */
     public static final Pattern ATTACK_CUE = Pattern.compile("^wg: attack (\\d+) (\\d+)\\s*$");
 
@@ -152,6 +157,13 @@ public record FixtureScript(
      */
     public static final Pattern DIG_CUE =
             Pattern.compile("^wg: dig (-?\\d+) (-?\\d+) (-?\\d+)\\s*$");
+
+    /**
+     * The chat cue of a walking client: {@code wg: sign <x> <y> <z> <l0>|<l1>|<l2>|<l3>} makes the
+     * client send the lines of the front side of the sign it was asked to edit.
+     */
+    public static final Pattern SIGN_CUE =
+            Pattern.compile("^wg: sign (-?\\d+) (-?\\d+) (-?\\d+) (.*)$");
 
     /**
      * Tries to join as {@code player} and expects the server to refuse. The observation is the

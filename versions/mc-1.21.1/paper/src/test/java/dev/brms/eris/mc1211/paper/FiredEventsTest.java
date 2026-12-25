@@ -100,6 +100,22 @@ class FiredEventsTest {
             var overworld = bridge.worlds.world("minecraft:overworld");
             bridge.worldLoad.fire(new WorldLoad(overworld));
             bridge.worldUnload.fire(new WorldUnload(overworld));
+            for (var kind : dev.brms.eris.bridge.WeatherChange.Kind.values()) {
+                bridge.weather.fire(
+                        new dev.brms.eris.bridge.WeatherChange(
+                                overworld.key(),
+                                kind,
+                                true,
+                                dev.brms.eris.bridge.WeatherChange.Cause.COMMAND));
+            }
+            bridge.lightning.fire(
+                    new dev.brms.eris.bridge.LightningStrike(
+                            new FakeWorlds.FakeBolt(
+                                    bridge,
+                                    new LocationRecord("minecraft:overworld", 1, 65, 1, 0, 0),
+                                    false),
+                            dev.brms.eris.bridge.LightningStrike.Cause.WEATHER,
+                            false));
             var at = new LocationRecord("minecraft:overworld", 1, 65, 1, 0, 0);
             var zombie = new FakeWorlds.FakeLiving(bridge, "minecraft:zombie", at);
             var item = new FakeWorlds.FakeEntity(bridge, "minecraft:item", at);
@@ -366,6 +382,46 @@ class FiredEventsTest {
                             new dev.brms.eris.bridge.BlockCoord(0, 62, 0),
                             true,
                             java.util.List.of("a", "b", "c", "d")));
+
+            // ADR-043
+            bridge.gameModeChange.fire(
+                    new dev.brms.eris.bridge.GameModeChange(
+                            player,
+                            dev.brms.eris.bridge.GameModeKind.CREATIVE,
+                            dev.brms.eris.bridge.GameModeChange.Cause.COMMAND));
+            bridge.foodChange.fire(new dev.brms.eris.bridge.FoodChange(player, 10, null));
+            bridge.regainHealth.fire(
+                    new dev.brms.eris.bridge.HealthRegain(
+                            zombie, 1, dev.brms.eris.bridge.HealthRegain.Cause.MAGIC, false));
+
+            // ADR-050: entity state.
+            var mob = new FakeWorlds.FakeLiving(bridge, "minecraft:cow", at);
+            var bolt = new FakeWorlds.FakeBolt(bridge, at, false);
+            bridge.combust.fire(dev.brms.eris.bridge.EntityCombust.plain(mob, 1));
+            bridge.combust.fire(
+                    dev.brms.eris.bridge.EntityCombust.byBlock(mob, java.util.Optional.empty(), 1));
+            bridge.combust.fire(dev.brms.eris.bridge.EntityCombust.byEntity(mob, mob, 1));
+            bridge.tame.fire(new dev.brms.eris.bridge.EntityTame(mob, player));
+            bridge.target.fire(
+                    new dev.brms.eris.bridge.EntityTarget(
+                            mob,
+                            java.util.Optional.of(player),
+                            dev.brms.eris.bridge.EntityTarget.Reason.TEMPT));
+            for (String[] kinds :
+                    new String[][] {
+                        {"minecraft:pig", "minecraft:zombified_piglin"},
+                        {"minecraft:villager", "minecraft:witch"}
+                    }) {
+                bridge.convert.fire(
+                        new dev.brms.eris.bridge.EntityConversion(
+                                new FakeWorlds.FakeLiving(bridge, kinds[0], at),
+                                new FakeWorlds.FakeLiving(bridge, kinds[1], at),
+                                dev.brms.eris.bridge.EntityConversion.Reason.LIGHTNING,
+                                java.util.Optional.of(bolt)));
+            }
+            bridge.creeperPower.fire(
+                    new dev.brms.eris.bridge.CreeperPower(
+                            new FakeWorlds.FakeLiving(bridge, "minecraft:creeper", at), bolt));
 
             // ADR-039 T5
             bridge.command.fire(new dev.brms.eris.bridge.PlayerCommand(player, "/hello"));

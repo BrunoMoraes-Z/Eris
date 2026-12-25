@@ -2,14 +2,22 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.bridge.BlockLoot;
 import dev.brms.eris.bridge.ChunkCoord;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityCategory;
+import dev.brms.eris.bridge.EntityKind;
+import dev.brms.eris.bridge.EntityOrigin;
+import dev.brms.eris.bridge.LightningInfo;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.TeleportRequest;
 import dev.brms.eris.bridge.Vec3d;
 import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.mc1211.platform.DispenserSources;
+import dev.brms.eris.mc1211.platform.EntityOriginData;
+import dev.brms.eris.mc1211.platform.EntityPluginData;
+import dev.brms.eris.mc1211.platform.EntityPluginDataCarrier;
+import dev.brms.eris.mc1211.platform.TargetMixinSupport;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,7 +28,10 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -28,14 +39,19 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Leashable;
+import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.animal.horse.AbstractHorse;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.vehicle.ContainerEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -64,6 +80,8 @@ class McEntity implements EntityBridge {
     private volatile WeakReference<Entity> ref;
     private volatile String lastWorldKey;
     private volatile int lastEntityId;
+    // Only for an entity of WorldBridge#createEntity, until it is added: no world holds it yet.
+    private Entity unadded;
 
     McEntity(ErisGameBridge bridge, Entity entity) {
         this.bridge = bridge;
@@ -90,6 +108,15 @@ class McEntity implements EntityBridge {
         return known != null
                 ? known
                 : WORLD_KEYS.computeIfAbsent(dimension, key -> key.location().toString());
+    }
+
+    /** Holds the entity strongly until {@link #release}. */
+    final void hold(Entity entity) {
+        this.unadded = entity;
+    }
+
+    final void release() {
+        this.unadded = null;
     }
 
     /** Points this wrapper at a new game object with the same identity (respawn, dimension). */
@@ -126,6 +153,18 @@ class McEntity implements EntityBridge {
     @Override
     public final UUID uuid() {
         return uuid;
+    }
+
+    @Override
+    public final void retainWrapper(Object wrapper) {
+        Entity entity = live();
+        if (entity != null) {
+            EntityPluginDataCarrier carrier = (EntityPluginDataCarrier) entity;
+            // Looked up far more often than it changes: no write for a slot that is right.
+            if (carrier.eris$wrapper() != wrapper) {
+                carrier.eris$wrapper(wrapper);
+            }
+        }
     }
 
     @Override
@@ -491,15 +530,25 @@ class McEntity implements EntityBridge {
             // the owner (a null owner untames and clears).
             animal.setTame(owner != null, true);
             if (owner != null) {
-                animal.setTarget(null);
+                dropTarget(animal);
             }
             animal.setOwnerUUID(owner);
         } else if (entity instanceof AbstractHorse horse) {
             horse.setTamed(owner != null);
             if (owner != null) {
-                horse.setTarget(null);
+                dropTarget(horse);
             }
             horse.setOwnerUUID(owner);
+        }
+    }
+
+    /** The bridge's own write: no target event (ADR-052). */
+    private static void dropTarget(Mob mob) {
+        Mob previous = TargetMixinSupport.beginWrite(mob);
+        try {
+            mob.setTarget(null);
+        } finally {
+            TargetMixinSupport.endWrite(previous);
         }
     }
 
@@ -542,6 +591,126 @@ class McEntity implements EntityBridge {
     @Override
     public final boolean tameable() {
         return traits.tameable();
+    }
+
+    @Override
+    public final EntityKind entityKind() {
+        return traits.kind();
+    }
+
+    // --- ADR-051 -------------------------------------------------------------------------------
+
+    @Override
+    public final boolean isInWorld() {
+        Entity entity = live();
+        if (entity == null || !entity.isAddedToLevel()) {
+            return false;
+        }
+        release(); // it may have been added as a rider of another entity
+        return true;
+    }
+
+    @Override
+    public final boolean startRiding(EntityBridge vehicle, boolean force) {
+        bridge.requireMainThread("entity riding");
+        Entity rider = live();
+        Entity mount = vehicle instanceof McEntity wrapper ? wrapper.live() : null;
+        // The game does not compare the worlds; Paper does.
+        // live() may answer a removed player.
+        return rider != null
+                && mount != null
+                && !rider.isRemoved()
+                && !mount.isRemoved()
+                && rider.level() == mount.level()
+                && rider.startRiding(mount, force);
+    }
+
+    @Override
+    public final void stopRiding() {
+        bridge.requireMainThread("entity dismount");
+        Entity entity = live();
+        if (entity != null) {
+            entity.stopRiding();
+        }
+    }
+
+    @Override
+    public final Optional<BlockLoot> loot() {
+        bridge.requireMainThread("entity loot");
+        Entity entity = live();
+        if (entity instanceof Mob mob) {
+            return Optional.of(lootOf(mob.getLootTable(), mob.lootTableSeed));
+        }
+        if (entity instanceof ContainerEntity container) {
+            return Optional.of(lootOf(container.getLootTable(), container.getLootTableSeed()));
+        }
+        return Optional.empty();
+    }
+
+    private static BlockLoot lootOf(ResourceKey<LootTable> table, long seed) {
+        return new BlockLoot(table == null ? null : table.location().toString(), seed);
+    }
+
+    static ResourceKey<LootTable> lootTableKey(String key) {
+        if (key == null) {
+            return null;
+        }
+        // ResourceLocation#parse throws an exception that is no IllegalArgumentException.
+        ResourceLocation id = ResourceLocation.tryParse(key);
+        if (id == null) {
+            throw new IllegalArgumentException("Not a loot table key: " + key);
+        }
+        return ResourceKey.create(Registries.LOOT_TABLE, id);
+    }
+
+    @Override
+    public final boolean setLootTable(String key) {
+        bridge.requireMainThread("entity loot");
+        ResourceKey<LootTable> table = lootTableKey(key);
+        Entity entity = live();
+        if (entity instanceof Mob mob) {
+            mob.lootTable = table;
+            return true;
+        }
+        if (entity instanceof ContainerEntity container) {
+            // The stacks as they are: every other read of the container rolls a pending table.
+            if (table != null && !container.getItemStacks().stream().allMatch(ItemStack::isEmpty)) {
+                return false;
+            }
+            container.setLootTable(table);
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public final void setLootSeed(long seed) {
+        bridge.requireMainThread("entity loot");
+        Entity entity = live();
+        if (entity instanceof Mob mob) {
+            mob.lootTableSeed = seed;
+        } else if (entity instanceof ContainerEntity container) {
+            container.setLootTableSeed(seed);
+        }
+    }
+
+    @Override
+    public final Optional<EntityOrigin> origin() {
+        Entity entity = live();
+        if (entity == null) {
+            return Optional.empty();
+        }
+        EntityOriginData origin = ((EntityPluginDataCarrier) entity).eris$origin();
+        if (origin == null) {
+            return Optional.empty();
+        }
+        // Saved without a world: the entity's, as on Paper.
+        UUID world =
+                origin.worldId() != null ? origin.worldId() : EntityOriginData.worldIdOf(entity);
+        return world == null
+                ? Optional.empty()
+                : Optional.of(
+                        new EntityOrigin(new Vec3d(origin.x(), origin.y(), origin.z()), world));
     }
 
     @Override
@@ -639,5 +808,36 @@ class McEntity implements EntityBridge {
                 owner instanceof ServerPlayer player
                         ? bridge.ownerPlayer(player)
                         : bridge.entity(owner));
+    }
+
+    @Override
+    public final byte[] persistentData() {
+        // handle(), not live(): the data of a removed entity stays readable (ADR-019).
+        Entity entity = handle();
+        return entity == null ? new byte[0] : EntityPluginData.read(entity);
+    }
+
+    @Override
+    public final void setPersistentData(byte[] nbt) {
+        bridge.requireMainThread("entity persistent data");
+        // Parsed before the entity is looked up: bad bytes are refused even when it is gone.
+        CompoundTag values = EntityPluginData.parse(nbt);
+        Entity entity = handle();
+        if (entity != null) {
+            EntityPluginData.replace(entity, values);
+        }
+    }
+
+    @Override
+    public final Optional<LightningInfo> lightning() {
+        // handle(), not live(): the answer is also wanted for a bolt that is gone or was refused.
+        if (!(handle() instanceof LightningBolt bolt)) {
+            return Optional.empty();
+        }
+        ServerPlayer cause = bolt.getCause();
+        return Optional.of(
+                new LightningInfo(
+                        McWorld.isEffectBolt(bolt),
+                        cause == null ? Optional.empty() : Optional.of(bridge.ownerPlayer(cause))));
     }
 }

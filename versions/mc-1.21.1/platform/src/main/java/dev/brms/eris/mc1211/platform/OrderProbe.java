@@ -27,6 +27,9 @@ public final class OrderProbe {
     /** Times the probe at the head of {@code handleSetCarriedItem} ran. */
     public static final AtomicInteger HELD = new AtomicInteger();
 
+    /** Times the probe at the return of the two block entity save methods ran (ADR-019). */
+    public static final AtomicInteger BLOCK_SAVE = new AtomicInteger();
+
     /**
      * Enter and exit marks of the probe wrappers on {@code teleport(DDDFFSet)} and {@code
      * ServerPlayer#changeDimension}, in call order. A test that subscribes a plugin hook appends
@@ -52,6 +55,16 @@ public final class OrderProbe {
      * to answer "go on"; off outside their one test.
      */
     public static volatile boolean FLUID_ARMED;
+
+    /**
+     * Turns the Cataclysm-shaped wrapper of the food heals on (ADR-043); it then scales the amount
+     * by {@link #HEAL_FACTOR} or, with {@link #HEAL_SWALLOW}, drops the heal.
+     */
+    public static volatile boolean HEAL_ARMED;
+
+    public static volatile boolean HEAL_SWALLOW;
+
+    public static volatile float HEAL_FACTOR = 1;
 
     private OrderProbe() {}
 }

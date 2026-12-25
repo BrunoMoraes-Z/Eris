@@ -15,9 +15,9 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Entry point of the Eris platform mod. It registers the {@code /eris} command, the permission
- * service and the two plugin lifecycle listeners and nothing else: an Eris server without plugins
- * must behave and log like official NeoForge (the lifecycle listeners return after one directory
- * check when {@code plugins/} holds no jar).
+ * service, the plugin lifecycle listeners and the respawn carry-over of entity plugin data: an Eris
+ * server without plugins must behave and log like official NeoForge (the lifecycle listeners return
+ * after one directory check when {@code plugins/} holds no jar).
  */
 @Mod(ErisPlatform.MOD_ID)
 public final class ErisPlatform {
@@ -35,6 +35,8 @@ public final class ErisPlatform {
         NeoForge.EVENT_BUS.addListener(NegotiationGuard::onPlayerLoggedIn);
         NeoForge.EVENT_BUS.addListener(NegotiationGuard::onServerTick);
         NeoForge.EVENT_BUS.addListener(this::onRegisterCommands);
+        // ADR-019: with plugins or without, a respawned player keeps its plugin data.
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, EntityPluginData::onPlayerClone);
         // LOWEST: after every mod registered its commands; converts nothing, only resyncs
         // (A.8.7.4).
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, CommandNodes::onRegisterCommands);

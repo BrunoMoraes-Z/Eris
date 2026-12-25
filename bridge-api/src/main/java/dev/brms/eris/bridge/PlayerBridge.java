@@ -145,24 +145,9 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
     @MainThread
     void clearTitle(boolean reset);
 
-    /**
-     * Plays a sound to this player only. {@code soundKey} is a registry key or a free-form resource
-     * location, as the game's {@code /playsound} accepts; {@code category} is the sound source name
-     * in upper case, for example {@code MASTER}. Neither may be {@code null}.
-     */
-    @MainThread
-    void playSound(LocationRecord at, String soundKey, String category, float volume, float pitch);
-
     /** Stops sounds; a {@code null} key or category matches every sound or category. */
     @MainThread
     void stopSound(String soundKey, String category);
-
-    /**
-     * Sets the tab list header and footer (legacy text). Either may be {@code null}, which clears
-     * that part.
-     */
-    @MainThread
-    void setTabListHeaderFooter(String legacyHeader, String legacyFooter);
 
     /** The tab list name set by {@link #setTabListName}, or empty for the default. */
     @AnyThread
@@ -354,6 +339,22 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
     }
 
     /**
+     * Shows {@code book} in this player's book screen, for Bukkit's {@code Player#openBook} and
+     * Adventure's {@code Audience#openBook} (ADR-022 Amendment H). Packets only: the client is told
+     * that its selected slot holds the book, then to open it, then what the slot really holds. The
+     * server's inventory is never written, so the player cannot lose or gain an item, and no event
+     * fires. Text components of the book are sent as they are, not resolved. Does nothing when the
+     * player has left.
+     *
+     * <p>Throws {@code IllegalArgumentException}, with nothing sent, when {@code book} is not a
+     * {@code minecraft:written_book} or its components do not parse. Off the main thread the
+     * platform throws {@code IllegalStateException}; the binding queues the call with one warning
+     * (ADR-009, class 3).
+     */
+    @MainThread
+    void openBook(ItemSnapshot book);
+
+    /**
      * Sends one plugin message to this player on {@code channel} (wire id, ADR-037). Returns false
      * when nothing was sent: no payload bridge, the channel is registered by a mod or built in, the
      * client did not register the channel, or the data exceeds 1 MiB. Callable from any thread; the
@@ -373,4 +374,84 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
     default java.util.Set<String> pluginChannels() {
         return java.util.Set.of();
     }
+
+    // --- ADR-055 ----------------------------------------------------------------------------
+
+    /**
+     * Gives experience points, or takes them when negative, through the game's own {@code
+     * giveExperiencePoints}: progress, level, total and score follow, and NeoForge's experience
+     * events fire, so a mod may change or refuse it. Mending is not applied.
+     */
+    @MainThread
+    void giveExperience(int points);
+
+    /**
+     * Repairs one random damaged item in use that has a repair-with-experience effect, at the rate
+     * of the game and of the item's mod. The points are not given to the player.
+     *
+     * @param points the points on offer
+     * @return the points left over; all of them when nothing was repaired or the player has left
+     */
+    @MainThread
+    int applyMending(int points);
+
+    // --- ADR-056: action bar, titles, tab list and sounds --------------------------------------
+    // Packets to this player only; nothing happens when the player has left. Every text is a JSON
+    // component as in {@link #sendComponent}; text that does not parse is shown as plain text.
+
+    /** Shows a text above the hotbar. */
+    @MainThread
+    void sendActionBar(String componentJson);
+
+    /**
+     * Sets how long titles last on this client, in ticks. It applies to the title on the screen and
+     * to later ones, until {@code clearTitle(true)}. A negative value leaves that time as it is.
+     */
+    @MainThread
+    void setTitleTimes(int fadeIn, int stay, int fadeOut);
+
+    /** Shows a title, with the subtitle and the times the client has. */
+    @MainThread
+    void sendTitleComponent(String componentJson);
+
+    /** Sets the subtitle. The client shows it with a title, so send it before the title. */
+    @MainThread
+    void sendSubtitleComponent(String componentJson);
+
+    /**
+     * Sets the text above and below the tab list. Both parts are always replaced; {@code null}
+     * clears one. Goes through the state NeoForge keeps on the player, so mods read the same texts.
+     */
+    @MainThread
+    void setTabListComponents(String headerJson, String footerJson);
+
+    /**
+     * Plays a sound at a place to this player only. {@code soundKey} is a registry key or a
+     * free-form resource location, as the game's {@code /playsound} accepts; a key that is no
+     * resource location plays nothing. {@code category} is the sound source name in upper case, for
+     * example {@code MASTER}. Neither may be {@code null}.
+     *
+     * @param seed picks the variant of the sound; equal seeds give the same one on every client
+     */
+    @MainThread
+    void playSound(
+            LocationRecord at,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed);
+
+    /**
+     * Plays a sound that follows an entity, to this player only. The client ignores it when it does
+     * not know the entity; nothing is sent when the entity is gone.
+     */
+    @MainThread
+    void playSound(
+            EntityBridge emitter,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed);
 }

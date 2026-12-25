@@ -3,12 +3,14 @@
 package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.BlockTypeInfo;
+import dev.brms.eris.bridge.PistonReaction;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Material;
 import org.bukkit.block.Biome;
+import org.bukkit.block.PistonMoveReaction;
 import org.bukkit.block.data.BlockData;
 
 /**
@@ -57,8 +59,8 @@ public final class Blocks {
     }
 
     /**
-     * The Bukkit biome of a registry key. A biome without a constant (a mod's or a datapack's) is
-     * {@link Biome#CUSTOM}, as Paper answers.
+     * The Bukkit biome of a registry key. A mod's or a datapack's biome has its own constant
+     * (ADR-057, where Paper says {@code CUSTOM}); a key without one is {@link Biome#CUSTOM}.
      */
     static Biome biomeOf(String biomeKey) {
         Biome biome = BIOMES.get(biomeKey);
@@ -89,6 +91,23 @@ public final class Blocks {
     /** The block data of a canonical state string, as plugins get it from a block. */
     public ErisBlockData dataOf(String state) {
         return data(state);
+    }
+
+    /**
+     * How a state answers a piston, read from the game on every call (ADR-022 Amendment G). The
+     * bridge has no answer for a state text the game cannot parse back, such as one with a mod's
+     * property value name outside the parser's characters. That block answers {@code BLOCK}, so a
+     * plugin takes it for one a piston does not move.
+     */
+    PistonMoveReaction pistonReaction(String state) {
+        var reaction = server.bridge().blocks().pistonReaction(state);
+        return switch (reaction.orElse(PistonReaction.BLOCK)) {
+            case NORMAL -> PistonMoveReaction.MOVE;
+            case DESTROY -> PistonMoveReaction.BREAK;
+            case BLOCK -> PistonMoveReaction.BLOCK;
+            case IGNORE -> PistonMoveReaction.IGNORE;
+            case PUSH_ONLY -> PistonMoveReaction.PUSH_ONLY;
+        };
     }
 
     /** The block data of a canonical state string. */

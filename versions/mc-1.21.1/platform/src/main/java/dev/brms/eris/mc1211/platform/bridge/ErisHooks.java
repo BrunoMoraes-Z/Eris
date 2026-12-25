@@ -265,6 +265,16 @@ final class ErisHooks implements PlayerHooks {
         return bridge.bucketHook();
     }
 
+    @Override
+    public HookPoint<dev.brms.eris.bridge.GameModeChange> gameModeChange() {
+        return bridge.playerStates().gameModeChange();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.FoodChange> foodChange() {
+        return bridge.playerStates().foodChange();
+    }
+
     /** The plain hook point the move gate fires (ADR-030). */
     SimpleHookPoint<PlayerMove> moveHook() {
         return move;
@@ -352,6 +362,8 @@ final class ErisHooks implements PlayerHooks {
             ErisJoinState.forget(player);
             bridge.mcWorlds().refreshPlayers(player);
             bridge.forget(player);
+            // After the quit hook, which may still read and write the player's scoreboard.
+            dev.brms.eris.mc1211.platform.ScoreboardMixinSupport.forget(player);
         }
     }
 

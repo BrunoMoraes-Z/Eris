@@ -6,26 +6,40 @@ import dev.brms.eris.bridge.BlockLoot;
 import dev.brms.eris.bridge.ChunkBridge;
 import dev.brms.eris.bridge.ChunkCapture;
 import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.LightningStrike;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.bridge.Vec3d;
+import dev.brms.eris.bridge.WeatherChange;
 import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.bridge.WorldEnvironment;
+import dev.brms.eris.mc1211.platform.BlockEntityPluginData;
+import dev.brms.eris.mc1211.platform.LevelPvpOverride;
+import dev.brms.eris.mc1211.platform.LightningMixinSupport;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.entity.PartEntity;
 
 /**
  * A world by dimension key. The immutable facts (name, UID, environment, seed, heights) are read
@@ -62,10 +76,67 @@ final class McWorld implements WorldBridge {
         }
     }
 
+    @Override
+    public void playSound(
+            LocationRecord at,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed) {
+        bridge.requireMainThread("world sound");
+        ServerLevel current = level;
+        var sound = Sounds.holder(soundKey);
+        if (current == null || sound == null) {
+            return;
+        }
+        // The game's own path, so NeoForge's PlayLevelSoundEvent reaches mods (ADR-056).
+        current.playSeededSound(
+                null,
+                at.x(),
+                at.y(),
+                at.z(),
+                sound,
+                net.minecraft.sounds.SoundSource.valueOf(category),
+                volume,
+                pitch,
+                seed);
+    }
+
+    @Override
+    public void playSound(
+            dev.brms.eris.bridge.EntityBridge emitter,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed) {
+        bridge.requireMainThread("world sound");
+        ServerLevel current = level;
+        var sound = Sounds.holder(soundKey);
+        Entity entity = emitter instanceof McEntity wrapper ? wrapper.live() : null;
+        if (current == null || sound == null || entity == null || entity.level() != current) {
+            return;
+        }
+        current.playSeededSound(
+                null,
+                entity,
+                sound,
+                net.minecraft.sounds.SoundSource.valueOf(category),
+                volume,
+                pitch,
+                seed);
+    }
+
     /** How long an off-thread request keeps the entity mirror alive, in ticks. */
     static final int MIRROR_TICKS = 40;
 
     private static volatile Map<String, GameRules.Key<?>> ruleKeys;
+
+    // The game keeps only the visual flag, which its own harmless bolts share (ADR-050). Weak: a
+    // bolt lives a few ticks.
+    private static final Set<LightningBolt> EFFECT_BOLTS =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
     private final ErisGameBridge bridge;
     private final MinecraftServer server;
@@ -76,6 +147,7 @@ final class McWorld implements WorldBridge {
     private final long seed;
     private final int minHeight;
     private final int maxHeight;
+    private final java.nio.file.Path folder;
     private volatile ServerLevel level;
     private volatile List<PlayerBridge> playerSnapshot = List.of();
     private volatile Entity[] entityMirror = new Entity[0];
@@ -97,13 +169,15 @@ final class McWorld implements WorldBridge {
             ServerLevel level,
             String name,
             UUID uuid,
-            WorldEnvironment environment) {
+            WorldEnvironment environment,
+            java.nio.file.Path folder) {
         this.bridge = bridge;
         this.server = bridge.server();
         this.key = level.dimension().location().toString();
         this.name = name;
         this.uuid = uuid;
         this.environment = environment;
+        this.folder = folder;
         this.seed = level.getSeed();
         this.minHeight = level.getMinBuildHeight();
         this.maxHeight = level.getMaxBuildHeight();
@@ -229,12 +303,99 @@ final class McWorld implements WorldBridge {
     public boolean setSpawn(LocationRecord spawn) {
         bridge.requireMainThread("world spawn");
         ServerLevel current = level;
-        if (current == null || !spawn.worldKey().equals(key)) {
+        // Only the overworld stores a spawn (ADR-058): elsewhere setDefaultSpawnPos would still add
+        // a spawn ticket and send a compass position to every player.
+        if (current == null
+                || current.dimension() != Level.OVERWORLD
+                || !spawn.worldKey().equals(key)) {
             return false;
         }
         current.setDefaultSpawnPos(
                 BlockPos.containing(spawn.x(), spawn.y(), spawn.z()), spawn.yaw());
         return true;
+    }
+
+    // --- ADR-058: what Multiverse-Core needs -----------------------------------------------
+
+    @Override
+    public Difficulty difficulty() {
+        ServerLevel current = level;
+        return current == null
+                ? Difficulty.PEACEFUL
+                : Difficulty.values()[server.getWorldData().getDifficulty().ordinal()];
+    }
+
+    @Override
+    public boolean setDifficulty(Difficulty difficulty) {
+        bridge.requireMainThread("difficulty change");
+        ServerLevel current = level;
+        if (current == null) {
+            return false;
+        }
+        net.minecraft.world.Difficulty effective =
+                server.isHardcore()
+                        ? net.minecraft.world.Difficulty.HARD
+                        : net.minecraft.world.Difficulty.valueOf(difficulty.name());
+        // Setting the current one would still resend it to every player.
+        if (server.getWorldData().getDifficulty() == effective) {
+            return true;
+        }
+        if (current.dimension() != Level.OVERWORLD) {
+            return false;
+        }
+        server.setDifficulty(effective, true);
+        return true;
+    }
+
+    @Override
+    public boolean pvpAllowed() {
+        ServerLevel current = level;
+        if (current == null) {
+            return false;
+        }
+        Boolean override = ((LevelPvpOverride) current).eris$pvpOverride();
+        return override == null ? server.isPvpAllowed() : override;
+    }
+
+    @Override
+    public void setPvpAllowed(boolean allowed) {
+        bridge.requireMainThread("world PvP change");
+        ServerLevel current = level;
+        if (current != null) {
+            ((LevelPvpOverride) current).eris$pvpOverride(allowed);
+        }
+    }
+
+    @Override
+    public Optional<String> gameRuleDefault(String ruleName) {
+        GameRules.Key<?> ruleKey = ruleKey(ruleName);
+        // A fresh GameRules holds the value every rule has in a new world.
+        return ruleKey == null
+                ? Optional.empty()
+                : Optional.of(new GameRules().getRule(ruleKey).serialize());
+    }
+
+    @Override
+    public double coordinateScale() {
+        ServerLevel current = level;
+        return current == null ? 1.0 : current.dimensionType().coordinateScale();
+    }
+
+    @Override
+    public boolean hasSkyLight() {
+        ServerLevel current = level;
+        return current != null && current.dimensionType().hasSkyLight();
+    }
+
+    @Override
+    public boolean isFlat() {
+        ServerLevel current = level;
+        return current != null && current.isFlat();
+    }
+
+    @Override
+    public boolean generatesStructures() {
+        return level != null && server.getWorldData().worldGenOptions().generateStructures();
     }
 
     @Override
@@ -292,19 +453,44 @@ final class McWorld implements WorldBridge {
     public void setRaining(boolean raining) {
         bridge.requireMainThread("world weather");
         ServerLevel current = level;
-        if (current != null) {
-            // Zero durations: the game picks fresh random ones, as Paper's setStorm does.
-            current.setWeatherParameters(0, 0, raining, current.getLevelData().isThundering());
+        var data = levelData();
+        if (current == null || data == null) {
+            return;
         }
+        // Paper's setStorm (build 133): ask as PLUGIN, write one value, and zero its timer and the
+        // clear timer whatever the answer, so the game draws fresh durations.
+        if (bridge.worldHooksImpl()
+                .allows(
+                        current,
+                        data,
+                        WeatherChange.Kind.RAIN,
+                        raining,
+                        WeatherChange.Cause.PLUGIN)) {
+            data.setRaining(raining);
+        }
+        data.setRainTime(0);
+        data.setClearWeatherTime(0);
     }
 
     @Override
     public void setThundering(boolean thundering) {
         bridge.requireMainThread("world weather");
         ServerLevel current = level;
-        if (current != null) {
-            current.setWeatherParameters(0, 0, current.getLevelData().isRaining(), thundering);
+        var data = levelData();
+        if (current == null || data == null) {
+            return;
         }
+        if (bridge.worldHooksImpl()
+                .allows(
+                        current,
+                        data,
+                        WeatherChange.Kind.THUNDER,
+                        thundering,
+                        WeatherChange.Cause.PLUGIN)) {
+            data.setThundering(thundering);
+        }
+        data.setThunderTime(0);
+        data.setClearWeatherTime(0);
     }
 
     @Override
@@ -579,6 +765,51 @@ final class McWorld implements WorldBridge {
                     return lootOf(entity);
                 },
                 () -> lootOf(current.getBlockEntity(pos)));
+    }
+
+    @Override
+    public Optional<byte[]> blockPersistentData(int x, int y, int z) {
+        ServerLevel current = level;
+        if (current == null) {
+            return Optional.empty();
+        }
+        BlockPos pos = new BlockPos(x, y, z);
+        return read(
+                "block read",
+                x,
+                z,
+                chunk -> {
+                    // As blockLoot: the plain map, and a racy miss asks the server thread.
+                    var entity = chunk.getBlockEntities().get(pos);
+                    if (entity == null && chunk.getBlockState(pos).hasBlockEntity()) {
+                        throw new IllegalStateException("Block entity not visible");
+                    }
+                    return Optional.ofNullable(entity).map(BlockEntityPluginData::read);
+                },
+                () ->
+                        Optional.ofNullable(current.getBlockEntity(pos))
+                                .map(BlockEntityPluginData::read));
+    }
+
+    @Override
+    public boolean setBlockPersistentData(int x, int y, int z, byte[] nbt) {
+        bridge.requireMainThread("block entity persistent data");
+        // Parsed before the block entity is looked up: bad bytes are refused wherever they go.
+        CompoundTag values = BlockEntityPluginData.parse(nbt);
+        ServerLevel current = level;
+        if (current == null) {
+            return false;
+        }
+        BlockPos pos = new BlockPos(x, y, z);
+        var entity = current.getBlockEntity(pos);
+        if (entity == null) {
+            return false;
+        }
+        if (BlockEntityPluginData.replace(entity, values)) {
+            // Only the chunk is marked: no comparator update and no mod's setChanged override.
+            current.blockEntityChanged(pos);
+        }
+        return true;
     }
 
     /** Reads the two fields only: going through the inventory would roll the loot. */
@@ -1076,33 +1307,150 @@ final class McWorld implements WorldBridge {
         return data == null ? 0 : data.getThunderTime();
     }
 
+    // --- ADR-051 -------------------------------------------------------------------------------
+
+    // A section key holds 22 bits of the section's X and the game searches 2 blocks further on each
+    // side: past these bounds it throws or wraps around. Y and Z are limited too, because
+    // Mth#floor of a huge negative number overflows to a positive one.
+    private static final double MIN_SEARCH_X = -(1 << 25) + 2;
+    private static final double MAX_SEARCH_X = Math.nextDown((double) ((1 << 25) - 16 - 2));
+    private static final double SEARCH_LIMIT = 1 << 30;
+
     @Override
-    @SuppressWarnings("deprecation") // Mob#finalizeSpawn: the spawn path Paper uses
-    public Optional<EntityBridge> spawnEntity(LocationRecord at, String entityTypeKey) {
+    public List<EntityBridge> entitiesIntersecting(Vec3d min, Vec3d max) {
+        bridge.requireMainThread("entity search");
+        ServerLevel current = level;
+        if (current == null) {
+            return List.of();
+        }
+        AABB area = searchArea(min, max);
+        List<EntityBridge> result = new ArrayList<>();
+        for (Entity found :
+                current.getEntities(
+                        (Entity) null, area, entity -> !(entity instanceof PartEntity<?>))) {
+            result.add(bridge.entity(found));
+        }
+        return result;
+    }
+
+    /** The box the game can search. No entity can be past the bounds, so the answer is the same. */
+    static AABB searchArea(Vec3d min, Vec3d max) {
+        return new AABB(
+                Math.clamp(min.x(), MIN_SEARCH_X, MAX_SEARCH_X),
+                Math.clamp(min.y(), -SEARCH_LIMIT, SEARCH_LIMIT),
+                Math.clamp(min.z(), -SEARCH_LIMIT, SEARCH_LIMIT),
+                Math.clamp(max.x(), MIN_SEARCH_X, MAX_SEARCH_X),
+                Math.clamp(max.y(), -SEARCH_LIMIT, SEARCH_LIMIT),
+                Math.clamp(max.z(), -SEARCH_LIMIT, SEARCH_LIMIT));
+    }
+
+    @Override
+    public boolean setBlockLoot(int x, int y, int z, BlockLoot loot) {
+        bridge.requireMainThread("block loot");
+        var table = McEntity.lootTableKey(loot.table());
+        ServerLevel current = level;
+        if (current == null
+                || !(current.getBlockEntity(new BlockPos(x, y, z))
+                        instanceof net.minecraft.world.RandomizableContainer container)) {
+            return false;
+        }
+        // isEmpty() rolls a pending table, so it is only asked when there is none.
+        if (table != null && container.getLootTable() == null && !container.isEmpty()) {
+            return false;
+        }
+        container.setLootTable(table);
+        container.setLootTableSeed(loot.seed());
+        container.setChanged();
+        return true;
+    }
+
+    @Override
+    public Optional<EntityBridge> createEntity(
+            LocationRecord at, String entityTypeKey, boolean finalizeSpawn) {
         bridge.requireMainThread("entity spawn");
+        Entity entity = create(at, entityTypeKey, finalizeSpawn);
+        if (entity == null) {
+            return Optional.empty();
+        }
+        EntityBridge created = bridge.entity(entity);
+        ((McEntity) created).hold(entity);
+        return Optional.of(created);
+    }
+
+    @Override
+    public boolean addEntity(EntityBridge entity) {
+        bridge.requireMainThread("entity add");
+        if (!(entity instanceof McEntity wrapper)) {
+            throw new IllegalArgumentException("Not a platform entity: " + entity);
+        }
+        ServerLevel current = level;
+        Entity added = wrapper.live();
+        if (current == null || added == null || added.isRemoved()) {
+            return false;
+        }
+        if (added.isAddedToLevel() || added.level() != current) {
+            throw new IllegalArgumentException(
+                    "Entity is already in a world or was created for another one: " + added);
+        }
+        LightningMixinSupport.note(added, LightningStrike.Cause.CUSTOM);
+        // Not addFreshEntityWithPassengers: a rider already in the world would join a second time.
+        current.addFreshEntity(added);
+        if (!added.isAddedToLevel()) {
+            return false; // a refused root keeps its riders out too
+        }
+        wrapper.release();
+        // Listed only now: a mod may mount a rider while the root joins.
+        for (Entity rider : added.getSelfAndPassengers().toList()) {
+            if (!rider.isAddedToLevel() && !rider.isRemoved()) {
+                current.addFreshEntity(rider);
+            }
+        }
+        // A listener of a rider's join may have removed the root again.
+        return added.isAddedToLevel();
+    }
+
+    /** A new entity of this world, not added; {@code null} when it cannot be made. */
+    @SuppressWarnings("deprecation") // Mob#finalizeSpawn: the spawn path Paper uses
+    private Entity create(LocationRecord at, String entityTypeKey, boolean finalizeSpawn) {
         ServerLevel current = level;
         var id = net.minecraft.resources.ResourceLocation.tryParse(entityTypeKey);
         if (current == null || id == null) {
-            return Optional.empty();
+            return null;
         }
         var type = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getOptional(id);
         if (type.isEmpty()
                 || type.get() == net.minecraft.world.entity.EntityType.PLAYER
                 || !type.get().canSummon()) {
-            return Optional.empty();
+            return null;
         }
-        Entity entity = type.get().create(current);
+        // A hanging entity takes its position and facing from its support, not the location.
+        Entity entity = McHanging.create(current, type.get(), at.x(), at.y(), at.z());
         if (entity == null) {
-            return Optional.empty();
+            entity = type.get().create(current);
+            if (entity == null) {
+                return null;
+            }
+            entity.moveTo(at.x(), at.y(), at.z(), at.yaw(), at.pitch());
         }
-        entity.moveTo(at.x(), at.y(), at.z(), at.yaw(), at.pitch());
-        if (entity instanceof net.minecraft.world.entity.Mob mob) {
+        if (finalizeSpawn && entity instanceof net.minecraft.world.entity.Mob mob) {
             mob.finalizeSpawn(
                     current,
                     current.getCurrentDifficultyAt(entity.blockPosition()),
                     net.minecraft.world.entity.MobSpawnType.COMMAND,
                     null);
         }
+        return entity;
+    }
+
+    @Override
+    public Optional<EntityBridge> spawnEntity(LocationRecord at, String entityTypeKey) {
+        bridge.requireMainThread("entity spawn");
+        ServerLevel current = level;
+        Entity entity = create(at, entityTypeKey, true);
+        if (entity == null) {
+            return Optional.empty();
+        }
+        LightningMixinSupport.note(entity, LightningStrike.Cause.CUSTOM);
         current.addFreshEntityWithPassengers(entity);
         // addFreshEntityWithPassengers is void: a mod that cancelled the join leaves it removed.
         return entity.isRemoved() ? Optional.empty() : Optional.of(bridge.entity(entity));
@@ -1121,7 +1469,18 @@ final class McWorld implements WorldBridge {
         }
         bolt.moveTo(at.x(), at.y(), at.z());
         bolt.setVisualOnly(effectOnly);
-        return current.addFreshEntity(bolt) ? Optional.of(bridge.entity(bolt)) : Optional.empty();
+        if (effectOnly) {
+            EFFECT_BOLTS.add(bolt);
+        }
+        LightningMixinSupport.note(bolt, LightningStrike.Cause.CUSTOM);
+        current.addFreshEntity(bolt);
+        // Also when refused, as Paper: the plugin gets a bolt that is not in the world.
+        return Optional.of(bridge.entity(bolt));
+    }
+
+    /** Whether {@code bolt} was made by {@link #strikeLightning} as an effect only. */
+    static boolean isEffectBolt(LightningBolt bolt) {
+        return EFFECT_BOLTS.contains(bolt);
     }
 
     @Override
@@ -1154,6 +1513,65 @@ final class McWorld implements WorldBridge {
     @Override
     public Object nativeHandle() {
         return level;
+    }
+
+    // --- ADR-055: biomes, power, game rules, folder ----------------------------------------
+
+    @Override
+    public java.nio.file.Path folder() {
+        return folder;
+    }
+
+    @Override
+    public boolean setBiome(int x, int y, int z, String biomeKey) {
+        bridge.requireMainThread("biome change");
+        var biome = McWorldWrites.biome(server, biomeKey);
+        ServerLevel current = level;
+        if (current == null) {
+            return false;
+        }
+        LevelChunk chunk = loadedNow(current, x >> 4, z >> 4);
+        return chunk != null
+                && McWorldWrites.setBiome(
+                        chunk, x, Math.clamp(y, minHeight, maxHeight - 1), z, biome);
+    }
+
+    @Override
+    public boolean refreshChunk(int chunkX, int chunkZ) {
+        bridge.requireMainThread("chunk refresh");
+        ServerLevel current = level;
+        return current != null && McWorldWrites.refresh(current, chunkX, chunkZ);
+    }
+
+    @Override
+    public boolean setGameRule(String ruleName, String value) {
+        bridge.requireMainThread("game rule change");
+        ServerLevel current = level;
+        GameRules.Key<?> ruleKey = current == null ? null : ruleKey(ruleName);
+        return ruleKey != null && McWorldWrites.setGameRule(server, current, ruleKey, value);
+    }
+
+    @Override
+    public int signal(int x, int y, int z, dev.brms.eris.bridge.BlockSide side) {
+        bridge.requireMainThread("redstone read");
+        ServerLevel current = level;
+        return current == null
+                ? 0
+                : current.getSignal(new BlockPos(x, y, z), McWorldWrites.direction(side));
+    }
+
+    @Override
+    public int directSignalTo(int x, int y, int z) {
+        bridge.requireMainThread("redstone read");
+        ServerLevel current = level;
+        return current == null ? 0 : current.getDirectSignalTo(new BlockPos(x, y, z));
+    }
+
+    @Override
+    public boolean hasNeighborSignal(int x, int y, int z) {
+        bridge.requireMainThread("redstone read");
+        ServerLevel current = level;
+        return current != null && current.hasNeighborSignal(new BlockPos(x, y, z));
     }
 
     @Override

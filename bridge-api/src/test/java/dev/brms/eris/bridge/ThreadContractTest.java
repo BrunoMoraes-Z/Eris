@@ -251,7 +251,7 @@ class ThreadContractTest {
                     .as("ChunkCapture." + method.getName())
                     .isTrue();
         }
-        for (String name : List.of("blockLoot", "biome")) {
+        for (String name : List.of("blockLoot", "biome", "blockPersistentData")) {
             assertThat(
                             WorldBridge.class
                                     .getMethod(name, int.class, int.class, int.class)
@@ -293,6 +293,54 @@ class ThreadContractTest {
                                 .getMethod("registerNode", PermissionNodeSpec.class)
                                 .isAnnotationPresent(MainThread.class))
                 .isTrue();
+    }
+
+    @Test
+    void liveStacksAreReadOnAnyThreadAndWrittenOnTheMainThread() throws Exception {
+        assertThat(TYPES).contains(LiveStack.class);
+        for (String name : List.of("typeKey", "count", "get")) {
+            assertThat(LiveStack.class.getMethod(name).isAnnotationPresent(AnyThread.class))
+                    .as("LiveStack." + name)
+                    .isTrue();
+        }
+        for (Method method :
+                List.of(
+                        LiveStack.class.getMethod("setCount", int.class),
+                        LiveStack.class.getMethod("set", ItemSnapshot.class),
+                        LiveStack.class.getMethod("detach"))) {
+            assertThat(method.isAnnotationPresent(MainThread.class)).as(method.getName()).isTrue();
+        }
+        // No default: a container that forgets them must not compile (ADR-049).
+        for (String name : List.of("live", "peekLive")) {
+            Method method = InventoryBridge.class.getMethod(name, int.class);
+            assertThat(method.isAnnotationPresent(MainThread.class)).as(name).isTrue();
+            assertThat(method.isDefault()).as(name).isFalse();
+        }
+    }
+
+    /** ADR-051: these change or search the live world, and their names do not say so. */
+    @Test
+    void theEntityCallsOfAdr051AreMainThreadExceptTheRacyReads() throws Exception {
+        for (Method method :
+                List.of(
+                        WorldBridge.class.getMethod(
+                                "entitiesIntersecting", Vec3d.class, Vec3d.class),
+                        WorldBridge.class.getMethod(
+                                "createEntity", LocationRecord.class, String.class, boolean.class),
+                        WorldBridge.class.getMethod("addEntity", EntityBridge.class),
+                        EntityBridge.class.getMethod(
+                                "startRiding", EntityBridge.class, boolean.class),
+                        EntityBridge.class.getMethod("stopRiding"),
+                        EntityBridge.class.getMethod("loot"))) {
+            assertThat(method.isAnnotationPresent(MainThread.class)).as(method.getName()).isTrue();
+        }
+        for (Method method :
+                List.of(
+                        EntityBridge.class.getMethod("isInWorld"),
+                        EntityBridge.class.getMethod("origin"),
+                        LivingEntityBridge.class.getMethod("age"))) {
+            assertThat(method.isAnnotationPresent(AnyThread.class)).as(method.getName()).isTrue();
+        }
     }
 
     @Test
@@ -343,7 +391,13 @@ class ThreadContractTest {
                         "kick",
                         "move",
                         "bucket",
-                        "command");
+                        "command",
+                        "gameModeChange",
+                        "foodChange",
+                        "consume",
+                        "bedEnter",
+                        "bedLeave",
+                        "fish");
         assertThat(names).containsAll(OFF_MAIN_THREAD_HOOKS);
         assertThat(OFF_MAIN_THREAD_HOOKS).containsExactly("preLogin");
     }

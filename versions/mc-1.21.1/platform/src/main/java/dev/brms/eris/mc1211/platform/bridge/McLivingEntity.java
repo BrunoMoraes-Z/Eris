@@ -7,15 +7,20 @@ import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EquipmentSlotKind;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LivingEntityBridge;
+import dev.brms.eris.mc1211.platform.TargetMixinSupport;
 import dev.brms.eris.mc1211.platform.mixin.EntityAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.Zoglin;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
 
 /** A living entity: the entity members plus health, with the same thread contract. */
 class McLivingEntity extends McEntity implements LivingEntityBridge {
@@ -47,6 +52,34 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
         bridge.requireMainThread("entity state change");
         if (live() instanceof LivingEntity living) {
             living.setSwimming(swimming);
+        }
+    }
+
+    @Override
+    public int age() {
+        Entity entity = live();
+        if (entity instanceof AgeableMob ageable) {
+            return ageable.getAge();
+        }
+        boolean baby =
+                (entity instanceof Zombie zombie && zombie.isBaby())
+                        || (entity instanceof AbstractPiglin piglin && piglin.isBaby())
+                        || (entity instanceof Zoglin zoglin && zoglin.isBaby());
+        return baby ? -1 : 0;
+    }
+
+    @Override
+    public void setAge(int age) {
+        bridge.requireMainThread("entity age");
+        Entity entity = live();
+        if (entity instanceof AgeableMob ageable) {
+            ageable.setAge(age);
+        } else if (entity instanceof Zombie zombie) {
+            zombie.setBaby(age < 0);
+        } else if (entity instanceof AbstractPiglin piglin) {
+            piglin.setBaby(age < 0);
+        } else if (entity instanceof Zoglin zoglin) {
+            zoglin.setBaby(age < 0);
         }
     }
 
@@ -98,16 +131,20 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
         }
         java.util.List<EffectInfo> result = new java.util.ArrayList<>();
         for (MobEffectInstance effect : living.getActiveEffects()) {
-            result.add(
-                    new EffectInfo(
-                            effect.getEffect().unwrapKey().orElseThrow().location().toString(),
-                            effect.isInfiniteDuration() ? -1 : effect.getDuration(),
-                            effect.getAmplifier(),
-                            effect.isAmbient(),
-                            effect.isVisible(),
-                            effect.showIcon()));
+            result.add(info(effect));
         }
         return result;
+    }
+
+    /** The bridge form of a game effect, of an entity or of a potion. */
+    static EffectInfo info(MobEffectInstance effect) {
+        return new EffectInfo(
+                effect.getEffect().unwrapKey().orElseThrow().location().toString(),
+                effect.isInfiniteDuration() ? -1 : effect.getDuration(),
+                effect.getAmplifier(),
+                effect.isAmbient(),
+                effect.isVisible(),
+                effect.showIcon());
     }
 
     private static java.util.Optional<net.minecraft.core.Holder.Reference<MobEffect>> effect(
@@ -174,7 +211,16 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
         bridge.requireMainThread("entity equipment");
         LivingEntity living = living();
         if (living != null) {
-            living.setItemSlot(slot(slot), bridge.itemCodec().toStack(stack));
+            net.minecraft.world.item.ItemStack made = bridge.itemCodec().toStack(stack);
+            // A player's equipment is its inventory lists, written past any limit: the one of
+            // McInventory#set applies.
+            made.limitSize(
+                    McLiveStack.limit(
+                            living instanceof net.minecraft.world.entity.player.Player player
+                                    ? player.getInventory()
+                                    : null,
+                            living.getItemBySlot(slot(slot)).getCount()));
+            living.setItemSlot(slot(slot), made);
         }
     }
 
@@ -271,8 +317,14 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
         if (handle() instanceof Mob mob && mob.getTarget() != newTarget) {
             // The public game method: a mod may veto or redirect it with LivingChangeTargetEvent
             // and the result is whatever getTarget answers afterwards (ADR-027 section 0). No
-            // liveness, removal or world check, as CraftMob#setTarget.
-            mob.setTarget(newTarget);
+            // liveness, removal or world check, as CraftMob#setTarget. No target event for the
+            // bridge's own write (ADR-052).
+            Mob previous = TargetMixinSupport.beginWrite(mob);
+            try {
+                mob.setTarget(newTarget);
+            } finally {
+                TargetMixinSupport.endWrite(previous);
+            }
         }
     }
 

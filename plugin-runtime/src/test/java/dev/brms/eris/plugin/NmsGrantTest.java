@@ -39,6 +39,9 @@ class NmsGrantTest {
             "package org.bukkit.craftbukkit; public class Facade {"
                     + " public static Class<?> handleType() { return net.minecraft.fake.Game.class; } }";
 
+    private static final String FACADE_STUB =
+            "package org.bukkit.craftbukkit; public class Facade {}";
+
     /** Compiles {@code source} (and what is already compiled in {@code classpath}) into a jar. */
     private static Path jar(Path dir, String jarName, String className, String source, Path... cp)
             throws IOException {
@@ -80,6 +83,35 @@ class NmsGrantTest {
                 "plugin",
                 "dev.brms.eris.fixture.P",
                 "package dev.brms.eris.fixture; public class P {}");
+    }
+
+    /**
+     * ADR-059: the facade links the one NeoForge class of its {@code setBlockState} shim from the
+     * game layer; no plugin sees it, with either overlay.
+     */
+    @Test
+    void theFacadeSeesTheCapturedSnapshotClassAndNoPluginDoes(@TempDir Path tmp) throws Exception {
+        String snapshot = "net.neoforged.neoforge.common.util.BlockSnapshot";
+        Path game =
+                jar(
+                        tmp,
+                        "game",
+                        snapshot,
+                        "package net.neoforged.neoforge.common.util; public class BlockSnapshot {}");
+        Path facade = jar(tmp, "facade", "org.bukkit.craftbukkit.Facade", FACADE_STUB);
+        try (URLClassLoader gameLayer =
+                        new URLClassLoader(
+                                new URL[] {game.toUri().toURL()}, getClass().getClassLoader());
+                PluginLayerLoader layer =
+                        new PluginLayerLoader(
+                                List.of(), getClass().getClassLoader(), ParentPolicy.standard());
+                FacadeLoader facadeLoader = new FacadeLoader(List.of(facade), layer, gameLayer)) {
+            assertThat(facadeLoader.loadClass(snapshot).getClassLoader()).isSameAs(gameLayer);
+            assertThat(facadeLoader.overlay().find(snapshot)).isNull();
+            assertThat(facadeLoader.facadeOnlyOverlay().find(snapshot)).isNull();
+            assertThatThrownBy(() -> layer.loadClass(snapshot))
+                    .isInstanceOf(ClassNotFoundException.class);
+        }
     }
 
     @Test
@@ -219,6 +251,51 @@ class NmsGrantTest {
                 // that object's own class loader.
                 assertThat(holderClass.getClassLoader().loadClass("net.minecraft.fake.Game"))
                         .isNotNull();
+            }
+        }
+    }
+
+    /** ADR-059: the watchdog class by exact name, to full grants only. */
+    @Test
+    void theWatchdogClassIsServedToFullGrantsOnly(@TempDir Path tmp) throws Exception {
+        Path facade =
+                jar(
+                        tmp,
+                        "facade",
+                        ParentPolicy.WATCHDOG_CLASS,
+                        "package org.spigotmc; public class WatchdogThread {}");
+        Path plugin = pluginJar(tmp);
+        AtomicReference<ParentPolicy.Overlay> full = new AtomicReference<>();
+        AtomicReference<ParentPolicy.Overlay> only = new AtomicReference<>();
+        ParentPolicy policy =
+                ParentPolicy.standard()
+                        .withOverlays(name ->
+                                name.equals("Full")
+                                        ? full.get()
+                                        : name.equals("Only") ? only.get() : null);
+        try (PluginLayerLoader layer =
+                        new PluginLayerLoader(List.of(), getClass().getClassLoader(), policy);
+                FacadeLoader facadeLoader =
+                        new FacadeLoader(List.of(facade), layer, getClass().getClassLoader())) {
+            full.set(facadeLoader.overlay());
+            only.set(facadeLoader.facadeOnlyOverlay());
+            try (PluginClassLoader granted =
+                            new PluginClassLoader("Full", plugin, layer, List.of(), n -> null);
+                    PluginClassLoader tier =
+                            new PluginClassLoader("Only", plugin, layer, List.of(), n -> null);
+                    PluginClassLoader ungranted =
+                            new PluginClassLoader("No", plugin, layer, List.of(), n -> null)) {
+                assertThat(granted.loadClass(ParentPolicy.WATCHDOG_CLASS).getClassLoader())
+                        .isSameAs(facadeLoader);
+                assertThatThrownBy(() -> tier.loadClass(ParentPolicy.WATCHDOG_CLASS))
+                        .isInstanceOf(ClassNotFoundException.class);
+                assertThatThrownBy(() -> ungranted.loadClass(ParentPolicy.WATCHDOG_CLASS))
+                        .isInstanceOf(ClassNotFoundException.class)
+                        .hasMessageContaining("nms-plugins");
+                // Exactly that name: nothing else of the package.
+                assertThatThrownBy(() -> granted.loadClass("org.spigotmc.RestartCommand"))
+                        .isInstanceOf(ClassNotFoundException.class)
+                        .hasMessage("org.spigotmc.RestartCommand");
             }
         }
     }

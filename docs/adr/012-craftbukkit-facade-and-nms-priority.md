@@ -67,6 +67,17 @@ This section is the architect's ruling on the M5 shim proposal made by the Skins
 6. **Not covered, documented.** (Narrowed by the 2026-12-23 ruling below for `Level#world` and `Level#getWorld()`, ProtocolLib only.) Reflection on a CraftBukkit-added member, and method references or `invokedynamic` handles to one (`connection::teleport`). If a real plugin needs the handle form, extend the rewriter to rewrite `Handle` arguments of the bootstrap (an `H_INVOKEVIRTUAL` handle becomes `H_INVOKESTATIC` with the same receiver-first shape) under the same conditions; not before.
 7. **Cost.** (Prefilter for ProtocolLib extended by the 2026-12-23 ruling below.) One byte scan per class of a granted plugin, no parse unless a row owner appears. No cost for ungranted plugins or without plugins.
 
+**Rows added by ADR-059 track A** (WorldEdit 7.3.9, `v1_21` adapter; each shim cites the Paper build 133 body in its Javadoc):
+
+| Matched instruction (`invokevirtual`) | `NmsShims` method |
+|---|---|
+| `LevelChunk.setBlockState(BlockPos, BlockState, boolean, boolean)` | `setBlockState` |
+| `LevelChunk.setBiome(int, int, int, Holder)` | `setBiome` |
+| `ServerLevel.addFreshEntityWithPassengers(Entity, CreatureSpawnEvent$SpawnReason)` | `addFreshEntityWithPassengers` |
+| `Entity.getBukkitEntity()` | `getBukkitEntity` |
+| `ServerLevel.getWorld()` | `getWorld` |
+| `ServerLevel.getCraftServer()` | `getCraftServer` |
+
 ## Amendment (reflective members, 2026-12-23, `eris-architect`): `Level#world` and `Level#getWorld()` for ProtocolLib
 
 - Status: **implemented**. Owners: `paper-plugin-engineer` (rows, facade, fixture), `stability-perf-engineer` (system test), `neoforge-platform-engineer` (GameTest).

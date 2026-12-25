@@ -5,6 +5,7 @@ package dev.brms.eris.mc1211.paper;
 import com.google.common.base.Preconditions;
 import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.LiveStack;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedInventory;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -19,11 +20,13 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 
 /**
- * A Bukkit {@code Inventory} over a bridge container (ADR-020). Slot reads return live mirrors, as
- * Paper's {@code CraftInventory}: changing a returned stack changes the slot. The bulk operations
- * ({@code addItem}, {@code removeItem}, {@code contains}, {@code first}, {@code remove}) follow
- * Paper's documented behaviour (stack merging up to the item's maximum, leftovers keyed by argument
- * index) over {@code get}/{@code set}, so the bridge needs nothing more.
+ * A Bukkit {@code Inventory} over a bridge container (ADR-020). Slot reads return views of the
+ * stack objects (ADR-049), as Paper's {@code CraftInventory}: changing a returned stack changes the
+ * slot while the slot holds that object, and a write to the slot leaves the returned stack as it
+ * was. The bulk operations ({@code addItem}, {@code removeItem}, {@code contains}, {@code first},
+ * {@code remove}) follow Paper's documented behaviour (stack merging up to the item's maximum,
+ * leftovers keyed by argument index) over {@code get}/{@code set}, so the bridge needs nothing
+ * more.
  *
  * <p>Container operations belong to the server thread: the bridge throws {@code Asynchronous
  * inventory ...!} from other threads, as Paper does. Public and non-final for the CraftBukkit
@@ -68,23 +71,20 @@ public class ErisInventory extends UnsupportedInventory {
         return server.items();
     }
 
-    /** Puts another stack into a slot. */
-    private void replace(int slot, ItemSnapshot stack) {
-        DeathSlots dying = server.objects().dying(bridge);
-        if (dying != null) {
-            dying.beforeWrite(slot);
-        }
-        bridge.set(slot, stack);
-    }
-
     /** Changes the amount of the stack in a slot, which Paper does on the stack itself. */
     private void change(int slot, ItemSnapshot stack) {
-        DeathSlots dying = server.objects().dying(bridge);
-        if (dying != null) {
-            dying.change(slot, stack);
-        } else {
-            bridge.set(slot, stack);
+        // As Paper: the amount changes on the stack object, so an older view shows it, and the slot
+        // then gets a copy.
+        LiveStack live = bridge.live(slot);
+        if (live != null) {
+            server.objects().held(bridge, live).setCount(stack.count());
+            if (server.objects().dyingOwns(bridge)) {
+                // ADR-049 section 5: the changed object is the listed drop and stays in the slot,
+                // so the next change reaches it too.
+                return;
+            }
         }
+        bridge.set(slot, stack);
     }
 
     /** Slots addable by {@code addItem}: every slot except a player's armor and off hand. */
@@ -112,13 +112,13 @@ public class ErisInventory extends UnsupportedInventory {
     @Override
     public ItemStack getItem(int index) {
         Preconditions.checkElementIndex(index, getSize(), "index");
-        return bridge.get(index).isEmpty() ? null : items().mirror(bridge, index);
+        return server.objects().view(bridge, index, false);
     }
 
     @Override
     public void setItem(int index, ItemStack item) {
         Preconditions.checkElementIndex(index, getSize(), "index");
-        replace(index, items().snapshotOf(item));
+        bridge.set(index, items().snapshotOf(item));
     }
 
     @Override
@@ -126,7 +126,7 @@ public class ErisInventory extends UnsupportedInventory {
         ItemStack[] result = new ItemStack[getSize()];
         for (int i = 0; i < result.length; i++) {
             // peek, not getItem: listing a loot chest does not generate its loot, as on Paper.
-            result[i] = bridge.peek(i).isEmpty() ? null : items().mirror(bridge, i);
+            result[i] = server.objects().view(bridge, i, true);
         }
         return result;
     }
@@ -237,9 +237,9 @@ public class ErisInventory extends UnsupportedInventory {
         Preconditions.checkArgument(material != null, "Material cannot be null");
         HashMap<Integer, ItemStack> slots = new HashMap<>();
         for (int i = 0; i < getSize(); i++) {
-            ItemSnapshot snapshot = bridge.peek(i);
-            if (!snapshot.isEmpty() && typeOf(snapshot, items()) == material) {
-                slots.put(i, items().mirror(bridge, i));
+            ItemStack view = server.objects().view(bridge, i, true);
+            if (view != null && view.getType() == material) {
+                slots.put(i, view);
             }
         }
         return slots;
@@ -252,8 +252,10 @@ public class ErisInventory extends UnsupportedInventory {
             ItemSnapshot wanted = items().snapshotOf(item);
             for (int i = 0; i < getSize(); i++) {
                 ItemSnapshot snapshot = bridge.peek(i);
-                if (items().similar(snapshot, wanted) && snapshot.count() == wanted.count()) {
-                    slots.put(i, items().mirror(bridge, i));
+                if (!snapshot.isEmpty()
+                        && items().similar(snapshot, wanted)
+                        && snapshot.count() == wanted.count()) {
+                    slots.put(i, server.objects().view(bridge, i, true));
                 }
             }
         }
@@ -377,10 +379,10 @@ public class ErisInventory extends UnsupportedInventory {
                         break;
                     }
                     if (remaining.count() > slotMax) {
-                        replace(free, remaining.withCount(slotMax).withoutOrigin());
+                        bridge.set(free, remaining.withCount(slotMax).withoutOrigin());
                         remaining = remaining.withCount(remaining.count() - slotMax);
                     } else {
-                        replace(free, remaining);
+                        bridge.set(free, remaining);
                         break;
                     }
                 } else {
@@ -425,7 +427,7 @@ public class ErisInventory extends UnsupportedInventory {
                 }
                 if (present.count() <= toDelete) {
                     toDelete -= present.count();
-                    replace(slot, ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
+                    bridge.set(slot, ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
                 } else {
                     change(slot, present.withCount(present.count() - toDelete));
                     toDelete = 0;
@@ -470,10 +472,6 @@ public class ErisInventory extends UnsupportedInventory {
 
     @Override
     public void clear() {
-        DeathSlots dying = server.objects().dying(bridge);
-        if (dying != null) {
-            dying.beforeClear();
-        }
         bridge.clear();
     }
 
@@ -521,7 +519,16 @@ public class ErisInventory extends UnsupportedInventory {
 
     @Override
     public InventoryHolder getHolder(boolean useSnapshot) {
-        return getHolder();
+        InventoryHolder found = getHolder();
+        // Without a snapshot, a write to the holder's persistent data must reach the block.
+        if (!useSnapshot
+                && found instanceof org.bukkit.block.TileState state
+                && state.isPlaced()
+                && state.isSnapshot()
+                && state.getBlock().getState(false) instanceof InventoryHolder live) {
+            return live;
+        }
+        return found;
     }
 
     @Override

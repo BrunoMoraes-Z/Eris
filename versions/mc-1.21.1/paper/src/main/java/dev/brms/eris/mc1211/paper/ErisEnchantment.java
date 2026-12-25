@@ -3,7 +3,11 @@
 package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.EnchantmentInfo;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
 import org.bukkit.NamespacedKey;
 import org.bukkit.enchantments.Enchantment;
@@ -21,6 +25,30 @@ import org.bukkit.inventory.ItemType;
  */
 @SuppressWarnings({"cast", "deprecation", "removal"})
 final class ErisEnchantment extends Enchantment {
+
+    /** The vanilla exclusive sets; data packs and mods are not reported (ADR-048). */
+    private static final Map<String, Set<String>> EXCLUSIVE = exclusiveSets();
+
+    private static Map<String, Set<String>> exclusiveSets() {
+        Map<String, Set<String>> sets = new HashMap<>();
+        exclusive(
+                sets, "protection", "blast_protection", "fire_protection", "projectile_protection");
+        exclusive(sets, "frost_walker", "depth_strider");
+        exclusive(sets, "multishot", "piercing");
+        exclusive(
+                sets, "sharpness", "smite", "bane_of_arthropods", "impaling", "density", "breach");
+        exclusive(sets, "fortune", "silk_touch");
+        // Not symmetric groups: mending, loyalty and channeling have no exclusive set themselves.
+        sets.put("minecraft:infinity", Set.of("minecraft:mending"));
+        sets.put("minecraft:riptide", Set.of("minecraft:loyalty", "minecraft:channeling"));
+        return Map.copyOf(sets);
+    }
+
+    private static void exclusive(Map<String, Set<String>> sets, String... names) {
+        Set<String> all =
+                Arrays.stream(names).map(n -> "minecraft:" + n).collect(Collectors.toSet());
+        all.forEach(n -> sets.put(n, all));
+    }
 
     private final ErisServer server;
     private final EnchantmentInfo info;
@@ -113,7 +141,12 @@ final class ErisEnchantment extends Enchantment {
 
     @Override
     public boolean conflictsWith(Enchantment other) {
-        throw unsupported("conflictsWith(Enchantment)");
+        String mine = key.asString();
+        String theirs = other.getKey().asString();
+        // As Paper: an enchantment also conflicts with itself.
+        return mine.equals(theirs)
+                || EXCLUSIVE.getOrDefault(mine, Set.of()).contains(theirs)
+                || EXCLUSIVE.getOrDefault(theirs, Set.of()).contains(mine);
     }
 
     @Override

@@ -47,6 +47,11 @@ final class ErisConsoleSender extends UnsupportedConsoleSender {
     }
 
     @Override
+    public org.bukkit.command.CommandSender.Spigot spigot() {
+        return SenderSupport.spigot(this);
+    }
+
+    @Override
     public void sendMessage(String message) {
         SenderSupport.send(bridge, message);
     }
@@ -68,6 +73,16 @@ final class ErisConsoleSender extends UnsupportedConsoleSender {
 
     @Override
     public void sendMessage(Component message) {
+        SenderSupport.send(bridge, message);
+    }
+
+    /** Where the Adventure overloads end; identity and type are ignored, as on Paper. */
+    @Override
+    @SuppressWarnings({"deprecation", "removal"})
+    public void sendMessage(
+            net.kyori.adventure.identity.Identity source,
+            Component message,
+            net.kyori.adventure.audience.MessageType type) {
         SenderSupport.send(bridge, message);
     }
 

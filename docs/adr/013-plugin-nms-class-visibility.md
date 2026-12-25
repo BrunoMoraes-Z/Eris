@@ -22,6 +22,8 @@ ADR-007 keeps Minecraft invisible to the plugin layer, which protects mod stabil
 - Needs a spike (N1): two copies of Guava/Gson (layer and FML). Mitigation sketched in roadmap 4.4.
 - Verify before accepting: that plugin-visible Minecraft classes are the transformed (Mixin-applied) ones; Netty handler names on NeoForge (ADR-018).
 
+**ADR-059 (2026-12-25).** The full-grant overlay also serves exactly `org.spigotmc.WatchdogThread`, a class of the facade jar. The facade-only tier does not, and no other name of `org.spigotmc` is added.
+
 ## Implementation notes (N1, 2026-12-19)
 
 **Grant mechanism (decided).** The only way to grant is an admin allow-list file, `<server>/config/eris/nms-plugins.txt`: one plugin name per line, `#` comments, names case-insensitive (`NmsGrants`). The `[nms]` table in `eris.toml` named above is deferred until the `eris.toml` loader exists (ADR-003 file pending); the allow-list file then becomes its default location. A manifest key (`plugin.yml`/`paper-plugin.yml`) is **not** implemented: a key the plugin sets itself would let any jar opt out of ADR-007, so a key could at most produce an INFO hint, and the `ClassNotFoundException` message already names the allow-list. The secure default is therefore "no file, no grant, no facade". The grant is by plugin name (a name is self-declared in the descriptor; the threat model is accidental exposure, because whoever can write `plugins/` can also write `config/`).
@@ -37,3 +39,7 @@ Versions, read from the booted server (`libraries/` of the Eris test server) and
 **Deviations that need the architect's decision:** (a) library sharing departs from ADR-007 ("plugins never see the Guava/Gson FML supplies") for the whole layer as soon as any grant exists; (b) `ErisServer` and `ErisPlayer` became public (ADR-012 notes). Both are implemented and tested; this ADR stays proposed until the architect accepts or redirects them.
 
 **Not done here:** a facade-only tier (CraftBukkit visible, Minecraft not). LuckPerms needs a grant even though it never touches NMS, because it does `Class.forName("org.bukkit.craftbukkit.entity.CraftHumanEntity")` from its own loader. **Done later (ADR-036 item 5, 2026-12-21):** the tier exists (`FacadeLoader#facadeOnlyOverlay`), is assigned by the compatibility database (`nms = "facade"`) and is verified with LuckPerms 5.5.96. It is a visibility boundary, not a security one: a plugin that holds a facade object can still reach Minecraft through that object's class loader (ADR-036 item 5).
+
+## Note (ADR-059 track A): one NeoForge class for the facade loader
+
+The `setBlockState` shim of ADR-059 reads the block snapshots NeoForge captures, so `FacadeLoader` also takes `net.neoforged.neoforge.common.util.BlockSnapshot` from the game layer, by exact name (`ParentPolicy#FACADE_GAME_CLASSES`). No overlay consults the list: a plugin, with or without a grant, sees NeoForge exactly as before. Awaiting `eris-architect` review.

@@ -201,9 +201,34 @@ public final class TestEnvironment {
         return required("eris.test.service.luckperms");
     }
 
+    /** The pinned Multiverse-Core 5.9.0 jar (black box, ADR-011 tier C). */
+    public static Path multiversePlugin() {
+        return required("eris.test.service.multiverse");
+    }
+
     /** The {@code lpdrive} fixture plugin: runs /lp commands and probes the bot's permissions. */
     public static Path lpDrivePlugin() {
         return required("eris.test.fixture.lpdrive");
+    }
+
+    /** The {@code weatherdrive} fixture plugin: drives weather and lightning (ADR-050). */
+    public static Path weatherDrivePlugin() {
+        return required("eris.test.fixture.weatherdrive");
+    }
+
+    /** The {@code statedrive} fixture plugin: stages entity state changes (ADR-050). */
+    public static Path stateDrivePlugin() {
+        return required("eris.test.fixture.statedrive");
+    }
+
+    /** The {@code bossbardrive} fixture plugin: shows and changes boss bars (ADR-053). */
+    public static Path bossBarDrivePlugin() {
+        return required("eris.test.fixture.bossbardrive");
+    }
+
+    /** The {@code scoreboarddrive} fixture plugin: drives the scoreboard API (ADR-058). */
+    public static Path scoreboardDrivePlugin() {
+        return required("eris.test.fixture.scoreboarddrive");
     }
 
     /** The {@code wedrive} fixture plugin: drives WorldEdit commands as the bot. */
@@ -241,6 +266,16 @@ public final class TestEnvironment {
         return required("eris.test.fixture.mobgriefdrive");
     }
 
+    /** The {@code playerdrive} fixture plugin: stages the player state events (ADR-043). */
+    public static Path playerDrivePlugin() {
+        return required("eris.test.fixture.playerdrive");
+    }
+
+    /** The {@code healload} fixture plugin: the heal load of ADR-043 section 10. */
+    public static Path healLoadPlugin() {
+        return required("eris.test.fixture.healload");
+    }
+
     /** The {@code hopperdrive} fixture plugin: stages automatic item transfers (ADR-039). */
     public static Path hopperDrivePlugin() {
         return required("eris.test.fixture.hopperdrive");
@@ -251,6 +286,16 @@ public final class TestEnvironment {
         return required("eris.test.fixture.itemdrive");
     }
 
+    /** The {@code viewdrive} fixture plugin: stacks a plugin takes from inventories (ADR-049). */
+    public static Path viewDrivePlugin() {
+        return required("eris.test.fixture.viewdrive");
+    }
+
+    /** The {@code helddrive} fixture plugin: stacks an event hands out, and stacks above 99. */
+    public static Path heldDrivePlugin() {
+        return required("eris.test.fixture.helddrive");
+    }
+
     /** The {@code hopperload} fixture plugin: 1000 running hoppers (ADR-039 section 9). */
     public static Path hopperLoadPlugin() {
         return required("eris.test.fixture.hopperload");
@@ -259,6 +304,21 @@ public final class TestEnvironment {
     /** The {@code wgdrive} fixture plugin: drives WorldGuard regions and flags as the bot. */
     public static Path wgdrivePlugin() {
         return required("eris.test.fixture.wgdrive");
+    }
+
+    /** The {@code itemmeta} fixture plugin (ADR-048: meta subtypes and item PDC). */
+    public static Path itemMetaPlugin() {
+        return required("eris.test.fixture.itemmeta");
+    }
+
+    /** The {@code entitydata} fixture plugin (ADR-019: entity persistent data). */
+    public static Path entityDataPlugin() {
+        return required("eris.test.fixture.entitydata");
+    }
+
+    /** The {@code blockdata} fixture plugin (ADR-019 Amendment A: block entity data). */
+    public static Path blockDataPlugin() {
+        return required("eris.test.fixture.blockdata");
     }
 
     /** The {@code items} fixture plugin (M3: materials, stacks, inventories). */

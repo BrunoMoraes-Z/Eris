@@ -62,9 +62,24 @@ public final class ParentPolicy {
     public static final List<String> NMS_PREFIXES =
             List.of("net.minecraft.", "com.mojang.", "io.netty.");
 
+    /**
+     * The NeoForge classes the facade itself links, by exact name: its shim of {@code
+     * LevelChunk#setBlockState} reads the snapshots NeoForge captures (ADR-059). Only the facade
+     * loader consults this; no overlay does, so a plugin sees NeoForge no more than before.
+     */
+    static final List<String> FACADE_GAME_CLASSES =
+            List.of("net.neoforged.neoforge.common.util.BlockSnapshot");
+
     /** The CraftBukkit facade (ADR-012), served by the facade loader to granted plugins only. */
     public static final List<String> FACADE_PREFIXES =
             List.of("org.bukkit.craftbukkit.", "dev.brms.eris.craftbukkit.");
+
+    /**
+     * The one server class outside {@link #FACADE_PREFIXES} that the facade jar holds (ADR-059):
+     * WorldEdit reads it by name. Served to full grants only, by exact name, never to the
+     * facade-only tier.
+     */
+    public static final String WATCHDOG_CLASS = "org.spigotmc.WatchdogThread";
 
     /**
      * Libraries whose types appear in Minecraft signatures and in the Paper API. While the facade
@@ -219,7 +234,7 @@ public final class ParentPolicy {
      * author and a server admin see what to do.
      */
     public static String grantHint(String className, String pluginName) {
-        if (!isNms(className) && !isFacade(className)) {
+        if (!isNms(className) && !isFacade(className) && !WATCHDOG_CLASS.equals(className)) {
             return null;
         }
         return "plugin "

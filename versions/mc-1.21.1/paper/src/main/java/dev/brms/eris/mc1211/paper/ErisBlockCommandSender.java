@@ -58,6 +58,11 @@ final class ErisBlockCommandSender extends UnsupportedBlockCommandSender {
     }
 
     @Override
+    public org.bukkit.command.CommandSender.Spigot spigot() {
+        return SenderSupport.spigot(this);
+    }
+
+    @Override
     public Component name() {
         return Component.text(getName());
     }

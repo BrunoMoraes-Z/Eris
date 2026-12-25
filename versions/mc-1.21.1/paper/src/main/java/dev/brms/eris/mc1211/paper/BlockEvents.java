@@ -149,12 +149,16 @@ final class BlockEvents {
         ErisBlockState replaced =
                 server.objects()
                         .blockState((ErisBlock) block, server.blocks().data(hook.replaced()), true);
+        ErisItemStack live = placedFrom(hook);
+        org.bukkit.inventory.ItemStack item =
+                live != null ? live : server.items().stack(hook.item());
+        org.bukkit.Material used = item.getType();
         BlockPlaceEvent event =
                 new BlockPlaceEvent(
                         block,
                         replaced,
                         against,
-                        server.items().stack(hook.item()),
+                        item,
                         player,
                         true,
                         hook.offHand() ? EquipmentSlot.OFF_HAND : EquipmentSlot.HAND);
@@ -162,7 +166,28 @@ final class BlockEvents {
         if (hook.vetoed()) {
             return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
         }
-        hook.cancelled(event.isCancelled() || !event.canBuild());
+        // The game places and consumes the object the player held before the event. A plugin that
+        // changed its type through the event's stack put a new object in the slot, which nothing
+        // would consume: a block would appear for free, so the placement is refused.
+        boolean retyped =
+                live != null && live.getType() != used && live.getType() != org.bukkit.Material.AIR;
+        hook.cancelled(event.isCancelled() || !event.canBuild() || retyped);
+    }
+
+    /**
+     * The live stack of the placing hand (ADR-049), or {@code null} when the hand does not hold
+     * what the game placed from (a mod's own stack) or a mod vetoed the placement (ADR-028).
+     */
+    private ErisItemStack placedFrom(BlockPlace hook) {
+        if (hook.vetoed()) {
+            return null;
+        }
+        ErisItemStack held = server.objects().heldView(hook.player(), hook.offHand());
+        return held != null
+                        && held.snapshot().typeKey().equals(hook.item().typeKey())
+                        && held.getAmount() == hook.item().count()
+                ? held
+                : null;
     }
 
     /**

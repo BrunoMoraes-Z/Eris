@@ -38,6 +38,22 @@ class QuietLogTest {
                 .isEmpty();
     }
 
+    @Test
+    void aFailedPublicKeyFetchIsNotAProblemButTheNextRecordStillIs() {
+        String next = "[01:00:01] [Server thread/ERROR] [eris/]: Plugin threw";
+        List<String> lines =
+                List.of(
+                        "[01:00:00] [Yggdrasil Key Fetcher/ERROR]"
+                                + " [mojang/YggdrasilServicesKeyInfo]: Failed to request yggdrasil"
+                                + " public key",
+                        "com.mojang.authlib.exceptions.MinecraftClientException: Failed to read",
+                        "\tat a.B.run(B.java:1)",
+                        "Caused by: java.net.UnknownHostException: api.minecraftservices.com",
+                        next);
+
+        assertThat(QuietLog.problems(lines)).containsExactly(next);
+    }
+
     private static final List<String> KNOWN =
             List.of(
                     "[01:00:00] [Server thread/INFO] [x/]: fine",

@@ -27,7 +27,7 @@ public final class VetoSettings {
     /** Interactions with blocks, items and entities. */
     public static boolean interact = ErisConfigDefaults.VETO_INTERACT;
 
-    /** Entity spawn, non-player teleport and damage. */
+    /** Entity spawn, lightning, non-player teleport and damage. */
     public static boolean entities = ErisConfigDefaults.VETO_ENTITIES;
 
     /** Item toss and pickup. */

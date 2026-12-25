@@ -7,6 +7,7 @@ import dev.brms.eris.bridge.ChunkBridge;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.Vec3d;
 import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedWorld;
 import java.util.ArrayList;
@@ -226,6 +227,44 @@ public class ErisWorld extends UnsupportedWorld {
         return getBiome(location.getBlockX(), location.getBlockY(), location.getBlockZ());
     }
 
+    /** As Paper: an unloaded chunk is left alone and the clients are not told (ADR-055). */
+    @Override
+    public void setBiome(int x, int y, int z, org.bukkit.block.Biome biome) {
+        String key = biomeKey(biome);
+        AsyncGuard.run(server, "World#setBiome", () -> bridge.setBiome(x, y, z, key));
+    }
+
+    /** The whole column, one write per biome cell. */
+    @Override
+    public void setBiome(int x, int z, org.bukkit.block.Biome biome) {
+        String key = biomeKey(biome);
+        AsyncGuard.run(
+                server,
+                "World#setBiome",
+                () -> {
+                    for (int y = bridge.minHeight(); y < bridge.maxHeight(); y += 4) {
+                        bridge.setBiome(x, y, z, key);
+                    }
+                });
+    }
+
+    @Override
+    public void setBiome(Location location, org.bukkit.block.Biome biome) {
+        setBiome(location.getBlockX(), location.getBlockY(), location.getBlockZ(), biome);
+    }
+
+    private static String biomeKey(org.bukkit.block.Biome biome) {
+        Preconditions.checkArgument(biome != null, "Biome cannot be null");
+        Preconditions.checkArgument(
+                biome != org.bukkit.block.Biome.CUSTOM, "Cannot set the biome to %s", biome);
+        return biome.getKey().toString();
+    }
+
+    @Override
+    public boolean refreshChunk(int chunkX, int chunkZ) {
+        return server.writeOnMainThread("chunk refresh", () -> bridge.refreshChunk(chunkX, chunkZ));
+    }
+
     @Override
     public org.bukkit.block.Block getBlockAt(int x, int y, int z) {
         return newBlock(x, y, z);
@@ -236,10 +275,70 @@ public class ErisWorld extends UnsupportedWorld {
         return getBlockAt(location.getBlockX(), location.getBlockY(), location.getBlockZ());
     }
 
-    /** The server's {@code pvp} setting; per-world PvP changes ({@code setPVP}) are not kept. */
+    /** This dimension's setting, or the server's {@code pvp} while none was made (ADR-058). */
     @Override
     public boolean getPVP() {
-        return server.bridge().serverInfo().pvpAllowed();
+        AsyncGuard.racy(server, "World#getPVP");
+        return bridge.pvpAllowed();
+    }
+
+    /** Per dimension, until the server stops, as on Paper. */
+    @Override
+    public void setPVP(boolean pvp) {
+        AsyncGuard.run(server, "World#setPVP", () -> bridge.setPvpAllowed(pvp));
+    }
+
+    // --- World settings (ADR-058) -----------------------------------------------------------
+
+    @Override
+    public org.bukkit.Difficulty getDifficulty() {
+        AsyncGuard.racy(server, "World#getDifficulty");
+        return org.bukkit.Difficulty.valueOf(bridge.difficulty().name());
+    }
+
+    /**
+     * The game keeps one difficulty, so only the overworld writes it (ADR-058); elsewhere a
+     * different value is ignored with one WARN per world.
+     */
+    @Override
+    public void setDifficulty(org.bukkit.Difficulty difficulty) {
+        Preconditions.checkArgument(difficulty != null, "difficulty cannot be null");
+        WorldBridge.Difficulty wanted = WorldBridge.Difficulty.valueOf(difficulty.name());
+        AsyncGuard.run(
+                server,
+                "World#setDifficulty",
+                () -> {
+                    if (!bridge.setDifficulty(wanted) && bridge.isLoaded()) {
+                        server.warnSharedDifficulty(bridge);
+                    }
+                });
+    }
+
+    /** Paper: neither raining nor thundering. */
+    @Override
+    public boolean isClearWeather() {
+        return !hasStorm() && !isThundering();
+    }
+
+    @Override
+    public double getCoordinateScale() {
+        return bridge.coordinateScale();
+    }
+
+    @Override
+    public boolean hasSkyLight() {
+        return bridge.hasSkyLight();
+    }
+
+    @Override
+    @SuppressWarnings("removal")
+    public org.bukkit.WorldType getWorldType() {
+        return bridge.isFlat() ? org.bukkit.WorldType.FLAT : org.bukkit.WorldType.NORMAL;
+    }
+
+    @Override
+    public boolean canGenerateStructures() {
+        return bridge.generatesStructures();
     }
 
     @Override
@@ -293,6 +392,43 @@ public class ErisWorld extends UnsupportedWorld {
     @Override
     public org.bukkit.block.Block getHighestBlockAt(Location location, org.bukkit.HeightMap map) {
         return getHighestBlockAt(location.getBlockX(), location.getBlockZ(), map);
+    }
+
+    // As CraftRegionAccessor: the block reads of getBlockAt, by coordinates.
+
+    @Override
+    public org.bukkit.Material getType(int x, int y, int z) {
+        return getBlockAt(x, y, z).getType();
+    }
+
+    @Override
+    public org.bukkit.Material getType(Location location) {
+        return getType(location.getBlockX(), location.getBlockY(), location.getBlockZ());
+    }
+
+    @Override
+    public org.bukkit.block.data.BlockData getBlockData(int x, int y, int z) {
+        return getBlockAt(x, y, z).getBlockData();
+    }
+
+    @Override
+    public org.bukkit.block.data.BlockData getBlockData(Location location) {
+        return getBlockData(location.getBlockX(), location.getBlockY(), location.getBlockZ());
+    }
+
+    @Override
+    public org.bukkit.block.BlockState getBlockState(int x, int y, int z) {
+        return getBlockAt(x, y, z).getState();
+    }
+
+    @Override
+    public org.bukkit.block.BlockState getBlockState(Location location) {
+        return getBlockState(location.getBlockX(), location.getBlockY(), location.getBlockZ());
+    }
+
+    @Override
+    public io.papermc.paper.world.MoonPhase getMoonPhase() {
+        return io.papermc.paper.world.MoonPhase.getPhase(getFullTime() / 24000L);
     }
 
     @Override
@@ -378,49 +514,218 @@ public class ErisWorld extends UnsupportedWorld {
             Location location,
             org.bukkit.entity.EntityType type,
             org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason reason) {
-        if (location == null || type == null) {
-            throw new IllegalArgumentException("location and type are required");
-        }
-        if (type == org.bukkit.entity.EntityType.UNKNOWN
-                || type == org.bukkit.entity.EntityType.PLAYER) {
-            throw new IllegalArgumentException("Cannot spawn an entity for " + type);
-        }
-        AsyncGuard.catchOp(server, "entity add");
-        var previous =
-                PluginSpawn.begin(
-                        reason == null
-                                ? org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM
-                                : reason);
-        try {
-            return bridge.spawnEntity(server.objects().record(location), type.getKey().asString())
-                    .map(server.objects()::entity)
-                    .orElse(null);
-        } finally {
-            PluginSpawn.end(previous);
-        }
+        checkSpawn(location, type);
+        return place(location, type, reason, null, true);
+    }
+
+    @Override
+    public Entity spawnEntity(
+            Location location, org.bukkit.entity.EntityType type, boolean randomizeData) {
+        checkSpawn(location, type);
+        return place(
+                location,
+                type,
+                org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM,
+                null,
+                randomizeData);
     }
 
     @Override
     @SuppressWarnings({"unchecked", "rawtypes"})
     public Entity spawn(Location location, Class clazz) {
-        if (location == null || clazz == null) {
-            throw new IllegalArgumentException("location and class are required");
+        return spawnClass(
+                location,
+                clazz,
+                null,
+                org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM,
+                true);
+    }
+
+    @Override
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public Entity spawn(
+            Location location,
+            Class clazz,
+            java.util.function.Consumer function,
+            org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason reason) {
+        return spawnClass(location, clazz, function, reason, true);
+    }
+
+    @Override
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public Entity spawn(
+            Location location,
+            Class clazz,
+            boolean randomizeData,
+            java.util.function.Consumer function) {
+        return spawnClass(
+                location,
+                clazz,
+                function,
+                org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM,
+                randomizeData);
+    }
+
+    @Override
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public LivingEntity spawn(
+            Location location,
+            Class clazz,
+            org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason reason,
+            boolean randomizeData,
+            java.util.function.Consumer function) {
+        if (reason == null) {
+            throw new IllegalArgumentException("Spawn reason cannot be null");
+        }
+        return (LivingEntity) spawnClass(location, clazz, function, reason, randomizeData);
+    }
+
+    private static void checkSpawn(Location location, org.bukkit.entity.EntityType type) {
+        if (location == null) {
+            throw new IllegalArgumentException("Location cannot be null");
+        }
+        if (type == null) {
+            throw new IllegalArgumentException("Entity type cannot be null");
+        }
+        if (type == org.bukkit.entity.EntityType.UNKNOWN
+                || type == org.bukkit.entity.EntityType.PLAYER) {
+            throw new IllegalArgumentException("Cannot spawn an entity for " + type);
+        }
+    }
+
+    /**
+     * The class overloads: the type whose API class is asked for, refused before anything is
+     * spawned when Eris's wrapper of that type is not an instance of it. Block-attached entities
+     * and dropped items are refused too: Paper picks a supporting face for the former and {@code
+     * dropItem} is the way to the latter.
+     */
+    private Entity spawnClass(
+            Location location,
+            Class<?> clazz,
+            java.util.function.Consumer<? super Entity> function,
+            org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason reason,
+            boolean randomizeData) {
+        if (location == null) {
+            throw new IllegalArgumentException("Location cannot be null");
+        }
+        if (clazz == null) {
+            throw new IllegalArgumentException("Entity class cannot be null");
         }
         org.bukkit.entity.EntityType type = null;
+        // Paper's CraftRegionAccessor#createEntity: Fireball stands for the large one.
+        Class<?> wanted =
+                clazz == org.bukkit.entity.Fireball.class
+                        ? org.bukkit.entity.LargeFireball.class
+                        : clazz;
         for (org.bukkit.entity.EntityType candidate : org.bukkit.entity.EntityType.values()) {
-            if (candidate.getEntityClass() == clazz) {
+            // A mod's constant has a placeholder class and never stands for a class (ADR-057).
+            if (!ModdedEnums.isAdded(candidate) && candidate.getEntityClass() == wanted) {
                 type = candidate;
             }
         }
-        if (type == null) {
+        if (type == null
+                || type == org.bukkit.entity.EntityType.UNKNOWN
+                || type == org.bukkit.entity.EntityType.PLAYER) {
             throw new IllegalArgumentException("Cannot spawn an entity for " + clazz.getName());
         }
-        // The spawned object is an Eris entity: only the generic types are implemented.
-        boolean living = LivingEntity.class.isAssignableFrom(clazz);
-        if (!clazz.isAssignableFrom(living ? ErisLivingEntity.class : ErisEntity.class)) {
+        boolean living = LivingEntity.class.isAssignableFrom(wanted);
+        Class<?> wrapper =
+                server.objects()
+                        .wrapperClass(
+                                type.getKey().toString(),
+                                ErisObjects.fromApi(type.getEntityClass(), living),
+                                living);
+        if (org.bukkit.entity.Hanging.class.isAssignableFrom(wanted)
+                || type == org.bukkit.entity.EntityType.ITEM
+                || wrapper == null
+                || !clazz.isAssignableFrom(wrapper)) {
             throw Unsupported.method("World#spawn(Location, " + clazz.getSimpleName() + ".class)");
         }
-        return spawnEntity(location, type);
+        return place(location, type, reason, function, randomizeData);
+    }
+
+    /**
+     * The one path to the game. The entity goes to this world, whatever the location says. A spawn
+     * with a function, or without randomized data, is created, given to the function and then
+     * added, in Paper's order (ADR-051); a plain one is a single call to the game.
+     */
+    private Entity place(
+            Location location,
+            org.bukkit.entity.EntityType type,
+            org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason reason,
+            java.util.function.Consumer<? super Entity> function,
+            boolean randomizeData) {
+        location.checkFinite();
+        AsyncGuard.catchOp(server, "entity add");
+        String key = type.getKey().asString();
+        LocationRecord at =
+                new LocationRecord(
+                        bridge.key(),
+                        location.getX(),
+                        location.getY(),
+                        location.getZ(),
+                        location.getYaw(),
+                        location.getPitch());
+        org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason why =
+                reason == null
+                        ? org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM
+                        : reason;
+        if (function == null && randomizeData) {
+            var previous = PluginSpawn.begin(why);
+            try {
+                Entity spawned =
+                        bridge.spawnEntity(at, key).map(server.objects()::entity).orElse(null);
+                detachIfRefused(spawned);
+                return spawned;
+            } finally {
+                PluginSpawn.end(previous);
+            }
+        }
+        EntityBridge created = bridge.createEntity(at, key, randomizeData).orElse(null);
+        return created == null ? null : add(created, why, function);
+    }
+
+    /**
+     * The entity counts as on its way in until the add is over, so the function and the spawn hook
+     * may mount it. One whose function throws is never added.
+     */
+    private Entity add(
+            EntityBridge created,
+            org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason reason,
+            java.util.function.Consumer<? super Entity> function) {
+        // The wrapper holds the bridge object, which holds the entity until it is added.
+        Entity entity = server.objects().entity(created);
+        PendingSpawns pending = server.objects().pendingSpawns();
+        pending.begin(created);
+        try {
+            if (function != null) {
+                function.accept(entity);
+            }
+            // A spawn inside the function may have added it already, as a rider of its vehicle:
+            // Paper's second add is then a logged no-op, the bridge's throws.
+            if (!created.isInWorld()) {
+                var previous = PluginSpawn.begin(reason);
+                try {
+                    bridge.addEntity(created);
+                } finally {
+                    PluginSpawn.end(previous);
+                }
+            }
+        } finally {
+            boolean added = created.isInWorld();
+            pending.finish(created, added);
+            if (!added && entity instanceof ErisEntity refused) {
+                refused.notAdded(); // Paper hands such an entity back with isValid() false
+            }
+        }
+        return entity;
+    }
+
+    /** A plugin's entity the game did not take in (a mod's late veto): nothing stays attached. */
+    private static void detachIfRefused(Entity spawned) {
+        if (spawned instanceof ErisEntity entity && !entity.entityBridge().isInWorld()) {
+            PendingSpawns.detach(entity.entityBridge());
+        }
     }
 
     private org.bukkit.entity.LightningStrike lightning(Location location, boolean effect) {
@@ -428,11 +733,9 @@ public class ErisWorld extends UnsupportedWorld {
             throw new IllegalArgumentException("location");
         }
         AsyncGuard.catchOp(server, "lightning strike");
+        // A refused bolt is returned too, as on Paper; the event marked its wrapper.
         return bridge.strikeLightning(server.objects().record(location), effect)
-                .map(bolt ->
-                        effect
-                                ? new ErisLightning(server, bolt, true)
-                                : (org.bukkit.entity.LightningStrike) server.objects().entity(bolt))
+                .map(bolt -> (org.bukkit.entity.LightningStrike) server.objects().entity(bolt))
                 .orElse(null);
     }
 
@@ -514,7 +817,121 @@ public class ErisWorld extends UnsupportedWorld {
 
     @Override
     public boolean isGameRule(String rule) {
-        return rule != null && bridge.gameRule(rule).isPresent();
+        Preconditions.checkArgument(rule != null, "String rule cannot be null");
+        Preconditions.checkArgument(!rule.isEmpty(), "String rule cannot be empty");
+        return bridge.gameRule(rule).isPresent();
+    }
+
+    /**
+     * The names of the game rules the API knows, sorted. Known difference from Paper: a rule a mod
+     * registers is not listed, as the bridge only reads a rule by name.
+     */
+    @Override
+    @SuppressWarnings("removal")
+    public String[] getGameRules() {
+        return java.util.Arrays.stream(GameRule.values())
+                .map(GameRule::getName)
+                .filter(name -> bridge.gameRule(name).isPresent())
+                .sorted()
+                .toArray(String[]::new);
+    }
+
+    /** The game keeps one set of rules: a change shows in every world (ADR-055). */
+    @Override
+    public boolean setGameRuleValue(String rule, String value) {
+        if (rule == null || value == null) {
+            return false;
+        }
+        return server.writeOnMainThread("game rule change", () -> writeGameRule(rule, value));
+    }
+
+    @Override
+    @SuppressWarnings("rawtypes") // the erased signature of the generated stubs
+    public boolean setGameRule(GameRule rule, Object newValue) {
+        Preconditions.checkArgument(rule != null, "GameRule cannot be null");
+        Preconditions.checkArgument(newValue != null, "GameRule value cannot be null");
+        return server.writeOnMainThread(
+                "game rule change", () -> writeGameRule(rule.getName(), String.valueOf(newValue)));
+    }
+
+    /** Paper's order: the event first, then the value the event ends with. */
+    private boolean writeGameRule(String name, String value) {
+        if (!isGameRule(name)) {
+            return false;
+        }
+        GameRule<?> rule = GameRule.getByName(name);
+        // A mod's rule has no constant for the event.
+        if (rule == null) {
+            return bridge.setGameRule(name, value);
+        }
+        var event =
+                new io.papermc.paper.event.world.WorldGameRuleChangeEvent(this, null, rule, value);
+        return event.callEvent() && bridge.setGameRule(name, event.getValue());
+    }
+
+    /**
+     * Only the overworld keeps spawn chunks in the game NeoForge runs, for as long as {@code
+     * spawnChunkRadius} is above 0.
+     */
+    @Override
+    public boolean getKeepSpawnInMemory() {
+        return bridge.key().equals("minecraft:overworld")
+                && bridge.gameRule("spawnChunkRadius").map(Integer::parseInt).orElse(0) > 0;
+    }
+
+    // --- Generation and storage -------------------------------------------------------------
+
+    /** Null: Eris gives no world a plugin generator. */
+    @Override
+    public org.bukkit.generator.ChunkGenerator getGenerator() {
+        return null;
+    }
+
+    /** Null: Eris gives no world a plugin biome provider. */
+    @Override
+    public org.bukkit.generator.BiomeProvider getBiomeProvider() {
+        return null;
+    }
+
+    /**
+     * The folder of the dimension in the game's layout: the level folder for the overworld, {@code
+     * DIM-1}, {@code DIM1} and {@code dimensions/<namespace>/<path>} inside it for the others.
+     * Known difference from Paper, whose nether and end are folders next to the overworld's
+     * (ADR-015).
+     */
+    @Override
+    public java.io.File getWorldFolder() {
+        return bridge.folder().toFile();
+    }
+
+    /**
+     * The game keeps spawn chunks by the shared rule {@code spawnChunkRadius} (ADR-058), so only
+     * the overworld writes it: {@code false} sets 0, and {@code true} restores the default only
+     * when the rule is 0, to keep a larger radius.
+     */
+    @Override
+    public void setKeepSpawnInMemory(boolean keepLoaded) {
+        if (!bridge.key().equals("minecraft:overworld")) {
+            return;
+        }
+        AsyncGuard.run(
+                server,
+                "World#setKeepSpawnInMemory",
+                () -> {
+                    if (!keepLoaded) {
+                        writeGameRule("spawnChunkRadius", "0");
+                    } else if (!getKeepSpawnInMemory()) {
+                        bridge.gameRuleDefault("spawnChunkRadius")
+                                .ifPresent(value -> writeGameRule("spawnChunkRadius", value));
+                    }
+                });
+    }
+
+    @Override
+    @SuppressWarnings("rawtypes") // the erased signature of the generated stubs
+    public Object getGameRuleDefault(GameRule rule) {
+        Preconditions.checkArgument(rule != null, "GameRule cannot be null");
+        return ruleValue(rule, bridge.gameRuleDefault(rule.getName()).orElse(null));
     }
 
     @Override
@@ -523,7 +940,11 @@ public class ErisWorld extends UnsupportedWorld {
         if (rule == null) {
             throw new IllegalArgumentException("GameRule cannot be null");
         }
-        String raw = bridge.gameRule(rule.getName()).orElse(null);
+        return ruleValue(rule, bridge.gameRule(rule.getName()).orElse(null));
+    }
+
+    @SuppressWarnings("rawtypes")
+    private static Object ruleValue(GameRule rule, String raw) {
         if (raw == null) {
             return null;
         }
@@ -547,6 +968,12 @@ public class ErisWorld extends UnsupportedWorld {
             players.add(server.objects().player(player));
         }
         return players;
+    }
+
+    @Override
+    public int getPlayerCount() {
+        AsyncGuard.racy(server, "World#getPlayerCount");
+        return bridge.players().size();
     }
 
     @Override
@@ -592,6 +1019,12 @@ public class ErisWorld extends UnsupportedWorld {
     }
 
     @Override
+    @SuppressWarnings({"rawtypes", "deprecation"})
+    public Collection getEntitiesByClass(Class... types) {
+        return getEntitiesByClasses(types);
+    }
+
+    @Override
     @SuppressWarnings("rawtypes")
     public Collection getEntitiesByClasses(Class... types) {
         List<Entity> matching = new ArrayList<>();
@@ -604,6 +1037,62 @@ public class ErisWorld extends UnsupportedWorld {
             }
         }
         return matching;
+    }
+
+    // --- Nearby entities --------------------------------------------------------------------
+
+    @Override
+    @SuppressWarnings("rawtypes")
+    public Collection getNearbyEntities(Location location, double x, double y, double z) {
+        return getNearbyEntities(location, x, y, z, null);
+    }
+
+    @Override
+    @SuppressWarnings("rawtypes")
+    public Collection getNearbyEntities(
+            Location location, double x, double y, double z, java.util.function.Predicate filter) {
+        Preconditions.checkArgument(location != null, "Location cannot be null");
+        Preconditions.checkArgument(
+                this.equals(location.getWorld()), "Location cannot be in a different world");
+        return getNearbyEntities(org.bukkit.util.BoundingBox.of(location, x, y, z), filter);
+    }
+
+    @Override
+    @SuppressWarnings("rawtypes")
+    public Collection getNearbyEntities(org.bukkit.util.BoundingBox box) {
+        return getNearbyEntities(box, null);
+    }
+
+    /** Guarded as Paper's {@code AsyncCatcher.catchOp("getNearbyEntities")}, before the check. */
+    @Override
+    @SuppressWarnings("rawtypes")
+    public Collection getNearbyEntities(
+            org.bukkit.util.BoundingBox box, java.util.function.Predicate filter) {
+        AsyncGuard.catchOp(server, "getNearbyEntities");
+        Preconditions.checkArgument(box != null, "BoundingBox cannot be null");
+        List<Entity> nearby = new ArrayList<>();
+        if (Double.isNaN(box.getMinX() + box.getMinY() + box.getMinZ())
+                || Double.isNaN(box.getMaxX() + box.getMaxY() + box.getMaxZ())) {
+            return nearby;
+        }
+        Vec3d min = corner(box.getMinX(), box.getMinY(), box.getMinZ());
+        Vec3d max = corner(box.getMaxX(), box.getMaxY(), box.getMaxZ());
+        for (EntityBridge found : bridge.entitiesIntersecting(min, max)) {
+            Entity entity = server.objects().entity(found);
+            if (filter == null || filter.test(entity)) {
+                nearby.add(entity);
+            }
+        }
+        return nearby;
+    }
+
+    /** The bridge's vectors are finite: an infinite side becomes the last finite value. */
+    private static Vec3d corner(double x, double y, double z) {
+        return new Vec3d(finite(x), finite(y), finite(z));
+    }
+
+    private static double finite(double value) {
+        return Double.isInfinite(value) ? Math.copySign(Double.MAX_VALUE, value) : value;
     }
 
     // --- Chunks -----------------------------------------------------------------------------
@@ -627,6 +1116,12 @@ public class ErisWorld extends UnsupportedWorld {
     @Override
     public Chunk getChunkAt(Location location) {
         return getChunkAt(location.getBlockX() >> 4, location.getBlockZ() >> 4);
+    }
+
+    @Override
+    public Chunk getChunkAt(org.bukkit.block.Block block) {
+        Preconditions.checkArgument(block != null, "null block");
+        return getChunkAt(block.getX() >> 4, block.getZ() >> 4);
     }
 
     @Override
@@ -744,5 +1239,154 @@ public class ErisWorld extends UnsupportedWorld {
                                 random.nextDouble() * 0.5 + 0.25,
                                 random.nextDouble() * 0.5 + 0.25);
         return drop(at, item);
+    }
+
+    // --- Sounds (ADR-056) ---------------------------------------------------------------------
+
+    /** As Paper: off the server thread it throws; a {@code null} argument plays nothing. */
+    private void sound(
+            Location location,
+            String key,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch,
+            long seed) {
+        AsyncGuard.catchOp(server, "play sound");
+        if (location == null || key == null || category == null) {
+            return;
+        }
+        // The coordinates are read in this world, whatever the location names.
+        bridge.playSound(
+                new LocationRecord(
+                        bridge.key(), location.getX(), location.getY(), location.getZ(), 0, 0),
+                key,
+                category.name(),
+                volume,
+                pitch,
+                seed);
+    }
+
+    private void sound(
+            org.bukkit.entity.Entity emitter,
+            String key,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch,
+            long seed) {
+        AsyncGuard.catchOp(server, "play sound");
+        if (emitter instanceof ErisEntity entity && key != null && category != null) {
+            bridge.playSound(entity.entityBridge(), key, category.name(), volume, pitch, seed);
+        }
+    }
+
+    @SuppressWarnings("deprecation") // Sound#getKey
+    private static String soundKey(org.bukkit.Sound sound) {
+        return sound == null ? null : sound.getKey().asString();
+    }
+
+    @Override
+    public void playSound(Location location, org.bukkit.Sound sound, float volume, float pitch) {
+        playSound(location, sound, org.bukkit.SoundCategory.MASTER, volume, pitch);
+    }
+
+    @Override
+    public void playSound(
+            Location location,
+            org.bukkit.Sound sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch) {
+        playSound(location, sound, category, volume, pitch, Presentation.randomSeed());
+    }
+
+    @Override
+    public void playSound(
+            Location location,
+            org.bukkit.Sound sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch,
+            long seed) {
+        sound(location, soundKey(sound), category, volume, pitch, seed);
+    }
+
+    @Override
+    public void playSound(Location location, String sound, float volume, float pitch) {
+        playSound(location, sound, org.bukkit.SoundCategory.MASTER, volume, pitch);
+    }
+
+    @Override
+    public void playSound(
+            Location location,
+            String sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch) {
+        playSound(location, sound, category, volume, pitch, Presentation.randomSeed());
+    }
+
+    @Override
+    public void playSound(
+            Location location,
+            String sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch,
+            long seed) {
+        sound(location, sound, category, volume, pitch, seed);
+    }
+
+    @Override
+    public void playSound(
+            org.bukkit.entity.Entity entity, org.bukkit.Sound sound, float volume, float pitch) {
+        playSound(entity, sound, org.bukkit.SoundCategory.MASTER, volume, pitch);
+    }
+
+    @Override
+    public void playSound(
+            org.bukkit.entity.Entity entity,
+            org.bukkit.Sound sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch) {
+        playSound(entity, sound, category, volume, pitch, Presentation.randomSeed());
+    }
+
+    @Override
+    public void playSound(
+            org.bukkit.entity.Entity entity,
+            org.bukkit.Sound sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch,
+            long seed) {
+        sound(entity, soundKey(sound), category, volume, pitch, seed);
+    }
+
+    @Override
+    public void playSound(
+            org.bukkit.entity.Entity entity, String sound, float volume, float pitch) {
+        playSound(entity, sound, org.bukkit.SoundCategory.MASTER, volume, pitch);
+    }
+
+    @Override
+    public void playSound(
+            org.bukkit.entity.Entity entity,
+            String sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch) {
+        playSound(entity, sound, category, volume, pitch, Presentation.randomSeed());
+    }
+
+    @Override
+    public void playSound(
+            org.bukkit.entity.Entity entity,
+            String sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch,
+            long seed) {
+        sound(entity, sound, category, volume, pitch, seed);
     }
 }

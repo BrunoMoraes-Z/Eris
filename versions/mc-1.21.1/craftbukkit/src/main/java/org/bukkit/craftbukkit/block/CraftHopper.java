@@ -5,6 +5,7 @@ package org.bukkit.craftbukkit.block;
 import dev.brms.eris.bridge.BlockLoot;
 import dev.brms.eris.mc1211.paper.ErisBlockData;
 import dev.brms.eris.mc1211.paper.ErisHopper;
+import dev.brms.eris.mc1211.paper.StateData;
 import org.bukkit.block.Hopper;
 
 /** The hopper state of a server with the CraftBukkit facade (ADR-039). */
@@ -30,7 +31,17 @@ public class CraftHopper extends CraftHopperBase {
     }
 
     @Override
+    public StateData stateData() {
+        return hopper.stateData();
+    }
+
+    @Override
     public BlockLoot capturedLoot() {
         return hopper.capturedLoot();
+    }
+
+    @Override
+    public BlockLoot changedLoot() {
+        return hopper.changedLoot();
     }
 }

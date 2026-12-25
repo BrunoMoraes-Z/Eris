@@ -4,11 +4,9 @@ package org.bukkit.craftbukkit.block;
 
 import dev.brms.eris.mc1211.paper.ErisBlockData;
 import dev.brms.eris.mc1211.paper.ErisBlockState;
-import dev.brms.eris.mc1211.paper.ErisServer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.state.BlockState;
-import org.bukkit.Bukkit;
 import org.bukkit.craftbukkit.CraftWorld;
 import org.bukkit.craftbukkit.block.data.CraftBlockData;
 
@@ -59,11 +57,7 @@ public class CraftBlockState extends ErisBlockState {
 
     /** The game state the snapshot holds. */
     public BlockState getHandle() {
-        if (getBlockData() instanceof CraftBlockData craft) {
-            return craft.getState();
-        }
-        // A sign's data is the binding's typed class: read its state with the game's parser.
-        ErisBlockData data = (ErisBlockData) getBlockData();
-        return new CraftBlockData((ErisServer) Bukkit.getServer(), data.state(), null).getState();
+        // Every data of a server with the facade is a CraftBlockData, the typed ones included.
+        return ((CraftBlockData) getBlockData()).getState();
     }
 }

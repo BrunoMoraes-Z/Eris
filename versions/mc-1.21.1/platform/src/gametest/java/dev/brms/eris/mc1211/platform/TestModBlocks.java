@@ -28,6 +28,7 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -70,6 +71,23 @@ public final class TestModBlocks {
     /** A mod's own flammable block, which reacts to fire in code of its own. */
     public static volatile KindlingBlock KINDLING;
 
+    /** A mod's signal source. */
+    public static volatile EmitterBlock EMITTER;
+
+    /** Times the change callback of {@link #MOD_RULE} ran. */
+    public static final java.util.concurrent.atomic.AtomicInteger RULE_CHANGES =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    /** A game rule a mod registers, before any world has its rules. */
+    public static final net.minecraft.world.level.GameRules.Key<
+                    net.minecraft.world.level.GameRules.IntegerValue>
+            MOD_RULE =
+                    net.minecraft.world.level.GameRules.register(
+                            "erismodLevel",
+                            net.minecraft.world.level.GameRules.Category.MISC,
+                            net.minecraft.world.level.GameRules.IntegerValue.create(
+                                    1, (server, value) -> RULE_CHANGES.incrementAndGet()));
+
     /** Times {@code onCaughtFire} of the kindling ran. */
     public static final java.util.concurrent.atomic.AtomicInteger CAUGHT =
             new java.util.concurrent.atomic.AtomicInteger();
@@ -81,6 +99,25 @@ public final class TestModBlocks {
     public static volatile CrateBlock CRATE;
 
     static volatile BlockEntityType<CrateEntity> CRATE_ENTITY;
+
+    /** A mod's block that answers a piston per state: powered, it stops the piston. */
+    public static volatile ShifterBlock SHIFTER;
+
+    /**
+     * A mod's block whose block entity saves and loads without calling {@code super}. The block
+     * counts the neighbour changes it is told about, which is how a comparator update reaches it.
+     */
+    public static volatile BoxBlock BOX;
+
+    static volatile BlockEntityType<BoxEntity> BOX_ENTITY;
+
+    /** Neighbour change notifications of the box block. */
+    public static final java.util.concurrent.atomic.AtomicInteger NEIGHBOUR_CHANGES =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    /** Calls of the box entity's {@code setChanged} override. */
+    public static final java.util.concurrent.atomic.AtomicInteger BOX_CHANGED =
+            new java.util.concurrent.atomic.AtomicInteger();
 
     private TestModBlocks() {}
 
@@ -98,6 +135,14 @@ public final class TestModBlocks {
                             ResourceLocation.fromNamespaceAndPath("erismod", "kindling"), KINDLING);
                     CRATE = new CrateBlock(BlockBehaviour.Properties.of().strength(1.0f));
                     helper.register(CRATE_ID, CRATE);
+                    EMITTER = new EmitterBlock(BlockBehaviour.Properties.of().strength(1.0f));
+                    helper.register(
+                            ResourceLocation.fromNamespaceAndPath("erismod", "emitter"), EMITTER);
+                    SHIFTER = new ShifterBlock(BlockBehaviour.Properties.of().strength(1.0f));
+                    helper.register(
+                            ResourceLocation.fromNamespaceAndPath("erismod", "shifter"), SHIFTER);
+                    BOX = new BoxBlock(BlockBehaviour.Properties.of().strength(1.0f));
+                    helper.register(ResourceLocation.fromNamespaceAndPath("erismod", "box"), BOX);
                 });
         event.register(
                 Registries.BLOCK_ENTITY_TYPE,
@@ -107,6 +152,9 @@ public final class TestModBlocks {
                     helper.register(MACHINE_ID, MACHINE_ENTITY);
                     CRATE_ENTITY = BlockEntityType.Builder.of(CrateEntity::new, CRATE).build(null);
                     helper.register(CRATE_ID, CRATE_ENTITY);
+                    BOX_ENTITY = BlockEntityType.Builder.of(BoxEntity::new, BOX).build(null);
+                    helper.register(
+                            ResourceLocation.fromNamespaceAndPath("erismod", "box"), BOX_ENTITY);
                 });
     }
 
@@ -143,6 +191,51 @@ public final class TestModBlocks {
                 net.minecraft.core.Direction direction,
                 net.minecraft.world.entity.LivingEntity igniter) {
             CAUGHT.incrementAndGet();
+        }
+    }
+
+    /** A mod's own signal source: 9 when asked towards the east, nothing otherwise. */
+    public static final class EmitterBlock extends Block {
+
+        EmitterBlock(BlockBehaviour.Properties properties) {
+            super(properties);
+        }
+
+        @Override
+        protected boolean isSignalSource(BlockState state) {
+            return true;
+        }
+
+        @Override
+        protected int getSignal(
+                BlockState state,
+                net.minecraft.world.level.BlockGetter level,
+                BlockPos pos,
+                net.minecraft.core.Direction direction) {
+            return direction == net.minecraft.core.Direction.EAST ? 9 : 0;
+        }
+    }
+
+    /** The block with a piston answer of its own. */
+    public static final class ShifterBlock extends Block {
+
+        ShifterBlock(BlockBehaviour.Properties properties) {
+            super(properties);
+            registerDefaultState(
+                    stateDefinition.any().setValue(BlockStateProperties.POWERED, false));
+        }
+
+        @Override
+        protected void createBlockStateDefinition(
+                StateDefinition.Builder<Block, BlockState> builder) {
+            builder.add(BlockStateProperties.POWERED);
+        }
+
+        @Override
+        public PushReaction getPistonPushReaction(BlockState state) {
+            return state.getValue(BlockStateProperties.POWERED)
+                    ? PushReaction.BLOCK
+                    : PushReaction.DESTROY;
         }
     }
 
@@ -267,6 +360,63 @@ public final class TestModBlocks {
         @Override
         protected AbstractContainerMenu createMenu(int id, Inventory inventory) {
             return ChestMenu.threeRows(id, inventory, this);
+        }
+    }
+
+    /** The block that counts neighbour changes. */
+    public static final class BoxBlock extends BaseEntityBlock {
+
+        BoxBlock(BlockBehaviour.Properties properties) {
+            super(properties);
+        }
+
+        @Override
+        protected MapCodec<? extends BaseEntityBlock> codec() {
+            return simpleCodec(BoxBlock::new);
+        }
+
+        @Override
+        public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+            return new BoxEntity(pos, state);
+        }
+
+        @Override
+        protected RenderShape getRenderShape(BlockState state) {
+            return RenderShape.MODEL;
+        }
+
+        @Override
+        public void onNeighborChange(
+                BlockState state,
+                net.minecraft.world.level.LevelReader level,
+                BlockPos pos,
+                BlockPos neighbor) {
+            NEIGHBOUR_CHANGES.incrementAndGet();
+        }
+    }
+
+    /** The box's block entity: its own data only, without the game's. */
+    public static final class BoxEntity extends BlockEntity {
+        BoxEntity(BlockPos pos, BlockState state) {
+            super(BOX_ENTITY, pos, state);
+        }
+
+        @Override
+        protected void saveAdditional(
+                net.minecraft.nbt.CompoundTag tag,
+                net.minecraft.core.HolderLookup.Provider registries) {
+            tag.putInt("erismod:box", 1);
+        }
+
+        @Override
+        protected void loadAdditional(
+                net.minecraft.nbt.CompoundTag tag,
+                net.minecraft.core.HolderLookup.Provider registries) {}
+
+        @Override
+        public void setChanged() {
+            BOX_CHANGED.incrementAndGet();
+            super.setChanged();
         }
     }
 

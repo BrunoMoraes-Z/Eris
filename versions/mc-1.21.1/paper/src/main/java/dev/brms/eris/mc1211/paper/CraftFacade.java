@@ -72,21 +72,25 @@ public interface CraftFacade {
      */
     LivingEntity newLivingEntity(ErisServer server, LivingEntityBridge entity, EntityShape shape);
 
+    /**
+     * A wrapper of the given vanilla type for an entity of another key, a mod's subclass of a pig
+     * or creeper, which an event demands by type (ADR-050). Not cached.
+     */
+    default LivingEntity newTypedEntity(
+            ErisServer server, LivingEntityBridge entity, String typeKey) {
+        return ErisObjects.typed(server, entity, typeKey);
+    }
+
     /** A detached item stack (ADR-020); the facade's {@code CraftItemStack} overrides it. */
     default ErisItemStack newItemStack(
             ErisServer server, dev.brms.eris.bridge.ItemSnapshot snapshot) {
-        return new ErisItemStack(server, snapshot) {};
+        return new ErisItemStack(server, snapshot);
     }
 
-    /** A stack whose data lives in {@code cell}. */
-    default ErisItemStack newItemStack(ErisServer server, ErisItemStack.Cell cell) {
-        return new ErisItemStack(server, cell) {};
-    }
-
-    /** A live view of one inventory slot (Paper's {@code asCraftMirror}). */
+    /** A view of a game stack object, ADR-049 (Paper's {@code asCraftMirror}). */
     default ErisItemStack newItemStackMirror(
-            ErisServer server, dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
-        return new ErisItemStack(server, inventory, slot) {};
+            ErisServer server, dev.brms.eris.bridge.LiveStack stack) {
+        return new ErisItemStack(server, stack);
     }
 
     /** A dropped item entity (ADR-020); the facade's {@code CraftItem} overrides it. */
@@ -104,10 +108,9 @@ public interface CraftFacade {
         return new ErisHanging(server, entity);
     }
 
-    /** Block data over a canonical state string (ADR-022); the facade's {@code CraftBlockData}. */
-    default ErisBlockData newBlockData(
-            ErisServer server, String state, java.util.Set<String> explicit) {
-        return new ErisBlockData(server, state, explicit);
+    /** The block data classes over the facade's {@code CraftBlockData} (ADR-022). */
+    default BlockDataClasses blockDataClasses() {
+        return new BlockDataClasses(java.lang.invoke.MethodHandles.lookup(), ErisBlockData.class);
     }
 
     /** A block state snapshot (ADR-022); the facade's {@code CraftBlockState}. */
@@ -174,5 +177,13 @@ public interface CraftFacade {
             dev.brms.eris.bridge.InventoryBridge inventory,
             org.bukkit.inventory.InventoryHolder holder) {
         return new ErisPlayerInventory(server, inventory, holder) {};
+    }
+
+    /**
+     * The class {@link #newEntity} or {@link #newLivingEntity} gives an entity of a vanilla type,
+     * or null when unknown (a spawn by class is then refused).
+     */
+    default Class<?> wrapperClass(String typeKey, EntityShape shape, boolean living) {
+        return null;
     }
 }

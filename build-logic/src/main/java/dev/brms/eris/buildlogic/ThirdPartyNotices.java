@@ -59,10 +59,13 @@ public final class ThirdPartyNotices {
     /** Entries of the first-party jars nested in it, classes and jars aside. */
     private static final Pattern NESTED_RESOURCE = Pattern.compile(
             "META-INF/(MANIFEST\\.MF|accesstransformer\\.cfg|neoforge\\.mods\\.toml"
-                    + "|services/(dev\\.brms\\.eris|io\\.papermc|org\\.bukkit)\\..*)"
+                    + "|services/(dev\\.brms\\.eris|io\\.papermc|org\\.bukkit)\\..*"
+                    // Eris's provider of Adventure's boss bar extension point (ADR-053).
+                    + "|services/net\\.kyori\\.adventure\\.bossbar\\.BossBarImplementation\\$Provider)"
                     + "|eris\\.mixins\\.json|eris-version\\.properties"
                     + "|eris/(craftbukkit/facade|plugin-layer/layer)\\.sha256"
-                    + "|eris-plugin-compat/[^/]+\\.toml|served-defaults/[^/]+\\.yml");
+                    + "|eris-plugin-compat/[^/]+\\.toml|served-defaults/[^/]+\\.yml"
+                    + "|dev/brms/eris/mc1211/paper/block-data\\.tsv");
 
     private ThirdPartyNotices() {}
 
@@ -242,6 +245,7 @@ public final class ThirdPartyNotices {
         private static boolean ours(String name, String firstParty) {
             return name.startsWith("dev/brms/eris/")
                     || firstParty.startsWith("eris-craftbukkit") && name.startsWith("org/bukkit/craftbukkit/")
+                    || firstParty.startsWith("eris-craftbukkit") && name.equals("org/spigotmc/WatchdogThread.class")
                     || firstParty.startsWith("eris-paper-binding") && name.startsWith("eris-gate-stubs/");
         }
 

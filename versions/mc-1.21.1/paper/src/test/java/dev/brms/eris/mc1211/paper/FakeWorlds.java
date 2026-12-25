@@ -35,6 +35,9 @@ final class FakeWorlds implements WorldDirectory {
     final FakeBridge game;
     final List<FakeWorld> worlds = new CopyOnWriteArrayList<>();
 
+    /** Every ride and dismount the binding asked for, in order. */
+    final List<String> rides = new CopyOnWriteArrayList<>();
+
     FakeWorlds(FakeBridge game) {
         this.game = game;
         add("minecraft:overworld", "world", WorldEnvironment.NORMAL);
@@ -96,6 +99,59 @@ final class FakeWorlds implements WorldDirectory {
     }
 
     static final class FakeWorld implements WorldBridge {
+        /** The world sounds of ADR-056: what was played, where or from whom, and the seed. */
+        final List<String> sounds = new CopyOnWriteArrayList<>();
+
+        @Override
+        public void playSound(
+                LocationRecord at,
+                String soundKey,
+                String category,
+                float volume,
+                float pitch,
+                long seed) {
+            sounds.add(
+                    at.worldKey()
+                            + " "
+                            + at.x()
+                            + ","
+                            + at.y()
+                            + ","
+                            + at.z()
+                            + " "
+                            + soundKey
+                            + "|"
+                            + category
+                            + "|"
+                            + volume
+                            + "|"
+                            + pitch
+                            + "|"
+                            + seed);
+        }
+
+        @Override
+        public void playSound(
+                dev.brms.eris.bridge.EntityBridge emitter,
+                String soundKey,
+                String category,
+                float volume,
+                float pitch,
+                long seed) {
+            sounds.add(
+                    emitter.uuid()
+                            + " "
+                            + soundKey
+                            + "|"
+                            + category
+                            + "|"
+                            + volume
+                            + "|"
+                            + pitch
+                            + "|"
+                            + seed);
+        }
+
         @Override
         public void playLevelEvent(LocationRecord at, int eventId, int data, int radius) {
             levelEvents.add(new FakeBridge.FakePlayer.LevelEvent(at, eventId, data, radius));
@@ -129,6 +185,10 @@ final class FakeWorlds implements WorldDirectory {
         final java.util.Set<String> blockEntities =
                 java.util.concurrent.ConcurrentHashMap.newKeySet();
         final List<String> blockWrites = new CopyOnWriteArrayList<>();
+
+        /** The plugin data of block entities by position, as binary NBT (ADR-019 Amendment A). */
+        final Map<String, byte[]> blockData = new java.util.concurrent.ConcurrentHashMap<>();
+
         final List<String> explosions = new CopyOnWriteArrayList<>();
         volatile int rainTime;
         volatile int thunderTime;
@@ -136,6 +196,68 @@ final class FakeWorlds implements WorldDirectory {
 
         static String at(int x, int y, int z) {
             return x + "," + y + "," + z;
+        }
+
+        // ADR-055
+        volatile java.nio.file.Path folder = java.nio.file.Path.of("world").toAbsolutePath();
+        final List<String> biomeWrites = new CopyOnWriteArrayList<>();
+        final List<String> refreshed = new CopyOnWriteArrayList<>();
+        final List<String> ruleWrites = new CopyOnWriteArrayList<>();
+
+        /** The signal given at "x,y,z" towards a side, as "x,y,z/SIDE". */
+        final Map<String, Integer> signals = new java.util.concurrent.ConcurrentHashMap<>();
+
+        final Map<String, Integer> directSignals = new java.util.concurrent.ConcurrentHashMap<>();
+        final java.util.Set<String> neighbourSignals =
+                java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+        @Override
+        public java.nio.file.Path folder() {
+            return folder;
+        }
+
+        @Override
+        public boolean setBiome(int x, int y, int z, String biomeKey) {
+            game.requireMain("biome change");
+            biomeWrites.add(at(x, y, z) + "=" + biomeKey);
+            biomes.put(at(x, y, z), biomeKey);
+            return true;
+        }
+
+        @Override
+        public boolean refreshChunk(int chunkX, int chunkZ) {
+            game.requireMain("chunk refresh");
+            refreshed.add(chunkX + "," + chunkZ);
+            return chunkX == 0;
+        }
+
+        @Override
+        public boolean setGameRule(String name, String value) {
+            game.requireMain("game rule change");
+            if (!rules.containsKey(name)) {
+                return false;
+            }
+            ruleWrites.add(name + "=" + value);
+            rules.put(name, value);
+            return true;
+        }
+
+        @Override
+        public int signal(int x, int y, int z, dev.brms.eris.bridge.BlockSide side) {
+            game.requireMain("redstone read");
+            return signals.getOrDefault(at(x, y, z) + "/" + side, 0);
+        }
+
+        @Override
+        public int directSignalTo(int x, int y, int z) {
+            game.requireMain("redstone read");
+            return directSignals.getOrDefault(at(x, y, z), 0);
+        }
+
+        @Override
+        public boolean hasNeighborSignal(int x, int y, int z) {
+            game.requireMain("redstone read");
+            return neighbourSignals.contains(at(x, y, z));
         }
 
         @Override
@@ -225,12 +347,39 @@ final class FakeWorlds implements WorldDirectory {
             }
             blocks.put(at(x, y, z), "minecraft:air");
             blockEntities.remove(at(x, y, z));
+            blockData.remove(at(x, y, z));
             return true;
         }
 
         @Override
         public boolean hasBlockEntity(int x, int y, int z) {
             return blockEntities.contains(at(x, y, z));
+        }
+
+        @Override
+        public Optional<byte[]> blockPersistentData(int x, int y, int z) {
+            String key = at(x, y, z);
+            return blockEntities.contains(key)
+                    ? Optional.of(blockData.getOrDefault(key, new byte[0]).clone())
+                    : Optional.empty();
+        }
+
+        @Override
+        public boolean setBlockPersistentData(int x, int y, int z, byte[] nbt) {
+            game.requireMain("block entity persistent data");
+            if (nbt == null) {
+                throw new IllegalArgumentException("Block entity persistent data is null");
+            }
+            String key = at(x, y, z);
+            if (!blockEntities.contains(key)) {
+                return false;
+            }
+            if (nbt.length == 0) {
+                blockData.remove(key);
+            } else {
+                blockData.put(key, nbt.clone());
+            }
+            return true;
         }
 
         // ADR-022 Amendment E: pending loot and stored biomes by position.
@@ -248,6 +397,22 @@ final class FakeWorlds implements WorldDirectory {
         public Optional<BlockLoot> blockLoot(int x, int y, int z) {
             lootReads.add(at(x, y, z));
             return Optional.ofNullable(loot.get(at(x, y, z)));
+        }
+
+        /** The positions of containers that hold items. */
+        final java.util.Set<String> filled = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+        @Override
+        public boolean setBlockLoot(int x, int y, int z, BlockLoot value) {
+            game.requireMain("block loot");
+            String key = at(x, y, z);
+            BlockLoot old = loot.get(key);
+            if (old == null
+                    || value.table() != null && old.table() == null && filled.contains(key)) {
+                return false;
+            }
+            loot.put(key, value);
+            return true;
         }
 
         @Override
@@ -271,6 +436,7 @@ final class FakeWorlds implements WorldDirectory {
             if (blockEntities.contains(key)
                     && !old.replaceAll("\\[.*", "").equals(parsed.get().replaceAll("\\[.*", ""))) {
                 blockEntities.remove(key);
+                blockData.remove(key);
             }
             if (info.hasBlockEntity()) {
                 blockEntities.add(key);
@@ -321,14 +487,30 @@ final class FakeWorlds implements WorldDirectory {
             return thunderTime;
         }
 
+        /** The boxes asked for, as the bridge got them. */
+        final List<Vec3d[]> searches = new CopyOnWriteArrayList<>();
+
+        /** The fake's entities are points: a box holds those whose position is inside. */
+        @Override
+        public List<EntityBridge> entitiesIntersecting(Vec3d min, Vec3d max) {
+            game.requireMain("entity search");
+            searches.add(new Vec3d[] {min, max});
+            return entities.stream()
+                    .filter(e -> e.location().x() >= min.x() && e.location().x() <= max.x())
+                    .filter(e -> e.location().y() >= min.y() && e.location().y() <= max.y())
+                    .filter(e -> e.location().z() >= min.z() && e.location().z() <= max.z())
+                    .map(e -> (EntityBridge) e)
+                    .toList();
+        }
+
         @Override
         public Optional<EntityBridge> spawnEntity(LocationRecord at, String entityTypeKey) {
             game.requireMain("entity spawn");
-            if (!entityTypeKey.startsWith("minecraft:")
-                    || entityTypeKey.equals("minecraft:player")) {
+            if (!game.creates(entityTypeKey)) {
                 return Optional.empty();
             }
-            FakeLiving spawned = new FakeLiving(game, entityTypeKey, at);
+            FakeLiving spawned = new FakeLiving(entityTypeKey, UUID.randomUUID(), at);
+            spawned.game = game;
             // The game fires the spawn hook inside the call; a cancel leaves the entity out of the
             // world but still handed back, as McWorld does.
             dev.brms.eris.bridge.EntitySpawn spawn =
@@ -340,11 +522,59 @@ final class FakeWorlds implements WorldDirectory {
             return Optional.of(spawned);
         }
 
+        /** A mod's veto too late for the spawn hook: the entity is not added. */
+        volatile boolean refusesAdds;
+
+        /** The created entities, as {@code type finalizeSpawn}. */
+        final List<String> created = new CopyOnWriteArrayList<>();
+
+        @Override
+        public Optional<EntityBridge> createEntity(
+                LocationRecord at, String entityTypeKey, boolean finalizeSpawn) {
+            game.requireMain("entity create");
+            if (!game.creates(entityTypeKey)) {
+                return Optional.empty();
+            }
+            FakeLiving entity = new FakeLiving(entityTypeKey, UUID.randomUUID(), at);
+            entity.game = game;
+            created.add(entityTypeKey + " " + finalizeSpawn);
+            return Optional.of(entity);
+        }
+
+        @Override
+        public boolean addEntity(EntityBridge bridge) {
+            game.requireMain("entity add");
+            FakeEntity entity = (FakeEntity) bridge;
+            if (entities.contains(entity) || !entity.worldKey().equals(key)) {
+                throw new IllegalArgumentException("Entity is in a world or of another one");
+            }
+            if (!entity.alive) {
+                return false;
+            }
+            dev.brms.eris.bridge.EntitySpawn spawn =
+                    new dev.brms.eris.bridge.EntitySpawn(entity, false);
+            game.entitySpawn.fire(spawn);
+            if (!spawn.cancelled() && !refusesAdds) {
+                entities.add(entity);
+                // Riders that are in no world yet are added with it, as the contract says.
+                entity.passengers.stream()
+                        .filter(rider -> !entities.contains(rider))
+                        .forEach(this::addEntity);
+            }
+            return entities.contains(entity);
+        }
+
         @Override
         public Optional<EntityBridge> strikeLightning(LocationRecord at, boolean effectOnly) {
             game.requireMain("lightning strike");
-            FakeEntity bolt = new FakeEntity(game, "minecraft:lightning_bolt", at);
-            entities.add(bolt);
+            FakeBolt bolt = new FakeBolt(game, at, effectOnly);
+            dev.brms.eris.bridge.LightningStrike strike =
+                    new dev.brms.eris.bridge.LightningStrike(
+                            bolt, dev.brms.eris.bridge.LightningStrike.Cause.CUSTOM, false);
+            game.lightning.fire(strike);
+            if (!strike.cancelled()) {
+                entities.add(bolt);
+            }
             return Optional.of(bolt);
         }
 
@@ -417,8 +647,74 @@ final class FakeWorlds implements WorldDirectory {
         @Override
         public boolean setSpawn(LocationRecord spawn) {
             game.requireMain("world spawn");
+            if (!key.equals("minecraft:overworld")) {
+                return false;
+            }
             this.spawn = spawn;
             return true;
+        }
+
+        volatile Difficulty difficulty = Difficulty.EASY;
+        volatile Boolean pvp;
+        final Map<String, String> ruleDefaults =
+                new HashMap<>(Map.of("spawnChunkRadius", "2", "doDaylightCycle", "true"));
+        volatile double coordinateScale = 1.0;
+        volatile boolean skyLight = true;
+        volatile boolean flat;
+        volatile boolean structures = true;
+
+        @Override
+        public Difficulty difficulty() {
+            return difficulty;
+        }
+
+        @Override
+        public boolean setDifficulty(Difficulty wanted) {
+            game.requireMain("difficulty change");
+            if (wanted == difficulty) {
+                return true;
+            }
+            if (!key.equals("minecraft:overworld")) {
+                return false;
+            }
+            difficulty = wanted;
+            return true;
+        }
+
+        @Override
+        public boolean pvpAllowed() {
+            return pvp == null ? game.serverInfo().pvpAllowed() : pvp;
+        }
+
+        @Override
+        public void setPvpAllowed(boolean allowed) {
+            game.requireMain("world PvP change");
+            pvp = allowed;
+        }
+
+        @Override
+        public java.util.Optional<String> gameRuleDefault(String name) {
+            return java.util.Optional.ofNullable(ruleDefaults.get(name));
+        }
+
+        @Override
+        public double coordinateScale() {
+            return coordinateScale;
+        }
+
+        @Override
+        public boolean hasSkyLight() {
+            return skyLight;
+        }
+
+        @Override
+        public boolean isFlat() {
+            return flat;
+        }
+
+        @Override
+        public boolean generatesStructures() {
+            return structures;
         }
 
         @Override
@@ -611,6 +907,23 @@ final class FakeWorlds implements WorldDirectory {
     }
 
     /** A non-living entity of the fake game. */
+    static final class FakeBolt extends FakeEntity {
+        boolean effect;
+        dev.brms.eris.bridge.PlayerBridge causingPlayer;
+
+        FakeBolt(FakeBridge game, LocationRecord at, boolean effect) {
+            super(game, "minecraft:lightning_bolt", at);
+            this.effect = effect;
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.LightningInfo> lightning() {
+            return Optional.of(
+                    new dev.brms.eris.bridge.LightningInfo(
+                            effect, Optional.ofNullable(causingPlayer)));
+        }
+    }
+
     static class FakeEntity implements EntityBridge {
         FakeBridge game;
         final UUID uuid;
@@ -619,6 +932,53 @@ final class FakeWorlds implements WorldDirectory {
         volatile LocationRecord location;
         volatile Vec3d velocity = Vec3d.ZERO;
         volatile boolean alive = true;
+        volatile dev.brms.eris.bridge.EntityOrigin origin;
+
+        @Override
+        public Optional<dev.brms.eris.bridge.EntityOrigin> origin() {
+            return Optional.ofNullable(origin);
+        }
+
+        /** Null: the entity has neither a loot table nor a seed. */
+        volatile BlockLoot entityLoot;
+
+        /** A container entity that holds items: a table is refused. */
+        volatile boolean holdsItems;
+
+        /** Every loot write that reached the game, in order. */
+        final List<String> lootWrites = new CopyOnWriteArrayList<>();
+
+        @Override
+        public Optional<BlockLoot> loot() {
+            game.requireMain("entity loot");
+            return Optional.ofNullable(entityLoot);
+        }
+
+        @Override
+        public boolean setLootTable(String key) {
+            game.requireMain("entity loot table");
+            if (entityLoot == null || key != null && holdsItems) {
+                return false;
+            }
+            lootWrites.add("table " + key);
+            entityLoot = new BlockLoot(key, entityLoot.seed());
+            return true;
+        }
+
+        @Override
+        public void setLootSeed(long seed) {
+            game.requireMain("entity loot seed");
+            if (entityLoot != null) {
+                lootWrites.add("seed " + seed);
+                entityLoot = new BlockLoot(entityLoot.table(), seed);
+            }
+        }
+
+        @Override
+        public boolean isInWorld() {
+            return game.worlds.world(location.worldKey()).entities.contains(this);
+        }
+
         volatile String customName;
         volatile FakeEntity vehicle;
         final List<FakeEntity> passengers = new CopyOnWriteArrayList<>();
@@ -637,6 +997,38 @@ final class FakeWorlds implements WorldDirectory {
         /** Answers even when not alive, as the platform does for exploding TNT. */
         volatile EntityBridge primedBy;
 
+        /** ADR-059: the fake entity holds the wrapper, as the game entity does. */
+        volatile Object wrapper;
+
+        @Override
+        public void retainWrapper(Object retained) {
+            if (alive) {
+                wrapper = retained;
+            }
+        }
+
+        /** ADR-019: kept after removal, as the platform does. */
+        volatile byte[] persistentData = new byte[0];
+
+        @Override
+        public byte[] persistentData() {
+            return persistentData.clone();
+        }
+
+        @Override
+        public void setPersistentData(byte[] nbt) {
+            game.requireMain("entity persistent data");
+            if (nbt == null) {
+                throw new IllegalArgumentException("Entity persistent data is null");
+            }
+            try {
+                boolean empty = nbt.length == 0 || NbtBytes.read(nbt).isEmpty();
+                persistentData = empty ? new byte[0] : nbt.clone();
+            } catch (java.io.IOException e) {
+                throw new IllegalArgumentException("Entity persistent data is not a compound", e);
+            }
+        }
+
         @Override
         public Optional<EntityBridge> primedBy() {
             return Optional.ofNullable(primedBy);
@@ -648,6 +1040,12 @@ final class FakeWorlds implements WorldDirectory {
         volatile UUID shooter;
         volatile dev.brms.eris.bridge.EntityCategory categoryOverride;
         volatile Boolean tameableOverride;
+        volatile dev.brms.eris.bridge.EntityKind kind = dev.brms.eris.bridge.EntityKind.OTHER;
+
+        @Override
+        public dev.brms.eris.bridge.EntityKind entityKind() {
+            return kind;
+        }
 
         @Override
         public Optional<UUID> ownerUuid() {
@@ -851,10 +1249,46 @@ final class FakeWorlds implements WorldDirectory {
             return sneaking;
         }
 
+        /** A mod's EntityMountEvent refusing every mount of this rider. */
+        volatile boolean refusesMounts;
+
+        @Override
+        public boolean startRiding(EntityBridge target, boolean force) {
+            game.requireMain("entity ride");
+            FakeEntity mount = (FakeEntity) target;
+            game.worlds.rides.add("ride " + type + " on " + mount.type + " " + force);
+            if (!alive
+                    || !mount.alive
+                    || !worldKey().equals(mount.worldKey())
+                    || vehicle == mount
+                    || refusesMounts) {
+                return false;
+            }
+            leave();
+            vehicle = mount;
+            mount.passengers.add(this);
+            return true;
+        }
+
+        @Override
+        public void stopRiding() {
+            game.requireMain("entity dismount");
+            game.worlds.rides.add("stop " + type);
+            leave();
+        }
+
+        private void leave() {
+            if (vehicle != null) {
+                vehicle.passengers.remove(this);
+                vehicle = null;
+            }
+        }
+
         @Override
         public boolean ejectPassengers() {
             game.requireMain("entity eject");
             boolean any = !passengers.isEmpty();
+            passengers.forEach(rider -> rider.vehicle = null);
             passengers.clear();
             if (any) {
                 ejected++;
@@ -995,6 +1429,19 @@ final class FakeWorlds implements WorldDirectory {
         }
 
         volatile boolean gliding;
+        volatile int age;
+
+        @Override
+        public int age() {
+            return age;
+        }
+
+        @Override
+        public void setAge(int value) {
+            game.requireMain("age");
+            age = value;
+        }
+
         volatile boolean swimming;
 
         @Override

@@ -367,4 +367,82 @@ class NmsShimRewriterTest {
 
         assertThat(rewriter.transform("T", input)).isSameAs(input);
     }
+
+    // ---- ADR-059, track A: the members WorldEdit's v1_21 adapter calls
+    // ---------------------------
+
+    private static final String LEVEL_CHUNK = "net/minecraft/world/level/chunk/LevelChunk";
+    private static final String SERVER_LEVEL = "net/minecraft/server/level/ServerLevel";
+    private static final String GAME_ENTITY = "net/minecraft/world/entity/Entity";
+    private static final String BLOCK_STATE = "Lnet/minecraft/world/level/block/state/BlockState;";
+    private static final String SET_BLOCK =
+            "(Lnet/minecraft/core/BlockPos;" + BLOCK_STATE + "ZZ)" + BLOCK_STATE;
+    private static final String SET_BIOME = "(IIILnet/minecraft/core/Holder;)V";
+    private static final String ADD_ENTITY =
+            "(L" + GAME_ENTITY + ";Lorg/bukkit/event/entity/CreatureSpawnEvent$SpawnReason;)V";
+    private static final String WRAPPER = "()Lorg/bukkit/craftbukkit/entity/CraftEntity;";
+    private static final String WORLD = "()Lorg/bukkit/craftbukkit/CraftWorld;";
+    private static final String SERVER = "()Lorg/bukkit/craftbukkit/CraftServer;";
+
+    private static void rewritesAlone(String owner, String name, String descriptor) {
+        byte[] input = calling(new Call(Opcodes.INVOKEVIRTUAL, owner, name, descriptor));
+
+        byte[] once = new NmsShimRewriter("WorldEdit", new Log()).transform("T", input);
+
+        assertThat(calls(once))
+                .containsExactly(shim(name, "(L" + owner + ";" + descriptor.substring(1)));
+        assertThat(new NmsShimRewriter("WorldEdit", new Log()).transform("T", once)).isSameAs(once);
+    }
+
+    @Test
+    void setBlockStateWithDoPlaceBecomesItsShim() {
+        rewritesAlone(LEVEL_CHUNK, "setBlockState", SET_BLOCK);
+    }
+
+    @Test
+    void setBiomeOfAChunkBecomesItsShim() {
+        rewritesAlone(LEVEL_CHUNK, "setBiome", SET_BIOME);
+    }
+
+    @Test
+    void addFreshEntityWithPassengersAndAReasonBecomesItsShim() {
+        rewritesAlone(SERVER_LEVEL, "addFreshEntityWithPassengers", ADD_ENTITY);
+    }
+
+    @Test
+    void getBukkitEntityBecomesItsShim() {
+        rewritesAlone(GAME_ENTITY, "getBukkitEntity", WRAPPER);
+    }
+
+    @Test
+    void getWorldOfAServerLevelBecomesItsShim() {
+        rewritesAlone(SERVER_LEVEL, "getWorld", WORLD);
+    }
+
+    @Test
+    void getCraftServerBecomesItsShim() {
+        rewritesAlone(SERVER_LEVEL, "getCraftServer", SERVER);
+    }
+
+    @Test
+    void theVanillaNeighboursOfTheWorldEditRowsAreUnchanged() {
+        byte[] input =
+                calling(
+                        new Call(
+                                Opcodes.INVOKEVIRTUAL,
+                                LEVEL_CHUNK,
+                                "setBlockState",
+                                "(Lnet/minecraft/core/BlockPos;"
+                                        + BLOCK_STATE
+                                        + "Z)"
+                                        + BLOCK_STATE),
+                        new Call(
+                                Opcodes.INVOKEVIRTUAL,
+                                "org/bukkit/Location",
+                                "getWorld",
+                                "()Lorg/bukkit/World;"));
+
+        assertThat(new NmsShimRewriter("WorldEdit", new Log()).transform("T", input))
+                .isSameAs(input);
+    }
 }

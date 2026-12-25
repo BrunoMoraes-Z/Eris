@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import com.mojang.authlib.GameProfile;
+import dev.brms.eris.bridge.EffectInfo;
 import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.InventoryClick;
 import dev.brms.eris.bridge.ItemBridge;
@@ -14,12 +15,16 @@ import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.MixinAudit;
 import dev.brms.eris.mc1211.platform.PluginService;
+import dev.brms.eris.mc1211.platform.TestModPotions;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -29,9 +34,11 @@ import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.util.Unit;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
@@ -199,6 +206,62 @@ public final class ItemBridgeGameTests {
                 helper,
                 items.fromSnbt(snbt).orElseThrow().count() == 5,
                 "snbt round trip: " + snbt);
+        helper.succeed();
+    }
+
+    /** ADR-059: the tag ids are the registry's own, mod and loader tags included. */
+    @GameTest(template = "empty")
+    public static void tagKeysAreTheRegistrysTags(GameTestHelper helper) {
+        var items = PluginService.bridge().items();
+        for (var entry :
+                java.util.Map.of(
+                                ItemBridge.ITEMS,
+                                net.minecraft.core.registries.BuiltInRegistries.ITEM,
+                                ItemBridge.BLOCKS,
+                                net.minecraft.core.registries.BuiltInRegistries.BLOCK)
+                        .entrySet()) {
+            java.util.List<String> keys = items.tagKeys(entry.getKey());
+            java.util.Set<String> expected =
+                    entry.getValue()
+                            .getTagNames()
+                            .map(tag -> tag.location().toString())
+                            .collect(java.util.stream.Collectors.toSet());
+            require(helper, !keys.isEmpty(), "no tags in " + entry.getKey());
+            require(helper, java.util.Set.copyOf(keys).equals(expected), "tag ids of " + keys);
+            require(helper, keys.contains("minecraft:logs"), "no logs in " + entry.getKey());
+            for (String key : keys) {
+                require(
+                        helper,
+                        items.tagValues(entry.getKey(), key).isPresent(),
+                        "tag without members: " + key);
+            }
+        }
+        require(helper, items.tagKeys(ItemBridge.ENCHANTMENTS).isEmpty(), "enchantments");
+        helper.succeed();
+    }
+
+    /** ADR-057: the Paper binding builds EntityType and Biome from these two key lists. */
+    @GameTest(template = "empty")
+    public static void entityTypeAndBiomeKeysListModdedEntries(GameTestHelper helper) {
+        ItemBridge items = bridge(helper).items();
+        List<String> types = items.keys("minecraft:entity_type");
+        require(helper, types.contains("minecraft:zombie"), "vanilla entity type listed");
+        require(helper, types.contains("erismod:grumbler"), "mod entity type listed");
+        require(
+                helper,
+                types.size() == BuiltInRegistries.ENTITY_TYPE.size(),
+                "every entity type listed");
+        List<String> biomes = items.keys("minecraft:worldgen/biome");
+        require(helper, biomes.contains("minecraft:plains"), "vanilla biome listed");
+        require(helper, biomes.contains("erismod:glow"), "datapack biome of the mod listed");
+        require(
+                helper,
+                biomes.size()
+                        == helper.getLevel()
+                                .registryAccess()
+                                .registryOrThrow(Registries.BIOME)
+                                .size(),
+                "every biome listed");
         helper.succeed();
     }
 
@@ -837,6 +900,90 @@ public final class ItemBridgeGameTests {
         carried.get(0);
         require(helper, cart.getLootTable() == null, "get did not generate the minecart loot");
         cart.discard();
+        helper.succeed();
+    }
+
+    // --- the effects of a potion (ADR-048 Amendment A) ------------------------------------------
+
+    private static EffectInfo potionEffect(String key, int duration, int amplifier) {
+        return new EffectInfo(key, duration, amplifier, false, true, true);
+    }
+
+    @GameTest(template = "empty")
+    public static void potionEffectsAnswerTheGamesRegistryInOrder(GameTestHelper helper) {
+        ItemBridge items = bridge(helper).items();
+
+        var swiftness = items.potionEffects("minecraft:long_swiftness");
+        require(
+                helper,
+                swiftness.equals(Optional.of(List.of(potionEffect("minecraft:speed", 9600, 0)))),
+                "long_swiftness: " + swiftness);
+        var turtle = items.potionEffects("minecraft:strong_turtle_master");
+        require(
+                helper,
+                turtle.equals(
+                        Optional.of(
+                                List.of(
+                                        potionEffect("minecraft:slowness", 400, 5),
+                                        potionEffect("minecraft:resistance", 400, 3)))),
+                "strong_turtle_master: " + turtle);
+        var water = items.potionEffects("minecraft:water");
+        require(helper, water.equals(Optional.of(List.of())), "water: " + water);
+        for (String key : List.of("minecraft:nothing", "erismod:nothing", "Not A Key", "a:b:c")) {
+            var answer = items.potionEffects(key);
+            require(helper, answer.isEmpty(), key + ": " + answer);
+        }
+        var modded = items.potionEffects(TestModPotions.ENDLESS_ID.toString());
+        require(
+                helper,
+                modded.equals(
+                        Optional.of(
+                                List.of(
+                                        new EffectInfo(
+                                                "minecraft:speed", -1, 2, true, false, false)))),
+                "modded potion: " + modded);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void everyVanillaPotionHasTheEffectsOfTheRegistry(GameTestHelper helper) {
+        ItemBridge items = bridge(helper).items();
+        int checked = 0;
+        for (ResourceLocation key : BuiltInRegistries.POTION.keySet()) {
+            if (!key.getNamespace().equals("minecraft")) {
+                continue;
+            }
+            List<EffectInfo> expected = new ArrayList<>();
+            for (MobEffectInstance effect : BuiltInRegistries.POTION.get(key).getEffects()) {
+                expected.add(
+                        new EffectInfo(
+                                effect.getEffect().getRegisteredName(),
+                                effect.getDuration(),
+                                effect.getAmplifier(),
+                                effect.isAmbient(),
+                                effect.isVisible(),
+                                effect.showIcon()));
+            }
+            var answer = items.potionEffects(key.toString());
+            require(helper, answer.equals(Optional.of(expected)), key + ": " + answer);
+            checked++;
+        }
+        require(helper, checked > 40, "vanilla potions checked: " + checked);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void potionEffectsAreReadableOffTheServerThread(GameTestHelper helper)
+            throws InterruptedException {
+        ItemBridge items = bridge(helper).items();
+        AtomicReference<Optional<List<EffectInfo>>> read = new AtomicReference<>();
+        Throwable thrown =
+                offThread(() -> read.set(items.potionEffects("minecraft:long_swiftness")));
+        require(helper, thrown == null, "off thread: " + thrown);
+        require(
+                helper,
+                read.get().equals(Optional.of(List.of(potionEffect("minecraft:speed", 9600, 0)))),
+                "off thread answer: " + read.get());
         helper.succeed();
     }
 }

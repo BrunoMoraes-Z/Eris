@@ -4,8 +4,10 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import dev.brms.eris.bridge.EffectInfo;
 import dev.brms.eris.bridge.EnchantmentInfo;
 import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.EntityTypeInfo;
 import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.ItemBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
@@ -25,6 +27,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.BlockItem;
@@ -40,6 +43,22 @@ import net.minecraft.world.item.enchantment.Enchantment;
  * other stack operation is main-thread only.
  */
 final class McItems implements ItemBridge {
+    @Override
+    public Optional<EntityTypeInfo> entityType(String key) {
+        ResourceLocation location = id(key);
+        if (location == null) {
+            return Optional.empty();
+        }
+        // getOptional, not get: the registry answers the pig for an unknown key.
+        return BuiltInRegistries.ENTITY_TYPE
+                .getOptional(location)
+                .map(type ->
+                        new EntityTypeInfo(
+                                location.toString(),
+                                DefaultAttributes.hasSupplier(type),
+                                type.canSummon()));
+    }
+
     @Override
     public int itemRawId(String itemKey) {
         ResourceLocation location = id(itemKey);
@@ -134,6 +153,17 @@ final class McItems implements ItemBridge {
     }
 
     @Override
+    public List<String> tagKeys(String registryId) {
+        net.minecraft.core.Registry<?> registry =
+                ITEMS.equals(registryId)
+                        ? BuiltInRegistries.ITEM
+                        : BLOCKS.equals(registryId) ? BuiltInRegistries.BLOCK : null;
+        return registry == null
+                ? List.of()
+                : registry.getTagNames().map(tag -> tag.location().toString()).toList();
+    }
+
+    @Override
     public Optional<ItemTypeInfo> item(String key) {
         ResourceLocation id = id(key);
         if (id == null) {
@@ -176,6 +206,17 @@ final class McItems implements ItemBridge {
                                                 instanceof TranslatableContents translatable
                                         ? translatable.getKey()
                                         : "enchantment." + id.getNamespace() + "." + id.getPath()));
+    }
+
+    @Override
+    public Optional<List<EffectInfo>> potionEffects(String potionKey) {
+        ResourceLocation id = id(potionKey);
+        if (id == null) {
+            return Optional.empty();
+        }
+        return BuiltInRegistries.POTION
+                .getOptional(id)
+                .map(potion -> potion.getEffects().stream().map(McLivingEntity::info).toList());
     }
 
     @Override
@@ -223,7 +264,8 @@ final class McItems implements ItemBridge {
     public Optional<ItemSnapshot> fromSnbt(String snbt) {
         bridge.requireMainThread("item deserialize");
         try {
-            Tag tag = net.minecraft.nbt.TagParser.parseTag(snbt);
+            // The same reader as components, so NaN and infinite numbers stay numbers.
+            Tag tag = WireSnbt.parse(snbt);
             return ItemStack.OPTIONAL_CODEC
                     .parse(codec.ops(), tag)
                     .result()
@@ -355,9 +397,7 @@ final class McItems implements ItemBridge {
         if (desired.isEmpty() || target.isEmpty() || target.getItem() != desired.getItem()) {
             return false;
         }
-        target.setCount(desired.getCount());
-        ((net.minecraft.core.component.PatchedDataComponentMap) target.getComponents())
-                .restorePatch(desired.getComponentsPatch());
+        ItemCodec.writeInPlace(target, desired);
         return true;
     }
 

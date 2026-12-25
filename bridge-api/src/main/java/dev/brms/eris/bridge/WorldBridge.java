@@ -2,6 +2,7 @@
 
 package dev.brms.eris.bridge;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -59,7 +60,12 @@ public interface WorldBridge {
     @AnyThread
     LocationRecord spawn();
 
-    /** Sets the world spawn; returns {@code false} when the position was refused. */
+    /**
+     * Sets the world spawn; returns {@code false} when the position was refused. The game keeps one
+     * spawn for all dimensions, the overworld's, so any other dimension refuses (ADR-058): the game
+     * would store nothing, but keep the chunks around the position loaded and point the compass of
+     * every player at it.
+     */
     @MainThread
     boolean setSpawn(LocationRecord spawn);
 
@@ -106,11 +112,11 @@ public interface WorldBridge {
     @AnyThread
     boolean isThundering();
 
-    /** Starts or stops rain. */
+    /** Starts or stops rain; {@link WorldHooks#weather()} may refuse the change. */
     @MainThread
     void setRaining(boolean raining);
 
-    /** Starts or stops a thunderstorm. */
+    /** Starts or stops a thunderstorm; {@link WorldHooks#weather()} may refuse the change. */
     @MainThread
     void setThundering(boolean thundering);
 
@@ -339,7 +345,8 @@ public interface WorldBridge {
     /**
      * Strikes lightning. With {@code effectOnly} the bolt is harmless (no fire, no damage).
      *
-     * @return the bolt, empty when it was refused
+     * @return the bolt, also when a plugin or a mod refused it (it is then not in the world, as
+     *     Paper's {@code World#strikeLightning}); empty only when there is no world or no bolt
      */
     @MainThread
     Optional<EntityBridge> strikeLightning(LocationRecord at, boolean effectOnly);
@@ -369,4 +376,264 @@ public interface WorldBridge {
      */
     @MainThread
     void playLevelEvent(LocationRecord at, int eventId, int data, int radius);
+
+    // --- ADR-051: the defaults throw until the platform implements them, then they go ---------
+
+    /**
+     * The entities in the loaded chunks whose bounding box intersects the box, players included, in
+     * the game's order ({@code Level#getEntities}); empty when the world is unloaded. It loads no
+     * chunk. Main thread only, as Paper guards {@code World#getNearbyEntities}.
+     *
+     * <p>Any finite box is allowed. The platform limits X to what the game's section index can
+     * hold, past which the game throws or wraps around. The parts of a multipart entity (the ender
+     * dragon's, a mod's) are left out: they are no entities of their own for this bridge.
+     *
+     * @param min the corner with the lowest coordinates
+     * @param max the corner with the highest coordinates
+     */
+    @MainThread
+    default List<EntityBridge> entitiesIntersecting(Vec3d min, Vec3d max) {
+        throw new UnsupportedOperationException("WorldBridge#entitiesIntersecting");
+    }
+
+    /**
+     * Sets the pending loot of the container at the position, table and seed; a null table clears
+     * it without rolling. Loads the chunk like {@link #setBlockState}. The table need not exist, as
+     * on Paper.
+     *
+     * <p>A table is refused on a container that holds items and has no loot pending: the game saves
+     * the table or the items, never both, so the items would be lost.
+     *
+     * @return {@code false} when nothing changed: refused as above, or {@link #blockLoot} is empty
+     * @throws IllegalArgumentException when the table key is not a valid resource location
+     */
+    @MainThread
+    default boolean setBlockLoot(int x, int y, int z, BlockLoot loot) {
+        throw new UnsupportedOperationException("WorldBridge#setBlockLoot");
+    }
+
+    /**
+     * Creates an entity in this world without adding it: no event fires and nobody sees it until
+     * {@link #addEntity}. Every read and write of its bridge that needs no world works on it.
+     *
+     * <p>The returned object keeps the game entity alive until it is added; other bridges of the
+     * same entity do not. A caller that drops it drops the entity.
+     *
+     * @param finalizeSpawn run {@code Mob#finalizeSpawn} as {@link #spawnEntity} does (random
+     *     equipment, variants, a jockey's mount, which the game may add at once); ignored for an
+     *     entity that is not a mob
+     * @return empty when the world is unloaded, the key is not an entity type or the type cannot be
+     *     summoned
+     */
+    @MainThread
+    default Optional<EntityBridge> createEntity(
+            LocationRecord at, String entityTypeKey, boolean finalizeSpawn) {
+        throw new UnsupportedOperationException("WorldBridge#createEntity");
+    }
+
+    /**
+     * Adds an entity of {@link #createEntity} to this world through the game's own path, so mods
+     * and {@link EntityHooks#spawn()} see it once. Riders that are in no world yet are added with
+     * it; those already in one are left alone, or their join event would fire again. {@link
+     * #createEntity} plus this call is what {@link #spawnEntity} does.
+     *
+     * @return whether the entity is in the world now: {@code false} when a plugin or a mod refused
+     *     it, or it was removed before this call. A refused entity keeps its mounts; the binding
+     *     detaches them
+     * @throws IllegalArgumentException when the entity is already in a world or was created for
+     *     another one
+     */
+    @MainThread
+    default boolean addEntity(EntityBridge entity) {
+        throw new UnsupportedOperationException("WorldBridge#addEntity");
+    }
+
+    // --- ADR-019 Amendment A -------------------------------------------------------------------
+
+    /**
+     * The plugin data of the block entity at the position, vanilla or a mod's (ADR-019 Amendment
+     * A): what Paper keeps under {@code PublicBukkitValues}. The bytes have the form of {@link
+     * EntityBridge#persistentData()}: uncompressed binary NBT, one compound with an empty name; a
+     * zero-length array when the block entity has no plugin data. The caller owns the array. Empty
+     * when the world is unloaded or the position has no block entity. Same threading rules as
+     * {@link #blockState}.
+     */
+    @AnyThread
+    Optional<byte[]> blockPersistentData(int x, int y, int z);
+
+    /**
+     * Replaces the data of {@link #blockPersistentData}, in the same form; a zero-length array or
+     * an empty compound clears it. Data that differs marks the chunk for saving; equal data changes
+     * nothing. No neighbour is updated, nothing is sent to clients and the block entity is not told
+     * ({@code BlockEntity#setChanged} is not called): the data means nothing to the game. Loads the
+     * chunk like {@link #setBlockState}.
+     *
+     * @return {@code false} when the world is unloaded or the position has no block entity
+     * @throws IllegalArgumentException when the bytes are {@code null} or not exactly one compound;
+     *     nothing changes then
+     */
+    @MainThread
+    boolean setBlockPersistentData(int x, int y, int z, byte[] nbt);
+
+    // --- ADR-055 ----------------------------------------------------------------------------
+
+    /**
+     * The folder of this dimension in the game's own layout ({@code DimensionType#getStorageFolder}
+     * under the live level folder), absolute and normalised: the level folder for the overworld,
+     * {@code DIM-1}, {@code DIM1} or {@code dimensions/<namespace>/<path>} inside it for the
+     * others. Immutable, and answered while the world is unloaded too.
+     */
+    @AnyThread
+    Path folder();
+
+    /**
+     * Writes the biome of the 4x4x4 cell that holds the position, the cell {@link #biome} reads. Y
+     * is clamped to the build height. A chunk that is not loaded is neither loaded nor changed. The
+     * clients are not told; {@link #refreshChunk} does that.
+     *
+     * @param biomeKey any biome of the server's registry, a mod's included
+     * @return whether the cell changed: {@code false} when its chunk is not loaded or it already
+     *     had this biome
+     * @throws IllegalArgumentException when no biome has this key
+     */
+    @MainThread
+    boolean setBiome(int x, int y, int z, String biomeKey);
+
+    /**
+     * Sends a chunk again, blocks, biomes and light, to every player who has it, the way the game
+     * and NeoForge send it the first time.
+     *
+     * @return {@code false} when the chunk is not loaded far enough to be sent; {@code true}
+     *     otherwise, also when no player has it
+     */
+    @MainThread
+    boolean refreshChunk(int chunkX, int chunkZ);
+
+    /**
+     * Sets a game rule by its vanilla name and runs the game's change callback, so clients learn
+     * about it. A mod's rule works too when its value is a boolean or an integer.
+     *
+     * <p>The game keeps <b>one</b> set of rules for all dimensions: the change shows in every
+     * world. Paper keeps one set per world.
+     *
+     * @param value the text form {@link #gameRule} answers. Boolean rules read anything but {@code
+     *     true} as {@code false}; an integer must parse and lie in the range of the rule
+     * @return {@code false} when nothing was written: the world is unloaded, no rule has this name,
+     *     the integer is refused, or the rule holds another type of value
+     */
+    @MainThread
+    boolean setGameRule(String name, String value);
+
+    /**
+     * The redstone signal the block at the position gives in a direction, 0 to 15 ({@code
+     * Level#getSignal}); for a block that conducts, that includes the strong power it receives. 0
+     * in an unloaded world. Like the two reads below it runs the code of the blocks around the
+     * position, mods' included, and may load neighbouring chunks, hence the server thread.
+     *
+     * @param side the game's own direction argument, passed as it is: to ask what the neighbour on
+     *     side {@code s} gives a block, pass the neighbour's position and {@code s}
+     */
+    @MainThread
+    int signal(int x, int y, int z, BlockSide side);
+
+    /**
+     * The strongest strong power the six neighbours give the position, 0 to 15 ({@code
+     * Level#getDirectSignalTo}).
+     */
+    @MainThread
+    int directSignalTo(int x, int y, int z);
+
+    /** Whether any of the six neighbours powers the position ({@code Level#hasNeighborSignal}). */
+    @MainThread
+    boolean hasNeighborSignal(int x, int y, int z);
+
+    // --- ADR-058 ------------------------------------------------------------------------------
+
+    /** The names are those of the game and of Bukkit. */
+    enum Difficulty {
+        PEACEFUL,
+        EASY,
+        NORMAL,
+        HARD
+    }
+
+    /** The difficulty (racy snapshot). The game keeps one for all dimensions. */
+    @AnyThread
+    Difficulty difficulty();
+
+    /**
+     * Sets the difficulty of the server, past a lock, as Paper does; hardcore keeps {@code HARD}.
+     * Only the overworld may: plugins write every world in turn, and the last one would win for
+     * all. A difficulty that is already set changes nothing.
+     *
+     * @return {@code false} when the world is unloaded, or is not the overworld and the difficulty
+     *     differs from the one asked for
+     */
+    @MainThread
+    boolean setDifficulty(Difficulty difficulty);
+
+    /** Whether players may hurt each other here: {@link #setPvpAllowed}, or the server's rule. */
+    @AnyThread
+    boolean pvpAllowed();
+
+    /**
+     * Allows or forbids PvP in this dimension alone, over the server's rule, until the server
+     * stops. The rule itself ({@link ServerInfoBridge#pvpAllowed}) stays.
+     */
+    @MainThread
+    void setPvpAllowed(boolean allowed);
+
+    /**
+     * The value a game rule has in a new world, in the text form of {@link #gameRule}; empty when
+     * no rule has this name.
+     */
+    @AnyThread
+    Optional<String> gameRuleDefault(String name);
+
+    /** The coordinate scale of the dimension type: 8 for the nether. */
+    @AnyThread
+    double coordinateScale();
+
+    /** Whether the dimension type has sky light. */
+    @AnyThread
+    boolean hasSkyLight();
+
+    /** Whether the world generates as a superflat one ({@code ServerLevel#isFlat}). */
+    @AnyThread
+    boolean isFlat();
+
+    /** Whether the server generates structures. The game keeps one answer for all dimensions. */
+    @AnyThread
+    boolean generatesStructures();
+
+    // --- ADR-056: sounds ----------------------------------------------------------------------
+
+    /**
+     * Plays a sound at a place to the players in its range, the game's own way ({@code
+     * ServerLevel#playSeededSound}): NeoForge's {@code PlayLevelSoundEvent} fires, so a mod may
+     * change or stop it. Arguments as in {@link PlayerBridge#playSound(LocationRecord, String,
+     * String, float, float, long)}; the coordinates are read in this world, whatever {@code at}
+     * names. Nothing happens in an unloaded world.
+     */
+    @MainThread
+    void playSound(
+            LocationRecord at,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed);
+
+    /**
+     * Plays a sound that follows an entity to the players in its range, as the form above. Nothing
+     * happens when the entity is gone or in another world.
+     */
+    @MainThread
+    void playSound(
+            EntityBridge emitter,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed);
 }

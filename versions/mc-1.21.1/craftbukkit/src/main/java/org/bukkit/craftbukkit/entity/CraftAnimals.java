@@ -13,6 +13,8 @@ import org.bukkit.craftbukkit.CraftServer;
  * {@link ErisAnimals} this entity owns (or to a more specific Eris shape object when a subclass
  * passes one); the chain is {@code ... > CraftCreature > CraftAnimals}, so {@code instanceof}
  * checks of plugins match the plain Eris object of the same entity (ADR-025 decision 3).
+ *
+ * <p>Age, baby and adult come from {@link CraftAgeable}, as in Paper's chain.
  */
 @SuppressWarnings({"unchecked", "deprecation"}) // erased stubs inherited from the binding
 public class CraftAnimals extends CraftAnimalsBase {

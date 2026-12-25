@@ -28,7 +28,7 @@ final class ErisItemFactory extends UnsupportedItemFactory {
         if (material == Material.AIR) {
             return null;
         }
-        return new ErisItemMeta(server, ItemSnapshot.of(server.items().keyOf(material), 1));
+        return ErisItemMeta.of(server, ItemSnapshot.of(server.items().keyOf(material), 1));
     }
 
     @Override
@@ -48,7 +48,9 @@ final class ErisItemFactory extends UnsupportedItemFactory {
                             + " not created by "
                             + getClass().getName());
         }
-        return material != Material.AIR;
+        ErisItemMeta erisMeta = (ErisItemMeta) meta;
+        return material != Material.AIR
+                && erisMeta.appliesTo(erisMeta.keyOnto(server.items().keyOf(material)));
     }
 
     @Override
@@ -58,15 +60,32 @@ final class ErisItemFactory extends UnsupportedItemFactory {
         }
         boolean empty1 = meta1 == null || ((ErisItemMeta) meta1).isEmptyMeta();
         boolean empty2 = meta2 == null || ((ErisItemMeta) meta2).isEmptyMeta();
+        // ItemStack#serialize leaves out a meta that equals null, and the meta of a mod item is
+        // what names it (ADR-029 Amendment A, rule A4).
+        if (meta1 == null && namesModItem(meta2) || meta2 == null && namesModItem(meta1)) {
+            return false;
+        }
         if (empty1 || empty2) {
             return empty1 && empty2;
         }
         return meta1.equals(meta2);
     }
 
+    private static boolean namesModItem(ItemMeta meta) {
+        return meta != null && !MaterialMapping.isVanilla(((ErisItemMeta) meta).data().typeKey());
+    }
+
     @Override
     public ItemMeta asMetaFor(ItemMeta meta, ItemStack stack) {
-        return asMetaFor(meta, stack.getType());
+        Material type = stack.getType();
+        if (type == ErisItems.PLACEHOLDER) {
+            // A modded stack reports the placeholder: ask for the item it really is.
+            String key = server.items().snapshotOf(stack).typeKey();
+            if (!ItemSnapshot.EMPTY_KEY.equals(key)) {
+                return metaFor(erisMeta(meta), key);
+            }
+        }
+        return asMetaFor(meta, type);
     }
 
     @Override
@@ -74,14 +93,29 @@ final class ErisItemFactory extends UnsupportedItemFactory {
         if (material == null) {
             throw new IllegalArgumentException("Material cannot be null");
         }
-        if (!(meta instanceof ErisItemMeta erisMeta)) {
-            throw new IllegalArgumentException(
-                    "Meta of "
-                            + (meta == null ? null : meta.getClass().getName())
-                            + " not created by "
-                            + getClass().getName());
+        ErisItemMeta erisMeta = erisMeta(meta);
+        if (material == Material.AIR) {
+            return null;
         }
-        return erisMeta.clone();
+        // As setType: the placeholder of a modded item is that item.
+        return metaFor(erisMeta, erisMeta.keyOnto(server.items().keyOf(material)));
+    }
+
+    private ErisItemMeta erisMeta(ItemMeta meta) {
+        if (meta instanceof ErisItemMeta erisMeta) {
+            return erisMeta;
+        }
+        throw new IllegalArgumentException(
+                "Meta of "
+                        + (meta == null ? null : meta.getClass().getName())
+                        + " not created by "
+                        + getClass().getName());
+    }
+
+    private ItemMeta metaFor(ErisItemMeta meta, String key) {
+        ErisItemMeta result = ErisItemMeta.of(server, meta.dataFor(key).withType(key));
+        result.copyPendingFlags(meta);
+        return result;
     }
 
     @Override

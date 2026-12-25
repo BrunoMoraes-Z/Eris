@@ -2,6 +2,41 @@
 // running `./gradlew build` at the root builds all of them.
 apply plugin: 'base'
 
+// Scoped test runs (docs/TESTING.md): -Peris.scope=<area>[+][,<area>[+]] narrows the GameTest
+// servers to the classes of testkit/test-areas.properties; "+" adds the neighbours. ext.erisScope is
+// null without the property. A scoped run has no system tests but those of -Peris.differentials.
+ext.erisScope = null
+def scopeProperty = providers.gradleProperty('eris.scope').orNull
+if (scopeProperty != null) {
+    def areas = new Properties()
+    file('testkit/test-areas.properties').withInputStream { areas.load(it) }
+    def names = { String key ->
+        def value = areas.getProperty(key)
+        if (value == null) {
+            def known = areas.stringPropertyNames().findAll { it.endsWith('.tests') }*.minus('.tests').sort()
+            throw new GradleException("Unknown test area in -Peris.scope=${scopeProperty}; areas: ${known.join(', ')}")
+        }
+        value.split(',')*.trim().findAll { it }
+    }
+    def selected = [] as LinkedHashSet
+    scopeProperty.split(',')*.trim().each { entry ->
+        def area = entry.endsWith('+') ? entry[0..-2] : entry
+        selected.addAll(names("${area}.tests"))
+        if (entry.endsWith('+')) {
+            names("${area}.neighbours").each { selected.addAll(names("${it}.tests")) }
+        }
+    }
+    ext.erisScope = selected
+}
+
+tasks.register('scopedTest') {
+    group = 'verification'
+    description = 'GameTests of -Peris.scope plus the system tests of -Peris.differentials (everything without both).'
+    dependsOn ':versions:mc-1.21.1:platform:runGameTestServer',
+            ':versions:mc-1.21.1:platform:runAllocationGameTestServer',
+            ':testkit:systemTest'
+}
+
 // The tests of an included build do not run with the root build unless asked for.
 tasks.named('check') {
     dependsOn gradle.includedBuild('build-logic').task(':test')

@@ -14,6 +14,7 @@ import dev.brms.eris.bridge.InventoryMove;
 import dev.brms.eris.bridge.InventoryPickup;
 import dev.brms.eris.bridge.ItemEndpoint;
 import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.LiveStack;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerBridge;
 import java.nio.file.Files;
@@ -54,35 +55,45 @@ class HopperEventsTest {
     private static final String WORLD = "minecraft:overworld";
 
     /** A block container: no menu type, as the platform's block inventories have none. */
-    private static final class Box implements InventoryBridge {
-        final ItemSnapshot[] slots;
+    static final class Box implements InventoryBridge {
+        final FakeSlots slots;
         final AtomicInteger rolls = new AtomicInteger();
 
-        Box(int size) {
-            slots = new ItemSnapshot[size];
-            java.util.Arrays.fill(slots, ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
+        Box(FakeBridge game, int size) {
+            slots = new FakeSlots(game, size);
         }
 
         @Override
         public int size() {
-            return slots.length;
+            return slots.size();
         }
 
-        /** A read with {@code get} stands for the game generating pending loot. */
+        /** {@code get} and {@code live} stand for the game generating pending loot. */
         @Override
         public ItemSnapshot get(int slot) {
             rolls.incrementAndGet();
-            return slots[slot];
+            return slots.get(slot);
+        }
+
+        @Override
+        public LiveStack live(int slot) {
+            rolls.incrementAndGet();
+            return slots.live(slot);
+        }
+
+        @Override
+        public LiveStack peekLive(int slot) {
+            return slots.live(slot);
         }
 
         @Override
         public ItemSnapshot peek(int slot) {
-            return slots[slot];
+            return slots.get(slot);
         }
 
         @Override
         public void set(int slot, ItemSnapshot stack) {
-            slots[slot] = stack;
+            slots.set(slot, stack);
         }
 
         @Override
@@ -181,7 +192,7 @@ class HopperEventsTest {
         String at = FakeWorlds.FakeWorld.at(x, 70, 0);
         world.blocks.put(at, state);
         world.blockEntities.add(at);
-        Box box = size < 0 ? null : new Box(size);
+        Box box = size < 0 ? null : new Box(bridge, size);
         if (box != null) {
             world.containers.put(at, box);
         }
@@ -285,8 +296,8 @@ class HopperEventsTest {
 
     @Test
     void containerMinecartsAreEntityHolders() {
-        Box cargo = new Box(5);
-        Box cargo2 = new Box(27);
+        Box cargo = new Box(bridge, 5);
+        Box cargo2 = new Box(bridge, 27);
         var at = new LocationRecord(WORLD, 1, 70, 1, 0, 0);
         var hopperCart = new FakeWorlds.FakeEntity(bridge, "minecraft:hopper_minecart", at);
         var chestCart = new FakeWorlds.FakeEntity(bridge, "minecraft:chest_minecart", at);
@@ -420,8 +431,8 @@ class HopperEventsTest {
     void aMinecartGivesNoInventoryOfAReplacedOrGoneEntity() {
         for (String type : new String[] {"minecraft:hopper_minecart", "minecraft:chest_minecart"}) {
             CountedCart cart = cart(type);
-            Box before = new Box(5);
-            before.slots[0] = ItemSnapshot.of("minecraft:diamond", 1);
+            Box before = new Box(bridge, 5);
+            before.set(0, ItemSnapshot.of("minecraft:diamond", 1));
             var end = new ItemEndpoint.Entity(cart, Optional.of(before));
             InventoryHolder holder = fire(end, end).getSource().getHolder(false);
             assertThat(holder.getInventory().getItem(0)).isNotNull();
@@ -431,7 +442,7 @@ class HopperEventsTest {
             assertThatThrownBy(holder::getInventory)
                     .isInstanceOf(UnsupportedOperationException.class);
 
-            Box after = new Box(7);
+            Box after = new Box(bridge, 7);
             var again = new ItemEndpoint.Entity(cart, Optional.of(after));
             assertThat(fire(again, again).getSource().getHolder(false)).isSameAs(holder);
             assertThat(holder.getInventory().getSize()).isEqualTo(7);
@@ -447,7 +458,7 @@ class HopperEventsTest {
     void aLateReadOfAnOldTransferDoesNotBringTheOldContainerBack() {
         for (String type : new String[] {"minecraft:hopper_minecart", "minecraft:chest_minecart"}) {
             CountedCart cart = cart(type);
-            var old = new ItemEndpoint.Entity(cart, Optional.of(new Box(5)));
+            var old = new ItemEndpoint.Entity(cart, Optional.of(new Box(bridge, 5)));
             // Kept by a plugin; one holder never read, the other read once before the reload.
             InventoryMoveItemEvent unread = fire(old, old);
             InventoryMoveItemEvent read = fire(old, old);
@@ -462,7 +473,7 @@ class HopperEventsTest {
             assertThatThrownBy(holder::getInventory)
                     .isInstanceOf(UnsupportedOperationException.class);
 
-            var now = new ItemEndpoint.Entity(cart, Optional.of(new Box(7)));
+            var now = new ItemEndpoint.Entity(cart, Optional.of(new Box(bridge, 7)));
             assertThat(fire(now, now).getSource().getHolder(false)).isSameAs(holder);
             unread.getDestination().getHolder(false);
             inventory.getHolder(false);

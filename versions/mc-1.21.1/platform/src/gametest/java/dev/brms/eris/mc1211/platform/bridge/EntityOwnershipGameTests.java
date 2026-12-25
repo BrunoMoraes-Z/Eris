@@ -179,7 +179,23 @@ public final class EntityOwnershipGameTests {
         var offline = bridge.offlinePlayers().byUuid(player.getUUID());
         require(helper, offline.isOnline(), "online");
         require(helper, !offline.hasPlayedBefore(), "a new player has not played before");
-        helper.getLevel().getServer().getPlayerList().remove(player);
+        // The quit hook is still part of the first session: it runs before this directory's own
+        // quit listener forgets it (same priority, registered first).
+        List<Boolean> inQuitHook = new ArrayList<>();
+        var subscription =
+                bridge.hooks()
+                        .quit()
+                        .subscribe(quit -> {
+                            if (quit.player().uuid().equals(player.getUUID())) {
+                                inQuitHook.add(offline.hasPlayedBefore());
+                            }
+                        });
+        try {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        } finally {
+            subscription.close();
+        }
+        require(helper, inQuitHook.equals(List.of(false)), "quit hook saw " + inQuitHook);
         require(helper, !offline.isOnline(), "gone");
         require(helper, offline.hasPlayedBefore(), "after leaving the data file exists");
         helper.succeed();
@@ -241,7 +257,9 @@ public final class EntityOwnershipGameTests {
                             + "\t"
                             + traits.tameable()
                             + "\t"
-                            + (entity instanceof LivingEntity));
+                            + (entity instanceof LivingEntity)
+                            + "\t"
+                            + traits.kind());
             entity.discard();
         }
         java.util.Collections.sort(actual);
@@ -260,8 +278,8 @@ public final class EntityOwnershipGameTests {
         // Sanity of the table's shape: a wolf and a zombie.
         require(
                 helper,
-                actual.contains("minecraft:wolf\tANIMAL\ttrue\ttrue")
-                        && actual.contains("minecraft:zombie\tMONSTER\tfalse\ttrue"),
+                actual.contains("minecraft:wolf\tANIMAL\ttrue\ttrue\tOTHER")
+                        && actual.contains("minecraft:zombie\tMONSTER\tfalse\ttrue\tOTHER"),
                 "known rows");
         helper.succeed();
     }

@@ -38,6 +38,8 @@ public final class MinimalClient implements AutoCloseable {
     private static final int PLAY_KEEP_ALIVE_CLIENTBOUND = 0x26;
     private static final int PLAY_KEEP_ALIVE_SERVERBOUND = 0x18;
     private static final int PLAY_SYSTEM_CHAT = 0x6C;
+    // Boss event, the tenth packet of the clientbound play protocol (GameProtocols of 1.21.1).
+    private static final int PLAY_BOSS_EVENT = 0x0A;
     // Chunk batch finished (clientbound) and received (serverbound), minecraft-data pc/1.21.1.
     private static final int PLAY_CHUNK_BATCH_FINISHED = 0x0C;
     private static final int PLAY_CHUNK_BATCH_RECEIVED = 0x08;
@@ -59,6 +61,8 @@ public final class MinimalClient implements AutoCloseable {
     // Serverbound player_action (block dig): the 37th entry of the 1.21.1 serverbound play table
     // (GameProtocols), id 0x24; the same table puts keep_alive at 0x18 and move_player_pos at 0x1A.
     private static final int PLAY_PLAYER_ACTION = 0x24;
+    // Serverbound container_click, the 15th entry of the same table.
+    private static final int PLAY_CONTAINER_CLICK = 0x0E;
     // Serverbound interact (an entity) in the same 1.21.1 GameProtocols table.
     private static final int PLAY_INTERACT = 0x16;
     // Serverbound use_item_on (right click on a block): 0x38 in the same 1.21.1 GameProtocols
@@ -66,6 +70,8 @@ public final class MinimalClient implements AutoCloseable {
     private static final int PLAY_USE_ITEM_ON = 0x38;
     // Serverbound use_item (right click with the item itself), the next entry of the same table.
     private static final int PLAY_USE_ITEM = 0x39;
+    // Serverbound sign_update, the 1.21.1 table entry between set_structure_block and swing.
+    private static final int PLAY_SIGN_UPDATE = 0x35;
 
     // Play custom payload ids, protocol 767: serverbound is the 19th entry of GameProtocols'
     // serverbound table (0x12), clientbound the 25th with the bundle delimiter as 0x00 (0x19).
@@ -534,9 +540,11 @@ public final class MinimalClient implements AutoCloseable {
             int[] attack,
             float[] shoot,
             Double fallTo,
-            boolean respawn) {
+            boolean respawn,
+            Integer shiftClickSlot,
+            SignLines sign) {
         public Walk(double x, double z, String doneCommand) {
-            this(x, z, doneCommand, null, null, null, null, null, null, false);
+            this(x, z, doneCommand, null, null, null, null, null, null, false, null, null);
         }
 
         /**
@@ -544,7 +552,19 @@ public final class MinimalClient implements AutoCloseable {
          * packets in the air, the last one on the ground, as a vanilla client sends a fall.
          */
         public static Walk fall(double y) {
-            return new Walk(Double.NaN, Double.NaN, null, null, null, null, null, null, y, false);
+            return new Walk(
+                    Double.NaN,
+                    Double.NaN,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    y,
+                    false,
+                    null,
+                    null);
         }
 
         /**
@@ -554,18 +574,87 @@ public final class MinimalClient implements AutoCloseable {
         public static Walk attack(int entityId, int times) {
             int[] target = {entityId, times};
             return new Walk(
-                    Double.NaN, Double.NaN, null, null, null, null, target, null, null, false);
+                    Double.NaN,
+                    Double.NaN,
+                    null,
+                    null,
+                    null,
+                    null,
+                    target,
+                    null,
+                    null,
+                    false,
+                    null,
+                    null);
+        }
+
+        /** A client that sends the four front lines of the sign at {@code (x, y, z)}. */
+        public static Walk sign(int x, int y, int z, String[] lines) {
+            return new Walk(
+                    Double.NaN,
+                    Double.NaN,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    null,
+                    new SignLines(new int[] {x, y, z}, java.util.List.of(lines)));
+        }
+
+        /** A client that shift clicks one slot of its own inventory menu. */
+        public static Walk shiftClick(int slot) {
+            return new Walk(
+                    Double.NaN,
+                    Double.NaN,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    slot,
+                    null);
         }
 
         /** A dead client that presses the respawn button. */
         public static Walk pressRespawn() {
-            return new Walk(Double.NaN, Double.NaN, null, null, null, null, null, null, null, true);
+            return new Walk(
+                    Double.NaN,
+                    Double.NaN,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    true,
+                    null,
+                    null);
         }
 
         /** A client that draws the bow in its main hand fully and releases it. */
         public static Walk shoot(float yaw, float pitch) {
             float[] aim = {yaw, pitch};
-            return new Walk(Double.NaN, Double.NaN, null, null, null, null, null, aim, null, false);
+            return new Walk(
+                    Double.NaN,
+                    Double.NaN,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    aim,
+                    null,
+                    false,
+                    null,
+                    null);
         }
 
         /**
@@ -580,7 +669,18 @@ public final class MinimalClient implements AutoCloseable {
         public static Walk use(int x, int y, int z, int face, boolean offHand) {
             int[] target = {x, y, z, face, offHand ? 1 : 0};
             return new Walk(
-                    Double.NaN, Double.NaN, null, null, target, null, null, null, null, false);
+                    Double.NaN,
+                    Double.NaN,
+                    null,
+                    null,
+                    target,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    null,
+                    null);
         }
 
         /**
@@ -593,7 +693,18 @@ public final class MinimalClient implements AutoCloseable {
             int[] target = {x, y, z, face, offHand ? 1 : 0};
             float[] aim = {yaw, pitch};
             return new Walk(
-                    Double.NaN, Double.NaN, null, null, target, aim, null, null, null, false);
+                    Double.NaN,
+                    Double.NaN,
+                    null,
+                    null,
+                    target,
+                    aim,
+                    null,
+                    null,
+                    null,
+                    false,
+                    null,
+                    null);
         }
 
         /**
@@ -604,9 +715,23 @@ public final class MinimalClient implements AutoCloseable {
         public static Walk dig(int x, int y, int z) {
             int[] block = {x, y, z};
             return new Walk(
-                    Double.NaN, Double.NaN, null, block, null, null, null, null, null, false);
+                    Double.NaN,
+                    Double.NaN,
+                    null,
+                    block,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    null,
+                    null);
         }
     }
+
+    /** The front lines a client writes on the sign at a block position. */
+    public record SignLines(int[] position, List<String> lines) {}
 
     /** Where the server last put this client. */
     public record Position(double x, double y, double z) {}
@@ -673,6 +798,11 @@ public final class MinimalClient implements AutoCloseable {
                 DataInputStream data = new DataInputStream(new ByteArrayInputStream(packet.data()));
                 return wholeChat ? NbtText.readWhole(data) : NbtText.read(data);
             }
+            case PLAY_BOSS_EVENT -> {
+                if (bossBars != null) {
+                    bossBars.accept(bossEvent(packet.data()));
+                }
+            }
             case PLAY_POSITION_CLIENTBOUND -> {
                 DataInputStream data = new DataInputStream(new ByteArrayInputStream(packet.data()));
                 double x = data.readDouble();
@@ -697,6 +827,49 @@ public final class MinimalClient implements AutoCloseable {
         return null;
     }
 
+    /**
+     * A boss event packet: the bar's random id, the operation and what it carries, the title as
+     * plain text.
+     */
+    public record BossEventPacket(UUID bar, String operation, String content) {}
+
+    private java.util.function.Consumer<BossEventPacket> bossBars;
+
+    /** Hands every boss event packet that {@link #play} reads from now on to {@code sink}. */
+    public void onBossEvent(java.util.function.Consumer<BossEventPacket> sink) {
+        bossBars = sink;
+    }
+
+    private static final String[] BOSS_OPERATIONS = {
+        "add", "remove", "progress", "name", "style", "flags"
+    };
+
+    private static BossEventPacket bossEvent(byte[] bytes) throws IOException {
+        DataInputStream data = new DataInputStream(new ByteArrayInputStream(bytes));
+        UUID bar = new UUID(data.readLong(), data.readLong());
+        int operation = readVarInt(data);
+        String content =
+                switch (operation) {
+                    case 0 ->
+                            "title="
+                                    + NbtText.read(data)
+                                    + " progress="
+                                    + data.readFloat()
+                                    + " color="
+                                    + readVarInt(data)
+                                    + " overlay="
+                                    + readVarInt(data)
+                                    + " flags="
+                                    + data.readUnsignedByte();
+                    case 2 -> "progress=" + data.readFloat();
+                    case 3 -> "title=" + NbtText.read(data);
+                    case 4 -> "color=" + readVarInt(data) + " overlay=" + readVarInt(data);
+                    case 5 -> "flags=" + data.readUnsignedByte();
+                    default -> "";
+                };
+        return new BossEventPacket(bar, BOSS_OPERATIONS[operation], content);
+    }
+
     private int positionPackets;
 
     private boolean wholeChat;
@@ -708,6 +881,14 @@ public final class MinimalClient implements AutoCloseable {
             writeVarInt(new DataOutputStream(bytes), 0); // action: PERFORM_RESPAWN
             send(PLAY_CLIENT_COMMAND, bytes.toByteArray());
             drain(chat);
+            return;
+        }
+        if (walk.sign() != null) {
+            signUpdate(walk.sign(), chat);
+            return;
+        }
+        if (walk.shiftClickSlot() != null) {
+            shiftClick(walk.shiftClickSlot(), chat);
             return;
         }
         if (walk.attack() != null) {
@@ -795,6 +976,27 @@ public final class MinimalClient implements AutoCloseable {
         drain(chat);
     }
 
+    /**
+     * Shift clicks one slot of the player's own inventory menu (play packet {@code
+     * container_click}, protocol 767: window, state id, slot, button, mode 1, no predicted slots
+     * and an empty cursor). The server runs the click and sends back what differs.
+     */
+    private void shiftClick(int slot, List<String> chat)
+            throws IOException, DataFormatException, InterruptedException {
+        drain(chat);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream data = new DataOutputStream(bytes);
+        data.writeByte(0); // the player's inventory menu
+        writeVarInt(data, 0); // state id
+        data.writeShort(slot);
+        data.writeByte(0); // left button
+        writeVarInt(data, 1); // mode: quick move
+        writeVarInt(data, 0); // changed slots
+        writeVarInt(data, 0); // carried: empty
+        send(PLAY_CONTAINER_CLICK, bytes.toByteArray());
+        drain(chat);
+    }
+
     private int digSequence;
 
     /**
@@ -823,6 +1025,27 @@ public final class MinimalClient implements AutoCloseable {
         data.writeBoolean(false); // not inside the block
         writeVarInt(data, ++digSequence);
         send(PLAY_USE_ITEM_ON, bytes.toByteArray());
+        drain(chat);
+    }
+
+    /** Play packet {@code sign_update}, protocol 767: position, front side, four lines. */
+    private void signUpdate(SignLines sign, List<String> chat)
+            throws IOException, DataFormatException, InterruptedException {
+        drain(chat);
+        int[] at = sign.position();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream data = new DataOutputStream(bytes);
+        data.writeLong(
+                ((long) (at[0] & 0x3FFFFFF) << 38)
+                        | ((long) (at[2] & 0x3FFFFFF) << 12)
+                        | (at[1] & 0xFFF));
+        data.writeBoolean(true); // front side
+        for (String line : sign.lines()) {
+            byte[] utf = line.getBytes(StandardCharsets.UTF_8);
+            writeVarInt(data, utf.length);
+            data.write(utf);
+        }
+        send(PLAY_SIGN_UPDATE, bytes.toByteArray());
         drain(chat);
     }
 

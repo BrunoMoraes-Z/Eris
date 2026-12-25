@@ -71,6 +71,7 @@ public class ErisServer extends UnsupportedServer {
     private final ErisPlayerMetadata playerMetadata = new ErisPlayerMetadata();
     private final MainQueue mainQueue;
     private final PlayerCache playerCache = new PlayerCache();
+    private final PendingBans pendingBans = new PendingBans(this);
     // Created on first use: a PermissibleBase reads Bukkit.getServer() when it is built.
     private PermissibleBase entityPermissions;
     private final ErisPermissions permissions;
@@ -113,9 +114,7 @@ public class ErisServer extends UnsupportedServer {
         this.views =
                 new ServerConfigViews(
                         settings, () -> getWorlds().stream().map(World::getName).toList(), logger);
-        // ItemMeta is stored in YAML under the alias "ItemMeta" (ADR-020).
-        org.bukkit.configuration.serialization.ConfigurationSerialization.registerClass(
-                ErisItemMeta.class);
+        SavedTypes.register();
     }
 
     @SuppressWarnings("removal")
@@ -210,6 +209,86 @@ public class ErisServer extends UnsupportedServer {
         return objects.createInventory(holder, type, title);
     }
 
+    // ---- Boss bars (ADR-053), with the checks of Paper's CraftServer. ----
+
+    @Override
+    public org.bukkit.boss.BossBar createBossBar(
+            String title,
+            org.bukkit.boss.BarColor color,
+            org.bukkit.boss.BarStyle style,
+            org.bukkit.boss.BarFlag... flags) {
+        Set<dev.brms.eris.bridge.BossBarBridge.Flag> set = new HashSet<>();
+        for (org.bukkit.boss.BarFlag flag : flags) {
+            set.add(ErisBossBar.flag(flag));
+        }
+        return new ErisBossBar(
+                this,
+                bridge.bossBars()
+                        .create(
+                                ErisBossBar.titleJson(title),
+                                ErisBossBar.color(color),
+                                ErisBossBar.overlay(style),
+                                set));
+    }
+
+    @Override
+    public org.bukkit.boss.KeyedBossBar createBossBar(
+            NamespacedKey key,
+            String title,
+            org.bukkit.boss.BarColor color,
+            org.bukkit.boss.BarStyle style,
+            org.bukkit.boss.BarFlag... flags) {
+        requireArgument(key, "NamespacedKey key cannot be null");
+        requireArgument(color, "BarColor key cannot be null");
+        requireArgument(style, "BarStyle key cannot be null");
+        AsyncGuard.catchOp(this, "boss bar create");
+        Set<dev.brms.eris.bridge.BossBarBridge.Flag> set = new HashSet<>();
+        for (org.bukkit.boss.BarFlag flag : flags) {
+            if (flag != null) {
+                set.add(ErisBossBar.flag(flag));
+            }
+        }
+        return new ErisKeyedBossBar(
+                this,
+                bridge.bossBars()
+                        .createKeyed(
+                                key.toString(),
+                                ErisBossBar.titleJson(title),
+                                ErisBossBar.color(color),
+                                ErisBossBar.overlay(style),
+                                set));
+    }
+
+    @Override
+    public java.util.Iterator<org.bukkit.boss.KeyedBossBar> getBossBars() {
+        return bridge.bossBars().keyed().stream()
+                .<org.bukkit.boss.KeyedBossBar>map(bar -> new ErisKeyedBossBar(this, bar))
+                .toList()
+                .iterator();
+    }
+
+    @Override
+    public org.bukkit.boss.KeyedBossBar getBossBar(NamespacedKey key) {
+        requireArgument(key, "key");
+        return bridge.bossBars()
+                .keyed(key.toString())
+                .map(bar -> new ErisKeyedBossBar(this, bar))
+                .orElse(null);
+    }
+
+    @Override
+    public boolean removeBossBar(NamespacedKey key) {
+        requireArgument(key, "key");
+        AsyncGuard.catchOp(this, "boss bar remove");
+        return bridge.bossBars().removeKeyed(key.toString());
+    }
+
+    private static void requireArgument(Object value, String message) {
+        if (value == null) {
+            throw new IllegalArgumentException(message);
+        }
+    }
+
     private volatile boolean stopping;
 
     /** Called when the binding closes: Bukkit's {@code isStopping} turns true. */
@@ -241,6 +320,50 @@ public class ErisServer extends UnsupportedServer {
                 .tagValues(registryId, tag.asString())
                 .<org.bukkit.Tag>map(values -> new ErisMaterialTag(tag, values))
                 .orElse(null);
+    }
+
+    /**
+     * Paper's {@code CraftServer#getTags} for the block and item registries: every tag, with
+     * Paper's {@code Material}-only rule and its {@code IllegalArgumentException} for an unknown
+     * registry. The other registries Paper answers (fluids, entity types, game events) stay
+     * unsupported.
+     */
+    @Override
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public Iterable getTags(String registry, Class clazz) {
+        com.google.common.base.Preconditions.checkArgument(
+                registry != null, "registry cannot be null");
+        com.google.common.base.Preconditions.checkArgument(
+                clazz != null, "Class clazz cannot be null");
+        String registryId;
+        String kind;
+        switch (registry) {
+            case org.bukkit.Tag.REGISTRY_BLOCKS -> {
+                registryId = dev.brms.eris.bridge.ItemBridge.BLOCKS;
+                kind = "Block";
+            }
+            case org.bukkit.Tag.REGISTRY_ITEMS -> {
+                registryId = dev.brms.eris.bridge.ItemBridge.ITEMS;
+                kind = "Item";
+            }
+            case "fluids", "entity_types", "game_events" -> {
+                return super.getTags(registry, clazz);
+            }
+            default -> throw new IllegalArgumentException();
+        }
+        com.google.common.base.Preconditions.checkArgument(
+                clazz == org.bukkit.Material.class,
+                "%s namespace (%s) must have material type",
+                kind,
+                clazz.getName());
+        java.util.List<org.bukkit.Tag<org.bukkit.Material>> tags = new java.util.ArrayList<>();
+        for (String id : bridge.items().tagKeys(registryId)) {
+            NamespacedKey key = NamespacedKey.fromString(id);
+            bridge.items()
+                    .tagValues(registryId, id)
+                    .ifPresent(values -> tags.add(new ErisMaterialTag(key, values)));
+        }
+        return java.util.List.copyOf(tags);
     }
 
     /** The enchantment of a key, or null. */
@@ -530,6 +653,15 @@ public class ErisServer extends UnsupportedServer {
         return online;
     }
 
+    /** The console and the players online now; built at each call (ADR-056). */
+    @Override
+    public Iterable<? extends net.kyori.adventure.audience.Audience> audiences() {
+        java.util.List<net.kyori.adventure.audience.Audience> all = new java.util.ArrayList<>();
+        all.add(getConsoleSender());
+        all.addAll(online());
+        return all;
+    }
+
     @Override
     @SuppressWarnings("rawtypes")
     public Collection getOnlinePlayers() {
@@ -550,10 +682,93 @@ public class ErisServer extends UnsupportedServer {
     }
 
     @Override
+    public World getWorld(net.kyori.adventure.key.Key key) {
+        com.google.common.base.Preconditions.checkArgument(key != null, "Key cannot be null");
+        return bridge.worlds().byKey(key.asString()).map(objects::world).orElse(null);
+    }
+
+    @Override
     public World getWorld(NamespacedKey key) {
         return key == null
                 ? null
                 : bridge.worlds().byKey(key.toString()).map(objects::world).orElse(null);
+    }
+
+    private volatile ErisScoreboardManager scoreboardManager;
+    private final java.util.Set<String> difficultyWarned =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /**
+     * Null until the game has read the saved scoreboard, so a {@code load: STARTUP} plugin gets
+     * null, as on Paper (ADR-058).
+     */
+    @Override
+    public org.bukkit.scoreboard.ScoreboardManager getScoreboardManager() {
+        return bridge.scoreboards().main().isEmpty() ? null : scoreboards();
+    }
+
+    /** The manager, also for the player's scoreboard. */
+    ErisScoreboardManager scoreboards() {
+        ErisScoreboardManager manager = scoreboardManager;
+        if (manager == null) {
+            synchronized (criteria) {
+                if (scoreboardManager == null) {
+                    scoreboardManager = new ErisScoreboardManager(this);
+                }
+                manager = scoreboardManager;
+            }
+        }
+        return manager;
+    }
+
+    /** The criteria that are not statistics, by name. */
+    private final java.util.Map<String, ErisCriteria> criteria =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Reads the game's fixed criteria, once, on the server thread and before any plugin runs: the
+     * constants of {@code Criteria} look them up in a static initialiser, which must never wait for
+     * another thread (ADR-058).
+     */
+    void loadScoreboardCriteria() {
+        for (var criterion : bridge.scoreboards().fixedCriteria()) {
+            criteria.put(criterion.name(), new ErisCriteria(criterion));
+        }
+    }
+
+    /**
+     * The criteria of an objective. A fixed one is the instance the constants of {@code Criteria}
+     * hold, as on Paper, so plugins may compare with {@code ==}.
+     */
+    ErisCriteria criteriaOf(dev.brms.eris.bridge.ScoreCriterion criterion) {
+        ErisCriteria fixed = criteria.get(criterion.name());
+        return fixed != null ? fixed : new ErisCriteria(criterion);
+    }
+
+    /**
+     * Paper's {@code CraftCriteria#getFromBukkit}. A name that is not fixed (a statistic) is looked
+     * up on the server thread; one the game does not know counts as {@code dummy}.
+     */
+    @Override
+    public org.bukkit.scoreboard.Criteria getScoreboardCriteria(String name) {
+        ErisCriteria fixed = criteria.get(name);
+        if (fixed != null) {
+            return fixed;
+        }
+        return readOnMainThread(
+                        "scoreboard criterion lookup", () -> bridge.scoreboards().criterion(name))
+                .map(ErisCriteria::new)
+                .orElseGet(() -> new ErisCriteria(name));
+    }
+
+    /** One line per world whose plugin asked for a difficulty of its own (ADR-058). */
+    void warnSharedDifficulty(dev.brms.eris.bridge.WorldBridge world) {
+        if (difficultyWarned.add(world.key())) {
+            logger.warning(
+                    "The game keeps one difficulty for all dimensions: only the overworld changes"
+                            + " it. Ignoring the difficulty set for world "
+                            + world.name());
+        }
     }
 
     /** The loaded worlds, the overworld first, as Paper's {@code getWorlds}. */
@@ -1003,6 +1218,226 @@ public class ErisServer extends UnsupportedServer {
         return bridge.serverInfo().tickStats().mspt();
     }
 
+    /** Paper: the first world that holds the entity; no thread guard. */
+    @Override
+    public org.bukkit.entity.Entity getEntity(UUID uuid) {
+        com.google.common.base.Preconditions.checkArgument(uuid != null, "UUID id cannot be null");
+        for (var world : bridge.worlds().list()) {
+            var found = world.entity(uuid);
+            if (found.isPresent()) {
+                return objects.entity(found.get());
+            }
+        }
+        return null;
+    }
+
+    @Override
+    @SuppressWarnings({"rawtypes", "unchecked", "removal"})
+    public org.bukkit.Registry getRegistry(Class type) {
+        if (ErisRegistryAccess.hasContent(type)) {
+            return io.papermc.paper.registry.RegistryAccess.registryAccess().getRegistry(type);
+        }
+        // The API's own registries over its enums. RegistryAccess stays lenient (an empty
+        // registry); here a silently empty answer would look like a real one.
+        if (type == org.bukkit.Art.class) {
+            return org.bukkit.Registry.ART;
+        } else if (type == org.bukkit.attribute.Attribute.class) {
+            return org.bukkit.Registry.ATTRIBUTE;
+        } else if (type == org.bukkit.block.Biome.class) {
+            return org.bukkit.Registry.BIOME;
+        } else if (type == org.bukkit.entity.EntityType.class) {
+            return org.bukkit.Registry.ENTITY_TYPE;
+        } else if (type == org.bukkit.loot.LootTables.class) {
+            return org.bukkit.Registry.LOOT_TABLES;
+        } else if (type == org.bukkit.Material.class) {
+            return org.bukkit.Registry.MATERIAL;
+        } else if (type == org.bukkit.Particle.class) {
+            return org.bukkit.Registry.PARTICLE_TYPE;
+        } else if (type == org.bukkit.potion.PotionType.class) {
+            return org.bukkit.Registry.POTION;
+        } else if (type == org.bukkit.Statistic.class) {
+            return org.bukkit.Registry.STATISTIC;
+        } else if (type == org.bukkit.Sound.class) {
+            return org.bukkit.Registry.SOUNDS;
+        } else if (type == org.bukkit.Fluid.class) {
+            return org.bukkit.Registry.FLUID;
+        } else if (type == org.bukkit.entity.memory.MemoryKey.class) {
+            return org.bukkit.Registry.MEMORY_MODULE_TYPE;
+        }
+        throw Unsupported.method("Server#getRegistry(" + type.getSimpleName() + ".class)");
+    }
+
+    // Paper is not Folia: its TickThread#isTickThreadFor answers isTickThread for every region.
+
+    @Override
+    public boolean isOwnedByCurrentRegion(World world, io.papermc.paper.math.Position position) {
+        return isPrimaryThread();
+    }
+
+    @Override
+    public boolean isOwnedByCurrentRegion(
+            World world, io.papermc.paper.math.Position position, int squareRadiusChunks) {
+        return isPrimaryThread();
+    }
+
+    @Override
+    public boolean isOwnedByCurrentRegion(org.bukkit.Location location) {
+        return isPrimaryThread();
+    }
+
+    @Override
+    public boolean isOwnedByCurrentRegion(org.bukkit.Location location, int squareRadiusChunks) {
+        return isPrimaryThread();
+    }
+
+    @Override
+    public boolean isOwnedByCurrentRegion(World world, int chunkX, int chunkZ) {
+        return isPrimaryThread();
+    }
+
+    @Override
+    public boolean isOwnedByCurrentRegion(
+            World world, int chunkX, int chunkZ, int squareRadiusChunks) {
+        return isPrimaryThread();
+    }
+
+    @Override
+    public boolean isOwnedByCurrentRegion(org.bukkit.entity.Entity entity) {
+        return isPrimaryThread();
+    }
+
+    /** {@code NAME} and {@code PROFILE} are one list, keyed by UUID (ADR-054). */
+    @Override
+    @SuppressWarnings("rawtypes")
+    public org.bukkit.BanList getBanList(io.papermc.paper.ban.BanListType type) {
+        com.google.common.base.Preconditions.checkArgument(
+                type != null, "BanList.BanType cannot be null");
+        return type == io.papermc.paper.ban.BanListType.IP
+                ? new ErisIpBanList(this)
+                : new ErisProfileBanList(this);
+    }
+
+    @Override
+    @SuppressWarnings({"rawtypes", "deprecation"})
+    public org.bukkit.BanList getBanList(org.bukkit.BanList.Type type) {
+        com.google.common.base.Preconditions.checkArgument(
+                type != null, "BanList.Type cannot be null");
+        return type == org.bukkit.BanList.Type.IP
+                ? new ErisIpBanList(this)
+                : new ErisProfileBanList(this);
+    }
+
+    PendingBans pendingBans() {
+        return pendingBans;
+    }
+
+    @Override
+    public void banIP(String address) {
+        com.google.common.base.Preconditions.checkArgument(
+                address != null && !address.isBlank(), "Address cannot be null or blank.");
+        new ErisIpBanList(this).addBan(address, null, (java.util.Date) null, null);
+    }
+
+    @Override
+    public void unbanIP(String address) {
+        com.google.common.base.Preconditions.checkArgument(
+                address != null && !address.isBlank(), "Address cannot be null or blank.");
+        new ErisIpBanList(this).pardon(address);
+    }
+
+    @Override
+    public void banIP(java.net.InetAddress address) {
+        com.google.common.base.Preconditions.checkArgument(
+                address != null, "Address cannot be null.");
+        new ErisIpBanList(this).addBan(address, null, (java.util.Date) null, null);
+    }
+
+    @Override
+    public void unbanIP(java.net.InetAddress address) {
+        com.google.common.base.Preconditions.checkArgument(
+                address != null, "Address cannot be null.");
+        new ErisIpBanList(this).pardon(address);
+    }
+
+    /** Longest wait of an off-thread call for a tick. */
+    private static final java.time.Duration MAIN_READ_TIMEOUT = java.time.Duration.ofSeconds(10);
+
+    private static final java.time.Duration BRIEF_READ_TIMEOUT = java.time.Duration.ofMillis(250);
+
+    /**
+     * A read that Paper leaves unguarded but that is only safe on the server thread: it runs at
+     * once there, and elsewhere the caller waits for the next tick. It never waits once the server
+     * is stopping, when no tick follows.
+     *
+     * @throws IllegalStateException when no tick can answer
+     */
+    <T> T readOnMainThread(String reason, java.util.function.Supplier<T> read) {
+        return onMainThread(reason, read, "", MAIN_READ_TIMEOUT);
+    }
+
+    /**
+     * {@link #readOnMainThread} for a flag with a cached value: off the main thread it waits only
+     * briefly and then, or when no tick can answer, returns {@code cached}.
+     */
+    <T> T readBrieflyOnMainThread(
+            String reason,
+            java.util.function.Supplier<T> read,
+            java.util.function.Supplier<T> cached) {
+        try {
+            return onMainThread(reason, read, "", BRIEF_READ_TIMEOUT);
+        } catch (IllegalStateException unanswered) {
+            if (isPrimaryThread()) {
+                throw unanswered;
+            }
+            return cached.get();
+        }
+    }
+
+    /**
+     * {@link #readOnMainThread} for a change: a caller that gives up does not take it back, and the
+     * exception says so.
+     */
+    <T> T writeOnMainThread(String reason, java.util.function.Supplier<T> write) {
+        return onMainThread(
+                reason,
+                write,
+                "; the change stays queued and is still applied on a later tick, unless the server"
+                        + " stops first",
+                MAIN_READ_TIMEOUT);
+    }
+
+    private <T> T onMainThread(
+            String reason,
+            java.util.function.Supplier<T> action,
+            String ifUnanswered,
+            java.time.Duration timeout) {
+        if (isPrimaryThread()) {
+            return action.get();
+        }
+        if (isStopping()) {
+            AsyncGuard.catchOp(this, reason);
+        }
+        var result = new java.util.concurrent.CompletableFuture<T>();
+        mainQueue.execute(() -> {
+            try {
+                result.complete(action.get());
+            } catch (RuntimeException | Error failure) {
+                result.completeExceptionally(failure);
+            }
+        });
+        try {
+            return result.get(timeout.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted: " + reason + ifUnanswered, interrupted);
+        } catch (java.util.concurrent.ExecutionException failure) {
+            throw new IllegalStateException("The " + reason + " failed", failure);
+        } catch (java.util.concurrent.TimeoutException failure) {
+            throw new IllegalStateException(
+                    "The server thread did not answer the " + reason + ifUnanswered, failure);
+        }
+    }
+
     @Override
     public boolean hasWhitelist() {
         return bridge.serverInfo().whitelistEnforced();
@@ -1011,7 +1446,8 @@ public class ErisServer extends UnsupportedServer {
     @Override
     public Set<String> getIPBans() {
         Set<String> addresses = new LinkedHashSet<>();
-        for (BanEntry entry : bridge.serverInfo().bannedIps()) {
+        for (BanEntry entry :
+                readOnMainThread("ban list read", () -> bridge.serverInfo().bannedIps())) {
             addresses.add(entry.target());
         }
         return addresses;
@@ -1061,16 +1497,16 @@ public class ErisServer extends UnsupportedServer {
         if (online != null) {
             return online;
         }
+        Optional<UUID> owner = currentOwner(name);
+        if (owner.isPresent()) {
+            return objects.offlinePlayer(owner.get(), playerCache.name(owner.get()));
+        }
         Optional<UUID> known = lookUp(name);
         if (known.isPresent()) {
-            return objects.offlinePlayer(known.get(), playerCache.name(known.get()));
+            return objects.unprovenOfflinePlayer(known.get(), playerCache.name(known.get()), name);
         }
         // Paper: a name without a profile gets the offline-mode UUID of that name.
-        UUID offline =
-                UUID.nameUUIDFromBytes(
-                        ("OfflinePlayer:" + name)
-                                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return objects.offlinePlayer(offline, name);
+        return objects.unprovenOfflinePlayer(ErisProfileBanList.offlineUuid(name), name, name);
     }
 
     @Override
@@ -1079,8 +1515,12 @@ public class ErisServer extends UnsupportedServer {
         if (online != null) {
             return online;
         }
+        Optional<UUID> owner = currentOwner(name);
+        if (owner.isPresent()) {
+            return objects.offlinePlayer(owner.get(), playerCache.name(owner.get()));
+        }
         return lookUp(name)
-                .map(uuid -> objects.offlinePlayer(uuid, playerCache.name(uuid)))
+                .map(uuid -> objects.unprovenOfflinePlayer(uuid, playerCache.name(uuid), name))
                 .orElse(null);
     }
 
@@ -1090,7 +1530,23 @@ public class ErisServer extends UnsupportedServer {
         if (online != null) {
             return online.getUniqueId();
         }
-        return lookUp(name).orElse(null);
+        return currentOwner(name).or(() -> lookUp(name)).orElse(null);
+    }
+
+    /**
+     * The UUID the game can prove holds the name (ADR-054 section 2). Main thread only: anything
+     * else found by name, here or in the cache, may be a former holder and is never banned by.
+     */
+    private Optional<UUID> currentOwner(String name) {
+        if (!isPrimaryThread()) {
+            return Optional.empty();
+        }
+        return bridge.profiles()
+                .currentOwner(name)
+                .map(owner -> {
+                    playerCache.name(owner.uuid(), owner.name());
+                    return owner.uuid();
+                });
     }
 
     /** A UUID by name: the directory on the main thread (refreshing the cache), else the cache. */
@@ -1111,7 +1567,11 @@ public class ErisServer extends UnsupportedServer {
         if (isPrimaryThread()) {
             for (OfflinePlayerBridge player : bridge.offlinePlayers().known()) {
                 playerCache.name(player.uuid(), player.name().orElse(null));
-                playerCache.of(player.uuid()).played = true;
+                // A connected player's flag was recorded on entry; a data file written during the
+                // first session must not overrule it.
+                if (objects.onlinePlayer(player.uuid()) == null) {
+                    playerCache.of(player.uuid()).played = true;
+                }
             }
         }
         for (UUID uuid : playerCache.all()) {

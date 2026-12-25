@@ -133,6 +133,23 @@ ADR-045 M2.
 | `TurtleEggMixin`, `RemoveBlockGoalMixin` | `destroyEgg`, `tick` | eggs trampled or stamped away (a use) |
 | `SnowGolemMixin`, `WitherRoseMixin` | `aiStep`, `createWitherRose` | snow trail, wither rose |
 | `ReplaceDiskMixin`, `ReplaceBlockMixin` | `apply` | frost walker and other enchantment blocks |
+## Game mode, food and health (ADR-043)
+
+`PlayerHooks#gameModeChange`, `#foodChange` and `EntityHooks#regainHealth`, decided after every mod
+had its say; a change a mod cancelled fires nothing. Each switch of `PlayerStateMixinSupport` is on
+only while a plugin listens. Causes come from a one-record note written before the call, which the NeoForge event claims at its
+construction.
+
+| Mixin | Target | What it asks about |
+|---|---|---|
+| `CommonHooksGameModeMixin` | `CommonHooks#onChangeGameType` | a real player's game mode change |
+| `GameModeCommandMixin`, `DefaultGameModeCommandMixin`, `ServerGamePacketListenerImplHardcoreMixin` | `setGameMode` calls | the cause only |
+| `PlayerFoodMixin`, `CakeBlockMixin`, `SaturationMobEffectMixin` | `FoodData#eat` calls | a meal |
+| `FoodDataMixin` | `FoodData#tick` | the point exhaustion takes; the cause `SATIATED` |
+| `EventHooksHealMixin` | `EventHooks#onLivingHeal` | every heal of a living entity in the world |
+| `PlayerFoodMixin`, `RegenerationMobEffectMixin`, `HealOrHarmMobEffectMixin`, `WitherBossMixin`, `WitherSkullMixin` | `heal` calls | the cause only |
+
+Mods that write `FoodData` or health directly are not covered.
 
 ## Item entities (ADR-044)
 
@@ -177,6 +194,8 @@ the ADR table. With no verdict recorded the whole cost is one `int` read (`Final
 | `FinalVetoEventHooksMixin` | `EventHooks` | `onBlockPlace`, `onMultiBlockPlace`, the five non-player teleport hooks, `onPistonMovePre`, `onExplosionDetonate`, `fireItemPickupPre` |
 | `FinalVetoEntitySectionMixin` | `PersistentEntitySectionManager#addEntity` | the inline `EntityJoinLevelEvent` post |
 | `ServerPlayerGameModeDestroyMixin` | `ServerPlayerGameMode#destroyBlock` | `@ModifyReturnValue` at `RETURN` (`require = 1`, no allocation): tells the bridge a player's break finished, so `BlockDropItemEvent` also fires for a creative or wrong-tool break (ADR-031 Amendment B) |
+| `EntityPluginDataMixin` | `Entity#saveWithoutId`, `Entity#load` | `@ModifyReturnValue` and `@Inject` at `TAIL` (`require = 1`, not behind the active check): plugin data under `BukkitValues` (ADR-019) |
+| `EntityTrackingOriginMixin` | `ServerLevel$EntityCallbacks#onTrackingStart` | `@Inject` at `TAIL` (`require = 1`, returns at once without plugins): the entity origin, saved as `Paper.Origin` (ADR-051) |
 
 `[plugins.veto]` of `eris.toml` (`VetoSettings`, read once when the plugins start) switches a group
 off; movement has no switch. A value a plugin edited is final too (ADR-031 Amendment A): the

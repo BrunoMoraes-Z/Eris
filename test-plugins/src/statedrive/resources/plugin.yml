@@ -1,0 +1,9 @@
+name: StateDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.statedrive.StateDrivePlugin
+api-version: '1.21'
+softdepend: [WorldEdit, WorldGuard]
+description: Eris fixture (ADR-050) that stages entity state changes and records their events.
+commands:
+  statedone:
+    description: The walking test client reports that its step ended.

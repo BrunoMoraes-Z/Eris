@@ -11,11 +11,18 @@ import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.ProfileData;
 import dev.brms.eris.bridge.WorldBridge;
+import java.lang.invoke.MethodHandles;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
+import java.util.Collections;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
+import net.kyori.adventure.bossbar.BossBar;
+import net.kyori.adventure.bossbar.BossBarImplementation;
 import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
@@ -35,8 +42,9 @@ import org.bukkit.entity.Tameable;
  * so there is exactly one wrapper per live player, world and entity (identity and {@code ==}
  * comparisons in plugins hold) and the CraftBukkit facade (ADR-012, option B) swaps the concrete
  * classes created here without touching a call site. Players are held strongly until they quit;
- * worlds for the life of the server (a few); other entities weakly, so an entity the game dropped
- * and no plugin references is collected, and while a plugin holds one {@code ==} still holds.
+ * worlds for the life of the server (a few); other entities weakly here and strongly by their game
+ * entity (ADR-059 decision 8), so a wrapper lives as long as its entity, is collected with it, and
+ * {@code ==} holds.
  */
 final class ErisObjects {
 
@@ -44,6 +52,7 @@ final class ErisObjects {
     private final GameBridge bridge;
     private final ErisConsoleSender console;
     private final CraftFacade facade;
+    private final BlockDataClasses blockDataClasses;
     private final ConcurrentHashMap<UUID, Player> players = new ConcurrentHashMap<>();
     // The bridge player of each wrapped player, for the wrappers that are not an ErisPlayer (the
     // CraftBukkit facade's CraftPlayer owns its ErisPlayer, so a plugin hands one to an API call).
@@ -54,16 +63,27 @@ final class ErisObjects {
 
     private static final class EntityRef extends WeakReference<Entity> {
         final UUID uuid;
+        final String typeKey;
 
-        EntityRef(UUID uuid, Entity entity, ReferenceQueue<Entity> queue) {
+        EntityRef(UUID uuid, String typeKey, Entity entity, ReferenceQueue<Entity> queue) {
             super(entity, queue);
             this.uuid = uuid;
+            this.typeKey = typeKey;
+        }
+
+        /** The wrapper, unless collected or made for another type that had this UUID. */
+        Entity of(String type) {
+            return typeKey.equals(type) ? get() : null;
         }
     }
 
     ErisObjects(ErisServer server, GameBridge bridge, CraftFacade facade) {
         this.server = server;
         this.facade = facade;
+        this.blockDataClasses =
+                facade == null
+                        ? new BlockDataClasses(MethodHandles.lookup(), ErisBlockData.class)
+                        : facade.blockDataClasses();
         this.bridge = bridge;
         this.console = new ErisConsoleSender(server, bridge.console());
     }
@@ -97,9 +117,44 @@ final class ErisObjects {
                 player.uuid(),
                 id -> {
                     server.playerCache().name(id, player.name());
+                    seedPlayed(id);
                     bridges.put(id, player);
                     return newPlayer(player);
                 });
+    }
+
+    /**
+     * Records when the player first and last played and whether before this session, so that an
+     * async task gets the right answer without any earlier main-thread read (ADR-009 Amendment D).
+     * Server thread.
+     */
+    void seedPlayed(UUID uuid) {
+        PlayerCache.Known known = server.playerCache().of(uuid);
+        dev.brms.eris.bridge.OfflinePlayerBridge data = bridge.offlinePlayers().byUuid(uuid);
+        known.played = data.hasPlayedBefore();
+        known.first = data.firstPlayed();
+        known.last = data.lastPlayed();
+    }
+
+    /**
+     * Keeps a connected player's profile for reads that no tick can answer; a player who is not
+     * connected keeps the last one. Server thread.
+     */
+    Optional<ProfileData> rememberProfile(UUID uuid) {
+        Optional<ProfileData> live = bridge.profiles().ofPlayer(uuid);
+        live.ifPresent(profile -> server.playerCache().of(uuid).profile = profile);
+        return live;
+    }
+
+    private final PendingSpawns pendingSpawns = new PendingSpawns();
+
+    PendingSpawns pendingSpawns() {
+        return pendingSpawns;
+    }
+
+    /** The CraftBukkit facade, null on a server without it. */
+    CraftFacade facade() {
+        return facade;
     }
 
     private Player newPlayer(PlayerBridge player) {
@@ -161,9 +216,20 @@ final class ErisObjects {
                                         : facade.newWorld(server, world));
     }
 
+    private Entity refusedBolt;
+
+    /**
+     * Holds on to the last refused lightning bolt: the plugin that struck it gets this wrapper, and
+     * nothing else keeps it alive between the event and the return (ADR-050).
+     */
+    void refusedBolt(Entity bolt) {
+        refusedBolt = bolt;
+    }
+
     /** Drops the wrapper of an unloaded world; a later load creates a fresh one. */
     void forgetWorld(String key) {
         worlds.remove(key);
+        refusedBolt = null;
     }
 
     /** The wrapper of the loaded world with this dimension key, or null when it is not loaded. */
@@ -182,8 +248,8 @@ final class ErisObjects {
     }
 
     /**
-     * The wrapper of any entity: the player wrapper for a player, otherwise one per entity UUID,
-     * held weakly.
+     * The wrapper of any entity: the player wrapper for a player, otherwise one per entity UUID and
+     * type, held weakly here and retained by the game entity of this lookup.
      */
     Entity entity(EntityBridge entity) {
         if (entity instanceof PlayerBridge player) {
@@ -195,22 +261,25 @@ final class ErisObjects {
             entities.remove(ref.uuid, ref);
         }
         EntityRef known = entities.get(entity.uuid());
-        Entity existing = known == null ? null : known.get();
+        Entity existing = known == null ? null : known.of(entity.typeKey());
         if (existing != null) {
+            // Through the bridge of this lookup: after a reload it has the new game object.
+            entity.retainWrapper(existing);
             return existing;
         }
         Entity[] result = new Entity[1];
         entities.compute(
                 entity.uuid(),
                 (id, old) -> {
-                    Entity current = old == null ? null : old.get();
+                    Entity current = old == null ? null : old.of(entity.typeKey());
                     if (current == null) {
                         current = create(entity);
-                        old = new EntityRef(id, current, collected);
+                        old = new EntityRef(id, entity.typeKey(), current, collected);
                     }
                     result[0] = current;
                     return old;
                 });
+        entity.retainWrapper(result[0]);
         return result[0];
     }
 
@@ -225,9 +294,88 @@ final class ErisObjects {
                         : facade.newItemEntity(server, entity));
     }
 
+    /**
+     * The Eris wrapper of a type the API's events or protection plugins demand (ADR-045, ADR-050),
+     * or null for any other.
+     */
+    static org.bukkit.entity.LivingEntity typed(
+            ErisServer server, LivingEntityBridge entity, String typeKey) {
+        // An if chain, not a switch, as everywhere in this class.
+        if ("minecraft:pig".equals(typeKey)) {
+            return new ErisPig(server, entity);
+        }
+        if ("minecraft:creeper".equals(typeKey)) {
+            return new ErisCreeper(server, entity);
+        }
+        if ("minecraft:zombified_piglin".equals(typeKey)) {
+            return new ErisPigZombie(server, entity);
+        }
+        if ("minecraft:enderman".equals(typeKey)) {
+            return new ErisEnderman(server, entity);
+        }
+        if ("minecraft:snow_golem".equals(typeKey)) {
+            return new ErisSnowman(server, entity);
+        }
+        if ("minecraft:wither".equals(typeKey)) {
+            return new ErisWither(server, entity);
+        }
+        return null;
+    }
+
+    /**
+     * The entity as the given type: its own wrapper when it has that type, else, for a mod's
+     * subclass of the vanilla class, a wrapper made for this event. Null when it is not living.
+     */
+    <T extends Entity> T typedEntity(EntityBridge entity, Class<T> type, String typeKey) {
+        Entity own = entity(entity);
+        if (type.isInstance(own)) {
+            return type.cast(own);
+        }
+        if (!(entity instanceof LivingEntityBridge living)) {
+            return null;
+        }
+        return type.cast(
+                facade == null
+                        ? typed(server, living, typeKey)
+                        : facade.newTypedEntity(server, living, typeKey));
+    }
+
+    /** A new wrapper; a mod's type learns what it is from its entity (ADR-057 section 7). */
     private Entity create(EntityBridge entity) {
+        EntityType type = ErisEntity.typeOf(entity.typeKey());
+        if (ModdedEnums.isAdded(type)) {
+            ModdedEnums.learn(type, entity.entityKind(), apiClass(shapeOf(entity)));
+        }
+        return wrapper(entity);
+    }
+
+    /** The API interface a wrapper of this shape implements, the most specific one. */
+    private static Class<? extends Entity> apiClass(EntityShape shape) {
+        // An if chain, not a switch, as everywhere in this class.
+        if (shape == EntityShape.TAMEABLE) {
+            return Tameable.class;
+        }
+        if (shape == EntityShape.ANIMALS) {
+            return Animals.class;
+        }
+        if (shape == EntityShape.MONSTER || shape == EntityShape.AGEABLE_MONSTER) {
+            return Monster.class;
+        }
+        if (shape == EntityShape.CREATURE || shape == EntityShape.AGEABLE_CREATURE) {
+            return Creature.class;
+        }
+        if (shape == EntityShape.MOB) {
+            return Mob.class;
+        }
+        if (shape == EntityShape.PROJECTILE) {
+            return Projectile.class;
+        }
+        return shape == EntityShape.LIVING ? org.bukkit.entity.LivingEntity.class : Entity.class;
+    }
+
+    private Entity wrapper(EntityBridge entity) {
         if ("minecraft:lightning_bolt".equals(entity.typeKey())) {
-            return new ErisLightning(server, entity, false);
+            return new ErisLightning(server, entity);
         }
         if ("minecraft:item".equals(entity.typeKey())) {
             return facade == null
@@ -246,9 +394,15 @@ final class ErisObjects {
                 return decoration;
             }
         }
+        if (facade == null && entity instanceof LivingEntityBridge living) {
+            Entity typed = typed(server, living, entity.typeKey());
+            if (typed != null) {
+                return typed;
+            }
+        }
         if (entity instanceof LivingEntityBridge living) {
             return facade == null
-                    ? named(living)
+                    ? livingOf(living)
                     : facade.newLivingEntity(server, living, shapeOf(living));
         }
         if (facade == null && "minecraft:small_fireball".equals(entity.typeKey())) {
@@ -265,19 +419,78 @@ final class ErisObjects {
                 : facade.newEntity(server, entity, shapeOf(entity));
     }
 
-    /** The wrapper of a mob plugins test by its own type (ADR-045), or else the shape's. */
-    private Entity named(LivingEntityBridge living) {
-        String type = living.typeKey();
-        if ("minecraft:enderman".equals(type)) {
-            return new ErisEnderman(server, living);
+    /**
+     * The class of the wrapper {@link #create} gives an entity of a vanilla type, so that a spawn
+     * by class can be refused before it happens. Null when a facade does not say.
+     */
+    Class<?> wrapperClass(String typeKey, EntityShape shape, boolean living) {
+        if ("minecraft:lightning_bolt".equals(typeKey)) {
+            return ErisLightning.class;
         }
-        if ("minecraft:snow_golem".equals(type)) {
-            return new ErisSnowman(server, living);
+        if (facade != null) {
+            return facade.wrapperClass(typeKey, shape, living);
         }
-        if ("minecraft:wither".equals(type)) {
-            return new ErisWither(server, living);
+        if ("minecraft:hopper_minecart".equals(typeKey)) {
+            return ErisHopperMinecart.class;
         }
-        return livingOf(living);
+        if ("minecraft:chest_minecart".equals(typeKey)) {
+            return ErisStorageMinecart.class;
+        }
+        if ("minecraft:tnt".equals(typeKey)) {
+            return ErisTntPrimed.class;
+        }
+        if ("minecraft:end_crystal".equals(typeKey)) {
+            return ErisEnderCrystal.class;
+        }
+        if ("minecraft:armor_stand".equals(typeKey)) {
+            return ErisArmorStand.class;
+        }
+        if ("minecraft:pig".equals(typeKey)) {
+            return ErisPig.class;
+        }
+        if ("minecraft:creeper".equals(typeKey)) {
+            return ErisCreeper.class;
+        }
+        if ("minecraft:zombified_piglin".equals(typeKey)) {
+            return ErisPigZombie.class;
+        }
+        if ("minecraft:enderman".equals(typeKey)) {
+            return ErisEnderman.class;
+        }
+        if ("minecraft:snow_golem".equals(typeKey)) {
+            return ErisSnowman.class;
+        }
+        if ("minecraft:wither".equals(typeKey)) {
+            return ErisWither.class;
+        }
+        if (living) {
+            if (shape == EntityShape.TAMEABLE) {
+                return ErisTameable.class;
+            }
+            if (shape == EntityShape.ANIMALS) {
+                return ErisAnimals.class;
+            }
+            if (shape == EntityShape.AGEABLE_MONSTER) {
+                return ErisAgeableMonster.class;
+            }
+            if (shape == EntityShape.MONSTER) {
+                return ErisMonster.class;
+            }
+            if (shape == EntityShape.AGEABLE_CREATURE) {
+                return ErisAgeable.class;
+            }
+            if (shape == EntityShape.CREATURE) {
+                return ErisCreature.class;
+            }
+            return shape == EntityShape.MOB ? ErisMob.class : ErisLivingEntity.class;
+        }
+        if ("minecraft:small_fireball".equals(typeKey)) {
+            return ErisSmallFireball.class;
+        }
+        if ("minecraft:fireball".equals(typeKey)) {
+            return ErisLargeFireball.class;
+        }
+        return shape == EntityShape.PROJECTILE ? ErisProjectile.class : ErisEntity.class;
     }
 
     /** The wrapper of a type protection plugins test for (ADR-039), or null for any other. */
@@ -339,8 +552,9 @@ final class ErisObjects {
 
     /**
      * The shape of an entity type. A vanilla key keeps exactly the interface Paper's {@code
-     * EntityType} gives it (the API class); category and tameable flag decide only for keys the API
-     * does not know (a mod's). A test asserts the two derivations agree for every vanilla type.
+     * EntityType} gives it (the API class); category and tameable flag decide for a mod's key,
+     * whose added constant has only a placeholder class (ADR-057), and for a key with no constant.
+     * A test asserts the two derivations agree for every vanilla type.
      */
     static EntityShape shapeOf(
             String typeKey,
@@ -348,7 +562,10 @@ final class ErisObjects {
             boolean tameable,
             boolean living) {
         EntityType type = ErisEntity.typeOf(typeKey);
-        if (type != EntityType.UNKNOWN && type.getEntityClass() != null) {
+        // An added constant's class is only a placeholder (ADR-057): the category decides.
+        if (type != EntityType.UNKNOWN
+                && !ModdedEnums.isAdded(type)
+                && type.getEntityClass() != null) {
             return fromApi(type.getEntityClass(), living);
         }
         return fromCategory(category, tameable, living);
@@ -364,11 +581,14 @@ final class ErisObjects {
         if (Animals.class.isAssignableFrom(type)) {
             return EntityShape.ANIMALS;
         }
+        // Only the API knows which of the others are Ageable: a mod's entity (category only)
+        // never gets these two shapes.
+        boolean ageable = org.bukkit.entity.Ageable.class.isAssignableFrom(type);
         if (Monster.class.isAssignableFrom(type)) {
-            return EntityShape.MONSTER;
+            return ageable ? EntityShape.AGEABLE_MONSTER : EntityShape.MONSTER;
         }
         if (Creature.class.isAssignableFrom(type)) {
-            return EntityShape.CREATURE;
+            return ageable ? EntityShape.AGEABLE_CREATURE : EntityShape.CREATURE;
         }
         if (Mob.class.isAssignableFrom(type)) {
             return EntityShape.MOB;
@@ -411,8 +631,14 @@ final class ErisObjects {
         if (shape == EntityShape.ANIMALS) {
             return new ErisAnimals(server, living);
         }
+        if (shape == EntityShape.AGEABLE_MONSTER) {
+            return new ErisAgeableMonster(server, living);
+        }
         if (shape == EntityShape.MONSTER) {
             return new ErisMonster(server, living);
+        }
+        if (shape == EntityShape.AGEABLE_CREATURE) {
+            return new ErisAgeable(server, living);
         }
         if (shape == EntityShape.CREATURE) {
             return new ErisCreature(server, living);
@@ -446,49 +672,65 @@ final class ErisObjects {
 
     /** Block data over a canonical state string; {@code explicit} is null for data of the world. */
     ErisBlockData blockData(String state, java.util.Set<String> explicit) {
-        String key = Blocks.keyOf(state);
-        if (key.endsWith("_wall_sign") && !key.endsWith("_hanging_sign")) {
-            return new ErisWallSignData(server, state, explicit);
-        }
-        if (key.endsWith("_sign")
-                && !key.endsWith("_wall_sign")
-                && !key.endsWith("_hanging_sign")) {
-            return new ErisSignData(server, state, explicit);
-        }
-        if (facade != null) {
-            return facade.newBlockData(server, state, explicit);
-        }
-        return state.contains("waterlogged=")
-                ? new ErisWaterloggedData(server, state, explicit)
-                : new ErisBlockData(server, state, explicit);
+        return blockDataClasses.create(server, state, explicit);
     }
 
     /** A block state snapshot; a placed one reads the pending loot of its block once. */
     ErisBlockState blockState(ErisBlock block, ErisBlockData data, boolean placed) {
-        return blockState(block, data, placed, placed ? pendingLoot(block, data) : null);
+        return blockState(
+                block, data, placed, placed ? pendingLoot(block, data) : null, false, null);
     }
 
-    /** A block state snapshot with a loot value already captured ({@code null}: not lootable). */
+    /** {@code getState(false)}: a placed state whose persistent data is the block entity's. */
+    ErisBlockState liveBlockState(ErisBlock block, ErisBlockData data) {
+        return blockState(
+                block,
+                data,
+                true,
+                pendingLoot(block, data),
+                false,
+                StateData.live(block, data.getMaterial()));
+    }
+
+    /**
+     * A block state with a loot value already captured ({@code null}: not lootable). Without {@code
+     * held} persistent data, a typed state captures it from the world.
+     */
     ErisBlockState blockState(
             ErisBlock block,
             ErisBlockData data,
             boolean placed,
-            dev.brms.eris.bridge.BlockLoot loot) {
+            dev.brms.eris.bridge.BlockLoot loot,
+            boolean lootChanged,
+            StateData held) {
         String name = data.getMaterial().name();
         if (name.endsWith("_SIGN") || name.endsWith("_HANGING_SIGN")) {
-            ErisSign sign = new ErisSign(block, data, placed);
+            ErisSign sign =
+                    new ErisSign(block, data, placed, pluginData(block, data, placed, held));
             return facade == null ? sign : facade.newSignState(block, data, placed, sign);
         }
         if (name.equals("CHEST") || name.equals("TRAPPED_CHEST")) {
-            ErisChest chest = new ErisChest(block, data, placed, loot);
+            ErisChest chest =
+                    new ErisChest(block, data, placed, loot, pluginData(block, data, placed, held));
+            if (lootChanged) {
+                chest.copiedChange();
+            }
             return facade == null ? chest : facade.newChestState(block, data, placed, chest);
         }
         if (name.equals("HOPPER")) {
-            ErisHopper hopper = new ErisHopper(block, data, placed, loot);
+            ErisHopper hopper =
+                    new ErisHopper(
+                            block, data, placed, loot, pluginData(block, data, placed, held));
+            if (lootChanged) {
+                hopper.copiedChange();
+            }
             return facade == null ? hopper : facade.newHopperState(block, data, placed, hopper);
         }
         if (loot != null) {
             ErisLootableState lootable = new ErisLootableState(block, data, placed, loot);
+            if (lootChanged) {
+                lootable.copiedChange();
+            }
             return facade == null
                     ? lootable
                     : facade.newLootableState(block, data, placed, lootable);
@@ -496,6 +738,11 @@ final class ErisObjects {
         return facade == null
                 ? new ErisBlockState(block, data, placed)
                 : facade.newBlockState(block, data, placed);
+    }
+
+    private static StateData pluginData(
+            ErisBlock block, ErisBlockData data, boolean placed, StateData held) {
+        return held != null ? held : StateData.capture(block, data.getMaterial(), placed);
     }
 
     /** The holder state of a block without a typed state, for an item transfer (ADR-039). */
@@ -526,42 +773,72 @@ final class ErisObjects {
     /** A detached stack over a snapshot. */
     ErisItemStack itemStack(dev.brms.eris.bridge.ItemSnapshot snapshot) {
         return facade == null
-                ? new ErisItemStack(server, snapshot) {}
+                ? new ErisItemStack(server, snapshot)
                 : facade.newItemStack(server, snapshot);
     }
 
     // The inventory of the player whose death event is running, main thread only.
-    private DeathSlots dying;
+    private DeathStacks dying;
 
-    /** The dying player's inventory when {@code inventory} is that one, or null. */
-    DeathSlots dying(dev.brms.eris.bridge.InventoryBridge inventory) {
-        DeathSlots slots = dying;
-        return slots != null && server.isPrimaryThread() && slots.covers(inventory) ? slots : null;
-    }
-
-    /** Sets the dying player's inventory and returns the one of an outer death event. */
-    DeathSlots dying(DeathSlots slots) {
-        DeathSlots outer = dying;
-        dying = slots;
+    /** Sets the stacks of the dying player and returns those of an outer death event. */
+    DeathStacks dying(DeathStacks stacks) {
+        DeathStacks outer = dying;
+        dying = stacks;
         return outer;
     }
 
-    /** A stack over a cell of its own kind. */
-    ErisItemStack itemStack(ErisItemStack.Cell cell) {
-        return facade == null
-                ? new ErisItemStack(server, cell) {}
-                : facade.newItemStack(server, cell);
+    /**
+     * The instance to build a view over for a stack just read from {@code inventory}: in the death
+     * event of its owner the one the event already has for the object.
+     */
+    dev.brms.eris.bridge.LiveStack held(
+            dev.brms.eris.bridge.InventoryBridge inventory, dev.brms.eris.bridge.LiveStack stack) {
+        return dyingOwns(inventory) ? dying.give(stack) : stack;
     }
 
-    /** A stack that is a live view of one slot. */
-    ErisItemStack mirror(dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
-        DeathSlots slots = dying(inventory);
-        if (slots != null) {
-            return slots.view(slot);
-        }
+    /** Whether the death event of the owner of {@code inventory} is running on this thread. */
+    boolean dyingOwns(dev.brms.eris.bridge.InventoryBridge inventory) {
+        DeathStacks stacks = dying;
+        return stacks != null && server.isPrimaryThread() && stacks.covers(inventory);
+    }
+
+    /** A view of a game stack object (ADR-049). */
+    ErisItemStack mirror(dev.brms.eris.bridge.LiveStack stack) {
         return facade == null
-                ? new ErisItemStack(server, inventory, slot) {}
-                : facade.newItemStackMirror(server, inventory, slot);
+                ? new ErisItemStack(server, stack)
+                : facade.newItemStackMirror(server, stack);
+    }
+
+    /**
+     * The view of the stack in a slot, or {@code null} for an empty slot.
+     *
+     * @param peek whether pending loot is left alone where the platform can do so
+     */
+    ErisItemStack view(dev.brms.eris.bridge.InventoryBridge inventory, int slot, boolean peek) {
+        dev.brms.eris.bridge.LiveStack stack =
+                peek ? inventory.peekLive(slot) : inventory.live(slot);
+        return stack == null ? null : mirror(held(inventory, stack));
+    }
+
+    /**
+     * The stack in a player's hand as an event hands it out: the live object, as Paper's mirror
+     * (ADR-049), or {@code null} for an empty hand.
+     */
+    ErisItemStack heldView(dev.brms.eris.bridge.PlayerBridge player, boolean offHand) {
+        return view(
+                player.inventory(),
+                offHand ? ErisPlayerInventory.OFF_HAND : player.heldSlot(),
+                false);
+    }
+
+    /** The stack in a hand: never null, and for an empty slot a stack that is in no slot. */
+    ErisItemStack hand(dev.brms.eris.bridge.InventoryBridge inventory, int slot) {
+        dev.brms.eris.bridge.LiveStack stack = inventory.live(slot);
+        return stack != null
+                ? mirror(held(inventory, stack))
+                : itemStack(
+                        dev.brms.eris.bridge.ItemSnapshot.of(
+                                dev.brms.eris.bridge.ItemSnapshot.EMPTY_KEY, 0));
     }
 
     /** The wrapper of a container, with the holder and title a plugin gave it when it made it. */
@@ -731,6 +1008,15 @@ final class ErisObjects {
     }
 
     /** A new, mutable profile. */
+    /**
+     * A view found by a name that nothing proves the player still holds: reads use the UUID, bans
+     * go by {@code askedName} (ADR-054). Never the online {@code Player} of that UUID, who is
+     * someone with another name.
+     */
+    OfflinePlayer unprovenOfflinePlayer(UUID uuid, String nameHint, String askedName) {
+        return new ErisOfflinePlayer(server, uuid, nameHint, askedName);
+    }
+
     ErisPlayerProfile profile(UUID uuid, String name) {
         return new ErisPlayerProfile(server, uuid, name);
     }
@@ -779,8 +1065,57 @@ final class ErisObjects {
         return new ErisConsoleSender(server, sender);
     }
 
+    /** The Adventure bars each player sees (ADR-053); the sets are read from any thread. */
+    private final Map<UUID, Set<BossBar>> bossBars = new ConcurrentHashMap<>();
+
+    /** Shows an Adventure bar. Server thread; a player who has left is ignored. */
+    void showBossBar(PlayerBridge player, BossBar bar) {
+        UUID uuid = player.uuid();
+        // A queued call may run after the quit, when nothing would hide the bar again.
+        if (!isWrapped(uuid) || bridge.player(uuid).isEmpty()) {
+            return;
+        }
+        BossBarImplementation.get(bar, ErisBossBarImplementation.class).show(server, player);
+        bossBars.computeIfAbsent(uuid, id -> ConcurrentHashMap.newKeySet()).add(bar);
+    }
+
+    /** Hides an Adventure bar. Server thread. */
+    void hideBossBar(PlayerBridge player, BossBar bar) {
+        Set<BossBar> active = bossBars.get(player.uuid());
+        if (active != null && active.remove(bar)) {
+            BossBarImplementation.get(bar, ErisBossBarImplementation.class).hide(player);
+        }
+    }
+
+    Iterable<BossBar> activeBossBars(UUID uuid) {
+        Set<BossBar> active = bossBars.get(uuid);
+        return active == null ? Set.of() : Collections.unmodifiableSet(active);
+    }
+
+    /** Without this a bar shown to a player who left would keep its listener for ever. */
+    private void hideBossBars(UUID uuid) {
+        Set<BossBar> active = bossBars.get(uuid);
+        PlayerBridge player = bridges.get(uuid);
+        if (active == null || player == null) {
+            return;
+        }
+        for (BossBar bar : active.toArray(BossBar[]::new)) {
+            try {
+                hideBossBar(player, bar);
+            } catch (RuntimeException failure) {
+                server.getLogger()
+                        .log(
+                                Level.WARNING,
+                                "Could not hide a boss bar from a leaving player",
+                                failure);
+            }
+        }
+        bossBars.remove(uuid);
+    }
+
     /** Drops the wrapper of a player who left. */
     void forget(UUID uuid) {
+        hideBossBars(uuid);
         players.remove(uuid);
         bridges.remove(uuid);
         server.permissions().detach(uuid);

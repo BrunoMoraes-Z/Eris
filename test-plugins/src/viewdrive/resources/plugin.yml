@@ -1,0 +1,4 @@
+name: ViewDrive
+version: '1.0'
+main: dev.brms.eris.fixture.viewdrive.ViewDrivePlugin
+api-version: '1.21'

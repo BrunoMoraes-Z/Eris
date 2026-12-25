@@ -117,6 +117,8 @@ public final class NmsGameTests {
                     helper,
                     granted.contains("perm=PermissibleBase/false/true/false/true"),
                     "perm: " + granted);
+            // ADR-059: the watchdog class as WorldEdit reads it.
+            require(helper, granted.contains("watchdog=true/true"), "watchdog: " + granted);
 
             require(helper, ungranted.contains("ERR(NoClassDefFoundError"), ungranted);
             require(helper, !ungranted.contains("=ok"), ungranted);
@@ -179,14 +181,12 @@ public final class NmsGameTests {
             require(helper, wrapper != null, "pig wrapper");
             require(
                     helper,
-                    wrapper.getClass()
-                            .getName()
-                            .equals("org.bukkit.craftbukkit.entity.CraftAnimals"),
+                    wrapper.getClass().getName().equals("org.bukkit.craftbukkit.entity.CraftPig"),
                     "pig class " + wrapper.getClass().getName());
             require(
                     helper,
                     wrapper.getClass().getMethod("getHandle").invoke(wrapper) == pig,
-                    "CraftAnimals#getHandle is the pig");
+                    "CraftPig#getHandle is the pig");
             // The shape keeps its chain (ADR-036 Amendment B): an Animals, a CraftLivingEntity.
             require(
                     helper,
@@ -323,8 +323,7 @@ public final class NmsGameTests {
      * follow. The disable callback switches the hook off now instead of within a second. The plugin
      * registers nothing itself.
      */
-    private static void removeHandlers(Object server, Object plugin)
-            throws ReflectiveOperationException {
+    static void removeHandlers(Object server, Object plugin) throws ReflectiveOperationException {
         Class<?> type = pluginClass(plugin);
         Class.forName("org.bukkit.event.HandlerList", true, type.getClassLoader())
                 .getMethod("unregisterAll", type)
@@ -348,11 +347,11 @@ public final class NmsGameTests {
         throw new NoSuchFieldException(name);
     }
 
-    private interface Calls {
+    interface Calls {
         Object call(String name, Object[] args) throws ReflectiveOperationException;
     }
 
-    private static Object proxy(ClassLoader layer, Class<?> type, Calls calls) {
+    static Object proxy(ClassLoader layer, Class<?> type, Calls calls) {
         return java.lang.reflect.Proxy.newProxyInstance(
                 layer,
                 new Class<?>[] {type},

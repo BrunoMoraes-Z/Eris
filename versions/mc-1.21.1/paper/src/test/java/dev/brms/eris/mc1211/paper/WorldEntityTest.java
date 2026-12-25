@@ -90,6 +90,7 @@ class WorldEntityTest {
                         PlayerDeathEvent.class,
                         PlayerChangedWorldEvent.class,
                         PlayerRespawnEvent.class,
+                        org.bukkit.event.world.WorldInitEvent.class,
                         WorldLoadEvent.class)) {
             Bukkit.getPluginManager()
                     .registerEvent(
@@ -184,6 +185,74 @@ class WorldEntityTest {
         assertThat(world.getGameRuleValue("noSuchRule")).isNull();
         assertThat(world.equals(Bukkit.getWorld("world"))).isTrue();
         assertThat(world.equals(Bukkit.getWorld("world_nether"))).isFalse();
+    }
+
+    @Test
+    void generationStorageAndRuleListingsAreAnsweredFromTheWorld(@TempDir Path container)
+            throws IOException {
+        World world = Bukkit.getWorld("world");
+        World nether = Bukkit.getWorld("world_nether");
+        World modded = Bukkit.getWorlds().get(2);
+        assertThat(world.getGenerator()).isNull();
+        assertThat(world.getBiomeProvider()).isNull();
+
+        // The bridge's folder is the answer: a stale copy in the world container never wins, and
+        // a nested level-name is found (ADR-055).
+        Path before = bridge.serverInfo.worldContainer;
+        bridge.serverInfo.worldContainer = container;
+        try {
+            Path stale = Files.createDirectories(container.resolve("main"));
+            Files.writeString(stale.resolve("uid.dat"), "stale");
+            Path live = container.resolve("worlds").resolve("main");
+            bridge.worlds.world("minecraft:overworld").folder = live;
+            bridge.worlds.world("minecraft:the_nether").folder = live.resolve("DIM-1");
+            assertThat(world.getWorldFolder()).isEqualTo(live.toFile());
+            assertThat(nether.getWorldFolder()).isEqualTo(live.resolve("DIM-1").toFile());
+            assertThat(modded.getWorldFolder())
+                    .isEqualTo(bridge.worlds.world(modded.getKey().toString()).folder.toFile());
+        } finally {
+            bridge.serverInfo.worldContainer = before;
+        }
+
+        FakeWorlds.FakeWorld fake = bridge.worlds.world("minecraft:overworld");
+        assertThat(world.getGameRules()).contains("doDaylightCycle").isSorted();
+        assertThat(world.getGameRules()).allMatch(world::isGameRule);
+        assertThatThrownBy(() -> world.isGameRule("")).isInstanceOf(IllegalArgumentException.class);
+        String old = fake.rules.put("spawnChunkRadius", "2");
+        bridge.worlds.world("minecraft:the_nether").rules.put("spawnChunkRadius", "2");
+        assertThat(world.getKeepSpawnInMemory()).isTrue();
+        assertThat(nether.getKeepSpawnInMemory()).isFalse();
+        fake.rules.put("spawnChunkRadius", "0");
+        assertThat(world.getKeepSpawnInMemory()).isFalse();
+        if (old == null) {
+            fake.rules.remove("spawnChunkRadius");
+        } else {
+            fake.rules.put("spawnChunkRadius", old);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("removal") // legacy ids are what plugins call
+    void effectTypesAnswerPapersIdsAndCategories() {
+        var speed = org.bukkit.potion.PotionEffectType.SPEED;
+        assertThat(speed.getId()).isEqualTo(1);
+        assertThat(org.bukkit.potion.PotionEffectType.INFESTED.getId()).isEqualTo(39);
+        assertThat(org.bukkit.potion.PotionEffectType.getById(8))
+                .isEqualTo(org.bukkit.potion.PotionEffectType.JUMP_BOOST);
+        assertThat(org.bukkit.potion.PotionEffectType.getById(400)).isNull();
+        assertThat(speed.getCategory())
+                .isEqualTo(org.bukkit.potion.PotionEffectTypeCategory.BENEFICIAL);
+        assertThat(org.bukkit.potion.PotionEffectType.POISON.getCategory())
+                .isEqualTo(org.bukkit.potion.PotionEffectTypeCategory.HARMFUL);
+        assertThat(org.bukkit.potion.PotionEffectType.GLOWING.getCategory())
+                .isEqualTo(org.bukkit.potion.PotionEffectTypeCategory.NEUTRAL);
+
+        var modded =
+                new ErisPotionEffectType(
+                        "mod:b", () -> List.of("mod:b", "minecraft:speed", "mod:a"));
+        assertThat(modded.getId()).isEqualTo(41);
+        assertThat(modded.getCategory())
+                .isEqualTo(org.bukkit.potion.PotionEffectTypeCategory.NEUTRAL);
     }
 
     @Test
@@ -294,6 +363,33 @@ class WorldEntityTest {
                     .as(type.name())
                     .isFalse();
         }
+    }
+
+    @Test
+    void theAgeableNonAnimalsAreAgeableWithoutTheFacade() {
+        var at = new LocationRecord("minecraft:overworld", 6, 70, 6, 0, 0);
+        World world = Bukkit.getWorld("world");
+        for (String key :
+                new String[] {
+                    "villager",
+                    "wandering_trader",
+                    "zombie",
+                    "husk",
+                    "drowned",
+                    "zombie_villager",
+                    "zombified_piglin",
+                    "piglin",
+                    "piglin_brute",
+                    "zoglin"
+                }) {
+            var fake = new FakeWorlds.FakeLiving(bridge, "minecraft:" + key, at);
+            assertThat(world.getEntity(fake.uuid()))
+                    .as(key)
+                    .isInstanceOf(org.bukkit.entity.Creature.class)
+                    .isInstanceOf(org.bukkit.entity.Ageable.class);
+        }
+        var cow = new FakeWorlds.FakeLiving(bridge, "minecraft:cow", at);
+        assertThat(world.getEntity(cow.uuid())).isInstanceOf(org.bukkit.entity.Ageable.class);
     }
 
     @Test
@@ -623,6 +719,37 @@ class WorldEntityTest {
         bridge.worldLoad.fire(
                 new dev.brms.eris.bridge.WorldLoad(bridge.worlds.world("minecraft:overworld")));
         assertThat(last(WorldLoadEvent.class).getWorld()).isSameAs(Bukkit.getWorld("world"));
+        // ADR-059: one init event per load, before it.
+        assertThat(seen)
+                .extracting(event -> event.getClass().getSimpleName())
+                .containsSubsequence("WorldInitEvent", "WorldLoadEvent")
+                .containsOnlyOnce("WorldInitEvent");
+        assertThat(last(org.bukkit.event.world.WorldInitEvent.class).getWorld())
+                .isSameAs(Bukkit.getWorld("world"));
+    }
+
+    @Test
+    void getTagsListsEveryTagOfTheRegistryWithPapersRules() {
+        for (String registry : List.of(org.bukkit.Tag.REGISTRY_BLOCKS, "items")) {
+            assertThat(Bukkit.getTags(registry, org.bukkit.Material.class))
+                    .extracting(tag -> tag.getKey().toString())
+                    .containsExactly("minecraft:logs", "minecraft:planks", "minecraft:music_discs");
+        }
+        // The members are those of getTag: a modded one has no Material.
+        assertThat(Bukkit.getTags("blocks", org.bukkit.Material.class))
+                .filteredOn(tag -> tag.getKey().getKey().equals("planks"))
+                .singleElement()
+                .satisfies(tag ->
+                        assertThat(tag.getValues())
+                                .containsExactly(org.bukkit.Material.OAK_PLANKS));
+        assertThatThrownBy(() -> Bukkit.getTags("blocks", org.bukkit.entity.EntityType.class))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(
+                        "Block namespace (org.bukkit.entity.EntityType) must have material type");
+        assertThatThrownBy(() -> Bukkit.getTags("nonsense", org.bukkit.Material.class))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Bukkit.getTags("fluids", org.bukkit.Fluid.class))
+                .isInstanceOf(UnsupportedOperationException.class);
     }
 
     @Test

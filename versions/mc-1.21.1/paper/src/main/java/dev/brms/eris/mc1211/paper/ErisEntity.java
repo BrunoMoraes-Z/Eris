@@ -30,6 +30,7 @@ import org.bukkit.metadata.MetadataValue;
 import org.bukkit.permissions.Permission;
 import org.bukkit.permissions.PermissionAttachment;
 import org.bukkit.permissions.PermissionAttachmentInfo;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.util.Vector;
 
@@ -55,6 +56,7 @@ public class ErisEntity extends UnsupportedEntity {
     private final ErisServer server;
     private final EntityBridge bridge;
     private volatile Entity owner;
+    private volatile PersistentDataContainer persistentData;
 
     protected ErisEntity(ErisServer server, EntityBridge bridge) {
         this.server = server;
@@ -71,6 +73,11 @@ public class ErisEntity extends UnsupportedEntity {
         return server;
     }
 
+    /** A write that runs now on the server thread, otherwise on the next tick (facade use). */
+    protected final void onServerThread(String method, Runnable write) {
+        AsyncGuard.run(server, method, write);
+    }
+
     /**
      * Tells this object that another one is the Bukkit object plugins see (the CraftBukkit facade
      * forwards to an Eris object it owns). Events and results then carry the owner, so identity and
@@ -84,6 +91,18 @@ public class ErisEntity extends UnsupportedEntity {
     protected final Entity self() {
         Entity current = owner;
         return current != null ? current : this;
+    }
+
+    // --- Persistent data (ADR-019) ------------------------------------------------------------
+
+    @Override
+    public PersistentDataContainer getPersistentDataContainer() {
+        PersistentDataContainer container = persistentData;
+        if (container == null) {
+            container = new ErisPersistentDataContainer(new EntityDataStore(server, bridge));
+            persistentData = container;
+        }
+        return container;
     }
 
     // --- Permissions (players override all of these) ------------------------------------------
@@ -177,9 +196,9 @@ public class ErisEntity extends UnsupportedEntity {
     }
 
     /**
-     * The Bukkit constant of an entity type key; an entity type without one (a mod's) is UNKNOWN,
-     * as in Paper. Built without {@code Registry}, whose class initialisation needs the plugin
-     * layer's services and fails outside a plugin call.
+     * The Bukkit constant of an entity type key, mods' included (ADR-057); a key without one is
+     * UNKNOWN. Built without {@code Registry}, whose class initialisation needs the plugin layer's
+     * services and fails outside a plugin call.
      */
     static EntityType typeOf(String key) {
         Map<String, EntityType> map = types;
@@ -257,7 +276,7 @@ public class ErisEntity extends UnsupportedEntity {
 
     @Override
     public boolean isInWorld() {
-        return !refused() && bridge.isAlive();
+        return !refused() && bridge.isInWorld();
     }
 
     @Override
@@ -267,6 +286,17 @@ public class ErisEntity extends UnsupportedEntity {
     }
 
     // --- Position ---------------------------------------------------------------------------
+
+    /** As Paper's {@code CraftEntity#getOrigin}: a saved world that is gone gives a null world. */
+    @Override
+    public Location getOrigin() {
+        return bridge.origin()
+                .map(origin -> {
+                    Vec3d at = origin.position();
+                    return new Location(server.getWorld(origin.worldId()), at.x(), at.y(), at.z());
+                })
+                .orElse(null);
+    }
 
     @Override
     public Location getLocation() {
@@ -502,6 +532,66 @@ public class ErisEntity extends UnsupportedEntity {
         return bridge.passengers().isEmpty();
     }
 
+    // Writes, as CraftEntity of Paper 1.21.1 build 133 (javap -c): the checks first, then the
+    // game's own startRiding and stopRiding through the bridge, so a mod's refusal stands.
+
+    /**
+     * Only an entity that is in the world, or on its way in (the spawn hook), is ridden or rides:
+     * one whose spawn was refused is neither.
+     */
+    private boolean mountable(EntityBridge entity) {
+        return server.objects().pendingSpawns().contains(entity) || entity.isInWorld();
+    }
+
+    private boolean ride(EntityBridge rider, boolean force) {
+        if (!rider.startRiding(bridge, force)) {
+            return false;
+        }
+        server.objects().pendingSpawns().mounted(bridge, rider);
+        return true;
+    }
+
+    @Override
+    public boolean setPassenger(Entity passenger) {
+        if (equals(passenger)) {
+            throw new IllegalArgumentException("Entity cannot ride itself.");
+        }
+        if (!(passenger instanceof ErisEntity other)) {
+            return false;
+        }
+        AsyncGuard.catchOp(server, "entity set passenger");
+        if (!mountable(bridge) || !mountable(other.bridge)) {
+            return false;
+        }
+        eject();
+        return ride(other.bridge, false);
+    }
+
+    @Override
+    public boolean addPassenger(Entity passenger) {
+        if (passenger == null) {
+            throw new IllegalArgumentException("Entity passenger cannot be null");
+        }
+        if (equals(passenger)) {
+            throw new IllegalArgumentException("Entity cannot ride itself.");
+        }
+        ErisEntity other = (ErisEntity) passenger;
+        AsyncGuard.catchOp(server, "entity add passenger");
+        return mountable(bridge) && mountable(other.bridge) && ride(other.bridge, true);
+    }
+
+    /** As Paper: the passenger leaves whatever it rides, this entity or not; always true. */
+    @Override
+    public boolean removePassenger(Entity passenger) {
+        if (passenger == null) {
+            throw new IllegalArgumentException("Entity passenger cannot be null");
+        }
+        ErisEntity other = (ErisEntity) passenger;
+        AsyncGuard.catchOp(server, "entity remove passenger");
+        other.bridge.stopRiding();
+        return true;
+    }
+
     @Override
     public boolean isInsideVehicle() {
         return bridge.vehicle().isPresent();
@@ -650,5 +740,10 @@ public class ErisEntity extends UnsupportedEntity {
     public boolean eject() {
         AsyncGuard.catchOp(server, "entity eject");
         return bridge.ejectPassengers();
+    }
+
+    @Override
+    public org.bukkit.entity.Entity.Spigot spigot() {
+        return SenderSupport.ENTITY_SPIGOT;
     }
 }

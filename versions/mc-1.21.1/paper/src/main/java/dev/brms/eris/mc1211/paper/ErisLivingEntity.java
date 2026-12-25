@@ -158,7 +158,7 @@ public class ErisLivingEntity extends UnsupportedLivingEntity {
 
     // --- Effects, equipment, air, eyes (ADR-022) ----------------------------------------------
 
-    private static org.bukkit.potion.PotionEffect effect(dev.brms.eris.bridge.EffectInfo info) {
+    static org.bukkit.potion.PotionEffect effect(dev.brms.eris.bridge.EffectInfo info) {
         org.bukkit.potion.PotionEffectType type =
                 org.bukkit.potion.PotionEffectType.getByKey(
                         org.bukkit.NamespacedKey.fromString(info.key()));
@@ -323,5 +323,10 @@ public class ErisLivingEntity extends UnsupportedLivingEntity {
         // Approximation of Paper's ray trace: the first block on the line of sight that is not air.
         org.bukkit.block.Block block = getTargetBlock(null, maxDistance);
         return block.getType().isAir() ? null : block;
+    }
+
+    @Override
+    public org.bukkit.entity.Entity.Spigot spigot() {
+        return SenderSupport.ENTITY_SPIGOT;
     }
 }

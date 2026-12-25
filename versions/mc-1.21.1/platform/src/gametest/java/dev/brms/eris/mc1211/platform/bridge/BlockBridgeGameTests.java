@@ -8,6 +8,7 @@ import dev.brms.eris.bridge.BlockPlace;
 import dev.brms.eris.bridge.EffectInfo;
 import dev.brms.eris.bridge.EquipmentSlotKind;
 import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.PistonReaction;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.WorldBridge;
@@ -15,6 +16,7 @@ import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.PluginService;
 import dev.brms.eris.mc1211.platform.TestModBlocks;
 import io.netty.channel.embedded.EmbeddedChannel;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
@@ -130,6 +132,45 @@ public final class BlockBridgeGameTests {
                 "a bare key is the default state");
         require(helper, blocks.parseState("minecraft:oak_log[axis=q]").isEmpty(), "bad value");
         require(helper, blocks.parseState("#minecraft:logs").isEmpty(), "tags are refused");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void pistonReactionsAreTheGamesOwn(GameTestHelper helper) {
+        var blocks = bridge(helper).blocks();
+        var expected =
+                java.util.Map.of(
+                        Blocks.STONE, PistonReaction.NORMAL,
+                        Blocks.TORCH, PistonReaction.DESTROY,
+                        Blocks.ANVIL, PistonReaction.BLOCK,
+                        Blocks.WHITE_GLAZED_TERRACOTTA, PistonReaction.PUSH_ONLY);
+        expected.forEach((block, wanted) -> {
+            var state = block.defaultBlockState();
+            var answer = blocks.pistonReaction(McBlocks.format(state)).orElseThrow();
+            require(
+                    helper,
+                    answer == wanted && answer.name().equals(state.getPistonPushReaction().name()),
+                    "piston reaction of " + state + ": " + answer);
+        });
+        require(
+                helper,
+                blocks.pistonReaction("erismod:shifter[powered=false]")
+                        .equals(Optional.of(PistonReaction.DESTROY)),
+                "the mod block answers for its unpowered state");
+        require(
+                helper,
+                blocks.pistonReaction("erismod:shifter[powered=true]")
+                        .equals(Optional.of(PistonReaction.BLOCK)),
+                "the mod block answers for its powered state");
+        require(helper, blocks.pistonReaction("minecraft:nothing").isEmpty(), "invalid state");
+        var elsewhere =
+                java.util.concurrent.CompletableFuture.supplyAsync(
+                                () -> blocks.pistonReaction("minecraft:anvil[facing=north]"))
+                        .join();
+        require(
+                helper,
+                elsewhere.equals(Optional.of(PistonReaction.BLOCK)),
+                "a call from another thread " + elsewhere);
         helper.succeed();
     }
 
@@ -843,10 +884,10 @@ public final class BlockBridgeGameTests {
             player.sendTitle("A", "B", 5, 20, 5);
             player.clearTitle(true);
             player.playSound(
-                    player.location(), "minecraft:entity.player.levelup", "MASTER", 1f, 1f);
-            player.playSound(player.location(), "custom:thing", "PLAYERS", 1f, 1f);
+                    player.location(), "minecraft:entity.player.levelup", "MASTER", 1f, 1f, 1L);
+            player.playSound(player.location(), "custom:thing", "PLAYERS", 1f, 1f, 2L);
             player.stopSound(null, null);
-            player.setTabListHeaderFooter("head", "foot");
+            player.setTabListComponents("{\"text\":\"head\"}", "{\"text\":\"foot\"}");
             player.setTabListName("Nick");
             require(helper, player.tabListName().orElse("").equals("Nick"), "tab name");
             player.setTabListName(null);

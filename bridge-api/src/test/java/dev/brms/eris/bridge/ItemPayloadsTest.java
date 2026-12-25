@@ -63,6 +63,65 @@ class ItemPayloadsTest {
     }
 
     @Test
+    void aDeathWithoutStackObjectsAnswersNullForEveryDrop() {
+        DeathDrops drops = new DeathDrops(2, index -> DIRT);
+        assertThat(drops.live(1)).isNull();
+        assertThatThrownBy(() -> drops.live(2)).isInstanceOf(IndexOutOfBoundsException.class);
+    }
+
+    @Test
+    void theStackObjectIsAskedForOnceAndReadsNoStack() {
+        List<Integer> read = new ArrayList<>();
+        List<Integer> asked = new ArrayList<>();
+        DeathDrops drops =
+                new DeathDrops(
+                        2,
+                        index -> {
+                            read.add(index);
+                            return DIRT;
+                        },
+                        index -> {
+                            asked.add(index);
+                            return stubStack();
+                        });
+        LiveStack first = drops.live(1);
+        assertThat(drops.live(1)).isSameAs(first);
+        assertThat(drops.live(0)).isNotSameAs(first);
+        assertThat(asked).containsExactly(1, 0);
+        assertThat(read).isEmpty();
+        assertThat(drops.edited()).isFalse();
+        assertThatThrownBy(() -> drops.live(-1)).isInstanceOf(IndexOutOfBoundsException.class);
+    }
+
+    private static LiveStack stubStack() {
+        return new LiveStack() {
+            @Override
+            public String typeKey() {
+                return DIRT.typeKey();
+            }
+
+            @Override
+            public int count() {
+                return DIRT.count();
+            }
+
+            @Override
+            public ItemSnapshot get() {
+                return DIRT;
+            }
+
+            @Override
+            public void setCount(int count) {}
+
+            @Override
+            public void set(ItemSnapshot stack) {}
+
+            @Override
+            public void detach() {}
+        };
+    }
+
+    @Test
     void anIndexOutsideTheListIsRefused() {
         DeathDrops drops = new DeathDrops(1, index -> DIRT);
         assertThatThrownBy(() -> drops.remove(1)).isInstanceOf(IndexOutOfBoundsException.class);

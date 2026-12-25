@@ -19,16 +19,50 @@ import java.util.stream.Collectors;
 
 /**
  * A mutable game profile: name, UUID and properties. Completion uses the profile cache (main thread
- * only) and the session service through {@code ProfileBridge#lookup}; textures objects are not
- * implemented yet.
+ * only) and the session service through {@code ProfileBridge#lookup}; the textures object is a copy
+ * of the {@code textures} property.
  */
 @SuppressWarnings({"unchecked", "rawtypes"}) // inherited stubs use erased signatures
-final class ErisPlayerProfile extends UnsupportedPlayerProfile {
+@org.bukkit.configuration.serialization.SerializableAs("PlayerProfile")
+public final class ErisPlayerProfile extends UnsupportedPlayerProfile {
 
     private final ErisServer server;
     private volatile UUID uuid;
     private volatile String name;
     private final Map<String, ProfileProperty> properties = new LinkedHashMap<>();
+
+    // The properties of the player are not known to this profile: it was made without them and no
+    // plugin has removed any since.
+    private volatile boolean unread;
+
+    void propertiesUnread() {
+        unread = properties.isEmpty();
+    }
+
+    /**
+     * Whether this profile is empty only because nothing could be read, so that writing it back to
+     * its own player must not erase what the player has.
+     */
+    synchronized boolean lacksUnreadProperties() {
+        return unread && properties.isEmpty();
+    }
+
+    // Set by an OfflinePlayer found by an unproven name; see unprovenName().
+    private volatile String askedName;
+    private volatile UUID askedUuid;
+
+    void unproven(String name) {
+        this.askedUuid = uuid;
+        this.askedName = name;
+    }
+
+    /**
+     * The name a ban or pardon of this profile must go by, or null. Null too once a plugin has set
+     * another UUID.
+     */
+    String unprovenName() {
+        return askedName != null && java.util.Objects.equals(askedUuid, uuid) ? askedName : null;
+    }
 
     ErisPlayerProfile(ErisServer server, UUID uuid, String name) {
         this.server = server;
@@ -119,9 +153,7 @@ final class ErisPlayerProfile extends UnsupportedPlayerProfile {
 
         @Override
         public void clear() {
-            synchronized (ErisPlayerProfile.this) {
-                properties.clear();
-            }
+            ErisPlayerProfile.this.clearProperties();
         }
 
         @Override
@@ -176,12 +208,39 @@ final class ErisPlayerProfile extends UnsupportedPlayerProfile {
 
     @Override
     public synchronized boolean removeProperty(String property) {
+        unread = false;
         return properties.remove(property) != null;
     }
 
     @Override
     public synchronized void clearProperties() {
+        unread = false;
         properties.clear();
+    }
+
+    @Override
+    public org.bukkit.profile.PlayerTextures getTextures() {
+        return new ErisPlayerTextures(getProperties());
+    }
+
+    @Override
+    public void setTextures(org.bukkit.profile.PlayerTextures textures) {
+        ErisPlayerTextures mine;
+        if (textures == null) {
+            mine = new ErisPlayerTextures();
+        } else if (textures instanceof ErisPlayerTextures other) {
+            mine = other;
+        } else {
+            mine = new ErisPlayerTextures();
+            mine.setSkin(textures.getSkin(), textures.getSkinModel());
+            mine.setCape(textures.getCape());
+        }
+        ProfileProperty property = mine.toProperty();
+        if (property == null) {
+            removeProperty("textures");
+        } else {
+            setProperty(property);
+        }
     }
 
     @Override
@@ -204,14 +263,31 @@ final class ErisPlayerProfile extends UnsupportedPlayerProfile {
         if (!server.isPrimaryThread()) {
             return isComplete();
         }
-        Optional<ProfileData> cached = Optional.empty();
         if (uuid != null) {
-            cached = server.bridge().profiles().cached(uuid);
+            server.bridge().profiles().cached(uuid).ifPresent(this::absorb);
         } else if (name != null) {
-            cached = server.bridge().profiles().cached(name);
+            completeByName(name);
         }
-        cached.ifPresent(this::absorb);
         return isComplete();
+    }
+
+    /**
+     * The current holder of the name first. The cache's match alone may be a former holder, so a
+     * profile completed from it is marked: a ban of it goes by the name (ADR-054).
+     */
+    private void completeByName(String asked) {
+        var profiles = server.bridge().profiles();
+        Optional<ProfileData> owner = profiles.currentOwner(asked);
+        if (owner.isPresent()) {
+            absorb(owner.get());
+            profiles.cached(owner.get().uuid()).ifPresent(this::absorb);
+            return;
+        }
+        profiles.cached(asked)
+                .ifPresent(match -> {
+                    absorb(match);
+                    unproven(asked);
+                });
     }
 
     @Override
@@ -261,6 +337,9 @@ final class ErisPlayerProfile extends UnsupportedPlayerProfile {
     public synchronized ErisPlayerProfile clone() {
         ErisPlayerProfile copy = new ErisPlayerProfile(server, uuid, name);
         copy.properties.putAll(properties);
+        copy.unread = unread;
+        copy.askedName = askedName;
+        copy.askedUuid = askedUuid;
         return copy;
     }
 
@@ -278,7 +357,7 @@ final class ErisPlayerProfile extends UnsupportedPlayerProfile {
             for (ProfileProperty p : properties.values()) {
                 Map<String, Object> entry = new LinkedHashMap<>();
                 entry.put("name", p.getName());
-                entry.put("value", p.getValue());
+                entry.put("value", SavedTypes.savable(p.getValue()));
                 if (p.getSignature() != null) {
                     entry.put("signature", p.getSignature());
                 }
@@ -287,6 +366,30 @@ final class ErisPlayerProfile extends UnsupportedPlayerProfile {
             result.put("properties", list);
         }
         return result;
+    }
+
+    /** Called by Bukkit's configuration serialization with the map {@link #serialize} wrote. */
+    public static ErisPlayerProfile deserialize(Map<String, Object> map) {
+        ErisServer server = (ErisServer) org.bukkit.Bukkit.getServer();
+        Object id = map.get("uniqueId");
+        ErisPlayerProfile profile =
+                server.objects()
+                        .profile(
+                                id == null ? null : UUID.fromString((String) id),
+                                map.get("name") == null ? null : SavedTypes.text(map.get("name")));
+        if (map.get("properties") instanceof List<?> list) {
+            for (Object raw : list) {
+                Map<?, ?> entry = (Map<?, ?>) raw;
+                profile.setProperty(
+                        new ProfileProperty(
+                                SavedTypes.text(entry.get("name")),
+                                SavedTypes.text(entry.get("value")),
+                                entry.get("signature") == null
+                                        ? null
+                                        : SavedTypes.text(entry.get("signature"))));
+            }
+        }
+        return profile;
     }
 
     @Override

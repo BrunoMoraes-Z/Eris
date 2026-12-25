@@ -39,6 +39,18 @@ public interface EntityHooks {
         return HookPoint.none();
     }
 
+    /** A living entity is about to regain health (ADR-043). Every source. */
+    @AnyThread
+    default HookPoint<HealthRegain> regainHealth() {
+        return HookPoint.none();
+    }
+
+    /** A real player or a dispenser is about to shear an entity (ADR-043). */
+    @AnyThread
+    default HookPoint<EntityShear> shear() {
+        return HookPoint.none();
+    }
+
     /** A real player died and still holds the whole inventory (ADR-044). */
     @AnyThread
     default HookPoint<PlayerDeath> playerDeath() {
@@ -55,5 +67,11 @@ public interface EntityHooks {
     @AnyThread
     default HookPoint<ItemDespawn> itemDespawn() {
         return HookPoint.none();
+    }
+
+    /** Changes of an entity's state that plugins may refuse (ADR-050). */
+    @AnyThread
+    default EntityStateHooks entityState() {
+        return EntityStateHooks.none();
     }
 }

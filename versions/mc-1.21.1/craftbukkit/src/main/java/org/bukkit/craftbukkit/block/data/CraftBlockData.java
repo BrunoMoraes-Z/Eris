@@ -23,7 +23,10 @@ import org.bukkit.block.data.BlockData;
 @SuppressWarnings({"unchecked", "deprecation"}) // erased stubs inherited from the binding
 public class CraftBlockData extends ErisBlockData {
 
-    private volatile BlockState state;
+    /** The last parse and the string it came from, which the typed setters replace. */
+    private volatile Parsed parsed;
+
+    private record Parsed(String text, BlockState state) {}
 
     public CraftBlockData(ErisServer server, String state, Set<String> explicit) {
         super(server, state, explicit);
@@ -31,19 +34,22 @@ public class CraftBlockData extends ErisBlockData {
 
     /** The game's block state. */
     public BlockState getState() {
-        BlockState cached = state;
-        if (cached == null) {
+        String text = state();
+        Parsed cached = parsed;
+        if (cached == null || !cached.text().equals(text)) {
             try {
                 cached =
-                        BlockStateParser.parseForBlock(
-                                        BuiltInRegistries.BLOCK.asLookup(), state(), false)
-                                .blockState();
+                        new Parsed(
+                                text,
+                                BlockStateParser.parseForBlock(
+                                                BuiltInRegistries.BLOCK.asLookup(), text, false)
+                                        .blockState());
             } catch (CommandSyntaxException e) {
-                throw new IllegalStateException("Not a block state: " + state(), e);
+                throw new IllegalStateException("Not a block state: " + text, e);
             }
-            state = cached;
+            parsed = cached;
         }
-        return cached;
+        return cached.state();
     }
 
     /** Block data of a game state. */

@@ -44,6 +44,22 @@ public interface InventoryBridge {
     }
 
     /**
+     * The stack object in a slot (ADR-049), or {@code null} for an empty slot. It stays the same
+     * object when the slot later holds another stack. For a container that only adapts another
+     * storage, the platform decides what a write through it reaches. Pairs with {@link #get}.
+     */
+    @MainThread
+    LiveStack live(int slot);
+
+    /**
+     * Like {@link #live}, but pairs with {@link #peek}: it does not generate a pending loot table
+     * where the platform can read the slot that way. Unlike {@link #peek}, the result is the stored
+     * stack and may be written.
+     */
+    @MainThread
+    LiveStack peekLive(int slot);
+
+    /**
      * Replaces the stack in a slot (an empty snapshot clears it) and marks the container changed so
      * the game syncs it to viewers. The write uses the lossless rule of {@link ItemSnapshot}.
      */

@@ -12,6 +12,8 @@ import java.util.Set;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.kyori.adventure.translation.GlobalTranslator;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
@@ -42,8 +44,10 @@ import org.bukkit.plugin.messaging.StandardMessenger;
     "unchecked",
     "this-escape",
     "deprecation",
-    "removal"
+    "removal",
+    "rawtypes"
 }) // erased stubs; subclasses are the facade
+@org.bukkit.configuration.serialization.SerializableAs("Player")
 public class ErisPlayer extends UnsupportedPlayer {
 
     private final ErisServer server;
@@ -132,6 +136,36 @@ public class ErisPlayer extends UnsupportedPlayer {
     }
 
     @Override
+    public org.bukkit.scoreboard.Scoreboard getScoreboard() {
+        return server.scoreboards().wrap(server.bridge().scoreboards().shownTo(bridge));
+    }
+
+    /**
+     * Paper's {@code CraftPlayer#setScoreboard}. Off the server thread the change runs on the next
+     * tick, and does nothing if the player has left by then.
+     */
+    @Override
+    public void setScoreboard(org.bukkit.scoreboard.Scoreboard scoreboard) {
+        String noConnection = "Cannot set scoreboard yet (invalid player connection)";
+        com.google.common.base.Preconditions.checkArgument(
+                scoreboard != null, "Scoreboard cannot be null");
+        boolean primary = server.isPrimaryThread();
+        com.google.common.base.Preconditions.checkState(primary || isOnline(), noConnection);
+        com.google.common.base.Preconditions.checkArgument(
+                scoreboard instanceof ErisScoreboard,
+                "Cannot set player scoreboard to an unregistered Scoreboard");
+        var target = ((ErisScoreboard) scoreboard).handle();
+        AsyncGuard.run(
+                server,
+                "Player#setScoreboard",
+                () -> {
+                    boolean shown = server.bridge().scoreboards().show(bridge, target);
+                    com.google.common.base.Preconditions.checkState(
+                            shown || !primary, noConnection);
+                });
+    }
+
+    @Override
     public boolean isOnline() {
         return server.isOnline(bridge.uuid());
     }
@@ -158,6 +192,16 @@ public class ErisPlayer extends UnsupportedPlayer {
 
     @Override
     public void sendMessage(Component message) {
+        SenderSupport.send(bridge, message);
+    }
+
+    /** Where the Adventure overloads end; identity and type are ignored, as on Paper. */
+    @Override
+    @SuppressWarnings({"deprecation", "removal"})
+    public void sendMessage(
+            net.kyori.adventure.identity.Identity source,
+            Component message,
+            net.kyori.adventure.audience.MessageType type) {
         SenderSupport.send(bridge, message);
     }
 
@@ -242,6 +286,115 @@ public class ErisPlayer extends UnsupportedPlayer {
         return offline.isBanned();
     }
 
+    // --- Bans (ADR-054). Off the main thread the ban is written first and the kick then throws
+    // Paper's "Asynchronous player kick!".
+
+    @Override
+    public org.bukkit.BanEntry ban(String reason, java.util.Date expires, String source) {
+        return ban(reason, expires, source, true);
+    }
+
+    @Override
+    public org.bukkit.BanEntry ban(String reason, java.time.Instant expires, String source) {
+        return ban(reason, date(expires), source, true);
+    }
+
+    @Override
+    public org.bukkit.BanEntry ban(String reason, java.time.Duration duration, String source) {
+        return ban(reason, end(duration), source, true);
+    }
+
+    @Override
+    public org.bukkit.BanEntry ban(
+            String reason, java.util.Date expires, String source, boolean kickPlayer) {
+        org.bukkit.BanEntry entry =
+                new ErisProfileBanList(server)
+                        .addPlayer(getUniqueId(), getName(), reason, expires, source);
+        if (kickPlayer) {
+            kickPlayer(reason);
+        }
+        return entry;
+    }
+
+    @Override
+    public org.bukkit.BanEntry ban(
+            String reason, java.time.Instant expires, String source, boolean kickPlayer) {
+        return ban(reason, date(expires), source, kickPlayer);
+    }
+
+    @Override
+    public org.bukkit.BanEntry ban(
+            String reason, java.time.Duration duration, String source, boolean kickPlayer) {
+        return ban(reason, end(duration), source, kickPlayer);
+    }
+
+    /** The API default bans by name; a stale name must never pick another player. */
+    @Override
+    public org.bukkit.BanEntry banPlayer(
+            String reason, java.util.Date expires, String source, boolean kickIfOnline) {
+        return ban(reason, expires, source, kickIfOnline);
+    }
+
+    @Override
+    public org.bukkit.BanEntry banIp(
+            String reason, java.util.Date expires, String source, boolean kickPlayer) {
+        org.bukkit.BanEntry entry =
+                server.writeOnMainThread(
+                        "IP ban list write",
+                        () -> {
+                            java.net.InetSocketAddress address = getAddress();
+                            com.google.common.base.Preconditions.checkArgument(
+                                    address != null, "The Address of this Player is null");
+                            return new ErisIpBanList(server)
+                                    .addBan(address.getAddress(), reason, expires, source);
+                        });
+        if (kickPlayer) {
+            kickPlayer(reason);
+        }
+        return entry;
+    }
+
+    @Override
+    public org.bukkit.BanEntry banIp(
+            String reason, java.time.Instant expires, String source, boolean kickPlayer) {
+        return banIp(reason, date(expires), source, kickPlayer);
+    }
+
+    @Override
+    public org.bukkit.BanEntry banIp(
+            String reason, java.time.Duration duration, String source, boolean kickPlayer) {
+        return banIp(reason, end(duration), source, kickPlayer);
+    }
+
+    /**
+     * The API default kicks between its two bans, after which the address is gone and the IP ban
+     * would be lost: the address is read first, both bans are written, then the player is kicked.
+     */
+    @Override
+    public org.bukkit.BanEntry banPlayerFull(String reason, java.util.Date expires, String source) {
+        org.bukkit.BanEntry entry =
+                server.writeOnMainThread(
+                        "ban list write",
+                        () -> {
+                            java.net.InetSocketAddress address = getAddress();
+                            ban(reason, expires, source, false);
+                            com.google.common.base.Preconditions.checkArgument(
+                                    address != null, "The Address of this Player is null");
+                            return new ErisIpBanList(server)
+                                    .addBan(address.getAddress(), reason, expires, source);
+                        });
+        kickPlayer(reason);
+        return entry;
+    }
+
+    private static java.util.Date date(java.time.Instant instant) {
+        return instant == null ? null : java.util.Date.from(instant);
+    }
+
+    private static java.util.Date end(java.time.Duration duration) {
+        return duration == null ? null : date(java.time.Instant.now().plus(duration));
+    }
+
     @Override
     public boolean isWhitelisted() {
         return offline.isWhitelisted();
@@ -309,6 +462,12 @@ public class ErisPlayer extends UnsupportedPlayer {
                                         + " applied");
             }
         }
+        // A read that could not see the skin, written back unchanged (ADR-009 Amendment D).
+        if (profile instanceof ErisPlayerProfile read
+                && read.lacksUnreadProperties()
+                && getUniqueId().equals(read.getId())) {
+            return;
+        }
         java.util.List<dev.brms.eris.bridge.ProfileProperty> properties =
                 new java.util.ArrayList<>();
         for (com.destroystokyo.paper.profile.ProfileProperty property : profile.getProperties()) {
@@ -323,7 +482,12 @@ public class ErisPlayer extends UnsupportedPlayer {
         // The caller is read now: a call queued to the next tick still names its plugin.
         String origin = CallerPlugin.name();
         AsyncGuard.run(
-                server, "Player#setPlayerProfile", () -> bridge.setProfileProperties(copy, origin));
+                server,
+                "Player#setPlayerProfile",
+                () -> {
+                    bridge.setProfileProperties(copy, origin);
+                    server.objects().rememberProfile(bridge.uuid());
+                });
     }
 
     /**
@@ -680,20 +844,179 @@ public class ErisPlayer extends UnsupportedPlayer {
 
     // --- Presentation and body state (ADR-022) --------------------------------------------------
 
-    private static String legacy(net.md_5.bungee.api.chat.BaseComponent[] components) {
-        return components == null
-                ? null
-                : net.md_5.bungee.api.chat.BaseComponent.toLegacyText(components);
+    // --- Titles and action bar (ADR-056) ------------------------------------------------------
+
+    /** Times, subtitle and title as one queued action; a {@code null} part is not sent. */
+    private void showTitleNow(String method, int[] times, String subtitleJson, String titleJson) {
+        AsyncGuard.run(
+                server,
+                method,
+                () -> {
+                    if (times != null) {
+                        bridge.setTitleTimes(times[0], times[1], times[2]);
+                    }
+                    if (subtitleJson != null) {
+                        bridge.sendSubtitleComponent(subtitleJson);
+                    }
+                    if (titleJson != null) {
+                        bridge.sendTitleComponent(titleJson);
+                    }
+                });
+    }
+
+    private static String bungeeJson(net.md_5.bungee.api.chat.BaseComponent[] components) {
+        return components == null ? null : Presentation.json(components);
+    }
+
+    private static String bungeeJson(net.md_5.bungee.api.chat.BaseComponent component) {
+        return component == null ? null : Presentation.json(component);
     }
 
     @Override
     public void sendTitle(com.destroystokyo.paper.Title title) {
-        sendTitleNow(
-                legacy(title.getTitle()),
-                legacy(title.getSubtitle()),
-                title.getFadeIn(),
-                title.getStay(),
-                title.getFadeOut());
+        java.util.Objects.requireNonNull(title, "Title is null");
+        net.md_5.bungee.api.chat.BaseComponent[] subtitle = title.getSubtitle();
+        showTitleNow(
+                "Player#sendTitle",
+                new int[] {title.getFadeIn(), title.getStay(), title.getFadeOut()},
+                subtitle == null ? Presentation.json() : Presentation.json(subtitle),
+                bungeeJson(title.getTitle()));
+    }
+
+    @Override
+    public void updateTitle(com.destroystokyo.paper.Title title) {
+        java.util.Objects.requireNonNull(title, "Title is null");
+        showTitleNow(
+                "Player#updateTitle",
+                new int[] {title.getFadeIn(), title.getStay(), title.getFadeOut()},
+                bungeeJson(title.getSubtitle()),
+                bungeeJson(title.getTitle()));
+    }
+
+    @Override
+    public void showTitle(net.md_5.bungee.api.chat.BaseComponent[] title) {
+        showTitleNow("Player#showTitle", null, null, bungeeJson(title));
+    }
+
+    @Override
+    public void showTitle(net.md_5.bungee.api.chat.BaseComponent title) {
+        showTitleNow("Player#showTitle", null, null, bungeeJson(title));
+    }
+
+    @Override
+    public void showTitle(
+            net.md_5.bungee.api.chat.BaseComponent[] title,
+            net.md_5.bungee.api.chat.BaseComponent[] subtitle,
+            int fadeIn,
+            int stay,
+            int fadeOut) {
+        showTitleNow(
+                "Player#showTitle",
+                new int[] {fadeIn, stay, fadeOut},
+                bungeeJson(subtitle),
+                bungeeJson(title));
+    }
+
+    @Override
+    public void showTitle(
+            net.md_5.bungee.api.chat.BaseComponent title,
+            net.md_5.bungee.api.chat.BaseComponent subtitle,
+            int fadeIn,
+            int stay,
+            int fadeOut) {
+        showTitleNow(
+                "Player#showTitle",
+                new int[] {fadeIn, stay, fadeOut},
+                bungeeJson(subtitle),
+                bungeeJson(title));
+    }
+
+    @Override
+    public void setSubtitle(net.md_5.bungee.api.chat.BaseComponent[] subtitle) {
+        showTitleNow("Player#setSubtitle", null, bungeeJson(subtitle), null);
+    }
+
+    @Override
+    public void setSubtitle(net.md_5.bungee.api.chat.BaseComponent subtitle) {
+        showTitleNow("Player#setSubtitle", null, bungeeJson(subtitle), null);
+    }
+
+    @Override
+    public void setTitleTimes(int fadeIn, int stay, int fadeOut) {
+        showTitleNow("Player#setTitleTimes", new int[] {fadeIn, stay, fadeOut}, null, null);
+    }
+
+    @Override
+    public void showTitle(net.kyori.adventure.title.Title title) {
+        net.kyori.adventure.title.Title.Times times = title.times();
+        showTitleNow(
+                "Player#showTitle",
+                times == null ? null : ticks(times),
+                Presentation.json(title.subtitle()),
+                Presentation.json(title.title()));
+    }
+
+    @Override
+    public <T> void sendTitlePart(net.kyori.adventure.title.TitlePart<T> part, T value) {
+        java.util.Objects.requireNonNull(part, "part");
+        java.util.Objects.requireNonNull(value, "value");
+        if (part == net.kyori.adventure.title.TitlePart.TITLE) {
+            showTitleNow("Player#sendTitlePart", null, null, Presentation.json((Component) value));
+        } else if (part == net.kyori.adventure.title.TitlePart.SUBTITLE) {
+            showTitleNow("Player#sendTitlePart", null, Presentation.json((Component) value), null);
+        } else if (part == net.kyori.adventure.title.TitlePart.TIMES) {
+            showTitleNow(
+                    "Player#sendTitlePart",
+                    ticks((net.kyori.adventure.title.Title.Times) value),
+                    null,
+                    null);
+        } else {
+            throw new IllegalArgumentException("Unknown TitlePart");
+        }
+    }
+
+    private static int[] ticks(net.kyori.adventure.title.Title.Times times) {
+        return new int[] {ticks(times.fadeIn()), ticks(times.stay()), ticks(times.fadeOut())};
+    }
+
+    private static int ticks(java.time.Duration duration) {
+        return duration == null ? -1 : (int) (duration.toMillis() / 50);
+    }
+
+    @Override
+    public void clearTitle() {
+        AsyncGuard.run(server, "Player#clearTitle", () -> bridge.clearTitle(false));
+    }
+
+    private void actionBar(String componentJson) {
+        AsyncGuard.run(server, "Player#sendActionBar", () -> bridge.sendActionBar(componentJson));
+    }
+
+    @Override
+    public void sendActionBar(Component message) {
+        actionBar(Presentation.json(message));
+    }
+
+    @Override
+    public void sendActionBar(String message) {
+        if (message != null && !message.isEmpty()) {
+            actionBar(Presentation.json(Presentation.fromLegacy(message)));
+        }
+    }
+
+    @Override
+    public void sendActionBar(char alternateChar, String message) {
+        if (message != null && !message.isEmpty()) {
+            sendActionBar(
+                    org.bukkit.ChatColor.translateAlternateColorCodes(alternateChar, message));
+        }
+    }
+
+    @Override
+    public void sendActionBar(net.md_5.bungee.api.chat.BaseComponent... message) {
+        if (message != null) {
+            actionBar(Presentation.json(message));
+        }
     }
 
     @Override
@@ -717,6 +1040,109 @@ public class ErisPlayer extends UnsupportedPlayer {
                                 loc.getBlockY(),
                                 loc.getBlockZ(),
                                 ErisBlockData.asErisData(block).state()));
+    }
+
+    /**
+     * Paper's {@code CraftPlayer#sendBlockChange(Location, Material, byte)}: a fake block for this
+     * player only, at the position of {@code loc} whatever its world is. Known differences: Paper
+     * maps the material and data through its legacy tables; here {@code data} is ignored and the
+     * material's default state is sent (air for a material that is no block).
+     */
+    @Override
+    @SuppressWarnings("deprecation")
+    public void sendBlockChange(Location loc, org.bukkit.Material material, byte data) {
+        java.util.Objects.requireNonNull(loc, "loc");
+        java.util.Objects.requireNonNull(material, "material");
+        org.bukkit.Material modern =
+                material.isLegacy() ? server.getUnsafe().fromLegacy(material) : material;
+        String state =
+                ErisBlockData.asErisData(
+                                server.createBlockData(
+                                        modern.isBlock() ? modern : org.bukkit.Material.AIR))
+                        .state();
+        int x = loc.getBlockX();
+        int y = loc.getBlockY();
+        int z = loc.getBlockZ();
+        AsyncGuard.run(
+                server,
+                "Player#sendBlockChange",
+                () -> bridge.sendBlockChange(bridge.worldKey(), x, y, z, state));
+    }
+
+    /**
+     * Paper's {@code CraftPlayer#sendBlockChanges}: the positions and data of the states, sent to
+     * this player whatever world the states belong to. Every state is read before anything is sent.
+     * Known difference: Paper batches one packet per chunk section, here each block is one packet.
+     */
+    @Override
+    @SuppressWarnings("rawtypes")
+    public void sendBlockChanges(java.util.Collection blocks) {
+        com.google.common.base.Preconditions.checkArgument(
+                blocks != null, "blocks must not be null");
+        if (blocks.isEmpty()) {
+            return;
+        }
+        record Change(int x, int y, int z, String state) {}
+        java.util.List<Change> changes = new java.util.ArrayList<>(blocks.size());
+        for (Object block : blocks) {
+            // As Paper: a foreign state is a ClassCastException, a null one a NullPointerException.
+            ErisBlockState state = (ErisBlockState) block;
+            changes.add(
+                    new Change(
+                            state.getX(),
+                            state.getY(),
+                            state.getZ(),
+                            ErisBlockData.asErisData(state.getBlockData()).state()));
+        }
+        AsyncGuard.run(
+                server,
+                "Player#sendBlockChanges",
+                () -> {
+                    String world = bridge.worldKey();
+                    for (Change change : changes) {
+                        bridge.sendBlockChange(
+                                world, change.x(), change.y(), change.z(), change.state());
+                    }
+                });
+    }
+
+    /** Paper ignores the flag: there is nothing to suppress since 1.20. */
+    @Override
+    @SuppressWarnings({"rawtypes", "deprecation"})
+    public void sendBlockChanges(java.util.Collection blocks, boolean suppressLightUpdates) {
+        sendBlockChanges(blocks);
+    }
+
+    /**
+     * Paper's {@code CraftPlayer#sendMultiBlockChange}, which the overload with the light flag
+     * calls too: fake blocks in the world the player is in. The whole map is read before anything
+     * is sent, with Paper's exceptions (a null map, position or data is a NullPointerException, a
+     * foreign data a ClassCastException) and the last entry of a block wins. Known difference:
+     * Paper batches one packet per chunk section, here each block is one packet.
+     */
+    @Override
+    @SuppressWarnings("rawtypes")
+    public void sendMultiBlockChange(java.util.Map blockChanges) {
+        record At(int x, int y, int z) {}
+        java.util.Map<At, String> changes = new java.util.LinkedHashMap<>();
+        for (Object each : blockChanges.entrySet()) {
+            java.util.Map.Entry entry = (java.util.Map.Entry) each;
+            org.bukkit.block.data.BlockData data =
+                    (org.bukkit.block.data.BlockData) entry.getValue();
+            io.papermc.paper.math.Position position =
+                    (io.papermc.paper.math.Position) entry.getKey();
+            changes.put(
+                    new At(position.blockX(), position.blockY(), position.blockZ()),
+                    ((ErisBlockData) data).state());
+        }
+        AsyncGuard.run(
+                server,
+                "Player#sendMultiBlockChange",
+                () -> {
+                    String world = bridge.worldKey();
+                    changes.forEach((at, state) ->
+                            bridge.sendBlockChange(world, at.x(), at.y(), at.z(), state));
+                });
     }
 
     @Override
@@ -768,16 +1194,44 @@ public class ErisPlayer extends UnsupportedPlayer {
         playEffect(location, effect, EffectData.checked(server, effect, data));
     }
 
+    // --- Sounds (ADR-056) ---------------------------------------------------------------------
+
     private void play(
-            Location at, String key, org.bukkit.SoundCategory category, float volume, float pitch) {
-        if (at == null || key == null) {
+            Location at,
+            String key,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch,
+            long seed) {
+        if (at == null || key == null || category == null) {
             return;
         }
         dev.brms.eris.bridge.LocationRecord where = server.objects().record(at);
         AsyncGuard.run(
                 server,
                 "Player#playSound",
-                () -> bridge.playSound(where, key, category.name(), volume, pitch));
+                () -> bridge.playSound(where, key, category.name(), volume, pitch, seed));
+    }
+
+    private void play(
+            org.bukkit.entity.Entity emitter,
+            String key,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch,
+            long seed) {
+        if (!(emitter instanceof ErisEntity entity) || key == null || category == null) {
+            return;
+        }
+        dev.brms.eris.bridge.EntityBridge from = entity.entityBridge();
+        AsyncGuard.run(
+                server,
+                "Player#playSound",
+                () -> bridge.playSound(from, key, category.name(), volume, pitch, seed));
+    }
+
+    private static String soundKey(org.bukkit.Sound sound) {
+        return sound == null ? null : sound.getKey().asString();
     }
 
     @Override
@@ -792,14 +1246,12 @@ public class ErisPlayer extends UnsupportedPlayer {
             org.bukkit.SoundCategory category,
             float volume,
             float pitch) {
-        if (sound != null) {
-            play(location, sound.getKey().asString(), category, volume, pitch);
-        }
+        playSound(location, sound, category, volume, pitch, Presentation.randomSeed());
     }
 
     @Override
     public void playSound(Location location, String sound, float volume, float pitch) {
-        play(location, sound, org.bukkit.SoundCategory.MASTER, volume, pitch);
+        playSound(location, sound, org.bukkit.SoundCategory.MASTER, volume, pitch);
     }
 
     @Override
@@ -809,14 +1261,9 @@ public class ErisPlayer extends UnsupportedPlayer {
             org.bukkit.SoundCategory category,
             float volume,
             float pitch) {
-        play(location, sound, category, volume, pitch);
+        play(location, sound, category, volume, pitch, Presentation.randomSeed());
     }
 
-    /**
-     * The seeded overloads (XSeries, SkinsRestorer's success sound). Known difference: the seed,
-     * which Paper hands to the packet so every client picks the same variant of a sound, is not
-     * passed (the bridge has no seed), so the game picks the variant.
-     */
     @Override
     public void playSound(
             Location location,
@@ -825,7 +1272,7 @@ public class ErisPlayer extends UnsupportedPlayer {
             float volume,
             float pitch,
             long seed) {
-        playSound(location, sound, category, volume, pitch);
+        play(location, soundKey(sound), category, volume, pitch, seed);
     }
 
     @Override
@@ -836,51 +1283,286 @@ public class ErisPlayer extends UnsupportedPlayer {
             float volume,
             float pitch,
             long seed) {
-        play(location, sound, category, volume, pitch);
+        play(location, sound, category, volume, pitch, seed);
+    }
+
+    @Override
+    public void playSound(
+            org.bukkit.entity.Entity entity, org.bukkit.Sound sound, float volume, float pitch) {
+        playSound(entity, sound, org.bukkit.SoundCategory.MASTER, volume, pitch);
+    }
+
+    @Override
+    public void playSound(
+            org.bukkit.entity.Entity entity,
+            org.bukkit.Sound sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch) {
+        playSound(entity, sound, category, volume, pitch, Presentation.randomSeed());
+    }
+
+    @Override
+    public void playSound(
+            org.bukkit.entity.Entity entity, String sound, float volume, float pitch) {
+        playSound(entity, sound, org.bukkit.SoundCategory.MASTER, volume, pitch);
+    }
+
+    @Override
+    public void playSound(
+            org.bukkit.entity.Entity entity,
+            String sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch) {
+        play(entity, sound, category, volume, pitch, Presentation.randomSeed());
+    }
+
+    @Override
+    public void playSound(
+            org.bukkit.entity.Entity entity,
+            org.bukkit.Sound sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch,
+            long seed) {
+        play(entity, soundKey(sound), category, volume, pitch, seed);
+    }
+
+    @Override
+    public void playSound(
+            org.bukkit.entity.Entity entity,
+            String sound,
+            org.bukkit.SoundCategory category,
+            float volume,
+            float pitch,
+            long seed) {
+        play(entity, sound, category, volume, pitch, seed);
+    }
+
+    /** A {@code null} key or category reaches the bridge as "every one". */
+    private void stop(String key, String category) {
+        AsyncGuard.run(server, "Player#stopSound", () -> bridge.stopSound(key, category));
     }
 
     @Override
     public void stopSound(String sound) {
-        AsyncGuard.run(server, "Player#stopSound", () -> bridge.stopSound(sound, null));
+        if (sound != null) {
+            stop(sound, null);
+        }
     }
 
     @Override
     public void stopSound(String sound, org.bukkit.SoundCategory category) {
-        String name = category == null ? null : category.name();
-        AsyncGuard.run(server, "Player#stopSound", () -> bridge.stopSound(sound, name));
+        if (sound != null) {
+            stop(sound, category == null ? null : category.name());
+        }
     }
 
-    private volatile String tabHeader;
-    private volatile String tabFooter;
+    @Override
+    public void stopSound(org.bukkit.Sound sound) {
+        stopSound(soundKey(sound));
+    }
 
     @Override
-    public String getPlayerListHeader() {
+    public void stopSound(org.bukkit.Sound sound, org.bukkit.SoundCategory category) {
+        stopSound(soundKey(sound), category);
+    }
+
+    @Override
+    public void stopSound(org.bukkit.SoundCategory category) {
+        if (category != null) {
+            stop(null, category.name());
+        }
+    }
+
+    @Override
+    public void stopAllSounds() {
+        stop(null, null);
+    }
+
+    @Override
+    public void playSound(net.kyori.adventure.sound.Sound sound) {
+        AdventureSound played = AdventureSound.of(sound);
+        AsyncGuard.run(
+                server,
+                "Player#playSound",
+                () ->
+                        bridge.playSound(
+                                bridge.location(),
+                                played.key(),
+                                played.category(),
+                                played.volume(),
+                                played.pitch(),
+                                played.seed()));
+    }
+
+    @Override
+    public void playSound(net.kyori.adventure.sound.Sound sound, double x, double y, double z) {
+        AdventureSound played = AdventureSound.of(sound);
+        AsyncGuard.run(
+                server,
+                "Player#playSound",
+                () ->
+                        bridge.playSound(
+                                new dev.brms.eris.bridge.LocationRecord(
+                                        bridge.worldKey(), x, y, z, 0, 0),
+                                played.key(),
+                                played.category(),
+                                played.volume(),
+                                played.pitch(),
+                                played.seed()));
+    }
+
+    @Override
+    public void playSound(
+            net.kyori.adventure.sound.Sound sound,
+            net.kyori.adventure.sound.Sound.Emitter emitter) {
+        AdventureSound played = AdventureSound.of(sound);
+        dev.brms.eris.bridge.EntityBridge from;
+        if (emitter == net.kyori.adventure.sound.Sound.Emitter.self()) {
+            from = bridge;
+        } else if (emitter instanceof ErisEntity entity) {
+            from = entity.entityBridge();
+        } else {
+            throw new IllegalArgumentException(
+                    "Sound emitter must be an Entity or self(), but was: " + emitter);
+        }
+        AsyncGuard.run(
+                server,
+                "Player#playSound",
+                () ->
+                        bridge.playSound(
+                                from,
+                                played.key(),
+                                played.category(),
+                                played.volume(),
+                                played.pitch(),
+                                played.seed()));
+    }
+
+    @Override
+    public void stopSound(net.kyori.adventure.sound.SoundStop stop) {
+        net.kyori.adventure.key.Key key = stop.sound();
+        net.kyori.adventure.sound.Sound.Source source = stop.source();
+        stop(
+                key == null ? null : key.asString(),
+                source == null ? null : Presentation.category(source));
+    }
+
+    /** An Adventure sound, read before the action is queued. */
+    private record AdventureSound(
+            String key, String category, float volume, float pitch, long seed) {
+
+        static AdventureSound of(net.kyori.adventure.sound.Sound sound) {
+            return new AdventureSound(
+                    sound.name().asString(),
+                    Presentation.category(sound.source()),
+                    sound.volume(),
+                    sound.pitch(),
+                    sound.seed().orElseGet(Presentation::randomSeed));
+        }
+    }
+
+    // --- Tab list (ADR-056): one state for the string, BungeeCord and Adventure forms ----------
+
+    private volatile Component tabHeader;
+    private volatile Component tabFooter;
+
+    /** Queued after the fields are written and read when it runs: the last write wins. */
+    private void sendTabList() {
+        AsyncGuard.run(
+                server,
+                "Player#setPlayerListHeaderFooter",
+                () -> {
+                    Component header = tabHeader;
+                    Component footer = tabFooter;
+                    bridge.setTabListComponents(
+                            header == null ? null : Presentation.json(header),
+                            footer == null ? null : Presentation.json(footer));
+                });
+    }
+
+    @Override
+    public Component playerListHeader() {
         return tabHeader;
     }
 
     @Override
-    public String getPlayerListFooter() {
+    public Component playerListFooter() {
         return tabFooter;
     }
 
     @Override
+    public String getPlayerListHeader() {
+        return Presentation.toLegacy(tabHeader);
+    }
+
+    @Override
+    public String getPlayerListFooter() {
+        return Presentation.toLegacy(tabFooter);
+    }
+
+    private void tabHeaderOnly(Component header) {
+        tabHeader = header;
+        sendTabList();
+    }
+
+    private void tabFooterOnly(Component footer) {
+        tabFooter = footer;
+        sendTabList();
+    }
+
+    private void tabBoth(Component header, Component footer) {
+        tabHeader = header;
+        tabFooter = footer;
+        sendTabList();
+    }
+
+    @Override
     public void setPlayerListHeader(String header) {
-        setPlayerListHeaderFooter(header, tabFooter);
+        tabHeaderOnly(Presentation.fromLegacy(header));
     }
 
     @Override
     public void setPlayerListFooter(String footer) {
-        setPlayerListHeaderFooter(tabHeader, footer);
+        tabFooterOnly(Presentation.fromLegacy(footer));
     }
 
     @Override
     public void setPlayerListHeaderFooter(String header, String footer) {
-        this.tabHeader = header;
-        this.tabFooter = footer;
-        AsyncGuard.run(
-                server,
-                "Player#setPlayerListHeaderFooter",
-                () -> bridge.setTabListHeaderFooter(header, footer));
+        tabBoth(Presentation.fromLegacy(header), Presentation.fromLegacy(footer));
+    }
+
+    @Override
+    public void setPlayerListHeaderFooter(
+            net.md_5.bungee.api.chat.BaseComponent[] header,
+            net.md_5.bungee.api.chat.BaseComponent[] footer) {
+        tabBoth(Presentation.component(header), Presentation.component(footer));
+    }
+
+    @Override
+    public void setPlayerListHeaderFooter(
+            net.md_5.bungee.api.chat.BaseComponent header,
+            net.md_5.bungee.api.chat.BaseComponent footer) {
+        tabBoth(
+                header == null ? null : Presentation.component(header),
+                footer == null ? null : Presentation.component(footer));
+    }
+
+    @Override
+    public void sendPlayerListHeader(Component header) {
+        tabHeaderOnly(header);
+    }
+
+    @Override
+    public void sendPlayerListFooter(Component footer) {
+        tabFooterOnly(footer);
+    }
+
+    @Override
+    public void sendPlayerListHeaderAndFooter(Component header, Component footer) {
+        tabBoth(header, footer);
     }
 
     @Override
@@ -964,6 +1646,19 @@ public class ErisPlayer extends UnsupportedPlayer {
     }
 
     @Override
+    public void giveExp(int amount, boolean applyMending) {
+        AsyncGuard.run(
+                server,
+                "Player#giveExp",
+                () -> bridge.giveExperience(applyMending ? bridge.applyMending(amount) : amount));
+    }
+
+    @Override
+    public int applyMending(int amount) {
+        return server.writeOnMainThread("experience mending", () -> bridge.applyMending(amount));
+    }
+
+    @Override
     public void setExhaustion(float value) {
         AsyncGuard.run(server, "Player#setExhaustion", () -> bridge.setExhaustion(value));
     }
@@ -1031,6 +1726,83 @@ public class ErisPlayer extends UnsupportedPlayer {
         java.util.Locale parsed =
                 net.kyori.adventure.translation.Translator.parseLocale(bridge.locale());
         return parsed != null ? parsed : java.util.Locale.US;
+    }
+
+    /**
+     * Paper's {@code CraftPlayer#openBook(ItemStack)}: the same checks and messages (build 133,
+     * {@code javap}). Paper swaps the book into the main hand; Eris only sends packets, so the
+     * inventory is never written (ADR-022 Amendment H).
+     */
+    @Override
+    public void openBook(org.bukkit.inventory.ItemStack book) {
+        if (book == null) {
+            throw new IllegalArgumentException("ItemStack cannot be null");
+        }
+        if (book.getType() != org.bukkit.Material.WRITTEN_BOOK) {
+            throw new IllegalArgumentException(
+                    "ItemStack Material (" + book.getType() + ") must be Material.WRITTEN_BOOK");
+        }
+        // Taken now, so that a later change of the stack does not reach a queued call.
+        sendBook(server.items().snapshotOf(book));
+    }
+
+    /**
+     * Paper's {@code PaperAdventure#asItemStack(Book, Locale)} (build 133, {@code javap}): title
+     * and author as plain text in the player's locale, the title at most 32 characters. Paper
+     * renders the pages with the {@code GlobalTranslator} when it encodes the packet; Eris renders
+     * them here.
+     */
+    @Override
+    public void openBook(net.kyori.adventure.inventory.Book book) {
+        java.util.Locale locale = locale();
+        String title = plain(book.title(), locale);
+        if (title.length() > ErisBookMeta.MAX_TITLE) {
+            throw new IllegalArgumentException(
+                    "Field 'title' has a maximum length of "
+                            + ErisBookMeta.MAX_TITLE
+                            + " but was passed '"
+                            + title
+                            + "', which was "
+                            + title.length()
+                            + " characters long.");
+        }
+        sendBook(
+                ErisBookMeta.written(
+                        server,
+                        title,
+                        plain(book.author(), locale),
+                        book.pages().stream()
+                                .map(page -> GlobalTranslator.render(page, locale))
+                                .toList()));
+    }
+
+    /** Also called by the facade's {@code CraftPlayer}, which does not inherit this class. */
+    @Override
+    public void showBossBar(net.kyori.adventure.bossbar.BossBar bar) {
+        java.util.Objects.requireNonNull(bar, "bar");
+        AsyncGuard.run(
+                server, "Player#showBossBar", () -> server.objects().showBossBar(bridge, bar));
+    }
+
+    @Override
+    public void hideBossBar(net.kyori.adventure.bossbar.BossBar bar) {
+        java.util.Objects.requireNonNull(bar, "bar");
+        AsyncGuard.run(
+                server, "Player#hideBossBar", () -> server.objects().hideBossBar(bridge, bar));
+    }
+
+    @Override
+    public Iterable<? extends net.kyori.adventure.bossbar.BossBar> activeBossBars() {
+        return server.objects().activeBossBars(bridge.uuid());
+    }
+
+    private void sendBook(dev.brms.eris.bridge.ItemSnapshot book) {
+        AsyncGuard.run(server, "Player#openBook", () -> bridge.openBook(book));
+    }
+
+    private static String plain(Component component, java.util.Locale locale) {
+        return PlainTextComponentSerializer.plainText()
+                .serialize(GlobalTranslator.render(component, locale));
     }
 
     @Override
@@ -1312,24 +2084,71 @@ public class ErisPlayer extends UnsupportedPlayer {
 
     // --- Spigot ----------------------------------------------------------------------------------
 
+    private void spigotChat(String componentJson) {
+        AsyncGuard.run(server, "Player#sendMessage", () -> bridge.sendComponent(componentJson));
+    }
+
+    /** The action bar is its own place; every other position is the chat (ADR-056). */
+    private void spigotAt(net.md_5.bungee.api.ChatMessageType position, String componentJson) {
+        if (position == net.md_5.bungee.api.ChatMessageType.ACTION_BAR) {
+            actionBar(componentJson);
+        } else {
+            spigotChat(componentJson);
+        }
+    }
+
     private final Player.Spigot spigot =
             new Player.Spigot() {
                 @Override
                 public void sendMessage(net.md_5.bungee.api.chat.BaseComponent component) {
-                    sendMessage(new net.md_5.bungee.api.chat.BaseComponent[] {component});
+                    spigotChat(Presentation.json(component));
                 }
 
                 @Override
                 public void sendMessage(net.md_5.bungee.api.chat.BaseComponent... components) {
-                    String json = net.md_5.bungee.chat.ComponentSerializer.toString(components);
-                    AsyncGuard.run(server, "Player#sendMessage", () -> bridge.sendComponent(json));
+                    spigotChat(Presentation.json(components));
+                }
+
+                @Override
+                public void sendMessage(
+                        UUID sender, net.md_5.bungee.api.chat.BaseComponent component) {
+                    sendMessage(component);
+                }
+
+                @Override
+                public void sendMessage(
+                        UUID sender, net.md_5.bungee.api.chat.BaseComponent... components) {
+                    sendMessage(components);
+                }
+
+                @Override
+                public void sendMessage(
+                        net.md_5.bungee.api.ChatMessageType position,
+                        net.md_5.bungee.api.chat.BaseComponent component) {
+                    spigotAt(position, Presentation.json(component));
                 }
 
                 @Override
                 public void sendMessage(
                         net.md_5.bungee.api.ChatMessageType position,
                         net.md_5.bungee.api.chat.BaseComponent... components) {
-                    sendMessage(components);
+                    spigotAt(position, Presentation.json(components));
+                }
+
+                @Override
+                public void sendMessage(
+                        net.md_5.bungee.api.ChatMessageType position,
+                        UUID sender,
+                        net.md_5.bungee.api.chat.BaseComponent component) {
+                    sendMessage(position, component);
+                }
+
+                @Override
+                public void sendMessage(
+                        net.md_5.bungee.api.ChatMessageType position,
+                        UUID sender,
+                        net.md_5.bungee.api.chat.BaseComponent... components) {
+                    sendMessage(position, components);
                 }
 
                 @Override

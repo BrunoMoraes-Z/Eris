@@ -1,0 +1,5 @@
+name: BossBarDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.bossbardrive.BossBarDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-053) that shows, changes and hides boss bars of both APIs.

@@ -590,6 +590,10 @@ public final class DifferentialRun {
         if (FixtureScript.RESPAWN_CUE.matcher(text).find()) {
             return MinimalClient.Walk.pressRespawn();
         }
+        Matcher shiftClick = FixtureScript.SHIFT_CLICK_CUE.matcher(text);
+        if (shiftClick.find()) {
+            return MinimalClient.Walk.shiftClick(Integer.parseInt(shiftClick.group(1)));
+        }
         Matcher dig = FixtureScript.DIG_CUE.matcher(text);
         if (dig.find()) {
             return MinimalClient.Walk.dig(
@@ -616,6 +620,14 @@ public final class DifferentialRun {
                     bucket.group(5).equals("off"),
                     Float.parseFloat(bucket.group(6)),
                     Float.parseFloat(bucket.group(7)));
+        }
+        Matcher sign = FixtureScript.SIGN_CUE.matcher(text);
+        if (sign.find()) {
+            return MinimalClient.Walk.sign(
+                    Integer.parseInt(sign.group(1)),
+                    Integer.parseInt(sign.group(2)),
+                    Integer.parseInt(sign.group(3)),
+                    sign.group(4).split("\\|", -1));
         }
         Matcher attack = FixtureScript.ATTACK_CUE.matcher(text);
         if (attack.find()) {

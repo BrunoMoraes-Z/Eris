@@ -68,11 +68,16 @@ dependencies {
     // 1.7.36 (commons-logging excluded), the exact versions of Paper's libraries.list.
 
     generatorImplementation libs.paper.api
+    // EnumRewriter (ADR-057).
+    generatorImplementation libs.asm
+    generatorImplementation libs.asm.tree
 
     // Fixture plugins are built jars, not classpath entries: on the classpath, parent-first loading
     // would load the plugin's main class from the application loader and JavaPlugin would reject it.
     testImplementation project(':bridge-api')
     testImplementation testFixtures(project(':plugin-runtime'))
+    // EnumRewriterTest feeds the rewrite a class of another shape.
+    testImplementation sourceSets.generator.output
     // The binding jar carries the shadow classes at its root; the tests run on its class directories.
     testRuntimeOnly sourceSets.shadow.output
 }
@@ -125,8 +130,6 @@ def stubTypes = [
         // interface adds to BlockState.
         UnsupportedSign                : ['org.bukkit.block.Sign', 'ErisSign', ';extends=dev.brms.eris.mc1211.paper.ErisBlockState;minus=org.bukkit.block.BlockState;ctor=dev.brms.eris.mc1211.paper.ErisBlock,dev.brms.eris.mc1211.paper.ErisBlockData,boolean'],
         UnsupportedSignSide            : ['org.bukkit.block.sign.SignSide', ''],
-        UnsupportedSignData            : ['org.bukkit.block.data.type.Sign', 'ErisSignData', ';extends=dev.brms.eris.mc1211.paper.ErisBlockData;minus=org.bukkit.block.data.BlockData;ctor=dev.brms.eris.mc1211.paper.ErisServer,java.lang.String,java.util.Set'],
-        UnsupportedWallSignData        : ['org.bukkit.block.data.type.WallSign', 'ErisWallSignData', ';extends=dev.brms.eris.mc1211.paper.ErisBlockData;minus=org.bukkit.block.data.BlockData;ctor=dev.brms.eris.mc1211.paper.ErisServer,java.lang.String,java.util.Set'],
         UnsupportedChest               : ['org.bukkit.block.Chest', 'ErisChest', ';extends=dev.brms.eris.mc1211.paper.ErisBlockState;minus=org.bukkit.block.BlockState;ctor=dev.brms.eris.mc1211.paper.ErisBlock,dev.brms.eris.mc1211.paper.ErisBlockData,boolean'],
         // ADR-039: the holders of automatic item transfers.
         UnsupportedHopper              : ['org.bukkit.block.Hopper', 'ErisHopper', ';extends=dev.brms.eris.mc1211.paper.ErisBlockState;minus=org.bukkit.block.BlockState;ctor=dev.brms.eris.mc1211.paper.ErisBlock,dev.brms.eris.mc1211.paper.ErisBlockData,boolean'],
@@ -136,15 +139,19 @@ def stubTypes = [
         // livestock rule). One linear class each; the factory picks by the API's entity class.
         UnsupportedMob                 : ['org.bukkit.entity.Mob', 'ErisMob', ';extends=dev.brms.eris.mc1211.paper.ErisLivingEntity;minus=org.bukkit.entity.LivingEntity;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
         UnsupportedCreature            : ['org.bukkit.entity.Creature', 'ErisCreature', ';extends=dev.brms.eris.mc1211.paper.ErisLivingEntity;minus=org.bukkit.entity.LivingEntity;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
-        UnsupportedAnimals             : ['org.bukkit.entity.Animals', 'ErisAnimals', ';extends=dev.brms.eris.mc1211.paper.ErisLivingEntity;minus=org.bukkit.entity.LivingEntity;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
+        UnsupportedAnimals             : ['org.bukkit.entity.Animals', 'ErisAnimals', ';extends=dev.brms.eris.mc1211.paper.ErisAgeable;minus=org.bukkit.entity.Ageable;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
         UnsupportedMonster             : ['org.bukkit.entity.Monster', 'ErisMonster', ';extends=dev.brms.eris.mc1211.paper.ErisLivingEntity;minus=org.bukkit.entity.LivingEntity;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
         // ADR-045: the mobs protection plugins test with instanceof.
         UnsupportedEnderman            : ['org.bukkit.entity.Enderman', 'ErisEnderman', ';extends=dev.brms.eris.mc1211.paper.ErisMonster;minus=org.bukkit.entity.Monster;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
         UnsupportedSnowman             : ['org.bukkit.entity.Snowman', 'ErisSnowman', ';extends=dev.brms.eris.mc1211.paper.ErisCreature;minus=org.bukkit.entity.Creature;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
         UnsupportedWither              : ['org.bukkit.entity.Wither', 'ErisWither', ';extends=dev.brms.eris.mc1211.paper.ErisMonster;minus=org.bukkit.entity.Monster;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
+        // ADR-050: the entities the zap and creeper events demand by type.
+        UnsupportedPig                   : ['org.bukkit.entity.Pig', 'ErisPig', ';extends=dev.brms.eris.mc1211.paper.ErisAnimals;minus=org.bukkit.entity.Animals;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
+        UnsupportedCreeper               : ['org.bukkit.entity.Creeper', 'ErisCreeper', ';extends=dev.brms.eris.mc1211.paper.ErisMonster;minus=org.bukkit.entity.Monster;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
+        UnsupportedPigZombie             : ['org.bukkit.entity.PigZombie', 'ErisPigZombie', ';extends=dev.brms.eris.mc1211.paper.ErisAgeableMonster;minus=org.bukkit.entity.Monster,org.bukkit.entity.Ageable;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
         // ADR-025: owner and tamed state (a tameable animal is also a living Animals) and the shooter
         // of a projectile (a plain entity in the game, so it extends ErisEntity).
-        UnsupportedTameable            : ['org.bukkit.entity.Tameable', 'ErisTameable', ';extends=dev.brms.eris.mc1211.paper.ErisLivingEntity;minus=org.bukkit.entity.LivingEntity;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
+        UnsupportedTameable            : ['org.bukkit.entity.Tameable', 'ErisTameable', ';extends=dev.brms.eris.mc1211.paper.ErisAgeable;minus=org.bukkit.entity.Ageable;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
         UnsupportedProjectile          : ['org.bukkit.entity.Projectile', 'ErisProjectile', ';extends=dev.brms.eris.mc1211.paper.ErisEntity;minus=org.bukkit.entity.Entity;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.EntityBridge'],
         UnsupportedSmallFireball         : ['org.bukkit.entity.SmallFireball', 'ErisSmallFireball', ';extends=dev.brms.eris.mc1211.paper.ErisProjectile;minus=org.bukkit.entity.Projectile;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.EntityBridge'],
         UnsupportedLargeFireball         : ['org.bukkit.entity.LargeFireball', 'ErisLargeFireball', ';extends=dev.brms.eris.mc1211.paper.ErisProjectile;minus=org.bukkit.entity.Projectile;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.EntityBridge'],
@@ -165,10 +172,14 @@ def stubTypes = [
         UnsupportedRegistry            : ['org.bukkit.Registry', 'ErisRegistry'],
         UnsupportedRegistryAccess      : ['io.papermc.paper.registry.RegistryAccess', 'ErisRegistryAccess'],
         // M5
-        UnsupportedScoreboard          : ['org.bukkit.scoreboard.Scoreboard', ''],
-        UnsupportedTeam                : ['org.bukkit.scoreboard.Team', ''],
-        UnsupportedObjective           : ['org.bukkit.scoreboard.Objective', ''],
-        UnsupportedBossBar             : ['org.bukkit.boss.BossBar', ''],
+        // ADR-058.
+        UnsupportedScoreboardManager   : ['org.bukkit.scoreboard.ScoreboardManager', 'ErisScoreboardManager'],
+        UnsupportedScoreboard          : ['org.bukkit.scoreboard.Scoreboard', 'ErisScoreboard'],
+        UnsupportedTeam                : ['org.bukkit.scoreboard.Team', 'ErisTeam'],
+        UnsupportedObjective           : ['org.bukkit.scoreboard.Objective', 'ErisObjective'],
+        UnsupportedScore               : ['org.bukkit.scoreboard.Score', 'ErisScore'],
+        UnsupportedCriteria            : ['org.bukkit.scoreboard.Criteria', 'ErisCriteria'],
+        UnsupportedBossBar             : ['org.bukkit.boss.BossBar', 'ErisBossBar'],
         UnsupportedPersistentDataContainer: ['org.bukkit.persistence.PersistentDataContainer', ''],
 ]
 
@@ -185,6 +196,18 @@ configurations.create('stubGeneratorElements') {
 }
 artifacts.add('stubGeneratorElements', generatorJar)
 
+// The fake bridge and the test classes over it, for the facade module to run the same cases with the
+// CraftBukkit classes (ADR-019 Amendment A).
+def testSupportJar = tasks.register('testSupportJar', Jar) {
+    archiveClassifier = 'test-support'
+    from sourceSets.test.output
+}
+configurations.create('testSupportElements') {
+    canBeConsumed = true
+    canBeResolved = false
+}
+artifacts.add('testSupportElements', testSupportJar)
+
 def generateStubs = tasks.register('generateStubs', JavaExec) {
     description = 'Generates the Unsupported* base classes from the Paper API interfaces.'
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
@@ -200,6 +223,20 @@ def generateStubs = tasks.register('generateStubs', JavaExec) {
 }
 
 sourceSets.main.java.srcDir(generateStubs.map { generatedDir })
+
+// ADR-057: EntityType, Biome and EntityTags of paper-api, rewritten for the constants of ModdedEnums. Like
+// the shadow classes they go to the root of the binding jar, ahead of paper-api on the layer class
+// path. They are not a source set output: nothing compiles against them.
+def enumsDir = layout.buildDirectory.dir('generated/enum-classes')
+def rewriteEnums = tasks.register('rewriteEnums', JavaExec) {
+    description = 'Writes the EntityType, Biome and EntityTags classes for modded constants.'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    classpath = sourceSets.generator.runtimeClasspath
+    mainClass = 'dev.brms.eris.mc1211.paper.generator.EnumRewriter'
+    outputs.dir(enumsDir)
+    inputs.files(sourceSets.generator.runtimeClasspath)
+    argumentProviders.add({ [enumsDir.get().asFile.absolutePath] } as CommandLineArgumentProvider)
+}
 
 // The generated sources live under build/, outside Spotless's `src/**/*.java` target (see
 // eris.java-conventions), so they are never reformatted and never carry the licence header check.
@@ -285,7 +322,12 @@ artifacts.add('pluginLayerElements', layerDir) {
 tasks.named('jar') {
     from(sourceSets.gate.output) { into 'eris-gate-stubs' }
     from(sourceSets.shadow.output)
+    from(rewriteEnums)
 }
+
+// The tests run against the rewritten enums, ahead of paper-api's (ADR-057).
+sourceSets.test.runtimeClasspath =
+        files(enumsDir).builtBy(rewriteEnums) + sourceSets.test.runtimeClasspath
 
 tasks.withType(Test).configureEach {
     // Bukkit.setServer can run once per JVM: every test class gets a fresh one.
@@ -304,6 +346,7 @@ tasks.withType(Test).configureEach {
     // OverrideAuditTest reads the hand-written sources.
     inputs.dir('src/main/java').withPropertyName('bindingSources')
     dependsOn fixtureJars
+    systemProperty 'eris.enumsDir', enumsDir.get().asFile.absolutePath
     systemProperty 'eris.fixtureJars', fixtureJars.files.collect { it.absolutePath }.join(File.pathSeparator)
     // ADR-025: the table of category and tameable flag per vanilla entity type, written and checked by
     // the platform's GameTest, which this module's key mapping must agree with.

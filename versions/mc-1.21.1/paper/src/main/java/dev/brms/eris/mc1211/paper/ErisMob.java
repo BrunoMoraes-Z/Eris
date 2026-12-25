@@ -46,4 +46,33 @@ public class ErisMob extends UnsupportedMob {
     public boolean setLeashHolder(org.bukkit.entity.Entity holder) {
         return setLeashHolderImpl(holder);
     }
+
+    // Lootable (ADR-051), as Paper's CraftMob: the table or the seed, never one through the other.
+
+    @Override
+    public org.bukkit.loot.LootTable getLootTable() {
+        return EntityLoot.table(erisServer(), entityBridge());
+    }
+
+    @Override
+    public long getSeed() {
+        return EntityLoot.seed(erisServer(), entityBridge());
+    }
+
+    @Override
+    public void setLootTable(org.bukkit.loot.LootTable table) {
+        EntityLoot.setMobTable(erisServer(), entityBridge(), table);
+    }
+
+    /** Paper's CraftMob lacks this overload; both fields are written. */
+    @Override
+    public void setLootTable(org.bukkit.loot.LootTable table, long seed) {
+        EntityLoot.setMobTable(erisServer(), entityBridge(), table);
+        EntityLoot.setMobSeed(erisServer(), entityBridge(), seed);
+    }
+
+    @Override
+    public void setSeed(long seed) {
+        EntityLoot.setMobSeed(erisServer(), entityBridge(), seed);
+    }
 }

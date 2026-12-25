@@ -106,4 +106,12 @@ public interface GameBridge {
     default PluginMessagingBridge pluginMessaging() {
         return PluginMessagingBridge.none();
     }
+
+    /** Boss bars (ADR-053). */
+    @AnyThread
+    BossBars bossBars();
+
+    /** Scoreboards (ADR-058). */
+    @AnyThread
+    Scoreboards scoreboards();
 }

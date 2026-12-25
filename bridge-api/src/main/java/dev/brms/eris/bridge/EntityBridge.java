@@ -30,6 +30,16 @@ public interface EntityBridge {
     UUID uuid();
 
     /**
+     * Keeps the plugin wrapper of this entity alive as long as the game entity (ADR-059 decision 8,
+     * Paper's {@code Entity.bukkitEntity}): the game object holds a strong reference to {@code
+     * wrapper}, and follows the entity to the new object of a dimension change. The platform never
+     * reads, saves or syncs it. A no-op when the entity is gone. Not for players, whose wrappers
+     * the binding holds itself.
+     */
+    @AnyThread
+    void retainWrapper(Object wrapper);
+
+    /**
      * The per-world-session numeric id (Bukkit {@code getEntityId}); not stable across restarts.
      */
     @AnyThread
@@ -233,6 +243,13 @@ public interface EntityBridge {
     boolean tameable();
 
     /**
+     * Whether the entity's game class is a horse or a minecart (ADR-057 section 7). Immutable per
+     * game class, so safe from any thread.
+     */
+    @AnyThread
+    EntityKind entityKind();
+
+    /**
      * The live game object (the {@code Entity}), opaque on purpose: {@code bridge-api} must not
      * name Minecraft types. {@code null} when the entity is gone. It can be a different object on
      * the next call (dimension change), so never cache it. Only {@code versions/*}{@code /platform}
@@ -300,5 +317,126 @@ public interface EntityBridge {
     @AnyThread
     default Optional<EntityBridge> primedBy() {
         return Optional.empty();
+    }
+
+    /**
+     * The data plugins stored on this entity (Bukkit's {@code PersistentDataContainer}, ADR-019):
+     * one compound of {@code namespace:key} to value as uncompressed binary NBT with an empty root
+     * name. A zero-length array when there is none. The caller owns the array (racy snapshot).
+     *
+     * <p>Unlike the other reads it still answers for an entity that is dead, removed or not in the
+     * world yet, while the game object exists. After that it is empty.
+     */
+    @AnyThread
+    byte[] persistentData();
+
+    /**
+     * Replaces the data of {@link #persistentData()}, in the same form; a zero-length array or an
+     * empty compound clears it. It is saved with the entity, and a player keeps it through a
+     * respawn. The array is not kept. Like the read it works on an entity that is dead, removed or
+     * not in the world yet; a no-op once the game object is gone.
+     *
+     * <p>This replaces every plugin's entries, so a caller that changes one of them reads, changes
+     * and writes in a single step on the server thread.
+     *
+     * @throws IllegalArgumentException when the bytes are null or not one valid compound; nothing
+     *     changes then
+     */
+    @MainThread
+    void setPersistentData(byte[] nbt);
+
+    /**
+     * What a lightning bolt has beyond an entity (ADR-050), empty for every other entity (racy
+     * snapshot). Like {@link #primedBy()} it answers while the game object exists, a removed or
+     * refused bolt included. Nothing holds a refused bolt, so a caller that needs the answer later
+     * reads it when it gets the bolt.
+     */
+    @AnyThread
+    default Optional<LightningInfo> lightning() {
+        return Optional.empty();
+    }
+
+    // --- ADR-051: the defaults throw until the platform implements them, then they go ---------
+
+    /**
+     * Whether the game has added the entity to a world and not removed it since ({@code
+     * Entity#isAddedToLevel}, racy snapshot). False for an entity that is still being spawned, one
+     * whose spawn was refused and one that is gone; {@link #isAlive()} does not tell these apart.
+     */
+    @AnyThread
+    default boolean isInWorld() {
+        throw new UnsupportedOperationException("EntityBridge#isInWorld");
+    }
+
+    /**
+     * Makes this entity ride {@code vehicle} through the game's own {@code Entity#startRiding}, so
+     * a mod's {@code EntityMountEvent} may refuse it, also with {@code force}. An entity that rides
+     * something else leaves it first. Neither side has to be in a world yet: whether a plugin may
+     * mount such an entity is the binding's decision.
+     *
+     * @param force skip the game's own conditions (sneaking, boarding cooldown, free seats)
+     * @return {@code false} when either entity is gone, they are in different worlds (the game does
+     *     not check that, Paper does), it already rides {@code vehicle}, or the game or a mod
+     *     refuses
+     */
+    @MainThread
+    default boolean startRiding(EntityBridge vehicle, boolean force) {
+        throw new UnsupportedOperationException("EntityBridge#startRiding");
+    }
+
+    /**
+     * Makes this entity leave its vehicle ({@code Entity#stopRiding}); a no-op when it rides
+     * nothing or is gone. A mod may refuse the dismount: {@link #vehicle()} tells.
+     */
+    @MainThread
+    default void stopRiding() {
+        throw new UnsupportedOperationException("EntityBridge#stopRiding");
+    }
+
+    /**
+     * The loot table and seed of a {@code Mob} or of a container entity (a chest or hopper
+     * minecart, a chest boat, a mod's {@code ContainerEntity}); empty when the entity is gone or
+     * has none of the two. A mob answers the table it will really drop, its type's own when no
+     * other was set; a container entity a null table when no loot is pending. The seed is the
+     * stored one, also without a table. Reading never rolls the loot.
+     */
+    @MainThread
+    default Optional<BlockLoot> loot() {
+        throw new UnsupportedOperationException("EntityBridge#loot");
+    }
+
+    /**
+     * Sets the loot table and leaves the seed alone. {@code null} gives a mob its type's own table
+     * back and a container entity no pending loot. The table need not exist, as on Paper.
+     *
+     * <p>A table is refused on a container entity that holds items: the game saves the table or the
+     * items, never both, so the items would be lost. Paper patches the game to save both.
+     *
+     * @return {@code false} when nothing changed: refused as above, or {@link #loot()} is empty
+     * @throws IllegalArgumentException when the key is not a valid resource location
+     */
+    @MainThread
+    default boolean setLootTable(String key) {
+        throw new UnsupportedOperationException("EntityBridge#setLootTable");
+    }
+
+    /**
+     * Sets the loot seed alone; a no-op when {@link #loot()} is empty. It is separate from {@link
+     * #setLootTable} because writing back the table a mob answers would fix it: a sheep that is
+     * sheared or dyed later would keep the old one.
+     */
+    @MainThread
+    default void setLootSeed(long seed) {
+        throw new UnsupportedOperationException("EntityBridge#setLootSeed");
+    }
+
+    /**
+     * Where the entity was first added to a world, players included; empty while it is not in a
+     * world yet, for one added while no plugins ran and not loaded since, and when it is gone (racy
+     * snapshot). Kept through saves and dimension changes.
+     */
+    @AnyThread
+    default Optional<EntityOrigin> origin() {
+        throw new UnsupportedOperationException("EntityBridge#origin");
     }
 }

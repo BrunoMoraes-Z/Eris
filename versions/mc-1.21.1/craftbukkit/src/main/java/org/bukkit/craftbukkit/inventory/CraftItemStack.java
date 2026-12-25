@@ -2,11 +2,12 @@
 
 package org.bukkit.craftbukkit.inventory;
 
-import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.ItemBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.LiveStack;
 import dev.brms.eris.mc1211.paper.ErisItemStack;
 import org.bukkit.Bukkit;
+import org.bukkit.configuration.serialization.DelegateDeserialization;
 import org.bukkit.craftbukkit.CraftServer;
 import org.bukkit.inventory.ItemStack;
 
@@ -20,14 +21,16 @@ import org.bukkit.inventory.ItemStack;
  * <p>Known differences from CraftBukkit: there is no {@code handle} field; a mirror of a game stack
  * cannot change the item type (the game stack's item is final), it throws instead.
  */
+@DelegateDeserialization(ItemStack.class)
 public final class CraftItemStack extends ErisItemStack {
 
     public CraftItemStack(CraftServer server, ItemSnapshot snapshot) {
         super(server, snapshot);
     }
 
-    public CraftItemStack(CraftServer server, InventoryBridge inventory, int slot) {
-        super(server, inventory, slot);
+    /** Eris only: a view of a game stack object the bridge holds (ADR-049). */
+    public CraftItemStack(CraftServer server, LiveStack stack) {
+        super(server, stack);
     }
 
     /** Eris only: a stack whose data lives in a cell of the binding. */

@@ -57,6 +57,15 @@ final class FakeBridge implements GameBridge {
     final FakeItems items = new FakeItems(this);
     final FakeItems.FakeInventoryHooks inventoryHooks = new FakeItems.FakeInventoryHooks();
 
+    /** Mod entity types the fake game has (ADR-057). */
+    final java.util.Set<String> moddedEntityTypes = new java.util.HashSet<>();
+
+    boolean creates(String entityTypeKey) {
+        return moddedEntityTypes.contains(entityTypeKey)
+                || entityTypeKey.startsWith("minecraft:")
+                        && !entityTypeKey.equals("minecraft:player");
+    }
+
     /** A sender that records what it is sent. */
     static class FakeSender implements CommandSenderBridge {
         final String name;
@@ -99,6 +108,11 @@ final class FakeBridge implements GameBridge {
         @Override
         public void setProfileProperties(List<dev.brms.eris.bridge.ProfileProperty> properties) {
             profileWrites.add(List.copyOf(properties));
+            // As on the platform, the write changes the profile a connected player has.
+            if (game != null && game.online.contains(this)) {
+                game.profiles.profiles.put(
+                        uuid(), new dev.brms.eris.bridge.ProfileData(uuid(), name(), properties));
+            }
         }
 
         /** The origin of each two-argument profile write (ADR-035 Amendment A). */
@@ -142,6 +156,15 @@ final class FakeBridge implements GameBridge {
         public void sendHealthUpdate(double health, int foodLevel, float saturation) {
             game.requireMain("player health update");
             healthUpdates.add(new HealthUpdate(health, foodLevel, saturation));
+        }
+
+        /** The books the binding opened for this player (ADR-022 Amendment H). */
+        final List<ItemSnapshot> books = new CopyOnWriteArrayList<>();
+
+        @Override
+        public void openBook(ItemSnapshot book) {
+            game.requireMain("player open book");
+            books.add(book);
         }
 
         /** What the binding asked this player to see, in order; radius is -1 for a player. */
@@ -265,6 +288,23 @@ final class FakeBridge implements GameBridge {
         volatile float exp;
         volatile int level;
         volatile int totalExperience;
+
+        /** The experience calls (ADR-055); mending takes {@link #mendingUses} points. */
+        final List<String> experienceCalls = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        volatile int mendingUses;
+
+        @Override
+        public void giveExperience(int points) {
+            experienceCalls.add("give " + points);
+        }
+
+        @Override
+        public int applyMending(int points) {
+            experienceCalls.add("mend " + points);
+            return points - Math.min(points, mendingUses);
+        }
+
         volatile float exhaustion;
         final java.util.Set<UUID> hidden = java.util.concurrent.ConcurrentHashMap.newKeySet();
         volatile java.net.InetSocketAddress address =
@@ -298,11 +338,69 @@ final class FakeBridge implements GameBridge {
             titles.add(reset ? "reset" : "hide");
         }
 
+        /** The presentation calls of ADR-056, in order. */
+        final List<String> presentation = new CopyOnWriteArrayList<>();
+
+        private void presented(String operation, String call) {
+            game.requireMain(operation);
+            presentation.add(call);
+        }
+
+        @Override
+        public void sendActionBar(String componentJson) {
+            presented("player action bar", "bar " + componentJson);
+        }
+
+        @Override
+        public void setTitleTimes(int fadeIn, int stay, int fadeOut) {
+            presented("player title", "times " + fadeIn + "," + stay + "," + fadeOut);
+        }
+
+        @Override
+        public void sendTitleComponent(String componentJson) {
+            presented("player title", "title " + componentJson);
+        }
+
+        @Override
+        public void sendSubtitleComponent(String componentJson) {
+            presented("player title", "subtitle " + componentJson);
+        }
+
+        /** The seed of each sound, in the order of {@code sounds}. */
+        final List<Long> seeds = new CopyOnWriteArrayList<>();
+
+        /** The emitter of each sound that follows an entity. */
+        final List<dev.brms.eris.bridge.EntityBridge> emitters = new CopyOnWriteArrayList<>();
+
+        /** The place of each sound at a position. */
+        final List<LocationRecord> places = new CopyOnWriteArrayList<>();
+
         @Override
         public void playSound(
-                LocationRecord at, String soundKey, String category, float volume, float pitch) {
+                LocationRecord at,
+                String soundKey,
+                String category,
+                float volume,
+                float pitch,
+                long seed) {
             game.requireMain("player sound");
             sounds.add(soundKey + "|" + category + "|" + volume + "|" + pitch);
+            places.add(at);
+            seeds.add(seed);
+        }
+
+        @Override
+        public void playSound(
+                dev.brms.eris.bridge.EntityBridge emitter,
+                String soundKey,
+                String category,
+                float volume,
+                float pitch,
+                long seed) {
+            game.requireMain("player sound");
+            sounds.add(soundKey + "|" + category + "|" + volume + "|" + pitch);
+            emitters.add(emitter);
+            seeds.add(seed);
         }
 
         @Override
@@ -312,7 +410,7 @@ final class FakeBridge implements GameBridge {
         }
 
         @Override
-        public void setTabListHeaderFooter(String header, String footer) {
+        public void setTabListComponents(String header, String footer) {
             game.requireMain("player tab list");
             tabHeader = header;
             tabFooter = footer;
@@ -609,6 +707,16 @@ final class FakeBridge implements GameBridge {
         return pluginMessaging;
     }
 
+    @Override
+    public dev.brms.eris.bridge.Scoreboards scoreboards() {
+        return scoreboards;
+    }
+
+    @Override
+    public dev.brms.eris.bridge.BossBars bossBars() {
+        return bossBars;
+    }
+
     static final class FakeHook<E> implements HookPoint<E> {
         private record Entry<E>(
                 Consumer<? super E> handler, java.util.function.BooleanSupplier wantsCancelled) {}
@@ -658,7 +766,7 @@ final class FakeBridge implements GameBridge {
 
     final FakePermissions permissions = new FakePermissions();
     final FakeDirectory directory = new FakeDirectory(this, permissions);
-    final FakeProfiles profiles = new FakeProfiles();
+    final FakeProfiles profiles = new FakeProfiles(this);
     final FakeServerInfo serverInfo = new FakeServerInfo(this);
     final FakeSender console = new FakeSender("CONSOLE");
     final FakeWorlds worlds = new FakeWorlds(this);
@@ -679,6 +787,15 @@ final class FakeBridge implements GameBridge {
     final FakeHook<dev.brms.eris.bridge.PlayerCommand> command = new FakeHook<>(); // ADR-039 T5
     final FakeHook<WorldLoad> worldLoad = new FakeHook<>();
     final FakeHook<WorldUnload> worldUnload = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.WeatherChange> weather = new FakeHook<>(); // ADR-050
+    final FakeHook<dev.brms.eris.bridge.LightningStrike> lightning = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.EntityCombust> combust = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.EntityTame> tame = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.EntityConversion> convert = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.CreeperPower> creeperPower = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.EntityTarget> target = new FakeHook<>(); // ADR-052
+    final FakeBossBars bossBars = new FakeBossBars(this); // ADR-053
+    final FakeScoreboards scoreboards = new FakeScoreboards(this); // ADR-058
     final FakeHook<EntitySpawn> entitySpawn = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.HangingPlace> hangingPlace = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.HangingBreak> hangingBreak = new FakeHook<>();
@@ -686,6 +803,10 @@ final class FakeBridge implements GameBridge {
     final FakeHook<dev.brms.eris.bridge.EntityBlockChange> changeBlock = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.EntityBlockUse> useBlock = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.EntityBlockForm> formBlock = new FakeHook<>();
+    // ADR-043
+    final FakeHook<dev.brms.eris.bridge.GameModeChange> gameModeChange = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.FoodChange> foodChange = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.HealthRegain> regainHealth = new FakeHook<>();
     final FakeHook<EntityDeath> entityDeath = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.PlayerDeath> playerDeath = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.ItemMerge> itemMerge = new FakeHook<>(); // ADR-044
@@ -952,6 +1073,16 @@ final class FakeBridge implements GameBridge {
             }
 
             @Override
+            public HookPoint<dev.brms.eris.bridge.GameModeChange> gameModeChange() {
+                return gameModeChange;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.FoodChange> foodChange() {
+                return foodChange;
+            }
+
+            @Override
             public HookPoint<dev.brms.eris.bridge.PlayerCommand> command() {
                 return command;
             }
@@ -974,6 +1105,16 @@ final class FakeBridge implements GameBridge {
             @Override
             public HookPoint<WorldUnload> unload() {
                 return worldUnload;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.WeatherChange> weather() {
+                return weather;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.LightningStrike> lightning() {
+                return lightning;
             }
         };
     }
@@ -1012,6 +1153,11 @@ final class FakeBridge implements GameBridge {
             }
 
             @Override
+            public HookPoint<dev.brms.eris.bridge.HealthRegain> regainHealth() {
+                return regainHealth;
+            }
+
+            @Override
             public HookPoint<dev.brms.eris.bridge.ObjectDamage> objectDamage() {
                 return objectDamage;
             }
@@ -1044,6 +1190,36 @@ final class FakeBridge implements GameBridge {
             @Override
             public HookPoint<dev.brms.eris.bridge.ItemDespawn> itemDespawn() {
                 return itemDespawn;
+            }
+
+            @Override
+            public dev.brms.eris.bridge.EntityStateHooks entityState() {
+                return new dev.brms.eris.bridge.EntityStateHooks() {
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.EntityCombust> combust() {
+                        return combust;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.EntityTame> tame() {
+                        return tame;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.EntityConversion> convert() {
+                        return convert;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.CreeperPower> creeperPower() {
+                        return creeperPower;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.EntityTarget> target() {
+                        return target;
+                    }
+                };
             }
         };
     }

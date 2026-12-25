@@ -1,0 +1,7 @@
+named=mod:widget|3|{minecraft:custom_name='"Hi"'}|[]
+plain=mod:widget|1|{}|[]
+gone=mod:gone|2|{minecraft:damage=3, mod:energy={stored:1500L}}|[]
+minecraftmod=minecraft:old_thing|1|{}|[]
+voidblock=minecraft:structure_void|4|{}|[]
+sword=minecraft:diamond_sword|1|{minecraft:custom_name='"Blade"'}|[]
+plainclass=mod:widget|3|{minecraft:custom_name='"Hi"'}|[]

@@ -50,6 +50,7 @@ public final class FiredEvents {
                     ServiceRegisterEvent.class,
                     ServiceUnregisterEvent.class,
                     // M2: worlds, entities, teleports
+                    org.bukkit.event.world.WorldInitEvent.class,
                     WorldLoadEvent.class,
                     WorldUnloadEvent.class,
                     EntitySpawnEvent.class,
@@ -112,6 +113,27 @@ public final class FiredEvents {
                     org.bukkit.event.hanging.HangingBreakEvent.class,
                     org.bukkit.event.hanging.HangingBreakByEntityEvent.class,
                     org.bukkit.event.entity.EntityDamageByBlockEvent.class,
+                    // ADR-043: game mode, food and health
+                    org.bukkit.event.player.PlayerGameModeChangeEvent.class,
+                    org.bukkit.event.entity.FoodLevelChangeEvent.class,
+                    org.bukkit.event.entity.EntityRegainHealthEvent.class,
+                    // ADR-050: weather and lightning
+                    org.bukkit.event.weather.WeatherChangeEvent.class,
+                    org.bukkit.event.weather.ThunderChangeEvent.class,
+                    org.bukkit.event.weather.LightningStrikeEvent.class,
+                    // ADR-050: entity state
+                    org.bukkit.event.entity.EntityCombustEvent.class,
+                    org.bukkit.event.entity.EntityCombustByBlockEvent.class,
+                    org.bukkit.event.entity.EntityCombustByEntityEvent.class,
+                    org.bukkit.event.entity.EntityTameEvent.class,
+                    org.bukkit.event.entity.EntityTransformEvent.class,
+                    com.destroystokyo.paper.event.entity.EntityZapEvent.class,
+                    org.bukkit.event.entity.PigZapEvent.class,
+                    org.bukkit.event.entity.CreeperPowerEvent.class,
+                    // ADR-052: mob targets. Eris builds the subclass only, so the plain class is
+                    // heard through it (both share one handler list).
+                    org.bukkit.event.entity.EntityTargetEvent.class,
+                    org.bukkit.event.entity.EntityTargetLivingEntityEvent.class,
                     // ADR-045: entities changing blocks
                     org.bukkit.event.entity.EntityChangeBlockEvent.class,
                     org.bukkit.event.entity.EntityBreakDoorEvent.class,

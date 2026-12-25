@@ -18,8 +18,9 @@ import org.bukkit.NamespacedKey;
  * extension of ADR-015 stage 2) only this class changes.
  *
  * <p>The table is built from {@code Material.values()} (non-legacy constants), not from {@code
- * Registry.MATERIAL}, so it works without a {@code Server} being set. A vanilla constant maps to
- * {@code minecraft:<lower-case name>}, as Paper's {@code Material#getKey}.
+ * Registry.MATERIAL}, so it works without a {@code Server} being set. The key of a constant is its
+ * own {@code Material#getKey}, never derived from its name: the constants ADR-029 Amendment A adds
+ * for mod entries are named after their namespace and path.
  */
 final class MaterialMapping {
 
@@ -33,7 +34,7 @@ final class MaterialMapping {
         Map<String, Material> map = new HashMap<>();
         for (Material material : Material.values()) {
             if (!material.isLegacy()) {
-                map.put(VANILLA + material.name().toLowerCase(Locale.ROOT), material);
+                map.put(material.getKey().asString(), material);
             }
         }
         return Map.copyOf(map);
@@ -45,7 +46,7 @@ final class MaterialMapping {
         if (material.isLegacy()) {
             throw new IllegalArgumentException("Legacy material has no key: " + material);
         }
-        return VANILLA + material.name().toLowerCase(Locale.ROOT);
+        return material.getKey().asString();
     }
 
     /**
@@ -61,8 +62,18 @@ final class MaterialMapping {
         return BY_KEY.get(key.asString());
     }
 
-    /** Whether the key names vanilla content that has a {@code Material} constant. */
+    /**
+     * Whether the key names content that has a constant of Paper's own. A constant added for a mod
+     * entry does not count, also under {@code minecraft:}, because its name carries the namespace.
+     * Saved items rely on this: a key that is not vanilla is what a placeholder stack really is.
+     */
     static boolean isVanilla(String key) {
-        return materialOf(key) != null;
+        Material material = materialOf(key);
+        if (material == null) {
+            return false;
+        }
+        NamespacedKey real = material.getKey();
+        return real.getNamespace().equals(NamespacedKey.MINECRAFT)
+                && material.name().equalsIgnoreCase(real.getKey());
     }
 }

@@ -14,6 +14,10 @@ public enum EntityShape {
     MOB,
     CREATURE,
     MONSTER,
+    /** A Creature that is Ageable but not an animal (a villager, a wandering trader). */
+    AGEABLE_CREATURE,
+    /** A Monster that is Ageable (the zombies, the piglins, the zoglin). */
+    AGEABLE_MONSTER,
     ANIMALS,
     TAMEABLE,
     PROJECTILE

@@ -14,8 +14,9 @@ import org.bukkit.inventory.ItemStack;
 
 /**
  * A player's inventory: 41 slots in Bukkit's layout, hotbar 0-8, main 9-35, boots to helmet 36-39,
- * off hand 40, the same as the game's (ADR-020). Mirrors, null for an empty slot from {@code
- * getItem} and air stacks from the array getters, as Paper's {@code CraftInventoryPlayer}.
+ * off hand 40, the same as the game's (ADR-020). Views of the stack objects (ADR-049), null for an
+ * empty slot from {@code getItem(int)} and an air stack from the hand getters and {@code
+ * getItem(EquipmentSlot)}, as Paper's {@code CraftInventoryPlayer}.
  */
 @SuppressWarnings({"cast", "deprecation", "rawtypes", "removal", "unchecked"})
 public class ErisPlayerInventory extends UnsupportedPlayerInventory {
@@ -134,7 +135,7 @@ public class ErisPlayerInventory extends UnsupportedPlayerInventory {
 
     @Override
     public ItemStack getItemInMainHand() {
-        return server.items().mirror(bridge, player().heldSlot());
+        return server.objects().hand(bridge, player().heldSlot());
     }
 
     @Override
@@ -154,7 +155,7 @@ public class ErisPlayerInventory extends UnsupportedPlayerInventory {
 
     @Override
     public ItemStack getItemInOffHand() {
-        return server.items().mirror(bridge, OFF_HAND);
+        return server.objects().hand(bridge, OFF_HAND);
     }
 
     @Override
@@ -177,7 +178,14 @@ public class ErisPlayerInventory extends UnsupportedPlayerInventory {
     @Override
     public ItemStack getItem(EquipmentSlot slot) {
         Preconditions.checkArgument(slot != null, "slot must not be null");
-        return getItem(slotOf(slot));
+        return switch (slot) {
+            case HAND -> getItemInMainHand();
+            case OFF_HAND -> getItemInOffHand();
+            default -> {
+                ItemStack worn = getItem(slotOf(slot));
+                yield worn != null ? worn : server.items().empty();
+            }
+        };
     }
 
     @Override

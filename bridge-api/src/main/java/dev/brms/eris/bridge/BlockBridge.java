@@ -38,4 +38,13 @@ public interface BlockBridge {
      */
     @AnyThread
     int stateRawId(String state);
+
+    /**
+     * How a block state answers a piston ({@code BlockState#getPistonPushReaction}), empty when the
+     * state is invalid (ADR-022 Amendment G). NeoForge lets a block decide this per state, so the
+     * platform asks the game on every call and never keeps the answer, and it is not a fact of
+     * {@link BlockTypeInfo}, which describes the default state only.
+     */
+    @AnyThread
+    Optional<PistonReaction> pistonReaction(String state);
 }

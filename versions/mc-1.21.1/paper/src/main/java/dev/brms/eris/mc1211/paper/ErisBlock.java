@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import dev.brms.eris.bridge.BlockSide;
 import dev.brms.eris.bridge.BlockTypeInfo;
 import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedBlock;
@@ -11,6 +12,7 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
+import org.bukkit.block.PistonMoveReaction;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.metadata.MetadataValue;
 import org.bukkit.plugin.Plugin;
@@ -112,6 +114,11 @@ public class ErisBlock extends UnsupportedBlock {
     }
 
     @Override
+    public PistonMoveReaction getPistonMoveReaction() {
+        return server.blocks().pistonReaction(stateString());
+    }
+
+    @Override
     public BlockData getBlockData() {
         return server.blocks().data(stateString());
     }
@@ -195,13 +202,126 @@ public class ErisBlock extends UnsupportedBlock {
     }
 
     @Override
+    public void setBiome(org.bukkit.block.Biome biome) {
+        world.setBiome(x, y, z, biome);
+    }
+
+    // --- Redstone power (ADR-055), composed as Paper's CraftBlock does ----------------------
+
+    @Override
+    public boolean isBlockPowered() {
+        return onMain(() -> bridge().directSignalTo(x, y, z) > 0);
+    }
+
+    @Override
+    public boolean isBlockIndirectlyPowered() {
+        return onMain(() -> bridge().hasNeighborSignal(x, y, z));
+    }
+
+    /** As Paper: the signal the block at this position gives in the direction, not a neighbour. */
+    @Override
+    public boolean isBlockFacePowered(BlockFace face) {
+        BlockSide side = side(face);
+        return side != null && onMain(() -> bridge().signal(x, y, z, side) > 0);
+    }
+
+    @Override
+    public boolean isBlockFaceIndirectlyPowered(BlockFace face) {
+        BlockSide side = side(face);
+        return side != null && onMain(() -> faceIndirectlyPowered(face, side));
+    }
+
+    @Override
+    public int getBlockPower(BlockFace face) {
+        BlockSide asked = side(face);
+        if (face != BlockFace.SELF && asked == null) {
+            return 0;
+        }
+        return onMain(() -> {
+            int power = 0;
+            for (BlockFace near : CARDINAL_FACES) {
+                if (face != BlockFace.SELF && face != near) {
+                    continue;
+                }
+                int nx = x + near.getModX();
+                int ny = y + near.getModY();
+                int nz = z + near.getModZ();
+                if (bridge().signal(nx, ny, nz, side(near)) > 0) {
+                    power = Math.max(power, wirePower(bridge().blockState(nx, ny, nz)));
+                }
+            }
+            if (power > 0) {
+                return power;
+            }
+            boolean indirect =
+                    asked == null
+                            ? bridge().hasNeighborSignal(x, y, z)
+                            : faceIndirectlyPowered(face, asked);
+            return indirect ? 15 : 0;
+        });
+    }
+
+    @Override
+    public int getBlockPower() {
+        return getBlockPower(BlockFace.SELF);
+    }
+
+    private boolean faceIndirectlyPowered(BlockFace face, BlockSide side) {
+        int power = bridge().signal(x, y, z, side);
+        String neighbour =
+                bridge().blockState(x + face.getModX(), y + face.getModY(), z + face.getModZ());
+        return Math.max(power, wirePower(neighbour)) > 0;
+    }
+
+    private <T> T onMain(java.util.function.Supplier<T> read) {
+        return server.readOnMainThread("redstone read", read);
+    }
+
+    private static final BlockFace[] CARDINAL_FACES = {
+        BlockFace.DOWN,
+        BlockFace.UP,
+        BlockFace.NORTH,
+        BlockFace.SOUTH,
+        BlockFace.WEST,
+        BlockFace.EAST
+    };
+
+    /** The game's side of a cardinal face; {@code null} for SELF and the diagonals. */
+    private static BlockSide side(BlockFace face) {
+        return switch (face) {
+            case DOWN -> BlockSide.DOWN;
+            case UP -> BlockSide.UP;
+            case NORTH -> BlockSide.NORTH;
+            case SOUTH -> BlockSide.SOUTH;
+            case WEST -> BlockSide.WEST;
+            case EAST -> BlockSide.EAST;
+            default -> null;
+        };
+    }
+
+    /** The {@code power} of a redstone wire state, 0 for any other block. */
+    private static int wirePower(String state) {
+        if (!state.startsWith("minecraft:redstone_wire[")) {
+            return 0;
+        }
+        int start = state.indexOf("power=") + "power=".length();
+        int end = start;
+        while (end < state.length() && Character.isDigit(state.charAt(end))) {
+            end++;
+        }
+        return Integer.parseInt(state.substring(start, end));
+    }
+
+    @Override
     public BlockState getState() {
         return server.objects().blockState(this, server.blocks().data(stateString()), true);
     }
 
     @Override
     public BlockState getState(boolean useSnapshot) {
-        return getState();
+        return useSnapshot
+                ? getState()
+                : server.objects().liveBlockState(this, server.blocks().data(stateString()));
     }
 
     @Override

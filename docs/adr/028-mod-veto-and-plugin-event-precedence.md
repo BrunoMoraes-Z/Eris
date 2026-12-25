@@ -129,6 +129,10 @@ Today the platform skips fake players (`FakePlayer`) for player-initiated Paper 
 
 For player movement, teleport and dimension change the owner reversed sections 3 and 4: **plugin veto wins, see ADR-030**. The decision is taken at the move site after every NeoForge event has run, so no mod (not even at `LOWEST`) can undo it. The mod veto stays sticky in both directions (a mod-cancelled event never reaches the plugin decision and a plugin cannot force it), so this is not the Arclight both-ways copy. Non-player entities keep the rules above.
 
+## Exception: hooks decided at the action site (ADR-039, ADR-043)
+
+Hooks that ask plugins about the result of a game or NeoForge method, after every mod had its say, have no vetoed payload: what a mod cancelled fires nothing, so a listener with `ignoreCancelled = false` does not hear of it. ADR-043 section 1 states this for game mode, healing and bed entry, which do have a NeoForge event.
+
 ## Bridged events and the change each needs
 
 "Receive cancelled" = register with `receiveCanceled=true`, gate on `wantsCancelled()`, build payload with `vetoed`. All at `LOW` unless noted.
@@ -154,7 +158,7 @@ For player movement, teleport and dimension change the owner reversed sections 3
 | 17 | item toss / drop | `ItemTossEvent` (LOW) | receive cancelled, vetoed payload |
 | 18 | item pickup | `ItemEntityPickupEvent.Pre` (LOW) | none for a refused pickup: a mod-denied pickup (`canPickup == FALSE`) is **not relayed**, vetoed or not, as before this ADR (performance decision, see the notes); a pickup that is not denied reaches plugins as today |
 | 19 | click, drag, creative, held slot | Mixins (no NeoForge event) | none |
-| 20 | mob target (ADR-027, future hook) | `LivingChangeTargetEvent` (LOW) | born with this contract: receive cancelled, vetoed payload, re-entry key = mob, suppressed during the bridge's own `setTarget` |
+| 20 | mob target (ADR-027, future hook) | `LivingChangeTargetEvent` (LOW) | **superseded by ADR-052**: decided after every mod, a mod-cancelled change fires nothing. Was: born with this contract: receive cancelled, vetoed payload, re-entry key = mob, suppressed during the bridge's own `setTarget` |
 | 21 | block dispense (ADR-027) | `DispenserMixin` | none: Mixin order unchanged, no NeoForge event; own depth flag |
 | 22 | join, quit, changed world, login, pre-login, kick | various | none: not cancellable, or not from NeoForge events |
 
