@@ -298,7 +298,15 @@ public final class PluginMessagingGameTests {
         messaging().updateIncomingChannels(Set.of(CHANNEL));
         ServerPlayer player = join(helper);
         List<PluginMessageIn> received = new CopyOnWriteArrayList<>();
-        Subscription subscription = messaging().inbound().subscribe(received::add);
+        // Only this player's messages: tests of one batch run side by side on the same hook.
+        Subscription subscription =
+                messaging()
+                        .inbound()
+                        .subscribe(event -> {
+                            if (event.player().uuid().equals(player.getUUID())) {
+                                received.add(event);
+                            }
+                        });
         ServerboundCustomPayloadPacket packet = decode(CHANNEL, new byte[40000]);
         onNetworkThread(() -> player.connection.handleCustomPayload(packet));
         helper.runAfterDelay(
