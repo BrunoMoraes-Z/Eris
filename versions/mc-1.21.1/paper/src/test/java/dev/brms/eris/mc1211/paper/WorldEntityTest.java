@@ -733,15 +733,15 @@ class WorldEntityTest {
         for (String registry : List.of(org.bukkit.Tag.REGISTRY_BLOCKS, "items")) {
             assertThat(Bukkit.getTags(registry, org.bukkit.Material.class))
                     .extracting(tag -> tag.getKey().toString())
-                    .containsExactly(
-                            "minecraft:logs", "minecraft:planks", "minecraft:music_discs");
+                    .containsExactly("minecraft:logs", "minecraft:planks", "minecraft:music_discs");
         }
         // The members are those of getTag: a modded one has no Material.
         assertThat(Bukkit.getTags("blocks", org.bukkit.Material.class))
                 .filteredOn(tag -> tag.getKey().getKey().equals("planks"))
                 .singleElement()
-                .satisfies(tag -> assertThat(tag.getValues())
-                        .containsExactly(org.bukkit.Material.OAK_PLANKS));
+                .satisfies(tag ->
+                        assertThat(tag.getValues())
+                                .containsExactly(org.bukkit.Material.OAK_PLANKS));
         assertThatThrownBy(() -> Bukkit.getTags("blocks", org.bukkit.entity.EntityType.class))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(

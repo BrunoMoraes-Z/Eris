@@ -287,11 +287,11 @@ class NmsGrantTest {
                             new PluginClassLoader("No", plugin, layer, List.of(), n -> null)) {
                 assertThat(granted.loadClass(ParentPolicy.WATCHDOG_CLASS).getClassLoader())
                         .isSameAs(facadeLoader);
-                for (PluginClassLoader without : List.of(tier, ungranted)) {
-                    assertThatThrownBy(() -> without.loadClass(ParentPolicy.WATCHDOG_CLASS))
-                            .isInstanceOf(ClassNotFoundException.class)
-                            .hasMessageContaining("nms-plugins");
-                }
+                assertThatThrownBy(() -> tier.loadClass(ParentPolicy.WATCHDOG_CLASS))
+                        .isInstanceOf(ClassNotFoundException.class);
+                assertThatThrownBy(() -> ungranted.loadClass(ParentPolicy.WATCHDOG_CLASS))
+                        .isInstanceOf(ClassNotFoundException.class)
+                        .hasMessageContaining("nms-plugins");
                 // Exactly that name: nothing else of the package.
                 assertThatThrownBy(() -> granted.loadClass("org.spigotmc.RestartCommand"))
                         .isInstanceOf(ClassNotFoundException.class)

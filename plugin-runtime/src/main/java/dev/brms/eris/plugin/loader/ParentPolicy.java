@@ -234,9 +234,7 @@ public final class ParentPolicy {
      * author and a server admin see what to do.
      */
     public static String grantHint(String className, String pluginName) {
-        if (!isNms(className)
-                && !isFacade(className)
-                && !WATCHDOG_CLASS.equals(className)) {
+        if (!isNms(className) && !isFacade(className) && !WATCHDOG_CLASS.equals(className)) {
             return null;
         }
         return "plugin "

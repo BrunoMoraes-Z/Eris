@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-package org.spigotmc;
+package org.bukkit.craftbukkit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import org.junit.jupiter.api.Test;
+import org.spigotmc.WatchdogThread;
 
 /** The shape WorldEdit reads by reflection (ADR-059); the effect on the server is a GameTest. */
 class WatchdogThreadTest {
