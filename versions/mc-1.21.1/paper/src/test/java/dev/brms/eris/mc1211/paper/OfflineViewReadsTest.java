@@ -192,11 +192,10 @@ class OfflineViewReadsTest {
         Player player = Bukkit.getPlayer(fake.uuid());
 
         PlayerProfile read = offThread(player::getPlayerProfile);
-        offThread(
-                () -> {
-                    player.setPlayerProfile(read);
-                    return null;
-                });
+        offThread(() -> {
+            player.setPlayerProfile(read);
+            return null;
+        });
         bridge.tick(1);
 
         assertThat(fake.profileWrites).hasSize(1);

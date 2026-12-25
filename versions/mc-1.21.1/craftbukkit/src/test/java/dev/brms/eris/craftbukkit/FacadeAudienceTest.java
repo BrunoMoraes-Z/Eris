@@ -65,6 +65,9 @@ class FacadeAudienceTest {
         if (type == int.class) {
             return 0;
         }
+        if (type == long.class) {
+            return 0L;
+        }
         if (type == Optional.class) {
             return Optional.empty();
         }

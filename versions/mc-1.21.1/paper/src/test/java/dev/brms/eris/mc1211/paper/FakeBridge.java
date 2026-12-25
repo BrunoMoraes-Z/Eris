@@ -111,8 +111,7 @@ final class FakeBridge implements GameBridge {
             // As on the platform, the write changes the profile a connected player has.
             if (game != null && game.online.contains(this)) {
                 game.profiles.profiles.put(
-                        uuid(),
-                        new dev.brms.eris.bridge.ProfileData(uuid(), name(), properties));
+                        uuid(), new dev.brms.eris.bridge.ProfileData(uuid(), name(), properties));
             }
         }
 
