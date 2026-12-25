@@ -30,7 +30,11 @@ import org.bukkit.plugin.java.JavaPlugin;
  * WorldEdit told the player and what the world holds in the two regions, as a console line {@code
  * we: ...}. The bot is wrapped in a proxy that records every message plugins send it. The schematic
  * step parses the written file itself (a gzip NBT file), so the comparison is of the palette and
- * the counts, never of raw bytes. Nothing printed depends on a UUID or a time.
+ * the counts, never of raw bytes. Nothing printed depends on a UUID or a time, except the edit
+ * times of the {@code watchdog} mode, which only {@code WorldEditWatchdogTest} reads.
+ *
+ * <p>The data folder file {@code mode} picks the scenario: {@code common} (default), {@code
+ * adapter}, {@code prototype}, {@code cart}, {@code move}, {@code worldsetup} or {@code watchdog}.
  */
 @SuppressWarnings("deprecation")
 public final class WeDrivePlugin extends JavaPlugin implements Listener {
@@ -65,13 +69,25 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
         say("enabled");
     }
 
-    private boolean isAdapterMode() {
+    private String mode() {
         Path mode = getDataFolder().toPath().resolve("mode");
         try {
-            return Files.isRegularFile(mode) && Files.readString(mode).trim().equals("adapter");
+            return Files.isRegularFile(mode) ? Files.readString(mode).trim() : "common";
         } catch (IOException e) {
-            return false;
+            return "common";
         }
+    }
+
+    private final Map<String, List<String>> worldEvents = new TreeMap<>();
+
+    @EventHandler
+    public void onWorldInit(org.bukkit.event.world.WorldInitEvent event) {
+        worldEvents.computeIfAbsent(event.getWorld().getName(), k -> new ArrayList<>()).add("init");
+    }
+
+    @EventHandler
+    public void onWorldLoad(org.bukkit.event.world.WorldLoadEvent event) {
+        worldEvents.computeIfAbsent(event.getWorld().getName(), k -> new ArrayList<>()).add("load");
     }
 
     private void say(String text) {
@@ -115,7 +131,20 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
             say("ready op=" + bot.isOp() + " world=" + world.getName());
         });
         at(() -> stand(120, 120));
-        boolean adapterMode = isAdapterMode();
+        switch (mode()) {
+            case "prototype" -> prototype();
+            case "cart" -> cart();
+            case "move" -> move();
+            case "worldsetup" -> worldSetup();
+            case "watchdog" -> watchdog();
+            default -> editing(mode().equals("adapter"));
+        }
+        at(() -> say("notices=" + notices));
+        at(() -> bot.sendMessage("we: scenario done"));
+        say("scheduled until tick " + clock);
+    }
+
+    private void editing(boolean adapterMode) {
         command("pos1", "/pos1 100,210,100");
         command("pos2", "/pos2 104,212,104");
         command("size", "/size");
@@ -137,9 +166,344 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
             command("distr", "/distr");
             command("undo replace", "/undo");
         }
-        at(() -> say("notices=" + notices));
-        at(() -> bot.sendMessage("we: scenario done"));
-        say("scheduled until tick " + clock);
+    }
+
+    /**
+     * Block entities, entities, biomes, a tag pattern and a feature: a sign with text, a filled
+     * chest and a named armor stand are copied, pasted, undone and redone, then overwritten and
+     * restored.
+     */
+    private void prototype() {
+        approach();
+        vanilla("setblock 100 210 100 oak_sign[rotation=4]{front_text:{messages:"
+                + "['\"hello\"','\"\"','\"\"','\"\"']}}");
+        vanilla("setblock 102 210 102 chest{Items:[{Slot:0b,id:\"minecraft:diamond\",count:5}]}");
+        vanilla("summon armor_stand 103.5 210 103.5 {NoGravity:1b,CustomName:'\"stand\"'}");
+        command("pos1", "/pos1 100,210,100");
+        command("pos2", "/pos2 104,212,104");
+        at(() -> stand(100, 100));
+        command("copy -e", "/copy -e");
+        at(() -> stand(140, 140));
+        command("paste -e", "/paste -e");
+        contents("after paste", 140);
+        command("undo paste", "/undo");
+        contents("after undo paste", 140);
+        command("redo paste", "/redo");
+        contents("after redo paste", 140);
+        command("set over chest", "/set glass");
+        contents("source after set", 100);
+        command("undo set", "/undo");
+        contents("source after undo set", 100);
+        command("replace", "/replace chest stone");
+        command("undo replace", "/undo");
+        contents("source after undo replace", 100);
+        command("pos1 empty", "/pos1 100,220,100");
+        command("pos2 empty", "/pos2 104,222,104");
+        command("setbiome", "/setbiome desert");
+        at(() -> say("biome=" + bot.getWorld().getBiome(102, 220, 102).getKey()));
+        command("set logs", "/set ##logs");
+        at(() -> say("logs placed=" + logs(100, 104, 220, 222, 100, 104)));
+        command("undo logs", "/undo");
+        at(() -> say("logs placed=" + logs(100, 104, 220, 222, 100, 104)));
+        command("schem save", "/schem save wedrive");
+        at(() -> reportSchematic("wedrive"));
+        at(() -> {
+            bot.getWorld().getBlockAt(160, Y - 1, 160).setType(Material.GRASS_BLOCK);
+            bot.teleport(new Location(bot.getWorld(), 160.5, Y, 160.5));
+        });
+        command("feature", "/feature minecraft:oak");
+        at(() -> say("tree=" + (logs(156, 164, Y, Y + 8, 156, 164) > 0)));
+        command("undo feature", "/undo");
+        at(() -> say("tree=" + (logs(156, 164, Y, Y + 8, 156, 164) > 0)));
+        dropped("end");
+    }
+
+    /**
+     * A filled chest minecart is pasted, a garbage collection clears every weak reference, and the
+     * paste is undone, redone and undone again (ADR-059 decision 8).
+     */
+    private void cart() {
+        approach();
+        vanilla("setblock 102 209 102 stone");
+        vanilla("setblock 102 210 102 rail");
+        vanilla("summon chest_minecart 102.5 210.0625 102.5 {Items:["
+                + "{Slot:0b,id:\"minecraft:diamond\",count:5},"
+                + "{Slot:1b,id:\"minecraft:emerald\",count:3}]}");
+        command("pos1", "/pos1 100,209,100");
+        command("pos2", "/pos2 104,212,104");
+        at(() -> stand(100, 100));
+        command("copy -e", "/copy -e");
+        at(() -> stand(140, 140));
+        command("paste -e", "/paste -e");
+        entities("after paste", 140);
+        dropped("after paste");
+        collect();
+        command("undo", "/undo");
+        entities("after undo", 140);
+        dropped("after undo");
+        collect();
+        command("redo", "/redo");
+        entities("after redo", 140);
+        dropped("after redo");
+        collect();
+        command("undo again", "/undo");
+        entities("after second undo", 140);
+        dropped("after second undo");
+        entities("source", 100);
+    }
+
+    /**
+     * Force-loads the source region, so the vanilla commands that stage it find it loaded, and puts
+     * the bot next to it.
+     */
+    private void approach() {
+        load(100, true);
+        at(() -> stand(100, 90));
+    }
+
+    /** {@code //move -e} of blocks and entities into chunks that are not loaded, and its undo. */
+    private void move() {
+        approach();
+        vanilla("setblock 102 209 102 stone");
+        vanilla("setblock 102 210 102 rail");
+        vanilla("setblock 100 210 100 chest{Items:[{Slot:0b,id:\"minecraft:diamond\",count:5}]}");
+        vanilla("summon chest_minecart 102.5 210.0625 102.5 {Items:["
+                + "{Slot:0b,id:\"minecraft:emerald\",count:3}]}");
+        vanilla("summon armor_stand 103.5 210 103.5 {NoGravity:1b,CustomName:'\"stand\"'}");
+        vanilla("summon cow 101.5 210 103.5 {NoAI:1b,NoGravity:1b,CustomName:'\"cow\"'}");
+        command("pos1", "/pos1 100,209,100");
+        command("pos2", "/pos2 104,212,104");
+        entities("before", 100);
+        at(() -> say("target loaded before move="
+                + bot.getWorld().isChunkLoaded(2100 >> 4, 100 >> 4)));
+        command("move", "/move 2000 east -e");
+        entities("source after move", 100);
+        dropped("after move");
+        load(2100, true);
+        contents("target after move", 2100);
+        load(2100, false);
+        // Long enough for the released chunks to unload on either server.
+        clock += 600L;
+        at(() -> say("target loaded after release="
+                + bot.getWorld().isChunkLoaded(2100 >> 4, 100 >> 4)));
+        load(2100, true);
+        contents("target after reload", 2100);
+        command("undo", "/undo");
+        contents("source after undo", 100);
+        contents("target after undo", 2100);
+        dropped("after undo");
+        // The same move, undone while the target was never loaded by anything but the edit.
+        command("move far", "/move 4000 east -e");
+        command("undo far", "/undo");
+        contents("source after far undo", 100);
+        load(4100, true);
+        contents("far target after undo", 4100);
+        dropped("after far undo");
+        // And kept: a move whose target is looked at only long after the edit.
+        command("move kept", "/move 6000 east -e");
+        clock += 600L;
+        load(6100, true);
+        contents("kept target", 6100);
+        entities("source after kept move", 100);
+        dropped("end");
+    }
+
+    /** What the world setup of ADR-059 decisions 2 and 3 gives a plugin. */
+    private void worldSetup() {
+        at(() -> worldEvents.forEach((world, events) -> say("events " + world + "=" + events)));
+        at(() -> tags("blocks"));
+        at(() -> tags("items"));
+    }
+
+    private void tags(String registry) {
+        Map<String, String> vanillaTags = new TreeMap<>();
+        int other = 0;
+        for (org.bukkit.Tag<Material> tag : Bukkit.getTags(registry, Material.class)) {
+            if (!tag.getKey().getNamespace().equals("minecraft")) {
+                other++;
+                continue;
+            }
+            List<String> values = new ArrayList<>();
+            tag.getValues().forEach(m -> values.add(m.getKey().getKey()));
+            java.util.Collections.sort(values);
+            vanillaTags.put(tag.getKey().getKey(), String.join(",", values));
+        }
+        say("tags " + registry + " count=" + vanillaTags.size());
+        vanillaTags.forEach((key, values) -> say("tag " + registry + " " + key + "=" + values));
+        say("tags " + registry + " other namespaces=" + other);
+    }
+
+    /**
+     * One edit and its undo, each large enough to hold the tick for longer than {@code
+     * max-tick-time}, timed; then a hang that no plugin reports to the watchdog.
+     */
+    private void watchdog() {
+        command("limit", "/limit -1");
+        command("pos1", "/pos1 0,100,0");
+        command("pos2", "/pos2 255,199,255");
+        timed("long set", "/set stone");
+        at(() -> say("corner=" + bot.getWorld().getBlockAt(255, 199, 255).getType()));
+        timed("long undo", "/undo");
+        at(() -> say("corner=" + bot.getWorld().getBlockAt(255, 199, 255).getType()));
+        clock += 100L;
+        at(() -> {
+            say("survived");
+            try {
+                Thread.sleep(120_000L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            say("the hang ended");
+        });
+    }
+
+    private void timed(String label, String line) {
+        at(() -> {
+            long start = System.nanoTime();
+            Bukkit.dispatchCommand(actor, line);
+            say(label + " millis=" + (System.nanoTime() - start) / 1_000_000L);
+        });
+    }
+
+    private void vanilla(String line) {
+        at(() -> {
+            if (!Bukkit.dispatchCommand(Bukkit.getConsoleSender(), line)) {
+                say("vanilla command failed: " + line);
+            }
+        });
+    }
+
+    /** The column the two regions start at, for {@code x} and {@code z}: z follows x up to 140. */
+    private static int zOf(int x) {
+        return x > 1000 ? 100 : x;
+    }
+
+    /** The non-air blocks of the region at column x, with sign text and container contents. */
+    private void contents(String label, int x) {
+        at(() -> {
+            World world = bot.getWorld();
+            int z = zOf(x);
+            List<String> blocks = new ArrayList<>();
+            for (int dx = 0; dx <= 4; dx++) {
+                for (int y = Y - 1; y <= Y + 2; y++) {
+                    for (int dz = 0; dz <= 4; dz++) {
+                        org.bukkit.block.Block block = world.getBlockAt(x + dx, y, z + dz);
+                        Material type = block.getType();
+                        if (type == Material.AIR || type == Material.STONE && y == Y - 1) {
+                            continue;
+                        }
+                        String text = dx + "/" + (y - Y) + "/" + dz + "=" + block.getBlockData()
+                                .getAsString();
+                        org.bukkit.block.BlockState state = block.getState();
+                        if (state instanceof org.bukkit.block.Sign sign) {
+                            text += " text=" + String.join("|", sign.getLines());
+                        }
+                        if (state instanceof org.bukkit.block.Container container) {
+                            text += " items=" + items(container.getInventory());
+                        }
+                        blocks.add(text);
+                    }
+                }
+            }
+            // A paste is relative to where the player copied, so look a few blocks around.
+            say(label + " blocks=" + blocks);
+        });
+        entities(label, x);
+    }
+
+    private void entities(String label, int x) {
+        at(() -> {
+            int z = zOf(x);
+            List<String> found = new ArrayList<>();
+            for (org.bukkit.entity.Entity entity : bot.getWorld().getEntities()) {
+                Location at = entity.getLocation();
+                if (entity instanceof Player
+                        || entity instanceof org.bukkit.entity.Item
+                        || at.getY() < Y - 2
+                        || Math.abs(at.getBlockX() - x - 2) > 10
+                        || Math.abs(at.getBlockZ() - z - 2) > 10) {
+                    continue;
+                }
+                String text = entity.getType() + "@" + (at.getBlockX() - x) + "/"
+                        + (at.getBlockY() - Y) + "/" + (at.getBlockZ() - z);
+                if (entity.getCustomName() != null) {
+                    text += " name=" + entity.getCustomName();
+                }
+                found.add(text);
+            }
+            java.util.Collections.sort(found);
+            say(label + " entities=" + found);
+            // The contents of the chest minecarts there, as the game reports them.
+            Bukkit.dispatchCommand(
+                    Bukkit.getConsoleSender(),
+                    "execute positioned " + (x + 2) + " " + Y + " " + (z + 2)
+                            + " as @e[type=minecraft:chest_minecart,distance=..12]"
+                            + " run data get entity @s Items");
+        });
+    }
+
+    private static Map<String, Integer> items(org.bukkit.inventory.Inventory inventory) {
+        Map<String, Integer> counts = new TreeMap<>();
+        for (org.bukkit.inventory.ItemStack stack : inventory.getStorageContents()) {
+            if (stack != null && stack.getType() != Material.AIR) {
+                counts.merge(stack.getType().name(), stack.getAmount(), Integer::sum);
+            }
+        }
+        return counts;
+    }
+
+    /** The dropped diamonds, emeralds and rails in the loaded part of the world. */
+    private void dropped(String label) {
+        at(() -> {
+            Map<String, Integer> counts = new TreeMap<>();
+            for (org.bukkit.entity.Item item :
+                    bot.getWorld().getEntitiesByClass(org.bukkit.entity.Item.class)) {
+                Material type = item.getItemStack().getType();
+                // Only what the scenarios put there: the world drops items of its own.
+                if (type == Material.DIAMOND || type == Material.EMERALD || type == Material.RAIL) {
+                    counts.merge(type.name(), item.getItemStack().getAmount(), Integer::sum);
+                }
+            }
+            say(label + " dropped=" + counts);
+        });
+    }
+
+    /** Collects garbage until an unreferenced object is gone, as WorldEdit's weak references do. */
+    private void collect() {
+        at(() -> {
+            java.lang.ref.WeakReference<Object> canary =
+                    new java.lang.ref.WeakReference<>(new Object());
+            for (int i = 0; i < 50 && canary.get() != null; i++) {
+                System.gc();
+            }
+            say("collected=" + (canary.get() == null));
+        });
+    }
+
+    /** Force-loads, or releases, the chunks around the region at column x. */
+    private void load(int x, boolean loaded) {
+        int z = zOf(x);
+        vanilla("forceload " + (loaded ? "add " : "remove ")
+                + (x - 16) + " " + (z - 16) + " " + (x + 20) + " " + (z + 20));
+        clock += loaded ? 60L : 0L;
+    }
+
+    private int logs(int x1, int x2, int y1, int y2, int z1, int z2) {
+        int count = 0;
+        for (int x = x1; x <= x2; x++) {
+            for (int y = y1; y <= y2; y++) {
+                for (int z = z1; z <= z2; z++) {
+                    if (bot.getWorld().getBlockAt(x, y, z).getType().name().endsWith("_LOG")
+                            || bot.getWorld().getBlockAt(x, y, z).getType().name().endsWith("_WOOD")
+                            || bot.getWorld().getBlockAt(x, y, z).getType().name().endsWith("_STEM")
+                            || bot.getWorld().getBlockAt(x, y, z).getType().name()
+                                    .endsWith("_HYPHAE")) {
+                        count++;
+                    }
+                }
+            }
+        }
+        return count;
     }
 
     /** Puts the bot on a one-block platform at the given column, in the middle of the block. */

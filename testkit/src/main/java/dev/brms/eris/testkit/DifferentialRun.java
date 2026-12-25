@@ -418,6 +418,12 @@ public final class DifferentialRun {
                                 "console " + await.label(),
                                 "console: "));
             }
+            case FixtureScript.CollectConsole collect ->
+                    server.lines().stream()
+                            .map(line -> ConsoleLine.message(line).orElse(""))
+                            .filter(message -> collect.pattern().matcher(message).find())
+                            .map(message -> Observation.observed("console: " + message))
+                            .toList();
             case Console console -> {
                 int mark = server.mark();
                 server.send(console.command());

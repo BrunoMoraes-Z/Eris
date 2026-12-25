@@ -9,163 +9,221 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * M4 acceptance of WorldEdit 7.3.9 (roadmap, F5 target list), used as a black box. On Paper 1.21.1
- * WorldEdit loads its fast Paperweight adapter; on Eris there is no CraftBukkit and it falls back
- * to the generic Bukkit-API path, which refuses to edit unless the server admin sets {@code
- * allow-editing-on-unsupported-versions} (WorldEdit {@code BukkitConfiguration}). The script seeds
- * that opt-in on both servers, so the generic path is what Eris runs and Paper ignores the flag.
+ * WorldEdit 7.3.9 with its {@code v1_21} Paperweight adapter (ADR-059), used as a black box, on
+ * Paper 1.21.1 and on Eris. Eris grants it Minecraft access through {@code nms-plugins}; no
+ * WorldEdit option is set, and every scenario but {@code move} must report the same on both
+ * servers.
  */
 class WorldEditDifferentialTest {
 
-    /** The opt-in WorldEdit asks for before it edits without an adapter. */
+    /**
+     * The opt-in WorldEdit asks for before it edits without an adapter. WorldEdit ignores it once an
+     * adapter is loaded; other scripts still seed it.
+     */
     static final String OPT_IN =
             "allow-editing-on-unsupported-versions: \"I accept that I will receive no support with"
                     + " this flag enabled.\"\n";
 
+    static final String ADAPTER_LINE =
+            "com\\.sk89q\\.worldedit\\.bukkit\\.adapter\\.impl\\.v1_21\\.PaperweightAdapter as the"
+                    + " Bukkit adapter";
+
+    /** Every report of the wedrive fixture; the lines that only pace the scenario are left out. */
+    private static final String REPORTS =
+            "^we: (?!welcome|scenario done)|has the following entity data";
+
+    /**
+     * The admin grant, on Eris only. It stands in for the database verdict, which stays off until
+     * ADR-029 Amendment A track 5 is in (ADR-059, track D); the change that turns the verdict on
+     * removes it.
+     */
+    private static final FixtureScript.Prepare GRANT =
+            (target, directory) -> {
+                if (target == DifferentialRun.Target.ERIS) {
+                    ErisTomlFixture.grantNms(directory, "WorldEdit");
+                }
+            };
+
     static final FixtureScript ENABLE =
             FixtureScript.named("worldedit-enable")
                     .plugin(TestEnvironment.worldEditPlugin())
-                    .file("plugins/WorldEdit/config.yml", OPT_IN)
-                    .awaitConsole("worldedit enabled", ".*Enabling WorldEdit.*")
+                    .prepare(GRANT)
+                    .awaitConsole("adapter", ADAPTER_LINE)
                     .join("ErisBot")
                     .stop()
                     .build();
 
-    @Test
-    void worldEditEnablesTheSameOnPaperAndOnEris() throws Exception {
-        Result result = DifferentialRun.both(ENABLE);
-        System.out.println(result.markdown());
-
-        result.requireMatch();
-        assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
+    private static FixtureScript scenario(String mode) {
+        return FixtureScript.named("worldedit-" + mode)
+                .plugin(TestEnvironment.worldEditPlugin())
+                .plugin(TestEnvironment.wedrivePlugin())
+                .file("plugins/WeDrive/mode", mode)
+                .prepare(GRANT)
+                .awaitConsole("adapter", ADAPTER_LINE)
+                .joinAndStay(
+                        "ErisBot",
+                        java.time.Duration.ofMinutes(4),
+                        "we: welcome",
+                        "we: scenario done")
+                .collectConsole(REPORTS)
+                .stop()
+                .build();
     }
 
-    /**
-     * The scripted editing run: {@code //pos1}, {@code //pos2}, {@code //size}, {@code //set},
-     * {@code //count}, {@code //undo}, {@code //redo}, {@code //copy}, {@code //paste}, {@code
-     * //replace}, a block with properties, {@code //distr} and {@code //schem save}, run as the bot
-     * by the {@code wedrive} fixture over empty air. Every line carries what WorldEdit told the
-     * player and the block states the two regions hold afterwards.
-     */
-    static final FixtureScript EDIT =
-            FixtureScript.named("worldedit-edit")
-                    .plugin(TestEnvironment.worldEditPlugin())
-                    .plugin(TestEnvironment.wedrivePlugin())
-                    .file("plugins/WorldEdit/config.yml", OPT_IN)
-                    .file("plugins/WeDrive/mode", "common")
-                    .awaitConsole("worldedit enabled", ".*Enabling WorldEdit.*")
-                    .joinAndStay(
-                            "ErisBot",
-                            java.time.Duration.ofMinutes(4),
-                            "we: welcome",
-                            "we: scenario done")
-                    .awaitConsole("drive enabled", "we: enabled.*")
-                    .awaitConsole("ready", "we: ready op=.*")
-                    .awaitConsole("stand one", "we: stand at=.*")
-                    .awaitConsole("pos1", "we: pos1 ran=.*")
-                    .awaitConsole("pos2", "we: pos2 ran=.*")
-                    .awaitConsole("size", "we: size ran=.*")
-                    .awaitConsole("set stone", "we: set stone ran=.*")
-                    .awaitConsole("count stone", "we: count stone ran=.*")
-                    .awaitConsole("undo", "we: undo ran=.*")
-                    .awaitConsole("redo", "we: redo ran=.*")
-                    .awaitConsole("copy", "we: copy ran=.*")
-                    .awaitConsole("paste", "we: paste ran=.*")
-                    .awaitConsole("replace", "we: replace ran=.*")
-                    .awaitConsole("set stairs", "we: set stairs ran=.*")
-                    .awaitConsole("distr", "we: distr ran=.*")
-                    .awaitConsole("undo replace", "we: undo replace ran=.*")
-                    .stop()
-                    .build();
+    @Test
+    void worldEditEnablesWithItsAdapter() throws Exception {
+        Result result = run(ENABLE);
 
+        require(result, "adapter", "PaperweightAdapter");
+    }
+
+    /** {@code //set}, {@code //undo}, {@code //redo}, {@code //copy}, {@code //paste} and others. */
     @Test
     void worldEditEditsTheSameOnPaperAndOnEris() throws Exception {
-        Result result = DifferentialRun.both(EDIT);
-        System.out.println(result.markdown());
+        Result result = run(scenario("common"));
 
-        result.requireMatch();
-        assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
+        require(result, "count stone", "75");
+        require(result, "notices", "notices=0");
+    }
+
+    /** What needs the adapter: block properties and the schematic format. */
+    @Test
+    void theAdapterOnlyStepsAreTheSame() throws Exception {
+        Result result = run(scenario("adapter"));
+
+        require(result, "set stairs properties", "Operation completed (75 blocks affected).");
+        require(
+                result,
+                "set stairs properties",
+                "A={minecraft:oak_stairs[facing=east,half=top,shape=straight,waterlogged=false]=75}");
+        require(result, "schem save", "wedrive saved.");
+        require(
+                result,
+                "schematic",
+                "version=3 dimensions=5x3x5 offset=[-20, 0, -20] palette={minecraft:stone=75}");
+        require(result, "notices", "notices=0");
+    }
+
+    /** A sign, a filled chest, an armor stand, a biome, a tag pattern and a feature. */
+    @Test
+    void blockEntitiesEntitiesBiomesAndFeaturesAreTheSame() throws Exception {
+        Result result = run(scenario("prototype"));
+
+        require(result, "after paste", "items={DIAMOND=5}");
+        require(result, "after paste", "text=hello");
+        require(result, "after paste entities", "ARMOR_STAND");
+        require(result, "source after undo set", "items={DIAMOND=5}");
+        require(result, "source after undo replace", "items={DIAMOND=5}");
+        require(result, "biome", "minecraft:desert");
+        require(result, "tree", "tree=true");
     }
 
     /**
-     * What WorldEdit can only do with its version adapter: a block with properties and the
-     * schematic format. The two servers are expected to differ, and the test pins how: Paper (fast
-     * adapter) sets the stairs with their properties and writes a version 3 schematic whose palette
-     * and dimensions are read back; Eris (no adapter) says the property is unknown, refuses {@code
-     * //schem save}, writes nothing, and tells the operator once that it runs without an adapter. A
-     * change on either side, or any other difference, fails the test.
+     * A pasted chest minecart is still removed by {@code //undo} after a garbage collection, and by
+     * a second one after {@code //redo} (ADR-059 decision 8).
      */
-    static final FixtureScript ADAPTER_DEPENDENT =
-            FixtureScript.named("worldedit-adapter-dependent")
-                    .plugin(TestEnvironment.worldEditPlugin())
-                    .plugin(TestEnvironment.wedrivePlugin())
-                    .file("plugins/WorldEdit/config.yml", OPT_IN)
-                    .file("plugins/WeDrive/mode", "adapter")
-                    .awaitConsole("worldedit enabled", ".*Enabling WorldEdit.*")
-                    .joinAndStay(
-                            "ErisBot",
-                            java.time.Duration.ofMinutes(4),
-                            "we: welcome",
-                            "we: scenario done")
-                    .awaitConsole("paste", "we: paste ran=.*")
-                    .awaitConsole("set stairs properties", "we: set stairs properties ran=.*")
-                    .awaitConsole("schem save", "we: schem save ran=.*")
-                    .awaitConsole("schematic", "we: schematic .*")
-                    .awaitConsole("notices", "we: notices=.*")
-                    .stop()
-                    .build();
-
     @Test
-    void theAdapterDependentStepsDifferExactlyAsDocumented() throws Exception {
-        Result result = DifferentialRun.both(ADAPTER_DEPENDENT);
-        assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
-        System.out.println(result.markdown());
+    void aPastedChestMinecartIsUndoneAfterAGarbageCollection() throws Exception {
+        Result result = run(scenario("cart"));
 
+        require(result, "collected", "collected=true");
+        require(result, "after paste entities", "CHEST_MINECART");
+        require(result, "has the following entity data", "minecraft:diamond");
+        require(result, "after undo", "entities=[]");
+        require(result, "after redo entities", "CHEST_MINECART");
+        require(result, "after second undo", "entities=[]");
+        require(result, "source entities", "CHEST_MINECART");
+    }
+
+    /**
+     * {@code //move -e} into chunks that are not loaded loses nothing on either server. Two things
+     * differ, both a duplication that Paper has and Eris does not: after the {@code //undo} of a
+     * move whose target was never loaded otherwise, Paper leaves the moved armor stand and cow at
+     * the target as well as restoring them at the source; and Paper has rail items lying around
+     * that Eris does not (the rail block is where it belongs on both).
+     */
+    @Test
+    void moveWithEntitiesIntoUnloadedChunks() throws Exception {
+        FixtureScript script = scenario("move");
+        Result result = DifferentialRun.both(script);
+        System.out.println(result.markdown());
         org.junit.jupiter.api.Assertions.assertEquals(List.of(), result.failures());
-        List<String> paper = lines(result.reference());
-        List<String> eris = lines(result.eris());
-        // Paper: the fast adapter reads and writes block properties and schematics.
-        require(paper, "set stairs properties", "Operation completed (75 blocks affected).");
-        require(
-                paper,
-                "set stairs properties",
-                "A={minecraft:oak_stairs[facing=east,half=top,shape=straight,waterlogged=false]=75}");
-        require(paper, "schem save", "wedrive saved.");
-        require(
-                paper,
-                "schematic",
-                "version=3 dimensions=5x3x5 offset=[-20, 0, -20] palette={minecraft:stone=75}");
-        require(paper, "notices", "notices=0");
-        // Eris: the generic path has no properties and no data version, so no schematics.
-        require(
-                eris,
-                "set stairs properties",
-                "Unknown property 'facing' for block 'minecraft:oak_stairs'");
-        require(eris, "set stairs properties", "A={minecraft:stone=75}");
-        require(eris, "schem save", "does not support your Minecraft version");
-        require(eris, "schematic", "schematic file=absent");
-        require(eris, "notices", "notices=1");
-        // Everything else, the paste included, is the same on both.
-        java.util.regex.Pattern label =
-                java.util.regex.Pattern.compile(
-                        "Paper 'console: we: (.+?)( ran=|=| file=| version=)");
-        List<String> differing = new java.util.ArrayList<>();
-        for (String difference : result.differences()) {
-            java.util.regex.Matcher matcher = label.matcher(difference);
-            differing.add(matcher.find() ? matcher.group(1) : difference);
+
+        // Paper's extra rail items come and go between runs, so they are left out of the lines.
+        List<String> paper = withoutRails(result.reference());
+        List<String> eris = withoutRails(result.eris());
+        org.junit.jupiter.api.Assertions.assertEquals(paper.size(), eris.size());
+        for (int i = 0; i < paper.size(); i++) {
+            if (!paper.get(i).contains("we: far target after undo entities=")) {
+                org.junit.jupiter.api.Assertions.assertEquals(paper.get(i), eris.get(i));
+            }
         }
-        org.junit.jupiter.api.Assertions.assertEquals(
-                List.of("set stairs properties", "schem save", "schematic", "notices"), differing);
+        require(result, "end dropped=", "{EMERALD=12}");
+        require(
+                lines(result.reference()),
+                "far target after undo entities",
+                "[ARMOR_STAND@3/0/3 name=stand, COW@1/0/3 name=cow]");
+        require(result, "far target after undo entities", "entities=[]");
+        require(result, "target loaded before move", "=false");
+        require(result, "target loaded after release", "=false");
+        for (String target : List.of("target after move", "target after reload", "kept target")) {
+            require(result, target + " entities", "CHEST_MINECART");
+            require(result, target + " entities", "ARMOR_STAND");
+            require(result, target + " entities", "COW");
+            require(result, target + " blocks", "items={DIAMOND=5}");
+        }
+        require(result, "source after far undo entities", "ARMOR_STAND");
+        assertThat(QuietLog.ofErisRun(script.name())).as("quiet Eris log").isEmpty();
+    }
+
+    /** {@code WorldInitEvent} and {@code Server#getTags} (ADR-059 decisions 2 and 3). */
+    @Test
+    void worldInitEventAndTagsAreTheSame() throws Exception {
+        FixtureScript script = scenario("worldsetup");
+        Result result = DifferentialRun.both(script);
+        System.out.println(result.markdown());
+        org.junit.jupiter.api.Assertions.assertEquals(List.of(), result.failures());
+
+        // NeoForge adds tags of its own namespaces (c:, neoforge:), which Paper does not have.
+        List<String> paper = comparable(result.reference());
+        List<String> eris = comparable(result.eris());
+        org.junit.jupiter.api.Assertions.assertEquals(paper, eris);
+        require(eris, "events world", "[init, load]");
+        require(eris, "tag blocks logs", "oak_log");
+        require(eris, "tag items logs", "oak_log");
+        assertThat(QuietLog.ofErisRun(script.name())).as("quiet Eris log").isEmpty();
+    }
+
+    private static List<String> withoutRails(DifferentialRun.Observed side) {
+        return lines(side).stream()
+                .map(line -> line.replaceAll(", RAIL=\\d+", ""))
+                .toList();
+    }
+
+    private static List<String> comparable(DifferentialRun.Observed side) {
+        return lines(side).stream().filter(line -> !line.contains("other namespaces=")).toList();
+    }
+
+    private static Result run(FixtureScript script) throws Exception {
+        Result result = DifferentialRun.both(script);
+        System.out.println(result.markdown());
+        result.requireMatch();
+        assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
+        return result;
     }
 
     private static List<String> lines(DifferentialRun.Observed side) {
         return side.observations().stream().map(DifferentialRun.Observation::text).toList();
     }
 
+    /** Both sides are equal by now: that the scenario did what it says is checked on Eris. */
+    private static void require(Result result, String step, String text) {
+        require(lines(result.eris()), step, text);
+    }
+
     private static void require(List<String> lines, String step, String text) {
         org.junit.jupiter.api.Assertions.assertTrue(
-                lines.stream()
-                        .anyMatch(line -> line.contains("we: " + step) && line.contains(text)),
+                lines.stream().anyMatch(line -> line.contains(step) && line.contains(text)),
                 "expected '" + step + "' to contain '" + text + "' in " + lines);
     }
 }

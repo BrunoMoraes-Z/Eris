@@ -256,6 +256,12 @@ public record FixtureScript(
     /** Stops the server through the console; the observation is the exit code. */
     public record Stop() implements Step {}
 
+    /**
+     * Records every console line so far whose message matches, in order, one observation each. For
+     * a scenario with many reports, after the step that saw it finish.
+     */
+    public record CollectConsole(Pattern pattern) implements Step {}
+
     public static Builder named(String name) {
         return new Builder(name);
     }
@@ -294,6 +300,11 @@ public record FixtureScript(
 
         public Builder awaitConsole(String label, String regex) {
             steps.add(new AwaitConsole(label, Pattern.compile(regex)));
+            return this;
+        }
+
+        public Builder collectConsole(String regex) {
+            steps.add(new CollectConsole(Pattern.compile(regex)));
             return this;
         }
 
