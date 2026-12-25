@@ -174,6 +174,40 @@ class SerializationTest {
                 .containsOnly("org.bukkit.inventory.ItemStack", "ItemMeta");
     }
 
+    /** The resource was written by an unmodified build of b6e31772, after ADR-049. */
+    @Test
+    void aFileWrittenByABuildAfterAdr049Loads() throws Exception {
+        Player online = Bukkit.getPlayer(bridge.connect("keeper").uuid());
+        UUID id = UUID.fromString("00000000-0000-0000-0000-00000000abcd");
+        String file;
+        try (InputStream in = getClass().getResourceAsStream("/saved/stacks-b6e31772.yml")) {
+            file = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        assertThat(types(file))
+                .contains(
+                        "dev.brms.eris.mc1211.paper.ErisObjects$1",
+                        "dev.brms.eris.mc1211.paper.ErisObjects$2",
+                        "dev.brms.eris.mc1211.paper.ErisPlayer",
+                        "dev.brms.eris.mc1211.paper.ErisOfflinePlayer",
+                        "dev.brms.eris.mc1211.paper.ErisPlayerProfile");
+        YamlConfiguration config = new YamlConfiguration();
+
+        config.loadFromString(file);
+
+        assertThat(config.getItemStack("slot").getItemMeta().getDisplayName()).isEqualTo("Slot");
+        assertThat(config.getItemStack("clone")).isEqualTo(config.getItemStack("slot"));
+        assertThat(config.getItemStack("made").getAmount()).isEqualTo(3);
+        ItemStack mod = config.getItemStack("mod");
+        assertThat(mod.getAmount()).isEqualTo(2);
+        assertThat(((ErisItemMeta) mod.getItemMeta()).data().typeKey()).isEqualTo(FakeItems.MODDED);
+        assertThat(config.get("online")).isEqualTo(online);
+        assertThat(config.get("offline")).isEqualTo(Bukkit.getOfflinePlayer(id));
+        assertThat(config.get("profile")).isEqualTo(Bukkit.createProfile(id, "Notch"));
+        assertThat(types(config.saveToString()))
+                .containsOnly(
+                        "org.bukkit.inventory.ItemStack", "ItemMeta", "Player", "PlayerProfile");
+    }
+
     @Test
     void playersAndProfilesUsePapersNamesAndLoad() throws Exception {
         Player online = Bukkit.getPlayer(bridge.connect("keeper").uuid());
@@ -193,7 +227,8 @@ class SerializationTest {
         for (String old :
                 List.of(
                         "dev.brms.eris.mc1211.paper.ErisPlayer",
-                        "org.bukkit.craftbukkit.entity.CraftPlayer")) {
+                        "org.bukkit.craftbukkit.entity.CraftPlayer",
+                        "org.bukkit.craftbukkit.entity.CraftHumanEntity$Delegate")) {
             assertThat(load("value:\n  ==: " + old + "\n  name: keeper\n")).isEqualTo(online);
         }
         assertThat(

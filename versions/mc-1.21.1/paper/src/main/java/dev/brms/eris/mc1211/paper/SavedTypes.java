@@ -41,7 +41,10 @@ final class SavedTypes {
                 }) {
             ConfigurationSerialization.registerClass(ItemStack.class, old);
         }
-        // Online players.
+        // Online players. Delegate is the player object inside the facade's CraftPlayer, which its
+        // own methods can hand out.
+        ConfigurationSerialization.registerClass(
+                ErisOfflinePlayer.class, "org.bukkit.craftbukkit.entity.CraftHumanEntity$Delegate");
         ConfigurationSerialization.registerClass(ErisOfflinePlayer.class, OWN + "ErisPlayer");
         ConfigurationSerialization.registerClass(
                 ErisOfflinePlayer.class, "org.bukkit.craftbukkit.entity.CraftPlayer");

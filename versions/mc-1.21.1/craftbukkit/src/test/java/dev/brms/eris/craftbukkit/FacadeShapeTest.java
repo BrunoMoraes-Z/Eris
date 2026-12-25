@@ -7,6 +7,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ServiceLoader;
+import org.bukkit.configuration.serialization.ConfigurationSerializable;
+import org.bukkit.configuration.serialization.ConfigurationSerialization;
 import org.bukkit.permissions.PermissibleBase;
 import org.junit.jupiter.api.Test;
 
@@ -45,6 +47,16 @@ class FacadeShapeTest {
                         Modifier.isFinal(
                                 load("org.bukkit.craftbukkit.entity.CraftPlayer").getModifiers()))
                 .isFalse();
+    }
+
+    /** As Paper's, or a saved stack names a class that nothing can load. */
+    @Test
+    void theCraftItemStackIsSavedAsAnItemStack() throws Exception {
+        assertThat(
+                        ConfigurationSerialization.getAlias(
+                                load("org.bukkit.craftbukkit.inventory.CraftItemStack")
+                                        .asSubclass(ConfigurationSerializable.class)))
+                .isEqualTo("org.bukkit.inventory.ItemStack");
     }
 
     /** A view is made from the stack object, never from a slot (ADR-049). */

@@ -384,7 +384,7 @@ public class ErisItemStack extends ItemStack {
         // reports the same Material and must not turn into another modded item.
         if (key.equals(items().keyOf(ErisItems.PLACEHOLDER))
                 && !ItemSnapshot.EMPTY_KEY.equals(data.typeKey())
-                && MaterialMapping.materialOf(data.typeKey()) == null) {
+                && !MaterialMapping.isVanilla(data.typeKey())) {
             key = data.typeKey(); // a serialised modded item comes back through its meta
         }
         snapshot(new ItemSnapshot(key, now.count(), data.set(), data.removed(), now.origin()));
@@ -565,8 +565,11 @@ public class ErisItemStack extends ItemStack {
             result.put("amount", getAmount());
         }
         ItemMeta meta = getItemMeta();
+        // The meta of a mod item is what names it, so it is saved even when it is empty.
         if (meta instanceof ErisItemMeta erisMeta
-                && (!erisMeta.isEmptyMeta() || getType() == ErisItems.PLACEHOLDER)) {
+                && (!erisMeta.isEmptyMeta()
+                        || getType() == ErisItems.PLACEHOLDER
+                        || !MaterialMapping.isVanilla(erisMeta.data().typeKey()))) {
             result.put("meta", meta);
         }
         return result;

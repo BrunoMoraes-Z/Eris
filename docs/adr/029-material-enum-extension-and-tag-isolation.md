@@ -1,9 +1,9 @@
 # ADR-029: Material enum extension (stage 2, mandatory) and tag isolation
 
-- Status: proposed
+- Status: accepted with Amendment A; track 1 (saved data) implemented
 - Date: 2026-12-20
 - Relates to: ADR-015 (decision 2 is replaced by this ADR), ADR-007 (plugin class loading), ADR-020 (items, `MaterialMapping`), ADR-022 (blocks), ADR-024 (ASM in the plugin layer), ADR-011 (reuse policy), roadmap 4.3, M2, M3, guard-rail G6
-- See also: ADR-057 extends `EntityType` and `Biome` with a simpler build-time mechanism and proposes it for decision 1 of this ADR. Decide that before implementing.
+- **Read Amendment A first.** It replaces the run-time mechanism of decision 1 with the build-time one of ADR-057, adds the saved-data rules and has the current tracks.
 - Numbering: 029 because 028 is the highest on `origin/main` and ADR-017 (the Spigot remapper) already exists on `origin/main`. ADR-015 is amended, not rewritten, so its history stays readable; this ADR owns the whole stage-2 design because it is large enough to need its own alternatives and acceptance sections.
 
 User decisions of 2026-12-20 applied in this revision: name table at server scope (decision 2); `Registry.MATERIAL` includes modded constants (decision 4, supersedes ADR-020 decision 3); modded constants inside `MaterialTags`/`MaterialSetTag` by real data tag only (decision 3); transformer failure falls back to stage 1 with a SEVERE log (decision 1); boot-time budget fixed from an ATM10 measurement (acceptance 6).
@@ -178,3 +178,173 @@ ADR-015 and ADR-020 are accepted and amended here (ADR-015 decision 2, ADR-020 d
 - Youer #622 and the Arclight/DynamicEnum mechanisms (read the source, not names).
 - `ItemStack.deserialize` for an unknown material name on the pinned jar.
 - Constant count of the ATM10 registries and the 64 KB method limit.
+
+## Amendment A: classes changed at build time, saved data, and WorldEdit (2026-12-25)
+
+- Status: accepted by the owner; track 1 implemented. The owner decided on 2026-12-25 to bring this ADR forward so that WorldEdit handles mod blocks.
+- Relates to: ADR-057 (same mechanism for `EntityType` and `Biome`), ADR-059 (WorldEdit adapter; this is its track E), ADR-026 (replaced classes), ADR-020 (items).
+- **Replaces** decision 1 (run-time transformer, dry run, hash check, `LayerClassTransformer`), edit 2 of decision 3 (the deferred lock) and the part of decision 8 about them, with their tests. **Keeps** the names, the name table, the tag rule and `Registry.MATERIAL`.
+
+Evidence tags: **[measured]** on 2026-12-25; **[bytecode]** read with `javap` or a decompiler in paper-api 1.21.1, WorldEdit 7.3.9 or ChestShop 3.12.2; **[to verify]** open. The measurements used throw-away code that is not committed: a boot of the 76-mod pack that dumped the registries, the two changed classes built with ASM and loaded with the pack's keys, and WorldEdit's own classes fed with the pack's block properties.
+
+### A1. Numbers for the 76-mod pack [measured]
+
+| | Vanilla | Pack |
+|---|---|---|
+| Items / blocks in the registries | | 11,279 / 7,979 |
+| `Material` constants | 1,943 (463 of them legacy) | 12,792 (10,849 added) |
+| Names that collide with each other or with vanilla | | 0 |
+| Block states | 26,834 | 238,523 |
+| First use of `Material`: time, heap | 0.32 s, 0.8 MB | 0.86 s, 6.2 MB |
+| WorldEdit's block table as shipped: time, heap | 0.4 s, 71 MB | 2.1 s, 635 MB |
+| WorldEdit with states on demand (A6), nothing used yet | | 0.02 s, 7 MB |
+
+The name table would be about 0.8 MB. The WorldEdit rows are a simulation outside the server and leave out the lookup of each state's game id, so the real time is higher.
+
+ATM10 was not run. Its language and block state files name about 78,000 entries and 54,000 blocks, again with no collision. At the pack's average of 31 states per block, WorldEdit as shipped would need over 4 GB there (**estimate**). The owner rejected that cost on 2026-12-25: states may exist only for blocks that are used. A6 has the design.
+
+### A2. Mechanism
+
+Decision 2 of ADR-057, applied to `org.bukkit.Material` and `com.destroystokyo.paper.MaterialSetTag`. A build task changes them with ASM and packs them at the root of the binding jar. They ask `ModdedEnums` for the added constants while they initialise. A prototype of both passed the JVM verifier with the pack's keys, kept every vanilla ordinal, and `EnumSet`, `EnumMap`, `valueOf` and `getMaterial` agreed **[measured]**.
+
+- **`Material`**: a private constructor that takes the real key, and `$values()` followed by the added constants, built in a loop. Added constants must come last, because `isTransparent` and `isEmpty` switch on vanilla ordinals **[bytecode]**.
+- **`MaterialSetTag`**: `getAllPossibleValues()` returns only Paper's own constants. This one edit is the whole isolation: all 95 sets of `MaterialTags` start from listed constants, and every name pattern goes through this method **[bytecode]**. With the pack's keys, `MaterialTags` fails without the edit (`ARROWS - Expected 3 values, got 10`, the Youer #574 failure) and initialises with it **[measured]**. The two classes therefore ship together.
+- **One constant per key**, for the union of items and blocks, because `Registry` rejects a duplicate key. Left out: every key that already has a Paper constant.
+- **Published data** per constant: name, key, maximum stack size and maximum damage. The last two are fields of `Material`, so they cannot come from the registry later. Damage is capped at 32,767 because the field is a `short`. `bridge-api` already has all of it.
+- **Vanilla names** for the collision check come from a list written at build time. Reading `Material.values()` would initialise the class too early.
+- **Failure policy** as in ADR-057: the enum stays vanilla, one SEVERE line, today's placeholder behaviour. A Paper pin with another class shape fails the build.
+- ADR-026 asks for each replaced class by name. This amendment allows these two, and `com.destroystokyo.paper.MaterialTags` in track 4. Each needs its row in `docs/THIRD-PARTY.md` and in the shipped notices, as in ADR-057 decision 5.
+
+Constants written as real fields of the class (the run-time design allowed it) are rejected: a class file holds at most 65,535 fields, fewer than ATM10 has entries.
+
+### A3. Names and the name table
+
+Names follow decision 2. With no collision in either pack a name depends only on its key, so the table is not needed for the common case. It stays, for three reasons:
+
+1. If a second mod brings a colliding key, the first keeps its name.
+2. **Order.** ChestShop finds the item of a shortened sign text by taking the first match in `Material.values()` **[bytecode]**. With the table's order a new mod comes last and cannot take over an existing shop sign. With sorted keys it could, and the shop would sell another item.
+3. It tells a removed mod's name from a typing error (A4).
+
+Keys that are new in the same start are appended sorted by key, so the first start does not depend on mod loading. A row is the key and the name; the item and block flags are dropped. The file is created only when plugins run and a mod entry exists.
+
+### A4. Saved data
+
+Today a mod's item is saved as `type: STRUCTURE_VOID` with the real key in its meta (`eris-type`). Three rules, all needed **before** the constants exist:
+
+1. **Files written by today's builds must still load.** `ErisItemStack` and `ErisItemFactory` recover the real item only if its key has no constant. Once it has one, every mod item in existing kits and shops would load as a real structure void. The test must become "is not a vanilla key", in these two and in `ErisItems.snapshotOf`. It applies to every meta, not only to one just read from a file: ChestShop builds the item of an old sign as `new ItemStack(STRUCTURE_VOID)` plus the meta of a stack from its database **[bytecode]**. Accepted, as today: a plugin that puts a mod item's meta on a real structure void gets the mod item.
+2. **A removed mod must not delete saved items.** `ItemStack.deserialize` asks `UnsafeValues#getMaterial(name, version)`, which is Eris code. A null answer makes the constructor throw, Bukkit logs it and returns null for the item, and the plugin's next save can erase it **[bytecode]**. For a name in the table without a live constant, Eris answers the placeholder instead. The meta keeps the key, the item is saved again unchanged, and it works again when the mod returns. Giving such an item to a player fails with an error, as today.
+3. **Every item without a vanilla key is saved with its meta**, even an empty one. Today that depends on the placeholder type.
+
+`MaterialMapping` derives keys from names today; it must use `Material#getKey()`.
+
+**Found while implementing rule 1 (track 1).** Two more places decided what is saved:
+
+- `ItemStack.deserialize` and `new ItemStack` give Bukkit's own stack class, whose `serialize` leaves out the meta when `ItemFactory#equals(meta, null)` is true **[bytecode]**. A mod item without components lost its key the second time it was saved. The factory now answers false for the meta of an item without a vanilla key.
+- A stack handed out by the binding was saved under its own class name (`==: dev.brms.eris.mc1211.paper.ErisObjects$1`, or `CraftItemStack` with the facade). Nothing registered those names, so the file did not load at all, for vanilla items too. Both classes are now saved as `org.bukkit.inventory.ItemStack`, as Paper does, and the old names are registered so that existing files load (`SavedTypes`; the full list is in the ADR-020 note on type names).
+
+Limits:
+
+- A plugin that stores only the name (such as EssentialsX `worth.yml` or the lists of GriefPrevention) sees an unknown material when the mod is gone, as on Paper after a removal. GriefPrevention marks the entry in its config and does not delete it.
+- A config that lists `STRUCTURE_VOID` to mean "any mod item" stops matching mod items. The release notes must say so.
+- **Gson** writes `null` for an added constant **[measured]**. Today it writes `STRUCTURE_VOID`, which also loses the item. Accepted; revisit if a target plugin stores materials this way.
+- World data is not touched. What happens to blocks of a removed mod in a chunk is NeoForge's behaviour.
+- Going back to an older Eris build: it does not know the new names, so items saved by the new build fail to load there. Back up `plugins/` before the update.
+
+### A5. `BlockType`, `ItemType` and block states
+
+- `Registry.BLOCK` and `Registry.ITEM` already hold mod entries. `asMaterial()` answers null for them today and will answer the constant.
+- Block states already carry mod properties as text, through the game's own parser (ADR-022). Every property name and value in the pack uses only `a-z`, `0-9` and `_` **[measured]**.
+- `Material#isBlock`, `isItem`, `isSolid` and `createBlockData` work through those registries. `isBurnable`, `isFlammable`, `isInteractable`, `hasGravity` and `getSlipperiness` are not implemented in `ErisBlockType`, for vanilla too. WorldEdit itself does not call `isBurnable`.
+- `Tag.*`, `CraftMagicNumbers` and `ErisInventory` use `MaterialMapping`, so they follow without a new contract.
+
+### A6. WorldEdit
+
+- **It accepts mod entries.** It registers a block type for each constant with `isBlock()`, with no `minecraft` guard. The adapter reads the properties from the game's block and supports boolean, direction, enum and integer **[bytecode]**. The pack has no other kind (ADR-059).
+- **Schematics** store the block's key and properties. If the mod is gone, WorldEdit loads the block as air with a warning; the file is unchanged until someone saves over it. This is WorldEdit's behaviour everywhere.
+- **Without the adapter** (today's setting) block properties and block entity data are not carried. Mod blocks are therefore promised only after ADR-059 tracks A to D.
+- **[to verify]** A mod container may drop its items when an edit replaces it. `//undo` would then restore the contents as well and duplicate them.
+
+#### States on demand (owner requirement, 2026-12-25)
+
+**Who builds the whole table.** One loop: `Capability.WORLD_EDITING.ready`, which runs once at the first `WorldInitEvent`. For each registered block it calls `getAllStates()` and gives each state its game id. Everything else in WorldEdit already works per block: `BlockType` builds its states the first time that block is used and keeps them **[bytecode]**.
+
+| Operation | States it builds |
+|---|---|
+| Typing a block, with or without properties; `*block`; tab completion | that block (completion of names: none) |
+| Reading the world: `//copy`, `//count`, `//replace`, history for `//undo` | the blocks met in the region |
+| Schematics | the blocks in the file's palette |
+| Masks by type or `##tag` | none for the tag; only the blocks read |
+| WorldGuard | the blocks it reads through WorldEdit (sponge and sign checks); its other checks use types only |
+| **Pattern `##tag` and `##*tag`** | every block of the tag |
+| **Old numeric ids** | 448 vanilla blocks, 8,432 states, 28 MB **[measured]**, whatever the pack |
+| **`//regen`** | expects the full table: it throws for a block not used before |
+
+**Design.** Four small edits when WorldEdit's classes are loaded, through the transformer Eris already runs on plugin jars (ADR-024, ADR-012). The jar on disk is not changed.
+
+1. `ready` does nothing.
+2. `BlockState.generateStateMap` gives each new state its game id before it returns. No state can be seen without its id, so the hash-code caches described below are never used.
+3. `BlockStateIdAccess.register`, `getBlockStateById` and `clear` become `synchronized`. The table was filled once at start and is now filled during use, and plugins may read schematics on other threads.
+4. `LegacyMapper` loads on its first lookup instead of at start, so typing a block by name does not load it.
+
+Reading a block whose id is not known yet needs no edit: the adapter already falls back to the block's text form, which builds that block.
+
+**Result.** Edits 1 to 3 were built with ASM and run with WorldEdit's classes and the pack's blocks **[measured]**. Edit 4 is **[to verify]**.
+
+| Used | States | Heap |
+|---|---|---|
+| nothing | 0 | 7 MB (the 7,979 block types) |
+| `minecraft:oak_stairs` | 80 | 0.2 MB |
+| `computercraft:cable`, the worst block of the pack | 6,400 | 35 MB, 0.4 s once |
+| 300 random blocks | 7,542 | about 18 MB |
+| every block, from 8 threads at once | 238,523 | 635 MB, each state with its own id, as with the full table |
+
+For ATM10 the first row would be about 50 MB (**estimate**). States of a used block stay until the server restarts.
+
+**The unit is the block, not the single state.** Typing one state of the cable builds its 6,400 states, because WorldEdit finds a state through the others.
+
+**Large tags as a pattern.** `//set ##minecraft:mineable/pickaxe` means 3,349 blocks and 139,672 states in the pack, about 370 MB (**estimate**). Eris counts the states before it builds them, from the property sizes, and refuses the pattern above 50,000 with a message that asks for a smaller tag or a list of blocks. Nine of the 1,018 tags in the pack's files are above it, `minecraft:walls` (64,662) included. The same tags work as masks. This is a fifth edit, in `BlockCategoryPatternParser`.
+
+**`//regen`** stays off (ADR-059 track F). That track must make it read blocks through the adapter's fallback.
+
+**Blocks with another kind of property** now fail alone: an edit that types or reads one stops with an error. With the full table, one such block (ATM10 has one class) stopped the table half-way, and states without an id are cached by hash code, where two states can share a value and a wrong block could be placed. No `bridge-api` change is needed any more.
+
+**Other options.**
+
+| Option | Heap on the pack | Verdict |
+|---|---|---|
+| As shipped | 635 MB | rejected by the owner |
+| Only skip the loop | 7 MB | unsafe: states without ids, see above |
+| **Build and register per block** | 7 MB plus the blocks used | **chosen** |
+| Build the full table on first use | 635 MB after one command | rejected by the owner |
+| Smaller state objects, as WorldEdit 7.4 has | not measured; still grows with the pack | more code to replace, same flaw |
+| State ids computed by the adapter on each call | as chosen | more edits, slower, no gain |
+| FastAsyncWorldEdit | cannot hold the pack | it builds all states in a static initialiser and numbers them with a 16-bit `char` (65,535 at most, the pack has 238,523) **[bytecode]** |
+
+**When WorldEdit changes.** Before the plugin loads, Eris checks that every class to edit has the expected shape, and applies all edits or none. The three classes of edits 1 to 3 are the same in the sources of 7.3.9 and 7.3.19, apart from one line in `equals`. In 7.4 the loop is still there but `BlockState` was redesigned, so the edits need new work for it. If the shape is unknown, Eris logs one WARN and does not give WorldEdit the adapter. It then runs on its generic path, where a block has one state and no table grows with the pack: no block properties, no block entity data. An owner who lists WorldEdit in `nms-plugins` gets the adapter with the full table, and the WARN says so.
+
+### A7. Without plugins
+
+Nothing changes: no plugin layer, no key read, no table, no hook added. With plugins and no mod entries, the enum equals Paper's.
+
+### A8. Tracks
+
+Size as in ADR-059. Each is merged alone, in this order; 4 is independent once 2 is in.
+
+| Track | Owner | Scope | Size | Acceptance |
+|---|---|---|---|---|
+| 1. Saved data | `paper-plugin-engineer` | A4 rules 1 and 3, `MaterialMapping` on real keys; nothing visible | S | YAML and `serializeAsBytes` data written by today's build load to the same item, also when a plugin moves the loaded meta to `new ItemStack(STRUCTURE_VOID)`; all of it tested with a mod key that has a constant |
+| 2. Constants | `paper-plugin-engineer` | A2, A3, A4 rule 2; reuses the build task of ADR-057 track 1, or brings it if this goes first | M | on the real layer: vanilla names, ordinals and keys unchanged, a colliding pair, 50,000 keys, `MaterialTags` initialises with all sizes as on Paper; `Tag.*` holds a mod member only if the data tag lists it; table append, order, removed mod and corrupt file; a saved item survives remove, save and return of its mod; unpublished or failing list gives today's answers |
+| 3. Plugins on the pack | `stability-perf-engineer`, then `eris-compat-tester` | EssentialsX, GriefPrevention, ChestShop and WorldGuard with mod items and blocks | S | no new error at start, start time and heap recorded; a mod item in a kit and in a shop is the same item after a restart, and so is one from a kit, shop sign and shop database written by today's build; protection of mod blocks is no weaker than before |
+| 4. Modded members of `MaterialTags` | `paper-plugin-engineer` | decision 3, with one call at the end of `MaterialTags.<clinit>` that adds members through a method of `MaterialSetTag`; no change to `BaseTag` | M | the equivalence gate and `MaterialTags` tests of the original acceptance |
+| 5. States on demand | `paper-plugin-engineer` | the edits of A6, the shape check and the tag limit; may start now. Must be in before WorldEdit has both the adapter and track 2 | M | with the real jar: no state after start; one block builds only its own states; ids equal the game's for every state of the test blocks; parallel use; a block with an unsupported property fails alone; a changed class gives the WARN and no edit; numeric ids and old `.schematic` files still load; `WorldEditDifferentialTest` unchanged |
+| 6. WorldEdit on the pack | `paper-plugin-engineer`, run by `stability-perf-engineer` | A6, after tracks 2 and 5 and ADR-059 tracks A to D | M | on the pack: `//set` with mod properties, `//copy`, `//paste`, `//undo`, `//replace` and a schematic round trip; a filled mod chest keeps its contents through `//set 0` and `//undo` with no item lost or duplicated; heap recorded at start and after the run, against A6 |
+
+Track 1 must be in the build before or together with track 2. Track 2 without it damages saved items.
+
+### A9. Open items of the original ADR, now closed
+
+- `matchMaterial("mod:item")` finds nothing: it strips the colon. Unchanged; plugins use the constant's name or the key API **[bytecode]**.
+- `getData` and `getNewData` reject every modern constant, added ones included **[bytecode]**.
+- In paper-api, `Material.values()` is called by `MaterialSetTag` and by the `switch` tables of two legacy classes (`Crops`, `Wood`) **[bytecode]**. `Registry.MATERIAL` uses `getEnumConstants`.
+- Plugins do list all materials: EssentialsX registers one permission per constant, and WorldGuard and ChestShop loop over them **[bytecode]**. The cost is part of track 3.
+- `asm-util` is no longer needed.
