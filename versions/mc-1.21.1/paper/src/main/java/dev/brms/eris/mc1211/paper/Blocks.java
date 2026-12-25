@@ -15,9 +15,9 @@ import org.bukkit.block.data.BlockData;
 
 /**
  * Block facts and block data for the binding (ADR-022): the bridge's registry facts cached by key,
- * the state-string helpers, and the one place that maps a block key to a {@link Material} (modded
- * blocks answer the placeholder of ADR-020, their key stays on the data) and a biome key to a
- * {@link Biome}.
+ * the state-string helpers, and the one place that maps a block key to a {@link Material} (a modded
+ * block without a constant answers the placeholder of ADR-020, its key stays on the data) and a
+ * biome key to a {@link Biome}.
  */
 public final class Blocks {
 
@@ -67,7 +67,7 @@ public final class Blocks {
         return biome != null ? biome : Biome.CUSTOM;
     }
 
-    /** The material of a canonical state string, cached; the placeholder for a modded block. */
+    /** The material of a canonical state string, cached; see {@link #materialOf}. */
     Material material(String state) {
         Material material = materials.get(state);
         if (material == null) {
@@ -77,7 +77,7 @@ public final class Blocks {
         return material;
     }
 
-    /** The material of a block key; the placeholder for a modded block. */
+    /** The material of a block key; the placeholder for a block without a constant. */
     static Material materialOf(String blockKey) {
         Material vanilla = MaterialMapping.materialOf(blockKey);
         return vanilla != null ? vanilla : ErisItems.PLACEHOLDER;

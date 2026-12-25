@@ -88,7 +88,7 @@ final class Containers {
             case CHISELED_BOOKSHELF -> InventoryType.CHISELED_BOOKSHELF;
             case LECTERN -> InventoryType.LECTERN;
             default ->
-                    material.name().endsWith("SHULKER_BOX")
+                    !ModdedMaterials.isAdded(material) && material.name().endsWith("SHULKER_BOX")
                             ? InventoryType.SHULKER_BOX
                             : InventoryType.CHEST;
         };

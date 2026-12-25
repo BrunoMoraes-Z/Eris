@@ -137,7 +137,8 @@ public final class ErisUnsafeValues extends UnsupportedUnsafeValues {
         }
         org.bukkit.Material modern =
                 org.bukkit.Material.getMaterial(legacy.name().substring("LEGACY_".length()));
-        return modern == null ? org.bukkit.Material.AIR : modern;
+        // A mod's constant named like the rest of a legacy name is not its modern form.
+        return modern == null || ModdedMaterials.isAdded(modern) ? org.bukkit.Material.AIR : modern;
     }
 
     @Override
@@ -163,9 +164,14 @@ public final class ErisUnsafeValues extends UnsupportedUnsafeValues {
         return material;
     }
 
+    /**
+     * What {@code ItemStack.deserialize} asks. A null answer makes it drop the item, so a name Eris
+     * gave to a mod that is now gone answers the placeholder (ADR-029 Amendment A, rule A4).
+     */
     @Override
     public org.bukkit.Material getMaterial(String material, int version) {
-        return org.bukkit.Material.getMaterial(material);
+        org.bukkit.Material known = org.bukkit.Material.getMaterial(material);
+        return known != null ? known : ModdedMaterials.savedMaterial(material);
     }
 
     @Override
