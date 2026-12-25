@@ -1,6 +1,6 @@
 # ADR-050: Weather and entity state events
 
-- Status: Proposed; design by `eris-architect`. Weather and lightning (tracks E1a and E1b) are implemented, the entity state events (E2) are not. Owner questions at the end carry defaults
+- Status: Proposed; design by `eris-architect`. Weather and lightning (tracks E1a and E1b) are implemented, the entity state events (E2a and E2b) are implemented. Owner questions at the end carry defaults
 - Date: 2026-12-24
 - Relates to: ADR-016 (fake players), ADR-019 (persistent data format, not written), ADR-022 (`strikeLightning`, `ErisLightning`), ADR-027 (mob targets), ADR-028 and ADR-031 (mod veto, plugin cancel), ADR-039 (hook form), ADR-042 (handler lists), ADR-044 (entity spawn hook)
 - Not here: ADR-043 (player actions), ADR-045 (entities changing blocks), ADR-046 (growth), ADR-047 (vehicles, brewed and thrown potions, portals)
@@ -105,6 +105,8 @@ A `FakePlayer` never fires, as actor or as victim (ADR-016).
 - Before it fires, the handler copies position, age, AI flag, name, persistence and invulnerability to the new mob, so plugins see a usable entity. The game repeats the same copies **[to verify: harmless for mod mobs]**. The new mob has no equipment yet during the event (known difference).
 - **Reason from the two types:** villager to zombie villager `INFECTION`, zombie villager to villager `CURED`, zombie kinds in water `DROWNED`, skeleton to stray `FROZEN`, piglins `PIGLIN_ZOMBIFIED`, everything else `UNKNOWN`. A hoglin is `UNKNOWN` on Paper as well **[verified]**.
 - **Reset the timer after a refusal**, or the game asks again every tick. NeoForge hands the timer's setter to `EventHooks#canLivingConvert`; an MRV there notes it while the hook is active. Zombie, skeleton and zombie villager get 300, piglin and hoglin 0. This matches Paper, except that Paper ends a refused cure, while on Eris it is asked again after the timer runs out.
+- **As built (E2a):** two places of Twilight Forest use the result of `convertTo` without a null check and would stop the server on a refusal: `RisingZombie#aiStep` and `EntityUtil#convertEntity` (transformation powder, ominous fire). A conversion either of them asks for fires nothing; the hook finds them by a stack walk, only while a plugin listens. The other `convertTo` callers of the pack handle null **[verified in bytecode]**.
+- **As built (E2a):** `TransformReason` values without a site here (`SHEARED`, `SPLIT`, `METAMORPHOSIS`) are not in the payload's enum. A `LIGHTNING` payload with a zombified piglin as replacement is `PigZapEvent` alone; any other is `EntityZapEvent`, then `EntityTransformEvent`.
 
 **Pig and villager struck by lightning** do not use `convertTo`. Answering null at `create` would fall through to the normal strike and hurt the animal, but on Paper nothing happens to it. So: WWC on `EventHooks#onLivingConvert` decides, and the calls that follow (add to the world, `releaseAllPois` for the villager, `discard`) are skipped through a `@Share`d flag.
 
@@ -130,6 +132,8 @@ No subscriber: one volatile read per site and 0 B, proved in `NoPluginAllocation
 | lightning, tame, transform, zap, creeper, weather | rare | 10 us, no allocation limit |
 
 The first accepted run records the baseline; twice the baseline blocks the merge.
+
+**As built (E2b):** differential rows 1 to 7 are in `EntityStateDifferentialTest`, without the GriefPrevention half of row 2. The WorldGuard keys are `weather.disable-pig-zombification`, `weather.disable-villager-witchification` and `weather.disable-powered-creepers`. The rows were not each run with their hook off. One difference was found: a flame arrow lights itself inside the constructor of the arrow, before the game sets its owner, so Eris fires the plain form there where Paper names the shooter; the differential leaves projectiles out of its combust record.
 
 ## Contracts
 

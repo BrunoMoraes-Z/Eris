@@ -1,0 +1,482 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.fixture.statedrive;
+
+import com.destroystokyo.paper.event.entity.EntityZapEvent;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Projectile;
+import org.bukkit.entity.Tameable;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.CreeperPowerEvent;
+import org.bukkit.event.entity.EntityCombustByBlockEvent;
+import org.bukkit.event.entity.EntityCombustByEntityEvent;
+import org.bukkit.event.entity.EntityCombustEvent;
+import org.bukkit.event.entity.EntityTameEvent;
+import org.bukkit.event.entity.EntityTransformEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/**
+ * Fixture (ADR-050): when {@code ErisBot} joins it stages the entity state changes and records the
+ * events. It calls no event. Where a row refuses, it cancels only the event under test. The
+ * scenario is read from {@code plugins/StateDrive/scenario.txt}: {@code events} runs every row,
+ * {@code zaps} only the lightning rows (the test turns WorldGuard's settings on for it).
+ *
+ * <p>Events are recorded once each: bolts hit a random number of times and sunlight tries to ignite
+ * again and again.
+ */
+public final class StateDrivePlugin extends JavaPlugin implements Listener {
+
+    private static final String BOT = "ErisBot";
+    private static final int Y = 208;
+
+    private final Deque<Runnable> steps = new ArrayDeque<>();
+    private final Deque<Integer> waits = new ArrayDeque<>();
+    private final Set<String> events = new LinkedHashSet<>();
+    private org.bukkit.entity.Player bot;
+    private World world;
+
+    /** What the row in progress refuses or changes. */
+    private boolean refuse;
+
+    private boolean shorten;
+    private boolean noPlain;
+    private int longest;
+    private int asks;
+
+    @Override
+    public void onEnable() {
+        getServer().getPluginManager().registerEvents(this, this);
+        say("enabled");
+    }
+
+    private void say(String text) {
+        getServer().getConsoleSender().sendMessage("state: " + text);
+    }
+
+    // ---- the record -----------------------------------------------------------------------
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void on(EntityCombustEvent event) {
+        // A flame arrow lights itself when shot; Paper knows its shooter there, the game not yet.
+        // Chance decides whether a plain ignition follows a bolt (how often it hits) or precedes
+        // a cure (the sun), so those rows keep the subclass events only.
+        if (event.getEntity() instanceof Projectile
+                || noPlain && event.getClass() == EntityCombustEvent.class) {
+            return;
+        }
+        String detail = "";
+        if (event instanceof EntityCombustByBlockEvent byBlock) {
+            detail =
+                    " block="
+                            + (byBlock.getCombuster() == null
+                                    ? "-"
+                                    : byBlock.getCombuster().getType().name());
+        } else if (event instanceof EntityCombustByEntityEvent byEntity) {
+            Entity by = byEntity.getCombuster();
+            detail = " by=" + by.getType().name();
+            if (by instanceof Projectile projectile
+                    && projectile.getShooter() instanceof org.bukkit.entity.Player shooter) {
+                detail += " shooter=" + shooter.getName();
+            }
+        }
+        events.add(
+                event.getClass().getSimpleName()
+                        + " "
+                        + event.getEntity().getType().name()
+                        + detail);
+        if (refuse) {
+            event.setCancelled(true);
+        } else if (shorten) {
+            event.setDuration(3f);
+        }
+        // The sun ignites at a random tick: the burn is read right after each ignition.
+        Entity burning = event.getEntity();
+        Bukkit.getScheduler()
+                .runTaskLater(this, () -> longest = Math.max(longest, burning.getFireTicks()), 1);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void on(EntityTameEvent event) {
+        events.add(
+                "EntityTameEvent "
+                        + event.getEntity().getType().name()
+                        + " owner="
+                        + event.getOwner().getName());
+        if (refuse) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void on(EntityZapEvent event) {
+        events.add(
+                event.getClass().getSimpleName()
+                        + " "
+                        + event.getEntity().getType().name()
+                        + " to="
+                        + event.getReplacementEntity().getType().name()
+                        + " cancelled="
+                        + event.isCancelled());
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void on(EntityTransformEvent event) {
+        asks++;
+        String text =
+                "EntityTransformEvent "
+                        + event.getEntity().getType().name()
+                        + " to="
+                        + event.getTransformedEntity().getType().name()
+                        + " reason="
+                        + event.getTransformReason();
+        if (refuse) {
+            event.setCancelled(true);
+        }
+        events.add(text + " cancelled=" + event.isCancelled());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void on(CreeperPowerEvent event) {
+        events.add(
+                "CreeperPowerEvent cause="
+                        + event.getCause()
+                        + " cancelled="
+                        + event.isCancelled());
+    }
+
+    // ---- the stage ------------------------------------------------------------------------
+
+    private void then(int ticksAfter, Runnable action) {
+        steps.add(action);
+        waits.add(ticksAfter);
+    }
+
+    private void run() {
+        Runnable step = steps.poll();
+        if (step == null) {
+            return;
+        }
+        int wait = waits.poll();
+        try {
+            step.run();
+        } catch (Throwable t) {
+            say("step threw " + t);
+        }
+        Bukkit.getScheduler().runTaskLater(this, this::run, wait);
+    }
+
+    private void console(String command) {
+        then(10, () -> bot.sendMessage("wg: console " + command));
+    }
+
+    private void block(int x, int y, int z, Material material) {
+        world.getBlockAt(x, y, z).setType(material);
+    }
+
+    /** A one block shaft, two high, so that a mob with AI stays where it is. */
+    private void pit(int x, int z, Material content, int depth) {
+        then(
+                2,
+                () -> {
+                    for (int h = 1; h <= 2; h++) {
+                        for (int dx = -1; dx <= 1; dx++) {
+                            for (int dz = -1; dz <= 1; dz++) {
+                                if (dx != 0 || dz != 0) {
+                                    block(x + dx, Y + h, z + dz, Material.GLASS);
+                                }
+                            }
+                        }
+                    }
+                    for (int h = 1; h <= depth; h++) {
+                        block(x, Y + h, z, content);
+                    }
+                });
+    }
+
+    private void summon(String type, int x, int z, String nbt) {
+        console("summon " + type + " " + (x + 0.5) + " " + (Y + 1) + " " + (z + 0.5) + " " + nbt);
+    }
+
+    private Entity near(int x, int z) {
+        return near(x, z, 1.5);
+    }
+
+    private Entity near(int x, int z, double squared) {
+        Location at = new Location(world, x + 0.5, Y + 1, z + 0.5);
+        for (Entity entity : world.getEntities()) {
+            if (entity instanceof LivingEntity
+                    && entity != bot
+                    && !entity.getName().equals(BOT)
+                    && entity.getLocation().distanceSquared(at) < squared) {
+                return entity;
+            }
+        }
+        return null;
+    }
+
+    private String type(int x, int z) {
+        Entity entity = near(x, z);
+        return entity == null ? "-" : entity.getType().name();
+    }
+
+    private void begin(boolean refused) {
+        then(
+                1,
+                () -> {
+                    events.clear();
+                    asks = 0;
+                    refuse = refused;
+                });
+    }
+
+    private void report(String label, java.util.function.Supplier<String> state) {
+        then(
+                1,
+                () -> {
+                    say(label + ": " + state.get() + " events=" + events);
+                    events.clear();
+                    refuse = false;
+                    shorten = false;
+                    noPlain = false;
+                });
+    }
+
+    private void clearMobs() {
+        console("kill @e[type=!minecraft:player]");
+    }
+
+    // ---- the rows -------------------------------------------------------------------------
+
+    private void burning(String label, Material content, int x, boolean refused) {
+        pit(x, 200, content, 1);
+        begin(refused);
+        // A summon with NBT starts at 0 fire ticks, which skips the ignition; -1 is natural.
+        summon("minecraft:cow", x, 200, "{PersistenceRequired:1b,Fire:-1s}");
+        then(5, () -> {});
+        report(
+                label,
+                () -> {
+                    Entity cow = near(x, 200);
+                    return "alight=" + (cow == null ? "-" : String.valueOf(cow.getFireTicks() > 0));
+                });
+        clearMobs();
+        then(2, () -> block(x, Y + 1, 200, Material.AIR));
+    }
+
+    private void sun(String label, int x, boolean shortened) {
+        pit(x, 204, Material.AIR, 1);
+        begin(false);
+        then(
+                1,
+                () -> {
+                    shorten = shortened;
+                    longest = 0;
+                });
+        summon("minecraft:zombie", x, 204, "{PersistenceRequired:1b}");
+        then(160, () -> {});
+        report(label, () -> "alight=" + (longest > 0) + " short=" + (longest <= 60));
+        clearMobs();
+    }
+
+    private void tame(String label, int z, boolean refused) {
+        console("clear " + BOT);
+        console("give " + BOT + " minecraft:bone 64");
+        summon("minecraft:wolf", 321, z, "{NoAI:1b,PersistenceRequired:1b}");
+        begin(refused);
+        // Slow enough for the client to keep up, so that no click lands in the next row.
+        for (int i = 0; i < 20; i++) {
+            then(
+                    10,
+                    () -> {
+                        Entity wolf = near(321, z);
+                        if (wolf != null) {
+                            bot.sendMessage("wg: click " + wolf.getEntityId());
+                        }
+                    });
+        }
+        then(60, () -> {});
+        report(label, () -> "tamed=" + (near(321, z) instanceof Tameable wolf && wolf.isTamed()));
+        clearMobs();
+    }
+
+    private void arrow(String label, int x, int yaw, boolean refused) {
+        console("clear " + BOT);
+        console("give " + BOT + " minecraft:bow");
+        console("enchant " + BOT + " minecraft:flame");
+        console("give " + BOT + " minecraft:arrow 8");
+        // A full draw can kill a cow: the golem survives it.
+        summon("minecraft:iron_golem", x, 216, "{NoAI:1b,PersistenceRequired:1b}");
+        begin(refused);
+        then(60, () -> bot.sendMessage("wg: shoot " + yaw + " 5"));
+        report(
+                label,
+                () -> {
+                    // The arrow may knock the cow back; it is the only mob of the row.
+                    LivingEntity cow = (LivingEntity) near(x, 216, 9);
+                    return "hurt="
+                            + (cow != null && cow.getHealth() < 100)
+                            + " alight="
+                            + (cow != null && cow.getFireTicks() > 0);
+                });
+        clearMobs();
+    }
+
+    private void zap(String label, String mob, int x, double health) {
+        then(1, () -> noPlain = true);
+        pit(x, 210, Material.AIR, 1);
+        summon("minecraft:" + mob, x, 210, "{NoAI:1b,PersistenceRequired:1b}");
+        begin(false);
+        console("summon minecraft:lightning_bolt " + (x + 0.5) + " " + (Y + 1) + " 210.5");
+        then(20, () -> {});
+        if (mob.equals("creeper")) {
+            console(
+                    "execute if entity @e[type=minecraft:creeper,nbt={powered:1b}] run setblock "
+                            + x
+                            + " "
+                            + (Y - 1)
+                            + " 210 minecraft:gold_block");
+        }
+        report(
+                label,
+                () -> {
+                    Entity now = near(x, 210);
+                    boolean hurt = now instanceof LivingEntity live && live.getHealth() < health;
+                    return "now="
+                            + type(x, 210)
+                            + " hurt="
+                            + hurt
+                            + " powered="
+                            + (world.getBlockAt(x, Y - 1, 210).getType() == Material.GOLD_BLOCK);
+                });
+        clearMobs();
+        then(2, () -> block(x, Y - 1, 210, Material.AIR));
+    }
+
+    private void conversion(
+            String label, String mob, String nbt, Material content, int x, boolean refused) {
+        pit(x, 220, content, content == Material.AIR ? 1 : 2);
+        begin(refused);
+        summon("minecraft:" + mob, x, 220, nbt);
+        then(200, () -> {});
+        report(label, () -> "now=" + type(x, 220) + " asks=" + asks);
+        clearMobs();
+        then(
+                2,
+                () -> {
+                    block(x, Y + 1, 220, Material.AIR);
+                    block(x, Y + 2, 220, Material.AIR);
+                });
+    }
+
+    private void zaps() {
+        zap("zap pig", "pig", 300, 10);
+        zap("zap villager", "villager", 306, 20);
+        zap("zap creeper", "creeper", 312, 20);
+    }
+
+    private void all() {
+        zaps();
+        burning("fire refused", Material.FIRE, 300, true);
+        burning("fire control", Material.FIRE, 306, false);
+        burning("lava refused", Material.LAVA, 312, true);
+        burning("lava control", Material.LAVA, 318, false);
+        sun("sun shortened", 300, true);
+        sun("sun control", 306, false);
+        tame("tame refused", 214, true);
+        tame("tame control", 218, false);
+        arrow("arrow refused", 323, -90, true);
+        arrow("arrow control", 315, 90, false);
+        String zombie = "{PersistenceRequired:1b,DrownedConversionTime:40}";
+        conversion("drown refused", "zombie", zombie, Material.WATER, 300, true);
+        conversion("drown control", "zombie", zombie, Material.WATER, 306, false);
+        then(1, () -> noPlain = true);
+        conversion(
+                "cure",
+                "zombie_villager",
+                "{PersistenceRequired:1b,ConversionTime:40}",
+                Material.AIR,
+                312,
+                false);
+    }
+
+    // ---- the drive ------------------------------------------------------------------------
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        if (!event.getPlayer().getName().equals(BOT)) {
+            return;
+        }
+        bot = event.getPlayer();
+        world = bot.getWorld();
+        bot.sendMessage("wg: welcome");
+        String scenario;
+        try {
+            scenario = Files.readString(Path.of(getDataFolder().getPath(), "scenario.txt")).trim();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        then(
+                20,
+                () -> {
+                    bot.setGameMode(GameMode.CREATIVE);
+                    for (int x = 296; x <= 330; x++) {
+                        for (int z = 196; z <= 224; z++) {
+                            block(x, Y, z, Material.STONE);
+                        }
+                    }
+                    bot.teleport(new Location(world, 318.5, Y + 1, 216.5));
+                });
+        // The game moves the chunk tickets on a movement packet; the test client sends one only
+        // when it walks.
+        then(40, () -> bot.sendMessage("wg: walk 319.5 216.5 statedone"));
+        for (String command :
+                List.of(
+                        "gamerule logAdminCommands false",
+                        "gamerule doWeatherCycle false",
+                        "gamerule doDaylightCycle false",
+                        "gamerule doMobSpawning false",
+                        "gamerule doFireTick false",
+                        "gamerule doMobLoot false",
+                        "difficulty normal",
+                        "weather clear",
+                        "time set noon")) {
+            console(command);
+        }
+        clearMobs();
+        then(40, () -> bot.teleport(new Location(world, 319.5, Y + 1, 216.5)));
+        if (scenario.equals("events")) {
+            all();
+        } else {
+            zaps();
+        }
+        then(1, () -> bot.sendMessage("wg: scenario done"));
+        Bukkit.getScheduler().runTaskLater(this, this::run, 40);
+    }
+
+    @Override
+    public boolean onCommand(
+            org.bukkit.command.CommandSender sender,
+            org.bukkit.command.Command command,
+            String label,
+            String[] args) {
+        return true;
+    }
+}

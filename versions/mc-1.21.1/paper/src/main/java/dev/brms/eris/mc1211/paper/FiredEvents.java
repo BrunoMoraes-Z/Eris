@@ -119,7 +119,16 @@ public final class FiredEvents {
                     // ADR-050: weather and lightning
                     org.bukkit.event.weather.WeatherChangeEvent.class,
                     org.bukkit.event.weather.ThunderChangeEvent.class,
-                    org.bukkit.event.weather.LightningStrikeEvent.class);
+                    org.bukkit.event.weather.LightningStrikeEvent.class,
+                    // ADR-050: entity state
+                    org.bukkit.event.entity.EntityCombustEvent.class,
+                    org.bukkit.event.entity.EntityCombustByBlockEvent.class,
+                    org.bukkit.event.entity.EntityCombustByEntityEvent.class,
+                    org.bukkit.event.entity.EntityTameEvent.class,
+                    org.bukkit.event.entity.EntityTransformEvent.class,
+                    com.destroystokyo.paper.event.entity.EntityZapEvent.class,
+                    org.bukkit.event.entity.PigZapEvent.class,
+                    org.bukkit.event.entity.CreeperPowerEvent.class);
 
     private FiredEvents() {}
 

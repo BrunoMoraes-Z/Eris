@@ -253,6 +253,40 @@ final class ErisObjects {
                         : facade.newItemEntity(server, entity));
     }
 
+    /** The Eris wrapper of a type the API's events demand (ADR-050), or null for any other. */
+    static org.bukkit.entity.LivingEntity typed(
+            ErisServer server, LivingEntityBridge entity, String typeKey) {
+        // An if chain, not a switch, as everywhere in this class.
+        if ("minecraft:pig".equals(typeKey)) {
+            return new ErisPig(server, entity);
+        }
+        if ("minecraft:creeper".equals(typeKey)) {
+            return new ErisCreeper(server, entity);
+        }
+        if ("minecraft:zombified_piglin".equals(typeKey)) {
+            return new ErisPigZombie(server, entity);
+        }
+        return null;
+    }
+
+    /**
+     * The entity as the given type: its own wrapper when it has that type, else, for a mod's
+     * subclass of the vanilla class, a wrapper made for this event. Null when it is not living.
+     */
+    <T extends Entity> T typedEntity(EntityBridge entity, Class<T> type, String typeKey) {
+        Entity own = entity(entity);
+        if (type.isInstance(own)) {
+            return type.cast(own);
+        }
+        if (!(entity instanceof LivingEntityBridge living)) {
+            return null;
+        }
+        return type.cast(
+                facade == null
+                        ? typed(server, living, typeKey)
+                        : facade.newTypedEntity(server, living, typeKey));
+    }
+
     private Entity create(EntityBridge entity) {
         if ("minecraft:lightning_bolt".equals(entity.typeKey())) {
             return new ErisLightning(server, entity);
@@ -272,6 +306,12 @@ final class ErisObjects {
             Entity decoration = decoration(entity);
             if (decoration != null) {
                 return decoration;
+            }
+        }
+        if (facade == null && entity instanceof LivingEntityBridge living) {
+            Entity typed = typed(server, living, entity.typeKey());
+            if (typed != null) {
+                return typed;
             }
         }
         if (entity instanceof LivingEntityBridge living) {
@@ -318,6 +358,15 @@ final class ErisObjects {
         }
         if ("minecraft:armor_stand".equals(typeKey)) {
             return ErisArmorStand.class;
+        }
+        if ("minecraft:pig".equals(typeKey)) {
+            return ErisPig.class;
+        }
+        if ("minecraft:creeper".equals(typeKey)) {
+            return ErisCreeper.class;
+        }
+        if ("minecraft:zombified_piglin".equals(typeKey)) {
+            return ErisPigZombie.class;
         }
         if (living) {
             if (shape == EntityShape.TAMEABLE) {

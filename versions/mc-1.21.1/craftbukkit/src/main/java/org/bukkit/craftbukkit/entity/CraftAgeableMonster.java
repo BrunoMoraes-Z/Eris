@@ -14,6 +14,13 @@ public class CraftAgeableMonster extends CraftMonster implements org.bukkit.enti
         super(server, bridge, new ErisAgeableMonster(server, bridge));
     }
 
+    protected CraftAgeableMonster(
+            CraftServer server,
+            LivingEntityBridge bridge,
+            dev.brms.eris.mc1211.paper.ErisLivingEntity delegate) {
+        super(server, bridge, delegate);
+    }
+
     private org.bukkit.entity.Ageable ageable() {
         return (org.bukkit.entity.Ageable) livingDelegate();
     }

@@ -211,6 +211,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.weatherdrive");
     }
 
+    /** The {@code statedrive} fixture plugin: stages entity state changes (ADR-050). */
+    public static Path stateDrivePlugin() {
+        return required("eris.test.fixture.statedrive");
+    }
+
     /** The {@code wedrive} fixture plugin: drives WorldEdit commands as the bot. */
     public static Path wedrivePlugin() {
         return required("eris.test.fixture.wedrive");

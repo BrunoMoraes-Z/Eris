@@ -1396,6 +1396,211 @@ public final class NoPluginAllocationGameTests {
     }
 
     /**
+     * ADR-050: the entity state hooks, measured on the merged method alone, with no plugin allocate
+     * 0 B. The control installs handlers that allocate one 16 B object, which must be seen through
+     * the five decisions.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void entityStateHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        Runnable restore = suspendPlugins();
+        var combustBefore = dev.brms.eris.mc1211.platform.EntityStateMixinSupport.combust();
+        var tameBefore = dev.brms.eris.mc1211.platform.EntityStateMixinSupport.tame();
+        var conversionBefore = dev.brms.eris.mc1211.platform.EntityStateMixinSupport.conversion();
+        var powerBefore = dev.brms.eris.mc1211.platform.EntityStateMixinSupport.power();
+        dev.brms.eris.mc1211.platform.EntityStateMixinSupport.set(null, null, null, null);
+        try {
+            var level = helper.getLevel();
+            var cow = net.minecraft.world.entity.EntityType.COW.create(level);
+            var wolf = net.minecraft.world.entity.EntityType.WOLF.create(level);
+            var pig = net.minecraft.world.entity.EntityType.PIG.create(level);
+            var zombie = net.minecraft.world.entity.EntityType.ZOMBIE.create(level);
+            var creeper = net.minecraft.world.entity.EntityType.CREEPER.create(level);
+            var bolt = net.minecraft.world.entity.EntityType.LIGHTNING_BOLT.create(level);
+            java.util.function.Consumer<Integer> timer = ticks -> {};
+            com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef refused =
+                    new com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef() {
+                        @Override
+                        public boolean get() {
+                            return false;
+                        }
+
+                        @Override
+                        public void set(boolean value) {}
+                    };
+
+            var burn = merged(net.minecraft.world.entity.Entity.class, "eris$combust");
+            var lava = merged(net.minecraft.world.entity.Entity.class, "eris$lava");
+            var tame = merged(net.neoforged.neoforge.event.EventHooks.class, "eris$tame");
+            var time = merged(net.neoforged.neoforge.event.EventHooks.class, "eris$timer");
+            var convert = merged(net.minecraft.world.entity.Mob.class, "eris$convert");
+            var zap = merged(net.minecraft.world.entity.animal.Pig.class, "eris$zap");
+            var power = merged(net.minecraft.world.entity.monster.Creeper.class, "eris$power");
+
+            java.util.Map<String, HookCall> decisions = new java.util.LinkedHashMap<>();
+            decisions.put(
+                    "combust",
+                    () -> {
+                        intSink =
+                                (boolean)
+                                                burn.invokeExact(
+                                                        (net.minecraft.world.entity.Entity) cow,
+                                                        (net.minecraft.world.entity.Entity) cow,
+                                                        160,
+                                                        8.0f)
+                                        ? 1
+                                        : 0;
+                    });
+            decisions.put(
+                    "tame",
+                    () -> {
+                        intSink =
+                                (boolean)
+                                                tame.invokeExact(
+                                                        false,
+                                                        (net.minecraft.world.entity.animal.Animal)
+                                                                wolf,
+                                                        (net.minecraft.world.entity.player.Player)
+                                                                null)
+                                        ? 1
+                                        : 0;
+                    });
+            decisions.put(
+                    "convert",
+                    () -> {
+                        sink =
+                                (net.minecraft.world.entity.Entity)
+                                        convert.invokeExact(
+                                                (net.minecraft.world.entity.Mob) zombie,
+                                                (net.minecraft.world.entity.Entity) zombie);
+                    });
+            decisions.put(
+                    "zap",
+                    () -> {
+                        intSink =
+                                (boolean)
+                                                zap.invokeExact(
+                                                        pig,
+                                                        (net.minecraft.world.entity.LivingEntity)
+                                                                pig,
+                                                        (net.minecraft.world.entity.LivingEntity)
+                                                                zombie,
+                                                        bolt,
+                                                        refused)
+                                        ? 1
+                                        : 0;
+                    });
+            decisions.put(
+                    "creeper power",
+                    () -> {
+                        intSink =
+                                (boolean)
+                                                power.invokeExact(
+                                                        creeper,
+                                                        creeper.getEntityData(),
+                                                        (net.minecraft.network.syncher
+                                                                                .EntityDataAccessor<
+                                                                        ?>)
+                                                                null,
+                                                        (Object) Boolean.TRUE,
+                                                        bolt)
+                                        ? 1
+                                        : 0;
+                    });
+            java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>(decisions);
+            calls.put(
+                    "lava note",
+                    () -> {
+                        sink =
+                                (net.minecraft.world.entity.Entity)
+                                        lava.invokeExact(
+                                                (net.minecraft.world.entity.Entity) cow,
+                                                (net.minecraft.world.entity.Entity) cow,
+                                                15.0f);
+                    });
+            calls.put(
+                    "timer note",
+                    () -> {
+                        intSink =
+                                (boolean)
+                                                time.invokeExact(
+                                                        true,
+                                                        (net.minecraft.world.entity.LivingEntity)
+                                                                zombie,
+                                                        timer)
+                                        ? 1
+                                        : 0;
+                    });
+
+            java.util.List<String> failures = new java.util.ArrayList<>();
+            for (var entry : calls.entrySet()) {
+                long idle = smallestRound(entry.getValue());
+                System.out.println(
+                        "ERIS-ALLOC entity state "
+                                + entry.getKey()
+                                + " idle bytes="
+                                + idle
+                                + "/"
+                                + PER_CALL_SAMPLES);
+                if (idle != 0) {
+                    failures.add(entry.getKey() + " allocates " + idle + " B with no plugin");
+                }
+            }
+            dev.brms.eris.mc1211.platform.EntityStateMixinSupport.set(
+                    (entity, seconds) -> {
+                        sink = new Object();
+                        return true;
+                    },
+                    (animal, tamer) -> {
+                        sink = new Object();
+                        return false;
+                    },
+                    new dev.brms.eris.mc1211.platform.EntityStateMixinSupport.Conversion() {
+                        @Override
+                        public boolean allows(
+                                net.minecraft.world.entity.Mob original,
+                                net.minecraft.world.entity.Mob replacement) {
+                            sink = new Object();
+                            return true;
+                        }
+
+                        @Override
+                        public boolean allowsZap(
+                                net.minecraft.world.entity.LivingEntity original,
+                                net.minecraft.world.entity.LivingEntity replacement,
+                                net.minecraft.world.entity.LightningBolt strike) {
+                            sink = new Object();
+                            return true;
+                        }
+                    },
+                    (charged, strike) -> {
+                        sink = new Object();
+                        return true;
+                    });
+            for (var entry : decisions.entrySet()) {
+                long read = smallestRound(entry.getValue()) / PER_CALL_SAMPLES;
+                System.out.println(
+                        "ERIS-ALLOC entity state "
+                                + entry.getKey()
+                                + " control bytes/call="
+                                + read);
+                if (read != 16) {
+                    failures.add(entry.getKey() + " control reads " + read + " B/call");
+                }
+            }
+            if (!failures.isEmpty()) {
+                helper.fail(String.join("; ", failures));
+            }
+        } finally {
+            dev.brms.eris.mc1211.platform.EntityStateMixinSupport.set(
+                    combustBefore, tameBefore, conversionBefore, powerBefore);
+            dev.brms.eris.mc1211.platform.EntityStateMixinSupport.clearNotes();
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    /**
      * ADR-039 section 9: both typed-command hooks, measured on the merged method alone, with no
      * plugin allocate 0 B. The control installs a handler that allocates one 16 B object, which
      * must be seen through both. Run also with C1 only.
