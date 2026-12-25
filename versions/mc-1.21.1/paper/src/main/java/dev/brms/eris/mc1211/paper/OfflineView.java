@@ -64,9 +64,7 @@ final class OfflineView {
             return known.first;
         }
         return server.readBrieflyOnMainThread(
-                "first played read",
-                () -> known.first = live().firstPlayed(),
-                () -> known.first);
+                "first played read", () -> known.first = live().firstPlayed(), () -> known.first);
     }
 
     /** As {@link #firstPlayed}. */
@@ -76,9 +74,7 @@ final class OfflineView {
             return known.last;
         }
         return server.readBrieflyOnMainThread(
-                "last played read",
-                () -> known.last = live().lastPlayed(),
-                () -> known.last);
+                "last played read", () -> known.last = live().lastPlayed(), () -> known.last);
     }
 
     /**

@@ -29,6 +29,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 /** ADR-009 Amendment D: a player wrapped at login, who is not in the player list yet. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@SuppressWarnings("deprecation") // getLastPlayed, getLastLogin and getLastSeen
 class OfflineViewLoginTest {
 
     private final FakeBridge bridge = new FakeBridge();

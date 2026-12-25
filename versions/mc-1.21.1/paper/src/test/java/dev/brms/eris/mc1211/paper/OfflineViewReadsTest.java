@@ -31,6 +31,7 @@ import org.junit.jupiter.api.io.TempDir;
  * cache default. There are no listeners here, so entry alone has to fill what they need.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@SuppressWarnings("deprecation") // getLastPlayed, getLastLogin and getLastSeen
 class OfflineViewReadsTest {
 
     private static final ProfileProperty TEXTURES =
